@@ -416,12 +416,19 @@ final class McpMocExportDomain implements AutoCloseable {
             CubismMocExport export, Map<String, Object> source, McpMocPackage.Budgets budget) {
         var rows = (List<?>) source.get("atlases");
         if (export.textures().size() != rows.size()) throw new IllegalArgumentException();
+        int scale = export.settings().textureScale();
         long pixels = 0;
         for (int i = 0; i < rows.size(); i++) {
             var row = (Map<?, ?>) rows.get(i);
             var texture = export.textures().get(i);
-            if (!Objects.equals(row.get("width"), texture.width())
-                    || !Objects.equals(row.get("height"), texture.height())) throw new IllegalArgumentException();
+            int expectedWidth = ((Number) row.get("width")).intValue() / scale;
+            int expectedHeight = ((Number) row.get("height")).intValue() / scale;
+            if (expectedWidth < 1
+                    || expectedHeight < 1
+                    || texture.width() != expectedWidth
+                    || texture.height() != expectedHeight) {
+                throw new IllegalArgumentException();
+            }
             pixels += (long) texture.width() * texture.height();
         }
         if (pixels > budget.pixels()) throw new McpDomainSupport.Budget();

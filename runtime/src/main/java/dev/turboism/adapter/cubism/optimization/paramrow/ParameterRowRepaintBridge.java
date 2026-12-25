@@ -9,6 +9,7 @@ import java.util.Objects;
 import java.util.Properties;
 import java.util.WeakHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
@@ -51,6 +52,9 @@ public final class ParameterRowRepaintBridge implements AutoCloseable {
     /** Property key for {@code ()void} morph-target cache invalidation on structure/value edits. */
     public static final String MORPH_INVALIDATE_PROPERTY = "turboism.param-row.morph-invalidate";
 
+    /** Property key for the {@link AtomicLong} epoch incremented on keyform grid/binding edits. */
+    public static final String KEYFORM_GRID_EPOCH_PROPERTY = "turboism.param-row.keyform-grid-epoch";
+
     private static final int UPDATE_ARG_COUNT = 3;
     private static final int ARG_CONTROLLER_INDEX = 0;
     private static final int ARG_DOCUMENT_INDEX = 1;
@@ -76,6 +80,7 @@ public final class ParameterRowRepaintBridge implements AutoCloseable {
 
     private final ParameterRowPass pass;
     private final MorphTargetKeyCache morphCache;
+    private final AtomicLong keyformGridEpoch = new AtomicLong(1L);
 
     private final AtomicBoolean active = new AtomicBoolean();
     private final Object lock = new Object();
@@ -112,8 +117,13 @@ public final class ParameterRowRepaintBridge implements AutoCloseable {
         Objects.requireNonNull(loader, "loader");
         final ParameterRowHostAccess host =
                 new ParameterRowHostAccess(loader, Objects.requireNonNull(target, "target"));
-        pass = new ParameterRowPass(host, new ParameterRowKeyformHasher(host), new ParameterRowVisualSync(host));
         morphCache = new MorphTargetKeyCache(loader, host);
+        pass = new ParameterRowPass(
+                host,
+                new ParameterRowKeyformHasher(host),
+                new ParameterRowVisualSync(host),
+                ParameterRowRepaintBridge::readActiveKeyformGridEpoch,
+                this::readActiveMorphEpoch);
         final MethodHandles.Lookup lookup = MethodHandles.lookup();
         morphKeysHandle = lookup.findVirtual(
                         ParameterRowRepaintBridge.class,
@@ -136,6 +146,7 @@ public final class ParameterRowRepaintBridge implements AutoCloseable {
                     || properties.containsKey(INVALIDATE_PROPERTY)
                     || properties.containsKey(MORPH_KEYS_PROPERTY)
                     || properties.containsKey(MORPH_INVALIDATE_PROPERTY)
+                    || properties.containsKey(KEYFORM_GRID_EPOCH_PROPERTY)
                     || properties.containsKey(STATS_PROPERTY)) {
                 throw new IllegalStateException(SLOTS_OCCUPIED_MESSAGE);
             }
@@ -143,8 +154,10 @@ public final class ParameterRowRepaintBridge implements AutoCloseable {
             properties.put(INVALIDATE_PROPERTY, invalidateCallback);
             properties.put(MORPH_KEYS_PROPERTY, morphKeysHandle);
             properties.put(MORPH_INVALIDATE_PROPERTY, morphInvalidateHandle);
+            properties.put(KEYFORM_GRID_EPOCH_PROPERTY, keyformGridEpoch);
             properties.put(STATS_PROPERTY, statistics);
             installedProperties = properties;
+            keyformGridEpoch.incrementAndGet();
             morphCache.clear();
             synchronized (lock) {
                 cache.clear();
@@ -160,6 +173,7 @@ public final class ParameterRowRepaintBridge implements AutoCloseable {
             return;
         }
         ACTIVE_BRIDGE.compareAndSet(this, null);
+        keyformGridEpoch.incrementAndGet();
         morphCache.clear();
         synchronized (lock) {
             cache.clear();
@@ -172,6 +186,7 @@ public final class ParameterRowRepaintBridge implements AutoCloseable {
                 properties.remove(INVALIDATE_PROPERTY, invalidateCallback);
                 properties.remove(MORPH_KEYS_PROPERTY, morphKeysHandle);
                 properties.remove(MORPH_INVALIDATE_PROPERTY, morphInvalidateHandle);
+                properties.remove(KEYFORM_GRID_EPOCH_PROPERTY, keyformGridEpoch);
                 properties.remove(STATS_PROPERTY, statistics);
             }
         }
@@ -195,8 +210,19 @@ public final class ParameterRowRepaintBridge implements AutoCloseable {
     private void clearRetainedState() {
         synchronized (lock) {
             cache.clear();
+            keyformGridEpoch.incrementAndGet();
             morphCache.clear();
         }
+    }
+
+    private static long readActiveKeyformGridEpoch() {
+        final Object slot = System.getProperties().get(KEYFORM_GRID_EPOCH_PROPERTY);
+        return slot instanceof AtomicLong counter ? counter.get() : ParameterRowPass.UNAVAILABLE_EPOCH;
+    }
+
+    private long readActiveMorphEpoch() {
+        final Object slot = System.getProperties().get(MORPH_INVALIDATE_PROPERTY);
+        return slot instanceof MethodHandle ? morphCache.morphEpoch() : ParameterRowPass.UNAVAILABLE_EPOCH;
     }
 
     /** Returns an immutable snapshot of diagnostic counters. */

@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.36
+version: 0.68.37
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 詳細 | 値 |
 |---|---|
-| バージョン | `0.68.36` |
+| バージョン | `0.68.37` |
 | プラグイン ID | `dev.turboism.plugin.mcp` |
 | 公開カタログ | 136 ツール · 23 リソース · 2 テンプレート · 11 プロンプト |
 | Cubism が必要 | はい |
@@ -51,7 +51,6 @@ interface: swing
 - パーツアルファ合成書き込み のみ 5.3.00–5.3.05（[Cubism 5.3.00 でBlend modes (independent RGB & Alpha composition)を追加](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/)）
 - パーツクリッピングマスク書き込み のみ 5.3.00–5.3.05（[Cubism 5.3.00 でPart offscreen drawing (part opacity and clipping masks)を追加](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/)）
 - パーツ不透明度書き込み のみ 5.3.00–5.3.05（[Cubism 5.3.00 でPart offscreen drawing (part opacity and clipping masks)を追加](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/)）
-- 外部編集セッション API（edit()） 対象外 5.0.00–5.0.06（[Cubism 5.1.00 でExternal application integration (WebSocket API)を追加](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/)）
 - 自動揺れ 対象外 5.0.00–5.0.06（[Cubism 5.1.00 でAuto sway (Yure) generationを追加](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/)）
 - 自動揺れバインド 対象外 5.0.00–5.0.06（[Cubism 5.1.00 でAuto sway (Yure) generationを追加](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/)）
 - 自動揺れ設定 対象外 5.0.00–5.0.06（[Cubism 5.1.00 でAuto sway (Yure) generationを追加](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/)）
@@ -367,6 +366,10 @@ url = "http://127.0.0.1:43123/mcp"
 | リソースが権限拒否を返す | プラグインディスクリプターの許可と、上記で指定した特定のランタイム権限を確認します。 |
 
 ## 変更履歴
+
+### 0.68.37
+
+- `MotionSyncService` と `UserFileAccessService` のファイル許可に裏打ちされた MotionSync プリセット管理（`turboism.motion_sync.presets`）、単体 `.motionsync3.json` エクスポート/インポート（`turboism.motion_sync.io`）、およびイベント駆動の Original Workflow Viewer 音声プレビュー・解析ツール（`turboism.motion_sync.ow_preview`）を追加しました。
 
 ### 0.68.36
 

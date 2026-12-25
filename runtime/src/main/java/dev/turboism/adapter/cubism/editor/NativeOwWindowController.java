@@ -8,6 +8,9 @@ import java.awt.Window;
 import java.awt.event.AWTEventListener;
 import java.awt.event.HierarchyEvent;
 import java.awt.event.WindowEvent;
+import java.io.File;
+import java.lang.reflect.Field;
+import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.List;
 import java.util.Objects;
@@ -16,6 +19,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import javax.swing.SwingUtilities;
 
@@ -132,6 +136,56 @@ final class NativeOwWindowController {
         }
     }
 
+    /**
+     * Waits event-driven (without polling or timers) for an OW lifecycle condition to become true.
+     *
+     * @param condition predicate evaluated on initial check and on AWT window/hierarchy events
+     * @param timeoutMillis maximum wait duration in milliseconds
+     * @return {@code true} if the condition became true before timeout
+     */
+    static boolean awaitConditionEventDriven(final BooleanSupplier condition, final long timeoutMillis) {
+        Objects.requireNonNull(condition, "condition");
+        if (condition.getAsBoolean()) {
+            return true;
+        }
+        if (SwingUtilities.isEventDispatchThread() || timeoutMillis <= 0L) {
+            return condition.getAsBoolean();
+        }
+        final CompletableFuture<Boolean> completed = new CompletableFuture<>();
+        final Runnable check = () -> {
+            if (completed.isDone()) {
+                return;
+            }
+            if (condition.getAsBoolean()) {
+                completed.complete(Boolean.TRUE);
+            }
+        };
+        final AWTEventListener awtListener = event -> {
+            if (isWindowLifecycleEvent(event)) {
+                check.run();
+            }
+        };
+        final Toolkit toolkit = Toolkit.getDefaultToolkit();
+        LIFECYCLE_WAITERS.add(check);
+        toolkit.addAWTEventListener(awtListener, AWTEvent.WINDOW_EVENT_MASK | AWTEvent.HIERARCHY_EVENT_MASK);
+        try {
+            check.run();
+            if (completed.isDone()) {
+                return Boolean.TRUE.equals(completed.getNow(Boolean.FALSE));
+            }
+            return Boolean.TRUE.equals(completed.get(timeoutMillis, TimeUnit.MILLISECONDS));
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return condition.getAsBoolean();
+        } catch (TimeoutException | ExecutionException timedOut) {
+            return condition.getAsBoolean();
+        } finally {
+            LIFECYCLE_WAITERS.remove(check);
+            toolkit.removeAWTEventListener(awtListener);
+            completed.cancel(false);
+        }
+    }
+
     static boolean isWindowLifecycleEvent(final AWTEvent event) {
         if (event instanceof WindowEvent windowEvent) {
             final int id = windowEvent.getID();
@@ -164,26 +218,170 @@ final class NativeOwWindowController {
             return null;
         }
         final Object rawUiModels = invokeZeroArgOrNull(dropFrame, profile.dropFrameUiModelListGetter());
-        if (!(rawUiModels instanceof List<?> uiModels) || uiModels.isEmpty()) {
+        if (rawUiModels instanceof List<?> uiModels && !uiModels.isEmpty()) {
+            LiveOwSession fallbackOpen = null;
+            for (final Object uiModel : uiModels) {
+                if (uiModel == null) {
+                    continue;
+                }
+                final LiveOwSession candidate = buildSession(profile, uiModel);
+                if (candidate == null || !candidate.isOpenWindow()) {
+                    continue;
+                }
+                if (candidate.isActiveWindow()) {
+                    return candidate;
+                }
+                if (fallbackOpen == null) {
+                    fallbackOpen = candidate;
+                }
+            }
+            if (fallbackOpen != null) {
+                return fallbackOpen;
+            }
+        }
+        final Window dropFrameWindow = resolveDropFrameWindow(profile, dropFrame);
+        if (dropFrameWindow != null && dropFrameWindow.isShowing()) {
+            return new LiveOwSession(null, null, null, null, null, dropFrameWindow);
+        }
+        return null;
+    }
+
+    static void openViewerWindow(
+            final OwExpressionPoseHostProfile profile,
+            final ClassLoader hostLoader,
+            final LiveOwSession existingSession) {
+        Objects.requireNonNull(profile, "profile");
+        if (existingSession != null && existingSession.viewer() != null) {
+            invokeZeroArgOrNull(existingSession.viewer(), profile.viewerShowMethod());
+            if (existingSession.swingWindow() != null) {
+                existingSession.swingWindow().setVisible(true);
+                existingSession.swingWindow().toFront();
+            }
+            notifyLifecycleWaiters();
+            return;
+        }
+        if (hostLoader == null) {
+            throw new IllegalStateException("Cubism host ClassLoader is unavailable.");
+        }
+        final Object dropFrame = getOrCreateDropFrame(profile, hostLoader);
+        if (dropFrame == null) {
+            throw new IllegalStateException("Cubism OWViewerDropFrame could not be opened.");
+        }
+        final Object rawUiModels = invokeZeroArgOrNull(dropFrame, profile.dropFrameUiModelListGetter());
+        if (rawUiModels instanceof List<?> uiModels && !uiModels.isEmpty()) {
+            for (final Object uiModel : uiModels) {
+                if (uiModel == null) {
+                    continue;
+                }
+                final Object viewer = invokeZeroArgOrNull(uiModel, profile.uiModelViewerGetter());
+                if (viewer != null) {
+                    invokeZeroArgOrNull(viewer, profile.viewerShowMethod());
+                    notifyLifecycleWaiters();
+                    return;
+                }
+            }
+        }
+        final Window dropFrameWindow = resolveDropFrameWindow(profile, dropFrame);
+        if (dropFrameWindow != null) {
+            dropFrameWindow.setVisible(true);
+            dropFrameWindow.toFront();
+        }
+        notifyLifecycleWaiters();
+    }
+
+    static void closeViewerWindow(
+            final OwExpressionPoseHostProfile profile,
+            final ClassLoader hostLoader,
+            final LiveOwSession existingSession) {
+        Objects.requireNonNull(profile, "profile");
+        if (existingSession != null) {
+            if (existingSession.viewer() != null) {
+                invokeZeroArgOrNull(existingSession.viewer(), profile.viewerDisposeMethod());
+            }
+            if (existingSession.swingWindow() != null) {
+                existingSession.swingWindow().dispose();
+            }
+        }
+        if (hostLoader != null) {
+            final Object dropFrame = readDropFrameSingleton(profile, hostLoader);
+            if (dropFrame != null) {
+                if (!invokeDropFrameExit(profile, dropFrame)) {
+                    final Window dropFrameWindow = resolveDropFrameWindow(profile, dropFrame);
+                    if (dropFrameWindow != null) {
+                        dropFrameWindow.dispose();
+                    }
+                }
+            }
+        }
+        notifyLifecycleWaiters();
+    }
+
+    static Object openProjectFile(
+            final OwExpressionPoseHostProfile profile, final ClassLoader hostLoader, final File model3JsonFile) {
+        Objects.requireNonNull(profile, "profile");
+        Objects.requireNonNull(model3JsonFile, "model3JsonFile");
+        if (hostLoader == null) {
+            throw new IllegalStateException("Cubism host ClassLoader is unavailable.");
+        }
+        final Object dropFrame = getOrCreateDropFrame(profile, hostLoader);
+        if (dropFrame == null) {
+            throw new IllegalStateException("Cubism OWViewerDropFrame could not be opened.");
+        }
+        try {
+            final Method openMethod =
+                    dropFrame.getClass().getMethod(profile.dropFrameOpenModel3JsonMethod(), File.class);
+            final Object result = openMethod.invoke(dropFrame, model3JsonFile);
+            notifyLifecycleWaiters();
+            return result;
+        } catch (InvocationTargetException invocationFailure) {
+            final Throwable cause = invocationFailure.getCause();
+            if (cause instanceof RuntimeException runtime) {
+                throw runtime;
+            }
+            throw new IllegalStateException("Failed to open OW project: " + model3JsonFile.getPath(), cause);
+        } catch (ReflectiveOperationException unavailable) {
+            throw new IllegalStateException(
+                    "OWViewerDropFrame#" + profile.dropFrameOpenModel3JsonMethod() + "(File) is unavailable.",
+                    unavailable);
+        }
+    }
+
+    static Window resolveDropFrameWindow(final OwExpressionPoseHostProfile profile, final Object dropFrame) {
+        final Object mainFrame = invokeZeroArgOrNull(dropFrame, profile.dropFrameMainFrameGetter());
+        final Object rawWindow = mainFrame == null ? null : invokeZeroArgOrNull(mainFrame, profile.cFrameSwingGetter());
+        return rawWindow instanceof Window w ? w : null;
+    }
+
+    private static Object getOrCreateDropFrame(
+            final OwExpressionPoseHostProfile profile, final ClassLoader hostLoader) {
+        final Object existing = readDropFrameSingleton(profile, hostLoader);
+        if (existing != null) {
+            return existing;
+        }
+        try {
+            final Class<?> dropFrameType = Class.forName(profile.dropFrameClass(), false, hostLoader);
+            final Field companionField = dropFrameType.getField(profile.dropFrameCompanionField());
+            final Object companion = companionField.get(null);
+            if (companion == null) {
+                return null;
+            }
+            final Method instanceGetter = companion.getClass().getMethod(profile.dropFrameInstanceGetter());
+            return instanceGetter.invoke(companion);
+        } catch (ReflectiveOperationException unavailable) {
             return null;
         }
-        LiveOwSession fallbackOpen = null;
-        for (final Object uiModel : uiModels) {
-            if (uiModel == null) {
-                continue;
-            }
-            final LiveOwSession candidate = buildSession(profile, uiModel);
-            if (candidate == null || !candidate.isOpenWindow()) {
-                continue;
-            }
-            if (candidate.isActiveWindow()) {
-                return candidate;
-            }
-            if (fallbackOpen == null) {
-                fallbackOpen = candidate;
-            }
+    }
+
+    private static boolean invokeDropFrameExit(final OwExpressionPoseHostProfile profile, final Object dropFrame) {
+        try {
+            final Method exitMethod =
+                    dropFrame.getClass().getDeclaredMethod(profile.dropFrameExitMethod(), dropFrame.getClass());
+            exitMethod.setAccessible(true);
+            exitMethod.invoke(null, dropFrame);
+            return true;
+        } catch (ReflectiveOperationException unavailable) {
+            return false;
         }
-        return fallbackOpen;
     }
 
     static LiveOwSession buildSession(final OwExpressionPoseHostProfile profile, final Object uiModel) {

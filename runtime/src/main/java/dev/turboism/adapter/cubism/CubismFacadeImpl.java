@@ -83,14 +83,29 @@ public final class CubismFacadeImpl implements CubismFacade {
     private static final String PHYSICS_RANDOM_POSE_READ = "physics.random_pose.read";
     private static final String PHYSICS_RANDOM_POSE_WRITE = "physics.random_pose.write";
     private static final String EXPRESSION_POSE_WINDOW_STATE = "expressionPose.window.state";
+    private static final String EXPRESSION_POSE_WINDOW_LIFECYCLE = "expressionPose.window.lifecycle";
+    private static final String EXPRESSION_POSE_PROJECT_OPEN = "expressionPose.project.open";
+    private static final String EXPRESSION_POSE_PROJECT_SAVE = "expressionPose.project.save";
     private static final String EXPRESSION_POSE_LIST = "expressionPose.expressions.list";
     private static final String EXPRESSION_POSE_READ = "expressionPose.expressions.read";
+    private static final String EXPRESSION_POSE_CREATE = "expressionPose.expressions.create";
+    private static final String EXPRESSION_POSE_IMPORT = "expressionPose.expressions.import";
+    private static final String EXPRESSION_POSE_DELETE = "expressionPose.expressions.delete";
     private static final String EXPRESSION_POSE_UPDATE = "expressionPose.expressions.update";
     private static final String EXPRESSION_POSE_SAVE = "expressionPose.expressions.save";
     private static final String EXPRESSION_POSE_POSE_READ = "expressionPose.pose.read";
+    private static final String EXPRESSION_POSE_POSE_CREATE = "expressionPose.pose.create";
+    private static final String EXPRESSION_POSE_POSE_IMPORT = "expressionPose.pose.import";
+    private static final String EXPRESSION_POSE_POSE_DELETE = "expressionPose.pose.delete";
     private static final String EXPRESSION_POSE_POSE_UPDATE = "expressionPose.pose.update";
     private static final String EXPRESSION_POSE_POSE_SAVE = "expressionPose.pose.save";
     private static final String EXPRESSION_POSE_PREVIEW = "expressionPose.preview";
+    private static final String MOTION_SYNC_PRESETS_READ = "motionSync.presets.read";
+    private static final String MOTION_SYNC_PRESETS_WRITE = "motionSync.presets.write";
+    private static final String MOTION_SYNC_IO_EXPORT = "motionSync.io.export";
+    private static final String MOTION_SYNC_IO_IMPORT = "motionSync.io.import";
+    private static final String MOTION_SYNC_OW_READ = "motionSync.ow.read";
+    private static final String MOTION_SYNC_OW_WRITE = "motionSync.ow.write";
 
     @Override
     public dev.turboism.sdk.cubism.skinning.SkinningService skinning() {
@@ -521,6 +536,129 @@ public final class CubismFacadeImpl implements CubismFacade {
             }
 
             @Override
+            public ViewerWindowState openWindow() {
+                requireExpressionPoseWrite(EXPRESSION_POSE_WINDOW_LIFECYCLE);
+                if (!source.isHostPresent()) return unavailable.openWindow();
+                return live.openWindow();
+            }
+
+            @Override
+            public ViewerWindowState closeWindow() {
+                requireExpressionPoseWrite(EXPRESSION_POSE_WINDOW_LIFECYCLE);
+                if (!source.isHostPresent()) return unavailable.closeWindow();
+                return live.closeWindow();
+            }
+
+            @Override
+            public ViewerWindowState openProject(final java.nio.file.Path model3JsonFile) {
+                requireExpressionPoseWrite(EXPRESSION_POSE_PROJECT_OPEN);
+                if (!source.isHostPresent()) return unavailable.openProject(model3JsonFile);
+                return live.openProject(model3JsonFile);
+            }
+
+            @Override
+            public ViewerWindowState openProject(final dev.turboism.sdk.ui.UserFileHandle model3JsonFile) {
+                requireExpressionPoseWrite(EXPRESSION_POSE_PROJECT_OPEN);
+                requireFileRead(EXPRESSION_POSE_PROJECT_OPEN);
+                Objects.requireNonNull(model3JsonFile, "model3JsonFile");
+                if (!source.isHostPresent()) return unavailable.openProject(model3JsonFile);
+                final java.nio.file.Path resolvedSource = resolveExpressionPoseReadSource(model3JsonFile);
+                return live.openProject(resolvedSource);
+            }
+
+            @Override
+            public ViewerWindowState saveProject() {
+                requireExpressionPoseWrite(EXPRESSION_POSE_PROJECT_SAVE);
+                if (!source.isHostPresent()) return unavailable.saveProject();
+                return live.saveProject();
+            }
+
+            @Override
+            public ViewerWindowState saveProjectAs(final java.nio.file.Path targetFile) {
+                requireExpressionPoseWrite(EXPRESSION_POSE_PROJECT_SAVE);
+                if (!source.isHostPresent()) return unavailable.saveProjectAs(targetFile);
+                return live.saveProjectAs(targetFile);
+            }
+
+            @Override
+            public ViewerWindowState saveProjectAs(final dev.turboism.sdk.ui.UserFileHandle targetFile) {
+                requireExpressionPoseWrite(EXPRESSION_POSE_PROJECT_SAVE);
+                requireFileWrite(EXPRESSION_POSE_PROJECT_SAVE);
+                Objects.requireNonNull(targetFile, "targetFile");
+                if (!source.isHostPresent()) return unavailable.saveProjectAs(targetFile);
+                final java.nio.file.Path resolvedTarget = resolveExpressionPoseWriteTarget(targetFile);
+                return live.saveProjectAs(resolvedTarget);
+            }
+
+            @Override
+            public ExpressionSnapshot createExpression(final String expressionName, final String fileName) {
+                requireExpressionPoseWrite(EXPRESSION_POSE_CREATE);
+                if (!source.isHostPresent()) return unavailable.createExpression(expressionName, fileName);
+                return live.createExpression(expressionName, fileName);
+            }
+
+            @Override
+            public ExpressionSnapshot importExpression(
+                    final String expressionName, final java.nio.file.Path sourceFile) {
+                requireExpressionPoseWrite(EXPRESSION_POSE_IMPORT);
+                if (!source.isHostPresent()) return unavailable.importExpression(expressionName, sourceFile);
+                return live.importExpression(expressionName, sourceFile);
+            }
+
+            @Override
+            public ExpressionSnapshot importExpression(
+                    final String expressionName, final dev.turboism.sdk.ui.UserFileHandle sourceFile) {
+                requireExpressionPoseWrite(EXPRESSION_POSE_IMPORT);
+                requireFileRead(EXPRESSION_POSE_IMPORT);
+                Objects.requireNonNull(expressionName, "expressionName");
+                if (expressionName.isBlank()) {
+                    throw new IllegalArgumentException("expressionName must not be blank.");
+                }
+                Objects.requireNonNull(sourceFile, "sourceFile");
+                if (!source.isHostPresent()) return unavailable.importExpression(expressionName, sourceFile);
+                final java.nio.file.Path resolvedSource = resolveExpressionPoseReadSource(sourceFile);
+                return live.importExpression(expressionName, resolvedSource);
+            }
+
+            @Override
+            public ViewerWindowState deleteExpression(final String expressionName) {
+                requireExpressionPoseWrite(EXPRESSION_POSE_DELETE);
+                if (!source.isHostPresent()) return unavailable.deleteExpression(expressionName);
+                return live.deleteExpression(expressionName);
+            }
+
+            @Override
+            public PoseSnapshot createPose(final String fileName) {
+                requireExpressionPoseWrite(EXPRESSION_POSE_POSE_CREATE);
+                if (!source.isHostPresent()) return unavailable.createPose(fileName);
+                return live.createPose(fileName);
+            }
+
+            @Override
+            public PoseSnapshot importPose(final java.nio.file.Path sourceFile) {
+                requireExpressionPoseWrite(EXPRESSION_POSE_POSE_IMPORT);
+                if (!source.isHostPresent()) return unavailable.importPose(sourceFile);
+                return live.importPose(sourceFile);
+            }
+
+            @Override
+            public PoseSnapshot importPose(final dev.turboism.sdk.ui.UserFileHandle sourceFile) {
+                requireExpressionPoseWrite(EXPRESSION_POSE_POSE_IMPORT);
+                requireFileRead(EXPRESSION_POSE_POSE_IMPORT);
+                Objects.requireNonNull(sourceFile, "sourceFile");
+                if (!source.isHostPresent()) return unavailable.importPose(sourceFile);
+                final java.nio.file.Path resolvedSource = resolveExpressionPoseReadSource(sourceFile);
+                return live.importPose(resolvedSource);
+            }
+
+            @Override
+            public ViewerWindowState deletePose() {
+                requireExpressionPoseWrite(EXPRESSION_POSE_POSE_DELETE);
+                if (!source.isHostPresent()) return unavailable.deletePose();
+                return live.deletePose();
+            }
+
+            @Override
             public List<ExpressionSnapshot> listExpressions() {
                 requireModelRead(EXPRESSION_POSE_LIST);
                 if (!source.isHostPresent()) return unavailable.listExpressions();
@@ -628,6 +766,17 @@ public final class CubismFacadeImpl implements CubismFacade {
                 requireModelWrite(operation);
             }
 
+            private java.nio.file.Path resolveExpressionPoseReadSource(
+                    final dev.turboism.sdk.ui.UserFileHandle sourceFile) {
+                final java.nio.file.Path resolved = EditorTrackAssetGrantBridge.withCallerPlugin(
+                        pluginId(), () -> EditorTrackAssetGrantBridge.resolveReadFile(sourceFile));
+                if (resolved == null) {
+                    throw new IllegalArgumentException(
+                            "Source file grant is invalid, revoked, wrong mode, or not a readable file.");
+                }
+                return resolved;
+            }
+
             private java.nio.file.Path resolveExpressionPoseWriteTarget(
                     final dev.turboism.sdk.ui.UserFileHandle targetFile) {
                 final java.nio.file.Path resolved = EditorTrackAssetGrantBridge.withCallerPlugin(
@@ -635,6 +784,202 @@ public final class CubismFacadeImpl implements CubismFacade {
                 if (resolved == null) {
                     throw new IllegalArgumentException(
                             "Target file grant is invalid, revoked, wrong mode, or not a writable target path.");
+                }
+                return resolved;
+            }
+        };
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.motionsync.MotionSyncService motionSync() {
+        return motionSync(dev.turboism.adapter.cubism.editor.NativeMotionSyncServiceBridge.createLiveService(
+                () -> model().active()));
+    }
+
+    dev.turboism.sdk.cubism.motionsync.MotionSyncService motionSync(
+            final dev.turboism.sdk.cubism.motionsync.MotionSyncService live) {
+        requireActiveScope();
+        Objects.requireNonNull(live, "live");
+        final dev.turboism.sdk.cubism.motionsync.MotionSyncService unavailable =
+                dev.turboism.sdk.cubism.motionsync.MotionSyncService.unavailable();
+        return new dev.turboism.sdk.cubism.motionsync.MotionSyncService() {
+            @Override
+            public PresetCatalog listPresets() {
+                requireModelRead(MOTION_SYNC_PRESETS_READ);
+                if (!source.isHostPresent()) return unavailable.listPresets();
+                return live.listPresets();
+            }
+
+            @Override
+            public Optional<PresetEntry> preset(final String idOrName) {
+                requireModelRead(MOTION_SYNC_PRESETS_READ);
+                if (!source.isHostPresent()) return unavailable.preset(idOrName);
+                return live.preset(idOrName);
+            }
+
+            @Override
+            public PresetEntry createPreset(final CreatePresetRequest request) {
+                requireMotionSyncWrite(MOTION_SYNC_PRESETS_WRITE);
+                if (!source.isHostPresent()) return unavailable.createPreset(request);
+                return live.createPreset(request);
+            }
+
+            @Override
+            public PresetEntry renamePreset(final String presetId, final String newName) {
+                requireMotionSyncWrite(MOTION_SYNC_PRESETS_WRITE);
+                if (!source.isHostPresent()) return unavailable.renamePreset(presetId, newName);
+                return live.renamePreset(presetId, newName);
+            }
+
+            @Override
+            public DeletePresetsResult deletePresets(final List<String> presetIds) {
+                requireMotionSyncWrite(MOTION_SYNC_PRESETS_WRITE);
+                if (!source.isHostPresent()) return unavailable.deletePresets(presetIds);
+                return live.deletePresets(presetIds);
+            }
+
+            @Override
+            public byte[] exportPresetsXml() {
+                requireModelRead(MOTION_SYNC_PRESETS_READ);
+                if (!source.isHostPresent()) return unavailable.exportPresetsXml();
+                return live.exportPresetsXml();
+            }
+
+            @Override
+            public MotionSyncJsonExportResult exportPresetsJson(
+                    final List<dev.turboism.sdk.cubism.model.MotionSyncSettings.Setting> settings) {
+                requireModelRead(MOTION_SYNC_PRESETS_READ);
+                if (!source.isHostPresent()) return unavailable.exportPresetsJson(settings);
+                return live.exportPresetsJson(settings);
+            }
+
+            @Override
+            public void savePresets() {
+                requireMotionSyncWrite(MOTION_SYNC_PRESETS_WRITE);
+                if (!source.isHostPresent()) {
+                    unavailable.savePresets();
+                    return;
+                }
+                live.savePresets();
+            }
+
+            @Override
+            public PresetCatalog resetPresets() {
+                requireMotionSyncWrite(MOTION_SYNC_PRESETS_WRITE);
+                if (!source.isHostPresent()) return unavailable.resetPresets();
+                return live.resetPresets();
+            }
+
+            @Override
+            public MotionSyncJsonExportResult exportMotionSyncJson() {
+                requireModelRead(MOTION_SYNC_IO_EXPORT);
+                if (!source.isHostPresent()) return unavailable.exportMotionSyncJson();
+                return live.exportMotionSyncJson();
+            }
+
+            @Override
+            public MotionSyncJsonExportResult exportMotionSyncJson(final java.nio.file.Path outputPath) {
+                requireModelRead(MOTION_SYNC_IO_EXPORT);
+                if (!source.isHostPresent()) return unavailable.exportMotionSyncJson(outputPath);
+                return live.exportMotionSyncJson(outputPath);
+            }
+
+            @Override
+            public MotionSyncJsonExportResult exportMotionSyncJson(
+                    final dev.turboism.sdk.ui.UserFileHandle outputFile) {
+                requireModelRead(MOTION_SYNC_IO_EXPORT);
+                requireFileWrite(MOTION_SYNC_IO_EXPORT);
+                Objects.requireNonNull(outputFile, "outputFile");
+                if (!source.isHostPresent()) return unavailable.exportMotionSyncJson(outputFile);
+                final java.nio.file.Path resolvedTarget = resolveMotionSyncWriteTarget(outputFile);
+                return live.exportMotionSyncJson(resolvedTarget);
+            }
+
+            @Override
+            public MotionSyncJsonImportResult importMotionSyncJson(final byte[] jsonBytes) {
+                requireMotionSyncWrite(MOTION_SYNC_IO_IMPORT);
+                if (!source.isHostPresent()) return unavailable.importMotionSyncJson(jsonBytes);
+                return live.importMotionSyncJson(jsonBytes);
+            }
+
+            @Override
+            public MotionSyncJsonImportResult importMotionSyncJson(final java.nio.file.Path inputPath) {
+                requireMotionSyncWrite(MOTION_SYNC_IO_IMPORT);
+                if (!source.isHostPresent()) return unavailable.importMotionSyncJson(inputPath);
+                return live.importMotionSyncJson(inputPath);
+            }
+
+            @Override
+            public MotionSyncJsonImportResult importMotionSyncJson(final dev.turboism.sdk.ui.UserFileHandle inputFile) {
+                requireMotionSyncWrite(MOTION_SYNC_IO_IMPORT);
+                requireFileRead(MOTION_SYNC_IO_IMPORT);
+                Objects.requireNonNull(inputFile, "inputFile");
+                if (!source.isHostPresent()) return unavailable.importMotionSyncJson(inputFile);
+                final java.nio.file.Path resolvedSource = resolveMotionSyncReadSource(inputFile);
+                return live.importMotionSyncJson(resolvedSource);
+            }
+
+            @Override
+            public OwAudioPreviewState owAudioState() {
+                requireModelRead(MOTION_SYNC_OW_READ);
+                if (!source.isHostPresent()) return unavailable.owAudioState();
+                return live.owAudioState();
+            }
+
+            @Override
+            public OwAudioPreviewState loadOwAudio(final java.nio.file.Path audioFile) {
+                requireMotionSyncWrite(MOTION_SYNC_OW_WRITE);
+                if (!source.isHostPresent()) return unavailable.loadOwAudio(audioFile);
+                return live.loadOwAudio(audioFile);
+            }
+
+            @Override
+            public OwAudioPreviewState loadOwAudio(final dev.turboism.sdk.ui.UserFileHandle audioFile) {
+                requireMotionSyncWrite(MOTION_SYNC_OW_WRITE);
+                requireFileRead(MOTION_SYNC_OW_WRITE);
+                Objects.requireNonNull(audioFile, "audioFile");
+                if (!source.isHostPresent()) return unavailable.loadOwAudio(audioFile);
+                final java.nio.file.Path resolvedAudio = resolveMotionSyncReadSource(audioFile);
+                return live.loadOwAudio(resolvedAudio);
+            }
+
+            @Override
+            public OwAudioPreviewState controlOwAudio(final OwAudioControlRequest request) {
+                requireMotionSyncWrite(MOTION_SYNC_OW_WRITE);
+                if (!source.isHostPresent()) return unavailable.controlOwAudio(request);
+                return live.controlOwAudio(request);
+            }
+
+            @Override
+            public Optional<OwAnalyzedResult> owAnalyzedResult() {
+                requireModelRead(MOTION_SYNC_OW_READ);
+                if (!source.isHostPresent()) return unavailable.owAnalyzedResult();
+                return live.owAnalyzedResult();
+            }
+
+            private void requireMotionSyncWrite(final String operation) {
+                requireModelRead(operation);
+                requireModelWrite(operation);
+            }
+
+            private java.nio.file.Path resolveMotionSyncWriteTarget(
+                    final dev.turboism.sdk.ui.UserFileHandle targetFile) {
+                final java.nio.file.Path resolved = EditorTrackAssetGrantBridge.withCallerPlugin(
+                        pluginId(), () -> EditorTrackAssetGrantBridge.resolveWriteFile(targetFile));
+                if (resolved == null) {
+                    throw new IllegalArgumentException(
+                            "Target file grant is invalid, revoked, wrong mode, or not a writable target path.");
+                }
+                return resolved;
+            }
+
+            private java.nio.file.Path resolveMotionSyncReadSource(
+                    final dev.turboism.sdk.ui.UserFileHandle sourceFile) {
+                final java.nio.file.Path resolved = EditorTrackAssetGrantBridge.withCallerPlugin(
+                        pluginId(), () -> EditorTrackAssetGrantBridge.resolveReadFile(sourceFile));
+                if (resolved == null) {
+                    throw new IllegalArgumentException(
+                            "Source file grant is invalid, revoked, wrong mode, or not a readable file.");
                 }
                 return resolved;
             }

@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.36
+version: 0.68.37
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.36` |
+| Version | `0.68.37` |
 | Plugin ID | `dev.turboism.plugin.mcp` |
 | Public catalog | 141 tools · 23 resources · 2 templates · 11 prompts |
 | Requires Cubism | Yes |
@@ -52,7 +52,6 @@ Full feature set (reviewed versions): 5.3.00–5.3.05.
 - Part alpha composition writes only on 5.3.00–5.3.05（[Cubism 5.3.00 added Blend modes (independent RGB & Alpha composition)](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/)）
 - Part clipping mask writes only on 5.3.00–5.3.05（[Cubism 5.3.00 added Part offscreen drawing (part opacity and clipping masks)](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/)）
 - Part opacity writes only on 5.3.00–5.3.05（[Cubism 5.3.00 added Part offscreen drawing (part opacity and clipping masks)](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/)）
-- External edit-session API (edit()) not on 5.0.00–5.0.06（[Cubism 5.1.00 added External application integration (WebSocket API)](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/)）
 - Auto sway (yure) not on 5.0.00–5.0.06（[Cubism 5.1.00 added Auto sway (Yure) generation](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/)）
 - Auto sway bindings not on 5.0.00–5.0.06（[Cubism 5.1.00 added Auto sway (Yure) generation](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/)）
 - Auto sway config not on 5.0.00–5.0.06（[Cubism 5.1.00 added Auto sway (Yure) generation](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/)）
@@ -571,6 +570,10 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 | Resource returns permission denied | Check the plugin descriptor grant and the specific runtime permission named above. |
 
 ## Changelog
+
+### 0.68.37
+
+- Add MotionSync preset management (`turboism.motion_sync.presets`), standalone `.motionsync3.json` export/import (`turboism.motion_sync.io`), and event-driven Original Workflow Viewer audio preview/analysis (`turboism.motion_sync.ow_preview`) tools backed by `MotionSyncService` and `UserFileAccessService` grants.
 
 ### 0.68.36
 

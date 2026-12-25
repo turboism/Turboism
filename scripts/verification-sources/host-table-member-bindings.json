@@ -2017,6 +2017,10 @@
       }
     },
     "memory-leak-mitigation.json": {
+      "artMeshAlphaCompMethod": {
+        "owner": "com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshSource",
+        "memberKind": "method"
+      },
       "deformerCloseMethod": {
         "owner": "@value:keyRegistryOwner",
         "memberKind": "method"
@@ -2088,6 +2092,222 @@
       },
       "dragDeltaMethod": {
         "owner": "@cubism.view.context.actionManager.N",
+        "memberKind": "method"
+      }
+    },
+    "motionsync-presets-ow.json": {
+      "analyzedResultSupported": {
+        "kind": "literal"
+      },
+      "jsonCodecFormatMethod": {
+        "owner": "@value:jsonCodecClass",
+        "memberKind": "method"
+      },
+      "jsonCodecParseMethod": {
+        "owner": "@value:jsonCodecClass",
+        "memberKind": "method"
+      },
+      "jsonCodecSingletonField": {
+        "owner": "@value:jsonCodecClass",
+        "memberKind": "field"
+      },
+      "jsonParseLoggerGetter": {
+        "owner": "@value:jsonParseLoggerHolderClass",
+        "memberKind": "method"
+      },
+      "jsonParseLoggerHolderField": {
+        "owner": "@value:jsonParseLoggerHolderClass",
+        "memberKind": "field"
+      },
+      "jsonParseMode": {
+        "kind": "literal"
+      },
+      "owAnalyzedResultFrameCountMethod": {
+        "owner": "@value:owAnalyzedResultClass",
+        "memberKind": "method"
+      },
+      "owAnalyzedResultFrameValueMethod": {
+        "owner": "@value:owAnalyzedResultClass",
+        "memberKind": "method"
+      },
+      "owAnalyzedResultIsEmptyMethod": {
+        "owner": "@value:owAnalyzedResultClass",
+        "memberKind": "method"
+      },
+      "owAnalyzedResultParamIdsMethod": {
+        "owner": "@value:owAnalyzedResultClass",
+        "memberKind": "method"
+      },
+      "owMotionSyncAnalyzedResultGetter": {
+        "owner": "@value:owMotionSyncClass",
+        "memberKind": "method"
+      },
+      "owMotionSyncAudioFileGetter": {
+        "owner": "@value:owMotionSyncClass",
+        "memberKind": "method"
+      },
+      "owMotionSyncClearAudioMethod": {
+        "owner": "@value:owMotionSyncClass",
+        "memberKind": "method"
+      },
+      "owMotionSyncCloseClipMethod": {
+        "owner": "@value:owMotionSyncClass",
+        "memberKind": "method"
+      },
+      "owMotionSyncFilePathGetter": {
+        "owner": "@value:owMotionSyncClass",
+        "memberKind": "method"
+      },
+      "owMotionSyncPlayingGetter": {
+        "owner": "@value:owMotionSyncClass",
+        "memberKind": "method"
+      },
+      "owMotionSyncPlayingPosGetter": {
+        "owner": "@value:owMotionSyncClass",
+        "memberKind": "method"
+      },
+      "owMotionSyncPlayingSetter": {
+        "owner": "@value:owMotionSyncClass",
+        "memberKind": "method"
+      },
+      "owMotionSyncRepeatGetter": {
+        "owner": "@value:owMotionSyncClass",
+        "memberKind": "method"
+      },
+      "owMotionSyncRepeatSetter": {
+        "owner": "@value:owMotionSyncClass",
+        "memberKind": "method"
+      },
+      "owMotionSyncResetClipPosMethod": {
+        "owner": "@value:owMotionSyncClass",
+        "memberKind": "method"
+      },
+      "owMotionSyncRestartClipMethod": {
+        "owner": "@value:owMotionSyncClass",
+        "memberKind": "method"
+      },
+      "owMotionSyncResumeClipMethod": {
+        "owner": "@value:owMotionSyncClass",
+        "memberKind": "method"
+      },
+      "owMotionSyncSelectedSettingGetter": {
+        "owner": "@value:owMotionSyncClass",
+        "memberKind": "method"
+      },
+      "owMotionSyncStopClipMethod": {
+        "owner": "@value:owMotionSyncClass",
+        "memberKind": "method"
+      },
+      "owMotionSyncUpdateAudioMethod": {
+        "owner": "@value:owMotionSyncClass",
+        "memberKind": "method"
+      },
+      "owMotionSyncUpdateClipStateMethod": {
+        "owner": "@value:owMotionSyncClass",
+        "memberKind": "method"
+      },
+      "owMotionSyncUpdateSelectedSettingMethod": {
+        "owner": "@value:owMotionSyncClass",
+        "memberKind": "method"
+      },
+      "owProjectAppProjectGetter": {
+        "owner": "@value:owProjectClass",
+        "memberKind": "method"
+      },
+      "owProjectMotionSyncGetter": {
+        "owner": "@value:owProjectMotionSyncOwner",
+        "memberKind": "method"
+      },
+      "presetGetGuidMethod": {
+        "owner": "@value:presetClass",
+        "memberKind": "method"
+      },
+      "presetGetIdMethod": {
+        "owner": "@value:presetClass",
+        "memberKind": "method"
+      },
+      "presetGetMappingMethod": {
+        "owner": "@value:presetClass",
+        "memberKind": "method"
+      },
+      "presetGetNameMethod": {
+        "owner": "@value:presetClass",
+        "memberKind": "method"
+      },
+      "presetIdStringMethod": {
+        "owner": "com/live2d/core/id/Id",
+        "memberKind": "method"
+      },
+      "presetManagerAddPresetMethod": {
+        "owner": "@value:presetManagerClass",
+        "memberKind": "method"
+      },
+      "presetManagerDefaultUrlGetter": {
+        "owner": "@value:presetManagerClass",
+        "memberKind": "method"
+      },
+      "presetManagerDeletePresetsMethod": {
+        "owner": "@value:presetManagerClass",
+        "memberKind": "method"
+      },
+      "presetManagerExistedIdsMethod": {
+        "owner": "@value:presetManagerClass",
+        "memberKind": "method"
+      },
+      "presetManagerExistedNamesMethod": {
+        "owner": "@value:presetManagerClass",
+        "memberKind": "method"
+      },
+      "presetManagerExportToJsonMethod": {
+        "owner": "@value:presetManagerClass",
+        "memberKind": "method"
+      },
+      "presetManagerExportToXmlMethod": {
+        "owner": "@value:presetManagerClass",
+        "memberKind": "method"
+      },
+      "presetManagerFilterDefaultIdsMethod": {
+        "owner": "@value:presetManagerClass",
+        "memberKind": "method"
+      },
+      "presetManagerGetByIdMethod": {
+        "owner": "@value:presetManagerClass",
+        "memberKind": "method"
+      },
+      "presetManagerGetByNameMethod": {
+        "owner": "@value:presetManagerClass",
+        "memberKind": "method"
+      },
+      "presetManagerGetListByTypeMethod": {
+        "owner": "@value:presetManagerClass",
+        "memberKind": "method"
+      },
+      "presetManagerHasCustomizedMethod": {
+        "owner": "@value:presetManagerClass",
+        "memberKind": "method"
+      },
+      "presetManagerInitializePresetsMethod": {
+        "owner": "@value:presetManagerClass",
+        "memberKind": "method"
+      },
+      "presetManagerRenamePresetMethod": {
+        "owner": "@value:presetManagerClass",
+        "memberKind": "method"
+      },
+      "presetManagerSaveToFileMethod": {
+        "owner": "@value:presetManagerClass",
+        "memberKind": "method"
+      },
+      "presetManagerUserFileGetter": {
+        "owner": "@value:presetManagerClass",
+        "memberKind": "method"
+      },
+      "presetSetMappingMethod": {
+        "owner": "@value:presetClass",
+        "memberKind": "method"
+      },
+      "presetSetNameMethod": {
+        "owner": "@value:presetClass",
         "memberKind": "method"
       }
     },
@@ -5100,6 +5320,14 @@
           }
         }
       },
+      "assetIoProviderField": {
+        "owner": "@value:assetIoProviderClass",
+        "memberKind": "field"
+      },
+      "assetIoReaderMethod": {
+        "owner": "@value:assetIoProviderClass",
+        "memberKind": "method"
+      },
       "blendAddName": {
         "kind": "literal"
       },
@@ -5111,6 +5339,26 @@
       },
       "cFrameSwingGetter": {
         "owner": "com/live2d/ui/window/CFrame",
+        "memberKind": "method"
+      },
+      "dropFrameCompanionField": {
+        "owner": "@value:dropFrameClass",
+        "memberKind": "field"
+      },
+      "dropFrameExitMethod": {
+        "owner": "@value:dropFrameClass",
+        "memberKind": "method"
+      },
+      "dropFrameInstanceGetter": {
+        "owner": "@value:dropFrameCompanionClass",
+        "memberKind": "method"
+      },
+      "dropFrameMainFrameGetter": {
+        "owner": "@value:dropFrameClass",
+        "memberKind": "method"
+      },
+      "dropFrameOpenModel3JsonMethod": {
+        "owner": "@value:dropFrameClass",
         "memberKind": "method"
       },
       "dropFrameSingletonGetter": {
@@ -5128,6 +5376,19 @@
       "exprBlendTypeSetter": {
         "owner": "@value:exprClass",
         "memberKind": "method"
+      },
+      "exprCreateMethod": {
+        "owner": "@value:appProjectClass",
+        "memberKind": "method"
+      },
+      "exprDeleteMethod": {
+        "owner": "@value:appProjectClass",
+        "memberKind": "method",
+        "overrides": {
+          "5.0.00..5.1.03": {
+            "owner": "@value:exprClass"
+          }
+        }
       },
       "exprDirtyGetter": {
         "owner": "@value:exprClass",
@@ -5166,8 +5427,21 @@
           }
         }
       },
+      "exprImportMethod": {
+        "owner": "@value:appProjectClass",
+        "memberKind": "method",
+        "overrides": {
+          "5.0.00..5.1.03": {
+            "owner": "@value:uiModelClass"
+          }
+        }
+      },
       "exprIncludeParamMethod": {
         "owner": "@value:exprClass",
+        "memberKind": "method"
+      },
+      "exprInitMethod": {
+        "owner": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/motion/a",
         "memberKind": "method"
       },
       "exprIsIncludedParamMethod": {
@@ -5210,6 +5484,14 @@
         "owner": "@value:exprClass",
         "memberKind": "method"
       },
+      "exprSetNameMethod": {
+        "owner": "@value:exprClass",
+        "memberKind": "method"
+      },
+      "exprSetupMethod": {
+        "owner": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/motion/a",
+        "memberKind": "method"
+      },
       "exprTargetValueGetter": {
         "owner": "@value:exprClass",
         "memberKind": "method"
@@ -5228,6 +5510,19 @@
       "mainFramePreviewGetter": {
         "owner": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/OWViewer$LWViewerMainFrame",
         "memberKind": "method"
+      },
+      "poseCreateMethod": {
+        "owner": "@value:appProjectClass",
+        "memberKind": "method"
+      },
+      "poseDeleteMethod": {
+        "owner": "@value:appProjectClass",
+        "memberKind": "method",
+        "overrides": {
+          "5.0.00..5.1.03": {
+            "owner": "@value:poseClass"
+          }
+        }
       },
       "poseDirtyGetter": {
         "owner": "@value:poseClass",
@@ -5259,6 +5554,19 @@
       },
       "poseHolderEntryGetter": {
         "owner": "@value:appProjectPoseHolderClass",
+        "memberKind": "method"
+      },
+      "poseImportMethod": {
+        "owner": "@value:appProjectClass",
+        "memberKind": "method",
+        "overrides": {
+          "5.0.00..5.1.03": {
+            "owner": "@value:uiModelClass"
+          }
+        }
+      },
+      "poseInitMethod": {
+        "owner": "@value:poseClass",
         "memberKind": "method"
       },
       "poseRowGroupGetter": {
@@ -5293,6 +5601,14 @@
         "owner": "@value:poseClass",
         "memberKind": "method"
       },
+      "poseSetMethod": {
+        "owner": "@value:projectClass",
+        "memberKind": "method"
+      },
+      "poseSetupMethod": {
+        "owner": "@value:poseClass",
+        "memberKind": "method"
+      },
       "poseSyncMethod": {
         "owner": "@value:poseClass",
         "memberKind": "method"
@@ -5317,7 +5633,27 @@
         "owner": "@value:projectClass",
         "memberKind": "method"
       },
+      "projectDirtyGetter": {
+        "owner": "@value:projectClass",
+        "memberKind": "method"
+      },
+      "projectDirtySetter": {
+        "owner": "@value:projectClass",
+        "memberKind": "method"
+      },
       "projectModelPathGetter": {
+        "owner": "@value:projectClass",
+        "memberKind": "method"
+      },
+      "projectModelPathSetter": {
+        "owner": "@value:projectClass",
+        "memberKind": "method"
+      },
+      "projectSaveAsMethod": {
+        "owner": "@value:projectClass",
+        "memberKind": "method"
+      },
+      "projectSaveExeMethod": {
         "owner": "@value:projectClass",
         "memberKind": "method"
       },
@@ -5337,7 +5673,15 @@
         "owner": "@value:uiModelClass",
         "memberKind": "method"
       },
+      "viewerDisposeMethod": {
+        "owner": "@value:viewerClass",
+        "memberKind": "method"
+      },
       "viewerMainFrameGetter": {
+        "owner": "@value:viewerClass",
+        "memberKind": "method"
+      },
+      "viewerShowMethod": {
         "owner": "@value:viewerClass",
         "memberKind": "method"
       },

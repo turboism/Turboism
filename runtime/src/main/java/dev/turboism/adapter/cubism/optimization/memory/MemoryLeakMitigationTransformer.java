@@ -20,14 +20,14 @@ import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
 /**
- * Rewrites the 23 reviewed Cubism host classes to wire {@link MemoryLeakMitigationBridge} lifecycle,
- * OpenGL cleanup/reuse, undo eviction, image cache pruning, zero-alloc parts traversal, and
- * inspector/listener guards.
+ * Rewrites the 34 reviewed Cubism host classes to wire {@link MemoryLeakMitigationBridge} lifecycle,
+ * OpenGL cleanup/reuse, undo eviction, image cache pruning, zero-alloc parts traversal, event-driven
+ * palette epoch invalidation, ThreadLocal parameter-refresh context, and inspector/listener guards.
  */
 public final class MemoryLeakMitigationTransformer implements ClassFileTransformer {
 
-    /** Total instrumentation sites required across all 23 rewritten classes. */
-    public static final int EXPECTED_SITES = 31;
+    /** Total instrumentation sites required across all 34 rewritten classes. */
+    public static final int EXPECTED_SITES = 71;
 
     private static final int PARTS_REUSE_ARRAY_SIZE = 3;
     private static final int DEFORMER_REUSE_ARRAY_SIZE = 2;
@@ -39,6 +39,12 @@ public final class MemoryLeakMitigationTransformer implements ClassFileTransform
     private static final String BOOLEAN_OWNER = "java/lang/Boolean";
     private static final String BOOLEAN_VALUE_OF_METHOD = "valueOf";
     private static final String BOOLEAN_VALUE_OF_DESCRIPTOR = "(Z)Ljava/lang/Boolean;";
+    private static final String INTEGER_OWNER = "java/lang/Integer";
+    private static final String INTEGER_VALUE_OF_METHOD = "valueOf";
+    private static final String INTEGER_VALUE_OF_DESCRIPTOR = "(I)Ljava/lang/Integer;";
+    private static final String RUNNABLE_OWNER = "java/lang/Runnable";
+    private static final String RUNNABLE_RUN_METHOD = "run";
+    private static final String RUNNABLE_RUN_DESCRIPTOR = "()V";
     private static final String CONSUMER_OWNER = "java/util/function/Consumer";
     private static final String CONSUMER_ACCEPT_METHOD = "accept";
     private static final String CONSUMER_ACCEPT_DESCRIPTOR = "(Ljava/lang/Object;)V";
@@ -81,6 +87,8 @@ public final class MemoryLeakMitigationTransformer implements ClassFileTransform
     private final String deformerCloseMethod;
     private final String partsTraversalOwner;
     private final String partsTraversalDescriptor;
+    private final String parameterRefreshOwner;
+    private final String artMeshAlphaCompMethod;
     private final Set<String> transformedOwners = ConcurrentHashMap.newKeySet();
 
     private volatile String failure;
@@ -106,6 +114,8 @@ public final class MemoryLeakMitigationTransformer implements ClassFileTransform
         this.partsTraversalOwner = Objects.requireNonNull(target.partsTraversalOwner(), "partsTraversalOwner");
         this.partsTraversalDescriptor =
                 Objects.requireNonNull(target.partsTraversalDescriptor(), "partsTraversalDescriptor");
+        this.parameterRefreshOwner = Objects.requireNonNull(target.parameterRefreshOwner(), "parameterRefreshOwner");
+        this.artMeshAlphaCompMethod = target.artMeshAlphaCompMethod();
     }
 
     /** Returns the latest fail-closed rejection reason, or {@code null}. */
@@ -141,8 +151,12 @@ public final class MemoryLeakMitigationTransformer implements ClassFileTransform
             }
             final ClassReader reader = AdapterBytecode.newClassReader(bytes);
             final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
-            final ClassRewriteTracker tracker =
-                    new ClassRewriteTracker(name, expectedSitesForOwner(name, deformerPanelOwner, partsTraversalOwner));
+            final boolean requireOptionalSite =
+                    MemoryLeakMitigationTarget.ART_MESH_SOURCE_OWNER.equals(name) && artMeshAlphaCompMethod != null;
+            final ClassRewriteTracker tracker = new ClassRewriteTracker(
+                    name,
+                    expectedSitesForOwner(name, deformerPanelOwner, partsTraversalOwner, parameterRefreshOwner),
+                    requireOptionalSite);
             reader.accept(
                     new OwnerDispatchClassVisitor(
                             writer,
@@ -151,7 +165,9 @@ public final class MemoryLeakMitigationTransformer implements ClassFileTransform
                             deformerPanelOwner,
                             deformerCloseMethod,
                             partsTraversalOwner,
-                            partsTraversalDescriptor),
+                            partsTraversalDescriptor,
+                            parameterRefreshOwner,
+                            artMeshAlphaCompMethod),
                     ClassReader.EXPAND_FRAMES);
             if (!tracker.complete()) {
                 failure = "memory leak mitigation anchor drift on " + name + ": " + tracker.describe();
@@ -170,15 +186,43 @@ public final class MemoryLeakMitigationTransformer implements ClassFileTransform
     }
 
     private static int expectedSitesForOwner(
-            final String owner, final String deformerPanelOwner, final String partsTraversalOwner) {
+            final String owner,
+            final String deformerPanelOwner,
+            final String partsTraversalOwner,
+            final String parameterRefreshOwner) {
         if (deformerPanelOwner.equals(owner)) {
             return 3;
         }
-        if (partsTraversalOwner.equals(owner)) {
+        if (partsTraversalOwner.equals(owner) || parameterRefreshOwner.equals(owner)) {
             return 1;
         }
         if (MemoryLeakMitigationTarget.PARTS_PANEL_OWNER.equals(owner)) {
             return 3;
+        }
+        if (MemoryLeakMitigationTarget.UNDO_MANAGER_OWNER.equals(owner)) {
+            return 4;
+        }
+        if (MemoryLeakMitigationTarget.CONTROLLABLE_SOURCE_OWNER.equals(owner)) {
+            return 7;
+        }
+        if (MemoryLeakMitigationTarget.PART_SOURCE_OWNER.equals(owner)) {
+            return 8;
+        }
+        if (MemoryLeakMitigationTarget.DRAWABLE_SOURCE_OWNER.equals(owner)) {
+            return 5;
+        }
+        if (MemoryLeakMitigationTarget.ART_MESH_SOURCE_OWNER.equals(owner)) {
+            return 2;
+        }
+        if (MemoryLeakMitigationTarget.DEFORMER_SOURCE_OWNER.equals(owner)) {
+            return 3;
+        }
+        if (MemoryLeakMitigationTarget.MODEL_SOURCE_OWNER.equals(owner)) {
+            return 5;
+        }
+        if (MemoryLeakMitigationTarget.DRAWABLE_FORM_OWNER.equals(owner)
+                || MemoryLeakMitigationTarget.PART_FORM_OWNER.equals(owner)) {
+            return 2;
         }
         if (MemoryLeakMitigationTarget.GL_BUFFER_FLOAT_OWNER.equals(owner)
                 || MemoryLeakMitigationTarget.GL_BUFFER_INT_OWNER.equals(owner)
@@ -192,15 +236,22 @@ public final class MemoryLeakMitigationTransformer implements ClassFileTransform
     private static final class ClassRewriteTracker {
         private final String owner;
         private final int expectedSites;
+        private final boolean requireOptionalSite;
         private int instrumentedSites;
+        private boolean optionalSiteRecorded;
 
-        private ClassRewriteTracker(final String owner, final int expectedSites) {
+        private ClassRewriteTracker(final String owner, final int expectedSites, final boolean requireOptionalSite) {
             this.owner = owner;
             this.expectedSites = expectedSites;
+            this.requireOptionalSite = requireOptionalSite;
         }
 
         private void recordSite() {
             instrumentedSites++;
+        }
+
+        private void recordOptionalSite() {
+            optionalSiteRecorded = true;
         }
 
         private int sitesAdded() {
@@ -208,11 +259,12 @@ public final class MemoryLeakMitigationTransformer implements ClassFileTransform
         }
 
         private boolean complete() {
-            return instrumentedSites == expectedSites;
+            return instrumentedSites == expectedSites && (!requireOptionalSite || optionalSiteRecorded);
         }
 
         private String describe() {
-            return "expected=" + expectedSites + ", actual=" + instrumentedSites;
+            return "expected=" + expectedSites + ", actual=" + instrumentedSites
+                    + (requireOptionalSite ? ", optionalRecorded=" + optionalSiteRecorded : "");
         }
     }
 
@@ -223,6 +275,8 @@ public final class MemoryLeakMitigationTransformer implements ClassFileTransform
         private final String deformerCloseMethod;
         private final String partsTraversalOwner;
         private final String partsTraversalDescriptor;
+        private final String parameterRefreshOwner;
+        private final String artMeshAlphaCompMethod;
 
         private OwnerDispatchClassVisitor(
                 final ClassWriter writer,
@@ -231,7 +285,9 @@ public final class MemoryLeakMitigationTransformer implements ClassFileTransform
                 final String deformerPanelOwner,
                 final String deformerCloseMethod,
                 final String partsTraversalOwner,
-                final String partsTraversalDescriptor) {
+                final String partsTraversalDescriptor,
+                final String parameterRefreshOwner,
+                final String artMeshAlphaCompMethod) {
             super(Opcodes.ASM9, writer);
             this.tracker = tracker;
             this.partsCloseMethod = partsCloseMethod;
@@ -239,6 +295,8 @@ public final class MemoryLeakMitigationTransformer implements ClassFileTransform
             this.deformerCloseMethod = deformerCloseMethod;
             this.partsTraversalOwner = partsTraversalOwner;
             this.partsTraversalDescriptor = partsTraversalDescriptor;
+            this.parameterRefreshOwner = parameterRefreshOwner;
+            this.artMeshAlphaCompMethod = artMeshAlphaCompMethod;
         }
 
         @Override
@@ -261,7 +319,9 @@ public final class MemoryLeakMitigationTransformer implements ClassFileTransform
                     deformerPanelOwner,
                     deformerCloseMethod,
                     partsTraversalOwner,
-                    partsTraversalDescriptor);
+                    partsTraversalDescriptor,
+                    parameterRefreshOwner,
+                    artMeshAlphaCompMethod);
         }
     }
 
@@ -274,7 +334,9 @@ public final class MemoryLeakMitigationTransformer implements ClassFileTransform
             final String deformerPanelOwner,
             final String deformerCloseMethod,
             final String partsTraversalOwner,
-            final String partsTraversalDescriptor) {
+            final String partsTraversalDescriptor,
+            final String parameterRefreshOwner,
+            final String artMeshAlphaCompMethod) {
         final String owner = tracker.owner;
         if (deformerPanelOwner.equals(owner)) {
             if (MemoryLeakMitigationTarget.PARTS_SET_TREE_METHOD.equals(name)
@@ -297,6 +359,13 @@ public final class MemoryLeakMitigationTransformer implements ClassFileTransform
             if (MemoryLeakMitigationTarget.PARTS_TRAVERSAL_METHOD.equals(name)
                     && partsTraversalDescriptor.equals(descriptor)) {
                 return new PartsDropTraversalMethodVisitor(delegate, tracker);
+            }
+            return delegate;
+        }
+        if (parameterRefreshOwner.equals(owner)) {
+            if (MemoryLeakMitigationTarget.PARAM_REFRESH_INVOKE_METHOD.equals(name)
+                    && MemoryLeakMitigationTarget.PARAM_REFRESH_INVOKE_DESCRIPTOR.equals(descriptor)) {
+                return new ParameterRefreshInvokeVisitor(delegate, tracker);
             }
             return delegate;
         }
@@ -387,6 +456,135 @@ public final class MemoryLeakMitigationTransformer implements ClassFileTransform
                     && MemoryLeakMitigationTarget.VOID_METHOD_DESCRIPTOR.equals(descriptor)) {
                 return returnConsumer(delegate, tracker, MemoryLeakMitigationBridge.UNDO_CLEANUP_SLOT, SLOT_THIS);
             }
+            if ((MemoryLeakMitigationTarget.UNDO_METHOD.equals(name)
+                            || MemoryLeakMitigationTarget.REDO_METHOD.equals(name)
+                            || MemoryLeakMitigationTarget.REVERT_METHOD.equals(name))
+                    && MemoryLeakMitigationTarget.VOID_METHOD_DESCRIPTOR.equals(descriptor)) {
+                return entryConsumer(delegate, tracker, MemoryLeakMitigationBridge.MODEL_EPOCH_BUMP_SLOT, SLOT_THIS);
+            }
+
+        } else if (owner.equals(MemoryLeakMitigationTarget.CONTROLLABLE_SOURCE_OWNER)) {
+            if ((MemoryLeakMitigationTarget.SET_LOCAL_NAME_METHOD.equals(name)
+                            && MemoryLeakMitigationTarget.SET_LOCAL_NAME_DESCRIPTOR.equals(descriptor))
+                    || ((MemoryLeakMitigationTarget.SET_VISIBLE_METHOD.equals(name)
+                                    || MemoryLeakMitigationTarget.SET_LOCKED_METHOD.equals(name))
+                            && MemoryLeakMitigationTarget.BOOLEAN_SETTER_DESCRIPTOR.equals(descriptor))
+                    || (MemoryLeakMitigationTarget.SET_PARENT_GUID_METHOD.equals(name)
+                            && MemoryLeakMitigationTarget.SET_PARENT_GUID_DESCRIPTOR.equals(descriptor))
+                    || (MemoryLeakMitigationTarget.INTERNAL_SET_PARENT_METHOD.equals(name)
+                            && MemoryLeakMitigationTarget.INTERNAL_SET_PARENT_DESCRIPTOR.equals(descriptor))
+                    || (MemoryLeakMitigationTarget.INTERNAL_SET_VIS_LOCK_METHOD.equals(name)
+                            && MemoryLeakMitigationTarget.PARTS_BOOLEAN_PAIR_DESCRIPTOR.equals(descriptor))
+                    || (MemoryLeakMitigationTarget.REINIT_METHOD.equals(name)
+                            && MemoryLeakMitigationTarget.REINIT_DESCRIPTOR.equals(descriptor))) {
+                return entryConsumer(delegate, tracker, MemoryLeakMitigationBridge.MODEL_EPOCH_BUMP_SLOT, SLOT_THIS);
+            }
+
+        } else if (owner.equals(MemoryLeakMitigationTarget.PART_SOURCE_OWNER)) {
+            if ((MemoryLeakMitigationTarget.SET_ID_METHOD.equals(name)
+                            && MemoryLeakMitigationTarget.SET_PART_ID_DESCRIPTOR.equals(descriptor))
+                    || (MemoryLeakMitigationTarget.SET_TARGET_DEFORMER_GUID_METHOD.equals(name)
+                            && MemoryLeakMitigationTarget.SET_TARGET_DEFORMER_GUID_DESCRIPTOR.equals(descriptor))
+                    || (MemoryLeakMitigationTarget.ADD_CHILD_METHOD.equals(name)
+                            && MemoryLeakMitigationTarget.ADD_CHILD_DESCRIPTOR.equals(descriptor))
+                    || (MemoryLeakMitigationTarget.REMOVE_CHILD_METHOD.equals(name)
+                            && MemoryLeakMitigationTarget.REMOVE_CHILD_DESCRIPTOR.equals(descriptor))
+                    || (MemoryLeakMitigationTarget.REMOVE_CHILD_AT_METHOD.equals(name)
+                            && MemoryLeakMitigationTarget.INT_SETTER_DESCRIPTOR.equals(descriptor))
+                    || (MemoryLeakMitigationTarget.REMOVE_ALL_CHILDREN_METHOD.equals(name)
+                            && MemoryLeakMitigationTarget.VOID_METHOD_DESCRIPTOR.equals(descriptor))
+                    || (MemoryLeakMitigationTarget.SET_VISIBLE_AND_LOCK_IN_HIERARCHY_METHOD.equals(name)
+                            && MemoryLeakMitigationTarget.VOID_METHOD_DESCRIPTOR.equals(descriptor))
+                    || (MemoryLeakMitigationTarget.REINIT_METHOD.equals(name)
+                            && MemoryLeakMitigationTarget.REINIT_DESCRIPTOR.equals(descriptor))) {
+                return entryConsumer(delegate, tracker, MemoryLeakMitigationBridge.MODEL_EPOCH_BUMP_SLOT, SLOT_THIS);
+            }
+
+        } else if (owner.equals(MemoryLeakMitigationTarget.DRAWABLE_SOURCE_OWNER)) {
+            if ((MemoryLeakMitigationTarget.SET_ID_METHOD.equals(name)
+                            && MemoryLeakMitigationTarget.SET_DRAWABLE_ID_DESCRIPTOR.equals(descriptor))
+                    || (MemoryLeakMitigationTarget.SET_TARGET_DEFORMER_GUID_METHOD.equals(name)
+                            && MemoryLeakMitigationTarget.SET_TARGET_DEFORMER_GUID_DESCRIPTOR.equals(descriptor))
+                    || (MemoryLeakMitigationTarget.SET_CLIP_GUID_LIST_METHOD.equals(name)
+                            && MemoryLeakMitigationTarget.SET_CLIP_GUID_LIST_DESCRIPTOR.equals(descriptor))
+                    || (MemoryLeakMitigationTarget.SET_INVERT_CLIPPING_MASK_METHOD.equals(name)
+                            && MemoryLeakMitigationTarget.BOOLEAN_SETTER_DESCRIPTOR.equals(descriptor))
+                    || (MemoryLeakMitigationTarget.REINIT_METHOD.equals(name)
+                            && MemoryLeakMitigationTarget.REINIT_DESCRIPTOR.equals(descriptor))) {
+                return entryConsumer(delegate, tracker, MemoryLeakMitigationBridge.MODEL_EPOCH_BUMP_SLOT, SLOT_THIS);
+            }
+
+        } else if (owner.equals(MemoryLeakMitigationTarget.ART_MESH_SOURCE_OWNER)) {
+            if ((MemoryLeakMitigationTarget.SET_COLOR_COMP_METHOD.equals(name)
+                            && MemoryLeakMitigationTarget.SET_COLOR_COMP_DESCRIPTOR.equals(descriptor))
+                    || (MemoryLeakMitigationTarget.REINIT_METHOD.equals(name)
+                            && MemoryLeakMitigationTarget.REINIT_DESCRIPTOR.equals(descriptor))) {
+                return entryConsumer(delegate, tracker, MemoryLeakMitigationBridge.MODEL_EPOCH_BUMP_SLOT, SLOT_THIS);
+            }
+            if (artMeshAlphaCompMethod != null
+                    && artMeshAlphaCompMethod.equals(name)
+                    && MemoryLeakMitigationTarget.SET_ALPHA_COMP_DESCRIPTOR.equals(descriptor)) {
+                return optionalEntryConsumer(
+                        delegate, tracker, MemoryLeakMitigationBridge.MODEL_EPOCH_BUMP_SLOT, SLOT_THIS);
+            }
+
+        } else if (owner.equals(MemoryLeakMitigationTarget.DEFORMER_SOURCE_OWNER)) {
+            if ((MemoryLeakMitigationTarget.SET_ID_METHOD.equals(name)
+                            && MemoryLeakMitigationTarget.SET_DEFORMER_ID_DESCRIPTOR.equals(descriptor))
+                    || (MemoryLeakMitigationTarget.SET_TARGET_DEFORMER_GUID_METHOD.equals(name)
+                            && MemoryLeakMitigationTarget.SET_TARGET_DEFORMER_GUID_DESCRIPTOR.equals(descriptor))
+                    || (MemoryLeakMitigationTarget.REINIT_METHOD.equals(name)
+                            && MemoryLeakMitigationTarget.REINIT_DESCRIPTOR.equals(descriptor))) {
+                return entryConsumer(delegate, tracker, MemoryLeakMitigationBridge.MODEL_EPOCH_BUMP_SLOT, SLOT_THIS);
+            }
+
+        } else if (owner.equals(MemoryLeakMitigationTarget.MODEL_SOURCE_OWNER)) {
+            if (((MemoryLeakMitigationTarget.UPDATE_MODEL_INSTANCES_METHOD.equals(name)
+                                    || MemoryLeakMitigationTarget.UPDATE_VISIBLE_LOCK_HIERARCHY_METHOD.equals(name))
+                            && MemoryLeakMitigationTarget.VOID_METHOD_DESCRIPTOR.equals(descriptor))
+                    || ((MemoryLeakMitigationTarget.ADD_CONTROLLABLE_SOURCE_METHOD.equals(name)
+                                    || MemoryLeakMitigationTarget.REMOVE_CONTROLLABLE_SOURCE_METHOD.equals(name))
+                            && MemoryLeakMitigationTarget.CONTROLLABLE_SOURCE_CONSUMER_DESCRIPTOR.equals(descriptor))
+                    || (MemoryLeakMitigationTarget.REINIT_METHOD.equals(name)
+                            && MemoryLeakMitigationTarget.REINIT_DESCRIPTOR.equals(descriptor))) {
+                return entryConsumer(delegate, tracker, MemoryLeakMitigationBridge.MODEL_EPOCH_BUMP_SLOT, SLOT_THIS);
+            }
+
+        } else if (owner.equals(MemoryLeakMitigationTarget.EDIT_MODE_OWNER)) {
+            if (MemoryLeakMitigationTarget.UPDATE_LAST_MODIFIED_TIME_METHOD.equals(name)
+                    && MemoryLeakMitigationTarget.VOID_METHOD_DESCRIPTOR.equals(descriptor)) {
+                return entryConsumer(delegate, tracker, MemoryLeakMitigationBridge.MODEL_EPOCH_BUMP_SLOT, SLOT_THIS);
+            }
+
+        } else if (owner.equals(MemoryLeakMitigationTarget.DRAWABLE_OWNER)) {
+            if (MemoryLeakMitigationTarget.SET_CLIPPER_METHOD.equals(name)
+                    && MemoryLeakMitigationTarget.BOOLEAN_SETTER_DESCRIPTOR.equals(descriptor)) {
+                return guardedBooleanSetter(
+                        delegate,
+                        tracker,
+                        MemoryLeakMitigationTarget.DRAWABLE_OWNER,
+                        MemoryLeakMitigationTarget.IS_CLIPPER_METHOD);
+            }
+
+        } else if (owner.equals(MemoryLeakMitigationTarget.DRAWABLE_FORM_OWNER)) {
+            if (MemoryLeakMitigationTarget.SET_ZERO_METHOD.equals(name)
+                    && MemoryLeakMitigationTarget.VOID_METHOD_DESCRIPTOR.equals(descriptor)) {
+                return entryConsumer(delegate, tracker, MemoryLeakMitigationBridge.DRAW_ORDER_ZERO_SLOT, SLOT_THIS);
+            }
+            if (MemoryLeakMitigationTarget.SET_DRAW_ORDER_METHOD.equals(name)
+                    && MemoryLeakMitigationTarget.INT_SETTER_DESCRIPTOR.equals(descriptor)) {
+                return guardedDrawOrderSetter(delegate, tracker, MemoryLeakMitigationTarget.DRAWABLE_FORM_OWNER);
+            }
+
+        } else if (owner.equals(MemoryLeakMitigationTarget.PART_FORM_OWNER)) {
+            if (MemoryLeakMitigationTarget.INTERPOLATE_METHOD.equals(name)
+                    && MemoryLeakMitigationTarget.PART_FORM_INTERPOLATE_DESCRIPTOR.equals(descriptor)) {
+                return entryConsumer(delegate, tracker, MemoryLeakMitigationBridge.DRAW_ORDER_ZERO_SLOT, SLOT_THIS);
+            }
+            if (MemoryLeakMitigationTarget.SET_DRAW_ORDER_METHOD.equals(name)
+                    && MemoryLeakMitigationTarget.INT_SETTER_DESCRIPTOR.equals(descriptor)) {
+                return guardedDrawOrderSetter(delegate, tracker, MemoryLeakMitigationTarget.PART_FORM_OWNER);
+            }
 
         } else if (owner.equals(MemoryLeakMitigationTarget.MODELING_DOC_OWNER)) {
             if (MemoryLeakMitigationTarget.CLOSE_FILE_METHOD.equals(name)
@@ -451,6 +649,74 @@ public final class MemoryLeakMitigationTransformer implements ClassFileTransform
             public void visitCode() {
                 super.visitCode();
                 emitConsumerNotify(mv, slotKey, argLocalSlot);
+                tracker.recordSite();
+            }
+        };
+    }
+
+    private static MethodVisitor optionalEntryConsumer(
+            final MethodVisitor delegate,
+            final ClassRewriteTracker tracker,
+            final String slotKey,
+            final int argLocalSlot) {
+        return new MethodVisitor(Opcodes.ASM9, delegate) {
+            @Override
+            public void visitCode() {
+                super.visitCode();
+                emitConsumerNotify(mv, slotKey, argLocalSlot);
+                tracker.recordOptionalSite();
+            }
+        };
+    }
+
+    private static MethodVisitor guardedBooleanSetter(
+            final MethodVisitor delegate,
+            final ClassRewriteTracker tracker,
+            final String owner,
+            final String getterName) {
+        return new MethodVisitor(Opcodes.ASM9, delegate) {
+            @Override
+            public void visitCode() {
+                super.visitCode();
+                final Label unchanged = new Label();
+                mv.visitVarInsn(Opcodes.ILOAD, SLOT_ARG1);
+                mv.visitVarInsn(Opcodes.ALOAD, SLOT_THIS);
+                mv.visitMethodInsn(
+                        Opcodes.INVOKEVIRTUAL,
+                        owner,
+                        getterName,
+                        MemoryLeakMitigationTarget.BOOLEAN_GETTER_DESCRIPTOR,
+                        false);
+                mv.visitJumpInsn(Opcodes.IF_ICMPEQ, unchanged);
+                emitConsumerNotify(mv, MemoryLeakMitigationBridge.MODEL_EPOCH_BUMP_SLOT, SLOT_THIS);
+                mv.visitLabel(unchanged);
+                tracker.recordSite();
+            }
+        };
+    }
+
+    private static MethodVisitor guardedDrawOrderSetter(
+            final MethodVisitor delegate, final ClassRewriteTracker tracker, final String owner) {
+        return new MethodVisitor(Opcodes.ASM9, delegate) {
+            @Override
+            public void visitCode() {
+                super.visitCode();
+                final Label notify = new Label();
+                final Label unchanged = new Label();
+                mv.visitVarInsn(Opcodes.ILOAD, SLOT_ARG1);
+                mv.visitJumpInsn(Opcodes.IFEQ, notify);
+                mv.visitVarInsn(Opcodes.ILOAD, SLOT_ARG1);
+                mv.visitVarInsn(Opcodes.ALOAD, SLOT_THIS);
+                mv.visitMethodInsn(
+                        Opcodes.INVOKEVIRTUAL,
+                        owner,
+                        MemoryLeakMitigationTarget.GET_DRAW_ORDER_METHOD,
+                        MemoryLeakMitigationTarget.INT_GETTER_DESCRIPTOR,
+                        false);
+                mv.visitJumpInsn(Opcodes.IF_ICMPEQ, unchanged);
+                mv.visitLabel(notify);
+                emitBiConsumerIntNotify(mv, MemoryLeakMitigationBridge.DRAW_ORDER_SET_SLOT, SLOT_THIS, SLOT_ARG1);
+                mv.visitLabel(unchanged);
                 tracker.recordSite();
             }
         };
@@ -553,6 +819,90 @@ public final class MemoryLeakMitigationTransformer implements ClassFileTransform
         mv.visitLabel(fallback);
         mv.visitInsn(Opcodes.POP);
         mv.visitLabel(done);
+    }
+
+    private static void emitRunnableNotify(final MethodVisitor mv, final String slotKey) {
+        final Label fallback = new Label();
+        final Label done = new Label();
+        SlotBridgeEmitter.emitGetSlot(mv, slotKey);
+        mv.visitInsn(Opcodes.DUP);
+        mv.visitTypeInsn(Opcodes.INSTANCEOF, RUNNABLE_OWNER);
+        mv.visitJumpInsn(Opcodes.IFEQ, fallback);
+        mv.visitTypeInsn(Opcodes.CHECKCAST, RUNNABLE_OWNER);
+        mv.visitMethodInsn(Opcodes.INVOKEINTERFACE, RUNNABLE_OWNER, RUNNABLE_RUN_METHOD, RUNNABLE_RUN_DESCRIPTOR, true);
+        mv.visitJumpInsn(Opcodes.GOTO, done);
+        mv.visitLabel(fallback);
+        mv.visitInsn(Opcodes.POP);
+        mv.visitLabel(done);
+    }
+
+    private static void emitBiConsumerIntNotify(
+            final MethodVisitor mv, final String slotKey, final int firstArgSlot, final int intArgSlot) {
+        final Label fallback = new Label();
+        final Label done = new Label();
+        SlotBridgeEmitter.emitGetSlot(mv, slotKey);
+        mv.visitInsn(Opcodes.DUP);
+        mv.visitTypeInsn(Opcodes.INSTANCEOF, BICONSUMER_OWNER);
+        mv.visitJumpInsn(Opcodes.IFEQ, fallback);
+        mv.visitTypeInsn(Opcodes.CHECKCAST, BICONSUMER_OWNER);
+        mv.visitVarInsn(Opcodes.ALOAD, firstArgSlot);
+        mv.visitVarInsn(Opcodes.ILOAD, intArgSlot);
+        mv.visitMethodInsn(
+                Opcodes.INVOKESTATIC, INTEGER_OWNER, INTEGER_VALUE_OF_METHOD, INTEGER_VALUE_OF_DESCRIPTOR, false);
+        mv.visitMethodInsn(
+                Opcodes.INVOKEINTERFACE,
+                BICONSUMER_OWNER,
+                BICONSUMER_ACCEPT_METHOD,
+                BICONSUMER_ACCEPT_DESCRIPTOR,
+                true);
+        mv.visitJumpInsn(Opcodes.GOTO, done);
+        mv.visitLabel(fallback);
+        mv.visitInsn(Opcodes.POP);
+        mv.visitLabel(done);
+    }
+
+    private static final class ParameterRefreshInvokeVisitor extends MethodVisitor {
+        private final ClassRewriteTracker tracker;
+        private final Label tryStart = new Label();
+        private final Label tryEnd = new Label();
+        private final Label catchHandler = new Label();
+        private boolean entered;
+        private boolean returned;
+
+        private ParameterRefreshInvokeVisitor(final MethodVisitor delegate, final ClassRewriteTracker tracker) {
+            super(Opcodes.ASM9, delegate);
+            this.tracker = tracker;
+        }
+
+        @Override
+        public void visitCode() {
+            super.visitCode();
+            mv.visitTryCatchBlock(tryStart, tryEnd, catchHandler, null);
+            emitRunnableNotify(mv, MemoryLeakMitigationBridge.PARAM_REFRESH_ENTER_SLOT);
+            mv.visitLabel(tryStart);
+            entered = true;
+        }
+
+        @Override
+        public void visitInsn(final int opcode) {
+            if (opcode == Opcodes.ARETURN) {
+                emitRunnableNotify(mv, MemoryLeakMitigationBridge.PARAM_REFRESH_EXIT_SLOT);
+                returned = true;
+            }
+            super.visitInsn(opcode);
+        }
+
+        @Override
+        public void visitMaxs(final int maxStack, final int maxLocals) {
+            mv.visitLabel(tryEnd);
+            mv.visitLabel(catchHandler);
+            emitRunnableNotify(mv, MemoryLeakMitigationBridge.PARAM_REFRESH_EXIT_SLOT);
+            mv.visitInsn(Opcodes.ATHROW);
+            if (entered && returned) {
+                tracker.recordSite();
+            }
+            super.visitMaxs(maxStack, maxLocals);
+        }
     }
 
     private static final class PartsUpdateMethodVisitor extends MethodVisitor {

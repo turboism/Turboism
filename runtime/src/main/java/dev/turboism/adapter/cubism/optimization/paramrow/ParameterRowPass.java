@@ -5,6 +5,7 @@ import java.lang.ref.WeakReference;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.LongSupplier;
 
 /**
  * Runs one incremental Parameter Palette pass over one controller and reports what it touched.
@@ -13,14 +14,18 @@ import java.util.Objects;
  * that state when the palette structure, the document or the model changed, and otherwise touches
  * only the rows whose selection, lock state, keyform geometry or painted appearance moved.</p>
  *
- * <p>Keyform signatures are recomputed only when the recorded edit identity no longer proves them
- * current. A document that is mid-edit, or that holds an open undo transaction, keeps changing
- * geometry without moving the undo cursor, so such a pass always rehashes.</p>
+ * <p>Keyform signatures are recomputed only when the recorded edit identity and event-driven
+ * mutation epochs no longer prove them current. During an active edit or open undo transaction,
+ * unchanged passes elide the full model scan whenever both the keyform-grid and morph-target epoch
+ * slots are active and unchanged, and fail closed to full rehashing if either slot is absent.</p>
  *
  * <p>The pass owns no lifecycle and publishes nothing: the caller decides when a pass runs and
  * accumulates the counters it returns.</p>
  */
 final class ParameterRowPass {
+
+    /** Sentinel returned by epoch readers when event-driven mutation tracking is not active. */
+    static final long UNAVAILABLE_EPOCH = 0L;
 
     private static final int SIGNATURE_SLOT = 0;
     private static final int CACHED_VALUE_PAIR_SIZE = 2;
@@ -29,6 +34,8 @@ final class ParameterRowPass {
     private final ParameterRowHostAccess host;
     private final ParameterRowKeyformHasher keyformHasher;
     private final ParameterRowVisualSync visualSync;
+    private final LongSupplier keyformGridEpochReader;
+    private final LongSupplier morphEpochReader;
 
     private final long[] rowSignature = new long[1];
 
@@ -41,9 +48,20 @@ final class ParameterRowPass {
             final ParameterRowHostAccess host,
             final ParameterRowKeyformHasher keyformHasher,
             final ParameterRowVisualSync visualSync) {
+        this(host, keyformHasher, visualSync, () -> UNAVAILABLE_EPOCH, () -> UNAVAILABLE_EPOCH);
+    }
+
+    ParameterRowPass(
+            final ParameterRowHostAccess host,
+            final ParameterRowKeyformHasher keyformHasher,
+            final ParameterRowVisualSync visualSync,
+            final LongSupplier keyformGridEpochReader,
+            final LongSupplier morphEpochReader) {
         this.host = Objects.requireNonNull(host, "host");
         this.keyformHasher = Objects.requireNonNull(keyformHasher, "keyformHasher");
         this.visualSync = Objects.requireNonNull(visualSync, "visualSync");
+        this.keyformGridEpochReader = Objects.requireNonNull(keyformGridEpochReader, "keyformGridEpochReader");
+        this.morphEpochReader = Objects.requireNonNull(morphEpochReader, "morphEpochReader");
     }
 
     /** One row's recorded state: when it was last visited and what it last painted. */
@@ -68,6 +86,10 @@ final class ParameterRowPass {
         int flatRowsCount;
         long passId = INITIAL_PASS_ID;
         boolean keyformHashesValid;
+        boolean recordedEditIdle;
+        boolean epochsRecorded;
+        long keyformGridEpoch;
+        long morphEpoch;
         WeakReference<Object> editModeRef;
         long lastModifiedTimeMs;
         long allObjectsCount;
@@ -113,7 +135,16 @@ final class ParameterRowPass {
                     && linkedUndoSize == probe.linkedUndoSize();
         }
 
-        void recordEditState(final ParameterRowHostAccess.EditStateProbe probe) {
+        boolean matchesEpochs(final long liveKeyformGridEpoch, final long liveMorphEpoch) {
+            return epochsRecorded && keyformGridEpoch == liveKeyformGridEpoch && morphEpoch == liveMorphEpoch;
+        }
+
+        void recordEditState(
+                final ParameterRowHostAccess.EditStateProbe probe,
+                final boolean editIdle,
+                final long liveKeyformGridEpoch,
+                final long liveMorphEpoch,
+                final boolean recordEpochs) {
             lastModifiedTimeMs = probe.lastModifiedTimeMs();
             allObjectsCount = probe.allObjectsCount();
             undoPos = probe.undoPos();
@@ -128,11 +159,19 @@ final class ParameterRowPass {
             linkedUndoManagerRef = updateRef(linkedUndoManagerRef, probe.linkedUndoManager());
             hasLinkedTopUndo = probe.linkedTopUndo() != null;
             linkedTopUndoRef = updateRef(linkedTopUndoRef, probe.linkedTopUndo());
+            recordedEditIdle = editIdle;
+            epochsRecorded = recordEpochs;
+            keyformGridEpoch = recordEpochs ? liveKeyformGridEpoch : UNAVAILABLE_EPOCH;
+            morphEpoch = recordEpochs ? liveMorphEpoch : UNAVAILABLE_EPOCH;
             keyformHashesValid = true;
         }
 
         void clearEditState() {
             keyformHashesValid = false;
+            recordedEditIdle = false;
+            epochsRecorded = false;
+            keyformGridEpoch = UNAVAILABLE_EPOCH;
+            morphEpoch = UNAVAILABLE_EPOCH;
             editModeRef = null;
             undoManagerRef = null;
             hasTopUndo = false;
@@ -273,10 +312,13 @@ final class ParameterRowPass {
     }
 
     /**
-     * Recomputes the keyform signatures unless the recorded edit identity proves they still hold.
+     * Recomputes the keyform signatures unless the recorded edit identity and event-driven
+     * mutation epochs prove they still hold.
      *
-     * <p>Elision needs three conditions: a previous pass recorded an identity, the document is not
-     * mid-edit, and no undo transaction is open.</p>
+     * <p>When both the keyform-grid and morph-target epoch slots are active, passes during an
+     * active edit or open undo transaction elide the full model scan as long as the document edit
+     * state and both epochs are unchanged. If either epoch slot is absent, active-edit passes fail
+     * closed and rehash.</p>
      *
      * @return {@code true} when the pass recomputed the signatures
      */
@@ -285,13 +327,23 @@ final class ParameterRowPass {
             throws Throwable {
         final ParameterRowHostAccess.EditStateProbe probe = host.readEditState(doc, model);
         final boolean editIdle = probe != null && !probe.editing() && probe.currentUndo() == null;
-        if (!baseline && editIdle && snapshot.matchesEditState(probe)) {
+        final long keyformGridEpoch = keyformGridEpochReader.getAsLong();
+        final long morphEpoch = morphEpochReader.getAsLong();
+        final boolean epochTrackingActive = keyformGridEpoch > UNAVAILABLE_EPOCH && morphEpoch > UNAVAILABLE_EPOCH;
+        final boolean canReuse = !baseline
+                && probe != null
+                && (editIdle || epochTrackingActive)
+                && snapshot.matchesEditState(probe)
+                && (epochTrackingActive
+                        ? snapshot.matchesEpochs(keyformGridEpoch, morphEpoch)
+                        : snapshot.recordedEditIdle);
+        if (canReuse) {
             return false;
         }
         ParameterRowKeyformHasher.clearSignatures(snapshot.keyformHashes);
         keyformHasher.hashKeyforms(model, snapshot.keyformHashes);
-        if (editIdle) {
-            snapshot.recordEditState(probe);
+        if (probe != null && (editIdle || epochTrackingActive)) {
+            snapshot.recordEditState(probe, editIdle, keyformGridEpoch, morphEpoch, epochTrackingActive);
         } else {
             snapshot.clearEditState();
         }
