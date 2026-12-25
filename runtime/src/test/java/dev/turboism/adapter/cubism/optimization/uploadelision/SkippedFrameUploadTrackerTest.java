@@ -753,6 +753,168 @@ public class SkippedFrameUploadTrackerTest {
         assertEquals(2L, stats.get("observerFailures"));
     }
 
+    @Test
+    void maxCapacitySinglePendingUploadConfirmsAndClearsAllReferences() throws Exception {
+        final SkippedFrameUploadTracker tracker =
+                new SkippedFrameUploadTracker(SkippedFrameUploadTracker.Compare.CONTENT);
+        final Object context = new Object();
+        final int nameMask = System.identityHashCode(context) ^ 733_103;
+        final FloatBuffer seedPayload = FloatBuffer.wrap(new float[] {1f, 2f, 3f, 4f});
+        for (int ordinal = 1; ordinal <= 2_000; ordinal++) {
+            final int name = nameMask ^ ordinal;
+            assertFalse(upload(tracker, context, name, 16, seedPayload, 0, 4, true, true));
+        }
+        assertEquals(16_384L, tracker.snapshot(true).get("capacity"));
+        assertEquals(0, tracker.pendingUploadCount());
+
+        // Clear all populated slots and verify every buffer/snapshot reference is released.
+        tracker.clearedExternally(SkippedFrameUploadTracker.ClearKind.NON_SKIPPED);
+        for (final Object entry : entries(tracker)) {
+            assertNull(field(entry, "buffer"), "buffer must be released after clearAll");
+            assertNull(field(entry, "snapshot"), "snapshot must be released after clearAll");
+        }
+        assertEquals(0L, tracker.snapshot(true).get("entries"));
+        assertEquals(0L, tracker.snapshot(true).get("snapshotBytes"));
+        assertEquals(0, tracker.pendingUploadCount());
+
+        // Empty-table clearAll must remain a safe O(1) no-op on entries.
+        tracker.clearedExternally(SkippedFrameUploadTracker.ClearKind.NON_SKIPPED);
+        assertEquals(0L, tracker.snapshot(true).get("entries"));
+        assertEquals(0L, tracker.snapshot(true).get("snapshotBytes"));
+
+        // Stage a single upload at max capacity and confirm it via checkedError(context, 0).
+        final FloatBuffer single = FloatBuffer.wrap(new float[] {9f, 8f, 7f, 6f});
+        assertFalse(tracker.consider(context, 99, 16, single, 0, 4, true, true, SkippedFrameUploadTracker.Kind.FLOAT));
+        assertEquals(0, tracker.pendingUploadCount(), "consult alone must not enqueue pending upload");
+        tracker.uploadReturned(context);
+        assertEquals(1, tracker.pendingUploadCount());
+        tracker.checkedError(context, 0);
+        assertEquals(0, tracker.pendingUploadCount(), "checkedError(0) must drain pending uploads");
+        assertTrue(
+                tracker.consider(
+                        context,
+                        99,
+                        16,
+                        FloatBuffer.wrap(new float[] {9f, 8f, 7f, 6f}),
+                        0,
+                        4,
+                        true,
+                        true,
+                        SkippedFrameUploadTracker.Kind.FLOAT),
+                "confirmed single upload at max capacity must elide");
+    }
+
+    @Test
+    void repeatedPendingUploadsToSameSlotAreDeduplicated() {
+        final SkippedFrameUploadTracker tracker =
+                new SkippedFrameUploadTracker(SkippedFrameUploadTracker.Compare.CONTENT);
+        final FloatBuffer v1 = FloatBuffer.wrap(new float[] {1f, 2f, 3f, 4f});
+        final FloatBuffer v2 = FloatBuffer.wrap(new float[] {5f, 6f, 7f, 8f});
+        final FloatBuffer v3 = FloatBuffer.wrap(new float[] {9f, 10f, 11f, 12f});
+
+        assertFalse(tracker.consider(gl, 7, 16, v1, 0, 4, true, true, SkippedFrameUploadTracker.Kind.FLOAT));
+        tracker.uploadReturned(gl);
+        assertEquals(1, tracker.pendingUploadCount());
+
+        assertFalse(tracker.consider(gl, 7, 16, v2, 0, 4, true, true, SkippedFrameUploadTracker.Kind.FLOAT));
+        tracker.uploadReturned(gl);
+        assertEquals(1, tracker.pendingUploadCount(), "same slot staged twice must not duplicate pending entry");
+
+        assertFalse(tracker.consider(gl, 7, 16, v3, 0, 4, true, true, SkippedFrameUploadTracker.Kind.FLOAT));
+        tracker.uploadReturned(gl);
+        assertEquals(1, tracker.pendingUploadCount());
+
+        tracker.checkedError(gl, 0);
+        assertEquals(0, tracker.pendingUploadCount());
+        assertFalse(
+                tracker.consider(gl, 7, 16, v1, 0, 4, true, true, SkippedFrameUploadTracker.Kind.FLOAT),
+                "older payload must not match the latest confirmed upload");
+        tracker.uploadReturned(gl);
+        tracker.checkedError(gl, 0);
+        assertTrue(tracker.consider(gl, 7, 16, v1, 0, 4, true, true, SkippedFrameUploadTracker.Kind.FLOAT));
+    }
+
+    @Test
+    void pendingUploadsSurviveGrowthAndRehash() {
+        final SkippedFrameUploadTracker tracker =
+                new SkippedFrameUploadTracker(SkippedFrameUploadTracker.Compare.IDENTITY);
+        final Object context = new Object();
+        final int nameMask = System.identityHashCode(context) ^ 733_103;
+        final int distinct = 2_000;
+        final boolean[] recorded = new boolean[distinct + 1];
+        long failedInserts = 0L;
+
+        // Stage all uploads without calling checkedError until after multiple table growths.
+        for (int ordinal = 1; ordinal <= distinct; ordinal++) {
+            final int name = nameMask ^ ordinal;
+            assertFalse(tracker.consider(
+                    context, name, 16, payload(context, name), 0, 8, true, true, SkippedFrameUploadTracker.Kind.INDEX));
+            final long failures = tracker.snapshot(true).get("failedInserts");
+            recorded[ordinal] = failures == failedInserts;
+            failedInserts = failures;
+            tracker.uploadReturned(context);
+        }
+
+        final var beforeConfirm = tracker.snapshot(true);
+        assertEquals(16_384L, beforeConfirm.get("capacity"));
+        assertEquals(5L, beforeConfirm.get("grows"));
+        assertEquals(
+                beforeConfirm.get("entries").intValue(),
+                tracker.pendingUploadCount(),
+                "every recorded upload must remain pending across rehashes");
+
+        tracker.checkedError(context, 0);
+        assertEquals(0, tracker.pendingUploadCount());
+
+        for (int ordinal = 1; ordinal <= distinct; ordinal++) {
+            final int name = nameMask ^ ordinal;
+            assertEquals(
+                    recorded[ordinal],
+                    tracker.consider(
+                            context,
+                            name,
+                            16,
+                            payload(context, name),
+                            0,
+                            8,
+                            true,
+                            true,
+                            SkippedFrameUploadTracker.Kind.INDEX),
+                    "every upload staged before rehash must be confirmed after checkedError(0)");
+        }
+    }
+
+    @Test
+    void clearGenerationWrapAroundPerformsFallbackResetWithoutFalseHits() throws Exception {
+        final SkippedFrameUploadTracker tracker =
+                new SkippedFrameUploadTracker(SkippedFrameUploadTracker.Compare.IDENTITY);
+        final java.lang.reflect.Field genField = SkippedFrameUploadTracker.class.getDeclaredField("clearGeneration");
+        genField.setAccessible(true);
+
+        // Establish a baseline in generation 1 (default initial clearGeneration is 1; first gl adoption clears to 2).
+        assertFalse(upload(tracker, gl, 7, 16, buffer, 0, 8, true, true));
+        assertTrue(upload(tracker, gl, 7, 16, buffer, 0, 8, true, true));
+
+        // Force an occupied entry to carry clearGeneration == 1 and set tracker.clearGeneration = -1,
+        // so the next clearAll wraps -1 -> 0 -> 1.
+        final Object occupied = occupiedEntry(tracker);
+        final java.lang.reflect.Field entryGenField = occupied.getClass().getDeclaredField("clearGeneration");
+        entryGenField.setAccessible(true);
+        entryGenField.setInt(occupied, 1);
+        genField.setInt(tracker, -1);
+
+        tracker.clearedExternally(SkippedFrameUploadTracker.ClearKind.LIFECYCLE);
+        assertEquals(1, genField.getInt(tracker), "wrapped clearGeneration must reset to 1");
+        for (final Object entry : entries(tracker)) {
+            assertEquals(0, entryGenField.getInt(entry), "wrap-around fallback must reset every slot generation to 0");
+            assertNull(field(entry, "buffer"));
+            assertNull(field(entry, "snapshot"));
+        }
+        assertFalse(
+                tracker.consider(gl, 7, 16, buffer, 0, 8, true, true, SkippedFrameUploadTracker.Kind.INDEX),
+                "historical slot with generation 1 must not falsely hit after wrap-around");
+    }
+
     // The identity-mode baseline requires the same buffer object; keep one
     // stable payload per (context, name) so repeats re-send it.
     private final java.util.Map<String, IntBuffer> payloads = new java.util.HashMap<>();
