@@ -226,7 +226,8 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
                     EXPORT_PHYSICS_SETTINGS,
                     EXPORT_VIDEO,
                     EXPORT_ANIMATED_GIF,
-                    EXPORT_PNG_SEQUENCE -> CubismOperation.EXPORT_PROJECT;
+                    EXPORT_PNG_SEQUENCE,
+                    EXPORT_COLLECTED_ANIMATION -> CubismOperation.EXPORT_PROJECT;
             case CSV_IMPORT_MODEL_IDS_PARAMETER -> CubismOperation.IMPORT_PARAMETER_VALUES;
             case CSV_EXPORT_MODEL_IDS_PARAMETER -> CubismOperation.EXPORT_PARAMETER_VALUES;
             case CSV_IMPORT_MODEL_IDS, CSV_EXPORT_MODEL_IDS, REPLACE_MODEL, REPLACE_MODEL_RESOURCE -> null;

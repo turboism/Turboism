@@ -102,6 +102,19 @@ public final class EditorFileCommandsVerificationManifest {
     public static final Set<String> CREATE_SCENE_FROM_SOUNDS_ALIASES = Set.of(
             "cubism.editor-command.file.create-scene-from-sounds.instance",
             "cubism.editor-command.file.create-scene-from-sounds.execute");
+    /** Verified selector aliases required for dialog-free {@code EXPORT_COLLECTED_ANIMATION} execution. */
+    public static final Set<String> EXPORT_COLLECTED_ANIMATION_ALIASES = Set.of(
+            "cubism.editor-command.file.animation.save-animation",
+            "cubism.editor-command.file.animation.name",
+            "cubism.editor-command.file.animation.file",
+            "cubism.editor-command.file.resource-manager.ref-list",
+            "cubism.editor-command.file.resource-data.ref",
+            "cubism.editor-command.file.resource.get-src-file",
+            "cubism.editor-command.file.resource.linked-guide-images",
+            "cubism.editor-command.file.resource.linked-moc3",
+            "cubism.editor-command.file.serialize.instance",
+            "cubism.editor-command.file.serialize.write-xml",
+            "cubism.editor-command.file.serialize.read-xml");
 
     static PinnedVerifiedResolverWorkflow.Manifest forArtifact(final HostArtifactDigest artifact) {
         if (ReviewedHostArtifacts.CUBISM_5_0_00.equals(artifact)) {
@@ -303,6 +316,7 @@ public final class EditorFileCommandsVerificationManifest {
         aliases.addAll(EXPORT_MEDIA_ALIASES);
         aliases.addAll(EXPORT_MEDIA_AUDIO_ALIASES);
         aliases.addAll(CREATE_SCENE_FROM_SOUNDS_ALIASES);
+        aliases.addAll(EXPORT_COLLECTED_ANIMATION_ALIASES);
         if (version.compareTo("5.0.03") >= 0) {
             aliases.addAll(IMPORT_SCENE_ALIASES);
         }

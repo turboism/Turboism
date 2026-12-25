@@ -16,6 +16,10 @@ import dev.turboism.sdk.cubism.model.AnimationFormPoint;
 import dev.turboism.sdk.cubism.model.AnimationFormScope;
 import dev.turboism.sdk.cubism.model.AnimationKeyframe;
 import dev.turboism.sdk.cubism.model.AnimationLipSyncEffect;
+import dev.turboism.sdk.cubism.model.AnimationResourceEntry;
+import dev.turboism.sdk.cubism.model.AnimationResourceGroup;
+import dev.turboism.sdk.cubism.model.AnimationResourceTrackRef;
+import dev.turboism.sdk.cubism.model.AnimationResourceTree;
 import dev.turboism.sdk.cubism.model.AnimationScene;
 import dev.turboism.sdk.cubism.model.AnimationTemplate;
 import dev.turboism.sdk.cubism.model.AnimationTemplateApplyResult;
@@ -58,6 +62,8 @@ final class McpAnimationDomain {
     static final String EFFECTS_WRITE = "turboism.animation.effects.write";
     static final String TEMPLATE_READ = "turboism.animation.template.read";
     static final String TEMPLATE_APPLY = "turboism.animation.template.apply";
+    static final String RESOURCE_READ = "turboism.animation.resource.read";
+    static final String RESOURCE_WRITE = "turboism.animation.resource.write";
 
     private static final int MAX_RESULTS_PER_SESSION = 128;
     private static final Set<String> SOUND_EXTENSIONS = Set.of("wav", "mp3", "ogg", "m4a");
@@ -285,7 +291,166 @@ final class McpAnimationDomain {
                                                 allReviewedVersions,
                                                 "Applies an animation template onto a target track inside a single native Undo step."))),
                         execution,
-                        this::templateApply)));
+                        this::templateApply),
+                McpRegisteredTool.typed(
+                        McpAnimationSchemas.resourceReadDefinition(),
+                        McpOperationEffect.READ,
+                        McpExecutionAffinity.UI_THREAD,
+                        true,
+                        McpVersionSupport.exact(
+                                "cubism.editor-model.animation-resource.read",
+                                allReviewedVersions,
+                                List.of(
+                                        McpVersionSupport.OperationSupport.available(
+                                                "animation_resource_read",
+                                                McpOperationEffect.READ,
+                                                true,
+                                                McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                                allReviewedVersions,
+                                                "Reads the active animation document's resource tree, referencing tracks, and broken-link diagnostics."))),
+                        execution,
+                        this::resourceRead),
+                McpRegisteredTool.typed(
+                        McpAnimationSchemas.resourceWriteDefinition(),
+                        McpOperationEffect.UNDOABLE_WRITE,
+                        McpExecutionAffinity.UI_THREAD,
+                        true,
+                        McpVersionSupport.exact(
+                                "cubism.editor-model.animation-resource.write",
+                                allReviewedVersions,
+                                List.of(
+                                        McpVersionSupport.OperationSupport.available(
+                                                "animation_resource_write",
+                                                McpOperationEffect.UNDOABLE_WRITE,
+                                                true,
+                                                McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
+                                                allReviewedVersions,
+                                                "Renames or relinks linked animation resources and manages resource groups inside a single native Undo step."))),
+                        execution,
+                        this::resourceWrite)));
+    }
+
+    private Map<String, Object> resourceRead(final Map<String, Object> args) {
+        try {
+            final AnimationDocument document = requireAnimationDocument();
+            final boolean onlyBroken = Boolean.TRUE.equals(args.get("onlyBroken"));
+            final AnimationResourceTree tree = document.resources();
+            final List<Map<String, Object>> groups = tree.groups().stream()
+                    .map(McpAnimationDomain::projectResourceGroup)
+                    .toList();
+            final List<AnimationResourceEntry> selectedEntries = onlyBroken ? tree.brokenEntries() : tree.entries();
+            final List<Map<String, Object>> entries = selectedEntries.stream()
+                    .map(McpAnimationDomain::projectResourceEntry)
+                    .toList();
+            final List<Map<String, Object>> brokenEntries = tree.brokenEntries().stream()
+                    .map(McpAnimationDomain::projectResourceEntry)
+                    .toList();
+            final var out = new LinkedHashMap<String, Object>();
+            out.put("ok", true);
+            out.put("animationName", document.animationName());
+            out.put("rootGroupGuid", tree.rootGroupGuid().orElse(null));
+            out.put("totalCount", tree.entries().size());
+            out.put("brokenCount", tree.brokenEntries().size());
+            out.put("groups", groups);
+            out.put("entries", entries);
+            out.put("brokenEntries", brokenEntries);
+            return McpWriteResults.envelope(out);
+        } catch (RuntimeException failure) {
+            return error(errorCode(failure));
+        }
+    }
+
+    private Map<String, Object> resourceWrite(final Map<String, Object> args) {
+        return idempotentWrite(RESOURCE_WRITE, args, () -> {
+            final AnimationDocument document = requireAnimationDocument();
+            final String action = requireText(args.get("action"), "action");
+            String createdGuid = null;
+            switch (action) {
+                case "RENAME_RESOURCE" -> {
+                    final String resourceGuid = requireText(args.get("resourceGuid"), "resourceGuid");
+                    final String newName = requireText(
+                            args.get("newName") != null ? args.get("newName") : args.get("name"), "newName");
+                    document.renameResource(resourceGuid, newName);
+                }
+                case "RELINK_RESOURCE" -> {
+                    final String resourceGuid = requireText(args.get("resourceGuid"), "resourceGuid");
+                    final String grantId = requireText(args.get("grantId"), "grantId");
+                    if (grants == null) {
+                        throw new UnsupportedOperationException("File grant service is unavailable.");
+                    }
+                    final String session = McpRequestRegistry.currentSessionId();
+                    if (session.isBlank()) {
+                        throw new IllegalStateException("Session is required for file grant resolution.");
+                    }
+                    try (var lease = grants.consume(session, grantId, UserFileMode.READ)) {
+                        document.relinkResource(resourceGuid, lease.handle());
+                    }
+                }
+                case "CREATE_GROUP" -> {
+                    final String parentGroupGuid = optionalText(args.get("parentGroupGuid"));
+                    final String name = requireText(args.get("name"), "name");
+                    final int index = args.get("index") == null ? -1 : requireInt(args.get("index"), "index");
+                    final AnimationResourceGroup created = document.createResourceGroup(parentGroupGuid, name, index);
+                    createdGuid = created.guid();
+                }
+                case "RENAME_GROUP" -> {
+                    final String groupGuid = requireText(args.get("groupGuid"), "groupGuid");
+                    final String newName = requireText(
+                            args.get("newName") != null ? args.get("newName") : args.get("name"), "newName");
+                    document.renameResourceGroup(groupGuid, newName);
+                }
+                case "MOVE_ENTRY" -> {
+                    final String entryGuid = requireText(args.get("entryGuid"), "entryGuid");
+                    final String targetGroupGuid = optionalText(args.get("targetGroupGuid"));
+                    final int index = args.get("index") == null ? -1 : requireInt(args.get("index"), "index");
+                    document.moveResourceEntry(entryGuid, targetGroupGuid, index);
+                }
+                case "REMOVE_GROUP" -> {
+                    final String groupGuid = requireText(args.get("groupGuid"), "groupGuid");
+                    document.removeResourceGroup(groupGuid);
+                }
+                default -> throw new IllegalArgumentException("Unsupported resource write action: " + action);
+            }
+            return writeResult(requireText(args.get("operationId"), "operationId"), action, 1, createdGuid);
+        });
+    }
+
+    private static Map<String, Object> projectResourceGroup(final AnimationResourceGroup group) {
+        final var map = new LinkedHashMap<String, Object>();
+        map.put("guid", group.guid());
+        map.put("name", group.name());
+        map.put("parentGroupGuid", group.parentGroupGuid().orElse(null));
+        map.put("childEntryGuids", group.childEntryGuids());
+        map.put("childGroupGuids", group.childGroupGuids());
+        return map;
+    }
+
+    private static Map<String, Object> projectResourceEntry(final AnimationResourceEntry entry) {
+        final var map = new LinkedHashMap<String, Object>();
+        map.put("guid", entry.guid());
+        map.put("name", entry.name());
+        map.put("customName", entry.customName().orElse(null));
+        map.put("parentGroupGuid", entry.parentGroupGuid().orElse(null));
+        map.put("kind", entry.kind().name());
+        map.put("sourcePath", entry.sourcePath().orElse(null));
+        map.put("valid", entry.valid());
+        map.put("available", entry.available());
+        map.put("broken", entry.isBroken());
+        map.put(
+                "referencingTracks",
+                entry.referencingTracks().stream()
+                        .map(McpAnimationDomain::projectTrackRef)
+                        .toList());
+        return map;
+    }
+
+    private static Map<String, Object> projectTrackRef(final AnimationResourceTrackRef ref) {
+        final var map = new LinkedHashMap<String, Object>();
+        map.put("sceneGuid", ref.sceneGuid());
+        map.put("sceneName", ref.sceneName());
+        map.put("trackGuid", ref.trackGuid());
+        map.put("trackName", ref.trackName());
+        return map;
     }
 
     synchronized void dropSession(final String sessionId) {

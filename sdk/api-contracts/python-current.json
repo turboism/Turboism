@@ -6663,6 +6663,70 @@
             ]
           }
         },
+        "EditorCollectedAnimationExportOptions": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "archive_as_zip": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0
+            },
+            "fail_on_missing_resources": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2
+            },
+            "include_unused_resources": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "defaults": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "EditorCollectedAnimationExportOptions"
+              }
+            ],
+            "directory_defaults": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "EditorCollectedAnimationExportOptions"
+              }
+            ],
+            "supports": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "EditorFileCommand",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "command"
+                  }
+                ],
+                "return_annotation": "bool"
+              }
+            ],
+            "zip_defaults": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "EditorCollectedAnimationExportOptions"
+              }
+            ]
+          }
+        },
         "EditorCommand": {
           "bases": [
             "SdkEnum"
@@ -8498,6 +8562,11 @@
               "annotation": "EditorFileCommand",
               "has_default": false,
               "order": 7
+            },
+            "EXPORT_COLLECTED_ANIMATION": {
+              "annotation": "EditorFileCommand",
+              "has_default": false,
+              "order": 18
             },
             "EXPORT_EMBEDDED_MODEL": {
               "annotation": "EditorFileCommand",
@@ -10512,6 +10581,7 @@
         "EditorCanvasSettingsRequest",
         "EditorChangeAllMeshDrawOrderRequest",
         "EditorChangeMeshDrawOrderRequest",
+        "EditorCollectedAnimationExportOptions",
         "EditorCommand",
         "EditorCommandResult",
         "EditorCommandService",
@@ -16101,6 +16171,11 @@
               "annotation": "CubismOperation",
               "has_default": false,
               "order": 117
+            },
+            "MANAGE_ANIMATION_RESOURCES": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 126
             },
             "MANAGE_ANIMATION_SCENES": {
               "annotation": "CubismOperation",
@@ -31914,6 +31989,33 @@
                 "return_annotation": "str"
               }
             ],
+            "create_resource_group": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "parent_group_guid"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "name"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "index"
+                  }
+                ],
+                "return_annotation": "AnimationResourceGroup"
+              }
+            ],
             "create_scene": [
               {
                 "is_async": false,
@@ -31973,6 +32075,111 @@
                 "return_annotation": "AnimationScene"
               }
             ],
+            "move_resource_entry": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "entry_guid"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "target_group_guid"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "index"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "relink_resource": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "resource_guid"
+                  },
+                  {
+                    "annotation": "_sdk_ui.UserFileHandle",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "file"
+                  }
+                ],
+                "return_annotation": "AnimationResourceEntry"
+              }
+            ],
+            "remove_resource_group": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "group_guid"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "rename_resource": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "resource_guid"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "new_name"
+                  }
+                ],
+                "return_annotation": "AnimationResourceEntry"
+              }
+            ],
+            "rename_resource_group": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "group_guid"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "new_name"
+                  }
+                ],
+                "return_annotation": "AnimationResourceGroup"
+              }
+            ],
             "reorder_scene": [
               {
                 "is_async": false,
@@ -31992,6 +32199,14 @@
                   }
                 ],
                 "return_annotation": "None"
+              }
+            ],
+            "resources": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "AnimationResourceTree"
               }
             ],
             "scene_count": [
@@ -32595,6 +32810,205 @@
               "annotation": "list[_sdk_cubism_id.ParameterId]",
               "has_default": true,
               "order": 2
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationResourceEntry": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "available": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 7
+            },
+            "custom_name": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 2
+            },
+            "guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "kind": {
+              "annotation": "AnimationResourceKind",
+              "has_default": true,
+              "order": 4
+            },
+            "name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            },
+            "parent_group_guid": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 3
+            },
+            "referencing_tracks": {
+              "annotation": "list[AnimationResourceTrackRef]",
+              "has_default": true,
+              "order": 8
+            },
+            "source_path": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 5
+            },
+            "valid": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 6
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "is_broken": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ]
+          }
+        },
+        "AnimationResourceGroup": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "child_entry_guids": {
+              "annotation": "list[str]",
+              "has_default": true,
+              "order": 3
+            },
+            "child_group_guids": {
+              "annotation": "list[str]",
+              "has_default": true,
+              "order": 4
+            },
+            "guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            },
+            "parent_group_guid": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 2
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationResourceKind": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "GUIDE_IMAGES": {
+              "annotation": "AnimationResourceKind",
+              "has_default": false,
+              "order": 4
+            },
+            "IMAGE": {
+              "annotation": "AnimationResourceKind",
+              "has_default": false,
+              "order": 3
+            },
+            "MOC3": {
+              "annotation": "AnimationResourceKind",
+              "has_default": false,
+              "order": 1
+            },
+            "MODEL": {
+              "annotation": "AnimationResourceKind",
+              "has_default": false,
+              "order": 0
+            },
+            "OTHER": {
+              "annotation": "AnimationResourceKind",
+              "has_default": false,
+              "order": 6
+            },
+            "QT_CLONE": {
+              "annotation": "AnimationResourceKind",
+              "has_default": false,
+              "order": 5
+            },
+            "SOUND": {
+              "annotation": "AnimationResourceKind",
+              "has_default": false,
+              "order": 2
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "AnimationResourceTrackRef": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "scene_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "scene_name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            },
+            "track_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2
+            },
+            "track_name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 3
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationResourceTree": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "broken_entries": {
+              "annotation": "list[AnimationResourceEntry]",
+              "has_default": true,
+              "order": 3
+            },
+            "entries": {
+              "annotation": "list[AnimationResourceEntry]",
+              "has_default": true,
+              "order": 2
+            },
+            "groups": {
+              "annotation": "list[AnimationResourceGroup]",
+              "has_default": true,
+              "order": 1
+            },
+            "root_group_guid": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 0
             }
           },
           "is_dataclass": true,
@@ -51490,6 +51904,11 @@
         "AnimationFormScope",
         "AnimationKeyframe",
         "AnimationLipSyncEffect",
+        "AnimationResourceEntry",
+        "AnimationResourceGroup",
+        "AnimationResourceKind",
+        "AnimationResourceTrackRef",
+        "AnimationResourceTree",
         "AnimationScene",
         "AnimationTemplate",
         "AnimationTemplateApplyResult",

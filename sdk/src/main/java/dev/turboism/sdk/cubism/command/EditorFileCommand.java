@@ -63,7 +63,12 @@ public enum EditorFileCommand {
     /** Export the active animation scene as an animated GIF file. */
     EXPORT_ANIMATED_GIF(UserFileMode.WRITE, ReviewedVersions.since("5.0.00")),
     /** Export the active animation scene as a PNG image sequence. */
-    EXPORT_PNG_SEQUENCE(UserFileMode.WRITE, ReviewedVersions.since("5.0.00"));
+    EXPORT_PNG_SEQUENCE(UserFileMode.WRITE, ReviewedVersions.since("5.0.00")),
+    /**
+     * Export the active animation document together with its linked resources into a self-contained
+     * directory package or deterministic ZIP archive without UI dialogs.
+     */
+    EXPORT_COLLECTED_ANIMATION(UserFileMode.WRITE, ReviewedVersions.since("5.0.00"));
 
     private final UserFileMode mode;
     private final Set<String> supportedVersions;

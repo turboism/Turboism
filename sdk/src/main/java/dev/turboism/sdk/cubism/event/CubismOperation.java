@@ -270,7 +270,9 @@ public enum CubismOperation {
     /** Updates a custom ArtPath brush preset in the model brush catalog. */
     UPDATE_ART_PATH_BRUSH("cubism.model.art-path.brush.update"),
     /** Deletes an unused custom ArtPath brush preset from the model brush catalog. */
-    DELETE_ART_PATH_BRUSH("cubism.model.art-path.brush.delete");
+    DELETE_ART_PATH_BRUSH("cubism.model.art-path.brush.delete"),
+    /** Renames, relinks, or reorganizes resource entries and groups in an animation document. */
+    MANAGE_ANIMATION_RESOURCES("cubism.animation.document.manage-resources");
 
     private final String id;
 
