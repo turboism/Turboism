@@ -9,12 +9,16 @@ import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.history.HistoryEntry;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
+import dev.turboism.sdk.cubism.id.ModelId;
 import dev.turboism.sdk.cubism.id.ModelObjectId;
+import dev.turboism.sdk.cubism.id.TextureAtlasId;
 import dev.turboism.sdk.cubism.model.ArtMeshAuthoringSnapshot;
 import dev.turboism.sdk.cubism.model.ArtMeshGeometry;
+import dev.turboism.sdk.cubism.model.ArtMeshTextureInput;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.Drawable;
 import dev.turboism.sdk.cubism.model.Drawables;
+import dev.turboism.sdk.cubism.model.ModelTextures;
 import dev.turboism.sdk.cubism.model.Part;
 import dev.turboism.sdk.cubism.model.Parts;
 import dev.turboism.sdk.cubism.model.Point2;
@@ -807,14 +811,90 @@ final class McpArtMeshGeometryDomainTest {
         };
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void inspectSilhouetteSharesSingleTextureBatchWithBodyOverviewAndMatchesFallbackPixels() {
+        final ArtMeshGeometry quadA = new ArtMeshGeometry(
+                List.of(new Point2(0, 0), new Point2(10, 0), new Point2(10, 10), new Point2(0, 10)),
+                List.of(new Point2(0, 0), new Point2(1, 0), new Point2(1, 1), new Point2(0, 1)),
+                List.of(0, 1, 2, 0, 2, 3));
+        final ArtMeshGeometry quadB = new ArtMeshGeometry(
+                List.of(new Point2(12, 0), new Point2(22, 0), new Point2(22, 10), new Point2(12, 10)),
+                List.of(new Point2(0, 0), new Point2(1, 0), new Point2(1, 1), new Point2(0, 1)),
+                List.of(0, 1, 2, 0, 2, 3));
+        final ArtMeshGeometry quadC = new ArtMeshGeometry(
+                List.of(new Point2(24, 0), new Point2(34, 0), new Point2(34, 10), new Point2(24, 10)),
+                List.of(new Point2(0, 0), new Point2(1, 0), new Point2(1, 1), new Point2(0, 1)),
+                List.of(0, 1, 2, 0, 2, 3));
+        final TexturePixels atlas0 = syntheticFlowerTexture(64);
+        final TexturePixels atlas1 = syntheticFlowerTexture(64);
+
+        final FakeDrawable dedupTarget = new FakeDrawable("ArtMeshTarget", quadA, true, atlas0);
+        final FakeDrawable dedupBodyShared = new FakeDrawable("ArtMeshBodyShared", quadB, true, atlas0);
+        final FakeDrawable dedupBodyOther = new FakeDrawable("ArtMeshBodyOther", quadC, true, atlas1);
+        final Map<String, String> atlasByMesh = Map.of(
+                "ArtMeshTarget", "atlas-0",
+                "ArtMeshBodyShared", "atlas-0",
+                "ArtMeshBodyOther", "atlas-1");
+        final McpToolCatalog dedupCatalog = domainFor(
+                        List.of(dedupTarget, dedupBodyShared, dedupBodyOther),
+                        SelectionQueryService.unavailable(),
+                        null,
+                        atlasByMesh)
+                .tools();
+
+        final FakeDrawable fallbackTarget = new FakeDrawable("ArtMeshTarget", quadA, true, atlas0);
+        final FakeDrawable fallbackBodyShared = new FakeDrawable("ArtMeshBodyShared", quadB, true, atlas0);
+        final FakeDrawable fallbackBodyOther = new FakeDrawable("ArtMeshBodyOther", quadC, true, atlas1);
+        final McpToolCatalog fallbackCatalog = domainFor(
+                        List.of(fallbackTarget, fallbackBodyShared, fallbackBodyOther),
+                        SelectionQueryService.unavailable(),
+                        null,
+                        null)
+                .tools();
+
+        final Map<String, Object> args = Map.of("artMeshId", "ArtMeshTarget", "includeBodyOverview", true);
+        final Map<String, Object> dedupResult = dedupCatalog.call(McpArtMeshGeometryDomain.INSPECT_SILHOUETTE, args);
+        final Map<String, Object> fallbackResult =
+                fallbackCatalog.call(McpArtMeshGeometryDomain.INSPECT_SILHOUETTE, args);
+
+        final Map<String, Object> dedupData = (Map<String, Object>) dedupResult.get("structuredContent");
+        assertEquals(Boolean.TRUE, dedupData.get("ok"), dedupResult::toString);
+        assertEquals(
+                1,
+                dedupTarget.textureReads.get() + dedupBodyShared.textureReads.get(),
+                "shared atlas-0 must be read once across both target silhouette and body overview");
+        assertEquals(1, dedupBodyOther.textureReads.get(), "distinct atlas-1 must be read once");
+
+        final List<Map<String, Object>> dedupContent = (List<Map<String, Object>>) dedupResult.get("content");
+        final List<Map<String, Object>> fallbackContent = (List<Map<String, Object>>) fallbackResult.get("content");
+        assertEquals(fallbackContent.size(), dedupContent.size());
+        for (int i = 0; i < dedupContent.size(); i++) {
+            if ("image".equals(dedupContent.get(i).get("type"))) {
+                assertEquals(
+                        fallbackContent.get(i).get("data"),
+                        dedupContent.get(i).get("data"),
+                        "silhouette and body overview PNGs must be byte-identical");
+            }
+        }
+    }
+
     private static McpArtMeshGeometryDomain domainFor(final List<FakeDrawable> fakeDrawables) {
-        return domainFor(fakeDrawables, SelectionQueryService.unavailable(), null);
+        return domainFor(fakeDrawables, SelectionQueryService.unavailable(), null, null);
     }
 
     private static McpArtMeshGeometryDomain domainFor(
             final List<FakeDrawable> fakeDrawables,
             final SelectionQueryService selectionQuery,
             final AuthoringTransactionService customTransactions) {
+        return domainFor(fakeDrawables, selectionQuery, customTransactions, null);
+    }
+
+    private static McpArtMeshGeometryDomain domainFor(
+            final List<FakeDrawable> fakeDrawables,
+            final SelectionQueryService selectionQuery,
+            final AuthoringTransactionService customTransactions,
+            final Map<String, String> atlasByMesh) {
         final List<Drawable> drawables =
                 fakeDrawables.stream().map(FakeDrawable::proxy).toList();
         final Drawables drawablesProxy = (Drawables) Proxy.newProxyInstance(
@@ -836,11 +916,38 @@ final class McpArtMeshGeometryDomainTest {
                     if ("all".equals(method.getName())) return List.<Part>of();
                     throw new UnsupportedOperationException(method.getName());
                 });
+        final ModelTextures texturesProxy = atlasByMesh == null
+                ? null
+                : (ModelTextures) Proxy.newProxyInstance(
+                        ModelTextures.class.getClassLoader(),
+                        new Class<?>[] {ModelTextures.class},
+                        (proxy, method, args) -> {
+                            if ("textureInput".equals(method.getName())) {
+                                final ArtMeshId id = (ArtMeshId) args[0];
+                                final String atlas = atlasByMesh.get(id.value());
+                                return atlas == null
+                                        ? Optional.empty()
+                                        : Optional.of(new ArtMeshTextureInput(
+                                                id,
+                                                new ModelId("model-silhouette-test"),
+                                                1L,
+                                                ArtMeshTextureInput.Kind.TEXTURE_ATLAS_REGION,
+                                                Optional.empty(),
+                                                Optional.of(new TextureAtlasId(atlas))));
+                            }
+                            throw new UnsupportedOperationException(method.getName());
+                        });
         final CubismModel modelProxy = (CubismModel) Proxy.newProxyInstance(
                 CubismModel.class.getClassLoader(), new Class<?>[] {CubismModel.class}, (proxy, method, args) -> {
                     return switch (method.getName()) {
                         case "drawables" -> drawablesProxy;
                         case "parts" -> partsProxy;
+                        case "textures" -> {
+                            if (texturesProxy == null) {
+                                throw new UnsupportedOperationException(method.getName());
+                            }
+                            yield texturesProxy;
+                        }
                         default -> throw new UnsupportedOperationException(method.getName());
                     };
                 });
@@ -956,6 +1063,7 @@ final class McpArtMeshGeometryDomainTest {
         private final boolean rejectReplace;
         private ArtMeshGeometry replacedGeometry;
         private final List<String> autoMeshPresets = new ArrayList<>();
+        private final AtomicInteger textureReads = new AtomicInteger();
 
         private FakeDrawable(
                 final String id, final ArtMeshGeometry initialGeometry, final boolean nativeAutoMeshSucceeds) {
@@ -1015,7 +1123,10 @@ final class McpArtMeshGeometryDomainTest {
                             case "drawOrder" -> 500;
                             case "getOpacity" -> 1.0F;
                             case "visible", "visibleInHierarchy" -> true;
-                            case "texturePixels" -> Optional.ofNullable(texturePixels);
+                            case "texturePixels" -> {
+                                textureReads.incrementAndGet();
+                                yield Optional.ofNullable(texturePixels);
+                            }
                             case "replaceGeometry" -> {
                                 if (rejectReplace) {
                                     throw new UnsupportedOperationException("ArtMesh write unsupported on legacy host");

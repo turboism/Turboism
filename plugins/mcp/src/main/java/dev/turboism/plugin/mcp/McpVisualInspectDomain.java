@@ -570,6 +570,7 @@ final class McpVisualInspectDomain {
             int skippedHidden = 0;
             int skippedNoPixels = 0;
             final List<Drawable> allDrawables = model.drawables().all();
+            final McpTexturePixelBatch textureBatch = new McpTexturePixelBatch(model);
             for (int index = 0; index < allDrawables.size(); index++) {
                 final Drawable drawable = allDrawables.get(index);
                 final Optional<DeformerId> parent = safeCall(drawable::parentDeformerId, Optional.empty());
@@ -583,7 +584,7 @@ final class McpVisualInspectDomain {
                     skippedHidden++;
                     continue;
                 }
-                final Optional<TexturePixels> pixels = drawable.texturePixels();
+                final Optional<TexturePixels> pixels = textureBatch.pixelsOf(drawable);
                 if (pixels.isEmpty()) {
                     skippedNoPixels++;
                     continue;
@@ -799,6 +800,7 @@ final class McpVisualInspectDomain {
             final boolean allowPixelLess =
                     request.overlays().wireframe() || request.overlays().strain();
             final List<Drawable> allDrawables = model.drawables().all();
+            final McpTexturePixelBatch textureBatch = new McpTexturePixelBatch(model);
             for (int index = 0; index < allDrawables.size(); index++) {
                 final Drawable drawable = allDrawables.get(index);
                 matchedMeshCount++;
@@ -808,7 +810,7 @@ final class McpVisualInspectDomain {
                     skippedHidden++;
                     continue;
                 }
-                final Optional<TexturePixels> pixels = drawable.texturePixels();
+                final Optional<TexturePixels> pixels = textureBatch.pixelsOf(drawable);
                 if (pixels.isEmpty()) {
                     skippedNoPixels++;
                     if (!allowPixelLess) {
@@ -1051,6 +1053,17 @@ final class McpVisualInspectDomain {
             final CubismModel model = before.model();
             final List<McpMeshRasterizer.PickMesh> pickMeshes = new ArrayList<>();
             final List<Drawable> allDrawables = model.drawables().all();
+            final McpTexturePixelBatch textureBatch = new McpTexturePixelBatch(model);
+            final List<McpMeshRasterizer.PickQueryPoint> queryPoints = request.points();
+            final McpMeshRasterizer.ViewTransform transform = request.transform();
+            final double radiusModel = request.radiusModel();
+            final double[] queryModelX = new double[queryPoints.size()];
+            final double[] queryModelY = new double[queryPoints.size()];
+            for (int q = 0; q < queryPoints.size(); q++) {
+                final McpMeshRasterizer.PickQueryPoint query = queryPoints.get(q);
+                queryModelX[q] = transform != null ? transform.pixelToModelX(query.x()) : query.x();
+                queryModelY[q] = transform != null ? transform.pixelToModelY(query.y()) : query.y();
+            }
             for (int index = 0; index < allDrawables.size(); index++) {
                 final Drawable drawable = allDrawables.get(index);
                 final boolean visible = safeCall(drawable::visibleInHierarchy, safeCall(drawable::visible, true));
@@ -1068,8 +1081,13 @@ final class McpVisualInspectDomain {
                 final float[] positions = McpBoundsUtils.evaluatedPositions(drawable, parentDeformerId != null);
                 final float[] uvs = safeFloatSequence(drawable::vertexUvs);
                 final int[] indices = safeIntSequence(drawable::indices);
-                final TexturePixels pixels = safeCall(drawable::texturePixels, Optional.<TexturePixels>empty())
-                        .orElse(null);
+                final double[] aabb = McpMeshRasterizer.computePositionAabb(positions);
+                final boolean intersectsQuery = intersectsAnyPickPoint(aabb, queryModelX, queryModelY, radiusModel);
+                final TexturePixels pixels = intersectsQuery
+                        ? textureBatch
+                                .pixelsOf(drawable, () -> safeCall(drawable::texturePixels, Optional.empty()))
+                                .orElse(null)
+                        : null;
                 pickMeshes.add(new McpMeshRasterizer.PickMesh(
                         id,
                         safeCall(drawable::name, id),
@@ -1122,6 +1140,25 @@ final class McpVisualInspectDomain {
         } catch (RuntimeException failure) {
             return PickSnapshot.failed(failure(failure));
         }
+    }
+
+    private static boolean intersectsAnyPickPoint(
+            final double[] aabb, final double[] queryModelX, final double[] queryModelY, final double radiusModel) {
+        if (aabb == null) {
+            return false;
+        }
+        final double minX = aabb[0] - radiusModel;
+        final double minY = aabb[1] - radiusModel;
+        final double maxX = aabb[2] + radiusModel;
+        final double maxY = aabb[3] + radiusModel;
+        for (int i = 0; i < queryModelX.length; i++) {
+            final double mx = queryModelX[i];
+            final double my = queryModelY[i];
+            if (!(mx < minX || mx > maxX || my < minY || my > maxY)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private Map<String, Object> computePick(final PickSnapshot snapshot) {

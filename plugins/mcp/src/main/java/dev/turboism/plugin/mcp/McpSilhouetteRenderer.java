@@ -145,6 +145,11 @@ final class McpSilhouetteRenderer {
      */
     static List<McpMeshRasterizer.RenderMesh> snapshotBodyOverviewMeshes(
             final CubismModel model, final Set<String> targetIds) {
+        return snapshotBodyOverviewMeshes(model, targetIds, new McpTexturePixelBatch(model));
+    }
+
+    static List<McpMeshRasterizer.RenderMesh> snapshotBodyOverviewMeshes(
+            final CubismModel model, final Set<String> targetIds, final McpTexturePixelBatch textureBatch) {
         final List<Drawable> allDrawables = model.drawables().all();
         final List<McpMeshRasterizer.RenderMesh> meshes = new ArrayList<>(allDrawables.size());
         for (int index = 0; index < allDrawables.size(); index++) {
@@ -155,7 +160,8 @@ final class McpSilhouetteRenderer {
             if (!isTarget && (!visible || opacity <= 0.0F)) {
                 continue;
             }
-            final Optional<TexturePixels> pixels = safeCall(drawable::texturePixels, Optional.empty());
+            final Optional<TexturePixels> pixels =
+                    textureBatch.pixelsOf(drawable, () -> safeCall(drawable::texturePixels, Optional.empty()));
             if (pixels.isEmpty()) {
                 continue;
             }

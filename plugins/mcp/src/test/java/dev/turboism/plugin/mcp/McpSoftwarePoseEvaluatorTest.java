@@ -389,6 +389,89 @@ final class McpSoftwarePoseEvaluatorTest {
         });
     }
 
+    @Test
+    void captureSnapshotDeduplicatesSharedAtlasReadsAndProducesIdenticalPoseRender() {
+        final TexturePixels sharedAtlas = solidTexture(4, 4, 0xFFFF2233);
+        final TexturePixels secondAtlas = solidTexture(4, 4, 0xFF2244FF);
+        final AtomicInteger readsMesh1 = new AtomicInteger();
+        final AtomicInteger readsMesh2 = new AtomicInteger();
+        final AtomicInteger readsMesh3 = new AtomicInteger();
+        final AtomicInteger readsHidden = new AtomicInteger();
+
+        final Drawable m1 = countingQuadArtMesh("mesh-1", true, quad(100f, 100f, 400f, 400f), sharedAtlas, readsMesh1);
+        final Drawable m2 = countingQuadArtMesh("mesh-2", true, quad(500f, 100f, 800f, 400f), sharedAtlas, readsMesh2);
+        final Drawable m3 = countingQuadArtMesh("mesh-3", true, quad(100f, 500f, 400f, 800f), secondAtlas, readsMesh3);
+        final Drawable hidden =
+                countingQuadArtMesh("mesh-hidden", false, quad(500f, 500f, 800f, 800f), sharedAtlas, readsHidden);
+
+        final Map<String, String> atlasByMesh = Map.of(
+                "mesh-1", "atlas-0",
+                "mesh-2", "atlas-0",
+                "mesh-3", "atlas-1",
+                "mesh-hidden", "atlas-0");
+        final var dedupEnv = new TestEnv(List.of(), List.of(), List.of(m1, m2, m3, hidden), atlasByMesh);
+        final var dedupSnapshot = McpSoftwarePoseEvaluator.captureSnapshot(dedupEnv.facade, dedupEnv.render, null);
+
+        assertEquals(
+                1,
+                readsMesh1.get() + readsMesh2.get(),
+                "captureSnapshot must read shared atlas-0 once across visible drawables");
+        assertEquals(1, readsMesh3.get(), "captureSnapshot must read distinct atlas-1 once");
+        assertEquals(0, readsHidden.get(), "hidden drawable must not read texturePixels");
+
+        // Compare pixel-for-pixel against fallback (no ModelTextures.textureInput).
+        final var fallbackEnv = new TestEnv(List.of(), List.of(), List.of(m1, m2, m3, hidden), null);
+        final var fallbackSnapshot =
+                McpSoftwarePoseEvaluator.captureSnapshot(fallbackEnv.facade, fallbackEnv.render, null);
+        final var crop = new McpRenderDomain.Crop(0, 0, 64, 64);
+        final BufferedImage dedupImg = McpSoftwarePoseEvaluator.renderPose(dedupSnapshot, Map.of(), 64, 64, crop);
+        final BufferedImage fallbackImg = McpSoftwarePoseEvaluator.renderPose(fallbackSnapshot, Map.of(), 64, 64, crop);
+        for (int y = 0; y < 64; y++) {
+            for (int x = 0; x < 64; x++) {
+                assertEquals(
+                        fallbackImg.getRGB(x, y), dedupImg.getRGB(x, y), "pixel mismatch at (" + x + "," + y + ")");
+            }
+        }
+    }
+
+    private static TexturePixels solidTexture(int w, int h, int argb) {
+        int[] pixels = new int[w * h];
+        Arrays.fill(pixels, argb);
+        return new TexturePixels(w, h, pixels);
+    }
+
+    private static Drawable countingQuadArtMesh(
+            String id, boolean visible, List<Point2> pos, TexturePixels texture, AtomicInteger reads) {
+        float[] uvs = {0f, 0f, 1f, 0f, 1f, 1f, 0f, 1f};
+        int[] indices = {0, 1, 2, 0, 2, 3};
+        float[] baseVerts = {
+            pos.get(0).x(), pos.get(0).y(),
+            pos.get(1).x(), pos.get(1).y(),
+            pos.get(2).x(), pos.get(2).y(),
+            pos.get(3).x(), pos.get(3).y()
+        };
+        return proxy(Drawable.class, (m, a) -> switch (m) {
+            case "id" -> new ArtMeshId(id);
+            case "name" -> id;
+            case "parentDeformerId" -> Optional.empty();
+            case "drawOrder", "getDrawOrder" -> 500;
+            case "getOpacity" -> 1.0f;
+            case "visibleInHierarchy", "visible" -> visible;
+            case "blendMode" -> BlendMode.NORMAL;
+            case "multiplyColor", "screenColor" -> null;
+            case "maskIds" -> List.of();
+            case "texturePixels" -> {
+                reads.incrementAndGet();
+                yield Optional.of(texture);
+            }
+            case "vertexUvs" -> floats(uvs);
+            case "indices" -> ints(indices);
+            case "vertexPositions" -> floats(baseVerts);
+            case "authoringSnapshot" -> null;
+            default -> throw new UnsupportedOperationException(m);
+        });
+    }
+
     private static final class TestEnv {
         boolean bumpHistoryOnEveryRead;
         final AtomicInteger historyRev = new AtomicInteger(1);
@@ -396,6 +479,14 @@ final class McpSoftwarePoseEvaluatorTest {
         final McpRenderDomain render;
 
         TestEnv(List<Parameter> params, List<Deformer> deformers, List<Drawable> drawables) {
+            this(params, deformers, drawables, null);
+        }
+
+        TestEnv(
+                List<Parameter> params,
+                List<Deformer> deformers,
+                List<Drawable> drawables,
+                Map<String, String> atlasByMesh) {
             var parametersObj = proxy(Parameters.class, (m, a) -> {
                 if ("all".equals(m)) return params;
                 throw new UnsupportedOperationException(m);
@@ -413,12 +504,36 @@ final class McpSoftwarePoseEvaluatorTest {
                 case "heightPixels" -> 1000.0f;
                 default -> throw new UnsupportedOperationException(m);
             });
+            final ModelTextures texturesObj = atlasByMesh == null
+                    ? null
+                    : proxy(ModelTextures.class, (m, a) -> switch (m) {
+                        case "textureInput" -> {
+                            final ArtMeshId id = (ArtMeshId) a[0];
+                            final String atlas = atlasByMesh.get(id.value());
+                            yield atlas == null
+                                    ? Optional.empty()
+                                    : Optional.of(new ArtMeshTextureInput(
+                                            id,
+                                            new ModelId("model-eval-test"),
+                                            1L,
+                                            ArtMeshTextureInput.Kind.TEXTURE_ATLAS_REGION,
+                                            Optional.empty(),
+                                            Optional.of(new TextureAtlasId(atlas))));
+                        }
+                        default -> throw new UnsupportedOperationException(m);
+                    });
             var model = proxy(CubismModel.class, (m, a) -> switch (m) {
                 case "id" -> new ModelId("model-eval-test");
                 case "parameters" -> parametersObj;
                 case "deformers" -> deformersObj;
                 case "drawables" -> drawablesObj;
                 case "canvas" -> canvasObj;
+                case "textures" -> {
+                    if (texturesObj == null) {
+                        throw new UnsupportedOperationException(m);
+                    }
+                    yield texturesObj;
+                }
                 default -> throw new UnsupportedOperationException(m);
             });
             var snap = new ModelSnapshot("model-eval-test", "Model", List.of(), List.of(), List.of(), List.of());
