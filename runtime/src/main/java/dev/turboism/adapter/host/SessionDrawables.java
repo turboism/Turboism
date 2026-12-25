@@ -368,6 +368,41 @@ final class SessionDrawable implements Drawable {
     }
 
     @Override
+    public dev.turboism.sdk.cubism.model.ArtMeshSmoothingSettings smoothing() {
+        return host.guarded(generation, delegate::smoothing);
+    }
+
+    @Override
+    public void setSmoothing(final dev.turboism.sdk.cubism.model.ArtMeshSmoothingSettings settings) {
+        host.guardedVoid(generation, () -> delegate.setSmoothing(settings));
+    }
+
+    @Override
+    public boolean meshLocked() {
+        return host.guarded(generation, delegate::meshLocked);
+    }
+
+    @Override
+    public void setMeshLocked(final boolean locked) {
+        host.guardedVoid(generation, () -> delegate.setMeshLocked(locked));
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.model.NativeAutoMeshOptions storedAutoMeshOptions() {
+        return host.guarded(generation, delegate::storedAutoMeshOptions);
+    }
+
+    @Override
+    public void setStoredAutoMeshOptions(final dev.turboism.sdk.cubism.model.NativeAutoMeshOptions options) {
+        host.guardedVoid(generation, () -> delegate.setStoredAutoMeshOptions(options));
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.mesh.MeshSnapshot meshSnapshot() {
+        return host.guarded(generation, delegate::meshSnapshot);
+    }
+
+    @Override
     public void resizeWithScale(
             final float scaleX, final float scaleY, final dev.turboism.sdk.cubism.model.Point2 anchor) {
         host.guardedVoid(generation, () -> delegate.resizeWithScale(scaleX, scaleY, anchor));

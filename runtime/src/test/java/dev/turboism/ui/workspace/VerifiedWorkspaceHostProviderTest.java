@@ -225,11 +225,69 @@ class VerifiedWorkspaceHostProviderTest {
                         List.of(workspace("modeling", "Modeling"), workspace("animation", "Animation"))));
         dock.failCommands = true;
         SyntheticApp.instance = new SyntheticApp(new SyntheticMainFrame(dock));
-        WorkspaceHostProvider provider = provider("5.3.02", resolver("5.3.02"));
+        VerifiedMemberResolver resolver = resolverWithHookCondition("5.3.02");
+        WorkspaceHostProvider provider = provider("5.3.02", resolver);
 
         assertEquals(WorkspaceOperationResult.Outcome.FAILED, provider.switchTo(new WorkspaceId("animation")));
+        assertTrue(
+                resolver.disabledCapabilities().contains(WorkspaceControlAdmission.CAPABILITY_ID),
+                "host reflection failure must immediately withdraw cubism.workspace.control");
+        assertFalse(WorkspaceControlAdmission.authorizes(resolver));
         assertEquals(WorkspaceOperationResult.Outcome.FAILED, provider.updateDefault());
         assertEquals(WorkspaceOperationResult.Outcome.FAILED, provider.resetToDefault());
+        assertEquals(
+                WorkspaceStatus.Availability.UNAVAILABLE, provider.readStatus().availability());
+        assertEquals(0, dock.updateCount, "withdrawn provider must not reach dead host path");
+        assertEquals(0, dock.resetCount, "withdrawn provider must not reach dead host path");
+    }
+
+    @Test
+    void coordinatorDisconnectAndCloseWithdrawWorkspaceControlCapability() {
+        SyntheticDock dock = new SyntheticDock(
+                workspace("modeling", "Modeling"),
+                new java.util.ArrayList<>(
+                        List.of(workspace("modeling", "Modeling"), workspace("animation", "Animation"))));
+        SyntheticApp.instance = new SyntheticApp(new SyntheticMainFrame(dock));
+
+        // 1. Disconnect withdraws workspace-control.
+        VerifiedMemberResolver disconnectResolver = resolverWithHookCondition("5.3.05");
+        WorkspaceHostProvider disconnectProvider = provider("5.3.05", disconnectResolver);
+        WorkspaceCoordinator disconnectCoordinator = new WorkspaceCoordinator();
+        disconnectCoordinator.connect(disconnectProvider);
+        assertEquals(
+                WorkspaceStatus.Availability.AVAILABLE,
+                disconnectCoordinator.current().availability());
+
+        disconnectCoordinator.disconnect(disconnectProvider);
+        assertTrue(disconnectResolver.disabledCapabilities().contains(WorkspaceControlAdmission.CAPABILITY_ID));
+        assertFalse(WorkspaceControlAdmission.authorizes(disconnectResolver));
+        assertEquals(
+                WorkspaceStatus.Availability.UNAVAILABLE,
+                disconnectProvider.readStatus().availability());
+        assertEquals(
+                WorkspaceOperationResult.Outcome.FAILED, disconnectProvider.switchTo(new WorkspaceId("animation")));
+        assertEquals(0, dock.changeCount, "disconnected provider must not reach host");
+
+        // 2. Close withdraws workspace-control.
+        VerifiedMemberResolver closeResolver = resolverWithHookCondition("5.3.05");
+        WorkspaceHostProvider closeProvider = provider("5.3.05", closeResolver);
+        WorkspaceCoordinator closeCoordinator = new WorkspaceCoordinator();
+        closeCoordinator.connect(closeProvider);
+        closeCoordinator.close();
+        assertTrue(closeResolver.disabledCapabilities().contains(WorkspaceControlAdmission.CAPABILITY_ID));
+        assertFalse(WorkspaceControlAdmission.authorizes(closeResolver));
+        assertEquals(
+                WorkspaceStatus.Availability.UNAVAILABLE,
+                closeProvider.readStatus().availability());
+        assertEquals(0, dock.changeCount, "closed provider must not reach host");
+    }
+
+    private static VerifiedMemberResolver resolverWithHookCondition(String version) {
+        return resolver(
+                version,
+                java.util.Map.of(
+                        WorkspaceControlAdmission.CAPABILITY_ID,
+                        List.of("structure", "hook:" + VerifiedWorkspaceHostProvider.RUNTIME_HOOK_ID)));
     }
 
     private static WorkspaceHostProvider provider(String version, VerifiedMemberResolver resolver) {
@@ -241,6 +299,11 @@ class VerifiedWorkspaceHostProviderTest {
     }
 
     private static VerifiedMemberResolver resolver(String version) {
+        return resolver(version, java.util.Map.of());
+    }
+
+    private static VerifiedMemberResolver resolver(
+            String version, java.util.Map<String, List<String>> capabilityConditions) {
         List<StaticSelector> selectors = List.of(
                 StaticSelector.classSelector("workspace.app.class", name(SyntheticApp.class)),
                 StaticSelector.staticMethod(
@@ -327,14 +390,24 @@ class VerifiedWorkspaceHostProviderTest {
                         "resetDefault",
                         "()V",
                         StaticSelector.ACCESS_PUBLIC));
-        return TestVerifiedResolvers.create(
-                version,
-                version.equals("5.2.03")
-                        ? WorkspaceControlAdmission.ADAPTER_SLICE_ID_V5_2
-                        : WorkspaceControlAdmission.ADAPTER_SLICE_ID_V5_3,
-                Set.of(WorkspaceControlAdmission.CAPABILITY_ID),
-                selectors,
-                SyntheticApp.class.getClassLoader());
+        return capabilityConditions.isEmpty()
+                ? TestVerifiedResolvers.create(
+                        version,
+                        version.equals("5.2.03")
+                                ? WorkspaceControlAdmission.ADAPTER_SLICE_ID_V5_2
+                                : WorkspaceControlAdmission.ADAPTER_SLICE_ID_V5_3,
+                        Set.of(WorkspaceControlAdmission.CAPABILITY_ID),
+                        selectors,
+                        SyntheticApp.class.getClassLoader())
+                : TestVerifiedResolvers.create(
+                        version,
+                        version.equals("5.2.03")
+                                ? WorkspaceControlAdmission.ADAPTER_SLICE_ID_V5_2
+                                : WorkspaceControlAdmission.ADAPTER_SLICE_ID_V5_3,
+                        Set.of(WorkspaceControlAdmission.CAPABILITY_ID),
+                        capabilityConditions,
+                        selectors,
+                        SyntheticApp.class.getClassLoader());
     }
 
     private static String name(Class<?> type) {

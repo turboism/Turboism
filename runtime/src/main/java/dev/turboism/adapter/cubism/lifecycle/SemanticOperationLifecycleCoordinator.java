@@ -56,6 +56,20 @@ public final class SemanticOperationLifecycleCoordinator implements AutoCloseabl
         registrations.attachEventBroker(broker);
     }
 
+    /** {@return whether any legacy plugin hooks are currently registered} */
+    public boolean hasLegacyHooks() {
+        return registrations.hasRegistrations();
+    }
+
+    /**
+     * Registers a listener notified whenever legacy plugin hook registrations change.
+     *
+     * @param listener callback invoked after hook registrations are added, removed, or cleared
+     */
+    public void addLegacyHookChangeListener(final Runnable listener) {
+        registrations.addRegistrationListener(listener);
+    }
+
     /** Replaces one plugin's hook entrypoints. */
     public void register(final PluginHooks plugin) {
         registrations.register(plugin);
@@ -355,7 +369,7 @@ public final class SemanticOperationLifecycleCoordinator implements AutoCloseabl
                 Objects.requireNonNull(label, "label"));
         final RuntimeEventBroker broker = registrations.eventBroker();
         if (broker == null) return;
-        broker.publishRuntime(new CubismOperationLifecycleEvent.Before(event));
+        broker.publishRuntimeSync(new CubismOperationLifecycleEvent.Before(event));
         publishModelUpdateBefore(broker, event);
     }
 
@@ -381,7 +395,7 @@ public final class SemanticOperationLifecycleCoordinator implements AutoCloseabl
             invokeBefore(event);
             final RuntimeEventBroker broker = registrations.eventBroker();
             if (broker != null) {
-                broker.publishRuntime(new CubismOperationLifecycleEvent.Before(event));
+                broker.publishRuntimeSync(new CubismOperationLifecycleEvent.Before(event));
                 publishModelUpdateBefore(broker, event);
             }
             final boolean confirmed =
@@ -407,7 +421,7 @@ public final class SemanticOperationLifecycleCoordinator implements AutoCloseabl
             invokeBefore(event);
             final RuntimeEventBroker broker = registrations.eventBroker();
             if (broker != null) {
-                broker.publishRuntime(new CubismOperationLifecycleEvent.Before(event));
+                broker.publishRuntimeSync(new CubismOperationLifecycleEvent.Before(event));
                 publishModelUpdateBefore(broker, event);
             }
         } catch (RuntimeException | Error failure) {
@@ -434,7 +448,7 @@ public final class SemanticOperationLifecycleCoordinator implements AutoCloseabl
 
     private static void publishModelUpdateBefore(final RuntimeEventBroker broker, final CubismOperationEvent event) {
         if (event.operation() == CubismOperation.UPDATE_MODEL) {
-            broker.publishRuntime(new ModelUpdateEvent.Before(event));
+            broker.publishRuntimeSync(new ModelUpdateEvent.Before(event));
         }
     }
 

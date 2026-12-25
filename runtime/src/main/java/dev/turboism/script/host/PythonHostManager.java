@@ -15,11 +15,15 @@ import dev.turboism.script.gateway.PythonSdkGatewaySession;
 import dev.turboism.script.gateway.SdkDispatchTable;
 import dev.turboism.script.msgpack.MessagePackCodec;
 import dev.turboism.script.shm.SharedMemoryArena;
+import dev.turboism.sdk.event.EventBus;
+import dev.turboism.sdk.event.EventPriority;
+import dev.turboism.sdk.event.PluginCustomEvent;
 import dev.turboism.sdk.permission.CubismPermissionException;
 import dev.turboism.sdk.plugin.DisposableScope;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginDescriptor;
 import dev.turboism.sdk.plugin.PluginPaths;
+import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.script.ScriptDescriptor;
 import dev.turboism.sdk.script.ScriptExecutionId;
 import java.io.BufferedInputStream;
@@ -529,6 +533,61 @@ public final class PythonHostManager implements AutoCloseable {
             final String requiresPython,
             final PluginDescriptor descriptor)
             throws Exception {
+        final PluginSession session = loadPlugin(
+                pluginId,
+                entryPath,
+                entrySymbol,
+                permissions,
+                pluginContext,
+                pluginScope,
+                vendorDir,
+                requiresPython,
+                descriptor);
+        try {
+            registerStandaloneEventSubscribers(session, pluginContext);
+            runPluginInit(session);
+            return session;
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            session.closeStandaloneEventRegistrations();
+            pluginSessionsByWorker.remove(session.worker, session);
+            cleanupPluginSessionLocal(session);
+            session.worker.closeQuietly();
+            throw failure;
+        }
+    }
+
+    /**
+     * Spawns a dedicated companion worker for a full-lifecycle Python plugin, loads its entry
+     * module, and discovers declared hooks and {@code @subscribe_event} metadata without invoking
+     * Python {@code init(ctx)} yet.
+     *
+     * <p>The kernel uses this two-step path so permission preflight and
+     * {@code RuntimeEventBroker.Owner.registerAnnotated(...)} run before {@code init(ctx)}.</p>
+     *
+     * @param pluginId unique plugin identifier
+     * @param entryPath filesystem path to the Python plugin entry file
+     * @param entrySymbol optional entry class or symbol name, or {@code null} for module-level hooks
+     * @param permissions granted permission IDs for the plugin
+     * @param pluginContext plugin context exposed to the worker gateway
+     * @param pluginScope disposable scope owning handles allocated for the plugin
+     * @param vendorDir optional vendored dependency directory, or {@code null}
+     * @param requiresPython optional PEP 440 Python version requirement, or {@code null}
+     * @param descriptor plugin descriptor used for permission and contract enforcement
+     * @return the loaded plugin session ready for {@link #runPluginInit(PluginSession)}
+     * @throws Exception if worker startup or module discovery fails
+     */
+    public PluginSession loadPlugin(
+            final String pluginId,
+            final Path entryPath,
+            final String entrySymbol,
+            final Set<String> permissions,
+            final PluginContext pluginContext,
+            final DisposableScope pluginScope,
+            final Path vendorDir,
+            final String requiresPython,
+            final PluginDescriptor descriptor)
+            throws Exception {
         Objects.requireNonNull(pluginId, "pluginId");
         Objects.requireNonNull(entryPath, "entryPath");
         Objects.requireNonNull(permissions, "permissions");
@@ -604,7 +663,7 @@ public final class PythonHostManager implements AutoCloseable {
         }
 
         final Map<String, Object> frame = new LinkedHashMap<>();
-        frame.put("t", "PL_INIT");
+        frame.put("t", "PL_LOAD");
         frame.put("pluginKey", pluginKey);
         frame.put("owner", ownerId);
         frame.put("path", entryPath.toAbsolutePath().normalize().toString());
@@ -615,10 +674,10 @@ public final class PythonHostManager implements AutoCloseable {
         }
         frame.put("perms", List.copyOf(permissions));
         try {
-            final Map<?, ?> initResponse = sendLifecycleCall(worker, frame);
-            session.declaredHookCallbacks = parseDeclaredHooks(initResponse);
-            session.subscribedEventTypes = parseSubscribedEvents(initResponse);
-            session.initialized = true;
+            final Map<?, ?> loadResponse = sendLifecycleCall(worker, frame);
+            session.declaredHookCallbacks = parseDeclaredHooks(loadResponse);
+            session.subscribedEventTypes = parseSubscribedEvents(loadResponse);
+            session.eventSubscribers = parseEventSubscribers(loadResponse);
             return session;
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
@@ -626,6 +685,88 @@ public final class PythonHostManager implements AutoCloseable {
             cleanupPluginSessionLocal(session);
             worker.closeQuietly();
             throw failure;
+        }
+    }
+
+    /**
+     * Invokes Python {@code init(ctx)} on a plugin session previously prepared with
+     * {@link #loadPlugin}.
+     *
+     * @param session loaded plugin session
+     * @throws Exception if Python {@code init(ctx)} fails or the worker is not alive
+     */
+    public void runPluginInit(final PluginSession session) throws Exception {
+        Objects.requireNonNull(session, "session");
+        final Map<String, Object> frame = new LinkedHashMap<>();
+        frame.put("t", "PL_RUN_INIT");
+        frame.put("pluginKey", session.pluginKey);
+        final Map<?, ?> initResponse = sendLifecycleCall(session.worker, frame);
+        final Map<String, Integer> updatedHooks = parseDeclaredHooks(initResponse);
+        if (!updatedHooks.isEmpty()) {
+            session.declaredHookCallbacks = updatedHooks;
+        }
+        session.initialized = true;
+    }
+
+    private static void registerStandaloneEventSubscribers(
+            final PluginSession session, final PluginContext pluginContext) throws Exception {
+        final List<DiscoveredEventSubscriber> subscribers = session.eventSubscribers();
+        if (subscribers.isEmpty()) {
+            return;
+        }
+        final EventBus eventBus = pluginContext.eventBus();
+        if (eventBus == null) {
+            return;
+        }
+        final List<Registration> registrations = new ArrayList<>(subscribers.size());
+        try {
+            for (DiscoveredEventSubscriber sub : subscribers) {
+                if (sub.isCustomEvent()) {
+                    registrations.add(eventBus.subscribeCustom(
+                            sub.customProviderId(), sub.customEventId(), sub.priority(), event -> {
+                                invokeStandaloneSubscriber(session, sub, event);
+                            }));
+                } else {
+                    final Class<?> rawType = Class.forName(sub.eventType(), false, EventBus.class.getClassLoader());
+                    if (!EventBus.TurboismEvent.class.isAssignableFrom(rawType)) {
+                        throw new IllegalArgumentException(
+                                "Python @subscribe_event target must implement TurboismEvent: " + sub.eventType());
+                    }
+                    final Class<? extends EventBus.TurboismEvent> eventType =
+                            rawType.asSubclass(EventBus.TurboismEvent.class);
+                    registrations.add(subscribeStandaloneTyped(eventBus, eventType, session, sub));
+                }
+            }
+            session.setStandaloneEventRegistrations(registrations);
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            for (int i = registrations.size() - 1; i >= 0; i--) {
+                try {
+                    registrations.get(i).close();
+                } catch (Throwable ignored) {
+                    FatalErrors.rethrowIfFatal(ignored);
+                }
+            }
+            throw failure;
+        }
+    }
+
+    private static <T extends EventBus.TurboismEvent> Registration subscribeStandaloneTyped(
+            final EventBus eventBus,
+            final Class<T> eventType,
+            final PluginSession session,
+            final DiscoveredEventSubscriber sub) {
+        return eventBus.subscribe(eventType, event -> invokeStandaloneSubscriber(session, sub, event));
+    }
+
+    private static void invokeStandaloneSubscriber(
+            final PluginSession session, final DiscoveredEventSubscriber sub, final EventBus.TurboismEvent event) {
+        try {
+            session.gatewaySession().invokeEventSubscriberCallback(sub.callbackId(), sub.canonicalSignature(), event);
+        } catch (RuntimeException runtimeFailure) {
+            throw runtimeFailure;
+        } catch (Exception failure) {
+            throw new IllegalStateException("Python event subscriber failed: " + sub.canonicalSignature(), failure);
         }
     }
 
@@ -721,6 +862,56 @@ public final class PythonHostManager implements AutoCloseable {
         return Set.copyOf(events);
     }
 
+    private static List<DiscoveredEventSubscriber> parseEventSubscribers(final Map<?, ?> response) {
+        if (response == null || !(response.get("eventSubscribers") instanceof List<?> rawList) || rawList.isEmpty()) {
+            return List.of();
+        }
+        final List<DiscoveredEventSubscriber> parsed = new ArrayList<>(rawList.size());
+        for (Object entry : rawList) {
+            if (!(entry instanceof Map<?, ?> map)) {
+                throw new IllegalArgumentException("Malformed eventSubscribers entry in Python PL_LOAD response");
+            }
+            final String eventType = map.get("eventType") != null
+                    ? String.valueOf(map.get("eventType")).trim()
+                    : "";
+            final String customProviderId = map.get("providerId") != null
+                    ? String.valueOf(map.get("providerId")).trim()
+                    : null;
+            final String customEventId = map.get("eventId") != null
+                    ? String.valueOf(map.get("eventId")).trim()
+                    : null;
+            final String normalizedProviderId =
+                    customProviderId != null && !customProviderId.isEmpty() ? customProviderId : null;
+            final String normalizedEventId = customEventId != null && !customEventId.isEmpty() ? customEventId : null;
+            final String priorityRaw = map.get("priority") != null
+                    ? String.valueOf(map.get("priority")).trim().toUpperCase(java.util.Locale.ROOT)
+                    : EventPriority.NORMAL.name();
+            final EventPriority priority = EventPriority.valueOf(priorityRaw);
+            if (!(map.get("cb") instanceof Number cbNum)) {
+                throw new IllegalArgumentException("Missing callback id in Python eventSubscribers entry");
+            }
+            final int callbackId = cbNum.intValue();
+            final String canonicalSignature = map.get("signature") != null
+                    ? String.valueOf(map.get("signature")).trim()
+                    : "";
+            final String rawBoundary = map.get("failureBoundary") != null
+                    ? String.valueOf(map.get("failureBoundary")).trim()
+                    : null;
+            final String failureBoundary = rawBoundary != null && !rawBoundary.isEmpty() ? rawBoundary : null;
+            final boolean noFailureInterception = Boolean.TRUE.equals(map.get("noFailureInterception"));
+            parsed.add(new DiscoveredEventSubscriber(
+                    eventType.isEmpty() ? PluginCustomEvent.class.getName() : eventType,
+                    normalizedProviderId,
+                    normalizedEventId,
+                    priority,
+                    callbackId,
+                    canonicalSignature,
+                    failureBoundary,
+                    noFailureInterception));
+        }
+        return List.copyOf(parsed);
+    }
+
     /**
      * Invokes {@code enable()} on a previously initialized full-lifecycle Python plugin.
      *
@@ -744,6 +935,7 @@ public final class PythonHostManager implements AutoCloseable {
      */
     public void disablePlugin(final PluginSession session) throws Exception {
         Objects.requireNonNull(session, "session");
+        session.closeStandaloneEventRegistrations();
         if (!session.worker.isAlive()) {
             pluginSessionsByWorker.remove(session.worker, session);
             cleanupPluginSessionLocal(session);
@@ -792,6 +984,7 @@ public final class PythonHostManager implements AutoCloseable {
         if (!session.localCleanedUp.compareAndSet(false, true)) {
             return;
         }
+        session.closeStandaloneEventRegistrations();
         pluginSessionsByKey.remove(session.pluginKey, session);
         pluginSessionsByWorker.remove(session.worker, session);
         sessionsByOwner.remove(session.ownerId);
@@ -832,6 +1025,52 @@ public final class PythonHostManager implements AutoCloseable {
         void onPluginWorkerCrashed(String pluginId, String reason);
     }
 
+    /** Structured metadata for one Python {@code @subscribe_event} subscriber discovered before {@code init()}. */
+    public record DiscoveredEventSubscriber(
+            String eventType,
+            String customProviderId,
+            String customEventId,
+            EventPriority priority,
+            int callbackId,
+            String canonicalSignature,
+            String failureBoundary,
+            boolean noFailureInterception) {
+        /**
+         * Validates discovered Python event subscriber metadata.
+         *
+         * @param eventType fully-qualified Java {@code TurboismEvent} class name
+         * @param customProviderId optional custom event provider plugin ID, or {@code null}
+         * @param customEventId optional custom event topic ID, or {@code null}
+         * @param priority dispatch priority
+         * @param callbackId worker callback identifier
+         * @param canonicalSignature stable human-readable subscriber signature
+         * @param failureBoundary optional explicit failure boundary override, or {@code null}
+         * @param noFailureInterception whether centralized failure interception is disabled
+         */
+        public DiscoveredEventSubscriber {
+            if (eventType == null || eventType.isBlank()) {
+                throw new IllegalArgumentException("eventType must not be blank");
+            }
+            if ((customProviderId == null) != (customEventId == null)) {
+                throw new IllegalArgumentException(
+                        "customProviderId and customEventId must both be set or both be null");
+            }
+            priority = Objects.requireNonNull(priority, "priority");
+            if (canonicalSignature == null || canonicalSignature.isBlank()) {
+                throw new IllegalArgumentException("canonicalSignature must not be blank");
+            }
+        }
+
+        /**
+         * Returns whether this subscriber targets a contracted custom event topic.
+         *
+         * @return {@code true} when both custom provider ID and custom event ID are set
+         */
+        public boolean isCustomEvent() {
+            return customProviderId != null && customEventId != null;
+        }
+    }
+
     /** Handle identifying an initialized full-lifecycle Python plugin inside its dedicated worker. */
     public static final class PluginSession {
         private final String pluginId;
@@ -842,9 +1081,11 @@ public final class PythonHostManager implements AutoCloseable {
         private final DisposableScope scope;
         private final PythonSdkGatewaySession gatewaySession;
         private final AtomicBoolean localCleanedUp = new AtomicBoolean(false);
+        private final List<Registration> standaloneEventRegistrations = new ArrayList<>();
         private volatile boolean initialized;
         private volatile Map<String, Integer> declaredHookCallbacks = Map.of();
         private volatile Set<String> subscribedEventTypes = Set.of();
+        private volatile List<DiscoveredEventSubscriber> eventSubscribers = List.of();
 
         private PluginSession(
                 final String pluginId,
@@ -924,6 +1165,40 @@ public final class PythonHostManager implements AutoCloseable {
          */
         public Set<String> subscribedEventTypes() {
             return subscribedEventTypes;
+        }
+
+        /**
+         * Returns the structured {@code @subscribe_event} descriptors discovered for this plugin.
+         *
+         * @return immutable list of discovered event subscriber descriptors
+         */
+        public List<DiscoveredEventSubscriber> eventSubscribers() {
+            return eventSubscribers;
+        }
+
+        private void setStandaloneEventRegistrations(final List<Registration> registrations) {
+            synchronized (standaloneEventRegistrations) {
+                standaloneEventRegistrations.clear();
+                standaloneEventRegistrations.addAll(registrations);
+            }
+        }
+
+        private void closeStandaloneEventRegistrations() {
+            final List<Registration> toClose;
+            synchronized (standaloneEventRegistrations) {
+                if (standaloneEventRegistrations.isEmpty()) {
+                    return;
+                }
+                toClose = new ArrayList<>(standaloneEventRegistrations);
+                standaloneEventRegistrations.clear();
+            }
+            for (int i = toClose.size() - 1; i >= 0; i--) {
+                try {
+                    toClose.get(i).close();
+                } catch (Throwable ignored) {
+                    FatalErrors.rethrowIfFatal(ignored);
+                }
+            }
         }
 
         /**
@@ -1794,6 +2069,10 @@ public final class PythonHostManager implements AutoCloseable {
             }
             return;
         }
+        if ("CB_DIAG".equals(type)) {
+            handleCallbackDiagnosticFrame(worker, frame);
+            return;
+        }
         if ("INV".equals(type)
                 || "OVL".equals(type)
                 || "TXB".equals(type)
@@ -1811,6 +2090,30 @@ public final class PythonHostManager implements AutoCloseable {
                 return;
             }
             submitToWorkerCallLane(worker, reqId, rpcTask);
+        }
+    }
+
+    private void handleCallbackDiagnosticFrame(final WorkerSession worker, final Map<?, ?> frame) {
+        try {
+            final PythonSdkGatewaySession session = resolveGatewaySession(worker, frame);
+            if (session == null) {
+                return;
+            }
+            final Object rawStatus = frame.get("status");
+            if (!(rawStatus instanceof String status) || (!"failed".equals(status) && !"slow".equals(status))) {
+                diagnostics.accept("PYTHON_IPC_MALFORMED_FRAME: type=CB_DIAG workerGen=" + worker.generationId);
+                return;
+            }
+            final Object rawEvt = frame.get("evt");
+            if (!(rawEvt instanceof String eventTypeName) || eventTypeName.isBlank()) {
+                return;
+            }
+            final Object rawElapsed = frame.get("elapsedNs");
+            final long elapsedNanos = rawElapsed instanceof Number n ? n.longValue() : -1L;
+            session.reportAsyncCallbackDiagnostic(status, eventTypeName, elapsedNanos);
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            diagnostics.accept("PYTHON_CB_DIAG_FAILED: " + safeMessage(failure));
         }
     }
 
@@ -2473,7 +2776,25 @@ public final class PythonHostManager implements AutoCloseable {
                     final String methodName,
                     final long rootContextHandleId,
                     final List<Object> wireArgs) {
-                worker.sendCallback(callbackId, methodName, ownerId, rootContextHandleId, wireArgs);
+                worker.sendCallback(callbackId, methodName, ownerId, rootContextHandleId, wireArgs, null, 0L);
+            }
+
+            @Override
+            public void sendAsyncCallback(
+                    final int callbackId,
+                    final String methodName,
+                    final long rootContextHandleId,
+                    final List<Object> wireArgs,
+                    final String eventTypeName,
+                    final long slowThresholdNanos) {
+                worker.sendCallback(
+                        callbackId,
+                        methodName,
+                        ownerId,
+                        rootContextHandleId,
+                        wireArgs,
+                        eventTypeName,
+                        slowThresholdNanos);
             }
 
             @Override
@@ -2763,12 +3084,23 @@ public final class PythonHostManager implements AutoCloseable {
                 final String ownerId,
                 final long ctxHandleId,
                 final List<Object> wireArgs) {
+            sendCallback(callbackId, methodName, ownerId, ctxHandleId, wireArgs, null, 0L);
+        }
+
+        void sendCallback(
+                final int callbackId,
+                final String methodName,
+                final String ownerId,
+                final long ctxHandleId,
+                final List<Object> wireArgs,
+                final String eventTypeName,
+                final long slowThresholdNanos) {
             if (!isAlive()) {
                 return;
             }
             try {
                 writerLane.execute(() -> {
-                    final Map<String, Object> frame = new LinkedHashMap<>(10);
+                    final Map<String, Object> frame = new LinkedHashMap<>(12);
                     frame.put("t", "CB");
                     frame.put("cb", callbackId);
                     if (methodName != null && !methodName.isEmpty()) {
@@ -2777,6 +3109,12 @@ public final class PythonHostManager implements AutoCloseable {
                     frame.put("owner", ownerId);
                     frame.put("ctx", ctxHandleId);
                     frame.put("async", Boolean.TRUE);
+                    if (eventTypeName != null && !eventTypeName.isEmpty()) {
+                        frame.put("evt", eventTypeName);
+                    }
+                    if (slowThresholdNanos > 0L) {
+                        frame.put("slowNs", slowThresholdNanos);
+                    }
                     frame.put("a", wireArgs);
                     try {
                         sendFrame(frame);

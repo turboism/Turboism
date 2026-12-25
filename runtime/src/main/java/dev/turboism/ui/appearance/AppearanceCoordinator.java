@@ -107,7 +107,7 @@ public final class AppearanceCoordinator implements AutoCloseable {
                 activeOwner = requester;
             }
             try {
-                publishPhase(new AppearanceChangedEvent.Before(previous, plannedStatus(request, previous)));
+                publishPhaseSync(new AppearanceChangedEvent.Before(previous, plannedStatus(request, previous)));
                 final AppearanceHostProvider.ApplyOutcome outcome = provider.apply(request);
                 status = appliedStatus(
                         request,
@@ -156,7 +156,7 @@ public final class AppearanceCoordinator implements AutoCloseable {
             }
             final AppearanceStatus previous = status;
             try {
-                publishPhase(new AppearanceChangedEvent.Before(previous, hostTarget(previous)));
+                publishPhaseSync(new AppearanceChangedEvent.Before(previous, hostTarget(previous)));
                 provider.restore(restorePoint);
                 status = provider.readStatus();
                 activeOwner = null;
@@ -207,7 +207,10 @@ public final class AppearanceCoordinator implements AutoCloseable {
     }
 
     private void publishChanged(final AppearanceChangedEvent event) {
-        publishPhase(event);
+        final RuntimeEventBroker broker = eventBroker;
+        if (broker != null && broker.hasExactObserversFor(AppearanceChangedEvent.class)) {
+            publishPhase(event);
+        }
         publishPhase(new AppearanceChangedEvent.After(event));
     }
 
@@ -219,6 +222,19 @@ public final class AppearanceCoordinator implements AutoCloseable {
         }
         try {
             broker.publishRuntime(event);
+        } catch (RuntimeException | Error failure) {
+            dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(failure);
+        }
+    }
+
+    /** Publishes one pre-operation observation synchronously without letting observers abort the host action. */
+    private void publishPhaseSync(final dev.turboism.sdk.event.TurboismEvent event) {
+        final RuntimeEventBroker broker = eventBroker;
+        if (broker == null) {
+            return;
+        }
+        try {
+            broker.publishRuntimeSync(event);
         } catch (RuntimeException | Error failure) {
             dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(failure);
         }

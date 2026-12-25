@@ -6,9 +6,9 @@
   "cubismVersion": "5.0-5.3",
   "methods": {
     "drawTile": {
-      "owner": "*",
-      "method": "*",
-      "descriptor": "*",
+      "owner": "com/live2d/util/f/g",
+      "method": "a",
+      "descriptor": "(Ljava/awt/image/BufferedImage;Ljava/awt/Graphics;Ljava/awt/image/BufferedImage;IIDZ)V",
       "hostSlots": {
         "this": 0,
         "arg1": 1,
@@ -22,6 +22,14 @@
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0
+      },
+      "overrides": {
+        "5.0.00..5.0.02": {
+          "owner": "com/live2d/util/d/g"
+        },
+        "5.0.03..5.2.03": {
+          "owner": "com/live2d/util/e/g"
+        }
       }
     }
   },

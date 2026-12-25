@@ -30,6 +30,9 @@ import dev.turboism.sdk.cubism.event.RotationDeformerFormEvent;
 import dev.turboism.sdk.cubism.event.SelectionChangedEvent;
 import dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent;
 import dev.turboism.sdk.cubism.event.WarpDeformerGridEvent;
+import dev.turboism.sdk.cubism.mirror.MirrorConflictEvent;
+import dev.turboism.sdk.cubism.mirror.MirrorRelationHealthEvent;
+import dev.turboism.sdk.cubism.preview.PreviewFocusEvent;
 import dev.turboism.sdk.cubism.worktime.ProjectWorkTimeChangedEvent;
 import dev.turboism.sdk.event.CancellableEvent;
 import dev.turboism.sdk.event.EventBus;
@@ -38,6 +41,8 @@ import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.plugin.PluginDescriptor;
 import dev.turboism.sdk.runtime.CubismLogBatchEvent;
 import dev.turboism.sdk.runtime.PluginLifecycleEvent;
+import dev.turboism.sdk.ui.surface.HostPanelSurfaceEvent;
+import dev.turboism.sdk.ui.table.HostTableEvent;
 import dev.turboism.sdk.ui.table.SceneTableHeaderClickEvent;
 import dev.turboism.sdk.ui.table.SceneTableItemOrderEvent;
 import dev.turboism.sdk.ui.table.SceneTableSnapshotEvent;
@@ -152,12 +157,11 @@ public final class EventSubscriptionPermissionCatalog {
                 || subscriptionType.isAssignableFrom(DeformerLockEvent.Before.class)
                 || subscriptionType.isAssignableFrom(WarpDeformerGridEvent.Before.class)
                 || subscriptionType.isAssignableFrom(RotationDeformerBaseAngleEvent.Before.class)
-                || subscriptionType.isAssignableFrom(RotationDeformerFormEvent.Before.class)
-                || subscriptionType.isAssignableFrom(CubismOperationLifecycleEvent.Before.class)
-                || subscriptionType.isAssignableFrom(ModelUpdateEvent.Before.class)) {
+                || subscriptionType.isAssignableFrom(RotationDeformerFormEvent.Before.class)) {
             permissions.add(PermissionIds.TURBOISM_CUBISM_MODEL_INTERCEPT);
         }
-        if (covers(subscriptionType, AppearanceChangedEvent.class)) {
+        if (covers(subscriptionType, AppearanceChangedEvent.class)
+                || covers(subscriptionType, AppearanceChangedEvent.Family.class)) {
             permissions.add(PermissionIds.TURBOISM_UI_APPEARANCE_OBSERVE);
         }
         if (covers(subscriptionType, BackupCompletedEvent.class)
@@ -198,11 +202,20 @@ public final class EventSubscriptionPermissionCatalog {
         if (subscriptionType.isAssignableFrom(PerformanceSampleEvent.class)) {
             permissions.add(PermissionIds.TURBOISM_PERFORMANCE_SAMPLE_OBSERVE);
         }
-        if (covers(subscriptionType, ActionInvocationEvent.class)) {
+        if (covers(subscriptionType, ActionInvocationEvent.class)
+                || covers(subscriptionType, ActionInvocationEvent.Family.class)) {
             permissions.add(PermissionIds.TURBOISM_ACTION_INVOCATION_OBSERVE);
         }
-        if (covers(subscriptionType, PluginLifecycleEvent.class)) {
+        if (covers(subscriptionType, PluginLifecycleEvent.class)
+                || covers(subscriptionType, PluginLifecycleEvent.Family.class)) {
             permissions.add(PermissionIds.TURBOISM_PLUGIN_LIFECYCLE_OBSERVE);
+        }
+        if (subscriptionType.isAssignableFrom(PreviewFocusEvent.class)) {
+            permissions.add(PermissionIds.TURBOISM_UI_VIEWPORT_READ);
+        }
+        if (subscriptionType.isAssignableFrom(HostTableEvent.class)
+                || subscriptionType.isAssignableFrom(HostPanelSurfaceEvent.class)) {
+            permissions.add(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE);
         }
         if (subscriptionType.isAssignableFrom(ParameterValueEvent.On.class)
                 || subscriptionType.isAssignableFrom(ParameterValueEvent.After.class)
@@ -230,6 +243,7 @@ public final class EventSubscriptionPermissionCatalog {
                 || subscriptionType.isAssignableFrom(RotationDeformerBaseAngleEvent.After.class)
                 || subscriptionType.isAssignableFrom(RotationDeformerFormEvent.On.class)
                 || subscriptionType.isAssignableFrom(RotationDeformerFormEvent.After.class)
+                || subscriptionType.isAssignableFrom(CubismOperationLifecycleEvent.Before.class)
                 || subscriptionType.isAssignableFrom(CubismOperationLifecycleEvent.On.class)
                 || subscriptionType.isAssignableFrom(CubismOperationLifecycleEvent.After.class)
                 || subscriptionType.isAssignableFrom(ProjectFileLifecycleEvent.Before.class)
@@ -241,36 +255,27 @@ public final class EventSubscriptionPermissionCatalog {
                 || subscriptionType.isAssignableFrom(EditorExitEvent.Before.class)
                 || subscriptionType.isAssignableFrom(EditorExitEvent.On.class)
                 || subscriptionType.isAssignableFrom(EditorExitEvent.After.class)
+                || subscriptionType.isAssignableFrom(ModelUpdateEvent.Before.class)
                 || subscriptionType.isAssignableFrom(ModelUpdateEvent.On.class)
-                || subscriptionType.isAssignableFrom(ModelUpdateEvent.After.class)) {
+                || subscriptionType.isAssignableFrom(ModelUpdateEvent.After.class)
+                || subscriptionType.isAssignableFrom(MirrorConflictEvent.class)
+                || subscriptionType.isAssignableFrom(MirrorRelationHealthEvent.class)) {
             permissions.add(PermissionIds.TURBOISM_CUBISM_MODEL_OBSERVE);
         }
         return Set.copyOf(permissions);
     }
 
     /**
-     * Reports whether a subscription on {@code subscriptionType} observes {@code state}.
+     * Reports whether a subscription on {@code subscriptionType} observes {@code familyOrState}.
      *
-     * <p>Three cases count: the subscription is the state itself, the state implements the
-     * subscription type, or the subscription type is the state's declaring family root. A family
-     * root subscription therefore covers every member state, while a member-state subscription
-     * covers only itself.</p>
+     * <p>Two inheritance cases count: the subscription type is a supertype of {@code familyOrState}
+     * (covering root/family subscriptions and exact matches), or {@code familyOrState} is a
+     * supertype of {@code subscriptionType} (covering member-state subscriptions against a sealed
+     * family root).</p>
      */
     private static boolean covers(
             final Class<? extends EventBus.TurboismEvent> subscriptionType,
-            final Class<? extends EventBus.TurboismEvent> state) {
-        if (subscriptionType.isAssignableFrom(state)) {
-            return true;
-        }
-        return topLevelType(subscriptionType) == state;
-    }
-
-    /** Returns the outermost declaring type of {@code type}, or {@code type} itself. */
-    private static Class<?> topLevelType(final Class<?> type) {
-        Class<?> current = type;
-        while (current.getDeclaringClass() != null) {
-            current = current.getDeclaringClass();
-        }
-        return current;
+            final Class<? extends EventBus.TurboismEvent> familyOrState) {
+        return subscriptionType.isAssignableFrom(familyOrState) || familyOrState.isAssignableFrom(subscriptionType);
     }
 }

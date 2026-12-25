@@ -176,6 +176,18 @@ public interface CubismModel {
     }
 
     /**
+     * Returns the native Auto-Mesh preset catalog ({@code MeshGeneratePreset}) exposing built-in
+     * default presets and user-saved presets.
+     *
+     * @throws UnsupportedOperationException when the backend does not expose native Auto-Mesh presets
+     * @return the native Auto-Mesh preset catalog
+     */
+    @CubismEditor(from = "5.0.00")
+    default AutoMeshPresetCatalog autoMeshPresets() {
+        throw new UnsupportedOperationException("Cubism native Auto-Mesh preset catalog is unavailable.");
+    }
+
+    /**
      * Returns the model's animation file-content documents.
      *
      * <p>Animation scene add/delete ({@code CAnimationFileContent.addScene /

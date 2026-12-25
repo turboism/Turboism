@@ -41,4 +41,10 @@ public interface WorkspaceHostProvider {
      * @return the operation outcome
      */
     WorkspaceOperationResult.Outcome resetToDefault();
+
+    /**
+     * Event-driven notification invoked when the workspace host seam fails, is detached, or is
+     * closed, allowing implementations to withdraw runtime hook capabilities immediately.
+     */
+    default void onUnavailable() {}
 }
