@@ -239,7 +239,6 @@ final class McpSdkCoverageGuardTest {
                 assertEquals(
                         Map.ofEntries(
                                         Map.entry(McpKeyformWriteDomain.WRITE, "ordinary_stored_batch"),
-                                        Map.entry(McpPoseGridDomain.SCAN, "pose_grid"),
                                         Map.entry(McpMaskDomain.WRITE, "clip_mask_batch"),
                                         Map.entry(McpSourcePropertiesDomain.WRITE, "source_properties_batch"),
                                         Map.entry(McpImageBindingDomain.BIND, "existing_model_image_binding"),

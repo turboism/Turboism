@@ -1310,8 +1310,6 @@ final class McpHttpServerIntegrationTest {
                     McpPhysicsSimulatorTools.PRESETS,
                     McpPhysicsSimulatorTools.SIMULATE,
                     McpPhysicsSimulatorTools.WINDOW,
-                    McpPoseGridDomain.SCAN,
-                    McpInterpolationSchemas.TOOL,
                     McpMaskDomain.WRITE,
                     McpSourcePropertiesDomain.WRITE,
                     McpAtlasDomain.APPLY,
@@ -1350,6 +1348,19 @@ final class McpHttpServerIntegrationTest {
                 assertEquals(200, response.statusCode(), name);
                 var structured = object(result(response).get("structuredContent"));
                 assertEquals("NOT_FOUND", structured.get("error"), name);
+            }
+            for (String name : List.of(McpPoseGridDomain.SCAN, McpInterpolationSchemas.TOOL)) {
+                var readOnlyCall = Map.of(
+                        "jsonrpc",
+                        "2.0",
+                        "id",
+                        75,
+                        "method",
+                        "tools/call",
+                        "params",
+                        Map.of("name", name, "arguments", Map.of()));
+                var response = request(server.endpoint(), null, null, true, session, readOnlyCall);
+                assertEquals(200, response.statusCode(), name + " must be allowed for X-Turboism-Read-Only clients");
             }
         } finally {
             server.close();

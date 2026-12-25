@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.35
+version: 0.68.36
 kind: feature
 status: preview
 delivery: store-candidate
@@ -19,7 +19,7 @@ interface: swing
 
 | 詳細 | 値 |
 |---|---|
-| 버전 | `0.68.35` |
+| 버전 | `0.68.36` |
 | 플러그인 ID | `dev.turboism.plugin.mcp` |
 | 공개 카탈로그 | 136 도구 · 23 리소스 · 2 템플릿 · 11 프롬프트 |
 | Cubism 필요 여부 | 예 |
@@ -298,9 +298,13 @@ url = "http://127.0.0.1:43123/mcp"
 
 ## 변경 이력
 
-### 0.68.35
+### 0.68.36
 
 - 세션 소유 이벤트 기반 MCP 드래프트 세션(`turboism.draft.create`, `turboism.draft.stage`, `turboism.draft.preview`, `turboism.draft.publish`, `turboism.draft.cancel`)을 추가하여 비파괴 후보 미리보기 diff, 낙관적 리비전 고정(`STALE_STATE`), 단일 Undo 단계 원자적 게시를 지원합니다.
+
+### 0.68.35
+
+- `turboism.render.pose_grid` 및 `turboism.render.interpolation`의 UI 스레드 실시간 파라미터 변경과 저작 트랜잭션을 분리된 읽기 전용 소프트웨어 포즈 평가기(`software.pose_evaluator`)로 대체하여, Undo 항목이나 라이브 슬라이더 부작용 없이 `X-Turboism-Read-Only` 클라이언트에서도 실행 가능한 읽기 전용 도구로 재분류했습니다.
 
 ### 0.68.34
 

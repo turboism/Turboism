@@ -79,13 +79,13 @@ final class McpInterpolationSchemas {
             MAX_REFINE = 8;
     static final double DEFAULT_PADDING = 0.15;
     private static final String DESCRIPTION =
-            "Inspect native parameter interpolation with mandatory restoration. May add an Undo entry. "
+            "Read-only parameter interpolation inspection on a detached model snapshot. Never mutates live parameters or adds Undo entries. "
                     + "Supply parameterId. Default between_keys uses the union of binding keys. Limit dense ranges with from/to at key values. "
                     + "Use uniform for a range, matrix for two axes, path for simultaneous linear motion. Set secondaryParameterId for matrix/path. "
                     + "count is per side for matrix (2-7). refine adds midpoints at the largest visible changes on one-dimensional scans. "
                     + "Default affected_region crops the union of visible changes. changed_pixels clears static pixels across all frames. "
-                    + "Default contact_sheet labels samples. Request frames for up to 9 images or gif for playback. Up to 49 samples and 4194304 native pixels. "
-                    + "Inspect images for occlusion. Static poses do not simulate physics.";
+                    + "Default contact_sheet labels samples. Request frames for up to 9 images or gif for playback. Up to 49 samples and 4194304 pixels. "
+                    + "Evaluated off the UI thread with software.pose_evaluator. Inspect images for occlusion. Static poses do not simulate physics.";
 
     private McpInterpolationSchemas() {}
 
@@ -174,7 +174,8 @@ final class McpInterpolationSchemas {
                         entry(WIDTH, nonNegativeInteger()),
                         entry(HEIGHT, nonNegativeInteger()),
                         entry(CROP, McpRenderDomain.cropSchema()),
-                        entry(REGION_SOURCE, stringSchema())),
+                        entry(REGION_SOURCE, stringSchema()),
+                        entry("diagnostics", array(text(512)))),
                 List.of(OK, OP_ID, STATUS));
         return Map.of(
                 "name",
@@ -188,14 +189,6 @@ final class McpInterpolationSchemas {
                 "outputSchema",
                 result,
                 "annotations",
-                Map.of(
-                        "readOnlyHint",
-                        false,
-                        "destructiveHint",
-                        false,
-                        "idempotentHint",
-                        false,
-                        "openWorldHint",
-                        false));
+                Map.of("readOnlyHint", true, "destructiveHint", false, "idempotentHint", true, "openWorldHint", false));
     }
 }
