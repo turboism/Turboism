@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.36
+version: 0.68.37
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.36` |
+| 版本 | `0.68.37` |
 | 插件 ID | `dev.turboism.plugin.mcp` |
 | 公开目录 | 136 个工具 · 23 个资源 · 2 个模板 · 11 个提示词 |
 | 需要 Cubism | 是 |
@@ -377,6 +377,10 @@ url = "http://127.0.0.1:43123/mcp"
 | 资源返回权限被拒绝 | 检查插件描述符授权以及上文命名的特定运行时权限。 |
 
 ## 更新日志
+
+### 0.68.37
+
+- 新增由 `MotionSyncService` 与 `UserFileAccessService` 文件授权支持的 MotionSync 预设管理（`turboism.motion_sync.presets`）、独立 `.motionsync3.json` 导出/导入（`turboism.motion_sync.io`）以及事件驱动的 Original Workflow Viewer 音频预览与分析工具（`turboism.motion_sync.ow_preview`）。
 
 ### 0.68.36
 

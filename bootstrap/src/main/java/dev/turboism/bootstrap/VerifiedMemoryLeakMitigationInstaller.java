@@ -21,9 +21,9 @@ final class VerifiedMemoryLeakMitigationInstaller implements VerifiedHookInstall
 
     static final Admission ADMISSION = new Admission(HOOK_ID, PolicyCheck.REQUIRED, JvmCheck.AT_LEAST_17);
 
-    static final int EXPECTED_MATCHES = 23;
+    static final int EXPECTED_MATCHES = 34;
 
-    static final int EXPECTED_OWNERS = 23;
+    static final int EXPECTED_OWNERS = 34;
 
     private static final String VOID_DESCRIPTOR = "()V";
 
