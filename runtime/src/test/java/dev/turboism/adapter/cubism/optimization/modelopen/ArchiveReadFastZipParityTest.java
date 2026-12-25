@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.optimization.modelopen;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -10,14 +11,21 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 import java.util.zip.CRC32;
+import java.util.zip.Inflater;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipException;
 import java.util.zip.ZipOutputStream;
@@ -121,6 +129,96 @@ final class ArchiveReadFastZipParityTest {
                 ArchiveReadBridge.readAllBytes(stream);
             }
         });
+    }
+
+    @Test
+    void doesNotRetainThreadLocalInflaterField() {
+        for (final Field field : ArchiveReadBridge.class.getDeclaredFields()) {
+            assertFalse(
+                    ThreadLocal.class.isAssignableFrom(field.getType()),
+                    "ArchiveReadBridge must not retain a static ThreadLocal Inflater: " + field.getName());
+        }
+    }
+
+    @Test
+    void concurrentDeflatedExtractionsKeepRawInflaterPoolBoundedAndByteIdentical() throws Exception {
+        final byte[] payload = "CubismConcurrentInflate_0123456789ABCDEF\n"
+                .repeat(PAYLOAD_REPEAT_COUNT)
+                .getBytes(StandardCharsets.UTF_8);
+        final byte[] zipBytes = buildDeflatedZip("concurrent.xml", payload, null);
+
+        final int callers = Math.max(16, ArchiveReadBridge.RAW_INFLATER_POOL_CAPACITY * 2);
+        final ExecutorService executor = Executors.newFixedThreadPool(callers);
+        final CyclicBarrier startGate = new CyclicBarrier(callers);
+        try {
+            final List<Future<byte[]>> futures = new ArrayList<>(callers);
+            for (int i = 0; i < callers; i++) {
+                futures.add(executor.submit(() -> {
+                    startGate.await();
+                    try (InputStream stream = ArchiveReadBridge.openZipEntryStream(zipBytes)) {
+                        assertEquals(
+                                "OwnedRawBytesInputStream", stream.getClass().getSimpleName());
+                        return ArchiveReadBridge.readAllBytes(stream);
+                    }
+                }));
+            }
+            for (final Future<byte[]> future : futures) {
+                assertArrayEquals(payload, future.get(), "Concurrent ZIP extractions must stay byte-identical");
+            }
+        } finally {
+            executor.shutdownNow();
+        }
+
+        final int pooledAfterBurst = ArchiveReadBridge.pooledRawInflaterCount();
+        assertTrue(pooledAfterBurst >= 1, "Raw inflater pool must retain reusable instances after burst");
+        assertTrue(
+                pooledAfterBurst <= ArchiveReadBridge.RAW_INFLATER_POOL_CAPACITY,
+                "Raw inflater pool must stay capped at RAW_INFLATER_POOL_CAPACITY");
+    }
+
+    @Test
+    void releaseRawInflaterEndsExcessAndFailedResetInstances() {
+        for (int i = 0; i < ArchiveReadBridge.RAW_INFLATER_POOL_CAPACITY; i++) {
+            ArchiveReadBridge.releaseRawInflater(new Inflater(true));
+        }
+        assertEquals(ArchiveReadBridge.RAW_INFLATER_POOL_CAPACITY, ArchiveReadBridge.pooledRawInflaterCount());
+
+        final AtomicInteger excessResets = new AtomicInteger();
+        final AtomicInteger excessEnds = new AtomicInteger();
+        final Inflater excess = new Inflater(true) {
+            @Override
+            public void reset() {
+                excessResets.incrementAndGet();
+                super.reset();
+            }
+
+            @Override
+            public void end() {
+                excessEnds.incrementAndGet();
+                super.end();
+            }
+        };
+        ArchiveReadBridge.releaseRawInflater(excess);
+        assertEquals(1, excessResets.get(), "Excess raw inflater must be reset before pool offer");
+        assertEquals(1, excessEnds.get(), "Excess raw inflater must be ended when pool is full");
+        assertEquals(ArchiveReadBridge.RAW_INFLATER_POOL_CAPACITY, ArchiveReadBridge.pooledRawInflaterCount());
+
+        final AtomicInteger failedEnds = new AtomicInteger();
+        final Inflater failingReset = new Inflater(true) {
+            @Override
+            public void reset() {
+                throw new IllegalStateException("simulated reset failure");
+            }
+
+            @Override
+            public void end() {
+                failedEnds.incrementAndGet();
+                super.end();
+            }
+        };
+        assertThrows(IllegalStateException.class, () -> ArchiveReadBridge.releaseRawInflater(failingReset));
+        assertEquals(1, failedEnds.get(), "Raw inflater must be ended when reset() throws");
+        assertEquals(ArchiveReadBridge.RAW_INFLATER_POOL_CAPACITY, ArchiveReadBridge.pooledRawInflaterCount());
     }
 
     @Test

@@ -3,7 +3,9 @@ package dev.turboism.adapter.cubism.optimization.modelopen;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.awt.image.BufferedImage;
 import java.awt.image.DataBufferInt;
+import java.lang.ref.SoftReference;
 import java.util.Arrays;
+import java.util.concurrent.ArrayBlockingQueue;
 import java.util.zip.DataFormatException;
 import java.util.zip.Inflater;
 
@@ -22,6 +24,8 @@ public final class FastPngDecoder {
     private static final int CHUNK_IEND = 0x49454E44;
     private static final int CHUNK_ICCP = 0x69434350;
     private static final int CHUNK_TRNS = 0x74524E53;
+    private static final int CHUNK_HEADER_BYTES = 8;
+    private static final int CHUNK_OVERHEAD_BYTES = 12;
     private static final int IHDR_LENGTH = 13;
     private static final int BIT_DEPTH_8 = 8;
     private static final int COLOR_RGB = 2;
@@ -37,8 +41,18 @@ public final class FastPngDecoder {
     private static final int SHIFT_ALPHA = 24;
     private static final int SHIFT_RED = 16;
     private static final int SHIFT_GREEN = 8;
+    private static final int MIN_INFLATER_POOL_CAPACITY = 1;
+    private static final int MAX_INFLATER_POOL_CAPACITY = 8;
+    private static final byte[] EMPTY_BYTES = new byte[0];
 
-    private static final ThreadLocal<DecoderScratch> SCRATCH = ThreadLocal.withInitial(DecoderScratch::new);
+    static final int INFLATE_CHUNK_BYTES = 128 * 1024;
+    static final int MAX_RETAINED_ROW_BUFFER_BYTES = 64 * 1024;
+    static final int INFLATER_POOL_CAPACITY = Math.max(
+            MIN_INFLATER_POOL_CAPACITY,
+            Math.min(MAX_INFLATER_POOL_CAPACITY, Runtime.getRuntime().availableProcessors()));
+
+    private static final ArrayBlockingQueue<Inflater> INFLATER_POOL = new ArrayBlockingQueue<>(INFLATER_POOL_CAPACITY);
+    private static final ThreadLocal<SoftReference<DecoderScratch>> SCRATCH = new ThreadLocal<>();
 
     private FastPngDecoder() {}
 
@@ -49,7 +63,7 @@ public final class FastPngDecoder {
      * @return decoded {@code TYPE_INT_ARGB} image, or {@code null} when fallback to ImageIO is needed
      */
     public static BufferedImage tryDecodeToIntArgb(final byte[] pngBytes) {
-        if (pngBytes == null || pngBytes.length < PNG_SIGNATURE.length + 12 + IHDR_LENGTH) {
+        if (pngBytes == null || pngBytes.length < PNG_SIGNATURE.length + CHUNK_OVERHEAD_BYTES + IHDR_LENGTH) {
             return null;
         }
         for (int i = 0; i < PNG_SIGNATURE.length; i++) {
@@ -68,15 +82,15 @@ public final class FastPngDecoder {
     private static BufferedImage decodeValidatedPng(final byte[] data) throws DataFormatException {
         final int len = data.length;
         int pos = PNG_SIGNATURE.length;
-        if (pos + 8 > len) {
+        if (pos + CHUNK_HEADER_BYTES > len) {
             return null;
         }
         final int ihdrLen = readIntBe(data, pos);
         final int ihdrType = readIntBe(data, pos + 4);
-        if (ihdrLen != IHDR_LENGTH || ihdrType != CHUNK_IHDR || pos + 12 + ihdrLen > len) {
+        if (ihdrLen != IHDR_LENGTH || ihdrType != CHUNK_IHDR || pos + CHUNK_OVERHEAD_BYTES + ihdrLen > len) {
             return null;
         }
-        final int ihdrStart = pos + 8;
+        final int ihdrStart = pos + CHUNK_HEADER_BYTES;
         final int width = readIntBe(data, ihdrStart);
         final int height = readIntBe(data, ihdrStart + 4);
         final int bitDepth = data[ihdrStart + 8] & BYTE_MASK;
@@ -100,13 +114,13 @@ public final class FastPngDecoder {
         }
 
         // Scan chunk directory before allocating target image so unsupported iCCP/tRNS bail out zero-cost.
-        pos += 12 + ihdrLen;
+        pos += CHUNK_OVERHEAD_BYTES + ihdrLen;
         int idatCount = 0;
         int firstIdatPos = -1;
-        while (pos + 12 <= len) {
+        while (pos + CHUNK_OVERHEAD_BYTES <= len) {
             final int chunkLen = readIntBe(data, pos);
             final int chunkType = readIntBe(data, pos + 4);
-            if (chunkLen < 0 || pos + 12L + chunkLen > len) {
+            if (chunkLen < 0 || pos + (long) CHUNK_OVERHEAD_BYTES + chunkLen > len) {
                 return null;
             }
             if (chunkType == CHUNK_ICCP || chunkType == CHUNK_TRNS) {
@@ -120,7 +134,7 @@ public final class FastPngDecoder {
             } else if (chunkType == CHUNK_IEND) {
                 break;
             }
-            pos += 12 + chunkLen;
+            pos += CHUNK_OVERHEAD_BYTES + chunkLen;
         }
         if (idatCount == 0) {
             return null;
@@ -128,72 +142,235 @@ public final class FastPngDecoder {
 
         final int rowBytes = width * bpp;
         final int rawRowLen = 1 + rowBytes;
-        final DecoderScratch scratch = SCRATCH.get();
-        scratch.ensureCapacity(rawRowLen);
+        final BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+        final int[] dst = ((DataBufferInt) image.getRaster().getDataBuffer()).getData();
+
+        final DecoderScratch scratch = acquireScratch();
+        final Inflater inflater = acquireInflater();
+        try {
+            final boolean decoded = rawRowLen <= scratch.inflateChunk.length
+                    ? decodeBatchedRows(
+                            data,
+                            len,
+                            firstIdatPos,
+                            inflater,
+                            width,
+                            height,
+                            colorType,
+                            rowBytes,
+                            bpp,
+                            rawRowLen,
+                            scratch,
+                            dst)
+                    : decodeWideRows(
+                            data,
+                            len,
+                            firstIdatPos,
+                            inflater,
+                            width,
+                            height,
+                            colorType,
+                            rowBytes,
+                            bpp,
+                            rawRowLen,
+                            scratch,
+                            dst);
+            return decoded ? image : null;
+        } finally {
+            try {
+                scratch.trimAfterDecode();
+            } finally {
+                releaseInflater(inflater);
+            }
+        }
+    }
+
+    private static boolean decodeBatchedRows(
+            final byte[] data,
+            final int len,
+            int idatPos,
+            final Inflater inflater,
+            final int width,
+            final int height,
+            final int colorType,
+            final int rowBytes,
+            final int bpp,
+            final int rawRowLen,
+            final DecoderScratch scratch,
+            final int[] dst)
+            throws DataFormatException {
+        scratch.ensurePrevRowCapacity(rawRowLen);
+        final byte[] prevRow = scratch.prevRow;
+        Arrays.fill(prevRow, 0, rawRowLen, (byte) 0);
+        final byte[] chunkBuf = scratch.inflateChunk;
+
+        byte[] prevBuf = prevRow;
+        int prevOffset = 0;
+        int chunkPos = 0;
+        int chunkLimit = 0;
+        int y = 0;
+
+        while (y < height) {
+            final int remaining = chunkLimit - chunkPos;
+            if (remaining < rawRowLen) {
+                if (prevBuf == chunkBuf) {
+                    System.arraycopy(chunkBuf, prevOffset, prevRow, 0, rawRowLen);
+                    prevBuf = prevRow;
+                    prevOffset = 0;
+                }
+                if (remaining > 0 && chunkPos > 0) {
+                    System.arraycopy(chunkBuf, chunkPos, chunkBuf, 0, remaining);
+                }
+                chunkPos = 0;
+                chunkLimit = remaining;
+
+                final int targetFill = (int) Math.min(chunkBuf.length, (long) (height - y) * rawRowLen);
+                while (chunkLimit < targetFill) {
+                    if (inflater.needsInput()) {
+                        idatPos = feedNextIdatChunk(data, len, idatPos, inflater);
+                        if (idatPos < 0) {
+                            return false;
+                        }
+                    }
+                    final int n = inflater.inflate(chunkBuf, chunkLimit, targetFill - chunkLimit);
+                    if (n == 0) {
+                        if (inflater.finished() || inflater.needsDictionary() || !inflater.needsInput()) {
+                            return false;
+                        }
+                    } else {
+                        chunkLimit += n;
+                    }
+                }
+            }
+
+            while (y < height && chunkLimit - chunkPos >= rawRowLen) {
+                final int filterType = chunkBuf[chunkPos] & BYTE_MASK;
+                if (!unfilterScanline(filterType, chunkBuf, chunkPos, prevBuf, prevOffset, rowBytes, bpp)) {
+                    return false;
+                }
+                packScanlineToArgb(colorType, chunkBuf, chunkPos, dst, y * width, width);
+                prevBuf = chunkBuf;
+                prevOffset = chunkPos;
+                chunkPos += rawRowLen;
+                y++;
+            }
+        }
+        return true;
+    }
+
+    private static boolean decodeWideRows(
+            final byte[] data,
+            final int len,
+            int idatPos,
+            final Inflater inflater,
+            final int width,
+            final int height,
+            final int colorType,
+            final int rowBytes,
+            final int bpp,
+            final int rawRowLen,
+            final DecoderScratch scratch,
+            final int[] dst)
+            throws DataFormatException {
+        scratch.ensureWideRowCapacity(rawRowLen);
         byte[] cur = scratch.curRow;
         byte[] prev = scratch.prevRow;
         Arrays.fill(prev, 0, rawRowLen, (byte) 0);
 
-        final BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
-        final int[] dst = ((DataBufferInt) image.getRaster().getDataBuffer()).getData();
-
-        final Inflater inflater = scratch.inflater;
-        inflater.reset();
-        int chunkPos = firstIdatPos;
-        int chunkRemaining = 0;
-
-        try {
-            for (int y = 0; y < height; y++) {
-                int filled = 0;
-                while (filled < rawRowLen) {
-                    if (inflater.needsInput()) {
-                        while (chunkRemaining == 0) {
-                            if (chunkPos + 12 > len) {
-                                return null;
-                            }
-                            final int cLen = readIntBe(data, chunkPos);
-                            final int cType = readIntBe(data, chunkPos + 4);
-                            if (cType == CHUNK_IDAT) {
-                                if (cLen > 0) {
-                                    inflater.setInput(data, chunkPos + 8, cLen);
-                                    chunkRemaining = cLen;
-                                }
-                                chunkPos += 12 + cLen;
-                                break;
-                            }
-                            if (cType == CHUNK_IEND) {
-                                return null;
-                            }
-                            chunkPos += 12 + cLen;
-                        }
-                        chunkRemaining = 0;
-                    }
-                    final int n = inflater.inflate(cur, filled, rawRowLen - filled);
-                    if (n == 0) {
-                        if (inflater.finished() || inflater.needsDictionary()) {
-                            return null;
-                        }
-                    } else {
-                        filled += n;
+        for (int y = 0; y < height; y++) {
+            int filled = 0;
+            while (filled < rawRowLen) {
+                if (inflater.needsInput()) {
+                    idatPos = feedNextIdatChunk(data, len, idatPos, inflater);
+                    if (idatPos < 0) {
+                        return false;
                     }
                 }
-
-                final int filterType = cur[0] & BYTE_MASK;
-                if (!unfilterScanline(filterType, cur, prev, rowBytes, bpp)) {
-                    return null;
+                final int n = inflater.inflate(cur, filled, rawRowLen - filled);
+                if (n == 0) {
+                    if (inflater.finished() || inflater.needsDictionary() || !inflater.needsInput()) {
+                        return false;
+                    }
+                } else {
+                    filled += n;
                 }
-                packScanlineToArgb(colorType, cur, dst, y * width, width);
-
-                final byte[] tmp = prev;
-                prev = cur;
-                cur = tmp;
             }
-            scratch.curRow = cur;
-            scratch.prevRow = prev;
-            return image;
-        } finally {
-            inflater.reset();
+
+            final int filterType = cur[0] & BYTE_MASK;
+            if (!unfilterScanline(filterType, cur, 0, prev, 0, rowBytes, bpp)) {
+                return false;
+            }
+            packScanlineToArgb(colorType, cur, 0, dst, y * width, width);
+
+            final byte[] tmp = prev;
+            prev = cur;
+            cur = tmp;
         }
+        scratch.curRow = cur;
+        scratch.prevRow = prev;
+        return true;
+    }
+
+    private static int feedNextIdatChunk(final byte[] data, final int len, int chunkPos, final Inflater inflater) {
+        while (chunkPos + CHUNK_OVERHEAD_BYTES <= len) {
+            final int cLen = readIntBe(data, chunkPos);
+            final int cType = readIntBe(data, chunkPos + 4);
+            if (cLen < 0 || chunkPos + (long) CHUNK_OVERHEAD_BYTES + cLen > len) {
+                return -1;
+            }
+            final int payloadPos = chunkPos + CHUNK_HEADER_BYTES;
+            chunkPos += CHUNK_OVERHEAD_BYTES + cLen;
+            if (cType == CHUNK_IDAT) {
+                if (cLen > 0) {
+                    inflater.setInput(data, payloadPos, cLen);
+                    return chunkPos;
+                }
+                continue;
+            }
+            if (cType == CHUNK_IEND) {
+                return -1;
+            }
+        }
+        return -1;
+    }
+
+    private static DecoderScratch acquireScratch() {
+        final SoftReference<DecoderScratch> ref = SCRATCH.get();
+        DecoderScratch scratch = ref != null ? ref.get() : null;
+        if (scratch == null) {
+            scratch = new DecoderScratch();
+            SCRATCH.set(new SoftReference<>(scratch));
+        }
+        return scratch;
+    }
+
+    static Inflater acquireInflater() {
+        final Inflater pooled = INFLATER_POOL.poll();
+        return pooled != null ? pooled : new Inflater();
+    }
+
+    static void releaseInflater(final Inflater inflater) {
+        boolean returned = false;
+        try {
+            inflater.reset();
+            returned = INFLATER_POOL.offer(inflater);
+        } finally {
+            if (!returned) {
+                inflater.end();
+            }
+        }
+    }
+
+    /** Returns the number of pooled zlib inflaters currently available for reuse. */
+    static int pooledInflaterCount() {
+        return INFLATER_POOL.size();
+    }
+
+    /** Returns the maximum retained row buffer length on the current thread, or {@code -1} if absent. */
+    static int retainedRowBufferLengthOnCurrentThread() {
+        final SoftReference<DecoderScratch> ref = SCRATCH.get();
+        final DecoderScratch scratch = ref != null ? ref.get() : null;
+        return scratch != null ? Math.max(scratch.curRow.length, scratch.prevRow.length) : -1;
     }
 
     private static int bytesPerPixel(final int colorType) {
@@ -205,49 +382,57 @@ public final class FastPngDecoder {
     }
 
     private static boolean unfilterScanline(
-            final int filterType, final byte[] cur, final byte[] prev, final int rowBytes, final int bpp) {
-        final int end = 1 + rowBytes;
+            final int filterType,
+            final byte[] cur,
+            final int curOffset,
+            final byte[] prev,
+            final int prevOffset,
+            final int rowBytes,
+            final int bpp) {
         switch (filterType) {
             case FILTER_NONE -> {
                 return true;
             }
             case FILTER_SUB -> {
-                for (int i = 1 + bpp; i < end; i++) {
+                final int start = curOffset + 1 + bpp;
+                final int end = curOffset + 1 + rowBytes;
+                for (int i = start; i < end; i++) {
                     cur[i] = (byte) ((cur[i] & BYTE_MASK) + (cur[i - bpp] & BYTE_MASK));
                 }
                 return true;
             }
             case FILTER_UP -> {
-                for (int i = 1; i < end; i++) {
-                    cur[i] = (byte) ((cur[i] & BYTE_MASK) + (prev[i] & BYTE_MASK));
+                for (int i = 1; i <= rowBytes; i++) {
+                    cur[curOffset + i] = (byte) ((cur[curOffset + i] & BYTE_MASK) + (prev[prevOffset + i] & BYTE_MASK));
                 }
                 return true;
             }
             case FILTER_AVERAGE -> {
-                for (int i = 1; i < 1 + bpp; i++) {
-                    cur[i] = (byte) ((cur[i] & BYTE_MASK) + ((prev[i] & BYTE_MASK) >>> 1));
+                for (int i = 1; i <= bpp; i++) {
+                    cur[curOffset + i] =
+                            (byte) ((cur[curOffset + i] & BYTE_MASK) + ((prev[prevOffset + i] & BYTE_MASK) >>> 1));
                 }
-                for (int i = 1 + bpp; i < end; i++) {
-                    final int left = cur[i - bpp] & BYTE_MASK;
-                    final int up = prev[i] & BYTE_MASK;
-                    cur[i] = (byte) ((cur[i] & BYTE_MASK) + ((left + up) >>> 1));
+                for (int i = 1 + bpp; i <= rowBytes; i++) {
+                    final int left = cur[curOffset + i - bpp] & BYTE_MASK;
+                    final int up = prev[prevOffset + i] & BYTE_MASK;
+                    cur[curOffset + i] = (byte) ((cur[curOffset + i] & BYTE_MASK) + ((left + up) >>> 1));
                 }
                 return true;
             }
             case FILTER_PAETH -> {
-                for (int i = 1; i < 1 + bpp; i++) {
-                    cur[i] = (byte) ((cur[i] & BYTE_MASK) + (prev[i] & BYTE_MASK));
+                for (int i = 1; i <= bpp; i++) {
+                    cur[curOffset + i] = (byte) ((cur[curOffset + i] & BYTE_MASK) + (prev[prevOffset + i] & BYTE_MASK));
                 }
-                for (int i = 1 + bpp; i < end; i++) {
-                    final int a = cur[i - bpp] & BYTE_MASK;
-                    final int b = prev[i] & BYTE_MASK;
-                    final int c = prev[i - bpp] & BYTE_MASK;
+                for (int i = 1 + bpp; i <= rowBytes; i++) {
+                    final int a = cur[curOffset + i - bpp] & BYTE_MASK;
+                    final int b = prev[prevOffset + i] & BYTE_MASK;
+                    final int c = prev[prevOffset + i - bpp] & BYTE_MASK;
                     final int p = a + b - c;
                     final int pa = Math.abs(p - a);
                     final int pb = Math.abs(p - b);
                     final int pc = Math.abs(p - c);
                     final int pred = (pa <= pb && pa <= pc) ? a : (pb <= pc ? b : c);
-                    cur[i] = (byte) ((cur[i] & BYTE_MASK) + pred);
+                    cur[curOffset + i] = (byte) ((cur[curOffset + i] & BYTE_MASK) + pred);
                 }
                 return true;
             }
@@ -258,8 +443,13 @@ public final class FastPngDecoder {
     }
 
     private static void packScanlineToArgb(
-            final int colorType, final byte[] cur, final int[] dst, final int dstOffset, final int width) {
-        int srcPos = 1;
+            final int colorType,
+            final byte[] cur,
+            final int curOffset,
+            final int[] dst,
+            final int dstOffset,
+            final int width) {
+        int srcPos = curOffset + 1;
         switch (colorType) {
             case COLOR_RGBA -> {
                 for (int x = 0; x < width; x++) {
@@ -290,14 +480,31 @@ public final class FastPngDecoder {
     }
 
     private static final class DecoderScratch {
-        private final Inflater inflater = new Inflater();
-        private byte[] curRow = new byte[0];
-        private byte[] prevRow = new byte[0];
+        private final byte[] inflateChunk = new byte[INFLATE_CHUNK_BYTES];
+        private byte[] curRow = EMPTY_BYTES;
+        private byte[] prevRow = EMPTY_BYTES;
 
-        void ensureCapacity(final int needed) {
+        void ensurePrevRowCapacity(final int needed) {
+            if (prevRow.length < needed) {
+                prevRow = new byte[needed];
+            }
+        }
+
+        void ensureWideRowCapacity(final int needed) {
             if (curRow.length < needed) {
                 curRow = new byte[needed];
+            }
+            if (prevRow.length < needed) {
                 prevRow = new byte[needed];
+            }
+        }
+
+        void trimAfterDecode() {
+            if (curRow.length > MAX_RETAINED_ROW_BUFFER_BYTES) {
+                curRow = EMPTY_BYTES;
+            }
+            if (prevRow.length > MAX_RETAINED_ROW_BUFFER_BYTES) {
+                prevRow = EMPTY_BYTES;
             }
         }
     }
