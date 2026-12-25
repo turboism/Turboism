@@ -104,18 +104,20 @@ public final class EditorLifecycleCoordinator implements AutoCloseable {
                 new EditorLifecycleSnapshot(Objects.requireNonNull(hostVersion, "hostVersion"), Instant.now());
         current = editor;
         if (!startupPublished.compareAndSet(false, true)) return;
-        for (final Consumer<EditorLifecycleSnapshot> listener : startupListeners) {
-            notifyStartupListener(listener, editor);
-        }
         final RuntimeEventBroker broker = registrations.eventBroker();
         if (broker != null) {
-            broker.publishRuntime(new EditorStartupEvent.Before(editor));
-            broker.publishRuntime(new EditorStartupEvent.On(editor));
-            broker.publishRuntime(new EditorStartupEvent.After(editor));
+            broker.publishRuntimeSync(new EditorStartupEvent.Before(editor));
+        }
+        for (final Consumer<EditorLifecycleSnapshot> listener : startupListeners) {
+            notifyStartupListener(listener, editor);
         }
         for (LifecycleRegistrationSupport.Registration<PluginHooks> registration : registrations.registrations()) {
             final PluginHooks plugin = registration.plugin();
             if (plugin.observeAllowed()) publishStartupTo(registration, editor);
+        }
+        if (broker != null) {
+            broker.publishRuntime(new EditorStartupEvent.On(editor));
+            broker.publishRuntimeRetained(new EditorStartupEvent.After(editor));
         }
     }
 
@@ -125,7 +127,7 @@ public final class EditorLifecycleCoordinator implements AutoCloseable {
                 Optional.ofNullable(current).orElseGet(() -> new EditorLifecycleSnapshot(hostVersion, Instant.now()));
         final RuntimeEventBroker broker = registrations.eventBroker();
         if (broker != null) {
-            broker.publishRuntime(new EditorExitEvent.Before(editor));
+            broker.publishRuntimeSync(new EditorExitEvent.Before(editor));
         }
         for (LifecycleRegistrationSupport.Registration<PluginHooks> registration : registrations.registrations()) {
             final PluginHooks plugin = registration.plugin();
@@ -180,9 +182,9 @@ public final class EditorLifecycleCoordinator implements AutoCloseable {
         final RuntimeEventBroker broker = registrations.eventBroker();
         if (broker != null) {
             if (accepted) {
-                broker.publishRuntime(new EditorExitEvent.On(currentExit.editor()));
+                broker.publishRuntimeSync(new EditorExitEvent.On(currentExit.editor()));
             }
-            broker.publishRuntime(new EditorExitEvent.After(result));
+            broker.publishRuntimeSync(new EditorExitEvent.After(result));
         }
     }
 

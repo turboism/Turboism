@@ -129,7 +129,7 @@ public final class ProjectFileLifecycleCoordinator implements ProjectFileComplet
         documentEvents.before(request);
         final RuntimeEventBroker broker = registrations.eventBroker();
         if (broker != null) {
-            broker.publishRuntime(new ProjectFileLifecycleEvent.Before(request));
+            broker.publishRuntimeSync(new ProjectFileLifecycleEvent.Before(request));
         }
         return new Invocation(request);
     }

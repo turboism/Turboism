@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.mirror;
 
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
+import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.sdk.cubism.mirror.DuplicateMirroredRequest;
 import dev.turboism.sdk.cubism.mirror.DuplicateMirroredResult;
@@ -38,6 +39,22 @@ public final class MirrorRelationCoordinator implements AutoCloseable {
     private final Map<String, Long> lastConflictNotifyMs = new ConcurrentHashMap<>();
     private final AtomicReference<NativeBinding> nativeBinding = new AtomicReference<>();
     private final AtomicReference<EditorAuthoringWriter> authoringWriter = new AtomicReference<>();
+    private volatile RuntimeEventBroker eventBroker;
+
+    /**
+     * Attaches the session event broker used to publish mirror events on the unified EventBus.
+     *
+     * @param broker session event broker to attach, never {@code null}
+     */
+    public void attachEventBroker(final RuntimeEventBroker broker) {
+        final RuntimeEventBroker value = Objects.requireNonNull(broker, "broker");
+        synchronized (this) {
+            if (eventBroker != null && eventBroker != value) {
+                throw new IllegalStateException("Mirror relation coordinator already belongs to another broker.");
+            }
+            eventBroker = value;
+        }
+    }
 
     private record OwnedRelation(
             String pluginId, MirrorRelationDefinition definition, MirrorRelationListener listener) {}
@@ -288,6 +305,7 @@ public final class MirrorRelationCoordinator implements AutoCloseable {
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
         }
+        publishEvent(event);
     }
 
     /** Notifies the owning relation listener that a relation's health status changed. */
@@ -299,6 +317,19 @@ public final class MirrorRelationCoordinator implements AutoCloseable {
         }
         try {
             owned.listener().onHealthChanged(event);
+        } catch (final Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+        }
+        publishEvent(event);
+    }
+
+    private void publishEvent(final dev.turboism.sdk.event.TurboismEvent event) {
+        final RuntimeEventBroker broker = eventBroker;
+        if (broker == null) {
+            return;
+        }
+        try {
+            broker.publishRuntime(event);
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
         }

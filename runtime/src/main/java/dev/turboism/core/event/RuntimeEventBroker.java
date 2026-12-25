@@ -674,6 +674,44 @@ public final class RuntimeEventBroker {
         publishRuntime(event, false);
     }
 
+    /**
+     * Publishes a Runtime-owned observation synchronously on the caller's thread in deterministic
+     * dispatch order.
+     *
+     * <p>Every authorized active subscriber completes before this method returns. Ordinary
+     * subscriber failures are isolated and diagnosed so later subscribers still run and the host
+     * operation is never aborted; fatal VM errors still propagate. Callbacks that exceed the
+     * slow-delivery threshold are diagnosed once per owner and event type without interrupting the
+     * caller thread.</p>
+     *
+     * @param event Runtime-owned event to deliver synchronously, never {@code null}
+     */
+    public <T extends EventBus.TurboismEvent> void publishRuntimeSync(final T event) {
+        final T value = Objects.requireNonNull(event, "event");
+        final Class<? extends EventBus.TurboismEvent> eventType = value.getClass();
+        for (EventSubscription<? extends EventBus.TurboismEvent> subscription : registry.dispatchPlan(eventType)) {
+            if (!publicRoutes.mayReceive(subscription.owner(), eventType)) {
+                continue;
+            }
+            final EventOwnerGenerations.OwnerMailbox owner = generations.find(subscription.owner());
+            if (owner == null
+                    || !pipeline.mayDeliver(subscription, eventType)
+                    || !owner.beginSynchronousDeliverySnapshot(subscription)) {
+                continue;
+            }
+            final long startedNanos = System.nanoTime();
+            try {
+                subscription.deliverDispatched(value);
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                diagnostics.report(owner.key(), eventType.getName(), DeliveryDiagnostic.Code.SUBSCRIBER_FAILED);
+            } finally {
+                owner.deliveryFinished();
+                diagnostics.reportSlowDeliveryIfOverrun(owner.key(), eventType, startedNanos);
+            }
+        }
+    }
+
     /** Publishes and retains the latest Runtime-owned observation for late subscriber replay. */
     public <T extends EventBus.TurboismEvent> void publishRuntimeRetained(final T event) {
         publishRuntime(event, true);
