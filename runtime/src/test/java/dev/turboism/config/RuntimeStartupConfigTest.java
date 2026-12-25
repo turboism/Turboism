@@ -110,6 +110,23 @@ class RuntimeStartupConfigTest {
         assertFalse(config.safeMode());
     }
 
+    @Test
+    void sessionSafeModeOverrideDisablesStartupHooksWithoutMutatingConfigFile() throws Exception {
+        final Path configPath = temporaryHome.resolve("config.json");
+        final String original = configJson(false);
+        Files.writeString(configPath, original);
+
+        final RuntimeStartupConfig loaded = RuntimeStartupConfig.load(temporaryHome);
+        assertFalse(loaded.safeMode());
+
+        final RuntimeStartupConfig overridden = loaded.withSafeModeOverride(true);
+        assertTrue(overridden.safeMode());
+        assertFalse(overridden.skipStartupUpdateCheck());
+        assertFalse(overridden.skipStartupSplash());
+        assertFalse(overridden.skipStartupInformation());
+        assertEquals(original, Files.readString(configPath));
+    }
+
     private static String configJson(final boolean safeMode) {
         return """
             {

@@ -559,6 +559,109 @@ class PluginManagementWindowsUxTest {
         }
     }
 
+    private static Component findNamedComponent(final Component root, final String name) {
+        if (name.equals(root.getName())) {
+            return root;
+        }
+        if (root instanceof Container container) {
+            for (final Component child : container.getComponents()) {
+                final Component found = findNamedComponent(child, name);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
+    }
+
+    @Test
+    void safeModeBannerShownOnlyWhenSessionSafeModeActiveAndDisableAllButtonTracksEnabledThirdPartyPlugins()
+            throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing dialog test requires a display");
+        final PluginLocalization i18n = loadLocalization("META-INF/turboism/i18n/messages.properties", Locale.ENGLISH);
+        final AtomicInteger disableAllCalls = new AtomicInteger();
+        final CountDownLatch disableAllDone = new CountDownLatch(1);
+        final CorePluginManagement management = new CorePluginManagement() {
+            @Override
+            public List<PluginInfo> plugins() {
+                return SAMPLE_PLUGINS;
+            }
+
+            @Override
+            public OperationResult install() {
+                return OperationResult.rejected("unavailable");
+            }
+
+            @Override
+            public OperationResult uninstall(final String id) {
+                return OperationResult.rejected("unavailable");
+            }
+
+            @Override
+            public OperationResult setEnabled(final String id, final boolean enabled) {
+                return OperationResult.rejected("unavailable");
+            }
+
+            @Override
+            public OperationResult disableAll() {
+                disableAllCalls.incrementAndGet();
+                disableAllDone.countDown();
+                return OperationResult.accepted("PLUGIN_DISABLE_ALL_APPLIED", "All third-party plugins were disabled.");
+            }
+
+            @Override
+            public void close() {}
+        };
+        try (ShellWindowHost host = new ShellWindowHost()) {
+            final PluginManagementWindows normalWindows = new PluginManagementWindows(
+                    host, i18n, List::of, management, (owner, panel, row, control) -> () -> true, false);
+            final PluginManagementWindows safeModeWindows = new PluginManagementWindows(
+                    host, i18n, List::of, management, (owner, panel, row, control) -> () -> true, true);
+            SwingUtilities.invokeAndWait(() -> {
+                final JDialog normalDialog = normalWindows.createPluginsDialog();
+                final JDialog safeDialog = safeModeWindows.createPluginsDialog();
+                try {
+                    assertEquals(null, findNamedComponent(normalDialog, "plugins.safe-mode.banner"));
+                    final Component banner = findNamedComponent(safeDialog, "plugins.safe-mode.banner");
+                    assertNotNull(banner);
+                    assertTrue(((JLabel) banner).getText().contains("Safe Mode"));
+
+                    final JButton disableAll = (JButton) get(safeModeWindows, "disableAllButton");
+                    assertNotNull(disableAll);
+                    assertFalse(disableAll.isEnabled());
+
+                    final PluginManagementWindows.PluginTableModel model =
+                            (PluginManagementWindows.PluginTableModel) get(safeModeWindows, "pluginTableModel");
+                    model.setPlugins(SAMPLE_PLUGINS);
+                    assertTrue(disableAll.isEnabled());
+
+                    model.setPlugins(List.of(SAMPLE_PLUGINS.get(0), SAMPLE_PLUGINS.get(2)));
+                    assertFalse(disableAll.isEnabled());
+
+                    model.setPlugins(SAMPLE_PLUGINS);
+                    safeModeWindows.executeDisableAll();
+                } finally {
+                    normalDialog.dispose();
+                    safeDialog.dispose();
+                }
+            });
+            assertTrue(disableAllDone.await(5, TimeUnit.SECONDS));
+            assertEquals(1, disableAllCalls.get());
+        }
+    }
+
+    @Test
+    void allSixI18nBundlesDefineDisableAllAndSafeModeBannerKeys() throws Exception {
+        for (final String bundle : ALL_BUNDLES) {
+            final PluginLocalization loc = loadLocalization(bundle, Locale.ROOT);
+            for (final String key :
+                    List.of("plugins.disable-all", "plugins.disable-all.confirm", "plugins.safe-mode.banner")) {
+                assertTrue(loc.contains(key), bundle + " missing key " + key);
+                assertFalse(loc.text(key).isBlank(), bundle + " blank key " + key);
+            }
+        }
+    }
+
     private static Object get(final Object target, final String name) {
         try {
             final Field field = target.getClass().getDeclaredField(name);

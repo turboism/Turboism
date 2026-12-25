@@ -21,7 +21,8 @@ record AgentOptions(
         Path performanceProbeOutput,
         String performanceProbeScenario,
         String performanceProbeRunId,
-        Path performanceProbeRollbackOutput) {
+        Path performanceProbeRollbackOutput,
+        boolean safeMode) {
 
     private static final String DEFAULT_HOST_CLASS = CubismHostEntry.CLASS_NAME;
     private static final Duration DEFAULT_TIMEOUT = Duration.ofSeconds(90);
@@ -53,6 +54,7 @@ record AgentOptions(
     private static final String OPTION_PERFORMANCE_PROBE_SCENARIO = "performanceProbeScenario";
     private static final String OPTION_PERFORMANCE_PROBE_RUN_ID = "performanceProbeRunId";
     private static final String OPTION_PERFORMANCE_PROBE_ROLLBACK_OUTPUT = "performanceProbeRollbackOutput";
+    private static final String OPTION_SAFE_MODE = "safeMode";
     private static final Set<String> KNOWN_OPTIONS = Set.of(
             OPTION_HOME,
             OPTION_LAUNCH_TOKEN,
@@ -65,7 +67,8 @@ record AgentOptions(
             OPTION_PERFORMANCE_PROBE_OUTPUT,
             OPTION_PERFORMANCE_PROBE_SCENARIO,
             OPTION_PERFORMANCE_PROBE_RUN_ID,
-            OPTION_PERFORMANCE_PROBE_ROLLBACK_OUTPUT);
+            OPTION_PERFORMANCE_PROBE_ROLLBACK_OUTPUT,
+            OPTION_SAFE_MODE);
 
     private static final String DEFAULT_PROBE_OUTPUT_RELATIVE = "logs/runtime/performance-probe.json";
     private static final String SCENARIO_CAMERA = "camera";
@@ -147,7 +150,8 @@ record AgentOptions(
                         .normalize(),
                 values.getOrDefault(OPTION_PERFORMANCE_PROBE_SCENARIO, SCENARIO_CAMERA),
                 values.getOrDefault(OPTION_PERFORMANCE_PROBE_RUN_ID, UNBOUND_RUN_ID),
-                rollbackOutput(values));
+                rollbackOutput(values),
+                parseBoolean(values, OPTION_SAFE_MODE));
     }
 
     private static Path rollbackOutput(final Map<String, String> values) {

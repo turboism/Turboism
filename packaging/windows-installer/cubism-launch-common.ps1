@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 # Shared, synthetic-testable Windows Cubism inventory and managed-launch helpers.
 # Cubism roots are read-only unless the user explicitly enables the separately
 # tracked, hash-guarded official-BAT integration.
@@ -16,6 +16,8 @@ $script:CubismMaxJdkOptionLength = 4096
 $script:CubismMaxLaunchArguments = 64
 $script:CubismAgentStartupOptions = 'timeoutSeconds=120'
 $script:CubismAgentLaunchTokenOption = ';launchToken='
+$script:CubismAgentSafeModeOption = ';safeMode=true'
+$script:CubismStartupMarkerRelativePath = 'state\runtime\startup-in-progress.json'
 $script:CubismBatSkipLabel = 'TURBOISM_MANAGED_SKIP'
 $script:CubismScriptRoot = $PSScriptRoot
 $script:CubismArtifactVersionResolver = $null
@@ -3146,7 +3148,8 @@ function Get-CubismManagedBatJvmOptionTokens {
         [string]$CubismRoot,
         [string]$TurboismHome,
         [string]$Agent,
-        [string]$LaunchToken = ""
+        [string]$LaunchToken = "",
+        [switch]$SafeMode
     )
     # One token list feeds both injection paths: direct BAT arguments, and the JVM
     # option environment used when the official BAT shape is unknown.
@@ -3159,6 +3162,9 @@ function Get-CubismManagedBatJvmOptionTokens {
     $agentOptions = $script:CubismAgentStartupOptions
     if (-not [string]::IsNullOrWhiteSpace($LaunchToken)) {
         $agentOptions += $script:CubismAgentLaunchTokenOption + $LaunchToken
+    }
+    if ($SafeMode) {
+        $agentOptions += $script:CubismAgentSafeModeOption
     }
     $managedOptions = @(
         "-Duser.dir=$root",
@@ -3179,7 +3185,8 @@ function New-CubismManagedOptionsBat {
         [string]$TurboismHome,
         [string]$Agent,
         [string]$LaunchToken = "",
-        [System.Text.Encoding]$SourceEncoding = $null
+        [System.Text.Encoding]$SourceEncoding = $null,
+        [switch]$SafeMode
     )
     $root = ConvertTo-CubismCanonicalRoot $CubismRoot
     $source = [System.IO.Path]::GetFullPath($OfficialBat)
@@ -3188,7 +3195,7 @@ function New-CubismManagedOptionsBat {
         -not (Test-CubismNormalFile $source) -or -not (Test-CubismNormalFile $Agent)) {
         throw "managed Cubism launch input is invalid"
     }
-    $managedOptions = @(Get-CubismManagedBatJvmOptionTokens -CubismRoot $root -TurboismHome $canonicalHome -Agent $Agent -LaunchToken $LaunchToken)
+    $managedOptions = @(Get-CubismManagedBatJvmOptionTokens -CubismRoot $root -TurboismHome $canonicalHome -Agent $Agent -LaunchToken $LaunchToken -SafeMode:$SafeMode)
 
     $directory = Get-CubismLaunchStageDirectory -TurboismHome $canonicalHome
     $temporary = Join-Path $directory (".turboism-options-$PID-$([guid]::NewGuid().ToString('N')).bat")
@@ -3319,7 +3326,8 @@ function Invoke-CubismOfficialBat {
         [string]$TurboismHome,
         [string]$Agent,
         [string]$LaunchToken = "",
-        [string[]]$Arguments = @()
+        [string[]]$Arguments = @(),
+        [switch]$SafeMode
     )
     if ([string]::IsNullOrWhiteSpace($TurboismHome) -or [string]::IsNullOrWhiteSpace($Agent) -or
         $TurboismHome.Length -gt $script:CubismMaxStateFieldLength -or $Agent.Length -gt $script:CubismMaxStateFieldLength) { throw "launch path exceeds bound" }
@@ -3371,13 +3379,14 @@ function Invoke-CubismOfficialBat {
                 -TurboismHome $canonicalHome `
                 -Agent $Agent `
                 -LaunchToken $LaunchToken `
-                -SourceEncoding $sourceEncoding
+                -SourceEncoding $sourceEncoding `
+                -SafeMode:$SafeMode
         }
         catch {
             # An unrecognized BAT shape must not stop the editor. Run the user's own
             # body and let the JVM read the agent from its option environment.
             $stagingError = $_.Exception.Message
-            $fallbackOptions = @(Get-CubismManagedBatJvmOptionTokens -CubismRoot $root -TurboismHome $canonicalHome -Agent $Agent -LaunchToken $LaunchToken)
+            $fallbackOptions = @(Get-CubismManagedBatJvmOptionTokens -CubismRoot $root -TurboismHome $canonicalHome -Agent $Agent -LaunchToken $LaunchToken -SafeMode:$SafeMode)
             $fallbackText = [System.IO.File]::ReadAllText($official, $sourceEncoding)
             if (Test-CubismBatExplicitHeapLimit -Text $fallbackText) {
                 $fallbackOptions = @($fallbackOptions | Where-Object {
@@ -3421,6 +3430,72 @@ function Invoke-CubismOfficialBat {
         }
     }
     return $exitCode
+}
+
+function Get-TurboismStartupMarkerPath {
+    param([string]$TurboismHome)
+    $canonicalHome = ConvertTo-CubismCanonicalRoot $TurboismHome
+    if ($null -eq $canonicalHome) { return $null }
+    return (Join-Path $canonicalHome $script:CubismStartupMarkerRelativePath)
+}
+
+function Test-TurboismStartupMarker {
+    param([string]$TurboismHome)
+    $markerPath = Get-TurboismStartupMarkerPath -TurboismHome $TurboismHome
+    if ([string]::IsNullOrWhiteSpace($markerPath)) { return $false }
+    return (Test-CubismNormalFile $markerPath)
+}
+
+function Write-TurboismStartupMarker {
+    param(
+        [string]$TurboismHome,
+        [switch]$SafeMode
+    )
+    $canonicalHome = ConvertTo-CubismCanonicalRoot $TurboismHome
+    if ($null -eq $canonicalHome -or -not (Test-CubismNormalDirectory $canonicalHome)) { return $false }
+    $stateDir = Join-Path $canonicalHome 'state'
+    $runtimeDir = Join-Path $stateDir 'runtime'
+    foreach ($dir in @($stateDir, $runtimeDir)) {
+        if (-not (Test-Path -LiteralPath $dir)) {
+            [void](New-Item -ItemType Directory -Path $dir -Force)
+        }
+        if (-not (Test-CubismNormalDirectory $dir)) { return $false }
+    }
+    $markerPath = Join-Path $runtimeDir 'startup-in-progress.json'
+    if ((Test-Path -LiteralPath $markerPath) -and -not (Test-CubismNormalFile $markerPath)) {
+        return $false
+    }
+    $temporary = Join-Path $runtimeDir (".startup-in-progress.$PID.$([guid]::NewGuid().ToString('N')).tmp")
+    $utf8 = New-Object System.Text.UTF8Encoding($false, $true)
+    $payload = (@{
+        schemaVersion = 1
+        startedAt = [DateTimeOffset]::UtcNow.ToString('o')
+        pid = $PID
+        safeMode = [bool]$SafeMode
+    } | ConvertTo-Json -Compress)
+    try {
+        [System.IO.File]::WriteAllText($temporary, $payload, $utf8)
+        if (Test-Path -LiteralPath $markerPath) {
+            Remove-Item -LiteralPath $markerPath -Force -ErrorAction SilentlyContinue
+        }
+        [System.IO.File]::Move($temporary, $markerPath)
+        return $true
+    }
+    catch {
+        if (Test-Path -LiteralPath $temporary -PathType Leaf) {
+            Remove-Item -LiteralPath $temporary -Force -ErrorAction SilentlyContinue
+        }
+        return $false
+    }
+}
+
+function Clear-TurboismStartupMarker {
+    param([string]$TurboismHome)
+    $markerPath = Get-TurboismStartupMarkerPath -TurboismHome $TurboismHome
+    if ([string]::IsNullOrWhiteSpace($markerPath)) { return }
+    if (Test-CubismNormalFile $markerPath) {
+        Remove-Item -LiteralPath $markerPath -Force -ErrorAction SilentlyContinue
+    }
 }
 
 function Test-TurboismPathPermissionDenied {

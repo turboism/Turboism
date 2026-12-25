@@ -64,6 +64,7 @@ final class KernelStartupSequence {
      * @param beforePlugins trusted bootstrap work that must finish before plugin code runs
      * @param afterPlugins work that runs once every plugin has loaded
      * @param workspaceControlVerificationRecord optional record that admits workspace control
+     * @param sessionSafeMode {@code true} when Safe Mode is enabled for this session only
      * @return the started runtime
      * @throws IOException if runtime files cannot be prepared
      */
@@ -89,7 +90,8 @@ final class KernelStartupSequence {
             final CompatibilityResolution hostResolution,
             final java.util.function.Consumer<KernelRuntime> beforePlugins,
             final java.util.function.Consumer<KernelRuntime> afterPlugins,
-            final Optional<Path> workspaceControlVerificationRecord)
+            final Optional<Path> workspaceControlVerificationRecord,
+            final boolean sessionSafeMode)
             throws IOException {
         Objects.requireNonNull(beforePlugins, "beforePlugins");
         Objects.requireNonNull(afterPlugins, "afterPlugins");
@@ -146,6 +148,11 @@ final class KernelStartupSequence {
                             resolveEffectiveLocale(runtimeConfig, message -> log.warn("i18n", message)));
             log.info("i18n", "Using startup locale " + effectiveLocale.get().toLanguageTag());
             log.info("runtime", "Starting Turboism 0.1 Developer Preview at " + home);
+            if (sessionSafeMode) {
+                log.info(
+                        "runtime",
+                        "Session Safe Mode active: third-party plugins, startup optimization hooks, and automatic updates are disabled for this session");
+            }
             startupTimer.completed("configuration", message -> log.info("startup", message));
             // Inject the persisted theme before the Cubism GL scene initializes so
             // the off-canvas background color (cached in a singleton Lazy) takes
@@ -351,7 +358,8 @@ final class KernelStartupSequence {
                     ingress.adapterAccess().parameterLifecycle(),
                     fileChooserHistory,
                     effectiveLocale.get(),
-                    CoreShellRuntime.frameworkAdmission());
+                    CoreShellRuntime.frameworkAdmission(),
+                    sessionSafeMode);
             // Host-level export-settings policy. It is created before plugin loading so every
             // plugin's contribution registry is reachable from the native dialog, and identity is
             // read from the same live host snapshots the rest of the runtime uses.
@@ -438,6 +446,7 @@ final class KernelStartupSequence {
                     () -> dev.turboism.update.FrameworkUpdateHealth.startupSucceeded(
                             home, message -> log.info("updates", message)),
                     message -> log.warn("updates", message));
+            StartupCrashMarker.clear(home, message -> log.warn("startup", message));
             return runtime;
         } catch (RuntimeException | Error failure) {
             KernelShutdownOrchestrator.abortStart(plugins, ingress, scheduler, log, failure);

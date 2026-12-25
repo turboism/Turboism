@@ -82,6 +82,42 @@ record KernelPluginRuntimeResources(
             final dev.turboism.sdk.cubism.filechooser.FileChooserHistoryService fileChooserHistory,
             final Locale effectiveLocale,
             final PluginLifecyclePolicy lifecyclePolicy) {
+        return create(
+                home,
+                scheduler,
+                hostAccess,
+                log,
+                failureCollector,
+                pluginCloseHook,
+                loaded,
+                parameterLifecycle,
+                partLifecycle,
+                editorObjectLifecycle,
+                projectFileLifecycle,
+                editorLifecycleEvents,
+                fileChooserHistory,
+                effectiveLocale,
+                lifecyclePolicy,
+                false);
+    }
+
+    static KernelPluginRuntimeResources create(
+            final Path home,
+            final RuntimeScheduler scheduler,
+            final RuntimeHostAdapterAccess hostAccess,
+            final KernelLog log,
+            final RuntimeFailureCollector failureCollector,
+            final LocalPluginRuntime.PluginCloseHook pluginCloseHook,
+            final List<LocalPluginRuntime.LoadedPlugin> loaded,
+            final ParameterLifecycleCoordinator parameterLifecycle,
+            final PartLifecycleCoordinator partLifecycle,
+            final EditorObjectLifecycleCoordinator editorObjectLifecycle,
+            final ProjectFileLifecycleCoordinator projectFileLifecycle,
+            final EditorLifecycleCoordinator editorLifecycleEvents,
+            final dev.turboism.sdk.cubism.filechooser.FileChooserHistoryService fileChooserHistory,
+            final Locale effectiveLocale,
+            final PluginLifecyclePolicy lifecyclePolicy,
+            final boolean sessionSafeMode) {
         final Path normalizedHome =
                 Objects.requireNonNull(home, "home").toAbsolutePath().normalize();
         final SharedAsyncHostReadLane lane = new SharedAsyncHostReadLane(32);
@@ -117,7 +153,8 @@ record KernelPluginRuntimeResources(
                 projectLifecycleHookRegistry,
                 fileChooserHistory,
                 Objects.requireNonNull(effectiveLocale, "effectiveLocale"),
-                lifecyclePolicy == null ? PluginLifecyclePolicy.production() : lifecyclePolicy);
+                lifecyclePolicy == null ? PluginLifecyclePolicy.production() : lifecyclePolicy,
+                sessionSafeMode);
     }
 
     private static KernelPluginRuntimeResources assemble(
@@ -135,7 +172,8 @@ record KernelPluginRuntimeResources(
             final ProjectLifecycleHookRegistry projectLifecycleHookRegistry,
             final dev.turboism.sdk.cubism.filechooser.FileChooserHistoryService fileChooserHistory,
             final Locale effectiveLocale,
-            final PluginLifecyclePolicy lifecyclePolicy) {
+            final PluginLifecyclePolicy lifecyclePolicy,
+            final boolean sessionSafeMode) {
         final dev.turboism.pluginmanagement.RuntimePluginManagementService pluginManagement =
                 dev.turboism.pluginmanagement.RuntimePluginManagementService.withMetadataLocale(
                         home,
@@ -214,18 +252,22 @@ record KernelPluginRuntimeResources(
                         // A failed check must leave a trace: the user-visible state is deliberately vague
                         // (unavailable), so the reason belongs in the log rather than nowhere at all.
                         message -> log.warn("updates", message));
+        updateService.bindSessionSafeMode(sessionSafeMode);
         updateService.bindFrameworkUpdates(dev.turboism.update.RuntimeFrameworkUpdates.createConfigured(
                 home, updateService, message -> log.warn("updates", message)));
         final java.util.function.Supplier<dev.turboism.core.FrameworkBuildInfo.Channel> activeChannelSupplier =
                 () -> dev.turboism.update.UpdatePreferencesStore.toFrameworkChannel(updateService.updateChannel());
         pluginManagement.bindChannelSupplier(activeChannelSupplier);
-        pluginManagement.bindAutoUpdater(new dev.turboism.pluginmanagement.RuntimePluginAutoUpdater(
-                home,
-                scheduler,
-                runtimeSettings,
-                activeChannelSupplier,
-                hostAccess::cubismEditorVersion,
-                message -> log.warn("plugin-updates", message)));
+        final dev.turboism.pluginmanagement.RuntimePluginAutoUpdater pluginAutoUpdater =
+                new dev.turboism.pluginmanagement.RuntimePluginAutoUpdater(
+                        home,
+                        scheduler,
+                        runtimeSettings,
+                        activeChannelSupplier,
+                        hostAccess::cubismEditorVersion,
+                        message -> log.warn("plugin-updates", message));
+        pluginAutoUpdater.bindSessionSafeMode(sessionSafeMode);
+        pluginManagement.bindAutoUpdater(pluginAutoUpdater);
         final PluginLifecycleLane lifecycleLane = new PluginLifecycleLane(lifecyclePolicy);
         final RetainedPluginGenerations retention = new RetainedPluginGenerations(lifecycleLane, lifecyclePolicy, log);
         // The shutdown is assembled before the coordinator so dependency rollback can reach it.
@@ -253,7 +295,8 @@ record KernelPluginRuntimeResources(
                 lifecycleLane,
                 lifecyclePolicy,
                 retention,
-                shutdown);
+                shutdown,
+                sessionSafeMode);
         pluginManagement.bindHotReloadCoordinator(coordinator.hotReloadCoordinator());
         pluginManagement.bindCubismVersion(hostAccess::cubismEditorVersion);
         contextFactory.pythonHost().setPluginCrashListener((pluginId, reason) -> {

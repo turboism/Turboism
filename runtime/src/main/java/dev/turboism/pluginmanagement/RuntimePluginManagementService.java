@@ -656,6 +656,59 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
     }
 
     @Override
+    public OperationResult disableAll() {
+        synchronized (mutationLock) {
+            if (pending.recoveryRequired()) return pendingRecoveryRequired();
+            final java.util.LinkedHashSet<String> targetIds = new java.util.LinkedHashSet<>();
+            for (final PluginInfo plugin : installed()) {
+                if (!CORE_PLUGIN_ID.equals(plugin.id())) {
+                    targetIds.add(plugin.id());
+                }
+            }
+            for (final PluginInfo plugin : runtimePlugins.get()) {
+                if (!CORE_PLUGIN_ID.equals(plugin.id())) {
+                    targetIds.add(plugin.id());
+                }
+            }
+            if (targetIds.isEmpty()) {
+                return OperationResult.accepted("PLUGIN_DISABLE_ALL_NONE", "No third-party plugins are installed.");
+            }
+            final Set<String> alreadyDisabled = config.disabledPlugins();
+            final List<String> toDisable = targetIds.stream()
+                    .filter(id -> !alreadyDisabled.contains(id)
+                            || (hotReloadCoordinator != null && hotReloadCoordinator.isLoaded(id)))
+                    .toList();
+            if (toDisable.isEmpty()) {
+                return OperationResult.accepted(
+                        "PLUGIN_DISABLE_ALL_NONE", "All third-party plugins are already disabled.");
+            }
+            try {
+                config.disablePlugins(toDisable);
+                boolean pendingRestart = false;
+                if (hotReloadCoordinator != null) {
+                    for (final String pluginId : toDisable) {
+                        if (hotReloadCoordinator.isLoaded(pluginId)) {
+                            final var unloadResult = hotReloadCoordinator.hotUnload(pluginId);
+                            if (!unloadResult.succeeded()) {
+                                pendingRestart = true;
+                            }
+                        }
+                    }
+                }
+                if (!pendingRestart) {
+                    return OperationResult.accepted(
+                            "PLUGIN_DISABLE_ALL_APPLIED", "All third-party plugins were disabled.");
+                }
+                return OperationResult.accepted(
+                        "PLUGIN_DISABLE_ALL_PENDING",
+                        "All third-party plugins were disabled; restart Cubism to apply remaining changes.");
+            } catch (RuntimeException failure) {
+                return OperationResult.rejected("PLUGIN_CONFIG_REJECTED", "Plugin state was not changed.");
+            }
+        }
+    }
+
+    @Override
     public OperationResult setEnabled(final String pluginId, final boolean enabled) {
         if (CORE_PLUGIN_ID.equals(pluginId)) {
             return OperationResult.rejected(

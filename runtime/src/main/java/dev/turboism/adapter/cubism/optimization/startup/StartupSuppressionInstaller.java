@@ -72,13 +72,39 @@ public final class StartupSuppressionInstaller {
             final String classPath,
             final Path workingDirectory,
             final Consumer<String> diagnostic) {
+        return install(mode, instrumentation, turboismHome, classPath, workingDirectory, false, diagnostic);
+    }
+
+    /**
+     * Admits or refuses bounded Cubism startup suppression with an optional session-only Safe Mode
+     * override that takes effect without mutating {@code config.json}.
+     *
+     * @param mode how the agent was attached; only {@code PREMAIN} is admitted
+     * @param instrumentation the JVM instrumentation used to add and later remove the transformer
+     * @param turboismHome Turboism home directory the startup policy is loaded from
+     * @param classPath class path searched for the Cubism host artifact; may be {@code null}
+     * @param workingDirectory directory the artifact search is anchored at
+     * @param sessionSafeMode whether the launch requested a session-only Safe Mode override
+     * @param diagnostic sink for diagnostic codes; exceptions it throws are ignored
+     * @return an installation carrying the outcome status and the effective startup policy
+     * @throws NullPointerException when any argument other than {@code classPath} is {@code null}
+     */
+    public static Installation install(
+            final AttachmentMode mode,
+            final Instrumentation instrumentation,
+            final Path turboismHome,
+            final String classPath,
+            final Path workingDirectory,
+            final boolean sessionSafeMode,
+            final Consumer<String> diagnostic) {
         Objects.requireNonNull(mode, "mode");
         Objects.requireNonNull(instrumentation, "instrumentation");
         Objects.requireNonNull(turboismHome, "turboismHome");
         Objects.requireNonNull(workingDirectory, "workingDirectory");
         Objects.requireNonNull(diagnostic, "diagnostic");
 
-        final RuntimeStartupConfig policy = RuntimeStartupConfig.load(turboismHome, diagnostic);
+        final RuntimeStartupConfig policy =
+                RuntimeStartupConfig.load(turboismHome, diagnostic).withSafeModeOverride(sessionSafeMode);
         if (!requested(policy)) {
             return Installation.completed(Status.NOT_REQUESTED, policy);
         }

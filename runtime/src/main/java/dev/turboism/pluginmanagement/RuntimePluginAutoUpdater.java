@@ -113,6 +113,7 @@ public final class RuntimePluginAutoUpdater implements PluginAutoUpdateControl {
     private final List<PluginCatalogClient.DownloadControl> activeDownloadControls = new ArrayList<>();
 
     private volatile dev.turboism.kernel.PluginHotReloadCoordinator hotReloadCoordinator;
+    private volatile boolean sessionSafeMode;
     private boolean automaticEnabled;
     private Snapshot snapshot = Snapshot.idle();
     private RuntimeTimerHandle automaticTimer;
@@ -1172,7 +1173,19 @@ public final class RuntimePluginAutoUpdater implements PluginAutoUpdateControl {
         }
     }
 
+    /**
+     * Binds whether the current session was started with a session-only Safe Mode override.
+     *
+     * @param active {@code true} when automatic plugin updates must be suppressed for this session
+     */
+    public void bindSessionSafeMode(final boolean active) {
+        sessionSafeMode = active;
+    }
+
     private boolean safeModeLocked() {
+        if (sessionSafeMode) {
+            return true;
+        }
         try {
             return runtimeSettings.read().safeMode();
         } catch (RuntimeException failure) {
