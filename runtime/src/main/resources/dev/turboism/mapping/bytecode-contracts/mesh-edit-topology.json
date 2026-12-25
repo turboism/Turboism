@@ -6,9 +6,9 @@
   "cubismVersion": "5.0-5.3",
   "methods": {
     "checkCross": {
-      "owner": "*",
-      "method": "*",
-      "descriptor": "*",
+      "owner": "com/live2d/graphics3d/editableMesh/GEditableMesh2",
+      "method": "checkCross__",
+      "descriptor": "(Lcom/live2d/graphics3d/type/GVector2;IIZZLcom/live2d/graphics3d/editableMesh/MEdge;)Z",
       "hostSlots": {
         "this": 0,
         "edges": 1,

@@ -14,6 +14,8 @@ import dev.turboism.adapter.cubism.optimization.FastPngEncoder;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import java.awt.image.BufferedImage;
+import java.awt.image.DataBufferInt;
+import java.awt.image.WritableRaster;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -1124,6 +1126,239 @@ final class SaveOptimizationParityTest {
             releaseSecondTask.countDown();
             testPool.shutdownNow();
             testPool.awaitTermination(10, TimeUnit.SECONDS);
+        }
+    }
+
+    @Test
+    void preEncoderDelegatesLargeAtlasesToStripLaneAndPreservesPixelParity() throws Exception {
+        final InMemoryClassLoader loader = newPreEncoderStubLoader();
+        final Random rng = new Random(0x4A71A501L);
+        final int width = 4096;
+        final int height = 4096;
+        final List<int[]> expectedPixels = new ArrayList<>();
+        final List<Object> resources = new ArrayList<>();
+        for (int i = 0; i < 2; i++) {
+            final BufferedImage img = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+            final int[] data = ((DataBufferInt) img.getRaster().getDataBuffer()).getData();
+            final int seedOffset = i * 31;
+            for (int y = 0; y < height; y++) {
+                final int rowBase = y * width;
+                final int rowColor = ((0x80 + ((y + seedOffset) & 0x7F)) << 24) | (rng.nextInt() & 0x00FFFFFF);
+                for (int x = 0; x < width; x++) {
+                    data[rowBase + x] = rowColor ^ ((x & 0xFF) << 8) ^ ((x + y) & 0xFF);
+                }
+            }
+            expectedPixels.add(data.clone());
+            resources.add(newSyntheticImageResource(loader, img, () -> {
+                throw new AssertionError("Supported 4K ARGB atlas should not fall back to getPngBytes");
+            }));
+        }
+
+        final Object modelSource = newSyntheticModelSource(loader, resources);
+        final ThreadPoolExecutor testPool =
+                RuntimeThreads.fixedLane(2, 16, RuntimeThreads.daemonThreads("test-preencode-4k"));
+        final long stripTasksBefore = readFastPngStripLaneTaskCount();
+        try {
+            ImageSavePreEncoder.preEncodeBeforeSerialize(modelSource, testPool);
+            assertEquals(0L, ImageSavePreEncoder.currentInFlightPixels(), "inFlightPixels must return to zero");
+            if (Runtime.getRuntime().availableProcessors() > 1) {
+                assertTrue(
+                        readFastPngStripLaneTaskCount() > stripTasksBefore,
+                        "Large 4K atlases must dispatch strip tasks to FastPngEncoder.STRIP_LANE");
+            }
+
+            final Method getImageFileBuf = loader.loadClass("com.live2d.graphics.CImageResource")
+                    .getMethod("access$getImageFileBuf$p", loader.loadClass("com.live2d.graphics.CImageResource"));
+            for (int i = 0; i < resources.size(); i++) {
+                final byte[] encoded = (byte[]) getImageFileBuf.invoke(null, resources.get(i));
+                assertNotNull(encoded, "Pre-encoded PNG bytes must be populated for 4K atlas " + i);
+                final BufferedImage decoded = ImageIO.read(new ByteArrayInputStream(encoded));
+                assertNotNull(decoded);
+                assertArrayEquals(
+                        expectedPixels.get(i),
+                        decoded.getRGB(0, 0, width, height, null, 0, width),
+                        "Decoded pixels must match source for 4K atlas " + i);
+            }
+        } finally {
+            testPool.shutdownNow();
+            assertTrue(testPool.awaitTermination(10, TimeUnit.SECONDS));
+        }
+    }
+
+    @Test
+    void preEncoderMixedWorkloadAdvancesSmallLayersWithoutBlockingOnLargeAtlas() throws Exception {
+        final InMemoryClassLoader loader = newPreEncoderStubLoader();
+        final int smallCount = 4;
+        final CountDownLatch smallLayersEncoded = new CountDownLatch(smallCount);
+        final AtomicBoolean atlasObservedSmallLayersDoneBeforeFinishing = new AtomicBoolean();
+
+        // 8192x8192 TYPE_BYTE_BINARY has 67,108,864 pixels (> old 64M global cap) while using ~8 MiB heap.
+        final BufferedImage atlas8k = new BufferedImage(8192, 8192, BufferedImage.TYPE_BYTE_BINARY);
+        final byte[] atlasBytes = new byte[] {9, 8, 7, 6};
+        final List<Object> resources = new ArrayList<>();
+        resources.add(newSyntheticImageResource(loader, atlas8k, () -> {
+            try {
+                atlasObservedSmallLayersDoneBeforeFinishing.set(smallLayersEncoded.await(10, TimeUnit.SECONDS));
+            } catch (final InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            }
+            return atlasBytes;
+        }));
+
+        final Random rng = new Random(0x51A11256L);
+        final List<int[]> expectedSmallPixels = new ArrayList<>(smallCount);
+        for (int i = 0; i < smallCount; i++) {
+            final BufferedImage small = new BufferedImage(256, 256, BufferedImage.TYPE_INT_ARGB);
+            final int[] data = ((DataBufferInt) small.getRaster().getDataBuffer()).getData();
+            for (int p = 0; p < data.length; p++) {
+                data[p] = ((0x80 + ((p + i) & 0x7F)) << 24) | (rng.nextInt() & 0x00FFFFFF);
+            }
+            expectedSmallPixels.add(data.clone());
+            resources.add(newSyntheticImageResource(loader, small, () -> {
+                throw new AssertionError("Supported 256x256 ARGB layer should not fall back to getPngBytes");
+            }));
+        }
+
+        final Object modelSource = newSyntheticModelSource(loader, resources);
+        final ThreadPoolExecutor rawPool =
+                RuntimeThreads.fixedLane(2, 16, RuntimeThreads.daemonThreads("test-preencode-mixed"));
+        final ExecutorService trackingPool = new java.util.concurrent.AbstractExecutorService() {
+            @Override
+            public void shutdown() {
+                rawPool.shutdown();
+            }
+
+            @Override
+            public List<Runnable> shutdownNow() {
+                return rawPool.shutdownNow();
+            }
+
+            @Override
+            public boolean isShutdown() {
+                return rawPool.isShutdown();
+            }
+
+            @Override
+            public boolean isTerminated() {
+                return rawPool.isTerminated();
+            }
+
+            @Override
+            public boolean awaitTermination(final long timeout, final TimeUnit unit) throws InterruptedException {
+                return rawPool.awaitTermination(timeout, unit);
+            }
+
+            @Override
+            public void execute(final Runnable command) {
+                rawPool.execute(command);
+            }
+
+            @Override
+            public <T> Future<T> submit(final Callable<T> task) {
+                return rawPool.submit(() -> {
+                    try {
+                        return task.call();
+                    } finally {
+                        smallLayersEncoded.countDown();
+                    }
+                });
+            }
+        };
+
+        try {
+            ImageSavePreEncoder.preEncodeBeforeSerialize(modelSource, trackingPool);
+            assertTrue(
+                    atlasObservedSmallLayersDoneBeforeFinishing.get(),
+                    "Small layers must advance and finish on the regular pool while 8K atlas is in flight");
+            assertEquals(0L, ImageSavePreEncoder.currentInFlightPixels(), "inFlightPixels must return to zero");
+
+            final Method getImageFileBuf = loader.loadClass("com.live2d.graphics.CImageResource")
+                    .getMethod("access$getImageFileBuf$p", loader.loadClass("com.live2d.graphics.CImageResource"));
+            assertArrayEquals(atlasBytes, (byte[]) getImageFileBuf.invoke(null, resources.get(0)));
+            for (int i = 0; i < smallCount; i++) {
+                final byte[] encoded = (byte[]) getImageFileBuf.invoke(null, resources.get(i + 1));
+                assertNotNull(encoded, "Small layer " + i + " must be pre-encoded");
+                final BufferedImage decoded = ImageIO.read(new ByteArrayInputStream(encoded));
+                assertNotNull(decoded);
+                assertArrayEquals(
+                        expectedSmallPixels.get(i),
+                        decoded.getRGB(0, 0, 256, 256, null, 0, 256),
+                        "Decoded pixels must match source for small layer " + i);
+            }
+        } finally {
+            rawPool.shutdownNow();
+            assertTrue(rawPool.awaitTermination(10, TimeUnit.SECONDS));
+        }
+    }
+
+    @Test
+    void preEncoderCancelsLargeAtlasStripEncodingAndResetsInFlightPixelsOnInterrupt() throws Exception {
+        final InMemoryClassLoader loader = newPreEncoderStubLoader();
+        final CountDownLatch atlasEncodeStarted = new CountDownLatch(1);
+        final CountDownLatch releaseAtlas = new CountDownLatch(1);
+        final AtomicInteger fallbackCalls = new AtomicInteger();
+
+        final BufferedImage firstAtlas = new BufferedImage(4096, 4096, BufferedImage.TYPE_INT_ARGB) {
+            @Override
+            public WritableRaster getRaster() {
+                atlasEncodeStarted.countDown();
+                try {
+                    releaseAtlas.await(10, TimeUnit.SECONDS);
+                } catch (final InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+                return super.getRaster();
+            }
+        };
+        final BufferedImage secondAtlas = new BufferedImage(4096, 4096, BufferedImage.TYPE_INT_ARGB);
+        final List<Object> resources = new ArrayList<>();
+        resources.add(newSyntheticImageResource(loader, firstAtlas, () -> {
+            fallbackCalls.incrementAndGet();
+            return new byte[] {1, 2, 3};
+        }));
+        resources.add(newSyntheticImageResource(loader, secondAtlas, () -> {
+            fallbackCalls.incrementAndGet();
+            return new byte[] {4, 5, 6};
+        }));
+
+        final Object modelSource = newSyntheticModelSource(loader, resources);
+        final ThreadPoolExecutor testPool =
+                RuntimeThreads.fixedLane(2, 16, RuntimeThreads.daemonThreads("test-preencode-atlas-cancel"));
+        final AtomicBoolean callerInterruptRestored = new AtomicBoolean();
+        final AtomicReference<Throwable> callerFailure = new AtomicReference<>();
+        final Thread caller = new Thread(
+                () -> {
+                    try {
+                        ImageSavePreEncoder.preEncodeBeforeSerialize(modelSource, testPool);
+                        callerInterruptRestored.set(Thread.currentThread().isInterrupted());
+                    } catch (final Throwable failure) {
+                        callerFailure.set(failure);
+                    }
+                },
+                "test-preencode-atlas-interrupt-caller");
+        try {
+            caller.start();
+            assertTrue(atlasEncodeStarted.await(10, TimeUnit.SECONDS), "Large atlas strip encoding should start");
+            caller.interrupt();
+            caller.join(10_000L);
+            assertFalse(caller.isAlive(), "Caller thread should exit promptly after interrupt");
+            assertNull(callerFailure.get(), "Interrupted large-atlas pre-encode must not throw");
+            assertTrue(callerInterruptRestored.get(), "Caller interrupt flag must be restored");
+            assertEquals(0, fallbackCalls.get(), "Interrupted large-atlas encode must not fall back to getPngBytes");
+            assertEquals(
+                    0L,
+                    ImageSavePreEncoder.currentInFlightPixels(),
+                    "inFlightPixels must return to zero after large-atlas interruption");
+
+            final Method getImageFileBuf = loader.loadClass("com.live2d.graphics.CImageResource")
+                    .getMethod("access$getImageFileBuf$p", loader.loadClass("com.live2d.graphics.CImageResource"));
+            assertNull(
+                    getImageFileBuf.invoke(null, resources.get(1)),
+                    "Second large atlas must not be encoded after interruption");
+        } finally {
+            releaseAtlas.countDown();
+            testPool.shutdownNow();
+            assertTrue(testPool.awaitTermination(10, TimeUnit.SECONDS));
         }
     }
 

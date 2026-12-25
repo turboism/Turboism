@@ -74,7 +74,18 @@ public final class RuntimeEventBroker {
         this(scheduler, mailboxCapacity, diagnosticSink, subscriberFailureSink, DEFAULT_SLOW_DELIVERY);
     }
 
-    RuntimeEventBroker(
+    /**
+     * Creates a session-scoped event broker with explicit diagnostic sinks and slow-delivery
+     * threshold.
+     *
+     * @param scheduler runtime scheduler owning asynchronous delivery drains
+     * @param mailboxCapacity maximum queued deliveries per plugin generation
+     * @param diagnosticSink sink receiving structured delivery diagnostics
+     * @param subscriberFailureSink sink receiving structured subscriber failure records
+     * @param slowDeliveryThreshold duration past which a subscriber delivery reports
+     *     {@link DeliveryDiagnostic.Code#SUBSCRIBER_SLOW}
+     */
+    public RuntimeEventBroker(
             final RuntimeScheduler scheduler,
             final int mailboxCapacity,
             final Consumer<DeliveryDiagnostic> diagnosticSink,
@@ -88,6 +99,54 @@ public final class RuntimeEventBroker {
         this.generations = new EventOwnerGenerations(value, mailboxCapacity);
         this.diagnostics = new EventDeliveryDiagnostics(diagnosticSink, slowDeliveryThreshold);
         this.pipeline = new EventDeliveryPipeline(value, generations, registry, diagnostics, publicRoutes);
+    }
+
+    /**
+     * Returns the configured slow-delivery threshold for subscriber callbacks in this broker.
+     *
+     * @return non-null slow-delivery threshold duration
+     */
+    public Duration slowDeliveryThreshold() {
+        return diagnostics.slowDeliveryThreshold();
+    }
+
+    /**
+     * Reports an uncaught failure raised inside a remote one-way asynchronous subscriber callback
+     * (such as an out-of-process Python event handler) into this broker's delivery diagnostics.
+     *
+     * @param owner plugin generation key that owns the failing subscriber
+     * @param eventTypeName concrete binary class name of the delivered event
+     */
+    public void reportAsyncSubscriberFailure(final PluginEventOwnerKey owner, final String eventTypeName) {
+        final PluginEventOwnerKey key = Objects.requireNonNull(owner, "owner");
+        if (eventTypeName == null || eventTypeName.isBlank()) {
+            return;
+        }
+        if (generations.find(key) == null) {
+            return;
+        }
+        diagnostics.reportAsyncSubscriberFailed(key, eventTypeName);
+    }
+
+    /**
+     * Reports a slow remote one-way asynchronous subscriber callback when {@code elapsedNanos}
+     * meets or exceeds {@link #slowDeliveryThreshold()}, reusing the broker's per-route
+     * de-duplication set.
+     *
+     * @param owner plugin generation key that owns the slow subscriber
+     * @param eventTypeName concrete binary class name of the delivered event
+     * @param elapsedNanos measured callback execution duration in nanoseconds
+     */
+    public void reportAsyncSubscriberSlow(
+            final PluginEventOwnerKey owner, final String eventTypeName, final long elapsedNanos) {
+        final PluginEventOwnerKey key = Objects.requireNonNull(owner, "owner");
+        if (eventTypeName == null || eventTypeName.isBlank() || elapsedNanos < 0L) {
+            return;
+        }
+        if (generations.find(key) == null) {
+            return;
+        }
+        diagnostics.reportSlowDeliveryIfOverrun(key, eventTypeName, elapsedNanos);
     }
 
     /** Validates shared public event payload classes before plugin code is initialized. */
@@ -127,6 +186,24 @@ public final class RuntimeEventBroker {
     public boolean hasObserversFor(final Class<? extends EventBus.TurboismEvent> eventType) {
         Objects.requireNonNull(eventType, "eventType");
         for (EventSubscription<? extends EventBus.TurboismEvent> subscription : registry.dispatchPlan(eventType)) {
+            if (subscription.active()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * True when at least one active subscription is registered specifically for {@code eventType}
+     * (excluding broader supertype subscriptions). Used by runtime publishers to emit legacy
+     * compatibility records only when an exact subscriber is listening.
+     *
+     * @param eventType concrete event class to probe for exact subscriptions
+     * @return {@code true} when at least one active exact subscription exists for {@code eventType}
+     */
+    public boolean hasExactObserversFor(final Class<? extends EventBus.TurboismEvent> eventType) {
+        Objects.requireNonNull(eventType, "eventType");
+        for (EventSubscription<? extends EventBus.TurboismEvent> subscription : registry.exactRoute(eventType)) {
             if (subscription.active()) {
                 return true;
             }
@@ -307,13 +384,33 @@ public final class RuntimeEventBroker {
             final List<?> entrypoints) {
         final PluginEventOwnerKey key = generations.requireSubscribable(owner);
         final List<EventSubscriberDescriptor> values = List.copyOf(Objects.requireNonNull(descriptors, "descriptors"));
-        values.forEach(descriptor -> publicRoutes.requireSubscription(key, descriptor.eventType()));
+        for (EventSubscriberDescriptor descriptor : values) {
+            if (descriptor.isCustomEvent()) {
+                publicRoutes.requireCustomSubscription(key, descriptor.customProviderId(), descriptor.customEventId());
+            } else {
+                publicRoutes.requireSubscription(key, descriptor.eventType());
+            }
+        }
         final EventFailureInterceptor interceptor = new EventFailureInterceptor(entrypoints);
         failureInterceptors.put(key, interceptor);
         final EventSubscriberInvoker invoker = new EventSubscriberInvoker();
-        return List.copyOf(values.stream()
-                .map(descriptor -> subscribeDescriptor(key, descriptor, invoker))
-                .toList());
+        final List<Registration> registrations = new java.util.ArrayList<>(values.size());
+        try {
+            for (EventSubscriberDescriptor descriptor : values) {
+                registrations.add(subscribeDescriptor(key, descriptor, invoker));
+            }
+            return List.copyOf(registrations);
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            for (int index = registrations.size() - 1; index >= 0; index--) {
+                try {
+                    registrations.get(index).close();
+                } catch (Throwable ignored) {
+                    FatalErrors.rethrowIfFatal(ignored);
+                }
+            }
+            throw failure;
+        }
     }
 
     /**
@@ -697,6 +794,23 @@ public final class RuntimeEventBroker {
             final PluginEventOwnerKey owner,
             final EventSubscriberDescriptor descriptor,
             final EventSubscriberInvoker invoker) {
+        if (descriptor.isCustomEvent()) {
+            final EventRouteKey routeKey = new EventRouteKey(descriptor.customProviderId(), descriptor.customEventId());
+            final EventSubscription<PluginCustomEvent> subscription;
+            synchronized (generations.require(owner).monitor()) {
+                generations.requireSubscribable(owner);
+                subscription = registry.registerCustom(
+                        owner,
+                        routeKey,
+                        descriptor.priority(),
+                        descriptor.entrypointOrdinal(),
+                        descriptor.methodOrdinal(),
+                        true,
+                        true,
+                        event -> invokeSafely(owner, invoker, descriptor, event));
+            }
+            return () -> registry.removeCustom(routeKey, subscription);
+        }
         @SuppressWarnings({"unchecked", "rawtypes"})
         final Registration registration = subscribe(
                 owner,

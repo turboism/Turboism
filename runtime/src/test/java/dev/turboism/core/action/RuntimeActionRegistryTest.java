@@ -312,6 +312,51 @@ class RuntimeActionRegistryTest {
         assertEquals(1, executions.get());
     }
 
+    @Test
+    void familySubscriptionReceivesOnlyThreePhasesAndSkipsOuterRecordWithoutExactObserver() throws Exception {
+        problems.clear();
+        final List<dev.turboism.core.diagnostics.PluginWorkBudgetEvent> events = new CopyOnWriteArrayList<>();
+        scheduler = new RuntimeScheduler(
+                new DefaultWorkBudgetPolicy(), new PluginWorkExecutorRegistry(1, 2, events::add, CLOCK), events::add);
+        final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+        final RuntimeEventBroker.Owner observer = broker.admit("plugin.action-family");
+        final List<String> familyPhases = new CopyOnWriteArrayList<>();
+        final List<Class<?>> allPublished = new CopyOnWriteArrayList<>();
+        final CountDownLatch settled = new CountDownLatch(7);
+        broker.subscribe(observer.key(), ActionInvocationEvent.Family.class, event -> {
+            if (event instanceof ActionInvocationEvent.Before) {
+                familyPhases.add("before");
+            } else if (event instanceof ActionInvocationEvent.On) {
+                familyPhases.add("on");
+            } else if (event instanceof ActionInvocationEvent.After) {
+                familyPhases.add("after");
+            }
+            settled.countDown();
+        });
+        broker.subscribe(observer.key(), dev.turboism.sdk.event.TurboismEvent.class, event -> {
+            allPublished.add(event.getClass());
+            settled.countDown();
+        });
+        observer.activate();
+        final RuntimeActionRegistry registry =
+                new RuntimeActionRegistry(scheduler, problems::add, PLUGIN_ID, PermissionChecker.allowAll(), broker);
+        registry.register("test.action", new TestAction("test.action", "Test Action", ignored -> {}));
+
+        registry.execute("test.action", new ActionRegistry.ActionContext() {});
+
+        assertTrue(settled.await(2, TimeUnit.SECONDS));
+        observer.beginClosing();
+        assertTrue(observer.awaitQuiescence(java.time.Duration.ofSeconds(1)));
+        assertEquals(List.of("before", "on", "after"), familyPhases);
+        assertEquals(
+                List.of(
+                        ActionInvocationEvent.BeforeVeto.class,
+                        ActionInvocationEvent.Before.class,
+                        ActionInvocationEvent.On.class,
+                        ActionInvocationEvent.After.class),
+                allPublished);
+    }
+
     private RuntimeActionRegistry registry() {
         problems.clear();
         List<dev.turboism.core.diagnostics.PluginWorkBudgetEvent> events = new CopyOnWriteArrayList<>();

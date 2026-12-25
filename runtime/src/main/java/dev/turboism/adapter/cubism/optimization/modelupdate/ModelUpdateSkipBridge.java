@@ -23,6 +23,7 @@ import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Properties;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
@@ -37,10 +38,11 @@ import java.util.function.Supplier;
  * <p>Installed as JDK functional-interface values in {@link System#getProperties()} so the
  * injected host bytecode needs no Turboism classes. Every dependent getter is resolved once
  * at construction through the reviewed {@link ModelUpdateSkipTarget} dependency table and
- * cached as a primitive-typed {@link MethodHandle}; per-frame work is one args-array read,
- * one frame record, a detached selection snapshot, indexed parameter comparison and direct
- * handle calls, without per-frame reflection lookup. Any failure anywhere returns
- * {@code false}/swallows so the native path always runs.</p>
+ * cached as a primitive-typed {@link MethodHandle}; steady-state skipped frames evaluate
+ * in-place with zero heap allocation (direct handle calls, indexed parameter comparison, and
+ * indexed selection comparison), deferring detached selection copying and immutable {@link Frame}
+ * construction until a non-skip or probe frame needs to materialize a baseline snapshot. Any
+ * failure anywhere returns {@code false}/swallows so the native path always runs.</p>
  */
 public final class ModelUpdateSkipBridge implements AutoCloseable {
 
@@ -192,6 +194,7 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
     private final Consumer<ProjectFileOperationResult> projectFileCloseListener = this::onProjectFileCompleted;
     private final HostParamSet currentParams = new HostParamSet();
     private final HostParamSet lastUpdatedParams = new HostParamSet();
+    private final FrameInputs scratch = new FrameInputs();
     private final AtomicBoolean evaluating = new AtomicBoolean();
     private final AtomicLong invalidationEpoch = new AtomicLong();
     private ProjectFileLifecycleCoordinator projectFileLifecycle;
@@ -505,6 +508,7 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
         if (!evaluating.get()) {
             currentParams.list = null;
             lastUpdatedParams.list = null;
+            scratch.clearReferences();
         }
     }
 
@@ -648,7 +652,7 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
                             epoch, baseline, baselineSource, model, view, source, true, Decision.MUTABLE_STACKS);
                 }
             }
-            final Frame current = readFrame(args, view, model, update, editMode, source);
+            readFrameInputs(args, view, model, update, editMode, source, scratch);
             if (timed) {
                 final long nanos = System.nanoTime() - readStarted;
                 readFrameNanos.add(nanos);
@@ -660,28 +664,41 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
                 clearBaselineState();
                 return false;
             }
-            pendingFrame = current;
-            pendingEpoch = epoch;
-            pendingProbe = false;
             final long decisionStarted = timed ? System.nanoTime() : 0L;
-            final Decision decision = UnchangedFramePredicate.check(
-                    current,
-                    pendingSource == baselineSource && pendingParameters == baselineParameters ? baseline : null,
-                    currentParams,
-                    lastUpdatedParams);
+            final Decision decision = evaluateDecision(scratch, baseline, baselineSource, baselineParameters);
             if (timed) {
                 final long nanos = System.nanoTime() - decisionStarted;
                 decisionNanos.add(nanos);
                 decisionSamples.increment();
                 decisionMaxNanos.accumulateAndGet(nanos, Math::max);
             }
-            decisions[decision.ordinal()].increment();
             final boolean skip = decision == Decision.SKIP;
+            if (skip && !probeEnabled()) {
+                decisions[Decision.SKIP.ordinal()].increment();
+                if (invalidationEpoch.get() != epoch) {
+                    clearBaselineState();
+                    return false;
+                }
+                skipped.increment();
+                pendingFrame = null;
+                pendingSource = null;
+                pendingParameters = null;
+                skippedFrameEpoch.incrementAndGet();
+                skippedFrame.set(true);
+                return true;
+            }
+            final Frame current = scratch.toImmutableFrame();
+            pendingFrame = current;
+            pendingSource = scratch.source;
+            pendingParameters = scratch.parameterSet;
+            pendingEpoch = epoch;
+            pendingProbe = false;
+            decisions[decision.ordinal()].increment();
             if (invalidationEpoch.get() != epoch) {
                 clearBaselineState();
                 return false;
             }
-            if (skip && probeEnabled()) {
+            if (skip) {
                 try {
                     pendingDigest = digest(current.model());
                     pendingProbe = true;
@@ -695,17 +712,9 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
                 }
                 return false;
             }
-            if (skip) {
-                skipped.increment();
-                pendingFrame = null;
-                pendingSource = null;
-                pendingParameters = null;
-                skippedFrameEpoch.incrementAndGet();
-            } else {
-                lastFrame = null;
-            }
-            skippedFrame.set(skip);
-            return skip;
+            lastFrame = null;
+            skippedFrame.set(false);
+            return false;
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             failures.increment();
@@ -715,6 +724,7 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
             pendingParameters = null;
             return false;
         } finally {
+            scratch.clearReferences();
             currentParams.list = null;
             lastUpdatedParams.list = null;
             if (timed) {
@@ -829,13 +839,14 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
         return false;
     }
 
-    private Frame readFrame(
+    private void readFrameInputs(
             final Object[] args,
             final Object view,
             final Object model,
             final Object update,
             final Object editMode,
-            final Object source)
+            final Object source,
+            final FrameInputs out)
             throws Throwable {
         Object document = null;
         long documentModified = Long.MIN_VALUE;
@@ -883,12 +894,9 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
         final Object ucView = (Object) ucG.invokeExact(update);
         final Object ucEdit = (Object) ucH.invokeExact(update);
         final List<Object> liveSelection = castParameters((Object) ucSelection.invokeExact(update));
-        final List<Object> selection = liveSelection == null ? null : List.copyOf(liveSelection);
         final Object ucHash = ucRenderHash != null ? (Object) ucRenderHash.invokeExact(update) : null;
         final Object parameterSet = (Object) getParameterSet.invokeExact(model);
         final Object lastUpdated = (Object) getLastUpdatedParameterSet.invokeExact(model);
-        pendingSource = source;
-        pendingParameters = parameterSet;
         currentParams.list =
                 parameterSet != null ? castParameters((Object) getParameters.invokeExact(parameterSet)) : null;
         lastUpdatedParams.list =
@@ -899,49 +907,237 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
         final Object system = args[0];
         final boolean flagA = system != null && (boolean) updaterA.invokeExact(system);
         final boolean flagB = system != null && (boolean) updaterB.invokeExact(system);
-        return new Frame(
-                model,
-                view,
-                document,
-                documentModified,
-                paramVersion,
-                viewMode,
-                editMode,
-                appearance,
-                optArtMesh,
-                optDeformer,
-                optDrawOrder,
-                optHierarchy,
-                maskWarn,
-                blendWarn,
-                hideSel,
-                highLight,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                flagA,
-                flagB,
-                true,
-                false,
-                ucBValue,
-                ucCValue,
-                ucDValue,
-                ucEValue,
-                ucFValue,
-                ucView,
-                ucEdit,
-                selection,
-                ucHash,
-                true,
-                conflict,
-                null,
-                Boolean.TRUE.equals(args[3]),
-                Boolean.TRUE.equals(args[5]),
-                ExternalMutationVersion.read());
+        out.model = model;
+        out.view = view;
+        out.document = document;
+        out.documentModified = documentModified;
+        out.paramVersion = paramVersion;
+        out.viewMode = viewMode;
+        out.editMode = editMode;
+        out.appearance = appearance;
+        out.optArtMesh = optArtMesh;
+        out.optDeformer = optDeformer;
+        out.optDrawOrder = optDrawOrder;
+        out.optHierarchy = optHierarchy;
+        out.maskWarn = maskWarn;
+        out.blendWarn = blendWarn;
+        out.hideSel = hideSel;
+        out.highLight = highLight;
+        out.flagA = flagA;
+        out.flagB = flagB;
+        out.ucB = ucBValue;
+        out.ucC = ucCValue;
+        out.ucD = ucDValue;
+        out.ucE = ucEValue;
+        out.ucF = ucFValue;
+        out.ucView = ucView;
+        out.ucEdit = ucEdit;
+        out.liveSelection = liveSelection;
+        out.ucHash = ucHash;
+        out.conflict = conflict;
+        out.argAllowAnimation = Boolean.TRUE.equals(args[3]);
+        out.argFormAnimation = Boolean.TRUE.equals(args[5]);
+        out.externalMutationVersion = ExternalMutationVersion.read();
+        out.source = source;
+        out.parameterSet = parameterSet;
+    }
+
+    /**
+     * Zero-allocation in-place equivalent of {@link UnchangedFramePredicate#check} against an
+     * existing {@code baseline}. Strict evaluation order matches {@code UnchangedFramePredicate.check}.
+     */
+    private Decision evaluateDecision(
+            final FrameInputs current,
+            final Frame baseline,
+            final Object baselineSource,
+            final Object baselineParameters) {
+        if (baseline == null || current.source != baselineSource || current.parameterSet != baselineParameters) {
+            return Decision.NO_BASELINE;
+        }
+        if (current.model == null
+                || current.view == null
+                || current.document == null
+                || current.liveSelection == null) {
+            return Decision.MISSING_REQUIRED_STATE;
+        }
+        if (current.model != baseline.model()
+                || current.document != baseline.document()
+                || current.view != baseline.modelingView()) {
+            return Decision.MODEL_OR_DOCUMENT_CHANGED;
+        }
+        if (baseline.modelEditing()
+                || baseline.randomPoseAnimation()
+                || baseline.externalAppAnimation()
+                || baseline.recording()
+                || baseline.developSettingH()
+                || baseline.developSettingK()
+                || baseline.formAnimationGate()) {
+            return Decision.TEMPORAL_MODE_ACTIVE;
+        }
+        if (baseline.updateContextA()) {
+            return Decision.SELECTION_MODE_ACTIVE;
+        }
+        if (baseline.contextParam() != null) {
+            return Decision.CONTEXT_PARAM_PRESENT;
+        }
+        if (!baseline.axStacksEmpty()) {
+            return Decision.MUTABLE_STACKS;
+        }
+        if (!UnchangedFramePredicate.parametersEqual(currentParams, lastUpdatedParams)) {
+            return Decision.PARAMETERS_CHANGED;
+        }
+        if (current.paramVersion != baseline.parameterSetUpdateVersion()) {
+            return Decision.PARAMETER_VERSION_CHANGED;
+        }
+        if (current.documentModified != baseline.documentLastModified()) {
+            return Decision.DOCUMENT_MODIFIED;
+        }
+        if (current.externalMutationVersion != baseline.externalMutationVersion()) {
+            return Decision.EXTERNAL_MUTATION;
+        }
+        if (current.viewMode != baseline.viewMode() || current.editMode != baseline.editMode()) {
+            return Decision.VIEW_OR_EDIT_MODE_CHANGED;
+        }
+        if (UnchangedFramePredicate.bits(current.appearance)
+                != UnchangedFramePredicate.bits(baseline.appearanceSettingD())) {
+            return Decision.APPEARANCE_CHANGED;
+        }
+        if (current.optArtMesh != baseline.optimizeArtMesh()
+                || current.optDeformer != baseline.optimizeDeformer()
+                || current.optDrawOrder != baseline.optimizeDrawOrder()
+                || current.optHierarchy != baseline.optimizeHierarchy()) {
+            return Decision.DRAW_SETTINGS_CHANGED;
+        }
+        if (current.maskWarn != baseline.maskWarningHint()
+                || current.blendWarn != baseline.blendModeWarningHint()
+                || current.hideSel != baseline.hideSelectedState()
+                || current.highLight != baseline.highLightDeformerChild()) {
+            return Decision.VIEW_SETTINGS_CHANGED;
+        }
+        if (current.ucB != baseline.updateContextB()
+                || current.ucD != baseline.updateContextD()
+                || current.ucE != baseline.updateContextE()
+                || current.ucF != baseline.updateContextF()
+                || UnchangedFramePredicate.bits(current.ucC) != UnchangedFramePredicate.bits(baseline.updateContextC())
+                || current.ucView != baseline.updateContextView()
+                || current.ucEdit != baseline.updateContextEditMode()) {
+            return Decision.UPDATE_CONTEXT_CHANGED;
+        }
+        if (!UnchangedFramePredicate.selectionEquals(current.liveSelection, baseline.updateContextSelection())) {
+            return Decision.SELECTION_CHANGED;
+        }
+        if (!Objects.equals(current.ucHash, baseline.axRenderHash())) {
+            return Decision.RENDER_HASH_CHANGED;
+        }
+        if (current.conflict != baseline.conflictPolygon()) {
+            return Decision.CONFLICT_CHANGED;
+        }
+        if (current.flagA != baseline.updaterFlagA() || current.flagB != baseline.updaterFlagB()) {
+            return Decision.UPDATER_FLAGS_CHANGED;
+        }
+        if (current.argAllowAnimation != baseline.argAllowAnimation()
+                || current.argFormAnimation != baseline.argFormAnimation()) {
+            return Decision.ARGUMENT_FLAGS_CHANGED;
+        }
+        return Decision.SKIP;
+    }
+
+    /** Reusable per-frame scratch buffer guarded by {@link #evaluating}; cleared in {@code finally}. */
+    private static final class FrameInputs {
+        Object model;
+        Object view;
+        Object document;
+        long documentModified;
+        int paramVersion;
+        Object viewMode;
+        Object editMode;
+        float appearance;
+        boolean optArtMesh;
+        boolean optDeformer;
+        boolean optDrawOrder;
+        boolean optHierarchy;
+        boolean maskWarn;
+        boolean blendWarn;
+        boolean hideSel;
+        boolean highLight;
+        boolean flagA;
+        boolean flagB;
+        boolean ucB;
+        float ucC;
+        boolean ucD;
+        boolean ucE;
+        boolean ucF;
+        Object ucView;
+        Object ucEdit;
+        List<Object> liveSelection;
+        Object ucHash;
+        boolean conflict;
+        boolean argAllowAnimation;
+        boolean argFormAnimation;
+        long externalMutationVersion;
+        Object source;
+        Object parameterSet;
+
+        Frame toImmutableFrame() {
+            final List<Object> selection = liveSelection == null ? null : List.copyOf(liveSelection);
+            return new Frame(
+                    model,
+                    view,
+                    document,
+                    documentModified,
+                    paramVersion,
+                    viewMode,
+                    editMode,
+                    appearance,
+                    optArtMesh,
+                    optDeformer,
+                    optDrawOrder,
+                    optHierarchy,
+                    maskWarn,
+                    blendWarn,
+                    hideSel,
+                    highLight,
+                    false,
+                    false,
+                    false,
+                    false,
+                    false,
+                    false,
+                    false,
+                    flagA,
+                    flagB,
+                    true,
+                    false,
+                    ucB,
+                    ucC,
+                    ucD,
+                    ucE,
+                    ucF,
+                    ucView,
+                    ucEdit,
+                    selection,
+                    ucHash,
+                    true,
+                    conflict,
+                    null,
+                    argAllowAnimation,
+                    argFormAnimation,
+                    externalMutationVersion);
+        }
+
+        void clearReferences() {
+            model = null;
+            view = null;
+            document = null;
+            viewMode = null;
+            editMode = null;
+            ucView = null;
+            ucEdit = null;
+            liveSelection = null;
+            ucHash = null;
+            source = null;
+            parameterSet = null;
+        }
     }
 
     @SuppressWarnings("unchecked")

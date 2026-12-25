@@ -294,6 +294,60 @@ public interface ModelTextures {
     }
 
     /**
+     * Rebinds an existing ArtMesh that already carries a texture-input extension to another
+     * registered model image inside a single native Undo group.
+     *
+     * <p>Unlike {@link #bindModelImage(ModelImageId, ArtMeshId)}, this method explicitly targets
+     * meshes that already have a {@code CTextureInputExtension}, switches the current texture input
+     * to the requested model image, optionally synchronizes the ArtMesh source UVs, and optionally
+     * removes previous non-target texture inputs. Pre-validation failures (absent or locked ArtMesh,
+     * missing texture-input extension, or model image outside the active model) are rejected before
+     * opening an Undo group.</p>
+     *
+     * @param target the target ArtMesh identifier
+     * @param image the target model image identifier registered on the active model
+     * @param syncSourceUvs whether to recompute and synchronize the ArtMesh source UVs
+     * @param removePreviousInputs whether to remove previous non-target texture inputs from the extension
+     * @return the updated ordered texture-input snapshot for {@code target}
+     */
+    @CubismEditor(from = "5.0.00")
+    default ArtMeshTextureInputs rebindModelImage(
+            final ArtMeshId target,
+            final ModelImageId image,
+            final boolean syncSourceUvs,
+            final boolean removePreviousInputs) {
+        Objects.requireNonNull(target, "target");
+        Objects.requireNonNull(image, "image");
+        throw unavailable("ArtMesh model-image rebinding");
+    }
+
+    /**
+     * Rebinds an existing ArtMesh that already carries a texture-input extension to a texture
+     * atlas region on the active model inside a single native Undo group.
+     *
+     * <p>Switches the extension's current texture input to the requested texture atlas, optionally
+     * synchronizes the ArtMesh source UVs, and optionally removes previous non-target texture
+     * inputs. Pre-validation failures (absent or locked ArtMesh, missing texture-input extension,
+     * or texture atlas outside the active model) are rejected before opening an Undo group.</p>
+     *
+     * @param target the target ArtMesh identifier
+     * @param atlas the target texture atlas identifier registered on the active model
+     * @param syncSourceUvs whether to recompute and synchronize the ArtMesh source UVs
+     * @param removePreviousInputs whether to remove previous non-target texture inputs from the extension
+     * @return the updated ordered texture-input snapshot for {@code target}
+     */
+    @CubismEditor(from = "5.0.00")
+    default ArtMeshTextureInputs rebindTextureAtlasRegion(
+            final ArtMeshId target,
+            final TextureAtlasId atlas,
+            final boolean syncSourceUvs,
+            final boolean removePreviousInputs) {
+        Objects.requireNonNull(target, "target");
+        Objects.requireNonNull(atlas, "atlas");
+        throw unavailable("ArtMesh texture-atlas region rebinding");
+    }
+
+    /**
      * Observes the native texture input currently bound to one ArtMesh.
      *
      * <p>Reads the mesh's texture-input extension and reports the authored resource

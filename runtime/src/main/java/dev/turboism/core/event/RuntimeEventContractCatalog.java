@@ -30,6 +30,7 @@ import dev.turboism.sdk.cubism.event.SelectionChangedEvent;
 import dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent;
 import dev.turboism.sdk.cubism.event.WarpDeformerGridEvent;
 import dev.turboism.sdk.cubism.worktime.ProjectWorkTimeChangedEvent;
+import dev.turboism.sdk.event.CancellableEvent;
 import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.performance.PerformanceSampleEvent;
 import dev.turboism.sdk.runtime.CubismLogBatchEvent;
@@ -39,9 +40,10 @@ import dev.turboism.sdk.ui.table.SceneTableItemOrderEvent;
 import dev.turboism.sdk.ui.table.SceneTableSnapshotEvent;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 
-/** Runtime authority for event ownership and publication rules. */
-final class RuntimeEventContractCatalog {
+/** Runtime authority for event ownership, publication rules, and synchronous dispatch contracts. */
+public final class RuntimeEventContractCatalog {
 
     private static final List<Class<? extends EventBus.TurboismEvent>> RUNTIME_OWNED_FAMILIES = List.of(
             ParameterValueEvent.class,
@@ -69,6 +71,7 @@ final class RuntimeEventContractCatalog {
             EditorExitEvent.class,
             PartNameEvent.class,
             AppearanceChangedEvent.class,
+            AppearanceChangedEvent.Family.class,
             BackupCompletedEvent.class,
             BackupLifecycleEvent.class,
             SelectionChangedEvent.class,
@@ -78,14 +81,86 @@ final class RuntimeEventContractCatalog {
             CubismLogBatchEvent.class,
             PerformanceSampleEvent.class,
             ActionInvocationEvent.class,
-            ActionInvocationEvent.BeforeVeto.class,
+            ActionInvocationEvent.Family.class,
             PluginLifecycleEvent.class,
+            PluginLifecycleEvent.Family.class,
             PluginConfigChangedEvent.class);
+
+    private static final List<Class<? extends EventBus.TurboismEvent>> RUNTIME_OWNED_STANDALONE_VETO_TYPES =
+            List.of(ActionInvocationEvent.BeforeVeto.class);
+
+    /**
+     * Authoritative set of the 13 mutable object-state {@code Before} transform event types
+     * defined in {@code sdk/event-coverage.md}. Only these types and {@link CancellableEvent}
+     * subtypes require synchronous callback dispatch.
+     */
+    private static final Set<Class<? extends EventBus.TurboismEvent>> SYNCHRONOUS_TRANSFORM_BEFORE_TYPES = Set.of(
+            ParameterValueEvent.Before.class,
+            PartOpacityEvent.Before.class,
+            PartNameEvent.Before.class,
+            DrawableOpacityEvent.Before.class,
+            DrawableVisibilityEvent.Before.class,
+            DrawableLockEvent.Before.class,
+            DrawableGeometryEvent.Before.class,
+            DeformerOpacityEvent.Before.class,
+            DeformerVisibilityEvent.Before.class,
+            DeformerLockEvent.Before.class,
+            WarpDeformerGridEvent.Before.class,
+            RotationDeformerBaseAngleEvent.Before.class,
+            RotationDeformerFormEvent.Before.class);
+
+    RuntimeEventContractCatalog() {}
+
+    /**
+     * Returns the authoritative unmodifiable set of the 13 mutable object-state {@code Before}
+     * transform event types that require synchronous dispatch.
+     *
+     * @return immutable set of synchronous transform {@code Before} event classes
+     */
+    public static Set<Class<? extends EventBus.TurboismEvent>> synchronousTransformBeforeTypes() {
+        return SYNCHRONOUS_TRANSFORM_BEFORE_TYPES;
+    }
+
+    /**
+     * Reports whether an event type requires synchronous dispatch because it is either a
+     * {@link CancellableEvent} or one of the 13 mutable object-state {@code Before} transform
+     * event types.
+     *
+     * @param type candidate event class or interface, may be {@code null}
+     * @return {@code true} when callbacks receiving {@code type} must execute synchronously
+     */
+    public static boolean isSynchronousEventType(final Class<?> type) {
+        if (type == null) {
+            return false;
+        }
+        if (CancellableEvent.class.isAssignableFrom(type)) {
+            return true;
+        }
+        if (!EventBus.TurboismEvent.class.isAssignableFrom(type)) {
+            return false;
+        }
+        for (Class<? extends EventBus.TurboismEvent> syncType : SYNCHRONOUS_TRANSFORM_BEFORE_TYPES) {
+            if (syncType.isAssignableFrom(type)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static List<Class<? extends EventBus.TurboismEvent>> runtimeOwnedFamilies() {
+        return RUNTIME_OWNED_FAMILIES;
+    }
+
+    static boolean isRuntimeOwned(final Class<?> eventType) {
+        Objects.requireNonNull(eventType, "eventType");
+        return RUNTIME_OWNED_FAMILIES.stream().anyMatch(family -> family.isAssignableFrom(eventType))
+                || RUNTIME_OWNED_STANDALONE_VETO_TYPES.stream().anyMatch(type -> type.isAssignableFrom(eventType));
+    }
 
     void requirePluginPublicationAllowed(final PluginEventOwnerKey publisher, final EventBus.TurboismEvent event) {
         Objects.requireNonNull(publisher, "publisher");
         final Class<?> eventType = Objects.requireNonNull(event, "event").getClass();
-        if (RUNTIME_OWNED_FAMILIES.stream().anyMatch(family -> family.isAssignableFrom(eventType))) {
+        if (isRuntimeOwned(eventType)) {
             throw new IllegalArgumentException(
                     "Plugin cannot publish Runtime-owned event contract: " + eventType.getName());
         }

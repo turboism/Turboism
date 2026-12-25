@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "trackedOwners": [ "dev.turboism.sdk.cubism.CubismFacade", "dev.turboism.sdk.cubism.CubismPlugin", "dev.turboism.sdk.cubism.ModelObjectSnapshot", "dev.turboism.sdk.cubism.backup.BackupArtifactHandle", "dev.turboism.sdk.cubism.backup.BackupLifecycleEvent", "dev.turboism.sdk.cubism.backup.BackupSyncTarget", "dev.turboism.sdk.cubism.backup.EditorAutoBackupService", "dev.turboism.sdk.cubism.command.EditorCommandService", "dev.turboism.sdk.cubism.command.EditorFileCommandOptions", "dev.turboism.sdk.cubism.command.EditorParameterizedRequest", "dev.turboism.sdk.cubism.core.CoreRuntimeInfo", "dev.turboism.sdk.cubism.core.MocInspector", "dev.turboism.sdk.cubism.core.MocLoader", "dev.turboism.sdk.cubism.core.OwnedMoc", "dev.turboism.sdk.cubism.core.OwnedModel", "dev.turboism.sdk.cubism.deformpath.DeformPathService", "dev.turboism.sdk.cubism.edit.DeformerOps", "dev.turboism.sdk.cubism.edit.EditObjectData", "dev.turboism.sdk.cubism.edit.EditParameterStructureEntry", "dev.turboism.sdk.cubism.edit.EditSession", "dev.turboism.sdk.cubism.edit.EditSessionListener", "dev.turboism.sdk.cubism.edit.EditSessionService", "dev.turboism.sdk.cubism.edit.ParameterKeyOps", "dev.turboism.sdk.cubism.edit.ParameterStructureOps", "dev.turboism.sdk.cubism.edit.PartObjectOps", "dev.turboism.sdk.cubism.edit.SelectionOps", "dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent", "dev.turboism.sdk.cubism.event.DeformerLockEvent", "dev.turboism.sdk.cubism.event.DeformerOpacityEvent", "dev.turboism.sdk.cubism.event.DeformerVisibilityEvent", "dev.turboism.sdk.cubism.event.DrawableGeometryEvent", "dev.turboism.sdk.cubism.event.DrawableLockEvent", "dev.turboism.sdk.cubism.event.DrawableOpacityEvent", "dev.turboism.sdk.cubism.event.DrawableVisibilityEvent", "dev.turboism.sdk.cubism.event.EditorClipboardLifecycleEvent", "dev.turboism.sdk.cubism.event.EditorExitEvent", "dev.turboism.sdk.cubism.event.EditorStartupEvent", "dev.turboism.sdk.cubism.event.HistoryLifecycleEvent", "dev.turboism.sdk.cubism.event.ModelUpdateEvent", "dev.turboism.sdk.cubism.event.ParameterValueEvent", "dev.turboism.sdk.cubism.event.PartNameEvent", "dev.turboism.sdk.cubism.event.PartOpacityEvent", "dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent", "dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent", "dev.turboism.sdk.cubism.event.RotationDeformerBaseAngleEvent", "dev.turboism.sdk.cubism.event.RotationDeformerFormEvent", "dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent", "dev.turboism.sdk.cubism.event.WarpDeformerGridEvent", "dev.turboism.sdk.cubism.export.ExportSettingsContributionService", "dev.turboism.sdk.cubism.export.ExportSettingsDecisionCallback", "dev.turboism.sdk.cubism.export.ProtectedExportPlanResult", "dev.turboism.sdk.cubism.export.ProtectedExportPlanner", "dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService", "dev.turboism.sdk.cubism.filechooser.FileChooserHistoryService", "dev.turboism.sdk.cubism.filechooser.FileChooserHistoryService$Provider", "dev.turboism.sdk.cubism.filechooser.FileChooserHistoryService$Registration", "dev.turboism.sdk.cubism.guide.ModelingGuideService", "dev.turboism.sdk.cubism.history.CubismHistory", "dev.turboism.sdk.cubism.hook.AnimationFileHooks", "dev.turboism.sdk.cubism.hook.DeformerHooks", "dev.turboism.sdk.cubism.hook.DrawableHooks", "dev.turboism.sdk.cubism.hook.EditorLifecycleHooks", "dev.turboism.sdk.cubism.hook.ModelFileHooks", "dev.turboism.sdk.cubism.hook.ParameterHooks", "dev.turboism.sdk.cubism.hook.PartHooks", "dev.turboism.sdk.cubism.hook.SemanticOperationHooks", "dev.turboism.sdk.cubism.mesh.ArtMeshMirrorService", "dev.turboism.sdk.cubism.mesh.MeshBrush", "dev.turboism.sdk.cubism.mesh.MeshCanvasSession", "dev.turboism.sdk.cubism.mesh.MeshEditContributionSurface", "dev.turboism.sdk.cubism.mesh.MeshEditParticipant", "dev.turboism.sdk.cubism.mesh.MeshEditService", "dev.turboism.sdk.cubism.mesh.MeshEditor", "dev.turboism.sdk.cubism.mesh.MeshMirrorControl", "dev.turboism.sdk.cubism.mesh.MeshMirrorCounterpartResolver", "dev.turboism.sdk.cubism.mesh.MeshTool", "dev.turboism.sdk.cubism.mesh.MeshToolContext", "dev.turboism.sdk.cubism.mesh.MeshToolRegistry", "dev.turboism.sdk.cubism.mesh.MeshToolbarSlider", "dev.turboism.sdk.cubism.mesh.automesh.AlgorithmParameterDescriptor", "dev.turboism.sdk.cubism.mesh.automesh.AutoMeshAlgorithmRegistry", "dev.turboism.sdk.cubism.mesh.automesh.AutoMeshCompute", "dev.turboism.sdk.cubism.mesh.automesh.AutoMeshResult", "dev.turboism.sdk.cubism.mirror.MirrorRelationListener", "dev.turboism.sdk.cubism.mirror.ObjectMirrorRelationService", "dev.turboism.sdk.cubism.mirror.WarpMirrorService", "dev.turboism.sdk.cubism.model.Alias", "dev.turboism.sdk.cubism.model.AliasKeyform", "dev.turboism.sdk.cubism.model.Aliases", "dev.turboism.sdk.cubism.model.AnimationAttribute", "dev.turboism.sdk.cubism.model.AnimationDocument", "dev.turboism.sdk.cubism.model.AnimationFormAnimation", "dev.turboism.sdk.cubism.model.AnimationKeyframe", "dev.turboism.sdk.cubism.model.AnimationScene", "dev.turboism.sdk.cubism.model.AnimationTrack", "dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding", "dev.turboism.sdk.cubism.model.ArtMeshKeyform", "dev.turboism.sdk.cubism.model.ArtMeshMorphKeyform", "dev.turboism.sdk.cubism.model.ArtPath", "dev.turboism.sdk.cubism.model.ArtPathKeyform", "dev.turboism.sdk.cubism.model.ArtPaths", "dev.turboism.sdk.cubism.model.AtlasTexture", "dev.turboism.sdk.cubism.model.AutoFace", "dev.turboism.sdk.cubism.model.AutoYure", "dev.turboism.sdk.cubism.model.AutoYureBinding", "dev.turboism.sdk.cubism.model.AutoYureConfig", "dev.turboism.sdk.cubism.model.BlendShapeOperations", "dev.turboism.sdk.cubism.model.Canvas", "dev.turboism.sdk.cubism.model.CubismModel", "dev.turboism.sdk.cubism.model.CubismModel$ReadScope", "dev.turboism.sdk.cubism.model.CubismModelAccess", "dev.turboism.sdk.cubism.model.Deformer", "dev.turboism.sdk.cubism.model.Deformers", "dev.turboism.sdk.cubism.model.Drawable", "dev.turboism.sdk.cubism.model.Drawables", "dev.turboism.sdk.cubism.model.EffectParameterGroups", "dev.turboism.sdk.cubism.model.FloatSequence", "dev.turboism.sdk.cubism.model.Glue", "dev.turboism.sdk.cubism.model.GlueKeyform", "dev.turboism.sdk.cubism.model.Glues", "dev.turboism.sdk.cubism.model.IntSequence", "dev.turboism.sdk.cubism.model.ModelImageEntry", "dev.turboism.sdk.cubism.model.ModelImageGroup", "dev.turboism.sdk.cubism.model.ModelInstance", "dev.turboism.sdk.cubism.model.ModelObjectCreateRequest", "dev.turboism.sdk.cubism.model.ModelObjectService", "dev.turboism.sdk.cubism.model.ModelProfile", "dev.turboism.sdk.cubism.model.ModelTextures", "dev.turboism.sdk.cubism.model.MorphTarget", "dev.turboism.sdk.cubism.model.MorphTargets", "dev.turboism.sdk.cubism.model.MotionSyncSettings", "dev.turboism.sdk.cubism.model.MotionSyncSettings$MappingDetail", "dev.turboism.sdk.cubism.model.Parameter", "dev.turboism.sdk.cubism.model.ParameterBindingBatchOperations", "dev.turboism.sdk.cubism.model.ParameterBindingOperations", "dev.turboism.sdk.cubism.model.ParameterControllerMarker", "dev.turboism.sdk.cubism.model.ParameterControllers", "dev.turboism.sdk.cubism.model.ParameterDefinitions", "dev.turboism.sdk.cubism.model.ParameterGroup", "dev.turboism.sdk.cubism.model.ParameterGroups", "dev.turboism.sdk.cubism.model.Parameters", "dev.turboism.sdk.cubism.model.Part", "dev.turboism.sdk.cubism.model.PartAppearanceAccess", "dev.turboism.sdk.cubism.model.PartKeyform", "dev.turboism.sdk.cubism.model.Parts", "dev.turboism.sdk.cubism.model.PhysicsSettings", "dev.turboism.sdk.cubism.model.PhysicsSettingsSource", "dev.turboism.sdk.cubism.model.RawTexture", "dev.turboism.sdk.cubism.model.Rotate3D", "dev.turboism.sdk.cubism.model.Rotate3DBinding", "dev.turboism.sdk.cubism.model.Rotate3DConfig", "dev.turboism.sdk.cubism.model.RotationDeformer", "dev.turboism.sdk.cubism.model.RotationDeformers", "dev.turboism.sdk.cubism.model.WarpDeformer", "dev.turboism.sdk.cubism.model.WarpDeformers", "dev.turboism.sdk.cubism.model.YureDeformConfig", "dev.turboism.sdk.cubism.modeling.ModelingBrush", "dev.turboism.sdk.cubism.modeling.ModelingTool", "dev.turboism.sdk.cubism.modeling.ModelingToolContext", "dev.turboism.sdk.cubism.modeling.ModelingToolRegistry", "dev.turboism.sdk.cubism.motionsync.MotionSyncService", "dev.turboism.sdk.cubism.physics.PhysicsEditorService", "dev.turboism.sdk.cubism.physics.PhysicsSimulatorService", "dev.turboism.sdk.cubism.preview.PreviewFrameService", "dev.turboism.sdk.cubism.preview.PreviewFrameSource", "dev.turboism.sdk.cubism.psd.PsdEditFile", "dev.turboism.sdk.cubism.psd.PsdFileRevision", "dev.turboism.sdk.cubism.recentfile.RecentFileService", "dev.turboism.sdk.cubism.recentpreview.RecentPreviewCacheService", "dev.turboism.sdk.cubism.recentpreview.RecentPreviewCacheService$DeletionHandler", "dev.turboism.sdk.cubism.recentpreview.RecentPreviewCacheService$ReplayHandler", "dev.turboism.sdk.cubism.recentpreview.RecentPreviewContributionService", "dev.turboism.sdk.cubism.recentpreview.RecentPreviewRenderer", "dev.turboism.sdk.cubism.screenshot.ScreenshotCaptureService", "dev.turboism.sdk.cubism.service.clipmask.CubismClipMaskService", "dev.turboism.sdk.cubism.service.query.ModelHierarchyQueryService", "dev.turboism.sdk.cubism.service.query.SelectionQueryService", "dev.turboism.sdk.cubism.service.read.CubismReadCapabilityService", "dev.turboism.sdk.cubism.skinning.SkinningService", "dev.turboism.sdk.cubism.template.ModelTemplateService", "dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformContext", "dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformContext$ArtMeshTarget", "dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformContext$DeformTarget", "dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformContext$RotationDeformerTarget", "dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformContext$WarpDeformerTarget", "dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformOption", "dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformSession", "dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformTool", "dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformToolRegistry", "dev.turboism.sdk.cubism.textureatlas.TextureAtlasEditorSession", "dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutAlgorithmRegistry", "dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutPlanner", "dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutService", "dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutTarget", "dev.turboism.sdk.cubism.textureatlas.TextureAtlasPolygonLayoutPlanner", "dev.turboism.sdk.cubism.textureatlas.TextureAtlasPolygonLayoutService", "dev.turboism.sdk.cubism.textureatlas.TextureAtlasPolygonPlanner", "dev.turboism.sdk.cubism.transaction.AuthoringTransactionService", "dev.turboism.sdk.cubism.transaction.AuthoringTransactionWork", "dev.turboism.sdk.cubism.warp.WarpAltMirrorParticipation", "dev.turboism.sdk.cubism.worktime.ProjectWorkTimeService", "dev.turboism.sdk.ui.UserFileAccessService" ],
+  "trackedOwners": [ "dev.turboism.sdk.cubism.CubismFacade", "dev.turboism.sdk.cubism.CubismPlugin", "dev.turboism.sdk.cubism.ModelObjectSnapshot", "dev.turboism.sdk.cubism.backup.BackupArtifactHandle", "dev.turboism.sdk.cubism.backup.BackupLifecycleEvent", "dev.turboism.sdk.cubism.backup.BackupSyncTarget", "dev.turboism.sdk.cubism.backup.EditorAutoBackupService", "dev.turboism.sdk.cubism.command.EditorCommandService", "dev.turboism.sdk.cubism.command.EditorFileCommandOptions", "dev.turboism.sdk.cubism.command.EditorParameterizedRequest", "dev.turboism.sdk.cubism.core.CoreRuntimeInfo", "dev.turboism.sdk.cubism.core.MocInspector", "dev.turboism.sdk.cubism.core.MocLoader", "dev.turboism.sdk.cubism.core.OwnedMoc", "dev.turboism.sdk.cubism.core.OwnedModel", "dev.turboism.sdk.cubism.deformpath.DeformPathService", "dev.turboism.sdk.cubism.edit.DeformerOps", "dev.turboism.sdk.cubism.edit.EditObjectData", "dev.turboism.sdk.cubism.edit.EditParameterStructureEntry", "dev.turboism.sdk.cubism.edit.EditSession", "dev.turboism.sdk.cubism.edit.EditSessionListener", "dev.turboism.sdk.cubism.edit.EditSessionService", "dev.turboism.sdk.cubism.edit.ParameterKeyOps", "dev.turboism.sdk.cubism.edit.ParameterStructureOps", "dev.turboism.sdk.cubism.edit.PartObjectOps", "dev.turboism.sdk.cubism.edit.SelectionOps", "dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent", "dev.turboism.sdk.cubism.event.DeformerLockEvent", "dev.turboism.sdk.cubism.event.DeformerOpacityEvent", "dev.turboism.sdk.cubism.event.DeformerVisibilityEvent", "dev.turboism.sdk.cubism.event.DrawableGeometryEvent", "dev.turboism.sdk.cubism.event.DrawableLockEvent", "dev.turboism.sdk.cubism.event.DrawableOpacityEvent", "dev.turboism.sdk.cubism.event.DrawableVisibilityEvent", "dev.turboism.sdk.cubism.event.EditorClipboardLifecycleEvent", "dev.turboism.sdk.cubism.event.EditorExitEvent", "dev.turboism.sdk.cubism.event.EditorStartupEvent", "dev.turboism.sdk.cubism.event.HistoryLifecycleEvent", "dev.turboism.sdk.cubism.event.ModelUpdateEvent", "dev.turboism.sdk.cubism.event.ParameterValueEvent", "dev.turboism.sdk.cubism.event.PartNameEvent", "dev.turboism.sdk.cubism.event.PartOpacityEvent", "dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent", "dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent", "dev.turboism.sdk.cubism.event.RotationDeformerBaseAngleEvent", "dev.turboism.sdk.cubism.event.RotationDeformerFormEvent", "dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent", "dev.turboism.sdk.cubism.event.WarpDeformerGridEvent", "dev.turboism.sdk.cubism.export.ExportSettingsContributionService", "dev.turboism.sdk.cubism.export.ExportSettingsDecisionCallback", "dev.turboism.sdk.cubism.export.ProtectedExportPlanResult", "dev.turboism.sdk.cubism.export.ProtectedExportPlanner", "dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService", "dev.turboism.sdk.cubism.filechooser.FileChooserHistoryService", "dev.turboism.sdk.cubism.filechooser.FileChooserHistoryService$Provider", "dev.turboism.sdk.cubism.filechooser.FileChooserHistoryService$Registration", "dev.turboism.sdk.cubism.guide.ModelingGuideService", "dev.turboism.sdk.cubism.history.CubismHistory", "dev.turboism.sdk.cubism.hook.AnimationFileHooks", "dev.turboism.sdk.cubism.hook.DeformerHooks", "dev.turboism.sdk.cubism.hook.DrawableHooks", "dev.turboism.sdk.cubism.hook.EditorLifecycleHooks", "dev.turboism.sdk.cubism.hook.ModelFileHooks", "dev.turboism.sdk.cubism.hook.ParameterHooks", "dev.turboism.sdk.cubism.hook.PartHooks", "dev.turboism.sdk.cubism.hook.SemanticOperationHooks", "dev.turboism.sdk.cubism.mesh.ArtMeshMirrorService", "dev.turboism.sdk.cubism.mesh.MeshBrush", "dev.turboism.sdk.cubism.mesh.MeshCanvasSession", "dev.turboism.sdk.cubism.mesh.MeshEditContributionSurface", "dev.turboism.sdk.cubism.mesh.MeshEditParticipant", "dev.turboism.sdk.cubism.mesh.MeshEditService", "dev.turboism.sdk.cubism.mesh.MeshEditor", "dev.turboism.sdk.cubism.mesh.MeshMirrorControl", "dev.turboism.sdk.cubism.mesh.MeshMirrorCounterpartResolver", "dev.turboism.sdk.cubism.mesh.MeshTool", "dev.turboism.sdk.cubism.mesh.MeshToolContext", "dev.turboism.sdk.cubism.mesh.MeshToolRegistry", "dev.turboism.sdk.cubism.mesh.MeshToolbarSlider", "dev.turboism.sdk.cubism.mesh.automesh.AlgorithmParameterDescriptor", "dev.turboism.sdk.cubism.mesh.automesh.AutoMeshAlgorithmRegistry", "dev.turboism.sdk.cubism.mesh.automesh.AutoMeshCompute", "dev.turboism.sdk.cubism.mesh.automesh.AutoMeshResult", "dev.turboism.sdk.cubism.mirror.MirrorRelationListener", "dev.turboism.sdk.cubism.mirror.ObjectMirrorRelationService", "dev.turboism.sdk.cubism.mirror.WarpMirrorService", "dev.turboism.sdk.cubism.model.Alias", "dev.turboism.sdk.cubism.model.AliasKeyform", "dev.turboism.sdk.cubism.model.Aliases", "dev.turboism.sdk.cubism.model.AnimationAttribute", "dev.turboism.sdk.cubism.model.AnimationDocument", "dev.turboism.sdk.cubism.model.AnimationFormAnimation", "dev.turboism.sdk.cubism.model.AnimationKeyframe", "dev.turboism.sdk.cubism.model.AnimationScene", "dev.turboism.sdk.cubism.model.AnimationTrack", "dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding", "dev.turboism.sdk.cubism.model.ArtMeshKeyform", "dev.turboism.sdk.cubism.model.ArtMeshMorphKeyform", "dev.turboism.sdk.cubism.model.ArtPath", "dev.turboism.sdk.cubism.model.ArtPathKeyform", "dev.turboism.sdk.cubism.model.ArtPaths", "dev.turboism.sdk.cubism.model.AtlasTexture", "dev.turboism.sdk.cubism.model.AutoFace", "dev.turboism.sdk.cubism.model.AutoMeshPresetCatalog", "dev.turboism.sdk.cubism.model.AutoYure", "dev.turboism.sdk.cubism.model.AutoYureBinding", "dev.turboism.sdk.cubism.model.AutoYureConfig", "dev.turboism.sdk.cubism.model.BlendShapeOperations", "dev.turboism.sdk.cubism.model.Canvas", "dev.turboism.sdk.cubism.model.CubismModel", "dev.turboism.sdk.cubism.model.CubismModel$ReadScope", "dev.turboism.sdk.cubism.model.CubismModelAccess", "dev.turboism.sdk.cubism.model.Deformer", "dev.turboism.sdk.cubism.model.Deformers", "dev.turboism.sdk.cubism.model.Drawable", "dev.turboism.sdk.cubism.model.Drawables", "dev.turboism.sdk.cubism.model.EffectParameterGroups", "dev.turboism.sdk.cubism.model.FloatSequence", "dev.turboism.sdk.cubism.model.Glue", "dev.turboism.sdk.cubism.model.GlueKeyform", "dev.turboism.sdk.cubism.model.Glues", "dev.turboism.sdk.cubism.model.IntSequence", "dev.turboism.sdk.cubism.model.ModelImageEntry", "dev.turboism.sdk.cubism.model.ModelImageGroup", "dev.turboism.sdk.cubism.model.ModelInstance", "dev.turboism.sdk.cubism.model.ModelObjectCreateRequest", "dev.turboism.sdk.cubism.model.ModelObjectService", "dev.turboism.sdk.cubism.model.ModelProfile", "dev.turboism.sdk.cubism.model.ModelTextures", "dev.turboism.sdk.cubism.model.MorphTarget", "dev.turboism.sdk.cubism.model.MorphTargets", "dev.turboism.sdk.cubism.model.MotionSyncSettings", "dev.turboism.sdk.cubism.model.MotionSyncSettings$MappingDetail", "dev.turboism.sdk.cubism.model.Parameter", "dev.turboism.sdk.cubism.model.ParameterBindingBatchOperations", "dev.turboism.sdk.cubism.model.ParameterBindingOperations", "dev.turboism.sdk.cubism.model.ParameterControllerMarker", "dev.turboism.sdk.cubism.model.ParameterControllers", "dev.turboism.sdk.cubism.model.ParameterDefinitions", "dev.turboism.sdk.cubism.model.ParameterGroup", "dev.turboism.sdk.cubism.model.ParameterGroups", "dev.turboism.sdk.cubism.model.Parameters", "dev.turboism.sdk.cubism.model.Part", "dev.turboism.sdk.cubism.model.PartAppearanceAccess", "dev.turboism.sdk.cubism.model.PartKeyform", "dev.turboism.sdk.cubism.model.Parts", "dev.turboism.sdk.cubism.model.PhysicsSettings", "dev.turboism.sdk.cubism.model.PhysicsSettingsSource", "dev.turboism.sdk.cubism.model.RawTexture", "dev.turboism.sdk.cubism.model.Rotate3D", "dev.turboism.sdk.cubism.model.Rotate3DBinding", "dev.turboism.sdk.cubism.model.Rotate3DConfig", "dev.turboism.sdk.cubism.model.RotationDeformer", "dev.turboism.sdk.cubism.model.RotationDeformers", "dev.turboism.sdk.cubism.model.WarpDeformer", "dev.turboism.sdk.cubism.model.WarpDeformers", "dev.turboism.sdk.cubism.model.YureDeformConfig", "dev.turboism.sdk.cubism.modeling.ModelingBrush", "dev.turboism.sdk.cubism.modeling.ModelingTool", "dev.turboism.sdk.cubism.modeling.ModelingToolContext", "dev.turboism.sdk.cubism.modeling.ModelingToolRegistry", "dev.turboism.sdk.cubism.motionsync.MotionSyncService", "dev.turboism.sdk.cubism.physics.PhysicsEditorService", "dev.turboism.sdk.cubism.physics.PhysicsSimulatorService", "dev.turboism.sdk.cubism.preview.PreviewFrameService", "dev.turboism.sdk.cubism.preview.PreviewFrameSource", "dev.turboism.sdk.cubism.psd.PsdEditFile", "dev.turboism.sdk.cubism.psd.PsdFileRevision", "dev.turboism.sdk.cubism.recentfile.RecentFileService", "dev.turboism.sdk.cubism.recentpreview.RecentPreviewCacheService", "dev.turboism.sdk.cubism.recentpreview.RecentPreviewCacheService$DeletionHandler", "dev.turboism.sdk.cubism.recentpreview.RecentPreviewCacheService$ReplayHandler", "dev.turboism.sdk.cubism.recentpreview.RecentPreviewContributionService", "dev.turboism.sdk.cubism.recentpreview.RecentPreviewRenderer", "dev.turboism.sdk.cubism.screenshot.ScreenshotCaptureService", "dev.turboism.sdk.cubism.service.clipmask.CubismClipMaskService", "dev.turboism.sdk.cubism.service.query.ModelHierarchyQueryService", "dev.turboism.sdk.cubism.service.query.SelectionQueryService", "dev.turboism.sdk.cubism.service.read.CubismReadCapabilityService", "dev.turboism.sdk.cubism.skinning.SkinningService", "dev.turboism.sdk.cubism.template.ModelTemplateService", "dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformContext", "dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformContext$ArtMeshTarget", "dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformContext$DeformTarget", "dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformContext$RotationDeformerTarget", "dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformContext$WarpDeformerTarget", "dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformOption", "dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformSession", "dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformTool", "dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformToolRegistry", "dev.turboism.sdk.cubism.textureatlas.TextureAtlasEditorSession", "dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutAlgorithmRegistry", "dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutPlanner", "dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutService", "dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutTarget", "dev.turboism.sdk.cubism.textureatlas.TextureAtlasPolygonLayoutPlanner", "dev.turboism.sdk.cubism.textureatlas.TextureAtlasPolygonLayoutService", "dev.turboism.sdk.cubism.textureatlas.TextureAtlasPolygonPlanner", "dev.turboism.sdk.cubism.transaction.AuthoringTransactionService", "dev.turboism.sdk.cubism.transaction.AuthoringTransactionWork", "dev.turboism.sdk.cubism.warp.WarpAltMirrorParticipation", "dev.turboism.sdk.cubism.worktime.ProjectWorkTimeService", "dev.turboism.sdk.ui.UserFileAccessService" ],
   "entries": [ {
     "classification": "MCP_READ",
     "endpoint": "turboism.atlas.plan",
@@ -8962,6 +8962,26 @@
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Bounded path-free texture library projection with a fresh document/model/history state token."
   }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.ModelTextures#rebindModelImage(Ldev/turboism/sdk/cubism/id/ArtMeshId;Ldev/turboism/sdk/cubism/id/ModelImageId;ZZ)Ldev/turboism/sdk/cubism/model/ArtMeshTextureInputs;",
+    "classification": "MCP_WRITE_UNDOABLE",
+    "endpoint": "turboism.textures.write",
+    "operation": "rebind_artmesh_texture_input",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Rebinds an existing ArtMesh texture input to a registered ModelImageId inside a single Undo group with optional source UV sync and previous input cleanup."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.ModelTextures#rebindTextureAtlasRegion(Ldev/turboism/sdk/cubism/id/ArtMeshId;Ldev/turboism/sdk/cubism/id/TextureAtlasId;ZZ)Ldev/turboism/sdk/cubism/model/ArtMeshTextureInputs;",
+    "classification": "MCP_WRITE_UNDOABLE",
+    "endpoint": "turboism.textures.write",
+    "operation": "rebind_artmesh_texture_input",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Rebinds an existing ArtMesh texture input to a TextureAtlasId inside a single Undo group with optional source UV sync and previous input cleanup."
+  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.ModelTextures#registerImageAndBind(Ldev/turboism/sdk/cubism/model/AuthorizedImageContent;Ldev/turboism/sdk/cubism/id/ArtMeshId;)Ldev/turboism/sdk/cubism/model/ModelImageBinding;",
     "classification": "MCP_AUTHORIZED_JOB",
     "endpoint": "turboism.assets.images.register",
@@ -10149,8 +10169,8 @@
     "effect": "READ",
     "transactionEligible": false,
     "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
-    "reason": "Reads Part#enableDrawOrderGroup on Cubism 5.3+ through turboism.authoring.properties.read (and turboism.authoring.masks.read for mask fields)."
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Reads Part#enableDrawOrderGroup through turboism.authoring.properties.read."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Part#getOpacity()F",
     "classification": "MCP_READ",
@@ -10329,8 +10349,8 @@
     "effect": "TRANSACTION_CONTROL",
     "transactionEligible": false,
     "undoVerification": "RUNTIME_VERIFIED",
-    "supportedVersions": [ "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
-    "reason": "Writes Part#setEnableDrawOrderGroup on Cubism 5.3+ inside the batched source-properties transaction (and Part clipping-mask writes via turboism.authoring.masks.write where applicable)."
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Writes Part#setEnableDrawOrderGroup inside the batched source-properties transaction."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Part#setId(Ldev/turboism/sdk/cubism/model/PartId;)V",
     "classification": "MCP_WRITE_UNDOABLE",
@@ -13942,6 +13962,56 @@
     "supportedVersions": [ "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Projected by the exact-version Cubism 5.1+ ArtPath read domain."
   }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.ArtPath#bindPointToArtMesh(ILdev/turboism/sdk/cubism/id/ArtMeshId;Ldev/turboism/sdk/cubism/model/TriangleSurfacePoint;)V",
+    "classification": "MCP_WRITE_UNDOABLE",
+    "endpoint": "turboism.art_paths.write",
+    "operation": "bind_point",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Binds an ArtPath control point to an ArtMesh triangle surface point through native CArtPathPointToArtMeshExtensionHandler Undo."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.ArtPath#pointBinding(I)Ljava/util/Optional;",
+    "classification": "MCP_READ",
+    "endpoint": "turboism.art_paths.read",
+    "operation": "point_bindings",
+    "effect": "READ",
+    "transactionEligible": true,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Reads a single ArtPath control-point-to-ArtMesh surface binding by point index without modifying UI selection."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.ArtPath#pointBindings()Ljava/util/List;",
+    "classification": "MCP_READ",
+    "endpoint": "turboism.art_paths.read",
+    "operation": "point_bindings",
+    "effect": "READ",
+    "transactionEligible": true,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Reads all ArtPath control-point-to-ArtMesh surface bindings without modifying UI selection."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.ArtPath#unbindAllPoints()V",
+    "classification": "MCP_WRITE_UNDOABLE",
+    "endpoint": "turboism.art_paths.write",
+    "operation": "unbind_all_points",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Clears all ArtPath control-point-to-ArtMesh surface bindings through native CArtPathPointToArtMeshExtensionHandler Undo."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.ArtPath#unbindPoint(I)V",
+    "classification": "MCP_WRITE_UNDOABLE",
+    "endpoint": "turboism.art_paths.write",
+    "operation": "unbind_point",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Unbinds a single ArtPath control point from its bound ArtMesh through native CArtPathPointToArtMeshExtensionHandler Undo."
+  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.ArtPathKeyform#setMultiplyColor(Ldev/turboism/sdk/cubism/model/Color;)V",
     "classification": "EXCLUDED_WITH_REASON",
     "endpoint": "",
@@ -14124,43 +14194,43 @@
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Part#ordinaryKeyformWriteSupport()Ldev/turboism/sdk/cubism/model/OrdinaryKeyformWriteSupport;",
     "classification": "MCP_READ",
-    "endpoint": "turboism.authoring.properties.read",
+    "endpoint": "turboism.authoring.parts.read",
     "operation": "read",
     "effect": "READ",
     "transactionEligible": false,
     "undoVerification": "NOT_APPLICABLE",
     "supportedVersions": [ "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
-    "reason": "Reads Part#ordinaryKeyformWriteSupport on Cubism 5.3+ through MCP keyform capability inspection."
+    "reason": "Reads Part#ordinaryKeyformWriteSupport on Cubism 5.3+ through the MCP Part stored authoring read tool."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Part#authoringSnapshot()Ldev/turboism/sdk/cubism/model/PartAuthoringSnapshot;",
     "classification": "MCP_READ",
-    "endpoint": "turboism.authoring.properties.read",
+    "endpoint": "turboism.authoring.parts.read",
     "operation": "read",
     "effect": "READ",
     "transactionEligible": false,
     "undoVerification": "NOT_APPLICABLE",
     "supportedVersions": [ "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
-    "reason": "Reads Part#authoringSnapshot on Cubism 5.3+ through MCP keyform and source-properties read tools."
+    "reason": "Reads Part#authoringSnapshot on Cubism 5.3+ through the MCP Part stored authoring read tool."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Part#ordinaryKeyform(Ljava/util/List;)Ldev/turboism/sdk/cubism/model/PartKeyform;",
     "classification": "MCP_READ",
-    "endpoint": "turboism.authoring.properties.read",
+    "endpoint": "turboism.authoring.parts.read",
     "operation": "read",
     "effect": "READ",
     "transactionEligible": false,
     "undoVerification": "NOT_APPLICABLE",
     "supportedVersions": [ "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
-    "reason": "Reads Part#ordinaryKeyform on Cubism 5.3+ through MCP keyform read tools."
+    "reason": "Reads Part#ordinaryKeyform on Cubism 5.3+ through the MCP Part stored authoring read tool."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Part#setOrdinaryKeyformValues(Ldev/turboism/sdk/cubism/model/PartAuthoringSnapshot;Ljava/util/List;)V",
-    "classification": "EXCLUDED_WITH_REASON",
-    "endpoint": "",
-    "operation": "",
-    "effect": "UNDOABLE_WRITE",
+    "classification": "MCP_TRANSACTION_CONTROL",
+    "endpoint": "turboism.authoring.keyforms.write",
+    "operation": "ordinary_stored_batch",
+    "effect": "TRANSACTION_CONTROL",
     "transactionEligible": false,
-    "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ ],
-    "reason": "SDK model handle method on Part accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Writes Part#setOrdinaryKeyformValues on Cubism 5.3+ inside the batched ordinary stored keyform transaction."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.PartKeyform#coordinates()Ljava/util/List;",
     "classification": "EXCLUDED_WITH_REASON",
@@ -14333,24 +14403,24 @@
     "reason": "Reads Alias provider version on Cubism 5.3+ through MCP read adapters."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Aliases#create(Ljava/lang/String;Ldev/turboism/sdk/cubism/model/ModelObjectReference;)Ldev/turboism/sdk/cubism/model/Alias;",
-    "classification": "EXCLUDED_WITH_REASON",
-    "endpoint": "",
-    "operation": "",
+    "classification": "MCP_WRITE_UNDOABLE",
+    "endpoint": "turboism.model_objects.write",
+    "operation": "create",
     "effect": "UNDOABLE_WRITE",
-    "transactionEligible": false,
-    "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ ],
-    "reason": "SDK Alias creation helper on Cubism 5.3+; dedicated MCP alias lifecycle creation tool is not yet exposed."
+    "transactionEligible": true,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Creates a Cubism 5.3+ Model Alias at the root level through turboism.model_objects.write (create, kind=alias)."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Aliases#create(Ljava/lang/String;Ljava/util/Optional;Ldev/turboism/sdk/cubism/model/ModelObjectReference;)Ldev/turboism/sdk/cubism/model/Alias;",
-    "classification": "EXCLUDED_WITH_REASON",
-    "endpoint": "",
-    "operation": "",
+    "classification": "MCP_WRITE_UNDOABLE",
+    "endpoint": "turboism.model_objects.write",
+    "operation": "create",
     "effect": "UNDOABLE_WRITE",
-    "transactionEligible": false,
-    "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ ],
-    "reason": "SDK Alias creation helper on Cubism 5.3+; dedicated MCP alias lifecycle creation tool is not yet exposed."
+    "transactionEligible": true,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Creates a Cubism 5.3+ Model Alias under an optional parent Part through turboism.model_objects.write (create, kind=alias)."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Aliases#remove(Ldev/turboism/sdk/cubism/model/Alias;)V",
     "classification": "EXCLUDED_WITH_REASON",
@@ -14360,17 +14430,17 @@
     "transactionEligible": false,
     "undoVerification": "NOT_APPLICABLE",
     "supportedVersions": [ ],
-    "reason": "SDK Alias removal helper on Cubism 5.3+; dedicated MCP alias lifecycle removal tool is not yet exposed."
+    "reason": "Convenience handle-based overload of Aliases#remove(AliasId); MCP exposes alias deletion by AliasId through turboism.model_objects.write."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Aliases#remove(Ldev/turboism/sdk/cubism/model/AliasId;)V",
-    "classification": "EXCLUDED_WITH_REASON",
-    "endpoint": "",
-    "operation": "",
+    "classification": "MCP_WRITE_UNDOABLE",
+    "endpoint": "turboism.model_objects.write",
+    "operation": "delete",
     "effect": "UNDOABLE_WRITE",
-    "transactionEligible": false,
-    "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ ],
-    "reason": "SDK Alias removal helper on Cubism 5.3+; dedicated MCP alias lifecycle removal tool is not yet exposed."
+    "transactionEligible": true,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Deletes a Cubism 5.3+ Model Alias by AliasId through turboism.model_objects.write (delete, kind=alias)."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Alias#id()Ldev/turboism/sdk/cubism/model/AliasId;",
     "classification": "MCP_READ",
@@ -14734,43 +14804,43 @@
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Alias#ordinaryKeyformWriteSupport()Ldev/turboism/sdk/cubism/model/OrdinaryKeyformWriteSupport;",
     "classification": "MCP_READ",
-    "endpoint": "turboism.authoring.properties.read",
+    "endpoint": "turboism.authoring.aliases.read",
     "operation": "read",
     "effect": "READ",
     "transactionEligible": false,
     "undoVerification": "NOT_APPLICABLE",
     "supportedVersions": [ "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
-    "reason": "Reads Alias#ordinaryKeyformWriteSupport on Cubism 5.3+ through MCP keyform capability inspection."
+    "reason": "Reads Alias#ordinaryKeyformWriteSupport on Cubism 5.3+ through the MCP Alias stored authoring read tool."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Alias#authoringSnapshot()Ldev/turboism/sdk/cubism/model/AliasAuthoringSnapshot;",
     "classification": "MCP_READ",
-    "endpoint": "turboism.authoring.properties.read",
+    "endpoint": "turboism.authoring.aliases.read",
     "operation": "read",
     "effect": "READ",
     "transactionEligible": false,
     "undoVerification": "NOT_APPLICABLE",
     "supportedVersions": [ "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
-    "reason": "Reads Alias#authoringSnapshot on Cubism 5.3+ through MCP keyform and source-properties read tools."
+    "reason": "Reads Alias#authoringSnapshot on Cubism 5.3+ through the MCP Alias stored authoring read tool."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Alias#ordinaryKeyform(Ljava/util/List;)Ldev/turboism/sdk/cubism/model/AliasKeyform;",
     "classification": "MCP_READ",
-    "endpoint": "turboism.authoring.properties.read",
+    "endpoint": "turboism.authoring.aliases.read",
     "operation": "read",
     "effect": "READ",
     "transactionEligible": false,
     "undoVerification": "NOT_APPLICABLE",
     "supportedVersions": [ "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
-    "reason": "Reads Alias#ordinaryKeyform on Cubism 5.3+ through MCP keyform read tools."
+    "reason": "Reads Alias#ordinaryKeyform on Cubism 5.3+ through the MCP Alias stored authoring read tool."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Alias#setOrdinaryKeyformValues(Ldev/turboism/sdk/cubism/model/AliasAuthoringSnapshot;Ljava/util/List;)V",
-    "classification": "EXCLUDED_WITH_REASON",
-    "endpoint": "",
-    "operation": "",
-    "effect": "UNDOABLE_WRITE",
+    "classification": "MCP_TRANSACTION_CONTROL",
+    "endpoint": "turboism.authoring.keyforms.write",
+    "operation": "ordinary_stored_batch",
+    "effect": "TRANSACTION_CONTROL",
     "transactionEligible": false,
-    "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ ],
-    "reason": "SDK model handle method on Alias accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Writes Alias#setOrdinaryKeyformValues on Cubism 5.3+ inside the batched ordinary stored keyform transaction."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.CubismFacade#motionSync()Ldev/turboism/sdk/cubism/motionsync/MotionSyncService;",
     "classification": "EXCLUDED_WITH_REASON",
@@ -15271,6 +15341,136 @@
     "undoVerification": "NOT_APPLICABLE",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Reads the live Cubism Original Workflow viewer window and loaded project state without failing when closed."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AutoMeshPresetCatalog#presets()Ljava/util/List;",
+    "classification": "MCP_READ",
+    "endpoint": "turboism.authoring.meshes.list_auto_mesh_presets",
+    "operation": "list_auto_mesh_presets",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Enumerates all native built-in and user-saved Auto-Mesh presets via turboism.authoring.meshes.list_auto_mesh_presets."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AutoMeshPresetCatalog#defaultPresets()Ljava/util/List;",
+    "classification": "MCP_READ",
+    "endpoint": "turboism.authoring.meshes.list_auto_mesh_presets",
+    "operation": "list_auto_mesh_presets",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Enumerates built-in native Auto-Mesh presets via turboism.authoring.meshes.list_auto_mesh_presets."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AutoMeshPresetCatalog#userPresets()Ljava/util/List;",
+    "classification": "MCP_READ",
+    "endpoint": "turboism.authoring.meshes.list_auto_mesh_presets",
+    "operation": "list_auto_mesh_presets",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Enumerates user-saved native Auto-Mesh presets via turboism.authoring.meshes.list_auto_mesh_presets."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AutoMeshPresetCatalog#find(Ljava/lang/String;)Ljava/util/Optional;",
+    "classification": "MCP_READ",
+    "endpoint": "turboism.authoring.meshes.list_auto_mesh_presets",
+    "operation": "list_auto_mesh_presets",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Looks up a native Auto-Mesh preset by name via turboism.authoring.meshes.list_auto_mesh_presets and apply_auto_mesh_preset."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AutoMeshPresetCatalog#applyTo(Ldev/turboism/sdk/cubism/model/Drawable;Ljava/lang/String;)V",
+    "classification": "MCP_WRITE_UNDOABLE",
+    "endpoint": "turboism.authoring.meshes.apply_auto_mesh_preset",
+    "operation": "apply_auto_mesh_preset",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Applies a named native Auto-Mesh preset to an ArtMesh drawable inside an undoable Editor transaction via turboism.authoring.meshes.apply_auto_mesh_preset."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.CubismModel#autoMeshPresets()Ldev/turboism/sdk/cubism/model/AutoMeshPresetCatalog;",
+    "classification": "MCP_READ",
+    "endpoint": "turboism.authoring.meshes.list_auto_mesh_presets",
+    "operation": "list_auto_mesh_presets",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Provides the model's AutoMeshPresetCatalog through turboism.authoring.meshes.list_auto_mesh_presets and apply_auto_mesh_preset."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.Drawable#smoothing()Ldev/turboism/sdk/cubism/model/ArtMeshSmoothingSettings;",
+    "classification": "MCP_READ",
+    "endpoint": "turboism.authoring.meshes.get_extensions",
+    "operation": "get_extensions",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Reads ArtMesh subdivision/smoothing settings via turboism.authoring.meshes.get_extensions."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.Drawable#setSmoothing(Ldev/turboism/sdk/cubism/model/ArtMeshSmoothingSettings;)V",
+    "classification": "MCP_WRITE_UNDOABLE",
+    "endpoint": "turboism.authoring.meshes.set_smoothing",
+    "operation": "set_smoothing",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Updates ArtMesh subdivision/smoothing settings inside an undoable Editor transaction via turboism.authoring.meshes.set_smoothing."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.Drawable#meshLocked()Z",
+    "classification": "MCP_READ",
+    "endpoint": "turboism.authoring.meshes.get_extensions",
+    "operation": "get_extensions",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Reads ArtMesh mesh-topology lock state via turboism.authoring.meshes.get_extensions."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.Drawable#setMeshLocked(Z)V",
+    "classification": "MCP_WRITE_UNDOABLE",
+    "endpoint": "turboism.authoring.meshes.set_mesh_lock",
+    "operation": "set_mesh_lock",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Updates ArtMesh mesh-topology lock state inside an undoable Editor transaction via turboism.authoring.meshes.set_mesh_lock."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.Drawable#storedAutoMeshOptions()Ldev/turboism/sdk/cubism/model/NativeAutoMeshOptions;",
+    "classification": "MCP_READ",
+    "endpoint": "turboism.authoring.meshes.get_extensions",
+    "operation": "get_extensions",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Reads persisted ArtMesh Auto-Mesh options via turboism.authoring.meshes.get_extensions."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.Drawable#setStoredAutoMeshOptions(Ldev/turboism/sdk/cubism/model/NativeAutoMeshOptions;)V",
+    "classification": "MCP_WRITE_UNDOABLE",
+    "endpoint": "turboism.authoring.meshes.set_auto_mesh_options",
+    "operation": "set_stored_auto_mesh_options",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Updates persisted ArtMesh Auto-Mesh options without running updateMesh inside an undoable Editor transaction via turboism.authoring.meshes.set_auto_mesh_options."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.Drawable#meshSnapshot()Ldev/turboism/sdk/cubism/mesh/MeshSnapshot;",
+    "classification": "MCP_READ",
+    "endpoint": "turboism.mesh.edit.snapshot",
+    "operation": "snapshot",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Captures an ArtMesh MeshSnapshot with accurate BORDER/INNER edge classification via turboism.mesh.edit.snapshot."
   } ],
   "temporaryPublicExceptions": [ ]
 }

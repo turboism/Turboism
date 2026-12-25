@@ -107,6 +107,32 @@ class RuntimeEventBrokerTest {
     }
 
     @Test
+    void hasExactObserversForIgnoresSupertypeSubscriptionsAndTracksExactRoutes() {
+        final RuntimeScheduler scheduler = scheduler();
+        final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+        final RuntimeEventBroker.Owner owner = broker.admit("exact-demand-owner");
+        owner.activate();
+
+        assertFalse(broker.hasExactObserversFor(SubTestEvent.class));
+
+        final Registration parentReg = broker.subscribe(owner.key(), ParentTestEvent.class, ignored -> {});
+        final Registration rootReg = broker.subscribe(owner.key(), TurboismEvent.class, ignored -> {});
+        assertTrue(broker.hasObserversFor(SubTestEvent.class));
+        assertFalse(
+                broker.hasExactObserversFor(SubTestEvent.class),
+                "supertype subscriptions must not satisfy hasExactObserversFor");
+
+        final Registration exactReg = broker.subscribe(owner.key(), SubTestEvent.class, ignored -> {});
+        assertTrue(broker.hasExactObserversFor(SubTestEvent.class));
+
+        exactReg.close();
+        assertFalse(broker.hasExactObserversFor(SubTestEvent.class));
+        parentReg.close();
+        rootReg.close();
+        scheduler.shutdown();
+    }
+
+    @Test
     void subscriptionDemandListenerNotifiesOnSubscribeUnsubscribeAndOwnerClose() {
         final RuntimeScheduler scheduler = scheduler();
         final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);

@@ -158,6 +158,7 @@ final class KernelPluginServicesFactory implements AutoCloseable {
                 instanceof dev.turboism.adapter.cubism.editor.history.EditorHistorySnapshotProvider history) {
             history.attachEventBroker(eventBroker);
         }
+        hostAccess.nativeEditIngress().attachEventBroker(eventBroker);
         hostAccess.textureAtlasLayouts().attachEventBroker(eventBroker);
         hostAccess.textureAtlasEditorUi().attachEventBroker(eventBroker);
         if (hostAccess.sceneTable() instanceof dev.turboism.ui.table.RuntimeSceneTableService sceneTable) {

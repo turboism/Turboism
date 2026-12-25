@@ -1,0 +1,778 @@
+{
+  "format": "turboism.verification-family/v1",
+  "family": "motionsync-presets-ow",
+  "base": {
+    "format": "turboism.static.verification.record",
+    "schemaVersion": 1,
+    "adapterSliceId": "adapter.motionsync.presets.ow.v5_3_04",
+    "capabilityIds": [
+      "cubism.motionsync.presets-ow"
+    ],
+    "evidenceType": "JAR_METADATA",
+    "owner": "runtime-adapter",
+    "status": "VERIFIED_STATIC",
+    "verifiedBy": "turboism-motionsync-presets-ow-static-verifier",
+    "safeMode": "Fail closed when MotionSync presets or OW MotionSync selectors do not match the reviewed Cubism artifact.",
+    "capabilityConditions": {
+      "cubism.motionsync.presets-ow": [
+        "structure"
+      ]
+    }
+  },
+  "fieldRanges": [
+    {
+      "field": "adapterSliceId",
+      "versions": "5.0.00-5.1.03",
+      "value": "adapter.motionsync.presets.ow.v5_0"
+    },
+    {
+      "field": "adapterSliceId",
+      "versions": "5.2.00-5.2.02",
+      "value": "adapter.motionsync.presets.ow.v5_2"
+    },
+    {
+      "field": "adapterSliceId",
+      "versions": "5.2.03-5.3.03",
+      "value": "adapter.motionsync.presets.ow.v5_2_03"
+    }
+  ],
+  "artifactRanges": [],
+  "selectors": [
+    {
+      "base": {
+        "alias": "motionsync.preset-manager.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/MotionSyncPresetManager",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.motionsync_presets_ow.01"
+        }
+      ],
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ]
+    },
+    {
+      "base": {
+        "alias": "motionsync.preset-manager.get-by-id",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/MotionSyncPresetManager",
+        "memberName": "getPresetById",
+        "descriptor": "(Ljava/lang/String;)Lcom/live2d/cubism/doc/model/motionSync/MotionSyncPreset;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.motionsync_presets_ow.02"
+        }
+      ],
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ]
+    },
+    {
+      "base": {
+        "alias": "motionsync.preset.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/MotionSyncPreset",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.motionsync_presets_ow.03"
+        }
+      ],
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ]
+    },
+    {
+      "base": {
+        "alias": "motionsync.preset.get-id",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/MotionSyncPreset",
+        "memberName": "getId",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/id/MotionSyncPresetId;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.motionsync_presets_ow.04"
+        }
+      ],
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ]
+    },
+    {
+      "base": {
+        "alias": "motionsync.preset-group.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/MotionSyncPresetGroup",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.motionsync_presets_ow.05"
+        }
+      ],
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ]
+    },
+    {
+      "base": {
+        "alias": "motionsync.preset-id.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/model/id/MotionSyncPresetId",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.motionsync_presets_ow.06"
+        }
+      ],
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ]
+    },
+    {
+      "base": {
+        "alias": "motionsync.json-codec.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/h",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.motionsync_presets_ow.07"
+        }
+      ],
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ]
+    },
+    {
+      "base": {
+        "alias": "motionsync.json-codec.singleton",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/h",
+        "memberName": "a",
+        "descriptor": "Lcom/live2d/cubism/doc/model/motionSync/h;",
+        "requiredAccessFlags": 25,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.motionsync_presets_ow.08"
+        }
+      ],
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ]
+    },
+    {
+      "base": {
+        "alias": "motionsync.ow-project.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/OWData_Project",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.motionsync_presets_ow.09"
+        }
+      ],
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ]
+    },
+    {
+      "base": {
+        "alias": "motionsync.ow-project.get-motion-sync",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/OWData_Project",
+        "memberName": "getMotionSync",
+        "descriptor": "()Lcom/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/motionSync/OWData_MotionSync;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "versions": "5.0.00-5.1.03",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.1.03",
+          "id": "cubism.mapping.motionsync_presets_ow.10"
+        }
+      ],
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ]
+    },
+    {
+      "base": {
+        "alias": "motionsync.ow-project.get-motion-sync",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/application/l",
+        "memberName": "e",
+        "descriptor": "()Lcom/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/motionSync/OWData_MotionSync;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "versions": "5.2.00-5.2.02",
+      "mappingId": [
+        {
+          "versions": "5.2.00-5.2.02",
+          "id": "cubism.mapping.motionsync_presets_ow.10"
+        }
+      ],
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ]
+    },
+    {
+      "base": {
+        "alias": "motionsync.ow-project.get-motion-sync",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/application/m",
+        "memberName": "e",
+        "descriptor": "()Lcom/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/motionSync/OWData_MotionSync;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "versions": "5.2.03-5.3.03",
+      "mappingId": [
+        {
+          "versions": "5.2.03-5.3.03",
+          "id": "cubism.mapping.motionsync_presets_ow.10"
+        }
+      ],
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ]
+    },
+    {
+      "base": {
+        "alias": "motionsync.ow-project.get-motion-sync",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/application/m",
+        "memberName": "f",
+        "descriptor": "()Lcom/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/motionSync/OWData_MotionSync;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "versions": "5.3.04-",
+      "mappingId": [
+        {
+          "versions": "5.3.04-",
+          "id": "cubism.mapping.motionsync_presets_ow.10"
+        }
+      ],
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ]
+    },
+    {
+      "base": {
+        "alias": "motionsync.ow-motion-sync.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/motionSync/OWData_MotionSync",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.motionsync_presets_ow.11"
+        }
+      ],
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ]
+    },
+    {
+      "base": {
+        "alias": "motionsync.ow-motion-sync.get-file-path",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/motionSync/OWData_MotionSync",
+        "memberName": "getFilePath",
+        "descriptor": "()Ljava/lang/String;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.motionsync_presets_ow.12"
+        }
+      ],
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ]
+    },
+    {
+      "base": {
+        "alias": "motionsync.ow-motion-sync.get-analyzed-result",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/motionSync/OWData_MotionSync",
+        "memberName": "getAnalyzedResult",
+        "descriptor": "()Lcom/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/motionSync/l;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-",
+          "id": "cubism.mapping.motionsync_presets_ow.13"
+        }
+      ],
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ]
+    },
+    {
+      "base": {
+        "alias": "motionsync.ow-analyzed-result.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/motionSync/l",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-",
+          "id": "cubism.mapping.motionsync_presets_ow.14"
+        }
+      ],
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ]
+    },
+    {
+      "base": {
+        "alias": "motionsync.json-parse-logger-holder.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/b/m",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "versions": "5.3.04-",
+      "mappingId": [
+        {
+          "versions": "5.3.04-",
+          "id": "cubism.mapping.motionsync_presets_ow.15"
+        }
+      ],
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ]
+    },
+    {
+      "base": {
+        "alias": "motionsync.json-parse-logger-holder.get-logger",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/b/m",
+        "memberName": "c",
+        "descriptor": "()Lcom/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/b/a;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "versions": "5.3.04-",
+      "mappingId": [
+        {
+          "versions": "5.3.04-",
+          "id": "cubism.mapping.motionsync_presets_ow.16"
+        }
+      ],
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ]
+    },
+    {
+      "base": {
+        "alias": "motionsync.json-parse-logger.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/b/a",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1537,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "versions": "5.3.04-",
+      "mappingId": [
+        {
+          "versions": "5.3.04-",
+          "id": "cubism.mapping.motionsync_presets_ow.17"
+        }
+      ],
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ]
+    }
+  ],
+  "selectorOrder": [
+    {
+      "versions": "5.0.00-5.1.03",
+      "value": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        13,
+        14
+      ]
+    },
+    {
+      "versions": "5.2.00-5.2.02",
+      "value": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        10,
+        13,
+        14,
+        15,
+        16
+      ]
+    },
+    {
+      "versions": "5.2.03-5.3.03",
+      "value": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        11,
+        13,
+        14,
+        15,
+        16
+      ]
+    },
+    {
+      "versions": "5.3.04-",
+      "value": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19
+      ]
+    }
+  ],
+  "layouts": [
+    {
+      "versions": "5.0.00-",
+      "value": {
+        "keyOrder": [
+          "format",
+          "schemaVersion",
+          "verificationId",
+          "adapterSliceId",
+          "capabilityIds",
+          "cubismVersion",
+          "profileId",
+          "artifact",
+          "evidenceType",
+          "evidencePath",
+          "owner",
+          "status",
+          "verifiedBy",
+          "verifiedAt",
+          "safeMode",
+          "selectors",
+          "capabilityConditions"
+        ],
+        "artifactKeyOrder": [
+          "name",
+          "size",
+          "sha256"
+        ],
+        "indent": 2,
+        "fieldStyle": {},
+        "duplicateValues": {}
+      }
+    }
+  ],
+  "releases": {
+    "5.0.00": { "verifiedAt": "2026-12-25T00:00:00Z" },
+    "5.0.01": { "verifiedAt": "2026-12-25T00:00:00Z" },
+    "5.0.02": { "verifiedAt": "2026-12-25T00:00:00Z" },
+    "5.0.03": { "verifiedAt": "2026-12-25T00:00:00Z" },
+    "5.0.04": { "verifiedAt": "2026-12-25T00:00:00Z" },
+    "5.0.05": { "verifiedAt": "2026-12-25T00:00:00Z" },
+    "5.0.06": { "verifiedAt": "2026-12-25T00:00:00Z" },
+    "5.1.00": { "verifiedAt": "2026-12-25T00:00:00Z" },
+    "5.1.01": { "verifiedAt": "2026-12-25T00:00:00Z" },
+    "5.1.02": { "verifiedAt": "2026-12-25T00:00:00Z" },
+    "5.1.03": { "verifiedAt": "2026-12-25T00:00:00Z" },
+    "5.2.00": { "verifiedAt": "2026-12-25T00:00:00Z" },
+    "5.2.01": { "verifiedAt": "2026-12-25T00:00:00Z" },
+    "5.2.02": { "verifiedAt": "2026-12-25T00:00:00Z" },
+    "5.2.03": { "verifiedAt": "2026-12-25T00:00:00Z" },
+    "5.3.00": { "verifiedAt": "2026-12-25T00:00:00Z" },
+    "5.3.01": { "verifiedAt": "2026-12-25T00:00:00Z" },
+    "5.3.02": { "verifiedAt": "2026-12-25T00:00:00Z" },
+    "5.3.03": { "verifiedAt": "2026-12-25T00:00:00Z" },
+    "5.3.04": { "verifiedAt": "2026-12-25T00:00:00Z" },
+    "5.3.05": { "verifiedAt": "2026-12-25T00:00:00Z" }
+  }
+}

@@ -59,6 +59,48 @@ class TextureAtlasOutlineExtractorTest {
         assertEquals(4, e.outline().rings().get(0).length);
     }
 
+    @Test
+    void ringInsideConcaveNotchAabbIsKeptWhileTrueHoleIsDropped() {
+        final Path2D.Double combined = new Path2D.Double(Path2D.WIND_EVEN_ODD);
+        // Large C-shaped concave outer ring spanning [0..100, 0..100] with a notch at [30..100, 30..70]
+        append(
+                combined,
+                new double[][] {{0, 0}, {100, 0}, {100, 30}, {30, 30}, {30, 70}, {100, 70}, {100, 100}, {0, 100}});
+        // Small disjoint island sitting inside the notch (its AABB is strictly inside the C-shape AABB)
+        append(combined, new double[][] {{50, 40}, {70, 40}, {70, 60}, {50, 60}});
+        // True hole inside the left vertical bar of the C-shape
+        append(combined, new double[][] {{5, 40}, {20, 40}, {20, 60}, {5, 60}});
+
+        final TextureAtlasOutlineExtractor.Extraction e = TextureAtlasOutlineExtractor.extract(List.of(combined));
+        assertNotNull(e);
+        assertTrue(e.holesFilled(), "true hole inside concave ring must be flagged");
+        assertEquals(2, e.ringCount(), "both the C-shape and the disjoint island in its notch must survive");
+        assertEquals(2, e.outline().rings().size());
+    }
+
+    @Test
+    void manyDisjointRingsAndDonutsExtractedCorrectly() {
+        final Path2D.Double combined = new Path2D.Double(Path2D.WIND_EVEN_ODD);
+        int idx = 0;
+        for (int i = 0; i < 100; i++, idx++) {
+            final double x = (idx % 20) * 60.0;
+            final double y = (idx / 20) * 60.0;
+            append(combined, new double[][] {{x, y}, {x + 30, y}, {x + 30, y + 30}, {x, y + 30}});
+        }
+        for (int i = 0; i < 50; i++, idx++) {
+            final double x = (idx % 20) * 60.0;
+            final double y = (idx / 20) * 60.0;
+            append(combined, new double[][] {{x, y}, {x + 40, y}, {x + 40, y + 40}, {x, y + 40}});
+            append(combined, new double[][] {{x + 10, y + 10}, {x + 30, y + 10}, {x + 30, y + 30}, {x + 10, y + 30}});
+        }
+
+        final TextureAtlasOutlineExtractor.Extraction e = TextureAtlasOutlineExtractor.extract(List.of(combined));
+        assertNotNull(e);
+        assertTrue(e.holesFilled());
+        assertEquals(150, e.ringCount());
+        assertEquals(150, e.outline().rings().size());
+    }
+
     private static Path2D.Double rect(final double x, final double y, final double w, final double h) {
         final Path2D.Double p = new Path2D.Double();
         append(p, new double[][] {{x, y}, {x + w, y}, {x + w, y + h}, {x, y + h}});

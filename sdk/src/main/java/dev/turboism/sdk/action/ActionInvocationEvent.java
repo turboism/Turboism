@@ -165,11 +165,17 @@ public record ActionInvocationEvent(
     }
 
     /**
+     * Sealed event family covering the asynchronous {@link Before}, {@link On}, and {@link After}
+     * phase observations for an action invocation.
+     */
+    public sealed interface Family extends TurboismEvent permits Before, On, After {}
+
+    /**
      * State published when the runtime accepted the invocation and scheduled the handler.
      *
      * @param invocation the invocation
      */
-    public record Before(ActionInvocationEvent invocation) implements TurboismEvent {
+    public record Before(ActionInvocationEvent invocation) implements Family {
         /**
          * Creates a new {@code Before} instance.
          *
@@ -185,7 +191,7 @@ public record ActionInvocationEvent(
      *
      * @param invocation the invocation
      */
-    public record On(ActionInvocationEvent invocation) implements TurboismEvent {
+    public record On(ActionInvocationEvent invocation) implements Family {
         /**
          * Creates a new {@code On} instance.
          *
@@ -206,7 +212,7 @@ public record ActionInvocationEvent(
      */
     public record After(
             ActionInvocationEvent invocation, boolean succeeded, long durationNanos, Optional<String> failureType)
-            implements TurboismEvent {
+            implements Family {
         /**
          * Creates a new {@code After} instance.
          *

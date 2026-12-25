@@ -1,0 +1,270 @@
+package dev.turboism.adapter.cubism.editor;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.turboism.sdk.cubism.id.ArtMeshId;
+import dev.turboism.sdk.cubism.id.ModelImageId;
+import dev.turboism.sdk.cubism.id.TextureAtlasId;
+import dev.turboism.sdk.cubism.model.ArtMeshTextureInputs;
+import dev.turboism.sdk.cubism.model.AuthorizedImageContent;
+import dev.turboism.sdk.cubism.model.ModelImageBinding;
+import dev.turboism.sdk.cubism.model.TextureInputBinding;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.util.NoSuchElementException;
+import java.util.Optional;
+import java.util.OptionalInt;
+import javax.imageio.ImageIO;
+import javax.swing.SwingUtilities;
+import org.junit.jupiter.api.Test;
+
+final class EditorTextureRebindTest {
+    private static final ArtMeshId MESH = new ArtMeshId("mesh");
+    private static final ArtMeshId MESH2 = new ArtMeshId("mesh2");
+
+    @Test
+    void rebindsModelImageWithUvSyncAndRemovePreviousInputsAndSupportsUndoRedo() throws Exception {
+        onEdt(() -> {
+            final var f = new EditorTextureRegistrationFixture();
+            final ModelImageBinding first = f.textures().registerImageAndBind(png("first", 16, 16), MESH);
+            final ModelImageBinding second = f.textures().registerImageAndBind(png("second", 32, 32), MESH2);
+
+            final var ext = f.meshSource.textureInputExtension();
+            final Object initialInput = ext.current();
+            final Object initialTexture = f.meshSource.texture();
+            final Object initialState = f.meshSource.textureState();
+            final float[] initialUvs = f.meshSource.uvs().clone();
+            final int historyBefore = f.history.size();
+
+            final ArtMeshTextureInputs rebound = f.textures().rebindModelImage(MESH, second.modelImageId(), true, true);
+
+            assertEquals(MESH, rebound.artMeshId());
+            assertEquals(1, rebound.inputs().size());
+            assertEquals(OptionalInt.of(0), rebound.currentIndex());
+            assertEquals(
+                    TextureInputBinding.Kind.MODEL_IMAGE,
+                    rebound.inputs().get(0).kind());
+            assertEquals(
+                    Optional.of(second.modelImageId()), rebound.inputs().get(0).modelImageId());
+            assertEquals(
+                    TextureInputBinding.ResolutionState.RESOLVED,
+                    rebound.inputs().get(0).resolutionState());
+            assertEquals(1, ext.updateUvsCalls);
+            assertEquals(historyBefore + 1, f.history.size());
+            assertSame(EditorTextureRegistrationFixture.TextureState.MODEL_IMAGE, f.meshSource.textureState());
+            final float[] reboundUvs = f.meshSource.uvs().clone();
+            assertNotEquals(initialUvs[0], reboundUvs[0]);
+            final Object reboundInput = ext.current();
+            final Object reboundTexture = f.meshSource.texture();
+
+            // Single Undo restores inputs list, currentInput, texture, textureState, and UVs.
+            f.undo();
+            assertEquals(1, ext.inputs.size());
+            assertSame(initialInput, ext.inputs.get(0));
+            assertSame(initialInput, ext.current());
+            assertSame(initialTexture, f.meshSource.texture());
+            assertSame(initialState, f.meshSource.textureState());
+            assertArrayEquals(initialUvs, f.meshSource.uvs());
+
+            // Single Redo reproduces rebind.
+            f.redo();
+            assertEquals(1, ext.inputs.size());
+            assertSame(reboundInput, ext.inputs.get(0));
+            assertSame(reboundInput, ext.current());
+            assertEquals(reboundTexture, f.meshSource.texture());
+            assertSame(EditorTextureRegistrationFixture.TextureState.MODEL_IMAGE, f.meshSource.textureState());
+            assertArrayEquals(reboundUvs, f.meshSource.uvs());
+        });
+    }
+
+    @Test
+    void rebindsModelImageWithoutUvSyncOrRemovingPreviousInputs() throws Exception {
+        onEdt(() -> {
+            final var f = new EditorTextureRegistrationFixture();
+            final ModelImageBinding first = f.textures().registerImageAndBind(png("first", 16, 16), MESH);
+            final ModelImageBinding second = f.textures().registerImageAndBind(png("second", 32, 32), MESH2);
+
+            final var ext = f.meshSource.textureInputExtension();
+            final float[] initialUvs = f.meshSource.uvs().clone();
+
+            final ArtMeshTextureInputs rebound =
+                    f.textures().rebindModelImage(MESH, second.modelImageId(), false, false);
+
+            assertEquals(2, rebound.inputs().size());
+            assertEquals(OptionalInt.of(1), rebound.currentIndex());
+            assertEquals(
+                    Optional.of(first.modelImageId()), rebound.inputs().get(0).modelImageId());
+            assertEquals(
+                    Optional.of(second.modelImageId()), rebound.inputs().get(1).modelImageId());
+            assertEquals(0, ext.updateUvsCalls);
+            assertArrayEquals(initialUvs, f.meshSource.uvs());
+
+            f.undo();
+            assertEquals(1, ext.inputs.size());
+            assertArrayEquals(initialUvs, f.meshSource.uvs());
+        });
+    }
+
+    @Test
+    void rebindsToTextureAtlasRegionWithUvSyncAndRemovePreviousInputsAndSupportsUndoRedo() throws Exception {
+        onEdt(() -> {
+            final var f = new EditorTextureRegistrationFixture();
+            final ModelImageBinding first = f.textures().registerImageAndBind(png("first", 16, 16), MESH);
+            final var atlas =
+                    new EditorTextureRegistrationFixture.Atlas(new EditorTextureRegistrationFixture.Guid("atlas-01"));
+            f.manager.textureAtlases.add(atlas);
+
+            final var ext = f.meshSource.textureInputExtension();
+            final Object initialInput = ext.current();
+            final Object initialTexture = f.meshSource.texture();
+            final float[] initialUvs = f.meshSource.uvs().clone();
+
+            final ArtMeshTextureInputs rebound =
+                    f.textures().rebindTextureAtlasRegion(MESH, new TextureAtlasId("atlas-01"), true, true);
+
+            assertEquals(MESH, rebound.artMeshId());
+            assertEquals(1, rebound.inputs().size());
+            assertEquals(OptionalInt.of(0), rebound.currentIndex());
+            assertEquals(TextureInputBinding.Kind.ATLAS, rebound.inputs().get(0).kind());
+            assertEquals(
+                    Optional.of(new TextureAtlasId("atlas-01")),
+                    rebound.inputs().get(0).textureAtlasId());
+            assertEquals(
+                    TextureInputBinding.ResolutionState.RESOLVED,
+                    rebound.inputs().get(0).resolutionState());
+            assertEquals(1, ext.updateUvsCalls);
+            assertSame(EditorTextureRegistrationFixture.TextureState.TEXTURE_ATLAS, f.meshSource.textureState());
+            final float[] atlasUvs = f.meshSource.uvs().clone();
+            assertArrayEquals(new float[] {0.25f, 0.25f, 0.75f, 0.25f, 0.75f, 0.75f, 0.25f, 0.75f}, atlasUvs);
+
+            f.undo();
+            assertEquals(1, ext.inputs.size());
+            assertSame(initialInput, ext.current());
+            assertSame(initialTexture, f.meshSource.texture());
+            assertSame(EditorTextureRegistrationFixture.TextureState.MODEL_IMAGE, f.meshSource.textureState());
+            assertArrayEquals(initialUvs, f.meshSource.uvs());
+
+            f.redo();
+            assertEquals(1, ext.inputs.size());
+            assertTrue(ext.current() instanceof EditorTextureRegistrationFixture.AtlasInput);
+            assertSame(EditorTextureRegistrationFixture.TextureState.TEXTURE_ATLAS, f.meshSource.textureState());
+            assertArrayEquals(atlasUvs, f.meshSource.uvs());
+        });
+    }
+
+    @Test
+    void preValidationRejectsBeforeOpeningUndoGroup() throws Exception {
+        onEdt(() -> {
+            final var f = new EditorTextureRegistrationFixture();
+            final ModelImageBinding first = f.textures().registerImageAndBind(png("first", 16, 16), MESH);
+            final var atlas =
+                    new EditorTextureRegistrationFixture.Atlas(new EditorTextureRegistrationFixture.Guid("atlas-01"));
+            f.manager.textureAtlases.add(atlas);
+
+            final int beginsBefore = f.begins;
+            final int historyBefore = f.history.size();
+
+            // Absent ArtMesh
+            assertThrows(
+                    NoSuchElementException.class,
+                    () -> f.textures().rebindModelImage(new ArtMeshId("missing"), first.modelImageId(), true, true));
+
+            // ArtMesh without texture-input extension (MESH2 is unbound)
+            assertThrows(
+                    IllegalStateException.class,
+                    () -> f.textures().rebindModelImage(MESH2, first.modelImageId(), true, true));
+
+            // Absent ModelImageId
+            assertThrows(
+                    NoSuchElementException.class,
+                    () -> f.textures().rebindModelImage(MESH, new ModelImageId("absent"), true, true));
+
+            // Absent TextureAtlasId
+            assertThrows(
+                    NoSuchElementException.class,
+                    () -> f.textures().rebindTextureAtlasRegion(MESH, new TextureAtlasId("absent"), true, true));
+
+            // Locked ArtMesh
+            f.meshSource.locked = true;
+            assertThrows(
+                    IllegalStateException.class,
+                    () -> f.textures().rebindModelImage(MESH, first.modelImageId(), true, true));
+            assertThrows(
+                    IllegalStateException.class,
+                    () -> f.textures().rebindTextureAtlasRegion(MESH, new TextureAtlasId("atlas-01"), true, true));
+
+            assertEquals(beginsBefore, f.begins, "pre-validation must reject before opening an Undo group");
+            assertEquals(historyBefore, f.history.size());
+        });
+    }
+
+    @Test
+    void rollsBackOriginalInputsTextureAndUvsWhenApplyFails() throws Exception {
+        onEdt(() -> {
+            final var f = new EditorTextureRegistrationFixture();
+            final ModelImageBinding first = f.textures().registerImageAndBind(png("first", 16, 16), MESH);
+            final ModelImageBinding second = f.textures().registerImageAndBind(png("second", 32, 32), MESH2);
+
+            final var ext = f.meshSource.textureInputExtension();
+            final Object initialInput = ext.current();
+            final Object initialTexture = f.meshSource.texture();
+            final Object initialState = f.meshSource.textureState();
+            final float[] initialUvs = f.meshSource.uvs().clone();
+            final int historyBefore = f.history.size();
+
+            f.failCachedImage = true;
+            assertThrows(
+                    IllegalStateException.class,
+                    () -> f.textures().rebindModelImage(MESH, second.modelImageId(), true, true));
+
+            assertEquals(historyBefore, f.history.size());
+            assertEquals(1, ext.inputs.size());
+            assertSame(initialInput, ext.inputs.get(0));
+            assertSame(initialInput, ext.current());
+            assertSame(initialTexture, f.meshSource.texture());
+            assertSame(initialState, f.meshSource.textureState());
+            assertArrayEquals(initialUvs, f.meshSource.uvs());
+        });
+    }
+
+    @Test
+    void bindModelImageStillRejectsAlreadyBoundMesh() throws Exception {
+        onEdt(() -> {
+            final var f = new EditorTextureRegistrationFixture();
+            f.textures().registerImageAndBind(png("first", 16, 16), MESH);
+            final ModelImageBinding second = f.textures().registerImageAndBind(png("second", 32, 32), MESH2);
+
+            assertThrows(IllegalStateException.class, () -> f.textures().bindModelImage(second.modelImageId(), MESH));
+        });
+    }
+
+    private static AuthorizedImageContent png(final String label, final int width, final int height) {
+        final BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+        final ByteArrayOutputStream out = new ByteArrayOutputStream();
+        try {
+            ImageIO.write(image, "png", out);
+        } catch (IOException failure) {
+            throw new AssertionError(failure);
+        }
+        return AuthorizedImageContent.ofDimensions(out.toByteArray(), label, width, height);
+    }
+
+    private static void onEdt(final Runnable action) throws Exception {
+        final Throwable[] failure = new Throwable[1];
+        SwingUtilities.invokeAndWait(() -> {
+            try {
+                action.run();
+            } catch (Throwable caught) {
+                failure[0] = caught;
+            }
+        });
+        if (failure[0] instanceof Exception exception) throw exception;
+        if (failure[0] instanceof Error error) throw error;
+    }
+}

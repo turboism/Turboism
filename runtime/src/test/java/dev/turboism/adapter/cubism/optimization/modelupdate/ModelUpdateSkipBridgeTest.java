@@ -1620,6 +1620,293 @@ public class ModelUpdateSkipBridgeTest {
         }
     }
 
+    @Test
+    void steadyStateSkipWithLargeSelectionAvoidsCopyAndIteratorAndDetectsChanges() throws Exception {
+        final class ObservableSelectionList extends java.util.AbstractList<Object> implements java.util.RandomAccess {
+            private final ArrayList<Object> delegate;
+            int toArrayCalls;
+            int iteratorCalls;
+
+            ObservableSelectionList(final int count) {
+                this.delegate = new ArrayList<>(count);
+                for (int i = 0; i < count; i++) {
+                    delegate.add(new Object());
+                }
+            }
+
+            void resetCounters() {
+                toArrayCalls = 0;
+                iteratorCalls = 0;
+            }
+
+            @Override
+            public Object get(final int index) {
+                return delegate.get(index);
+            }
+
+            @Override
+            public int size() {
+                return delegate.size();
+            }
+
+            @Override
+            public Object set(final int index, final Object element) {
+                return delegate.set(index, element);
+            }
+
+            @Override
+            public boolean add(final Object element) {
+                return delegate.add(element);
+            }
+
+            @Override
+            public Object remove(final int index) {
+                return delegate.remove(index);
+            }
+
+            @Override
+            public Object[] toArray() {
+                toArrayCalls++;
+                return delegate.toArray();
+            }
+
+            @Override
+            public <T> T[] toArray(final T[] a) {
+                toArrayCalls++;
+                return delegate.toArray(a);
+            }
+
+            @Override
+            public java.util.Iterator<Object> iterator() {
+                iteratorCalls++;
+                return delegate.iterator();
+            }
+
+            @Override
+            public java.util.ListIterator<Object> listIterator() {
+                iteratorCalls++;
+                return delegate.listIterator();
+            }
+
+            @Override
+            public java.util.ListIterator<Object> listIterator(final int index) {
+                iteratorCalls++;
+                return delegate.listIterator(index);
+            }
+        }
+
+        Loader loader = host();
+        World world = new World(loader);
+        ObservableSelectionList selection = new ObservableSelectionList(1200);
+        set(world.ax, "i", selection);
+        try (ModelUpdateSkipBridge bridge = new ModelUpdateSkipBridge(T5303, loader)) {
+            bridge.install();
+            withProperties(ModelUpdateSkipBridge.ENABLE_PROPERTY, "true");
+            try {
+                // First frame (no baseline) materializes detached snapshot.
+                assertFalse(predicate().test(world.args()));
+                assertTrue(selection.toArrayCalls > 0, "initial baseline frame must copy selection");
+                after().accept(world.model);
+
+                // Steady-state skipped frames must not copy selection or allocate iterators.
+                selection.resetCounters();
+                for (int i = 0; i < 10; i++) {
+                    assertTrue(predicate().test(world.args()));
+                }
+                assertEquals(0, selection.toArrayCalls, "steady-state skip must not call toArray / List.copyOf");
+                assertEquals(0, selection.iteratorCalls, "steady-state skip must not allocate iterators");
+
+                // Replacing an element triggers SELECTION_CHANGED immediately and establishes new baseline.
+                long beforeSelChanged = bridge.snapshot().get("reject.SELECTION_CHANGED");
+                selection.set(777, new Object());
+                assertFalse(predicate().test(world.args()), "element replacement must prevent skip");
+                assertEquals(beforeSelChanged + 1L, (long) bridge.snapshot().get("reject.SELECTION_CHANGED"));
+                after().accept(world.model);
+
+                selection.resetCounters();
+                assertTrue(predicate().test(world.args()));
+                assertEquals(0, selection.toArrayCalls);
+                assertEquals(0, selection.iteratorCalls);
+
+                // Adding an element triggers SELECTION_CHANGED immediately.
+                beforeSelChanged = bridge.snapshot().get("reject.SELECTION_CHANGED");
+                selection.add(new Object());
+                assertFalse(predicate().test(world.args()), "element addition must prevent skip");
+                assertEquals(beforeSelChanged + 1L, (long) bridge.snapshot().get("reject.SELECTION_CHANGED"));
+                after().accept(world.model);
+
+                selection.resetCounters();
+                assertTrue(predicate().test(world.args()));
+                assertEquals(0, selection.toArrayCalls);
+                assertEquals(0, selection.iteratorCalls);
+
+                // Removing an element triggers SELECTION_CHANGED immediately.
+                beforeSelChanged = bridge.snapshot().get("reject.SELECTION_CHANGED");
+                selection.remove(selection.size() - 1);
+                assertFalse(predicate().test(world.args()), "element removal must prevent skip");
+                assertEquals(beforeSelChanged + 1L, (long) bridge.snapshot().get("reject.SELECTION_CHANGED"));
+                after().accept(world.model);
+                assertTrue(predicate().test(world.args()));
+
+                // Null liveSelection returns MISSING_REQUIRED_STATE without failing.
+                long beforeMissing = bridge.snapshot().get("reject.MISSING_REQUIRED_STATE");
+                long beforeFailures = bridge.snapshot().get("failures");
+                set(world.ax, "i", null);
+                assertFalse(predicate().test(world.args()), "null liveSelection must not skip");
+                assertEquals(beforeMissing + 1L, (long) bridge.snapshot().get("reject.MISSING_REQUIRED_STATE"));
+                assertEquals(beforeFailures, (long) bridge.snapshot().get("failures"));
+
+                // Re-establish valid baseline, then inject a null element into liveSelection.
+                set(world.ax, "i", selection);
+                after().accept(world.model);
+                assertFalse(predicate().test(world.args()));
+                after().accept(world.model);
+                assertTrue(predicate().test(world.args()));
+
+                Object saved = selection.set(500, null);
+                beforeFailures = bridge.snapshot().get("failures");
+                assertFalse(
+                        predicate().test(world.args()), "null element in liveSelection must conservatively not skip");
+                assertEquals(
+                        beforeFailures + 1L,
+                        (long) bridge.snapshot().get("failures"),
+                        "null element in liveSelection must fall back via failure path");
+
+                // Removing null element recovers cleanly.
+                selection.set(500, saved);
+                after().accept(world.model);
+                assertFalse(predicate().test(world.args()));
+                after().accept(world.model);
+                assertTrue(predicate().test(world.args()));
+            } finally {
+                PropertiesBackup.revert();
+            }
+        }
+    }
+
+    @Test
+    void nonSkipNoBaselineAndProbeFramesMaterializeDetachedSelectionCopy() throws Exception {
+        // 1. No-baseline frame and non-skip frame must materialize detached copies.
+        Loader loader = host();
+        World world = new World(loader);
+        ArrayList<Object> liveSelection = new ArrayList<>(List.of(new Object(), new Object()));
+        set(world.ax, "i", liveSelection);
+        try (ModelUpdateSkipBridge bridge = new ModelUpdateSkipBridge(T5303, loader)) {
+            bridge.install();
+            withProperties(ModelUpdateSkipBridge.ENABLE_PROPERTY, "true");
+            try {
+                // No-baseline frame establishes baseline with detached copy.
+                assertFalse(predicate().test(world.args()));
+                after().accept(world.model);
+                // In-place mutation of host liveSelection must be detected on next frame.
+                liveSelection.set(0, new Object());
+                long beforeSelChanged = bridge.snapshot().get("reject.SELECTION_CHANGED");
+                assertFalse(predicate().test(world.args()), "in-place mutation after no-baseline must not skip");
+                assertEquals(beforeSelChanged + 1L, (long) bridge.snapshot().get("reject.SELECTION_CHANGED"));
+                after().accept(world.model);
+                assertTrue(predicate().test(world.args()));
+
+                // Non-skip frame (document modified) establishes new baseline with detached copy.
+                set(world.doc, "lastModified", 99L);
+                assertFalse(predicate().test(world.args()));
+                after().accept(world.model);
+                liveSelection.add(new Object());
+                beforeSelChanged = bridge.snapshot().get("reject.SELECTION_CHANGED");
+                assertFalse(predicate().test(world.args()), "in-place mutation after non-skip frame must not skip");
+                assertEquals(beforeSelChanged + 1L, (long) bridge.snapshot().get("reject.SELECTION_CHANGED"));
+            } finally {
+                PropertiesBackup.revert();
+            }
+        }
+
+        // 2. Probe-mode frame (Decision.SKIP with probe=true) must also materialize detached copy.
+        Loader probeLoader = host();
+        World probeWorld = new World(probeLoader);
+        ArrayList<Object> probeSelection = new ArrayList<>(List.of(new Object(), new Object()));
+        set(probeWorld.ax, "i", probeSelection);
+        try (ModelUpdateSkipBridge bridge = new ModelUpdateSkipBridge(T5303, probeLoader)) {
+            bridge.install();
+            withProperties(ModelUpdateSkipBridge.ENABLE_PROPERTY, "true", ModelUpdateSkipBridge.PROBE_PROPERTY, "true");
+            try {
+                assertFalse(predicate().test(probeWorld.args()));
+                after().accept(probeWorld.model);
+
+                // Probe mode: decided skip still runs native and materializes pendingFrame.
+                long beforeDecidedSkip = bridge.snapshot().get("decidedSkip");
+                assertFalse(predicate().test(probeWorld.args()));
+                assertEquals(beforeDecidedSkip + 1L, (long) bridge.snapshot().get("decidedSkip"));
+                after().accept(probeWorld.model);
+                assertEquals(0L, (long) bridge.snapshot().get("probeMismatch"));
+
+                // Mutate liveSelection in-place after probe-mode updateCompleted: next frame must detect change.
+                probeSelection.set(1, new Object());
+                long beforeSelChanged = bridge.snapshot().get("reject.SELECTION_CHANGED");
+                assertFalse(predicate().test(probeWorld.args()));
+                assertEquals(beforeSelChanged + 1L, (long) bridge.snapshot().get("reject.SELECTION_CHANGED"));
+            } finally {
+                PropertiesBackup.revert();
+            }
+        }
+    }
+
+    @Test
+    void steadyStateSkipBenchmarkAcrossSelectionSizes() throws Exception {
+        final com.sun.management.ThreadMXBean threadMx =
+                (com.sun.management.ThreadMXBean) java.lang.management.ManagementFactory.getThreadMXBean();
+        final long tid = Thread.currentThread().getId();
+        final int[] sizes = {500, 1000, 2000};
+        final int warmupFrames = 10_000;
+        final int measuredFrames = 20_000;
+        for (int size : sizes) {
+            Loader loader = host();
+            World world = new World(loader);
+            ArrayList<Object> selection = new ArrayList<>(size);
+            for (int i = 0; i < size; i++) {
+                selection.add(new Object());
+            }
+            set(world.ax, "i", selection);
+            Object[] args = world.args();
+            try (ModelUpdateSkipBridge bridge = new ModelUpdateSkipBridge(T5303, loader)) {
+                bridge.install();
+                withProperties(ModelUpdateSkipBridge.ENABLE_PROPERTY, "true");
+                try {
+                    Predicate<Object[]> pred = predicate();
+                    assertFalse(pred.test(args));
+                    after().accept(world.model);
+                    assertTrue(pred.test(args));
+
+                    for (int i = 0; i < warmupFrames; i++) {
+                        assertTrue(pred.test(args));
+                    }
+
+                    long allocBefore = threadMx.getThreadAllocatedBytes(tid);
+                    long startNanos = System.nanoTime();
+                    for (int i = 0; i < measuredFrames; i++) {
+                        assertTrue(pred.test(args));
+                    }
+                    long elapsedNanos = System.nanoTime() - startNanos;
+                    long allocAfter = threadMx.getThreadAllocatedBytes(tid);
+                    long bytesPerFrame = (allocAfter - allocBefore) / measuredFrames;
+                    double nanosPerFrame = (double) elapsedNanos / measuredFrames;
+                    System.out.printf(
+                            Locale.ROOT,
+                            "[BENCH] selectionSize=%d frames=%d nsPerFrame=%.1f bytesPerFrame=%d totalBytes=%d%n",
+                            size,
+                            measuredFrames,
+                            nanosPerFrame,
+                            bytesPerFrame,
+                            allocAfter - allocBefore);
+                    assertEquals(
+                            0L,
+                            bytesPerFrame,
+                            "steady-state skip must allocate 0 bytes/frame for selectionSize=" + size);
+                } finally {
+                    PropertiesBackup.revert();
+                }
+            }
+        }
+    }
+
     private static void fireProjectLifecycle(
             final ProjectFileLifecycleCoordinator lifecycle,
             final ProjectFileOperationType type,
