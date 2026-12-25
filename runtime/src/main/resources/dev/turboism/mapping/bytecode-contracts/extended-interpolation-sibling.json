@@ -6,8 +6,8 @@
   "cubismVersion": "5.3.02",
   "methods": {
     "default": {
-      "owner": "*",
-      "method": "*",
+      "owner": "com/live2d/cubism/doc/model/interpolator/extendedInterpolation/l",
+      "method": "a",
       "descriptor": "(Lcom/live2d/cubism/doc/model/ACParameterControllableSource;)V",
       "scratchSlots": {
         "budget": 0,

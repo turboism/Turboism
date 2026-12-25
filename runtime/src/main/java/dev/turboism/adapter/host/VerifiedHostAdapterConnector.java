@@ -1022,7 +1022,20 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
             connectMark = wiringStep(connectTimeline, "panelBridges", connectMark);
             dev.turboism.runtime.log.RuntimeDiagnostics.info(
                     "host-bind", "Host connection build timeline:" + connectTimeline);
+            final List<VerifiedMemberResolver> uiResolvers = new ArrayList<>();
+            if (resolver != null) uiResolvers.add(resolver);
+            if (toolbar != null && toolbar.resolver() != null) uiResolvers.add(toolbar.resolver());
+            if (panel != null && panel.resolver() != null) uiResolvers.add(panel.resolver());
+            if (topMenu != null && topMenu.resolver() != null) uiResolvers.add(topMenu.resolver());
+            if (controlAppearance != null) uiResolvers.add(controlAppearance);
+            if (overlay != null && overlay.resolver() != null) uiResolvers.add(overlay.resolver());
+            final List<VerifiedMemberResolver> boundEditorUiResolvers = List.copyOf(uiResolvers);
             return new HostAdapterConnection() {
+                @Override
+                public List<VerifiedMemberResolver> editorUiResolvers() {
+                    return boundEditorUiResolvers;
+                }
+
                 @Override
                 public dev.turboism.ui.workspace.WorkspaceHostProvider workspaceProvider() {
                     return workspace;

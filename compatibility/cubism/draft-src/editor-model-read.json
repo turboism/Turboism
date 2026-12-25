@@ -13429,6 +13429,252 @@
         "template": 6
       }
     ],
+    "cubism.editor-model.editable-mesh-extension.set-locked": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.mesh-generate-preset-setting.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 9
+      }
+    ],
+    "cubism.editor-model.mesh-generate-preset-setting.name": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.mesh-generate-preset-setting.setting": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.mesh-generate-preset-store.file": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.mesh-generate-preset-store.instance": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.mesh-generate-preset.big-object": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.mesh-generate-preset.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 9
+      }
+    ],
+    "cubism.editor-model.mesh-generate-preset.list": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.mesh-generate-preset.middle-object": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.mesh-generate-preset.small-object": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.mesh-generate-preset.version": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.mesh-generate-setting.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 9
+      }
+    ],
+    "cubism.editor-model.mesh-generate-setting.density-scale": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.mesh-generate-setting.inner-density": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.mesh-generate-setting.inner-margin": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.mesh-generate-setting.margin": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.mesh-generate-setting.min-bounds-pt": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.mesh-generate-setting.min-margin": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.mesh-generate-setting.outer-density": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.mesh-generate-setting.set-density-scale": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.mesh-generate-setting.set-inner-density": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.mesh-generate-setting.set-inner-margin": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.mesh-generate-setting.set-margin": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.mesh-generate-setting.set-min-bounds-pt": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.mesh-generate-setting.set-min-margin": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.mesh-generate-setting.set-outer-density": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.mesh-generate-setting.set-threshold-alpha": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.mesh-generate-setting.threshold-alpha": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.mesh-generator-extension.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 9
+      }
+    ],
+    "cubism.editor-model.mesh-generator-extension.setting": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.serialize.instance": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.serialize.read-xml-file": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.subdivision-extension.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 9
+      }
+    ],
+    "cubism.editor-model.subdivision-extension.create": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.subdivision-extension.enabled": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.subdivision-extension.set-enabled": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.subdivision-extension.set-subdivide-div": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.subdivision-extension.set-use-edge-refine": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.subdivision-extension.subdivide-div": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.subdivision-extension.use-edge-refine": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
     "cubism.editor-model.art-path-source.set-line-alignment": [
       {
         "versions": "5.0.00-5.3.05",

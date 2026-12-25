@@ -157,7 +157,8 @@ public final class EventSubscriptionPermissionCatalog {
                 || subscriptionType.isAssignableFrom(ModelUpdateEvent.Before.class)) {
             permissions.add(PermissionIds.TURBOISM_CUBISM_MODEL_INTERCEPT);
         }
-        if (covers(subscriptionType, AppearanceChangedEvent.class)) {
+        if (covers(subscriptionType, AppearanceChangedEvent.class)
+                || covers(subscriptionType, AppearanceChangedEvent.Family.class)) {
             permissions.add(PermissionIds.TURBOISM_UI_APPEARANCE_OBSERVE);
         }
         if (covers(subscriptionType, BackupCompletedEvent.class)
@@ -198,10 +199,12 @@ public final class EventSubscriptionPermissionCatalog {
         if (subscriptionType.isAssignableFrom(PerformanceSampleEvent.class)) {
             permissions.add(PermissionIds.TURBOISM_PERFORMANCE_SAMPLE_OBSERVE);
         }
-        if (covers(subscriptionType, ActionInvocationEvent.class)) {
+        if (covers(subscriptionType, ActionInvocationEvent.class)
+                || covers(subscriptionType, ActionInvocationEvent.Family.class)) {
             permissions.add(PermissionIds.TURBOISM_ACTION_INVOCATION_OBSERVE);
         }
-        if (covers(subscriptionType, PluginLifecycleEvent.class)) {
+        if (covers(subscriptionType, PluginLifecycleEvent.class)
+                || covers(subscriptionType, PluginLifecycleEvent.Family.class)) {
             permissions.add(PermissionIds.TURBOISM_PLUGIN_LIFECYCLE_OBSERVE);
         }
         if (subscriptionType.isAssignableFrom(ParameterValueEvent.On.class)
@@ -249,28 +252,16 @@ public final class EventSubscriptionPermissionCatalog {
     }
 
     /**
-     * Reports whether a subscription on {@code subscriptionType} observes {@code state}.
+     * Reports whether a subscription on {@code subscriptionType} observes {@code familyOrState}.
      *
-     * <p>Three cases count: the subscription is the state itself, the state implements the
-     * subscription type, or the subscription type is the state's declaring family root. A family
-     * root subscription therefore covers every member state, while a member-state subscription
-     * covers only itself.</p>
+     * <p>Two inheritance cases count: the subscription type is a supertype of {@code familyOrState}
+     * (covering root/family subscriptions and exact matches), or {@code familyOrState} is a
+     * supertype of {@code subscriptionType} (covering member-state subscriptions against a sealed
+     * family root).</p>
      */
     private static boolean covers(
             final Class<? extends EventBus.TurboismEvent> subscriptionType,
-            final Class<? extends EventBus.TurboismEvent> state) {
-        if (subscriptionType.isAssignableFrom(state)) {
-            return true;
-        }
-        return topLevelType(subscriptionType) == state;
-    }
-
-    /** Returns the outermost declaring type of {@code type}, or {@code type} itself. */
-    private static Class<?> topLevelType(final Class<?> type) {
-        Class<?> current = type;
-        while (current.getDeclaringClass() != null) {
-            current = current.getDeclaringClass();
-        }
-        return current;
+            final Class<? extends EventBus.TurboismEvent> familyOrState) {
+        return subscriptionType.isAssignableFrom(familyOrState) || familyOrState.isAssignableFrom(subscriptionType);
     }
 }

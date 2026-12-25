@@ -1,0 +1,67 @@
+{
+  "format": "turboism.bytecode.contract",
+  "schemaVersion": 1,
+  "contractId": "editor-history-ingress",
+  "status": "VERIFIED",
+  "cubismVersion": "5.0-5.3",
+  "methods": {
+    "nativeEditBegin": {
+      "owner": "com/live2d/cubism/doc/modeling/CModelingEditMode_Main",
+      "method": "beginEdit",
+      "descriptor": "(Ljava/lang/String;)Lcom/live2d/undo/GroupUndo;",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "nativeUndoAddEdit": {
+      "owner": "com/live2d/undo/CUndoManager",
+      "method": "addEdit",
+      "descriptor": "(Lcom/live2d/undo/ACUndoable;)Z",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "swingUndoManagerAddEdit": {
+      "owner": "jp/noids/ui/l/n",
+      "method": "addEdit",
+      "descriptor": "(Ljavax/swing/undo/UndoableEdit;)Z",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "swingUndoManagerUndo": {
+      "owner": "jp/noids/ui/l/n",
+      "method": "undo",
+      "descriptor": "()V",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "swingUndoManagerRedo": {
+      "owner": "jp/noids/ui/l/n",
+      "method": "redo",
+      "descriptor": "()V",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "swingAltUndoManagerAddEdit": {
+      "owner": "jp/noids/ui/l/g",
+      "method": "addEdit",
+      "descriptor": "(Ljavax/swing/undo/UndoableEdit;)Z",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    }
+  },
+  "metadata": {
+    "transformer": "dev.turboism.adapter.cubism.editor.history.SwingUndoTransformer",
+    "description": "Reviewed native edit-begin, CUndoManager, and Swing UndoManager ingress method contracts across Cubism 5.0.00-5.3.05."
+  }
+}

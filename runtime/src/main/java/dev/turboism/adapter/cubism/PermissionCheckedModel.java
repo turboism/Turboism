@@ -488,6 +488,50 @@ final class PermissionCheckedModel implements CubismModel {
     }
 
     @Override
+    public dev.turboism.sdk.cubism.model.AutoMeshPresetCatalog autoMeshPresets() {
+        facade.requireModelRead("model.autoMeshPresets");
+        final dev.turboism.sdk.cubism.model.AutoMeshPresetCatalog catalog = delegate.autoMeshPresets();
+        return new dev.turboism.sdk.cubism.model.AutoMeshPresetCatalog() {
+            @Override
+            public List<dev.turboism.sdk.cubism.model.AutoMeshPreset> presets() {
+                facade.requireModelRead("model.autoMeshPresets.presets");
+                return catalog.presets();
+            }
+
+            @Override
+            public List<dev.turboism.sdk.cubism.model.AutoMeshPreset> defaultPresets() {
+                facade.requireModelRead("model.autoMeshPresets.defaultPresets");
+                return catalog.defaultPresets();
+            }
+
+            @Override
+            public List<dev.turboism.sdk.cubism.model.AutoMeshPreset> userPresets() {
+                facade.requireModelRead("model.autoMeshPresets.userPresets");
+                return catalog.userPresets();
+            }
+
+            @Override
+            public java.util.Optional<dev.turboism.sdk.cubism.model.AutoMeshPreset> find(final String name) {
+                facade.requireModelRead("model.autoMeshPresets.find");
+                return catalog.find(name);
+            }
+
+            @Override
+            public void applyTo(final dev.turboism.sdk.cubism.model.Drawable drawable, final String presetName) {
+                facade.requireModelWrite("model.autoMeshPresets.applyTo");
+                final dev.turboism.sdk.cubism.model.Drawable unwrapped =
+                        facade.unwrapDrawable(java.util.Objects.requireNonNull(drawable, "drawable"));
+                final String name = java.util.Objects.requireNonNull(presetName, "presetName");
+                facade.runSemantic(
+                        CubismOperation.UPDATE_DRAWABLE_PROPERTIES,
+                        unwrapped.id().value(),
+                        unwrapped::storedAutoMeshOptions,
+                        () -> catalog.applyTo(unwrapped, name));
+            }
+        };
+    }
+
+    @Override
     public List<dev.turboism.sdk.cubism.model.AnimationDocument> animationDocuments() {
         facade.requireModelRead("model.animationDocuments");
         return delegate.animationDocuments().stream()

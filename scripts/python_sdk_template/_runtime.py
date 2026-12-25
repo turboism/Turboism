@@ -23,6 +23,7 @@ import ctypes
 import errno
 import functools
 import importlib.util
+import inspect
 import io
 import mmap
 import os
@@ -31,6 +32,7 @@ import socket
 import struct
 import sys
 import threading
+import time
 import traceback
 import types
 import warnings
@@ -1996,34 +1998,220 @@ def _discover_declared_hooks(target: Any) -> dict[str, Callable[..., Any]]:
 
 
 _PLUGIN_CUSTOM_EVENT_TYPE = "dev.turboism.sdk.event.PluginCustomEvent"
+_TURBOISM_EVENT_ROOT_TYPES = frozenset(
+    {
+        "dev.turboism.sdk.event.EventBus$TurboismEvent",
+        "dev.turboism.sdk.event.TurboismEvent",
+    }
+)
+_KNOWN_EVENT_TYPES_CACHE: frozenset[str] | None | bool = False
 
 
-def _discover_subscribed_events(
+def _load_known_event_types() -> frozenset[str] | None:
+    """Loads the build-time generated set of admitted ``TurboismEvent`` binary type names if available."""
+    global _KNOWN_EVENT_TYPES_CACHE  # noqa: PLW0603
+    if _KNOWN_EVENT_TYPES_CACHE is not False:
+        return _KNOWN_EVENT_TYPES_CACHE if isinstance(_KNOWN_EVENT_TYPES_CACHE, frozenset) else None
+    try:
+        from turboism import _dispatch_table  # type: ignore[attr-defined]
+
+        raw_types = getattr(_dispatch_table, "EVENT_TYPES", None)
+        if isinstance(raw_types, (frozenset, set, tuple, list)) and raw_types:
+            _KNOWN_EVENT_TYPES_CACHE = frozenset(str(item) for item in raw_types)
+            return _KNOWN_EVENT_TYPES_CACHE
+    except Exception:  # noqa: BLE001
+        pass
+    _KNOWN_EVENT_TYPES_CACHE = None
+    return None
+
+
+def _is_valid_event_type_class(event_cls: type[Any], type_name: str) -> bool:
+    known = _load_known_event_types()
+    if known is not None:
+        return type_name in known
+    if getattr(event_cls, "__turboism_is_event__", False):
+        return True
+    for base in event_cls.__mro__:
+        if getattr(base, "__turboism_type__", None) in _TURBOISM_EVENT_ROOT_TYPES:
+            return True
+    return False
+
+
+def _validate_event_type_target(event_type: Any) -> str:
+    """Validates that ``event_type`` is a legal ``TurboismEvent`` class or binary type name."""
+    if isinstance(event_type, str):
+        type_name = event_type.strip()
+        if not type_name or any(ch.isspace() for ch in type_name) or "." not in type_name:
+            raise ValueError(f"Invalid SDK event type: {event_type!r}")
+        if type_name == _PLUGIN_CUSTOM_EVENT_TYPE:
+            raise ValueError(
+                "PluginCustomEvent requires provider_id and event_id keyword arguments in @subscribe_event"
+            )
+        known = _load_known_event_types()
+        if known is not None and type_name not in known:
+            raise TypeError(f"Event type {type_name!r} is not a valid TurboismEvent type")
+        return type_name
+    if isinstance(event_type, type):
+        raw_name = getattr(event_type, "__turboism_type__", "")
+        if not isinstance(raw_name, str) or not raw_name.strip():
+            raise TypeError(
+                f"Invalid SDK event type {event_type!r}: expected a TurboismEvent subclass"
+            )
+        type_name = raw_name.strip()
+        if type_name == _PLUGIN_CUSTOM_EVENT_TYPE:
+            raise ValueError(
+                "PluginCustomEvent requires provider_id and event_id keyword arguments in @subscribe_event"
+            )
+        if not _is_valid_event_type_class(event_type, type_name):
+            raise TypeError(
+                f"Event type {event_type!r} ({type_name}) is not a valid TurboismEvent type"
+            )
+        return type_name
+    raise TypeError(f"Invalid SDK event type {event_type!r}: expected a TurboismEvent subclass")
+
+
+def _validate_event_subscriber_callable(fn: Any, *, bound: bool) -> None:
+    """Validates that an ``@subscribe_event`` handler is synchronous and accepts one event parameter."""
+    if isinstance(fn, (staticmethod, classmethod)) or not callable(fn):
+        raise TypeError(f"@subscribe_event handler must be a synchronous callable, got {fn!r}")
+    handler_name = getattr(fn, "__qualname__", None) or getattr(fn, "__name__", None) or repr(fn)
+    call_target = (
+        fn if inspect.isfunction(fn) or inspect.ismethod(fn) else getattr(fn, "__call__", fn)
+    )
+    if (
+        inspect.iscoroutinefunction(fn)
+        or inspect.isasyncgenfunction(fn)
+        or inspect.iscoroutinefunction(call_target)
+        or inspect.isasyncgenfunction(call_target)
+    ):
+        raise TypeError(
+            f"@subscribe_event handler {handler_name!r} must be a synchronous callable; "
+            "async def coroutine functions are not supported"
+        )
+    try:
+        sig = inspect.signature(fn)
+    except (TypeError, ValueError) as exc:
+        raise TypeError(
+            f"@subscribe_event handler {handler_name!r} signature cannot be inspected"
+        ) from exc
+    pos_params = [
+        p
+        for p in sig.parameters.values()
+        if p.kind in (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
+    ]
+    has_varargs = any(p.kind == inspect.Parameter.VAR_POSITIONAL for p in sig.parameters.values())
+    req_kwonly = [
+        p
+        for p in sig.parameters.values()
+        if p.kind == inspect.Parameter.KEYWORD_ONLY and p.default is inspect.Parameter.empty
+    ]
+    if req_kwonly:
+        raise TypeError(
+            f"@subscribe_event handler {handler_name!r} must accept only a single event parameter, "
+            f"got required keyword-only parameters {[p.name for p in req_kwonly]}"
+        )
+    if bound:
+        expected = 1
+    else:
+        qualname = getattr(fn, "__qualname__", "") or ""
+        is_method_def = (
+            inspect.isfunction(fn)
+            and "." in qualname
+            and not qualname.rsplit(".", 1)[0].endswith("<locals>")
+        )
+        expected = 2 if is_method_def else 1
+    if has_varargs or len(pos_params) != expected:
+        if expected == 2:
+            raise TypeError(
+                f"@subscribe_event method {handler_name!r} must declare exactly (self, event), "
+                f"got signature {sig}"
+            )
+        raise TypeError(
+            f"@subscribe_event handler {handler_name!r} must declare exactly one event parameter, "
+            f"got signature {sig}"
+        )
+
+
+def _discover_subscribed_event_descriptors(
     target: Any,
-) -> list[tuple[Callable[..., Any], str, SdkEnum, tuple[str, str] | None]]:
-    """Scans ``target`` for ``@subscribe_event`` methods in deterministic order."""
-    found: list[tuple[Callable[..., Any], str, SdkEnum, tuple[str, str] | None]] = []
+) -> list[dict[str, Any]]:
+    """Scans and validates ``@subscribe_event`` methods on ``target`` in deterministic order."""
+    found: list[dict[str, Any]] = []
+    owner_name = (
+        getattr(target, "__name__", None)
+        if isinstance(target, types.ModuleType)
+        else f"{type(target).__module__}.{type(target).__qualname__}"
+    )
+    target_boundary = getattr(target, "__turboism_failure_boundary__", None)
+    if not isinstance(target_boundary, str) or not target_boundary.strip():
+        target_boundary = None
+    else:
+        target_boundary = target_boundary.strip()
+    target_no_intercept = bool(getattr(target, "__turboism_no_failure_interception__", False))
+
     for attr_name in dir(target):
         if attr_name.startswith("__"):
             continue
         member = getattr(target, attr_name, None)
         event_type_name = getattr(member, "__turboism_subscribe_event__", None)
         custom_topic = getattr(member, "__turboism_subscribe_custom__", None)
-        if callable(member) and (event_type_name or custom_topic):
-            priority = getattr(member, "__turboism_subscribe_priority__", None)
-            if not isinstance(priority, SdkEnum):
-                priority = SdkEnumValue(_EVENT_PRIORITY_TYPE, "NORMAL")
-            resolved_type = str(event_type_name) if event_type_name else _PLUGIN_CUSTOM_EVENT_TYPE
-            topic_tuple: tuple[str, str] | None = None
+        if not (event_type_name or custom_topic):
+            continue
+        _validate_event_subscriber_callable(member, bound=True)
+        priority = getattr(member, "__turboism_subscribe_priority__", None)
+        if not isinstance(priority, SdkEnum):
+            priority = SdkEnumValue(_EVENT_PRIORITY_TYPE, "NORMAL")
+        topic_tuple: tuple[str, str] | None = None
+        if custom_topic is not None:
             if (
-                isinstance(custom_topic, tuple)
-                and len(custom_topic) == 2
-                and isinstance(custom_topic[0], str)
-                and isinstance(custom_topic[1], str)
+                not isinstance(custom_topic, tuple)
+                or len(custom_topic) != 2
+                or not isinstance(custom_topic[0], str)
+                or not custom_topic[0].strip()
+                or not isinstance(custom_topic[1], str)
+                or not custom_topic[1].strip()
             ):
-                topic_tuple = (custom_topic[0], custom_topic[1])
-            found.append((member, resolved_type, priority, topic_tuple))
+                raise ValueError(
+                    f"Invalid custom event topic on subscriber {owner_name}#{attr_name}: {custom_topic!r}"
+                )
+            topic_tuple = (custom_topic[0].strip(), custom_topic[1].strip())
+            resolved_type = _PLUGIN_CUSTOM_EVENT_TYPE
+        else:
+            resolved_type = _validate_event_type_target(str(event_type_name))
+        member_boundary = getattr(member, "__turboism_failure_boundary__", None)
+        if isinstance(member_boundary, str) and member_boundary.strip():
+            failure_boundary = member_boundary.strip()
+        else:
+            failure_boundary = target_boundary
+        no_intercept = bool(
+            getattr(member, "__turboism_no_failure_interception__", False) or target_no_intercept
+        )
+        if topic_tuple is not None:
+            canonical_sig = f"{owner_name}#{attr_name}({topic_tuple[0]}:{topic_tuple[1]})"
+        else:
+            canonical_sig = f"{owner_name}#{attr_name}({resolved_type})"
+        found.append(
+            {
+                "member": member,
+                "event_type": resolved_type,
+                "priority": priority,
+                "custom_topic": topic_tuple,
+                "signature": canonical_sig,
+                "failure_boundary": failure_boundary,
+                "no_failure_interception": no_intercept,
+            }
+        )
     return found
+
+
+def _discover_subscribed_events(
+    target: Any,
+) -> list[tuple[Callable[..., Any], str, SdkEnum, tuple[str, str] | None]]:
+    """Scans ``target`` for ``@subscribe_event`` methods in deterministic order."""
+    return [
+        (entry["member"], entry["event_type"], entry["priority"], entry["custom_topic"])
+        for entry in _discover_subscribed_event_descriptors(target)
+    ]
 
 
 def _normalize_event_priority(priority: Any) -> SdkEnum:
@@ -2050,6 +2238,8 @@ def subscribe_event(
     *,
     provider_id: str | None = None,
     event_id: str | None = None,
+    failure_boundary: str | None = None,
+    no_failure_interception: bool = False,
 ) -> Callable[[Callable[..., None]], Callable[..., None]]:
     """Decorator marking a plugin method as an EventBus subscriber.
 
@@ -2057,6 +2247,13 @@ def subscribe_event(
     and contracted custom envelope events (``@subscribe_event(provider_id=..., event_id=..., priority=...)``).
     """
     resolved_priority = _normalize_event_priority(priority)
+    resolved_boundary: str | None = None
+    if failure_boundary is not None:
+        if not isinstance(failure_boundary, str) or not failure_boundary.strip():
+            raise ValueError(f"Invalid failure_boundary: {failure_boundary!r}")
+        resolved_boundary = failure_boundary.strip()
+    no_intercept_flag = bool(no_failure_interception)
+
     if provider_id is not None or event_id is not None:
         if not isinstance(provider_id, str) or not provider_id.strip():
             raise ValueError(f"Invalid custom event provider_id: {provider_id!r}")
@@ -2076,27 +2273,29 @@ def subscribe_event(
 
         def custom_decorator(fn: Callable[..., None]) -> Callable[..., None]:
             """Attach Turboism custom event subscription metadata to the decorated callback function."""
+            _validate_event_subscriber_callable(fn, bound=False)
             fn.__turboism_subscribe_event__ = _PLUGIN_CUSTOM_EVENT_TYPE  # type: ignore[attr-defined]
             fn.__turboism_subscribe_custom__ = topic  # type: ignore[attr-defined]
             fn.__turboism_subscribe_priority__ = resolved_priority  # type: ignore[attr-defined]
+            if resolved_boundary is not None:
+                fn.__turboism_failure_boundary__ = resolved_boundary  # type: ignore[attr-defined]
+            if no_intercept_flag:
+                fn.__turboism_no_failure_interception__ = True  # type: ignore[attr-defined]
             return fn
 
         return custom_decorator
 
-    type_name = (
-        event_type if isinstance(event_type, str) else getattr(event_type, "__turboism_type__", "")
-    )
-    if not type_name:
-        raise ValueError(f"Invalid SDK event type: {event_type!r}")
-    if type_name == _PLUGIN_CUSTOM_EVENT_TYPE:
-        raise ValueError(
-            "PluginCustomEvent requires provider_id and event_id keyword arguments in @subscribe_event"
-        )
+    type_name = _validate_event_type_target(event_type)
 
     def decorator(fn: Callable[..., None]) -> Callable[..., None]:
         """Attach Turboism event subscription metadata to the decorated callback function."""
+        _validate_event_subscriber_callable(fn, bound=False)
         fn.__turboism_subscribe_event__ = type_name  # type: ignore[attr-defined]
         fn.__turboism_subscribe_priority__ = resolved_priority  # type: ignore[attr-defined]
+        if resolved_boundary is not None:
+            fn.__turboism_failure_boundary__ = resolved_boundary  # type: ignore[attr-defined]
+        if no_intercept_flag:
+            fn.__turboism_no_failure_interception__ = True  # type: ignore[attr-defined]
         return fn
 
     return decorator
@@ -2109,28 +2308,34 @@ def register_event_subscribers(ctx: Any, target: Any) -> list[Any]:
         return []
     bus = ctx.event_bus()
     registrations: list[Any] = []
-    for member, event_type_name, priority, custom_topic in subscribers:
-        if custom_topic is not None:
-            provider_id, event_id = custom_topic
-            if isinstance(bus, SdkObject):
+    try:
+        for member, event_type_name, priority, custom_topic in subscribers:
+            if custom_topic is not None:
+                provider_id, event_id = custom_topic
+                if isinstance(bus, SdkObject):
+                    reg = _invoke_overload(
+                        "dev.turboism.sdk.event.EventBus",
+                        "subscribeCustom",
+                        bus._handle_id,
+                        (provider_id, event_id, priority, member),
+                    )
+                else:
+                    reg = bus.subscribe_custom(provider_id, event_id, priority, member)
+            elif isinstance(bus, SdkObject):
                 reg = _invoke_overload(
                     "dev.turboism.sdk.event.EventBus",
-                    "subscribeCustom",
+                    "subscribe",
                     bus._handle_id,
-                    (provider_id, event_id, priority, member),
+                    ({"$cls": event_type_name}, priority, member),
                 )
             else:
-                reg = bus.subscribe_custom(provider_id, event_id, priority, member)
-        elif isinstance(bus, SdkObject):
-            reg = _invoke_overload(
-                "dev.turboism.sdk.event.EventBus",
-                "subscribe",
-                bus._handle_id,
-                ({"$cls": event_type_name}, priority, member),
-            )
-        else:
-            reg = bus.subscribe({"$cls": event_type_name}, member)
-        registrations.append(reg)
+                reg = bus.subscribe({"$cls": event_type_name}, priority, member)
+            registrations.append(reg)
+    except BaseException:
+        for reg in reversed(registrations):
+            with contextlib.suppress(Exception):
+                reg.close()
+        raise
     return registrations
 
 
@@ -2679,7 +2884,15 @@ class BridgeConnection:
                         if cancel_handler is not None:
                             cancel_handler(exec_id)
                 elif (
-                    ftype in ("PL_INIT", "PL_ENABLE", "PL_DISABLE", "PL_SHUTDOWN")
+                    ftype
+                    in (
+                        "PL_LOAD",
+                        "PL_RUN_INIT",
+                        "PL_INIT",
+                        "PL_ENABLE",
+                        "PL_DISABLE",
+                        "PL_SHUTDOWN",
+                    )
                     and plugin_handler is not None
                 ):
                     threading.Thread(target=plugin_handler, args=(frame,), daemon=True).start()
@@ -2722,6 +2935,16 @@ class BridgeConnection:
         one_way = bool(frame.get("async", True))
         ctx_handle = frame.get("ctx")
         owner_id = frame.get("owner")
+        raw_evt = frame.get("evt")
+        event_type = raw_evt if isinstance(raw_evt, str) and raw_evt else None
+        raw_slow_ns = frame.get("slowNs")
+        slow_threshold_ns = (
+            int(raw_slow_ns)
+            if isinstance(raw_slow_ns, int)
+            and not isinstance(raw_slow_ns, bool)
+            and raw_slow_ns > 0
+            else 0
+        )
         with self._cb_lock:
             target = self._callbacks.get(cb_id)
         if target is None:
@@ -2766,23 +2989,102 @@ class BridgeConnection:
         pushed_sync_cb = not one_way and isinstance(req_id, int) and not isinstance(req_id, bool)
         if pushed_sync_cb:
             sync_cb_stack.append(int(req_id))
+        started_ns = time.perf_counter_ns() if one_way else 0
         try:
             args = [self.from_wire(a) for a in (frame.get("a") or [])]
             res = fn(*args)
+            if inspect.iscoroutine(res):
+                res.close()
+                fn_label = (
+                    getattr(fn, "__qualname__", None) or getattr(fn, "__name__", None) or repr(fn)
+                )
+                raise TypeError(
+                    f"Callback {cb_id} ({fn_label}) returned a coroutine object; "
+                    "async callbacks are not supported"
+                )
+            if inspect.isawaitable(res):
+                fn_label = (
+                    getattr(fn, "__qualname__", None) or getattr(fn, "__name__", None) or repr(fn)
+                )
+                raise TypeError(
+                    f"Callback {cb_id} ({fn_label}) returned an awaitable object; "
+                    "async callbacks are not supported"
+                )
             if not one_way and req_id is not None:
                 self.send_frame({"t": "CBR", "id": req_id, "ok": True, "v": self.to_wire(res)})
+            elif one_way and event_type is not None and slow_threshold_ns > 0:
+                elapsed_ns = time.perf_counter_ns() - started_ns
+                if elapsed_ns >= slow_threshold_ns:
+                    self._send_callback_diagnostic(
+                        cb_id=cb_id,
+                        owner_id=owner_id,
+                        ctx_handle=ctx_handle,
+                        method_name=method_name,
+                        event_type=event_type,
+                        status="slow",
+                        elapsed_ns=elapsed_ns,
+                    )
         except Exception as exc:  # noqa: BLE001
             if not one_way and req_id is not None:
                 self.send_frame(
                     {"t": "CBR", "id": req_id, "ok": False, "msg": f"{type(exc).__name__}: {exc}"}
                 )
             else:
+                elapsed_ns = time.perf_counter_ns() - started_ns
                 traceback.print_exc(file=sys.__stderr__)
                 sys.__stderr__.flush()
+                if event_type is not None:
+                    self._send_callback_diagnostic(
+                        cb_id=cb_id,
+                        owner_id=owner_id,
+                        ctx_handle=ctx_handle,
+                        method_name=method_name,
+                        event_type=event_type,
+                        status="failed",
+                        elapsed_ns=elapsed_ns,
+                        err_type=type(exc).__name__,
+                        msg=f"{type(exc).__name__}: {exc}",
+                    )
         finally:
             if pushed_sync_cb:
                 sync_cb_stack.pop()
             _THREAD_STATE.owner_id = None
+
+    def _send_callback_diagnostic(
+        self,
+        *,
+        cb_id: int,
+        owner_id: Any,
+        ctx_handle: Any,
+        method_name: Any,
+        event_type: str,
+        status: str,
+        elapsed_ns: int,
+        err_type: str | None = None,
+        msg: str | None = None,
+    ) -> None:
+        diag_frame: dict[str, Any] = {
+            "t": "CB_DIAG",
+            "cb": cb_id,
+            "evt": event_type,
+            "status": status,
+            "elapsedNs": max(0, int(elapsed_ns)),
+        }
+        if isinstance(owner_id, str) and owner_id:
+            diag_frame["owner"] = owner_id
+        if ctx_handle is not None:
+            diag_frame["ctx"] = int(ctx_handle)
+        if isinstance(method_name, str) and method_name:
+            diag_frame["m"] = method_name
+        if err_type:
+            diag_frame["errType"] = err_type
+        if msg:
+            diag_frame["msg"] = msg
+        try:
+            self.send_frame(diag_frame)
+        except Exception:  # noqa: BLE001
+            # Diagnostic telemetry must never crash the callback worker thread.
+            pass
 
 
 # ---------------------------------------------------------------------------
@@ -3111,7 +3413,7 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
             _THREAD_STATE.exec_id = None
             _THREAD_STATE.script_args = {}
             try:
-                if ftype == "PL_INIT":
+                if ftype in ("PL_LOAD", "PL_INIT"):
                     entry_path = Path(str(frame["path"]))
                     entry_symbol = str(frame.get("symbol") or "").strip()
                     owner_id = str(frame.get("owner") or "") or None
@@ -3159,22 +3461,35 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                                 vendor_dir_raw,
                                 added_vendor_path,
                             )
-                        init_fn = getattr(target, "init", None)
-                        if callable(init_fn):
-                            init_fn(ctx_obj)
+                        if ftype == "PL_INIT":
+                            init_fn = getattr(target, "init", None)
+                            if callable(init_fn):
+                                init_fn(ctx_obj)
                         declared_hooks = _discover_declared_hooks(target)
                         hook_ids = {
                             java_name: conn.register_callback(hook_fn, owner_id=owner_id)
                             for java_name, hook_fn in declared_hooks.items()
                         }
-                        subscribed_types = sorted(
-                            {
-                                etype
-                                for _fn, etype, _prio, _custom in _discover_subscribed_events(
-                                    target
-                                )
+                        discovered_subs = _discover_subscribed_event_descriptors(target)
+                        serialized_subs: list[dict[str, Any]] = []
+                        subscribed_type_set: set[str] = set()
+                        for sub in discovered_subs:
+                            cb_id = conn.register_callback(sub["member"], owner_id=owner_id)
+                            subscribed_type_set.add(sub["event_type"])
+                            sub_payload: dict[str, Any] = {
+                                "eventType": sub["event_type"],
+                                "priority": sub["priority"].name,
+                                "cb": cb_id,
+                                "signature": sub["signature"],
+                                "noFailureInterception": bool(sub["no_failure_interception"]),
                             }
-                        )
+                            if sub["custom_topic"] is not None:
+                                sub_payload["providerId"] = sub["custom_topic"][0]
+                                sub_payload["eventId"] = sub["custom_topic"][1]
+                            if sub["failure_boundary"] is not None:
+                                sub_payload["failureBoundary"] = sub["failure_boundary"]
+                            serialized_subs.append(sub_payload)
+                        subscribed_types = sorted(subscribed_type_set)
                     except BaseException:
                         with plugins_lock:
                             plugins.pop(plugin_key, None)
@@ -3195,6 +3510,40 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                             "ok": True,
                             "hooks": hook_ids,
                             "subscribedEvents": subscribed_types,
+                            "eventSubscribers": serialized_subs,
+                        }
+                    )
+                elif ftype == "PL_RUN_INIT":
+                    with plugins_lock:
+                        entry = plugins.get(plugin_key)
+                    if entry is None:
+                        raise RuntimeError(f"Python plugin is not loaded: {plugin_key}")
+                    (
+                        target,
+                        ctx_obj,
+                        owner_id,
+                        _mod_name,
+                        _plugin_dir,
+                        _added_sys_path,
+                        _vendor_dir,
+                        _added_vendor,
+                    ) = entry
+                    _THREAD_STATE.context = ctx_obj
+                    _THREAD_STATE.owner_id = owner_id
+                    init_fn = getattr(target, "init", None)
+                    if callable(init_fn):
+                        init_fn(ctx_obj)
+                    declared_hooks = _discover_declared_hooks(target)
+                    hook_ids = {
+                        java_name: conn.register_callback(hook_fn, owner_id=owner_id)
+                        for java_name, hook_fn in declared_hooks.items()
+                    }
+                    conn.send_frame(
+                        {
+                            "t": "PL_RES",
+                            "id": req_id,
+                            "ok": True,
+                            "hooks": hook_ids,
                         }
                     )
                 elif ftype == "PL_ENABLE":
@@ -3214,11 +3563,6 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                     ) = entry
                     _THREAD_STATE.context = ctx_obj
                     _THREAD_STATE.owner_id = owner_id
-                    close_plugin_event_regs(plugin_key)
-                    regs = register_event_subscribers(ctx_obj, target)
-                    if regs:
-                        with plugins_lock:
-                            plugin_event_regs[plugin_key] = regs
                     enable_fn = getattr(target, "enable", None)
                     if callable(enable_fn):
                         enable_fn()

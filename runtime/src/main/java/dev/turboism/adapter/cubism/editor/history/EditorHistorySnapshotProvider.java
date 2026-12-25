@@ -21,6 +21,7 @@ import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -54,6 +55,9 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
     private final HistoryLifecycleEvents lifecycleEvents = new HistoryLifecycleEvents();
     private final AtomicLong swingDecodeCount = new AtomicLong();
     private final AtomicLong swingObservationCount = new AtomicLong();
+    private final AtomicLong swingProjectCount = new AtomicLong();
+    private final AtomicLong standaloneNativeObservationCount = new AtomicLong();
+    private final AtomicLong standaloneNativeProjectCount = new AtomicLong();
     private final AtomicLong nativeProjectCount = new AtomicLong();
     private long revisionGeneration = -1;
     private long revision;
@@ -105,6 +109,11 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
         this.managerIdentities = Objects.requireNonNull(managerIdentities, "managerIdentities");
         this.swingDecoders = new SwingUndoDecoderRegistry(this.nativeDecoders, this.resolver);
     }
+
+    private static final Set<String> STANDALONE_NATIVE_OBSERVE_ALIASES = Set.of(
+            "cubism.editor-history.manager.class",
+            "cubism.editor-history.manager.entries",
+            "cubism.editor-history.manager.position");
 
     private static final Set<String> STANDALONE_NATIVE_MANAGER_READ_ALIASES = Set.of(
             "cubism.editor-history.manager.class",
@@ -201,6 +210,108 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
     }
 
     /**
+     * Lightweight observation summary for a sub-editor Swing {@code UndoManager}, capturing binding
+     * identity and cursor state without projecting a full {@link HistorySnapshot}.
+     *
+     * @param managerBindingId opaque weak-identity binding id for the Swing undo manager
+     * @param entryCount number of entries currently held by the manager
+     * @param position current undo cursor position ({@code 0..entryCount})
+     * @param canUndo whether the manager reports undo availability
+     * @param canRedo whether the manager reports redo availability
+     */
+    public record SwingObservationSummary(
+            String managerBindingId, int entryCount, int position, boolean canUndo, boolean canRedo) {
+        /**
+         * Creates a validated Swing observation summary.
+         *
+         * @param managerBindingId opaque weak-identity binding id for the Swing undo manager
+         * @param entryCount number of entries currently held by the manager
+         * @param position current undo cursor position ({@code 0..entryCount})
+         * @param canUndo whether the manager reports undo availability
+         * @param canRedo whether the manager reports redo availability
+         */
+        public SwingObservationSummary {
+            Objects.requireNonNull(managerBindingId, "managerBindingId");
+        }
+    }
+
+    /**
+     * Records a lightweight sub-editor Swing {@code UndoManager} push observation, updates manager
+     * tracking and dirty state, and publishes history lifecycle events without projecting a full
+     * {@link HistorySnapshot} or decoding entries.
+     *
+     * @param swingUndoManager host Swing {@code UndoManager} instance (tracked weakly)
+     * @param swingResolver verified {@code editor-swing-history} slice resolver
+     * @param kind lifecycle event kind describing the Swing undo operation
+     * @return the lightweight observation summary when the manager is available
+     */
+    public Optional<SwingObservationSummary> observeSwing(
+            final Object swingUndoManager,
+            final VerifiedMemberResolver swingResolver,
+            final HistoryLifecycleEvent.Kind kind) {
+        Objects.requireNonNull(swingUndoManager, "swingUndoManager");
+        Objects.requireNonNull(swingResolver, "swingResolver");
+        Objects.requireNonNull(kind, "kind");
+        swingObservationCount.incrementAndGet();
+        swingManagers.markDirty(swingUndoManager);
+        final long currentGeneration = generation.getAsLong();
+        if (currentGeneration <= 0) {
+            return Optional.empty();
+        }
+        try {
+            final int entryCount;
+            final int position;
+            final boolean canUndo;
+            final boolean canRedo;
+            if (isVerifiedInterfaceManager(swingUndoManager, swingResolver)) {
+                final Object rawEdits = swingResolver.invoke(
+                        EditorSwingHistorySliceLoader.MANAGER_INTERFACE_EDITS_ALIAS, swingUndoManager);
+                if (!(rawEdits instanceof List<?> list)) {
+                    return Optional.empty();
+                }
+                canUndo = flag(swingResolver.invoke(
+                        EditorSwingHistorySliceLoader.MANAGER_INTERFACE_CAN_UNDO_ALIAS, swingUndoManager));
+                canRedo = flag(swingResolver.invoke(
+                        EditorSwingHistorySliceLoader.MANAGER_INTERFACE_CAN_REDO_ALIAS, swingUndoManager));
+                final boolean groupActive = readSwingGroupActive(swingUndoManager, swingResolver);
+                entryCount = list.size();
+                position = resolveSwingPosition(list, entryCount, canUndo, canRedo, groupActive);
+            } else if (isVerifiedLegacyManager(swingUndoManager, swingResolver)) {
+                final Object rawEdits =
+                        swingResolver.invoke(EditorSwingHistorySliceLoader.MANAGER_EDITS_ALIAS, swingUndoManager);
+                if (!(rawEdits instanceof List<?> list)) {
+                    return Optional.empty();
+                }
+                canUndo = flag(
+                        swingResolver.invoke(EditorSwingHistorySliceLoader.MANAGER_CAN_UNDO_ALIAS, swingUndoManager));
+                canRedo = flag(
+                        swingResolver.invoke(EditorSwingHistorySliceLoader.MANAGER_CAN_REDO_ALIAS, swingUndoManager));
+                final boolean groupActive = readSwingGroupActive(swingUndoManager, swingResolver);
+                entryCount = list.size();
+                position = resolveSwingPosition(list, entryCount, canUndo, canRedo, groupActive);
+            } else if (swingUndoManager instanceof javax.swing.undo.UndoManager standardManager
+                    && swingResolver.authorizesFeature(
+                            EditorSwingHistorySliceLoader.ADAPTER_SLICE_ID,
+                            EditorSwingHistorySliceLoader.CAPABILITY_SWING_INGRESS,
+                            Set.of(EditorSwingHistorySliceLoader.MANAGER_CLASS_ALIAS))) {
+                canUndo = standardManager.canUndo();
+                canRedo = standardManager.canRedo();
+                final ShadowSummary shadow = swingManagers.shadowSummary(standardManager, canUndo, canRedo);
+                entryCount = shadow.entryCount();
+                position = shadow.position();
+            } else {
+                return Optional.empty();
+            }
+            final String managerId = swingManagerIdentities.idFor(swingUndoManager);
+            lifecycleEvents.on(kind, entryCount, position);
+            lifecycleEvents.after(kind, true, entryCount, position);
+            return Optional.of(new SwingObservationSummary(managerId, entryCount, position, canUndo, canRedo));
+        } catch (RuntimeException failure) {
+            return Optional.empty();
+        }
+    }
+
+    /**
      * Records a sub-editor Swing {@code UndoManager} observation, updates its read-only snapshot,
      * and publishes history lifecycle events.
      *
@@ -217,7 +328,7 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
         Objects.requireNonNull(swingResolver, "swingResolver");
         Objects.requireNonNull(kind, "kind");
         swingObservationCount.incrementAndGet();
-        swingManagers.track(swingUndoManager);
+        swingManagers.markDirty(swingUndoManager);
         final HistorySnapshot projected = swingSnapshot(swingUndoManager, swingResolver);
         if (projected.availability() != HistorySnapshot.Availability.AVAILABLE) {
             return Optional.empty();
@@ -227,6 +338,54 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
         lifecycleEvents.on(kind, count, pos);
         lifecycleEvents.after(kind, true, count, pos);
         return Optional.of(projected);
+    }
+
+    /**
+     * Records a lightweight standalone native {@code CUndoManager} push observation, updates
+     * manager tracking and dirty state, and publishes history lifecycle events in {@code O(1)}
+     * without projecting a full {@link HistorySnapshot} or decoding entries.
+     *
+     * @param nativeUndoManager standalone {@code CUndoManager} instance (tracked weakly)
+     * @param modelResolver verified {@code editor-model} slice resolver
+     * @param kind lifecycle event kind describing the operation
+     */
+    public void observeStandaloneNative(
+            final Object nativeUndoManager,
+            final VerifiedMemberResolver modelResolver,
+            final HistoryLifecycleEvent.Kind kind) {
+        Objects.requireNonNull(nativeUndoManager, "nativeUndoManager");
+        Objects.requireNonNull(modelResolver, "modelResolver");
+        Objects.requireNonNull(kind, "kind");
+        standaloneNativeObservationCount.incrementAndGet();
+        standaloneNativeManagers.markDirty(nativeUndoManager);
+        if (generation.getAsLong() <= 0) {
+            return;
+        }
+        if (!modelResolver.authorizesFeature(
+                EditorHistoryReadSelectorContract.ADAPTER_SLICE_ID,
+                EditorHistoryReadSelectorContract.CAPABILITY_ID,
+                STANDALONE_NATIVE_OBSERVE_ALIASES)) {
+            return;
+        }
+        try {
+            if (!modelResolver.isInstance("cubism.editor-history.manager.class", nativeUndoManager)) {
+                return;
+            }
+            final Object rawEntries = modelResolver.invoke("cubism.editor-history.manager.entries", nativeUndoManager);
+            if (!(rawEntries instanceof List<?> values)) {
+                return;
+            }
+            final int entryCount = values.size();
+            final int position =
+                    number(modelResolver.invoke("cubism.editor-history.manager.position", nativeUndoManager));
+            if (position < 0 || position > entryCount) {
+                return;
+            }
+            lifecycleEvents.on(kind, entryCount, position);
+            lifecycleEvents.after(kind, true, entryCount, position);
+        } catch (RuntimeException failure) {
+            // Standalone observation must fail closed without escaping onto the host event thread.
+        }
     }
 
     /**
@@ -246,7 +405,8 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
         Objects.requireNonNull(nativeUndoManager, "nativeUndoManager");
         Objects.requireNonNull(modelResolver, "modelResolver");
         Objects.requireNonNull(kind, "kind");
-        standaloneNativeManagers.track(nativeUndoManager);
+        standaloneNativeObservationCount.incrementAndGet();
+        standaloneNativeManagers.markDirty(nativeUndoManager);
         final HistorySnapshot projected = standaloneNativeSnapshot(nativeUndoManager, modelResolver);
         if (projected.availability() != HistorySnapshot.Availability.AVAILABLE) {
             return Optional.empty();
@@ -334,34 +494,57 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
         if (position < 0 || position > values.size()) {
             return HistorySnapshot.unavailable();
         }
-        final ArrayList<HistoryEntry> entries = new ArrayList<>(values.size());
-        for (int index = 0; index < values.size(); index++) {
-            final Object entry = values.get(index);
-            if (!modelResolver.isInstance("cubism.editor-history.entry.class", entry)) {
-                return HistorySnapshot.unavailable();
-            }
-            final Object label = modelResolver.invoke("cubism.editor-history.entry.presentation-name", entry);
-            final Object significant = modelResolver.invoke("cubism.editor-history.entry.significant", entry);
-            if (!(label instanceof String text) || !(significant instanceof Boolean flag)) {
-                return HistorySnapshot.unavailable();
-            }
-            final EditorHistoryMetadataRegistry.EntryMetadata metadata = EditorHistoryMetadataRegistry.metadata(entry);
-            final HistoryEntryDetail detail = entryDetail(modelResolver, entry, text, flag, metadata, false);
-            entries.add(new HistoryEntry(
-                    index,
-                    text,
-                    flag,
-                    metadata.action(),
-                    Optional.of(metadata.entryId()),
-                    metadata.transactionId(),
-                    detail));
-        }
         final boolean canUndo = flag(modelResolver.invoke("cubism.editor-history.manager.can-undo", manager));
         final boolean canRedo = flag(modelResolver.invoke("cubism.editor-history.manager.can-redo", manager));
+        final Object tip = position > 0 ? values.get(position - 1) : null;
+        final HistorySnapshot cached = standaloneNativeManagers.cleanSnapshotIfUnchanged(
+                manager, currentGeneration, modelResolver, values.size(), position, canUndo, canRedo, tip);
+        if (cached != null) {
+            return cached;
+        }
+        standaloneNativeProjectCount.incrementAndGet();
+        final DecodedDetailMemo managerMemo = standaloneNativeManagers.decodedDetailMemo(manager);
+        final ArrayList<HistoryEntry> entries = new ArrayList<>(values.size());
+        synchronized (managerMemo) {
+            managerMemo.enterHistory(currentGeneration, modelResolver, manager, manager);
+            for (int index = 0; index < values.size(); index++) {
+                final Object entry = values.get(index);
+                if (!modelResolver.isInstance("cubism.editor-history.entry.class", entry)) {
+                    return HistorySnapshot.unavailable();
+                }
+                final Object label = modelResolver.invoke("cubism.editor-history.entry.presentation-name", entry);
+                final Object significant = modelResolver.invoke("cubism.editor-history.entry.significant", entry);
+                if (!(label instanceof String text) || !(significant instanceof Boolean flag)) {
+                    return HistorySnapshot.unavailable();
+                }
+                final EditorHistoryMetadataRegistry.EntryMetadata metadata =
+                        EditorHistoryMetadataRegistry.metadata(entry);
+                final HistoryEntryDetail detail =
+                        entryDetail(modelResolver, entry, text, flag, metadata, index < position - 1, managerMemo);
+                entries.add(new HistoryEntry(
+                        index,
+                        text,
+                        flag,
+                        metadata.action(),
+                        Optional.of(metadata.entryId()),
+                        metadata.transactionId(),
+                        detail));
+            }
+            managerMemo.finishProjection();
+        }
         final String scopeId = standaloneNativeScopeIdentities.idFor(manager);
         final String managerId = standaloneNativeManagerIdentities.idFor(manager);
         return standaloneNativeManagers.snapshotFor(
-                manager, currentGeneration, position, entries, canUndo, canRedo, scopeId, managerId);
+                manager,
+                currentGeneration,
+                modelResolver,
+                tip,
+                position,
+                entries,
+                canUndo,
+                canRedo,
+                scopeId,
+                managerId);
     }
 
     /** Records an {@code addEdit} event on a standard {@link javax.swing.undo.UndoManager}'s weak shadow stack. */
@@ -406,7 +589,8 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
         final boolean canUndo;
         final boolean canRedo;
         final boolean groupActive;
-        final int position;
+        final int resolvedPosition;
+        final Object tip;
         if (isVerifiedInterfaceManager(swingUndoManager, swingResolver)) {
             final Object rawEdits =
                     swingResolver.invoke(EditorSwingHistorySliceLoader.MANAGER_INTERFACE_EDITS_ALIAS, swingUndoManager);
@@ -419,7 +603,22 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
             canRedo = flag(swingResolver.invoke(
                     EditorSwingHistorySliceLoader.MANAGER_INTERFACE_CAN_REDO_ALIAS, swingUndoManager));
             groupActive = readSwingGroupActive(swingUndoManager, swingResolver);
-            position = -1;
+            resolvedPosition = resolveSwingPosition(values, values.size(), canUndo, canRedo, groupActive);
+            tip = resolvedPosition > 0 && resolvedPosition <= values.size() ? values.get(resolvedPosition - 1) : null;
+            if (!groupActive) {
+                final HistorySnapshot cached = swingManagers.cleanSnapshotIfUnchanged(
+                        swingUndoManager,
+                        currentGeneration,
+                        swingResolver,
+                        values.size(),
+                        resolvedPosition,
+                        canUndo,
+                        canRedo,
+                        tip);
+                if (cached != null) {
+                    return cached;
+                }
+            }
         } else if (isVerifiedLegacyManager(swingUndoManager, swingResolver)) {
             final Object rawEdits =
                     swingResolver.invoke(EditorSwingHistorySliceLoader.MANAGER_EDITS_ALIAS, swingUndoManager);
@@ -432,7 +631,22 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
             canRedo =
                     flag(swingResolver.invoke(EditorSwingHistorySliceLoader.MANAGER_CAN_REDO_ALIAS, swingUndoManager));
             groupActive = readSwingGroupActive(swingUndoManager, swingResolver);
-            position = -1;
+            resolvedPosition = resolveSwingPosition(values, values.size(), canUndo, canRedo, groupActive);
+            tip = resolvedPosition > 0 && resolvedPosition <= values.size() ? values.get(resolvedPosition - 1) : null;
+            if (!groupActive) {
+                final HistorySnapshot cached = swingManagers.cleanSnapshotIfUnchanged(
+                        swingUndoManager,
+                        currentGeneration,
+                        swingResolver,
+                        values.size(),
+                        resolvedPosition,
+                        canUndo,
+                        canRedo,
+                        tip);
+                if (cached != null) {
+                    return cached;
+                }
+            }
         } else if (swingUndoManager instanceof javax.swing.undo.UndoManager standardManager
                 && swingResolver.authorizesFeature(
                         EditorSwingHistorySliceLoader.ADAPTER_SLICE_ID,
@@ -444,24 +658,41 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
             canUndo = standardManager.canUndo();
             canRedo = standardManager.canRedo();
             groupActive = false;
+            final ShadowSummary summary = swingManagers.shadowSummary(standardManager, canUndo, canRedo);
+            final HistorySnapshot cached = swingManagers.cleanSnapshotIfUnchanged(
+                    swingUndoManager,
+                    currentGeneration,
+                    swingResolver,
+                    summary.entryCount(),
+                    summary.position(),
+                    canUndo,
+                    canRedo,
+                    summary.tip());
+            if (cached != null) {
+                return cached;
+            }
             final ShadowSnapshot shadow = swingManagers.shadowSnapshot(standardManager, canUndo, canRedo);
             values = shadow.edits();
-            position = shadow.position();
+            resolvedPosition = shadow.position();
+            tip = resolvedPosition > 0 && resolvedPosition <= values.size() ? values.get(resolvedPosition - 1) : null;
         } else {
             return HistorySnapshot.unavailable();
         }
+        swingProjectCount.incrementAndGet();
         final ArrayList<HistoryEntry> entries = new ArrayList<>(values.size());
         for (int index = 0; index < values.size(); index++) {
             final Object edit = values.get(index);
             if (edit == null) {
                 continue;
             }
+            final int entryIndex = entries.size();
+            final boolean settled = !groupActive && entryIndex < resolvedPosition - 1;
             final EditorHistoryMetadataRegistry.EntryMetadata metadata = EditorHistoryMetadataRegistry.metadata(edit);
             final SwingUndoDecoderRegistry.SwingDecodeResult decoded =
-                    resolveSwingDecode(swingResolver, edit, metadata);
+                    resolveSwingDecode(swingResolver, edit, metadata, settled);
             final HistoryEntryDetail detail = metadata.observedDetail().orElse(decoded.detail());
             entries.add(new HistoryEntry(
-                    entries.size(),
+                    entryIndex,
                     decoded.label(),
                     decoded.significant(),
                     metadata.action(),
@@ -469,13 +700,20 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
                     metadata.transactionId(),
                     detail));
         }
-        final int resolvedPosition = position >= 0
-                ? Math.min(position, entries.size())
-                : resolveSwingPosition(values, entries.size(), canUndo, canRedo, groupActive);
+        final int finalPosition = Math.min(resolvedPosition, entries.size());
         final String scopeId = swingScopeIdentities.idFor(swingUndoManager);
         final String managerId = swingManagerIdentities.idFor(swingUndoManager);
         return swingManagers.snapshotFor(
-                swingUndoManager, currentGeneration, resolvedPosition, entries, canUndo, canRedo, scopeId, managerId);
+                swingUndoManager,
+                currentGeneration,
+                swingResolver,
+                tip,
+                finalPosition,
+                entries,
+                canUndo,
+                canRedo,
+                scopeId,
+                managerId);
     }
 
     private static boolean isVerifiedInterfaceManager(
@@ -509,9 +747,10 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
     private SwingUndoDecoderRegistry.SwingDecodeResult resolveSwingDecode(
             final VerifiedMemberResolver swingResolver,
             final Object edit,
-            final EditorHistoryMetadataRegistry.EntryMetadata metadata) {
+            final EditorHistoryMetadataRegistry.EntryMetadata metadata,
+            final boolean settled) {
         final Optional<SwingUndoDecoderRegistry.SwingDecodeResult> cached = metadata.observedSwing();
-        if (cached.isPresent() && swingObservedUsable(swingResolver, edit, cached.orElseThrow())) {
+        if (cached.isPresent() && swingObservedUsable(swingResolver, edit, cached.orElseThrow(), settled)) {
             return cached.orElseThrow();
         }
         swingDecodeCount.incrementAndGet();
@@ -528,12 +767,16 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
     private static boolean swingObservedUsable(
             final VerifiedMemberResolver swingResolver,
             final Object edit,
-            final SwingUndoDecoderRegistry.SwingDecodeResult cached) {
+            final SwingUndoDecoderRegistry.SwingDecodeResult cached,
+            final boolean settled) {
         if (cached.detail()
                 .degradationCode()
                 .filter("history.swing.decoder-failed"::equals)
                 .isPresent()) {
             return false;
+        }
+        if (settled) {
+            return true;
         }
         final Optional<HistoryGroup> group = cached.detail().group();
         if (group.isEmpty()) {
@@ -965,7 +1208,8 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
             // Entries below the undo tip are settled host history. The tip can still be coalesced
             // in place (a list undo or a group keeps growing while the edit is open) and the host
             // rewrites the redo tail on the next edit, so those entries are always projected fresh.
-            final HistoryEntryDetail detail = entryDetail(resolver, entry, text, flag, metadata, index < position - 1);
+            final HistoryEntryDetail detail =
+                    entryDetail(resolver, entry, text, flag, metadata, index < position - 1, decodedDetails);
             entries.add(new HistoryEntry(
                     index,
                     text,
@@ -1006,7 +1250,8 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
             final String label,
             final boolean significant,
             final EditorHistoryMetadataRegistry.EntryMetadata metadata,
-            final boolean settled) {
+            final boolean settled,
+            final DecodedDetailMemo memo) {
         if (metadata.detail().isPresent()) return metadata.detail().orElseThrow();
         if (metadata.action().isPresent()) {
             return HistoryEntryDetail.fromAction(
@@ -1019,7 +1264,7 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
             return metadata.observedDetail().orElseThrow();
         }
         if (settled) {
-            final HistoryEntryDetail memoized = decodedDetails.detailFor(entry, label, significant, metadata);
+            final HistoryEntryDetail memoized = memo.detailFor(entry, label, significant, metadata);
             if (memoized != null && observedUsable(resolver, entry, Optional.of(memoized))) return memoized;
         }
         final NativeHistoryDecodeResult decoded = nativeDecoders.decode(resolver, entry, label);
@@ -1027,7 +1272,7 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
         if (authoritative.isEmpty()) {
             return HistoryEntryDetail.labelOnly(label, HistoryOrigin.hostUnattributed(), decoded.diagnosticId());
         }
-        if (settled) decodedDetails.remember(entry, label, significant, metadata, authoritative.orElseThrow());
+        if (settled) memo.remember(entry, label, significant, metadata, authoritative.orElseThrow());
         return authoritative.orElseThrow();
     }
 
@@ -1081,6 +1326,18 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
 
     long swingObservationCount() {
         return swingObservationCount.get();
+    }
+
+    long swingProjectCount() {
+        return swingProjectCount.get();
+    }
+
+    long standaloneNativeObservationCount() {
+        return standaloneNativeObservationCount.get();
+    }
+
+    long standaloneNativeProjectCount() {
+        return standaloneNativeProjectCount.get();
     }
 
     long nativeProjectCount() {
@@ -1375,27 +1632,32 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
     private static final class SwingManagerTracker {
         private final Object lock = new Object();
         private final ReferenceQueue<Object> collected = new ReferenceQueue<>();
-        private final List<TrackedSwingManager> managers = new ArrayList<>();
+        private final Map<IdentityWeakKey, TrackedSwingManager> managers = new LinkedHashMap<>();
 
         void track(final Object manager) {
             synchronized (lock) {
-                pruneLocked();
-                for (final TrackedSwingManager entry : managers) {
-                    if (entry.get() == manager) {
-                        return;
-                    }
-                }
-                managers.add(new TrackedSwingManager(manager, collected));
+                pruneCollectedLocked();
+                findOrAddLocked(manager);
+            }
+        }
+
+        void markDirty(final Object manager) {
+            synchronized (lock) {
+                pruneCollectedLocked();
+                findOrAddLocked(manager).dirty = true;
             }
         }
 
         List<Object> liveManagers() {
             synchronized (lock) {
-                pruneLocked();
+                pruneCollectedLocked();
                 final List<Object> live = new ArrayList<>(managers.size());
-                for (final TrackedSwingManager entry : managers) {
-                    final Object manager = entry.get();
-                    if (manager != null) {
+                final Iterator<IdentityWeakKey> iterator = managers.keySet().iterator();
+                while (iterator.hasNext()) {
+                    final Object manager = iterator.next().get();
+                    if (manager == null) {
+                        iterator.remove();
+                    } else {
                         live.add(manager);
                     }
                 }
@@ -1403,9 +1665,48 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
             }
         }
 
+        HistorySnapshot cleanSnapshotIfUnchanged(
+                final Object manager,
+                final long currentGeneration,
+                final VerifiedMemberResolver currentResolver,
+                final int entryCount,
+                final int position,
+                final boolean canUndo,
+                final boolean canRedo,
+                final Object tip) {
+            synchronized (lock) {
+                pruneCollectedLocked();
+                final TrackedSwingManager tracked = findLocked(manager);
+                if (tracked == null || tracked.dirty) {
+                    return null;
+                }
+                final HistorySnapshot previous = tracked.lastSnapshot;
+                if (previous == null
+                        || tracked.revisionGeneration != currentGeneration
+                        || tracked.lastResolver.get() != currentResolver
+                        || previous.entries().size() != entryCount
+                        || previous.position() != position
+                        || previous.canUndo() != canUndo
+                        || previous.canRedo() != canRedo
+                        || tracked.lastTip.get() != tip) {
+                    return null;
+                }
+                return previous;
+            }
+        }
+
+        DecodedDetailMemo decodedDetailMemo(final Object manager) {
+            synchronized (lock) {
+                pruneCollectedLocked();
+                return findOrAddLocked(manager).decodedDetails();
+            }
+        }
+
         HistorySnapshot snapshotFor(
                 final Object manager,
                 final long currentGeneration,
+                final VerifiedMemberResolver currentResolver,
+                final Object tip,
                 final int position,
                 final List<HistoryEntry> entries,
                 final boolean canUndo,
@@ -1413,18 +1714,8 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
                 final String scopeId,
                 final String managerId) {
             synchronized (lock) {
-                pruneLocked();
-                TrackedSwingManager tracked = null;
-                for (final TrackedSwingManager entry : managers) {
-                    if (entry.get() == manager) {
-                        tracked = entry;
-                        break;
-                    }
-                }
-                if (tracked == null) {
-                    tracked = new TrackedSwingManager(manager, collected);
-                    managers.add(tracked);
-                }
+                pruneCollectedLocked();
+                final TrackedSwingManager tracked = findOrAddLocked(manager);
                 if (tracked.revisionGeneration != currentGeneration) {
                     tracked.revisionGeneration = currentGeneration;
                     tracked.revision = 0;
@@ -1438,6 +1729,9 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
                         && previous.documentBindingId().equals(scopeId)
                         && previous.managerBindingId().equals(managerId)
                         && previous.entries().equals(entries)) {
+                    tracked.dirty = false;
+                    tracked.lastResolver = new WeakReference<>(currentResolver);
+                    tracked.lastTip = new WeakReference<>(tip);
                     return previous;
                 }
                 tracked.lastSnapshot = new HistorySnapshot(
@@ -1450,41 +1744,63 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
                         canRedo,
                         scopeId,
                         managerId);
+                tracked.dirty = false;
+                tracked.lastResolver = new WeakReference<>(currentResolver);
+                tracked.lastTip = new WeakReference<>(tip);
                 return tracked.lastSnapshot;
             }
         }
 
         void shadowAddEdit(final Object manager, final Object edit) {
             synchronized (lock) {
-                pruneLocked();
-                findOrAddLocked(manager).shadowStack().onAddEdit(edit);
+                pruneCollectedLocked();
+                final TrackedSwingManager tracked = findOrAddLocked(manager);
+                tracked.dirty = true;
+                tracked.shadowStack().onAddEdit(edit);
             }
         }
 
         void shadowUndo(final Object manager) {
             synchronized (lock) {
-                pruneLocked();
-                findOrAddLocked(manager).shadowStack().onUndo();
+                pruneCollectedLocked();
+                final TrackedSwingManager tracked = findOrAddLocked(manager);
+                tracked.dirty = true;
+                tracked.shadowStack().onUndo();
             }
         }
 
         void shadowRedo(final Object manager) {
             synchronized (lock) {
-                pruneLocked();
-                findOrAddLocked(manager).shadowStack().onRedo();
+                pruneCollectedLocked();
+                final TrackedSwingManager tracked = findOrAddLocked(manager);
+                tracked.dirty = true;
+                tracked.shadowStack().onRedo();
             }
         }
 
         void shadowDiscardAll(final Object manager) {
             synchronized (lock) {
-                pruneLocked();
-                findOrAddLocked(manager).shadowStack().onDiscardAll();
+                pruneCollectedLocked();
+                final TrackedSwingManager tracked = findOrAddLocked(manager);
+                tracked.dirty = true;
+                tracked.shadowStack().onDiscardAll();
+            }
+        }
+
+        ShadowSummary shadowSummary(final Object manager, final boolean canUndo, final boolean canRedo) {
+            synchronized (lock) {
+                pruneCollectedLocked();
+                final TrackedSwingManager tracked = findLocked(manager);
+                if (tracked == null || tracked.shadowStack == null) {
+                    return new ShadowSummary(0, 0, null);
+                }
+                return tracked.shadowStack.summary(canUndo, canRedo);
             }
         }
 
         ShadowSnapshot shadowSnapshot(final Object manager, final boolean canUndo, final boolean canRedo) {
             synchronized (lock) {
-                pruneLocked();
+                pruneCollectedLocked();
                 final TrackedSwingManager tracked = findLocked(manager);
                 if (tracked == null || tracked.shadowStack == null) {
                     return new ShadowSnapshot(List.of(), 0);
@@ -1494,43 +1810,63 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
         }
 
         private TrackedSwingManager findLocked(final Object manager) {
-            for (final TrackedSwingManager entry : managers) {
-                if (entry.get() == manager) {
-                    return entry;
-                }
-            }
-            return null;
+            return managers.get(new IdentityWeakKey(manager));
         }
 
         private TrackedSwingManager findOrAddLocked(final Object manager) {
-            TrackedSwingManager tracked = findLocked(manager);
-            if (tracked == null) {
-                tracked = new TrackedSwingManager(manager, collected);
-                managers.add(tracked);
+            final TrackedSwingManager existing = managers.get(new IdentityWeakKey(manager));
+            if (existing != null) {
+                return existing;
             }
+            final TrackedSwingManager tracked = new TrackedSwingManager();
+            managers.put(new IdentityWeakKey(manager, collected), tracked);
             return tracked;
         }
 
         int size() {
             synchronized (lock) {
-                pruneLocked();
+                pruneCollectedLocked();
+                managers.keySet().removeIf(key -> key.get() == null);
                 return managers.size();
             }
         }
 
-        private void pruneLocked() {
-            TrackedSwingManager expired;
-            while ((expired = (TrackedSwingManager) collected.poll()) != null) {
+        private void pruneCollectedLocked() {
+            for (Object expired; (expired = collected.poll()) != null; ) {
                 managers.remove(expired);
-            }
-            final Iterator<TrackedSwingManager> iterator = managers.iterator();
-            while (iterator.hasNext()) {
-                if (iterator.next().get() == null) {
-                    iterator.remove();
-                }
             }
         }
     }
+
+    private static final class IdentityWeakKey extends WeakReference<Object> {
+        private final int identityHash;
+
+        private IdentityWeakKey(final Object referent) {
+            super(referent);
+            this.identityHash = System.identityHashCode(referent);
+        }
+
+        private IdentityWeakKey(final Object referent, final ReferenceQueue<Object> queue) {
+            super(referent, queue);
+            this.identityHash = System.identityHashCode(referent);
+        }
+
+        @Override
+        public int hashCode() {
+            return identityHash;
+        }
+
+        @Override
+        public boolean equals(final Object other) {
+            if (this == other) {
+                return true;
+            }
+            final Object referent = get();
+            return referent != null && other instanceof IdentityWeakKey key && referent == key.get();
+        }
+    }
+
+    private record ShadowSummary(int entryCount, int position, Object tip) {}
 
     private record ShadowSnapshot(List<Object> edits, int position) {}
 
@@ -1541,15 +1877,16 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
     private static final class ShadowUndoStack {
         private static final int MAX_SHADOW_EDITS = 256;
 
+        private final ReferenceQueue<Object> collected = new ReferenceQueue<>();
         private final List<WeakReference<Object>> edits = new ArrayList<>();
         private int cursor;
 
         void onAddEdit(final Object edit) {
-            pruneExpired();
+            pruneExpiredIfNeeded();
             if (cursor < edits.size()) {
                 edits.subList(cursor, edits.size()).clear();
             }
-            edits.add(new WeakReference<>(edit));
+            edits.add(new WeakReference<>(edit, collected));
             if (edits.size() > MAX_SHADOW_EDITS) {
                 edits.remove(0);
             }
@@ -1557,14 +1894,14 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
         }
 
         void onUndo() {
-            pruneExpired();
+            pruneExpiredIfNeeded();
             if (cursor > 0) {
                 cursor--;
             }
         }
 
         void onRedo() {
-            pruneExpired();
+            pruneExpiredIfNeeded();
             if (cursor < edits.size()) {
                 cursor++;
             }
@@ -1573,9 +1910,31 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
         void onDiscardAll() {
             edits.clear();
             cursor = 0;
+            while (collected.poll() != null) {
+                // Drain stale reference notifications after discard.
+            }
+        }
+
+        ShadowSummary summary(final boolean canUndo, final boolean canRedo) {
+            pruneExpiredIfNeeded();
+            final int size = edits.size();
+            final int pos;
+            if (size == 0 || !canUndo) {
+                pos = 0;
+            } else if (!canRedo) {
+                pos = size;
+            } else {
+                pos = Math.max(0, Math.min(cursor, size));
+            }
+            cursor = pos;
+            final Object tip = pos > 0 && pos <= size ? edits.get(pos - 1).get() : null;
+            return new ShadowSummary(size, pos, tip);
         }
 
         ShadowSnapshot snapshot(final boolean canUndo, final boolean canRedo) {
+            while (collected.poll() != null) {
+                // Drain queued notifications before compacting live references.
+            }
             pruneExpired();
             final List<Object> live = new ArrayList<>(edits.size());
             for (final WeakReference<Object> ref : edits) {
@@ -1596,6 +1955,16 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
             return new ShadowSnapshot(List.copyOf(live), pos);
         }
 
+        private void pruneExpiredIfNeeded() {
+            if (collected.poll() == null) {
+                return;
+            }
+            while (collected.poll() != null) {
+                // Drain all queued notifications before a single compaction pass.
+            }
+            pruneExpired();
+        }
+
         private void pruneExpired() {
             int removedBeforeCursor = 0;
             final Iterator<WeakReference<Object>> iterator = edits.iterator();
@@ -1613,21 +1982,28 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
         }
     }
 
-    private static final class TrackedSwingManager extends WeakReference<Object> {
+    private static final class TrackedSwingManager {
         private long revisionGeneration = -1;
         private long revision;
         private HistorySnapshot lastSnapshot;
+        private boolean dirty = true;
+        private WeakReference<VerifiedMemberResolver> lastResolver = new WeakReference<>(null);
+        private WeakReference<Object> lastTip = new WeakReference<>(null);
         private ShadowUndoStack shadowStack;
-
-        private TrackedSwingManager(final Object referent, final ReferenceQueue<Object> queue) {
-            super(referent, queue);
-        }
+        private DecodedDetailMemo decodedDetails;
 
         private ShadowUndoStack shadowStack() {
             if (shadowStack == null) {
                 shadowStack = new ShadowUndoStack();
             }
             return shadowStack;
+        }
+
+        private DecodedDetailMemo decodedDetails() {
+            if (decodedDetails == null) {
+                decodedDetails = new DecodedDetailMemo();
+            }
+            return decodedDetails;
         }
     }
 

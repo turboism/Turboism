@@ -596,6 +596,63 @@ final class PermissionCheckedDrawable implements dev.turboism.sdk.cubism.model.D
     }
 
     @Override
+    public dev.turboism.sdk.cubism.model.ArtMeshSmoothingSettings smoothing() {
+        facade.requireModelRead("artMesh.smoothing");
+        return delegate.smoothing();
+    }
+
+    @Override
+    public void setSmoothing(final dev.turboism.sdk.cubism.model.ArtMeshSmoothingSettings settings) {
+        facade.requireModelWrite("artMesh.setSmoothing");
+        final dev.turboism.sdk.cubism.model.ArtMeshSmoothingSettings checked =
+                Objects.requireNonNull(settings, "settings");
+        facade.runSemantic(
+                CubismOperation.UPDATE_DRAWABLE_PROPERTIES,
+                delegate.id().value(),
+                delegate::smoothing,
+                () -> delegate.setSmoothing(checked));
+    }
+
+    @Override
+    public boolean meshLocked() {
+        facade.requireModelRead("artMesh.meshLocked");
+        return delegate.meshLocked();
+    }
+
+    @Override
+    public void setMeshLocked(final boolean locked) {
+        facade.requireModelWrite("artMesh.setMeshLocked");
+        facade.runSemantic(
+                CubismOperation.UPDATE_DRAWABLE_PROPERTIES,
+                delegate.id().value(),
+                delegate::meshLocked,
+                () -> delegate.setMeshLocked(locked));
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.model.NativeAutoMeshOptions storedAutoMeshOptions() {
+        facade.requireModelRead("artMesh.storedAutoMeshOptions");
+        return delegate.storedAutoMeshOptions();
+    }
+
+    @Override
+    public void setStoredAutoMeshOptions(final dev.turboism.sdk.cubism.model.NativeAutoMeshOptions options) {
+        facade.requireModelWrite("artMesh.setStoredAutoMeshOptions");
+        final dev.turboism.sdk.cubism.model.NativeAutoMeshOptions checked = Objects.requireNonNull(options, "options");
+        facade.runSemantic(
+                CubismOperation.UPDATE_DRAWABLE_PROPERTIES,
+                delegate.id().value(),
+                delegate::storedAutoMeshOptions,
+                () -> delegate.setStoredAutoMeshOptions(checked));
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.mesh.MeshSnapshot meshSnapshot() {
+        facade.requireModelRead("artMesh.meshSnapshot");
+        return delegate.meshSnapshot();
+    }
+
+    @Override
     public void resizeWithScale(
             final float scaleX, final float scaleY, final dev.turboism.sdk.cubism.model.Point2 anchor) {
         facade.requireModelWrite("artMesh.resizeWithScale");

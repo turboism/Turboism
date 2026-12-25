@@ -126,6 +126,85 @@ final class MultiUndoManagerHistoryIntegrationTest {
         session.close();
     }
 
+    @Test
+    void drainCoalescesStandaloneNativeObservationsPerManagerWhilePreservingOperationOrder() {
+        final Manager primaryManager = new Manager("Primary Model Edit");
+        final Manager motionSyncManager = new Manager("MotionSync Initial");
+        final Manager physicsGroupManager = new Manager("Physics Initial");
+        Host.document = new CSceneDocument(primaryManager);
+
+        final VerifiedMemberResolver resolver = nativeResolver();
+        final EditorHistorySnapshotProvider provider =
+                new EditorHistorySnapshotProvider(() -> Optional.of(resolver), () -> 2L);
+
+        final List<dev.turboism.sdk.cubism.event.CubismOperation> publishedOps = new ArrayList<>();
+        final List<Optional<String>> publishedLabels = new ArrayList<>();
+        final List<Runnable> postedDrains = new ArrayList<>();
+        final List<Object> observedManagers = new ArrayList<>();
+        final List<HistoryLifecycleEvent.Kind> observedKinds = new ArrayList<>();
+
+        final NativeEditIngressSession session = new NativeEditIngressSession(
+                (operation, origin, subject, label) -> {
+                    publishedOps.add(operation);
+                    publishedLabels.add(label);
+                },
+                label -> {},
+                postedDrains::add);
+        session.setStandaloneManagerObserver((manager, r, kind) -> {
+            observedManagers.add(manager);
+            observedKinds.add(kind);
+            provider.observeStandaloneNative(manager, r, kind);
+        });
+        session.bind(2L, resolver);
+
+        // Enqueue 6 events across 2 standalone managers before running a single EDT drain batch
+        NativeUndoManagerBridge.ingress().accept(motionSyncManager, new Entry("MS Edit 1", true));
+        NativeUndoManagerBridge.ingress().accept(motionSyncManager, new Entry("MS Edit 2", true));
+        NativeUndoManagerBridge.ingress().accept(motionSyncManager, NativeUndoManagerBridge.OP_UNDO);
+        NativeUndoManagerBridge.ingress().accept(physicsGroupManager, new Entry("Physics Edit 1", true));
+        NativeUndoManagerBridge.ingress().accept(physicsGroupManager, NativeUndoManagerBridge.OP_REDO);
+        NativeUndoManagerBridge.ingress().accept(motionSyncManager, NativeUndoManagerBridge.OP_REDO);
+
+        assertEquals(1, postedDrains.size(), "multiple standalone events must coalesce into one scheduled drain");
+        postedDrains.remove(0).run();
+
+        // Semantic operations must preserve exact per-event order and count
+        assertEquals(
+                List.of(
+                        dev.turboism.sdk.cubism.event.CubismOperation.UPDATE_EDITOR_UI_STATE,
+                        dev.turboism.sdk.cubism.event.CubismOperation.UPDATE_EDITOR_UI_STATE,
+                        dev.turboism.sdk.cubism.event.CubismOperation.UNDO,
+                        dev.turboism.sdk.cubism.event.CubismOperation.UPDATE_EDITOR_UI_STATE,
+                        dev.turboism.sdk.cubism.event.CubismOperation.REDO,
+                        dev.turboism.sdk.cubism.event.CubismOperation.REDO),
+                publishedOps);
+        assertEquals(Optional.of("MS Edit 1"), publishedLabels.get(0));
+        assertEquals(Optional.of("MS Edit 2"), publishedLabels.get(1));
+        assertEquals(Optional.of("Physics Edit 1"), publishedLabels.get(3));
+
+        // Standalone observations must coalesce to 1 per manager in first-seen order with latest kind
+        assertEquals(2, observedManagers.size());
+        assertTrue(observedManagers.get(0) == motionSyncManager);
+        assertTrue(observedManagers.get(1) == physicsGroupManager);
+        assertEquals(List.of(HistoryLifecycleEvent.Kind.REDO, HistoryLifecycleEvent.Kind.REDO), observedKinds);
+        assertEquals(2L, provider.standaloneNativeObservationCount());
+        assertEquals(
+                0L,
+                provider.standaloneNativeProjectCount(),
+                "lightweight standalone observation must not eagerly project full snapshots");
+
+        // Explicit snapshot pull projects on demand and caches clean state
+        final List<HistorySnapshot> subSnapshots = provider.subEditorSnapshots();
+        assertEquals(2, subSnapshots.size());
+        assertEquals(2L, provider.standaloneNativeProjectCount());
+
+        // Second explicit pull without changes reuses cached snapshots without re-projecting
+        assertEquals(2, provider.subEditorSnapshots().size());
+        assertEquals(2L, provider.standaloneNativeProjectCount());
+
+        session.close();
+    }
+
     // --- Requirement 3: Uniform projection of jp/noids/ui/l/n and jp/noids/ui/l/g via jp/noids/ui/l/c ---
 
     @Test

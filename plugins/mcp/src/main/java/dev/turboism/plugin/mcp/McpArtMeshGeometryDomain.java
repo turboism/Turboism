@@ -24,6 +24,9 @@ import dev.turboism.sdk.cubism.mesh.automesh.AutoMeshComputeException;
 import dev.turboism.sdk.cubism.mesh.automesh.AutoMeshRequest;
 import dev.turboism.sdk.cubism.mesh.automesh.AutoMeshResult;
 import dev.turboism.sdk.cubism.model.ArtMeshGeometry;
+import dev.turboism.sdk.cubism.model.ArtMeshSmoothingSettings;
+import dev.turboism.sdk.cubism.model.AutoMeshPreset;
+import dev.turboism.sdk.cubism.model.AutoMeshPresetCatalog;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.Deformer;
 import dev.turboism.sdk.cubism.model.DrawOrderShift;
@@ -70,6 +73,12 @@ final class McpArtMeshGeometryDomain {
     static final String RESIZE_WITH_SCALE = "turboism.authoring.meshes.resize_with_scale";
     static final String SHIFT_DRAW_ORDERS = "turboism.authoring.meshes.shift_draw_orders";
     static final String TOPOLOGY_OP = "turboism.authoring.meshes.topology_op";
+    static final String GET_EXTENSIONS = "turboism.authoring.meshes.get_extensions";
+    static final String SET_SMOOTHING = "turboism.authoring.meshes.set_smoothing";
+    static final String SET_MESH_LOCK = "turboism.authoring.meshes.set_mesh_lock";
+    static final String SET_STORED_AUTO_MESH_OPTIONS = "turboism.authoring.meshes.set_auto_mesh_options";
+    static final String LIST_AUTO_MESH_PRESETS = "turboism.authoring.meshes.list_auto_mesh_presets";
+    static final String APPLY_AUTO_MESH_PRESET = "turboism.authoring.meshes.apply_auto_mesh_preset";
 
     private static final int MIN_VERTICES = 3;
     private static final int MAX_VERTICES = 4096;
@@ -363,7 +372,115 @@ final class McpArtMeshGeometryDomain {
                                                 versions,
                                                 "Runs target-addressed contour-fit, auto-connect triangulation, or mesh reset on an ArtMesh without UI selection."))),
                         execution,
-                        this::topologyOp)));
+                        this::topologyOp),
+                McpRegisteredTool.typed(
+                        getExtensionsDefinition(),
+                        McpOperationEffect.READ,
+                        McpExecutionAffinity.UI_THREAD,
+                        true,
+                        McpVersionSupport.exact(
+                                "cubism.editor-model.objects.read",
+                                versions,
+                                List.of(
+                                        McpVersionSupport.OperationSupport.available(
+                                                "get_artmesh_extensions",
+                                                McpOperationEffect.READ,
+                                                true,
+                                                McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                                versions,
+                                                "Reads ArtMesh smoothing settings, mesh-topology lock state, and persisted auto-mesh options."))),
+                        execution,
+                        this::getExtensions),
+                McpRegisteredTool.typed(
+                        setSmoothingDefinition(),
+                        McpOperationEffect.UNDOABLE_WRITE,
+                        McpExecutionAffinity.UI_THREAD,
+                        true,
+                        McpVersionSupport.exact(
+                                "cubism.editor-model.objects.write",
+                                versions,
+                                List.of(
+                                        McpVersionSupport.OperationSupport.available(
+                                                "set_artmesh_smoothing",
+                                                McpOperationEffect.UNDOABLE_WRITE,
+                                                true,
+                                                McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
+                                                versions,
+                                                "Updates ArtMesh smooth subdivision settings (enabled, divisions, useEdgeRefine) in one Undo step."))),
+                        execution,
+                        this::setSmoothing),
+                McpRegisteredTool.typed(
+                        setMeshLockDefinition(),
+                        McpOperationEffect.UNDOABLE_WRITE,
+                        McpExecutionAffinity.UI_THREAD,
+                        true,
+                        McpVersionSupport.exact(
+                                "cubism.editor-model.objects.write",
+                                versions,
+                                List.of(
+                                        McpVersionSupport.OperationSupport.available(
+                                                "set_artmesh_mesh_lock",
+                                                McpOperationEffect.UNDOABLE_WRITE,
+                                                true,
+                                                McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
+                                                versions,
+                                                "Updates ArtMesh mesh-topology lock (CEditableMeshExtension#setLocked) independently from object lock in one Undo step."))),
+                        execution,
+                        this::setMeshLock),
+                McpRegisteredTool.typed(
+                        setStoredAutoMeshOptionsDefinition(),
+                        McpOperationEffect.UNDOABLE_WRITE,
+                        McpExecutionAffinity.UI_THREAD,
+                        true,
+                        McpVersionSupport.exact(
+                                "cubism.editor-model.objects.write",
+                                versions,
+                                List.of(
+                                        McpVersionSupport.OperationSupport.available(
+                                                "set_artmesh_stored_auto_mesh_options",
+                                                McpOperationEffect.UNDOABLE_WRITE,
+                                                true,
+                                                McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
+                                                versions,
+                                                "Persists ArtMesh MeshGenerateSetting options without invoking updateMesh in one Undo step."))),
+                        execution,
+                        this::setStoredAutoMeshOptions),
+                McpRegisteredTool.typed(
+                        listAutoMeshPresetsDefinition(),
+                        McpOperationEffect.READ,
+                        McpExecutionAffinity.UI_THREAD,
+                        true,
+                        McpVersionSupport.exact(
+                                "cubism.editor-model.objects.read",
+                                versions,
+                                List.of(
+                                        McpVersionSupport.OperationSupport.available(
+                                                "list_auto_mesh_presets",
+                                                McpOperationEffect.READ,
+                                                true,
+                                                McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                                versions,
+                                                "Lists built-in and user-saved native Cubism Auto-Mesh presets (MeshGeneratePreset)."))),
+                        execution,
+                        this::listAutoMeshPresets),
+                McpRegisteredTool.typed(
+                        applyAutoMeshPresetDefinition(),
+                        McpOperationEffect.UNDOABLE_WRITE,
+                        McpExecutionAffinity.UI_THREAD,
+                        true,
+                        McpVersionSupport.exact(
+                                "cubism.editor-model.objects.write",
+                                versions,
+                                List.of(
+                                        McpVersionSupport.OperationSupport.available(
+                                                "apply_auto_mesh_preset",
+                                                McpOperationEffect.UNDOABLE_WRITE,
+                                                true,
+                                                McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
+                                                versions,
+                                                "Applies a named native MeshGeneratePreset to an ArtMesh's persisted MeshGenerateSetting in one Undo step."))),
+                        execution,
+                        this::applyAutoMeshPreset)));
     }
 
     private McpRegisteredTool.PrepareResult<InspectTextureRequest> prepareInspectTexture(
@@ -3058,6 +3175,536 @@ final class McpArtMeshGeometryDomain {
                 "Run target-addressed ArtMesh topology operation",
                 "description",
                 "Runs fit_contour, auto_connect triangulation, or reset on a specific artMeshId without requiring UI selection.",
+                "inputSchema",
+                input,
+                "outputSchema",
+                output,
+                "annotations",
+                Map.of(
+                        "readOnlyHint",
+                        false,
+                        "destructiveHint",
+                        false,
+                        "idempotentHint",
+                        true,
+                        "openWorldHint",
+                        false));
+    }
+
+    private static final Set<String> GET_EXTENSIONS_ARGS = Set.of("artMeshId");
+    private static final Set<String> SET_SMOOTHING_ARGS = Set.of("artMeshId", "enabled", "divisions", "useEdgeRefine");
+    private static final Set<String> SET_MESH_LOCK_ARGS = Set.of("artMeshId", "meshLocked");
+    private static final Set<String> SET_STORED_AUTO_MESH_OPTIONS_ARGS = Set.of(
+            "artMeshId",
+            "preset",
+            "outerDensity",
+            "innerDensity",
+            "margin",
+            "innerMargin",
+            "minMargin",
+            "densityScale",
+            "minBoundsPt",
+            "thresholdAlpha");
+    private static final Set<String> APPLY_AUTO_MESH_PRESET_ARGS = Set.of("artMeshId", "presetName");
+
+    private Map<String, Object> getExtensions(final Map<String, Object> args) {
+        try {
+            for (String key : args.keySet()) {
+                if (!GET_EXTENSIONS_ARGS.contains(key)) {
+                    throw new IllegalArgumentException("Unexpected argument: " + key);
+                }
+            }
+            final String artMeshId = McpDomainSupport.text(args.get("artMeshId"), MAX_ID_LENGTH);
+            final Drawable drawable = context.get().model().drawables().find(new ArtMeshId(artMeshId));
+            final ArtMeshSmoothingSettings smoothing = drawable.smoothing();
+            final boolean meshLocked = drawable.meshLocked();
+            final boolean objectLocked = drawable.locked();
+            final NativeAutoMeshOptions storedOptions = drawable.storedAutoMeshOptions();
+            final var out = new LinkedHashMap<String, Object>();
+            out.put("ok", true);
+            out.put("artMeshId", artMeshId);
+            out.put("smoothing", smoothingToMap(smoothing));
+            out.put("meshLocked", meshLocked);
+            out.put("objectLocked", objectLocked);
+            out.put("storedAutoMeshOptions", optionsToMap(storedOptions));
+            return envelope(out);
+        } catch (IllegalArgumentException invalid) {
+            throw invalid;
+        } catch (RuntimeException failure) {
+            return envelope(Map.of("ok", false, "error", errorCode(failure)));
+        }
+    }
+
+    private Map<String, Object> setSmoothing(final Map<String, Object> args) {
+        try {
+            for (String key : args.keySet()) {
+                if (!SET_SMOOTHING_ARGS.contains(key)) {
+                    throw new IllegalArgumentException("Unexpected argument: " + key);
+                }
+            }
+            final String artMeshId = McpDomainSupport.text(args.get("artMeshId"), MAX_ID_LENGTH);
+            if (!(args.get("enabled") instanceof Boolean enabled)) {
+                throw new IllegalArgumentException("enabled must be a boolean");
+            }
+            final Drawable drawable = context.get().model().drawables().find(new ArtMeshId(artMeshId));
+            final ArtMeshSmoothingSettings current = drawable.smoothing();
+            final int divisions = parseOptionalInt(
+                    args.get("divisions"), current.divisions(), 1, ArtMeshSmoothingSettings.MAX_DIVISIONS, "divisions");
+            final boolean useEdgeRefine =
+                    parseOptionalBoolean(args.get("useEdgeRefine"), current.useEdgeRefine(), "useEdgeRefine");
+            final ArtMeshSmoothingSettings updated = new ArtMeshSmoothingSettings(enabled, divisions, useEdgeRefine);
+            drawable.setSmoothing(updated);
+            final ArtMeshSmoothingSettings after = drawable.smoothing();
+            final var out = new LinkedHashMap<String, Object>();
+            out.put("ok", true);
+            out.put("artMeshId", artMeshId);
+            out.put("smoothing", smoothingToMap(after));
+            return envelope(out);
+        } catch (IllegalArgumentException invalid) {
+            throw invalid;
+        } catch (RuntimeException failure) {
+            return envelope(Map.of("ok", false, "error", errorCode(failure)));
+        }
+    }
+
+    private Map<String, Object> setMeshLock(final Map<String, Object> args) {
+        try {
+            for (String key : args.keySet()) {
+                if (!SET_MESH_LOCK_ARGS.contains(key)) {
+                    throw new IllegalArgumentException("Unexpected argument: " + key);
+                }
+            }
+            final String artMeshId = McpDomainSupport.text(args.get("artMeshId"), MAX_ID_LENGTH);
+            if (!(args.get("meshLocked") instanceof Boolean meshLocked)) {
+                throw new IllegalArgumentException("meshLocked must be a boolean");
+            }
+            final Drawable drawable = context.get().model().drawables().find(new ArtMeshId(artMeshId));
+            drawable.setMeshLocked(meshLocked);
+            final var out = new LinkedHashMap<String, Object>();
+            out.put("ok", true);
+            out.put("artMeshId", artMeshId);
+            out.put("meshLocked", drawable.meshLocked());
+            out.put("objectLocked", drawable.locked());
+            return envelope(out);
+        } catch (IllegalArgumentException invalid) {
+            throw invalid;
+        } catch (RuntimeException failure) {
+            return envelope(Map.of("ok", false, "error", errorCode(failure)));
+        }
+    }
+
+    private Map<String, Object> setStoredAutoMeshOptions(final Map<String, Object> args) {
+        try {
+            for (String key : args.keySet()) {
+                if (!SET_STORED_AUTO_MESH_OPTIONS_ARGS.contains(key)) {
+                    throw new IllegalArgumentException("Unexpected argument: " + key);
+                }
+            }
+            final String artMeshId = McpDomainSupport.text(args.get("artMeshId"), MAX_ID_LENGTH);
+            final Drawable drawable = context.get().model().drawables().find(new ArtMeshId(artMeshId));
+            final NativeAutoMeshOptions base = args.get("preset") != null
+                    ? NativeAutoMeshOptions.forPreset(McpDomainSupport.text(args.get("preset"), MAX_PRESET_LENGTH))
+                    : drawable.storedAutoMeshOptions();
+            final int outerDensity =
+                    parseOptionalInt(args.get("outerDensity"), base.outerDensity(), 1, 10000, "outerDensity");
+            final int innerDensity =
+                    parseOptionalInt(args.get("innerDensity"), base.innerDensity(), 0, 10000, "innerDensity");
+            final int margin = parseOptionalInt(args.get("margin"), base.margin(), 0, 10000, "margin");
+            final int innerMargin =
+                    parseOptionalInt(args.get("innerMargin"), base.innerMargin(), 0, 10000, "innerMargin");
+            final int minMargin = parseOptionalInt(args.get("minMargin"), base.minMargin(), 0, 10000, "minMargin");
+            final float densityScale = (float)
+                    parseOptionalDouble(args.get("densityScale"), base.densityScale(), 0.0001, 1000.0, "densityScale");
+            final int minBoundsPt =
+                    parseOptionalInt(args.get("minBoundsPt"), base.minBoundsPt(), 0, 10000, "minBoundsPt");
+            final int thresholdAlpha =
+                    parseOptionalInt(args.get("thresholdAlpha"), base.thresholdAlpha(), 0, 255, "thresholdAlpha");
+            final NativeAutoMeshOptions updated = new NativeAutoMeshOptions(
+                    outerDensity,
+                    innerDensity,
+                    margin,
+                    innerMargin,
+                    minMargin,
+                    densityScale,
+                    minBoundsPt,
+                    thresholdAlpha);
+            drawable.setStoredAutoMeshOptions(updated);
+            final var out = new LinkedHashMap<String, Object>();
+            out.put("ok", true);
+            out.put("artMeshId", artMeshId);
+            out.put("options", optionsToMap(drawable.storedAutoMeshOptions()));
+            return envelope(out);
+        } catch (IllegalArgumentException invalid) {
+            throw invalid;
+        } catch (RuntimeException failure) {
+            return envelope(Map.of("ok", false, "error", errorCode(failure)));
+        }
+    }
+
+    private Map<String, Object> listAutoMeshPresets(final Map<String, Object> args) {
+        try {
+            if (!args.isEmpty()) {
+                throw new IllegalArgumentException(
+                        "Unexpected argument: " + args.keySet().iterator().next());
+            }
+            final AutoMeshPresetCatalog catalog = context.get().model().autoMeshPresets();
+            final List<AutoMeshPreset> defaults = catalog.defaultPresets();
+            final List<AutoMeshPreset> users = catalog.userPresets();
+            final var defaultRows = new ArrayList<Map<String, Object>>(defaults.size());
+            for (AutoMeshPreset preset : defaults) {
+                defaultRows.add(presetToMap(preset));
+            }
+            final var userRows = new ArrayList<Map<String, Object>>(users.size());
+            for (AutoMeshPreset preset : users) {
+                userRows.add(presetToMap(preset));
+            }
+            final var allRows = new ArrayList<Map<String, Object>>(defaultRows.size() + userRows.size());
+            allRows.addAll(defaultRows);
+            allRows.addAll(userRows);
+            final var out = new LinkedHashMap<String, Object>();
+            out.put("ok", true);
+            out.put("defaultPresets", Collections.unmodifiableList(defaultRows));
+            out.put("userPresets", Collections.unmodifiableList(userRows));
+            out.put("presets", Collections.unmodifiableList(allRows));
+            return envelope(out);
+        } catch (IllegalArgumentException invalid) {
+            throw invalid;
+        } catch (RuntimeException failure) {
+            return envelope(Map.of("ok", false, "error", errorCode(failure)));
+        }
+    }
+
+    private Map<String, Object> applyAutoMeshPreset(final Map<String, Object> args) {
+        try {
+            for (String key : args.keySet()) {
+                if (!APPLY_AUTO_MESH_PRESET_ARGS.contains(key)) {
+                    throw new IllegalArgumentException("Unexpected argument: " + key);
+                }
+            }
+            final String artMeshId = McpDomainSupport.text(args.get("artMeshId"), MAX_ID_LENGTH);
+            final String presetName = McpDomainSupport.text(args.get("presetName"), MAX_ID_LENGTH);
+            final CubismModel model = context.get().model();
+            final Drawable drawable = model.drawables().find(new ArtMeshId(artMeshId));
+            model.autoMeshPresets().applyTo(drawable, presetName);
+            final var out = new LinkedHashMap<String, Object>();
+            out.put("ok", true);
+            out.put("artMeshId", artMeshId);
+            out.put("presetName", presetName);
+            out.put("options", optionsToMap(drawable.storedAutoMeshOptions()));
+            return envelope(out);
+        } catch (IllegalArgumentException invalid) {
+            throw invalid;
+        } catch (RuntimeException failure) {
+            return envelope(Map.of("ok", false, "error", errorCode(failure)));
+        }
+    }
+
+    private static Map<String, Object> smoothingToMap(final ArtMeshSmoothingSettings smoothing) {
+        final var map = new LinkedHashMap<String, Object>();
+        map.put("enabled", smoothing.enabled());
+        map.put("divisions", smoothing.divisions());
+        map.put("useEdgeRefine", smoothing.useEdgeRefine());
+        return Collections.unmodifiableMap(map);
+    }
+
+    private static Map<String, Object> presetToMap(final AutoMeshPreset preset) {
+        final var map = new LinkedHashMap<String, Object>();
+        map.put("name", preset.name());
+        map.put("builtIn", preset.builtIn());
+        map.put("options", optionsToMap(preset.options()));
+        return Collections.unmodifiableMap(map);
+    }
+
+    private static Map<String, Object> smoothingSchema() {
+        return object(Map.of(
+                "enabled",
+                Map.of("type", "boolean"),
+                "divisions",
+                Map.of("type", "integer", "minimum", 1, "maximum", ArtMeshSmoothingSettings.MAX_DIVISIONS),
+                "useEdgeRefine",
+                Map.of("type", "boolean")));
+    }
+
+    private static Map<String, Object> autoMeshOptionsSchema() {
+        final var props = new LinkedHashMap<String, Object>();
+        props.put("outerDensity", Map.of("type", "integer", "minimum", 1));
+        props.put("innerDensity", Map.of("type", "integer", "minimum", 0));
+        props.put("margin", Map.of("type", "integer", "minimum", 0));
+        props.put("innerMargin", Map.of("type", "integer", "minimum", 0));
+        props.put("minMargin", Map.of("type", "integer", "minimum", 0));
+        props.put("densityScale", Map.of("type", "number", "exclusiveMinimum", 0));
+        props.put("minBoundsPt", Map.of("type", "integer", "minimum", 0));
+        props.put("thresholdAlpha", Map.of("type", "integer", "minimum", 0, "maximum", 255));
+        return object(props);
+    }
+
+    private static Map<String, Object> presetEntrySchema() {
+        final var props = new LinkedHashMap<String, Object>();
+        props.put("name", Map.of("type", "string", "minLength", 1, "maxLength", MAX_ID_LENGTH));
+        props.put("builtIn", Map.of("type", "boolean"));
+        props.put("options", autoMeshOptionsSchema());
+        return object(props);
+    }
+
+    private static Map<String, Object> getExtensionsDefinition() {
+        final var input = Map.of(
+                "type",
+                "object",
+                "properties",
+                Map.of("artMeshId", Map.of("type", "string", "minLength", 1, "maxLength", MAX_ID_LENGTH)),
+                "required",
+                List.of("artMeshId"),
+                "additionalProperties",
+                false);
+        final var okFields = new LinkedHashMap<String, Object>();
+        okFields.put("ok", Map.of("const", true));
+        okFields.put("artMeshId", Map.of("type", "string", "minLength", 1, "maxLength", MAX_ID_LENGTH));
+        okFields.put("smoothing", smoothingSchema());
+        okFields.put("meshLocked", Map.of("type", "boolean"));
+        okFields.put("objectLocked", Map.of("type", "boolean"));
+        okFields.put("storedAutoMeshOptions", autoMeshOptionsSchema());
+        final var output = Map.of(
+                "oneOf",
+                List.of(
+                        object(okFields),
+                        object(Map.of(
+                                "ok",
+                                Map.of("const", false),
+                                "error",
+                                Map.of("type", "string", "minLength", 1, "maxLength", MAX_ERROR_LENGTH)))));
+        return Map.of(
+                "name",
+                GET_EXTENSIONS,
+                "title",
+                "Read ArtMesh extensions (smoothing, mesh lock, stored auto-mesh options)",
+                "description",
+                "Reads smooth subdivision settings, mesh-topology lock state (independent of object lock), and persisted MeshGenerateSetting options for an ArtMesh.",
+                "inputSchema",
+                input,
+                "outputSchema",
+                output,
+                "annotations",
+                Map.of("readOnlyHint", true, "destructiveHint", false, "idempotentHint", true, "openWorldHint", false));
+    }
+
+    private static Map<String, Object> setSmoothingDefinition() {
+        final var props = new LinkedHashMap<String, Object>();
+        props.put("artMeshId", Map.of("type", "string", "minLength", 1, "maxLength", MAX_ID_LENGTH));
+        props.put("enabled", Map.of("type", "boolean"));
+        props.put(
+                "divisions",
+                Map.of("type", "integer", "minimum", 1, "maximum", ArtMeshSmoothingSettings.MAX_DIVISIONS));
+        props.put("useEdgeRefine", Map.of("type", "boolean"));
+        final var input = Map.of(
+                "type",
+                "object",
+                "properties",
+                props,
+                "required",
+                List.of("artMeshId", "enabled"),
+                "additionalProperties",
+                false);
+        final var okFields = new LinkedHashMap<String, Object>();
+        okFields.put("ok", Map.of("const", true));
+        okFields.put("artMeshId", Map.of("type", "string", "minLength", 1, "maxLength", MAX_ID_LENGTH));
+        okFields.put("smoothing", smoothingSchema());
+        final var output = Map.of(
+                "oneOf",
+                List.of(
+                        object(okFields),
+                        object(Map.of(
+                                "ok",
+                                Map.of("const", false),
+                                "error",
+                                Map.of("type", "string", "minLength", 1, "maxLength", MAX_ERROR_LENGTH)))));
+        return Map.of(
+                "name",
+                SET_SMOOTHING,
+                "title",
+                "Update ArtMesh smoothing settings",
+                "description",
+                "Updates CSubdivisionExtension smoothing settings (enabled, divisions, useEdgeRefine) on an ArtMesh in one Undo step.",
+                "inputSchema",
+                input,
+                "outputSchema",
+                output,
+                "annotations",
+                Map.of(
+                        "readOnlyHint",
+                        false,
+                        "destructiveHint",
+                        false,
+                        "idempotentHint",
+                        true,
+                        "openWorldHint",
+                        false));
+    }
+
+    private static Map<String, Object> setMeshLockDefinition() {
+        final var props = new LinkedHashMap<String, Object>();
+        props.put("artMeshId", Map.of("type", "string", "minLength", 1, "maxLength", MAX_ID_LENGTH));
+        props.put("meshLocked", Map.of("type", "boolean"));
+        final var input = Map.of(
+                "type",
+                "object",
+                "properties",
+                props,
+                "required",
+                List.of("artMeshId", "meshLocked"),
+                "additionalProperties",
+                false);
+        final var okFields = new LinkedHashMap<String, Object>();
+        okFields.put("ok", Map.of("const", true));
+        okFields.put("artMeshId", Map.of("type", "string", "minLength", 1, "maxLength", MAX_ID_LENGTH));
+        okFields.put("meshLocked", Map.of("type", "boolean"));
+        okFields.put("objectLocked", Map.of("type", "boolean"));
+        final var output = Map.of(
+                "oneOf",
+                List.of(
+                        object(okFields),
+                        object(Map.of(
+                                "ok",
+                                Map.of("const", false),
+                                "error",
+                                Map.of("type", "string", "minLength", 1, "maxLength", MAX_ERROR_LENGTH)))));
+        return Map.of(
+                "name",
+                SET_MESH_LOCK,
+                "title",
+                "Update ArtMesh mesh-topology lock",
+                "description",
+                "Updates CEditableMeshExtension mesh-topology lock state independently from object-level lock in one Undo step.",
+                "inputSchema",
+                input,
+                "outputSchema",
+                output,
+                "annotations",
+                Map.of(
+                        "readOnlyHint",
+                        false,
+                        "destructiveHint",
+                        false,
+                        "idempotentHint",
+                        true,
+                        "openWorldHint",
+                        false));
+    }
+
+    private static Map<String, Object> setStoredAutoMeshOptionsDefinition() {
+        final var props = new LinkedHashMap<String, Object>();
+        props.put("artMeshId", Map.of("type", "string", "minLength", 1, "maxLength", MAX_ID_LENGTH));
+        props.put("preset", Map.of("enum", SUPPORTED_PRESETS));
+        props.put("outerDensity", Map.of("type", "integer", "minimum", 1, "maximum", 10000));
+        props.put("innerDensity", Map.of("type", "integer", "minimum", 0, "maximum", 10000));
+        props.put("margin", Map.of("type", "integer", "minimum", 0, "maximum", 10000));
+        props.put("innerMargin", Map.of("type", "integer", "minimum", 0, "maximum", 10000));
+        props.put("minMargin", Map.of("type", "integer", "minimum", 0, "maximum", 10000));
+        props.put("densityScale", Map.of("type", "number", "minimum", 0.0001, "maximum", 1000.0));
+        props.put("minBoundsPt", Map.of("type", "integer", "minimum", 0, "maximum", 10000));
+        props.put("thresholdAlpha", Map.of("type", "integer", "minimum", 0, "maximum", 255));
+        final var input = Map.of(
+                "type", "object", "properties", props, "required", List.of("artMeshId"), "additionalProperties", false);
+        final var okFields = new LinkedHashMap<String, Object>();
+        okFields.put("ok", Map.of("const", true));
+        okFields.put("artMeshId", Map.of("type", "string", "minLength", 1, "maxLength", MAX_ID_LENGTH));
+        okFields.put("options", autoMeshOptionsSchema());
+        final var output = Map.of(
+                "oneOf",
+                List.of(
+                        object(okFields),
+                        object(Map.of(
+                                "ok",
+                                Map.of("const", false),
+                                "error",
+                                Map.of("type", "string", "minLength", 1, "maxLength", MAX_ERROR_LENGTH)))));
+        return Map.of(
+                "name",
+                SET_STORED_AUTO_MESH_OPTIONS,
+                "title",
+                "Update persisted ArtMesh auto-mesh options",
+                "description",
+                "Persists MeshGenerateSetting options on an ArtMesh without invoking updateMesh in one Undo step.",
+                "inputSchema",
+                input,
+                "outputSchema",
+                output,
+                "annotations",
+                Map.of(
+                        "readOnlyHint",
+                        false,
+                        "destructiveHint",
+                        false,
+                        "idempotentHint",
+                        true,
+                        "openWorldHint",
+                        false));
+    }
+
+    private static Map<String, Object> listAutoMeshPresetsDefinition() {
+        final var input = Map.of("type", "object", "properties", Map.of(), "additionalProperties", false);
+        final var okFields = new LinkedHashMap<String, Object>();
+        okFields.put("ok", Map.of("const", true));
+        okFields.put("defaultPresets", Map.of("type", "array", "items", presetEntrySchema()));
+        okFields.put("userPresets", Map.of("type", "array", "items", presetEntrySchema()));
+        okFields.put("presets", Map.of("type", "array", "items", presetEntrySchema()));
+        final var output = Map.of(
+                "oneOf",
+                List.of(
+                        object(okFields),
+                        object(Map.of(
+                                "ok",
+                                Map.of("const", false),
+                                "error",
+                                Map.of("type", "string", "minLength", 1, "maxLength", MAX_ERROR_LENGTH)))));
+        return Map.of(
+                "name",
+                LIST_AUTO_MESH_PRESETS,
+                "title",
+                "List native Cubism Auto-Mesh presets",
+                "description",
+                "Enumerates built-in default and user-saved Cubism MeshGeneratePreset entries.",
+                "inputSchema",
+                input,
+                "outputSchema",
+                output,
+                "annotations",
+                Map.of("readOnlyHint", true, "destructiveHint", false, "idempotentHint", true, "openWorldHint", false));
+    }
+
+    private static Map<String, Object> applyAutoMeshPresetDefinition() {
+        final var props = new LinkedHashMap<String, Object>();
+        props.put("artMeshId", Map.of("type", "string", "minLength", 1, "maxLength", MAX_ID_LENGTH));
+        props.put("presetName", Map.of("type", "string", "minLength", 1, "maxLength", MAX_ID_LENGTH));
+        final var input = Map.of(
+                "type",
+                "object",
+                "properties",
+                props,
+                "required",
+                List.of("artMeshId", "presetName"),
+                "additionalProperties",
+                false);
+        final var okFields = new LinkedHashMap<String, Object>();
+        okFields.put("ok", Map.of("const", true));
+        okFields.put("artMeshId", Map.of("type", "string", "minLength", 1, "maxLength", MAX_ID_LENGTH));
+        okFields.put("presetName", Map.of("type", "string", "minLength", 1, "maxLength", MAX_ID_LENGTH));
+        okFields.put("options", autoMeshOptionsSchema());
+        final var output = Map.of(
+                "oneOf",
+                List.of(
+                        object(okFields),
+                        object(Map.of(
+                                "ok",
+                                Map.of("const", false),
+                                "error",
+                                Map.of("type", "string", "minLength", 1, "maxLength", MAX_ERROR_LENGTH)))));
+        return Map.of(
+                "name",
+                APPLY_AUTO_MESH_PRESET,
+                "title",
+                "Apply native Auto-Mesh preset to ArtMesh",
+                "description",
+                "Applies a named native MeshGeneratePreset's options to an ArtMesh's persisted MeshGenerateSetting in one Undo step without invoking updateMesh.",
                 "inputSchema",
                 input,
                 "outputSchema",
