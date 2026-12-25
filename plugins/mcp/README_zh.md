@@ -377,6 +377,10 @@ url = "http://127.0.0.1:43123/mcp"
 
 ## 更新日志
 
+### 0.68.32
+
+- 在 `McpAutoFaceDomain` 中恢复显式 `AutoFace` 类型绑定，使 SDK 插件消费者守卫能够识别 MCP 对 `AutoFace` 的第一方调用。
+
 ### 0.68.31
 
 - 统一 BlendShape、Parameter Interpolation、Rotate3D、AutoYure、AutoFace 与 Parameter Controller 等 MCP 工具域的共享基础原语与 Wave 1 原生扩展工具骨架，并对齐 `McpParameterInterpolationDomain` 的错误码映射，使无活动模型和超预算错误分别返回 `NO_ACTIVE_MODEL` 与 `BUDGET_EXCEEDED`。

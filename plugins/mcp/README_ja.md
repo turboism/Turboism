@@ -366,6 +366,10 @@ url = "http://127.0.0.1:43123/mcp"
 
 ## 変更履歴
 
+### 0.68.32
+
+- SDK プラグイン利用者ガードが MCP の `AutoFace` 利用を認識できるよう、`McpAutoFaceDomain` で `AutoFace` 型バインディングを明示しました。
+
 ### 0.68.31
 
 - BlendShape、Parameter Interpolation、Rotate3D、AutoYure、AutoFace、Parameter Controller の各 MCP ドメインで共通プリミティブと Wave 1 ネイティブ拡張ツール基盤を統合し、`McpParameterInterpolationDomain` のモデル未選択および上限超過エラーを `NO_ACTIVE_MODEL` / `BUDGET_EXCEEDED` に統一しました。

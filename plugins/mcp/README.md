@@ -564,6 +564,10 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 
 ## Changelog
 
+### 0.68.32
+
+- Restore explicit `AutoFace` type binding in `McpAutoFaceDomain` so the SDK plugin-consumer guard recognizes MCP's first-party `AutoFace` usage.
+
 ### 0.68.31
 
 - Consolidate shared MCP domain primitives and Wave 1 native extension tool support across BlendShape, Parameter Interpolation, Rotate3D, AutoYure, AutoFace, and Parameter Controller domains, and align `McpParameterInterpolationDomain` error mapping so missing-model and budget failures report `NO_ACTIVE_MODEL` and `BUDGET_EXCEEDED`.

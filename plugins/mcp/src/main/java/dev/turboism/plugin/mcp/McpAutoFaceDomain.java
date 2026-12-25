@@ -9,6 +9,7 @@ import static dev.turboism.plugin.mcp.McpSchemas.*;
 
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ParameterId;
+import dev.turboism.sdk.cubism.model.AutoFace;
 import dev.turboism.sdk.cubism.model.AutoFaceDeformerRequest;
 import dev.turboism.sdk.cubism.model.AutoFaceModelStatus;
 import dev.turboism.sdk.cubism.model.AutoFaceMotionRequest;
@@ -163,10 +164,11 @@ final class McpAutoFaceDomain {
                     operation,
                     Map.of(),
                     model -> {
+                        final AutoFace autoFace = model.autoFace();
                         if (OP_GENERATE_DEFORMERS.equals(operation)) {
-                            model.autoFace().generateDeformers(deformerRequest);
+                            autoFace.generateDeformers(deformerRequest);
                         } else {
-                            model.autoFace().generateMotion(motionRequest);
+                            autoFace.generateMotion(motionRequest);
                         }
                     },
                     (model, output) -> putStatusFields(output, model.autoFace().modelStatus()));
