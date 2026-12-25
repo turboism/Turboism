@@ -2728,7 +2728,9 @@ class BridgeConnection:
         raw_slow_ns = frame.get("slowNs")
         slow_threshold_ns = (
             int(raw_slow_ns)
-            if isinstance(raw_slow_ns, int) and not isinstance(raw_slow_ns, bool) and raw_slow_ns > 0
+            if isinstance(raw_slow_ns, int)
+            and not isinstance(raw_slow_ns, bool)
+            and raw_slow_ns > 0
             else 0
         )
         with self._cb_lock:
