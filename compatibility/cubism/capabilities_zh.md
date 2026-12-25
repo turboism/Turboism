@@ -395,6 +395,7 @@ Cubism Editor 本身缺少相应功能的已确认宿主边界，均经官方更
 | target-classes/`mirror-relation.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`model-update-skip.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`modeling-guide.json` | `TargetClassTable` | 5.0.00–5.3.05 |
+| target-classes/`motion-import.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`motionsync-presets-ow.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`object-context-menu.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`off-canvas-background.json` | `TargetClassTable` | 5.0.00–5.3.05 |

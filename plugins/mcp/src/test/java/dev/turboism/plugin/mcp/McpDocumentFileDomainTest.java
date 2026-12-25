@@ -490,6 +490,58 @@ class McpDocumentFileDomainTest {
         assertTrue(motionOpts.loop());
         assertTrue(motionOpts.exportUserData());
 
+        f.command = EditorFileCommand.IMPORT_MOTION;
+        f.commandId = EditorFileCommand.IMPORT_MOTION.id();
+        var importArgs = new LinkedHashMap<String, Object>();
+        importArgs.put("operationId", "imp-motion-json");
+        importArgs.put("grantId", f.grant(UserFileMode.READ, List.of("json")));
+        importArgs.put("documentSnapshotId", f.snapshotId());
+        importArgs.put("targetTrack", Map.of("trackIndex", 2));
+        importArgs.put("overwriteExistingKeyframes", false);
+        importArgs.put("mtnSimplificationThreshold", 0.005d);
+        importArgs.put("versionMismatchPolicy", "ALLOW");
+        var importOut = f.call(McpDocumentFileDomain.IMPORT_MOTION, importArgs);
+        assertEquals("EXECUTED", importOut.get("outcome"), importOut.toString());
+        var importOpts = (EditorMotionImportOptions) f.lastRequest.options().orElseThrow();
+        assertEquals(EditorModelTrackTarget.byIndex(2), importOpts.targetTrack());
+        assertFalse(importOpts.overwriteExistingKeyframes());
+        assertEquals(0.005d, importOpts.mtnSimplificationThreshold(), 1e-9);
+        assertEquals(EditorMotionImportOptions.VersionMismatchPolicy.ALLOW, importOpts.versionMismatchPolicy());
+
+        // .mtn READ grant accepted; WRITE grant and disallowed extension rejected
+        var importMtnOut = f.call(
+                McpDocumentFileDomain.IMPORT_MOTION,
+                Map.of(
+                        "operationId",
+                        "imp-motion-mtn",
+                        "grantId",
+                        f.grant(UserFileMode.READ, List.of("mtn")),
+                        "documentSnapshotId",
+                        f.snapshotId()));
+        assertEquals("EXECUTED", importMtnOut.get("outcome"), importMtnOut.toString());
+
+        var wrongModeImport = f.call(
+                McpDocumentFileDomain.IMPORT_MOTION,
+                Map.of(
+                        "operationId",
+                        "imp-motion-write-rejected",
+                        "grantId",
+                        f.grant(UserFileMode.WRITE, List.of("json")),
+                        "documentSnapshotId",
+                        f.snapshotId()));
+        assertEquals("NOT_APPLIED", wrongModeImport.get("outcome"), wrongModeImport.toString());
+
+        var wrongExtImport = f.call(
+                McpDocumentFileDomain.IMPORT_MOTION,
+                Map.of(
+                        "operationId",
+                        "imp-motion-ext-rejected",
+                        "grantId",
+                        f.grant(UserFileMode.READ, List.of("cmo3")),
+                        "documentSnapshotId",
+                        f.snapshotId()));
+        assertEquals("NOT_APPLIED", wrongExtImport.get("outcome"), wrongExtImport.toString());
+
         f.command = EditorFileCommand.REPLACE_MODEL;
         f.commandId = EditorFileCommand.REPLACE_MODEL.id();
         var replaceOut = f.call(

@@ -8492,7 +8492,7 @@
             "EXPORT_ANIMATED_GIF": {
               "annotation": "EditorFileCommand",
               "has_default": false,
-              "order": 16
+              "order": 17
             },
             "EXPORT_AS_TEMPLATE": {
               "annotation": "EditorFileCommand",
@@ -8512,17 +8512,22 @@
             "EXPORT_PHYSICS_SETTINGS": {
               "annotation": "EditorFileCommand",
               "has_default": false,
-              "order": 10
+              "order": 11
             },
             "EXPORT_PNG_SEQUENCE": {
               "annotation": "EditorFileCommand",
               "has_default": false,
-              "order": 17
+              "order": 18
             },
             "EXPORT_VIDEO": {
               "annotation": "EditorFileCommand",
               "has_default": false,
-              "order": 15
+              "order": 16
+            },
+            "IMPORT_MOTION": {
+              "annotation": "EditorFileCommand",
+              "has_default": false,
+              "order": 10
             },
             "IMPORT_SCENE_FROM_ANIMATION": {
               "annotation": "EditorFileCommand",
@@ -8532,7 +8537,7 @@
             "MODELING_TEMPLATE": {
               "annotation": "EditorFileCommand",
               "has_default": false,
-              "order": 11
+              "order": 12
             },
             "OPEN": {
               "annotation": "EditorFileCommand",
@@ -8542,17 +8547,17 @@
             "REIMPORT_PSD": {
               "annotation": "EditorFileCommand",
               "has_default": false,
-              "order": 14
+              "order": 15
             },
             "REPLACE_MODEL": {
               "annotation": "EditorFileCommand",
               "has_default": false,
-              "order": 12
+              "order": 13
             },
             "REPLACE_MODEL_RESOURCE": {
               "annotation": "EditorFileCommand",
               "has_default": false,
-              "order": 13
+              "order": 14
             },
             "SAVE_AS": {
               "annotation": "EditorFileCommand",
@@ -9201,6 +9206,83 @@
               }
             ]
           }
+        },
+        "EditorMotionImportOptions": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "DEFAULT_MTN_SIMPLIFICATION_THRESHOLD": {
+              "annotation": "ClassVar[float]",
+              "has_default": false,
+              "order": 4
+            },
+            "mtn_simplification_threshold": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 2
+            },
+            "overwrite_existing_keyframes": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 1
+            },
+            "target_track": {
+              "annotation": "EditorModelTrackTarget",
+              "has_default": true,
+              "order": 0
+            },
+            "version_mismatch_policy": {
+              "annotation": "EditorMotionImportOptions.VersionMismatchPolicy",
+              "has_default": true,
+              "order": 3
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "defaults": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "EditorMotionImportOptions"
+              }
+            ],
+            "supports": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "EditorFileCommand",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "command"
+                  }
+                ],
+                "return_annotation": "bool"
+              }
+            ]
+          }
+        },
+        "EditorMotionImportOptions.VersionMismatchPolicy": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "ALLOW": {
+              "annotation": "EditorMotionImportOptions.VersionMismatchPolicy",
+              "has_default": false,
+              "order": 1
+            },
+            "REJECT": {
+              "annotation": "EditorMotionImportOptions.VersionMismatchPolicy",
+              "has_default": false,
+              "order": 0
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
         },
         "EditorNewAnimationRequest": {
           "bases": [
@@ -10475,6 +10557,101 @@
           },
           "is_dataclass": false,
           "methods": {}
+        },
+        "MtnMotionNormalizer": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {
+            "DEFAULT_FADE_SECONDS": {
+              "annotation": "Final[float]",
+              "has_default": false,
+              "order": 2
+            },
+            "DEFAULT_FPS": {
+              "annotation": "Final[float]",
+              "has_default": false,
+              "order": 1
+            },
+            "MAX_MTN_BYTES": {
+              "annotation": "Final[int]",
+              "has_default": false,
+              "order": 0
+            }
+          },
+          "is_dataclass": false,
+          "methods": {
+            "normalize": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "mtn_text"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "simplification_threshold"
+                  }
+                ],
+                "return_annotation": "MtnMotionNormalizer.NormalizedMotion"
+              }
+            ],
+            "validate_simplification_threshold": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "simplification_threshold"
+                  }
+                ],
+                "return_annotation": "float"
+              }
+            ]
+          }
+        },
+        "MtnMotionNormalizer.NormalizedMotion": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "curve_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3
+            },
+            "duration": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 2
+            },
+            "fps": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 1
+            },
+            "motion3_json": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "total_point_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 4
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
         }
       },
       "constants": {
@@ -10493,7 +10670,13 @@
         "Mode": {
           "annotation": null
         },
+        "NormalizedMotion": {
+          "annotation": null
+        },
         "Status": {
+          "annotation": null
+        },
+        "VersionMismatchPolicy": {
           "annotation": null
         },
         "VideoFormat": {
@@ -10542,6 +10725,7 @@
         "EditorModelingStatisticsRequest",
         "EditorMorphTargetConstraintEditRequest",
         "EditorMotionExportOptions",
+        "EditorMotionImportOptions",
         "EditorNewAnimationRequest",
         "EditorOverwritePolicy",
         "EditorParamControllerDisplaySettingsRequest",
@@ -10563,11 +10747,14 @@
         "EditorVideoExportOptions",
         "InterpolationType",
         "Mode",
+        "MtnMotionNormalizer",
+        "NormalizedMotion",
         "SdkEnum",
         "SdkException",
         "SdkObject",
         "SdkRecord",
         "Status",
+        "VersionMismatchPolicy",
         "VideoFormat"
       ],
       "functions": {}

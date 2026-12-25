@@ -25,6 +25,7 @@ final class McpDocumentFileDomain {
     static final String EXPORT_AS_TEMPLATE = "turboism.documents.export_as_template";
     static final String EXPORT_EMBEDDED_MODEL = "turboism.documents.export_embedded_model";
     static final String EXPORT_MOTION = "turboism.documents.export_motion";
+    static final String IMPORT_MOTION = "turboism.documents.import_motion";
     static final String EXPORT_PHYSICS_SETTINGS = "turboism.documents.export_physics_settings";
     static final String APPLY_MODELING_TEMPLATE = "turboism.documents.apply_modeling_template";
     static final String REPLACE_MODEL = "turboism.documents.replace_model";
@@ -40,6 +41,7 @@ final class McpDocumentFileDomain {
     private static final Set<String> CMO3_EXTENSIONS = Set.of("cmo3");
     private static final Set<String> MOC3_EXTENSIONS = Set.of("moc3");
     private static final Set<String> JSON_EXTENSIONS = Set.of("json");
+    private static final Set<String> MOTION_IMPORT_EXTENSIONS = Set.of("json", "mtn");
 
     private final EditorCommandService commands;
     private final McpFileGrantDomain grants;
@@ -157,6 +159,12 @@ final class McpDocumentFileDomain {
                 JSON_EXTENSIONS,
                 "authorized_export_motion",
                 "Typed WRITE grant motion3.json export with optional track target and CMotionExporter settings; no persistence proof.");
+        var importMotion = fileTool(
+                IMPORT_MOTION,
+                EditorFileCommand.IMPORT_MOTION,
+                MOTION_IMPORT_EXTENSIONS,
+                "authorized_import_motion",
+                "Typed READ grant .motion3.json or legacy .mtn import onto a Live2D model track without blocking modal dialogs.");
         var exportPhysicsSettings = fileTool(
                 EXPORT_PHYSICS_SETTINGS,
                 EditorFileCommand.EXPORT_PHYSICS_SETTINGS,
@@ -196,6 +204,7 @@ final class McpDocumentFileDomain {
                 exportAsTemplate,
                 exportEmbeddedModel,
                 exportMotion,
+                importMotion,
                 exportPhysicsSettings,
                 applyModelingTemplate,
                 replaceModel,
@@ -345,7 +354,12 @@ final class McpDocumentFileDomain {
 
     private static boolean usesDocumentSnapshot(EditorFileCommand command) {
         return switch (command) {
-            case OPEN, IMPORT_SCENE_FROM_ANIMATION, EXPORT_MOTION, REPLACE_MODEL, REPLACE_MODEL_RESOURCE -> true;
+            case OPEN,
+                    IMPORT_SCENE_FROM_ANIMATION,
+                    EXPORT_MOTION,
+                    IMPORT_MOTION,
+                    REPLACE_MODEL,
+                    REPLACE_MODEL_RESOURCE -> true;
             default -> false;
         };
     }
@@ -403,6 +417,30 @@ final class McpDocumentFileDomain {
                         booleanArg(args, "useBezier", defaults.useBezier()),
                         booleanArg(args, "loop", defaults.loop()),
                         booleanArg(args, "exportUserData", defaults.exportUserData())));
+            }
+            case IMPORT_MOTION -> {
+                boolean hasAny = args.containsKey("targetTrack")
+                        || args.containsKey("overwriteExistingKeyframes")
+                        || args.containsKey("mtnSimplificationThreshold")
+                        || args.containsKey("versionMismatchPolicy");
+                if (!hasAny) {
+                    yield Optional.empty();
+                }
+                var defaults = EditorMotionImportOptions.defaults();
+                var track = args.containsKey("targetTrack")
+                        ? parseTrackTarget((Map<String, Object>) args.get("targetTrack"))
+                        : defaults.targetTrack();
+                var versionPolicy = args.containsKey("versionMismatchPolicy")
+                        ? EditorMotionImportOptions.VersionMismatchPolicy.valueOf(
+                                (String) args.get("versionMismatchPolicy"))
+                        : defaults.versionMismatchPolicy();
+                double threshold = dev.turboism.sdk.cubism.command.MtnMotionNormalizer.validateSimplificationThreshold(
+                        doubleArg(args, "mtnSimplificationThreshold", defaults.mtnSimplificationThreshold()));
+                yield Optional.of(new EditorMotionImportOptions(
+                        track,
+                        booleanArg(args, "overwriteExistingKeyframes", defaults.overwriteExistingKeyframes()),
+                        threshold,
+                        versionPolicy));
             }
             case REPLACE_MODEL, REPLACE_MODEL_RESOURCE -> {
                 if (!args.containsKey("targetTrack")) {
