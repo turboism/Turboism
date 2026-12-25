@@ -627,8 +627,8 @@ final class McpHttpServer implements AutoCloseable {
         final McpAutoFaceDomain autoFace = new McpAutoFaceDomain(execution, storedAuthoring::context);
         final McpEffectParameterGroupsDomain effectParameterGroups =
                 new McpEffectParameterGroupsDomain(execution, storedAuthoring::context);
-        final McpMotionSyncDomain motionSync =
-                new McpMotionSyncDomain(checked.userFiles(), fileGrants, execution, storedAuthoring::context);
+        final McpMotionSyncDomain motionSync = new McpMotionSyncDomain(
+                checked.userFiles(), fileGrants, execution, storedAuthoring::context, checked.cubism()::motionSync);
         final McpValidationDomain validation = new McpValidationDomain(execution, storedAuthoring::context);
         final McpDocumentLifecycleDomain documents = new McpDocumentLifecycleDomain(
                 checked.cubism(),
