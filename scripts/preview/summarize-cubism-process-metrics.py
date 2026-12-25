@@ -6,7 +6,9 @@ import statistics
 import sys
 
 if len(sys.argv) not in (2, 4):
-    raise SystemExit("usage: summarize-cubism-process-metrics.py METRICS.csv [START_EPOCH_MS END_EPOCH_MS]")
+    raise SystemExit(
+        "usage: summarize-cubism-process-metrics.py METRICS.csv [START_EPOCH_MS END_EPOCH_MS]"
+    )
 
 with open(sys.argv[1], newline="", encoding="utf-8") as source:
     rows = [{key: int(value) for key, value in row.items()} for row in csv.DictReader(source)]
@@ -28,7 +30,9 @@ summary = {
     "endEpochMs": rows[-1]["epoch_ms"],
     "elapsedSeconds": elapsed_seconds,
     "cpuSeconds": cpu_seconds,
-    "averageProcessCpuPercent": 100.0 * cpu_seconds / elapsed_seconds if elapsed_seconds > 0 else 0.0,
+    "averageProcessCpuPercent": 100.0 * cpu_seconds / elapsed_seconds
+    if elapsed_seconds > 0
+    else 0.0,
     "rssBytes": {
         "min": min(rss),
         "median": statistics.median(rss),

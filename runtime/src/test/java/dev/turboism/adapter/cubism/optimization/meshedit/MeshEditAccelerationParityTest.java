@@ -1076,6 +1076,183 @@ final class MeshEditAccelerationParityTest {
     }
 
     @Test
+    void topologyCoordinateEpochSkipsDigestScansAndFallsBackOnShapeRejected() throws Exception {
+        final SyntheticHostLoader host = new SyntheticHostLoader(getClass().getClassLoader());
+        final Class<?> vec2Class = host.defineVector2();
+        final Class<?> edgeTypeClass = host.defineEdgeType();
+        final Class<?> edgeClass = host.defineMEdge();
+        final Class<?> pointClass = host.defineMPoint();
+        final Class<?> meshClass = host.defineEditableMesh();
+
+        final Object normalType = edgeTypeClass.getField("NORMAL").get(null);
+        final Constructor<?> vec2Ctor = vec2Class.getConstructor(float.class, float.class);
+        final Constructor<?> pointCtor = pointClass.getConstructor(float.class, float.class, int.class, long.class);
+        final Constructor<?> edgeCtor = edgeClass.getConstructor(int.class, int.class, edgeTypeClass);
+        final Constructor<?> meshCtor = meshClass.getConstructor(List.class, List.class, int.class, int.class);
+        final Field edgeVersionField = meshClass.getDeclaredField("edgeEditVersion");
+        final Field posVersionField = meshClass.getDeclaredField("posEditVersion");
+        edgeVersionField.setAccessible(true);
+        posVersionField.setAccessible(true);
+
+        final List<Object> points = new java.util.ArrayList<>();
+        final List<Object> edges = new java.util.ArrayList<>();
+        final int verticalEdgeCount = 25;
+        for (int k = 0; k < verticalEdgeCount; k++) {
+            final float x = k * 2.0f;
+            final int bottomIdx = k * 2;
+            final int topIdx = bottomIdx + 1;
+            points.add(pointCtor.newInstance(x, 0.0f, bottomIdx, 1000L + bottomIdx));
+            points.add(pointCtor.newInstance(x, 2.0f, topIdx, 1000L + topIdx));
+            edges.add(edgeCtor.newInstance(bottomIdx, topIdx, normalType));
+        }
+        final int ptAIdx = points.size();
+        points.add(pointCtor.newInstance(1.0f, 1.0f, ptAIdx, 2000L));
+        final int ptBIdx = points.size();
+        points.add(pointCtor.newInstance(3.0f, 1.0f, ptBIdx, 2001L));
+        final int ptCIdx = points.size();
+        points.add(pointCtor.newInstance(1.0f, 3.0f, ptCIdx, 2002L));
+        final int ptDIdx = points.size();
+        points.add(pointCtor.newInstance(3.0f, 3.0f, ptDIdx, 2003L));
+        final int collinearIdx = points.size();
+        points.add(pointCtor.newInstance(4.0f, 4.0f, collinearIdx, 2004L));
+
+        final Object mesh = meshCtor.newInstance(points, edges, 1, 1);
+        final Object p1Cross = vec2Ctor.newInstance(1.0f, 1.0f);
+        final Object p1Clear = vec2Ctor.newInstance(1.0f, 3.0f);
+
+        final boolean previousPatched = MeshEditTopologyPatcher.isEditableMeshPatched();
+        try {
+            // 1. Patched mode: repeated checkCrossFast and findSimilarEdgeFast perform 0 point digest scans.
+            MeshEditTopologyPatcher.setEditableMeshPatched(true);
+            EditableMeshTopologyOptimizer.resetBuildCountForTest();
+            EditableMeshTopologyOptimizer.resetPointDigestScanCountForTest();
+
+            assertEquals(
+                    1,
+                    EditableMeshTopologyOptimizer.checkCrossFast(
+                            mesh, p1Cross, ptAIdx, ptBIdx, false, false, null, false, 1.0f));
+            assertEquals(1, EditableMeshTopologyOptimizer.fullBuildCountForTest());
+            assertEquals(1, EditableMeshTopologyOptimizer.coordLoadCountForTest());
+            assertEquals(0, EditableMeshTopologyOptimizer.pointDigestScanCountForTest());
+
+            for (int i = 0; i < 4; i++) {
+                assertEquals(
+                        1,
+                        EditableMeshTopologyOptimizer.checkCrossFast(
+                                mesh, p1Cross, ptAIdx, ptBIdx, false, false, null, false, 1.0f));
+                assertEquals(
+                        0,
+                        EditableMeshTopologyOptimizer.checkCrossFast(
+                                mesh, p1Clear, ptCIdx, ptDIdx, false, false, null, false, 1.0f));
+                assertEquals(5, EditableMeshTopologyOptimizer.findSimilarEdgeFast(mesh, 4, collinearIdx, 1.0f));
+            }
+            assertEquals(1, EditableMeshTopologyOptimizer.fullBuildCountForTest());
+            assertEquals(1, EditableMeshTopologyOptimizer.coordLoadCountForTest());
+            assertEquals(0, EditableMeshTopologyOptimizer.pointDigestScanCountForTest());
+
+            // 2. Interleaved addEdge scope, onEdgeUpdated, onEdgeAdded, and onTypedEdgeChecked avoid redundant
+            // coordinate/grid reloads and digest scans.
+            EditableMeshTopologyOptimizer.onAddEdgeEnter(mesh);
+            edgeVersionField.setInt(mesh, edgeVersionField.getInt(mesh) + 1);
+            EditableMeshTopologyOptimizer.onEdgeUpdated(mesh);
+            assertEquals(
+                    1,
+                    EditableMeshTopologyOptimizer.checkCrossFast(
+                            mesh, p1Cross, ptAIdx, ptBIdx, false, false, null, false, 1.0f));
+            edges.add(edgeCtor.newInstance(ptCIdx, ptDIdx, normalType));
+            EditableMeshTopologyOptimizer.onEdgeAdded(mesh, edges.size() - 1);
+            EditableMeshTopologyOptimizer.onAddEdgeExit(mesh);
+            assertEquals(
+                    1,
+                    EditableMeshTopologyOptimizer.checkCrossFast(
+                            mesh, p1Cross, ptAIdx, ptBIdx, false, false, null, false, 1.0f));
+            assertEquals(5, EditableMeshTopologyOptimizer.findSimilarEdgeFast(mesh, 4, collinearIdx, 1.0f));
+            EditableMeshTopologyOptimizer.onTypedEdgeChecked(mesh, edges.size() - 1);
+            assertEquals(
+                    1,
+                    EditableMeshTopologyOptimizer.checkCrossFast(
+                            mesh, p1Cross, ptAIdx, ptBIdx, false, false, null, false, 1.0f));
+            assertEquals(1, EditableMeshTopologyOptimizer.fullBuildCountForTest());
+            assertEquals(1, EditableMeshTopologyOptimizer.coordLoadCountForTest());
+            assertEquals(0, EditableMeshTopologyOptimizer.pointDigestScanCountForTest());
+
+            // 3. External onMeshMutated before onEdgeAdded must not be masked by incremental edge callbacks.
+            points.set(3, pointCtor.newInstance(2.0f, 0.5f, 3, 1003L));
+            EditableMeshRenderOptimizer.onMeshMutated(mesh);
+            edges.add(edgeCtor.newInstance(ptAIdx, ptCIdx, normalType));
+            edgeVersionField.setInt(mesh, edgeVersionField.getInt(mesh) + 1);
+            EditableMeshTopologyOptimizer.onEdgeAdded(mesh, edges.size() - 1);
+            assertEquals(
+                    0,
+                    EditableMeshTopologyOptimizer.checkCrossFast(
+                            mesh, p1Cross, ptAIdx, ptBIdx, false, false, null, false, 1.0f));
+            assertEquals(1, EditableMeshTopologyOptimizer.fullBuildCountForTest());
+            assertEquals(2, EditableMeshTopologyOptimizer.coordLoadCountForTest());
+            assertEquals(0, EditableMeshTopologyOptimizer.pointDigestScanCountForTest());
+
+            // 4. posVersion bump immediately reloads coordinates and spatial grid.
+            points.set(3, pointCtor.newInstance(2.0f, 2.0f, 3, 1003L));
+            posVersionField.setInt(mesh, posVersionField.getInt(mesh) + 1);
+            assertEquals(
+                    1,
+                    EditableMeshTopologyOptimizer.checkCrossFast(
+                            mesh, p1Cross, ptAIdx, ptBIdx, false, false, null, false, 1.0f));
+            assertEquals(1, EditableMeshTopologyOptimizer.fullBuildCountForTest());
+            assertEquals(3, EditableMeshTopologyOptimizer.coordLoadCountForTest());
+            assertEquals(0, EditableMeshTopologyOptimizer.pointDigestScanCountForTest());
+
+            // 5. invalidateMesh drops index and reloads coordinates on next query.
+            points.set(3, pointCtor.newInstance(2.0f, 0.5f, 3, 1003L));
+            EditableMeshTopologyOptimizer.invalidateMesh(mesh);
+            assertEquals(
+                    0,
+                    EditableMeshTopologyOptimizer.checkCrossFast(
+                            mesh, p1Cross, ptAIdx, ptBIdx, false, false, null, false, 1.0f));
+            assertEquals(2, EditableMeshTopologyOptimizer.fullBuildCountForTest());
+            assertEquals(4, EditableMeshTopologyOptimizer.coordLoadCountForTest());
+            assertEquals(0, EditableMeshTopologyOptimizer.pointDigestScanCountForTest());
+
+            // 6. SHAPE_REJECTED on GEditableMesh2 disables epoch trust and falls back to computePointDigest,
+            // detecting silent in-place coordinate edits without posVersion bumps.
+            final ClassWriter malformedMesh = new ClassWriter(0);
+            malformedMesh.visit(
+                    Opcodes.V17,
+                    Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL,
+                    MeshEditTopologyPatcher.G_EDITABLE_MESH_INTERNAL,
+                    null,
+                    "java/lang/Object",
+                    null);
+            malformedMesh.visitEnd();
+            final MeshEditAccelerationTransformer transformer = new MeshEditAccelerationTransformer();
+            assertNull(transformer.transform(
+                    getClass().getClassLoader(),
+                    MeshEditTopologyPatcher.G_EDITABLE_MESH_INTERNAL,
+                    null,
+                    null,
+                    malformedMesh.toByteArray()));
+            assertFalse(MeshEditTopologyPatcher.isEditableMeshPatched());
+
+            assertEquals(
+                    0,
+                    EditableMeshTopologyOptimizer.checkCrossFast(
+                            mesh, p1Cross, ptAIdx, ptBIdx, false, false, null, false, 1.0f));
+            assertEquals(1, EditableMeshTopologyOptimizer.pointDigestScanCountForTest());
+            assertEquals(4, EditableMeshTopologyOptimizer.coordLoadCountForTest());
+
+            points.set(3, pointCtor.newInstance(2.0f, 2.0f, 3, 1003L));
+            assertEquals(
+                    1,
+                    EditableMeshTopologyOptimizer.checkCrossFast(
+                            mesh, p1Cross, ptAIdx, ptBIdx, false, false, null, false, 1.0f));
+            assertEquals(2, EditableMeshTopologyOptimizer.pointDigestScanCountForTest());
+            assertEquals(5, EditableMeshTopologyOptimizer.coordLoadCountForTest());
+        } finally {
+            EditableMeshTopologyOptimizer.invalidateMesh(mesh);
+            MeshEditTopologyPatcher.setEditableMeshPatched(previousPatched);
+        }
+    }
+
+    @Test
     void compiledFieldSnapshotterDetectsAllPrimitivesAndColorsWithoutRetainingReflectFields() throws Throwable {
         final SyntheticHostLoader host = new SyntheticHostLoader(getClass().getClassLoader());
         final Class<?> cColorCls = host.defineCColor();
@@ -1877,7 +2054,7 @@ final class MeshEditAccelerationParityTest {
                     .visitEnd();
             cw.visitField(Opcodes.ACC_PRIVATE, "edgeEditVersion", "I", null, null)
                     .visitEnd();
-            cw.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "posEditVersion", "I", null, null)
+            cw.visitField(Opcodes.ACC_PRIVATE, "posEditVersion", "I", null, null)
                     .visitEnd();
 
             final MethodVisitor init =

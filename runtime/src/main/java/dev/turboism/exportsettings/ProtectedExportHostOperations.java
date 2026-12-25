@@ -1,5 +1,6 @@
 package dev.turboism.exportsettings;
 
+import dev.turboism.sdk.cubism.model.CubismMocExport;
 import java.io.File;
 import java.io.IOException;
 import java.util.List;
@@ -541,6 +542,25 @@ public interface ProtectedExportHostOperations {
         final String name = sourceFile.getName();
         final String stem = name.endsWith(".cmo3") ? name.substring(0, name.length() - 5) : name;
         return new File(sourceFile.getParentFile(), stem + ".moc3");
+    }
+
+    /**
+     * Extracts the bound copy's model source programmatically through {@code EditorMocExportAccess}
+     * into an in-memory {@link CubismMocExport} payload without writing any files or encoding PNGs.
+     *
+     * <p>The default implementation returns {@code null} so legacy test doubles that only implement
+     * {@link #exportMocBundleProgrammatically} continue to work without modification.</p>
+     *
+     * @param modelSource the bound copy's model source object
+     * @param modelInstance the bound copy's live model instance object
+     * @param modelStem the base model file stem used for sidecar naming
+     * @return the in-memory export payload, or {@code null} if this host implementation only
+     *     supports {@link #exportMocBundleProgrammatically}
+     * @throws IOException if in-memory extraction fails
+     */
+    default CubismMocExport exportMocInMemoryProgrammatically(
+            final Object modelSource, final Object modelInstance, final String modelStem) throws IOException {
+        return null;
     }
 
     /**

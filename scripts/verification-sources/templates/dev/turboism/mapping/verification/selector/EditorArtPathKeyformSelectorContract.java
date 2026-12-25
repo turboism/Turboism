@@ -17,37 +17,36 @@ public final class EditorArtPathKeyformSelectorContract {
 
     /** Exact-version selectors required for ArtPath stored keyform control-point and draw-order writes. */
     public static final Set<String> REQUIRED_ALIASES = Set.of(
-        "cubism.editor-model.art-mesh-source.guid",
-        "cubism.editor-model.art-path-source.keyforms",
-        "cubism.editor-model.art-path-form.set-positions",
-        "cubism.editor-model.art-path-point.create",
-        "cubism.editor-model.art-path-point.curve-position",
-        "cubism.editor-model.art-path-point.set-width",
-        "cubism.editor-model.art-path-point.set-opacity",
-        "cubism.editor-model.art-path-point.color",
-        "cubism.editor-model.art-path-point.set-corner",
-        "cubism.editor-model.spline-curve-point.set-point",
-        "cubism.editor-model.vector.create",
-        "cubism.editor-model.float-color.set-red",
-        "cubism.editor-model.float-color.set-green",
-        "cubism.editor-model.float-color.set-blue",
-        "cubism.editor-model.float-color.set-alpha",
-        "cubism.editor-model.c-array-list.create",
-        "cubism.editor-model.c-array-list.add",
-        "cubism.editor-model.drawable-form.draw-order",
-        "cubism.editor-model.drawable-form.set-draw-order",
-        "cubism.editor-model.parameter-controllable-source.handler",
-        "cubism.editor-model.parameter-controllable-handler.create-undo-for-keyform-edit",
-        "cubism.editor-model.undo.add",
-        "cubism.editor-model.undo.add-listener",
-        "cubism.editor-model.undo-listener.class",
-        "cubism.editor-model.model-source.update-instances",
-        "cubism.editor-model.app-controller.instance",
-        "cubism.editor-model.app-controller.complete-pack",
-        "cubism.editor-model.complete-pack.update-part-palette",
-        "cubism.editor-model.complete-pack.update-deformer-palette",
-        "cubism.editor-model.complete-pack.repaint-canvas"
-    );
+            "cubism.editor-model.art-mesh-source.guid",
+            "cubism.editor-model.art-path-source.keyforms",
+            "cubism.editor-model.art-path-form.set-positions",
+            "cubism.editor-model.art-path-point.create",
+            "cubism.editor-model.art-path-point.curve-position",
+            "cubism.editor-model.art-path-point.set-width",
+            "cubism.editor-model.art-path-point.set-opacity",
+            "cubism.editor-model.art-path-point.color",
+            "cubism.editor-model.art-path-point.set-corner",
+            "cubism.editor-model.spline-curve-point.set-point",
+            "cubism.editor-model.vector.create",
+            "cubism.editor-model.float-color.set-red",
+            "cubism.editor-model.float-color.set-green",
+            "cubism.editor-model.float-color.set-blue",
+            "cubism.editor-model.float-color.set-alpha",
+            "cubism.editor-model.c-array-list.create",
+            "cubism.editor-model.c-array-list.add",
+            "cubism.editor-model.drawable-form.draw-order",
+            "cubism.editor-model.drawable-form.set-draw-order",
+            "cubism.editor-model.parameter-controllable-source.handler",
+            "cubism.editor-model.parameter-controllable-handler.create-undo-for-keyform-edit",
+            "cubism.editor-model.undo.add",
+            "cubism.editor-model.undo.add-listener",
+            "cubism.editor-model.undo-listener.class",
+            "cubism.editor-model.model-source.update-instances",
+            "cubism.editor-model.app-controller.instance",
+            "cubism.editor-model.app-controller.complete-pack",
+            "cubism.editor-model.complete-pack.update-part-palette",
+            "cubism.editor-model.complete-pack.update-deformer-palette",
+            "cubism.editor-model.complete-pack.repaint-canvas");
 
     /** Opacity is an additive extension; geometry-only writers retain their admission. */
     public static final Set<String> OPACITY_REQUIRED_ALIASES;
@@ -75,6 +74,5 @@ public final class EditorArtPathKeyformSelectorContract {
         COLOR_REQUIRED_ALIASES = Set.copyOf(colorAliases);
     }
 
-    private EditorArtPathKeyformSelectorContract() {
-    }
+    private EditorArtPathKeyformSelectorContract() {}
 }

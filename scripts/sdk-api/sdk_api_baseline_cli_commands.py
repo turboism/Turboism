@@ -1,4 +1,5 @@
 """SDK API baseline CLI command implementations."""
+
 from __future__ import annotations
 
 import argparse
@@ -8,7 +9,13 @@ import json
 import re
 from pathlib import Path
 
-from sdk_api_baseline import BaselineError, GENERATOR_VERSION, SCHEMA_VERSION, canonical_dump, sha256_bytes
+from sdk_api_baseline import (
+    BaselineError,
+    GENERATOR_VERSION,
+    SCHEMA_VERSION,
+    canonical_dump,
+    sha256_bytes,
+)
 from sdk_api_baseline_cli_io import COMMIT_RE, FORMAT, load_baseline, write_output
 from turboism_dev.java_source import strip_java_noise
 
@@ -25,7 +32,8 @@ def verify_current(args: argparse.Namespace) -> None:
     expected, actual = args.current.read_bytes(), args.input.read_bytes()
     if expected != actual:
         raise BaselineError(
-            "public SDK surface differs from sdk/api-contracts/current.txt\n" + _surface_diff(expected, actual)
+            "public SDK surface differs from sdk/api-contracts/current.txt\n"
+            + _surface_diff(expected, actual)
             + "\nRefresh with ./gradlew updateSdkApiCurrent and review the diff."
         )
     print("SDK API current surface matches sdk/api-contracts/current.txt")
@@ -37,8 +45,12 @@ def verify_current(args: argparse.Namespace) -> None:
 
 def _surface_diff(expected: bytes, actual: bytes) -> str:
     diff = difflib.diff_bytes(
-        difflib.unified_diff, expected.splitlines(keepends=True), actual.splitlines(keepends=True),
-        fromfile=b"sdk/api-contracts/current.txt", tofile=b"build/reports/sdk-api/current.txt", n=2,
+        difflib.unified_diff,
+        expected.splitlines(keepends=True),
+        actual.splitlines(keepends=True),
+        fromfile=b"sdk/api-contracts/current.txt",
+        tofile=b"build/reports/sdk-api/current.txt",
+        n=2,
     )
     lines = list(itertools.islice(diff, 61))
     detail = b"".join(lines[:60]).decode("utf-8", errors="replace")
@@ -56,10 +68,17 @@ def _verify_plugin_consumers(surface: bytes, plugins: Path, allow_list: Path) ->
     grown, pruned = sorted(unconsumed - committed), sorted(committed - unconsumed)
     if grown or pruned:
         details = [f"plugin-consumer guard failed for {allow_list}"]
-        details += [f"+ {name} has no first-party plugin consumer; add one or keep the type out of the SDK" for name in grown]
-        details += [f"- {name} now has a first-party plugin consumer; delete its line" for name in pruned]
+        details += [
+            f"+ {name} has no first-party plugin consumer; add one or keep the type out of the SDK"
+            for name in grown
+        ]
+        details += [
+            f"- {name} now has a first-party plugin consumer; delete its line" for name in pruned
+        ]
         raise BaselineError("\n".join(details))
-    print(f"Plugin-consumer guard holds: {len(unconsumed)} public SDK types have no first-party plugin consumer")
+    print(
+        f"Plugin-consumer guard holds: {len(unconsumed)} public SDK types have no first-party plugin consumer"
+    )
 
 
 def _public_types(surface: bytes) -> set[str]:
@@ -84,7 +103,9 @@ def _plugin_identifiers(plugins: Path) -> set[str]:
     identifiers: set[str] = set()
     for pattern in PLUGIN_SOURCE_GLOBS:
         for source in sorted(plugins.glob(pattern)):
-            identifiers.update(SOURCE_IDENTIFIER.findall(strip_java_noise(source.read_text(encoding="utf-8"))))
+            identifiers.update(
+                SOURCE_IDENTIFIER.findall(strip_java_noise(source.read_text(encoding="utf-8")))
+            )
     return identifiers
 
 
@@ -101,7 +122,9 @@ def capture(args: argparse.Namespace) -> None:
     if not COMMIT_RE.fullmatch(args.commit):
         raise BaselineError("commit must be exactly 40 lowercase hexadecimal characters")
     dump, artifact_sha, artifact_size = canonical_dump(args.input, args.package_prefix)
-    write_output(args.output, canonical_json(_baseline_value(args, dump, artifact_sha, artifact_size)))
+    write_output(
+        args.output, canonical_json(_baseline_value(args, dump, artifact_sha, artifact_size))
+    )
 
 
 def canonical_json(value: object) -> bytes:
@@ -111,7 +134,10 @@ def canonical_json(value: object) -> bytes:
 def _baseline_value(args, dump, artifact_sha, artifact_size):
     return {
         "artifact": {"sha256": artifact_sha, "size": artifact_size},
-        "canonicalDump": {"lineCount": len(dump.decode("utf-8").splitlines()), "sha256": sha256_bytes(dump)},
+        "canonicalDump": {
+            "lineCount": len(dump.decode("utf-8").splitlines()),
+            "sha256": sha256_bytes(dump),
+        },
         "commit": args.commit,
         "format": FORMAT,
         "generatorVersion": GENERATOR_VERSION,
@@ -129,7 +155,9 @@ def verify(args: argparse.Namespace, exact: bool) -> None:
 
 def _verify_expected_commit(args, baseline):
     if args.expected_commit and baseline["commit"] != args.expected_commit:
-        raise BaselineError(f"baseline is bound to {baseline['commit']}, expected {args.expected_commit}")
+        raise BaselineError(
+            f"baseline is bound to {baseline['commit']}, expected {args.expected_commit}"
+        )
 
 
 def _verify_reference_binding(args, baseline):
@@ -139,8 +167,13 @@ def _verify_reference_binding(args, baseline):
     # content is identical — same size, same canonical dump). The reviewed
     # binding is therefore the canonical API surface, not raw archive bytes.
     canonical = baseline["canonicalDump"]
-    if sha256_bytes(dump) != canonical["sha256"] or len(dump.decode("utf-8").splitlines()) != canonical["lineCount"]:
-        raise BaselineError(_artifact_binding_mismatch(baseline["artifact"], artifact_sha, artifact_size))
+    if (
+        sha256_bytes(dump) != canonical["sha256"]
+        or len(dump.decode("utf-8").splitlines()) != canonical["lineCount"]
+    ):
+        raise BaselineError(
+            _artifact_binding_mismatch(baseline["artifact"], artifact_sha, artifact_size)
+        )
     return dump
 
 
@@ -152,9 +185,14 @@ def _verify_records(args, baseline, reference_dump, exact):
     if args.input.resolve() == args.reference_input.resolve():
         current_dump = reference_dump
     else:
-        current_dump, _artifact_sha, _artifact_size = canonical_dump(args.input, args.package_prefix)
+        current_dump, _artifact_sha, _artifact_size = canonical_dump(
+            args.input, args.package_prefix
+        )
     baseline_lines, current_lines = _record_lines(reference_dump, current_dump)
-    removed, added = sorted(set(baseline_lines) - set(current_lines)), sorted(set(current_lines) - set(baseline_lines))
+    removed, added = (
+        sorted(set(baseline_lines) - set(current_lines)),
+        sorted(set(current_lines) - set(baseline_lines)),
+    )
     if removed or (exact and added):
         raise BaselineError(_record_failure(removed, added, exact))
     # exact: the records comparison above already requires the live canonical
@@ -164,19 +202,29 @@ def _verify_records(args, baseline, reference_dump, exact):
 
 
 def _record_lines(reference_dump, current_dump):
-    return reference_dump.decode("utf-8").splitlines()[2:], current_dump.decode("utf-8").splitlines()[2:]
+    return reference_dump.decode("utf-8").splitlines()[2:], current_dump.decode(
+        "utf-8"
+    ).splitlines()[2:]
 
 
 def _record_failure(removed, added, exact):
     mode = "exact" if exact else "compatible"
     details = [f"{mode} API verification failed"]
     if removed:
-        details += [f"removed or changed baseline records ({len(removed)}):", *["- " + item for item in removed[:20]]]
+        details += [
+            f"removed or changed baseline records ({len(removed)}):",
+            *["- " + item for item in removed[:20]],
+        ]
     if exact and added:
-        details += [f"added records not present in exact baseline ({len(added)}):", *["+ " + item for item in added[:20]]]
+        details += [
+            f"added records not present in exact baseline ({len(added)}):",
+            *["+ " + item for item in added[:20]],
+        ]
     return "\n".join(details)
 
 
 def _print_success(exact, baseline_lines, current_lines, added):
     mode = "exact" if exact else "compatible"
-    print(f"SDK API baseline {mode} verification passed: baseline={len(baseline_lines)} current={len(current_lines)} additions={len(added)}")
+    print(
+        f"SDK API baseline {mode} verification passed: baseline={len(baseline_lines)} current={len(current_lines)} additions={len(added)}"
+    )

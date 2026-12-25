@@ -5,6 +5,7 @@ committed in ``sdk/api-contracts/current.txt``) against a current canonical dump
 structured breaking-change violations with actionable remediation hints while permitting safe
 additive changes and ``@Deprecated`` backward-compatible shims.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -186,7 +187,7 @@ def decode_encoded_list(raw: str) -> tuple[str, ...]:
     """Decode ``list:<count>:[<len>:<item>,...]`` produced by ``sdk_api_baseline_common.encode_list``."""
     if not raw.startswith("list:"):
         raise ValueError(f"Malformed encoded list: {raw!r}")
-    rest = raw[len("list:"):]
+    rest = raw[len("list:") :]
     count_str, sep, body = rest.partition(":")
     if not sep or not body.startswith("[") or not body.endswith("]"):
         raise ValueError(f"Malformed encoded list: {raw!r}")
@@ -211,7 +212,9 @@ def decode_encoded_list(raw: str) -> tuple[str, ...]:
                 raise ValueError(f"Expected ',' at offset {pos} in encoded list: {raw!r}")
             pos += 1
     if len(items) != expected_count:
-        raise ValueError(f"Encoded list count mismatch: expected {expected_count}, got {len(items)}")
+        raise ValueError(
+            f"Encoded list count mismatch: expected {expected_count}, got {len(items)}"
+        )
     return tuple(items)
 
 
@@ -273,7 +276,10 @@ def parse_java_surface(text: str) -> JavaApiSurface:
             )
             fields[(fld.owner, fld.name)] = fld
         elif kind == "method":
-            ann_default = next((item for item in extras if item.startswith("annotation-default:")), "annotation-default:none")
+            ann_default = next(
+                (item for item in extras if item.startswith("annotation-default:")),
+                "annotation-default:none",
+            )
             meth = JavaMethodRecord(
                 owner=kv["owner"],
                 name=kv["name"],
@@ -310,7 +316,7 @@ def decode_encoded_string(raw: str) -> str:
     """Decode ``string:<units>:<XXXX>-...`` produced by ``sdk_api_baseline_common.encode_string``."""
     if not raw.startswith("string:"):
         raise ValueError(f"Malformed encoded string: {raw!r}")
-    rest = raw[len("string:"):]
+    rest = raw[len("string:") :]
     count_str, sep, body = rest.partition(":")
     if not sep:
         raise ValueError(f"Malformed encoded string: {raw!r}")
@@ -321,7 +327,9 @@ def decode_encoded_string(raw: str) -> str:
         return ""
     units = [int(part, 16) for part in body.split("-")]
     if len(units) != expected_count:
-        raise ValueError(f"Encoded string length mismatch: expected {expected_count}, got {len(units)}")
+        raise ValueError(
+            f"Encoded string length mismatch: expected {expected_count}, got {len(units)}"
+        )
     raw_bytes = b"".join(unit.to_bytes(2, "big") for unit in units)
     return raw_bytes.decode("utf-16-be", "surrogatepass")
 
@@ -407,19 +415,43 @@ def _check_deprecation_lifecycle(
     for name in sorted(current.classes):
         cls = current.classes[name]
         old_cls = baseline.classes.get(name)
-        entries.append((cls.display_name, cls.annotations, old_cls.annotations if old_cls is not None else None))
+        entries.append(
+            (
+                cls.display_name,
+                cls.annotations,
+                old_cls.annotations if old_cls is not None else None,
+            )
+        )
     for key in sorted(current.fields):
         fld = current.fields[key]
         old_fld = baseline.fields.get(key)
-        entries.append((fld.display_name, fld.annotations, old_fld.annotations if old_fld is not None else None))
+        entries.append(
+            (
+                fld.display_name,
+                fld.annotations,
+                old_fld.annotations if old_fld is not None else None,
+            )
+        )
     for key in sorted(current.record_components):
         comp = current.record_components[key]
         old_comp = baseline.record_components.get(key)
-        entries.append((comp.display_name, comp.annotations, old_comp.annotations if old_comp is not None else None))
+        entries.append(
+            (
+                comp.display_name,
+                comp.annotations,
+                old_comp.annotations if old_comp is not None else None,
+            )
+        )
     for key in sorted(current.methods):
         meth = current.methods[key]
         old_meth = baseline.methods.get(key)
-        entries.append((meth.display_name, meth.annotations, old_meth.annotations if old_meth is not None else None))
+        entries.append(
+            (
+                meth.display_name,
+                meth.annotations,
+                old_meth.annotations if old_meth is not None else None,
+            )
+        )
 
     for symbol, new_annotations, old_annotations in entries:
         new_dep = parse_deprecated_annotation(new_annotations)
@@ -452,7 +484,9 @@ def _check_deprecation_lifecycle(
 
         if not new_dep.for_removal:
             continue
-        old_dep = parse_deprecated_annotation(old_annotations) if old_annotations is not None else None
+        old_dep = (
+            parse_deprecated_annotation(old_annotations) if old_annotations is not None else None
+        )
         if old_dep is not None and old_dep.for_removal:
             continue
         if old_dep is None:
@@ -471,7 +505,11 @@ def _check_deprecation_lifecycle(
                     ),
                 )
             )
-        elif cur_ver is not None and since_ver is not None and not _deprecation_window_elapsed(since_ver, cur_ver):
+        elif (
+            cur_ver is not None
+            and since_ver is not None
+            and not _deprecation_window_elapsed(since_ver, cur_ver)
+        ):
             violations.append(
                 CompatibilityViolation(
                     surface="java",
@@ -944,7 +982,10 @@ def _check_methods(
                 )
             )
 
-        if old.annotation_default.startswith("annotation-default:value:") and new.annotation_default == "annotation-default:none":
+        if (
+            old.annotation_default.startswith("annotation-default:value:")
+            and new.annotation_default == "annotation-default:none"
+        ):
             violations.append(
                 CompatibilityViolation(
                     surface="java",
@@ -976,7 +1017,10 @@ def _check_added_abstract_methods(
             continue
 
         if "annotation" in old_owner.flags:
-            if method.annotation_default == "annotation-default:none" and "abstract" in method.flags:
+            if (
+                method.annotation_default == "annotation-default:none"
+                and "abstract" in method.flags
+            ):
                 violations.append(
                     CompatibilityViolation(
                         surface="java",

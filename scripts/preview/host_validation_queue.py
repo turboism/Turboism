@@ -5,6 +5,7 @@ injection points for isolated tests, not production CLI/environment overrides.
 
 Thin entry point delegating to the modularized hvq package.
 """
+
 from __future__ import annotations
 
 import contextlib

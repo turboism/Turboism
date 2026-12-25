@@ -1,4 +1,5 @@
 """Repository artifact, contract, and metadata extraction."""
+
 from __future__ import annotations
 
 from preview.reviewed_host_artifacts import load_releases
@@ -41,8 +42,9 @@ from .constants import (
     VERSION_RE,
 )
 
+
 def load_reviewed_versions(root: Path) -> list[str]:
-    return [r['version'] for r in load_releases(root / REVIEWED_HOST_ARTIFACTS)]
+    return [r["version"] for r in load_releases(root / REVIEWED_HOST_ARTIFACTS)]
 
 
 def load_families(root: Path) -> tuple[dict[str, list[str]], dict[str, str]]:
@@ -71,9 +73,7 @@ def load_capabilities(root: Path) -> dict[str, dict]:
         status = doc.get("status")
         family = record_family.get(path.name)
         for cap in doc.get("capabilityIds", []):
-            entry = caps.setdefault(
-                cap, {"verified": {}, "records": {}, "families": set()}
-            )
+            entry = caps.setdefault(cap, {"verified": {}, "records": {}, "families": set()})
             entry["verified"][version] = status
             entry["records"][version] = path.name
             if family:
@@ -96,7 +96,9 @@ def load_verified_selector_versions(root: Path) -> dict[str, set[str]]:
     return aliases
 
 
-def _resolve_table_supported_versions(root: Path, text: str, body: str, reviewed: list[str]) -> set[str]:
+def _resolve_table_supported_versions(
+    root: Path, text: str, body: str, reviewed: list[str]
+) -> set[str]:
     match = re.search(
         r"(?:TargetClassTable|ReviewedResourceTable|HostTableVersions)\.supportedVersions\(\s*"
         r'(?:"([\w.-]+)"|(\w+))'
@@ -113,7 +115,11 @@ def _resolve_table_supported_versions(root: Path, text: str, body: str, reviewed
     if table_name == "host-symbols":
         table_path = root / "runtime/src/main/resources/dev/turboism/mapping/host-symbols.json"
     else:
-        table_path = root / "runtime/src/main/resources/dev/turboism/adapter/cubism/target-classes" / f"{table_name}.json"
+        table_path = (
+            root
+            / "runtime/src/main/resources/dev/turboism/adapter/cubism/target-classes"
+            / f"{table_name}.json"
+        )
     if not table_path.is_file():
         return set()
     doc = json.loads(table_path.read_text(encoding="utf-8"))
@@ -175,9 +181,7 @@ def load_required_capabilities(root: Path) -> dict[str, list[str]]:
         return {}
     text = path.read_text(encoding="utf-8")
     editor_read = re.search(r"editorRead\s*=\s*Set\.of\(([^)]*)\)", text)
-    editor_read_caps = (
-        QUOTED_VERSIONS_RE.findall(editor_read.group(1)) if editor_read else []
-    )
+    editor_read_caps = QUOTED_VERSIONS_RE.findall(editor_read.group(1)) if editor_read else []
     required: dict[str, list[str]] = {}
     for match in re.finditer(
         r"required\.put\(\s*([\w.]+)\.class,\s*(editorRead|Set\.of\(([^)]*)\))\s*\)",
@@ -222,6 +226,7 @@ def _parse_annotation_args(args: str, reviewed: list[str]) -> set[str]:
 
 def _strip_java(text: str) -> str:
     """Blank comments and literals while preserving offsets."""
+
     def repl(match: re.Match) -> str:
         return "".join("\n" if c == "\n" else " " for c in match.group(0))
 
@@ -258,7 +263,9 @@ def _type_spans(stripped: str) -> list[tuple[str, int, int]]:
     return spans
 
 
-def parse_sdk_annotations(root: Path, reviewed: list[str]) -> tuple[list[dict], dict[str, list[dict]]]:
+def parse_sdk_annotations(
+    root: Path, reviewed: list[str]
+) -> tuple[list[dict], dict[str, list[dict]]]:
     """Parse every @CubismEditor in the SDK.
 
     Returns (entries, accessor_map). Entries carry {api, kind, versions, file};
@@ -323,7 +330,12 @@ def parse_sdk_annotations(root: Path, reviewed: list[str]) -> tuple[list[dict], 
                         {"api": api, "versions": versions, "file": rel}
                     )
             entries.append(
-                {"api": api, "kind": kind, "versions": sorted(versions, key=version_key), "file": rel}
+                {
+                    "api": api,
+                    "kind": kind,
+                    "versions": sorted(versions, key=version_key),
+                    "file": rel,
+                }
             )
     return entries, accessor_map
 
@@ -340,8 +352,11 @@ def load_commands(root: Path, reviewed: list[str]) -> list[dict]:
         enum_name = Path(rel).stem
         for match in ENUM_ENTRY_RE.finditer(text):
             name, body = match.group(1), match.group(2)
-            versions = (reviewed_range_versions(body, full) if "ReviewedVersions." in body
-                        else set(QUOTED_VERSIONS_RE.findall(body)))
+            versions = (
+                reviewed_range_versions(body, full)
+                if "ReviewedVersions." in body
+                else set(QUOTED_VERSIONS_RE.findall(body))
+            )
             if not versions and "Set.of" not in body and "ReviewedVersions." not in body:
                 continue
             if versions != full:
@@ -355,15 +370,14 @@ def load_commands(root: Path, reviewed: list[str]) -> list[dict]:
     return commands
 
 
-STRING_CONST_RE = re.compile(
-    r'\bstatic\s+final\s+String\s+(\w+)\s*=\s*"([\w.-]+)"\s*;'
-)
+STRING_CONST_RE = re.compile(r'\bstatic\s+final\s+String\s+(\w+)\s*=\s*"([\w.-]+)"\s*;')
 TARGET_CLASS_CALL_RE = re.compile(
     r"(?:TargetClassTable|ReviewedResourceTable|HostTableVersions)\.(?:load|baselineValue|value|values|flag|classes|supportedVersions)\(\s*"
     r'(?:"([\w.-]+)"|(\w+))\s*[,)]'
     r"|CubismVersionAdapter\.(?:ofTable|ofFullRuntimeTable)\(\s*"
     r'(?:"([\w.-]+)"|(\w+))\s*,'
 )
+
 
 def load_target_classes(root: Path) -> dict[str, dict]:
     """table name -> {versions, loadedBy} derived from table loader and version-adapter sites.
@@ -395,9 +409,7 @@ def load_target_classes(root: Path) -> dict[str, dict]:
             if class_pins.is_compact(doc):
                 versions = list(class_pins.expand(doc, admitted))
             else:
-                versions = sorted(
-                    (k for k in doc if VERSION_RE.match(k)), key=version_key
-                )
+                versions = sorted((k for k in doc if VERSION_RE.match(k)), key=version_key)
             pins[path.stem] = {
                 "versions": versions,
                 "loadedBy": loaded_by.get(path.stem),
@@ -431,8 +443,6 @@ def load_runtime_gates(root: Path) -> list[dict]:
                         }
                     )
     return gates
-
-
 
 
 def load_campaign(root: Path, reviewed: list[str]) -> dict[str, dict[str, dict]]:
@@ -518,10 +528,7 @@ def load_version_boundaries(root: Path) -> dict[str, set[str]]:
     if not path.is_file():
         return {}
     doc = read_json(path)
-    return {
-        entry["id"]: set(entry.get("absentOn", []))
-        for entry in doc.get("boundaries", [])
-    }
+    return {entry["id"]: set(entry.get("absentOn", [])) for entry in doc.get("boundaries", [])}
 
 
 def _load_boundary_entries(root: Path) -> list[dict]:
@@ -529,9 +536,7 @@ def _load_boundary_entries(root: Path) -> list[dict]:
     if not path.is_file():
         return []
     entries = []
-    for entry in read_json(path).get(
-        "boundaries", []
-    ):
+    for entry in read_json(path).get("boundaries", []):
         item = {
             "id": entry["id"],
             "absentOn": sorted(entry.get("absentOn", []), key=version_key),
@@ -578,8 +583,6 @@ def index_official_timeline(features: list[dict]) -> dict[str, dict]:
     return index
 
 
-
-
 def task_base(task: str) -> str:
     return re.sub(r"_\d{4}$", "", task)
 
@@ -610,9 +613,7 @@ def load_plugins(root: Path) -> list[dict]:
                 "directory": module.name,
                 "id": doc.get("id"),
                 "name": doc.get("name"),
-                "requiresCubism": bool(
-                    doc.get("environment", {}).get("requiresCubism")
-                ),
+                "requiresCubism": bool(doc.get("environment", {}).get("requiresCubism")),
                 "delivery": doc.get("delivery", ""),
                 "capabilities": doc.get("capabilities", []),
                 "sdkRefs": sorted(sdk_refs),

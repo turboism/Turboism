@@ -3,10 +3,9 @@ package dev.turboism.ui.appearance.control;
 import dev.turboism.sdk.plugin.Registration;
 import java.awt.Component;
 import java.lang.ref.WeakReference;
-import java.util.ArrayList;
-import java.util.Iterator;
-import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.WeakHashMap;
 
 /** Owns long-lived parameter-row bindings and transient native palette entries. */
 public final class ParameterControlAppearanceProvider implements AutoCloseable {
@@ -22,7 +21,7 @@ public final class ParameterControlAppearanceProvider implements AutoCloseable {
     private final NativeStyleTracker styles = new NativeStyleTracker();
     private final NativeRowActionTracker rowActions = new NativeRowActionTracker();
     private final ParameterEditingTracker editing = new ParameterEditingTracker();
-    private final List<Binding> bindings = new ArrayList<>();
+    private final Map<Component, Binding> bindings = new WeakHashMap<>();
     private final Registration changeSubscription;
     private volatile long hostGeneration;
 
@@ -62,9 +61,7 @@ public final class ParameterControlAppearanceProvider implements AutoCloseable {
         Objects.requireNonNull(id, "id");
         Objects.requireNonNull(component, "component");
         if (!javax.swing.SwingUtilities.isEventDispatchThread()) return;
-        bindings.removeIf(binding -> binding.component().get() == component);
-        bindings.add(new Binding(
-                kind, id, new WeakReference<>(component), controls == null ? null : new WeakControls(controls)));
+        bindings.put(component, new Binding(kind, id, controls == null ? null : new WeakControls(controls)));
         coordinator.bindParameterControl(kind == Kind.FOLDER, id, component);
         apply(kind, id, component, controls);
     }
@@ -83,19 +80,15 @@ public final class ParameterControlAppearanceProvider implements AutoCloseable {
             rowActions.restoreAll();
             editing.restoreAll();
             if (hostGeneration > 0) coordinator.replayParameterRows();
-            final Iterator<Binding> iterator = bindings.iterator();
-            while (iterator.hasNext()) {
-                final Binding binding = iterator.next();
-                final Component component = binding.component().get();
-                if (component == null) iterator.remove();
-                else
-                    apply(
-                            binding.kind(),
-                            binding.id(),
-                            component,
-                            binding.controls() == null
-                                    ? null
-                                    : binding.controls().get());
+            for (Map.Entry<Component, Binding> entry : bindings.entrySet()) {
+                final Component component = entry.getKey();
+                if (component == null) continue;
+                final Binding binding = entry.getValue();
+                apply(
+                        binding.kind(),
+                        binding.id(),
+                        component,
+                        binding.controls() == null ? null : binding.controls().get());
             }
         };
         if (javax.swing.SwingUtilities.isEventDispatchThread()) action.run();
@@ -104,12 +97,10 @@ public final class ParameterControlAppearanceProvider implements AutoCloseable {
 
     private void apply(
             final Kind kind, final String id, final Component component, final ParameterEditorControls controls) {
-        final var rowAction = coordinator.resolveLeadingAction(
-                hostGeneration,
-                kind == Kind.FOLDER
-                        ? PaletteAppearanceCoordinator.Palette.PARAMETER_GROUP
-                        : PaletteAppearanceCoordinator.Palette.PARAMETER,
-                id);
+        final PaletteAppearanceCoordinator.Palette palette = kind == Kind.FOLDER
+                ? PaletteAppearanceCoordinator.Palette.PARAMETER_GROUP
+                : PaletteAppearanceCoordinator.Palette.PARAMETER;
+        final var rowAction = coordinator.resolveLeadingAction(hostGeneration, palette, id);
         editing.apply(
                 component,
                 controls,
@@ -119,23 +110,8 @@ public final class ParameterControlAppearanceProvider implements AutoCloseable {
                 rowAction
                         .map(dev.turboism.sdk.ui.appearance.PaletteRowAction::tooltip)
                         .orElse(null));
-        rowActions.apply(
-                component,
-                coordinator.resolveLeadingAction(
-                        hostGeneration,
-                        kind == Kind.FOLDER
-                                ? PaletteAppearanceCoordinator.Palette.PARAMETER_GROUP
-                                : PaletteAppearanceCoordinator.Palette.PARAMETER,
-                        id),
-                coordinator);
-        styles.apply(
-                component,
-                coordinator.resolveCurrent(
-                        hostGeneration,
-                        kind == Kind.FOLDER
-                                ? PaletteAppearanceCoordinator.Palette.PARAMETER_GROUP
-                                : PaletteAppearanceCoordinator.Palette.PARAMETER,
-                        id));
+        rowActions.apply(component, rowAction, coordinator);
+        styles.apply(component, coordinator.resolveCurrent(hostGeneration, palette, id));
     }
 
     @Override
@@ -146,8 +122,7 @@ public final class ParameterControlAppearanceProvider implements AutoCloseable {
             styles.restoreAll();
             rowActions.restoreAll();
             editing.restoreAll();
-            for (Binding binding : bindings) {
-                final Component component = binding.component().get();
+            for (Component component : bindings.keySet()) {
                 if (component != null) {
                     coordinator.unbindParameterControl(component);
                 }
@@ -158,7 +133,7 @@ public final class ParameterControlAppearanceProvider implements AutoCloseable {
         else javax.swing.SwingUtilities.invokeLater(action);
     }
 
-    private record Binding(Kind kind, String id, WeakReference<Component> component, WeakControls controls) {}
+    private record Binding(Kind kind, String id, WeakControls controls) {}
 
     private record WeakControls(
             WeakReference<javax.swing.JComponent> row,

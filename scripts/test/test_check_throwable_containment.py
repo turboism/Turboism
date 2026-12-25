@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Self-test for check_throwable_containment.py: table-driven matrix of compliant and violating shapes."""
+
 from __future__ import annotations
 
 import subprocess
@@ -239,7 +240,9 @@ def main() -> int:
 
             if expected_violation is None:
                 if result.returncode != 0:
-                    print(f"FAIL: case '{name}' must pass, but failed:\n{result.stdout}\n{result.stderr}")
+                    print(
+                        f"FAIL: case '{name}' must pass, but failed:\n{result.stdout}\n{result.stderr}"
+                    )
                     return 1
             else:
                 if result.returncode == 0:

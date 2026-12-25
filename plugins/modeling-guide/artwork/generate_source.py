@@ -5,6 +5,7 @@ The shared scripts/artwork/generate_plugin_icons.py adds the first-party badge a
 packaged PNG resources. Both assets use the 120x72 strip-button aspect ratio so Cubism does not
 squash the glyph or the badge.
 """
+
 from pathlib import Path
 from PIL import Image, ImageDraw
 

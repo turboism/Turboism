@@ -232,7 +232,9 @@ class AxiomaticDesignMatrixTest(unittest.TestCase):
     def test_uncoupled_diagonal_classification_detected(self) -> None:
         updated = copy.deepcopy(self.matrix)
         updated["grid"]["FR2"] = ["0", "X"]
-        updated["entries"] = [e for e in updated["entries"] if not (e["frId"] == "FR2" and e["dpId"] == "DP1")]
+        updated["entries"] = [
+            e for e in updated["entries"] if not (e["frId"] == "FR2" and e["dpId"] == "DP1")
+        ]
         updated["analysis"]["observedClassification"] = "UNCOUPLED"
         updated["analysis"]["overallClassification"] = "UNCOUPLED"
         updated["analysis"]["lowerTriangularObservedCount"] = 0
@@ -257,7 +259,9 @@ class AxiomaticDesignMatrixTest(unittest.TestCase):
         )
         write_matrix(self.temp_dir, updated)
         _, errors = adm.validate_repository_matrix(self.temp_dir)
-        self.assertTrue(any("observedClassification" in err and "COUPLED" in err for err in errors), errors)
+        self.assertTrue(
+            any("observedClassification" in err and "COUPLED" in err for err in errors), errors
+        )
         self.assertTrue(any("observedFunctionalSccs" in err for err in errors), errors)
 
     def test_unknown_entry_requires_verification_task_and_marks_overall_unverified(self) -> None:
@@ -314,7 +318,9 @@ class AxiomaticDesignMatrixTest(unittest.TestCase):
         )
         write_matrix(self.temp_dir, updated)
         _, errors = adm.validate_repository_matrix(self.temp_dir)
-        self.assertTrue(any("processVariable PV1" in err and "does not exist" in err for err in errors), errors)
+        self.assertTrue(
+            any("processVariable PV1" in err and "does not exist" in err for err in errors), errors
+        )
         self.assertTrue(any("unknown DP DP99" in err for err in errors), errors)
 
     def test_suh_metrics_and_report_output(self) -> None:

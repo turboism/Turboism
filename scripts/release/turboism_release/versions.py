@@ -1,4 +1,5 @@
 """Strict release version and source-ref validation."""
+
 from __future__ import annotations
 
 import re
@@ -27,7 +28,9 @@ def framework_version(repo_root: Path) -> str:
         raise ReleaseError(f"cannot read framework version from {path}: {failure}") from failure
     matches = FRAMEWORK_VERSION.findall(text)
     if len(matches) != 1:
-        raise ReleaseError(f"expected exactly one framework version in {path}, found {len(matches)}")
+        raise ReleaseError(
+            f"expected exactly one framework version in {path}, found {len(matches)}"
+        )
     return matches[0]
 
 
@@ -42,7 +45,9 @@ def changelog_entry(repo_root: Path, version: str) -> dict[str, str]:
     matches = [(match.group(1), match.group(2)) for match in CHANGELOG_HEADING.finditer(text)]
     version_dates = [date for candidate, date in matches if candidate == version]
     if len(version_dates) != 1:
-        raise ReleaseError(f"docs/en/CHANGELOG.md must contain exactly one release section for {version}")
+        raise ReleaseError(
+            f"docs/en/CHANGELOG.md must contain exactly one release section for {version}"
+        )
     extractor = repo_root / "scripts/release/extract-release-notes.py"
     completed = _run(
         ["python3", str(extractor), str(path), version],
@@ -110,6 +115,8 @@ def compare_versions(left: str, right: str) -> int:
 def _run(command: list[str], cwd: Path, action: str) -> subprocess.CompletedProcess[str]:
     completed = subprocess.run(command, cwd=cwd, capture_output=True, text=True)
     if completed.returncode != 0:
-        detail = completed.stderr.strip() or completed.stdout.strip() or f"exit {completed.returncode}"
+        detail = (
+            completed.stderr.strip() or completed.stdout.strip() or f"exit {completed.returncode}"
+        )
         raise ReleaseError(f"cannot {action}: {detail}")
     return completed

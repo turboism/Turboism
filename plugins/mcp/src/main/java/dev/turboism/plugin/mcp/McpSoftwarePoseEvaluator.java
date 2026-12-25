@@ -239,8 +239,9 @@ final class McpSoftwarePoseEvaluator {
                             staticRotForm));
         }
 
-        // Capture drawables (bounded: skip texturePixels for hidden drawables).
+        // Capture drawables (bounded: skip texturePixels for hidden drawables and deduplicate shared atlases).
         final List<Drawable> allDrawables = model.drawables().all();
+        final McpTexturePixelBatch textureBatch = new McpTexturePixelBatch(model);
         final List<DrawableNode> drawableNodes = new ArrayList<>(allDrawables.size());
         for (int index = 0; index < allDrawables.size(); index++) {
             final Drawable drawable = allDrawables.get(index);
@@ -256,7 +257,8 @@ final class McpSoftwarePoseEvaluator {
             final Color multiply = safeCall(drawable::multiplyColor, null);
             final Color screen = safeCall(drawable::screenColor, null);
             final TexturePixels pixels = visible
-                    ? safeCall(drawable::texturePixels, Optional.<TexturePixels>empty())
+                    ? textureBatch
+                            .pixelsOf(drawable, () -> safeCall(drawable::texturePixels, Optional.empty()))
                             .orElse(null)
                     : null;
             final float[] uvs = visible ? safeFloatArray(drawable::vertexUvs) : new float[0];

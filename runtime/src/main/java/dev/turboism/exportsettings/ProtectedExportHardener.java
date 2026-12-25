@@ -169,11 +169,82 @@ final class ProtectedExportHardener {
             final Instant exportedAt,
             final String modelName)
             throws IOException {
+        return harden(
+                policy,
+                stagedDir,
+                reportedPaths,
+                modelSeed,
+                expectedDrawableIds,
+                stagedParameters,
+                expectedPartIds,
+                expectedGlueIds,
+                allowSurvivingDeformers,
+                exportedAt,
+                modelName,
+                List.of(),
+                ProtectedExportTextureEncoder.IMAGE_IO_WRITER);
+    }
+
+    /**
+     * Hardens the staged export directory using optional pre-extracted in-memory texture pages,
+     * keeping all texture modifications in memory and encoding dirty pages once in parallel.
+     */
+    static HardenedOutcome harden(
+            final ProtectedExportHardeningPolicy policy,
+            final Path stagedDir,
+            final List<String> reportedPaths,
+            final String modelSeed,
+            final Set<String> expectedDrawableIds,
+            final Map<String, ProtectedExportStaging.ParameterExpectation> stagedParameters,
+            final Set<String> expectedPartIds,
+            final Set<String> expectedGlueIds,
+            final boolean allowSurvivingDeformers,
+            final Instant exportedAt,
+            final String modelName,
+            final List<ProtectedExportTexturePage> preloadedTextures)
+            throws IOException {
+        return harden(
+                policy,
+                stagedDir,
+                reportedPaths,
+                modelSeed,
+                expectedDrawableIds,
+                stagedParameters,
+                expectedPartIds,
+                expectedGlueIds,
+                allowSurvivingDeformers,
+                exportedAt,
+                modelName,
+                preloadedTextures,
+                ProtectedExportTextureEncoder.IMAGE_IO_WRITER);
+    }
+
+    /** Test seam accepting a custom {@link ProtectedExportTextureEncoder.PngWriter}. */
+    static HardenedOutcome harden(
+            final ProtectedExportHardeningPolicy policy,
+            final Path stagedDir,
+            final List<String> reportedPaths,
+            final String modelSeed,
+            final Set<String> expectedDrawableIds,
+            final Map<String, ProtectedExportStaging.ParameterExpectation> stagedParameters,
+            final Set<String> expectedPartIds,
+            final Set<String> expectedGlueIds,
+            final boolean allowSurvivingDeformers,
+            final Instant exportedAt,
+            final String modelName,
+            final List<ProtectedExportTexturePage> preloadedTextures,
+            final ProtectedExportTextureEncoder.PngWriter pngWriter)
+            throws IOException {
         Objects.requireNonNull(policy, "policy");
         Objects.requireNonNull(stagedDir, "stagedDir");
         Objects.requireNonNull(reportedPaths, "reportedPaths");
+        Objects.requireNonNull(pngWriter, "pngWriter");
+        final List<ProtectedExportTexturePage> preloaded = preloadedTextures == null ? List.of() : preloadedTextures;
 
         if (!policy.requiresPostExportHardening()) {
+            if (!preloaded.isEmpty()) {
+                ProtectedExportTextureEncoder.writeDirtyPages(preloaded, pngWriter);
+            }
             return new HardenedOutcome(
                     List.copyOf(reportedPaths),
                     expectedDrawableIds,
@@ -206,6 +277,17 @@ final class ProtectedExportHardener {
         }
 
         final Path normalizedRoot = stagedDir.toAbsolutePath().normalize();
+        final Map<Path, ProtectedExportTexturePage> preloadedByPath = new LinkedHashMap<>();
+        for (ProtectedExportTexturePage page : preloaded) {
+            if (page == null) {
+                continue;
+            }
+            if (!page.path().startsWith(normalizedRoot)) {
+                throw new IOException("preloaded texture escaped staging root: " + page.path());
+            }
+            preloadedByPath.put(page.path(), page);
+        }
+
         final List<Path> stagedFiles = new ArrayList<>(reportedPaths.size());
         Path mocPath = null;
         Path modelJsonPath = null;
@@ -217,7 +299,8 @@ final class ProtectedExportHardener {
 
         for (String reported : reportedPaths) {
             final Path resolved = Path.of(reported).toAbsolutePath().normalize();
-            if (!resolved.startsWith(normalizedRoot) || !Files.isRegularFile(resolved)) {
+            if (!resolved.startsWith(normalizedRoot)
+                    || (!preloadedByPath.containsKey(resolved) && !Files.isRegularFile(resolved))) {
                 throw new IOException("staged file missing or escaped root: " + reported);
             }
             stagedFiles.add(resolved);
@@ -377,11 +460,17 @@ final class ProtectedExportHardener {
             JSON.writerWithDefaultPrettyPrinter().writeValue(modelJsonPath.toFile(), modelJsonRoot);
         }
 
+        final List<ProtectedExportTexturePage> texturePages = new ArrayList<>(texturePaths.size());
+        for (Path texturePath : texturePaths) {
+            final ProtectedExportTexturePage existing = preloadedByPath.get(texturePath);
+            texturePages.add(existing != null ? existing : ProtectedExportTexturePage.fromDisk(texturePath));
+        }
+
         // Step 5: Scramble texture-atlas islands with lossless 90-degree rotations before ArtMesh merging.
         int atlasPagesScrambled = 0;
-        if (policy.scrambleTextureAtlas() && !texturePaths.isEmpty()) {
+        if (policy.scrambleTextureAtlas() && !texturePages.isEmpty()) {
             final ProtectedExportAtlasScrambler.ScrambleResult scramble =
-                    ProtectedExportAtlasScrambler.scramble(moc, texturePaths, effectiveSeed);
+                    ProtectedExportAtlasScrambler.scramblePages(moc, texturePages, effectiveSeed);
             atlasPagesScrambled = scramble.pagesScrambled();
         }
 
@@ -412,15 +501,16 @@ final class ProtectedExportHardener {
         // Step 6.5: Stamp visible gap-adaptive text inside empty texture gutters before invisible PNG embedding.
         int visibleWatermarkPages = 0;
         int visibleWatermarkPlacements = 0;
-        if (policy.visibleWatermarkEnabled() && !texturePaths.isEmpty()) {
+        if (policy.visibleWatermarkEnabled() && !texturePages.isEmpty()) {
             final String resolvedVisibleText = ProtectedExportWatermarkTemplate.expandPlaceholdersOnly(
                     policy.visibleWatermarkText(), templateContext, ProtectedExportVisibleWatermark.DEFAULT_TEXT);
-            final ProtectedExportVisibleWatermark.ApplyResult visibleResult = ProtectedExportVisibleWatermark.apply(
-                    moc,
-                    texturePaths,
-                    resolvedVisibleText,
-                    policy.visibleWatermarkColor(),
-                    policy.visibleWatermarkOpacity());
+            final ProtectedExportVisibleWatermark.ApplyResult visibleResult =
+                    ProtectedExportVisibleWatermark.applyToPages(
+                            moc,
+                            texturePages,
+                            resolvedVisibleText,
+                            policy.visibleWatermarkColor(),
+                            policy.visibleWatermarkOpacity());
             visibleWatermarkPages = visibleResult.pagesWatermarked();
             visibleWatermarkPlacements = visibleResult.totalPlacements();
         }
@@ -448,12 +538,15 @@ final class ProtectedExportHardener {
             geoCoveredBits = geoStats.coveredBits();
             verifyGeoWatermark = geoCoveredBits == ProtectedExportWatermark.FRAME_BITS;
 
-            for (Path texturePath : texturePaths) {
-                if (!Files.isRegularFile(texturePath)) {
+            for (ProtectedExportTexturePage texPage : texturePages) {
+                if (texPage == null || !texPage.ensureLoaded()) {
                     continue;
                 }
-                final ProtectedExportWatermark.TextureEmbedStats texStats =
-                        ProtectedExportWatermark.embedInPng(texturePath, frame);
+                final ProtectedExportWatermark.TextureEmbedStats texStats = ProtectedExportWatermark.embedInPixels(
+                        texPage.argb(), texPage.width(), texPage.height(), frame);
+                if (texStats.modifiedPixels() > 0) {
+                    texPage.markDirty();
+                }
                 if (texStats.coveredBits() == ProtectedExportWatermark.FRAME_BITS) {
                     texWatermarkedPages++;
                     verifyTexWatermark = true;
@@ -473,6 +566,20 @@ final class ProtectedExportHardener {
                         resolvedPayload.resolvedText());
             }
         }
+
+        // Flush all dirty in-memory texture pages in a single bounded parallel PNG encoding pass.
+        final Map<Path, ProtectedExportTexturePage> pagesToFlush = new LinkedHashMap<>();
+        for (ProtectedExportTexturePage page : texturePages) {
+            if (page != null) {
+                pagesToFlush.put(page.path(), page);
+            }
+        }
+        for (ProtectedExportTexturePage page : preloaded) {
+            if (page != null) {
+                pagesToFlush.putIfAbsent(page.path(), page);
+            }
+        }
+        ProtectedExportTextureEncoder.writeDirtyPages(new ArrayList<>(pagesToFlush.values()), pngWriter);
 
         Files.write(mocPath, moc.toBytes());
 

@@ -7,6 +7,7 @@ The 41 pre-existing thread/executor/timer usages across the other 8 plugins
 are recorded product debt, not migrated or allow-listed here; this script must
 never claim they are clean.
 """
+
 from __future__ import annotations
 
 import re
@@ -71,7 +72,9 @@ def main() -> None:
     )
     cleaned = strip_comments_and_literals(PROJECT_INSPECTOR.read_text(encoding="utf-8"))
     for line_number, line in enumerate(cleaned.splitlines(), start=1):
-        ownership_line = re.sub(r"\bThread\s*\.\s*currentThread\s*\(\s*\)\s*\.\s*interrupt\s*\(\s*\)", "", line)
+        ownership_line = re.sub(
+            r"\bThread\s*\.\s*currentThread\s*\(\s*\)\s*\.\s*interrupt\s*\(\s*\)", "", line
+        )
         match = forbidden_pattern.search(ownership_line)
         async_match = forbidden_async.search(line)
         if match:
@@ -86,13 +89,9 @@ def main() -> None:
             )
 
     if re.search(r"\bcontext\s*\.\s*cubismRead\s*\(", cleaned):
-        violations.append(
-            f"{INSPECTOR}: synchronous context.cubismRead() is forbidden"
-        )
+        violations.append(f"{INSPECTOR}: synchronous context.cubismRead() is forbidden")
     if not re.search(r"\bcontext\s*\.\s*hostReads\s*\(", cleaned):
-        violations.append(
-            f"{INSPECTOR} must consume context.hostReads()"
-        )
+        violations.append(f"{INSPECTOR} must consume context.hostReads()")
 
     if violations:
         fail("async host-read production boundary violations:\n" + "\n".join(violations))

@@ -4,6 +4,7 @@ Trust inputs are the candidate, ledger receipt, and build-task inventory from th
 reviewed CI build, plus a locally selected public keyring. None is a local installation
 receipt. Authentication of that build provenance belongs to the protected caller.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -29,7 +30,9 @@ MAX_TOTAL = 1024 * 1024 * 1024
 SIGNATURE_FORMAT = "turboism-update-manifest-sig-v1"
 PUBLIC_PREFIX = bytes.fromhex("302a300506032b6570032100")
 POLICY = Path(__file__).resolve().parents[3] / "packaging/framework-update-layout.json"
-DEVICES = {"con", "prn", "aux", "nul"} | {f"{prefix}{n}" for prefix in ("com", "lpt") for n in range(1, 10)}
+DEVICES = {"con", "prn", "aux", "nul"} | {
+    f"{prefix}{n}" for prefix in ("com", "lpt") for n in range(1, 10)
+}
 
 
 def checked_path(path: Path, *, missing: bool = False) -> os.stat_result | None:
@@ -55,7 +58,11 @@ def checked_path(path: Path, *, missing: bool = False) -> os.stat_result | None:
 
 def regular(path: Path, limit: int) -> os.stat_result:
     attributes = checked_path(path)
-    if not stat.S_ISREG(attributes.st_mode) or attributes.st_nlink != 1 or attributes.st_size > limit:
+    if (
+        not stat.S_ISREG(attributes.st_mode)
+        or attributes.st_nlink != 1
+        or attributes.st_size > limit
+    ):
         raise ReleaseError("Input must be a bounded regular file without hard-link aliases")
     return attributes
 
@@ -66,7 +73,11 @@ def read_bytes(path: Path, limit: int = MAX_DOCUMENT) -> bytes:
         data = source.read(limit + 1)
         after = os.fstat(source.fileno())
     if len(data) > limit or (before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns) != (
-            after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns):
+        after.st_dev,
+        after.st_ino,
+        after.st_size,
+        after.st_mtime_ns,
+    ):
         raise ReleaseError("Input changed while reading")
     return data
 
@@ -79,9 +90,13 @@ def strict_json(data: bytes) -> dict:
                 raise ReleaseError("Duplicate JSON key")
             result[key] = value
         return result
+
     try:
-        value = json.loads(data.decode("utf-8", errors="strict"), object_pairs_hook=unique,
-                           parse_constant=lambda _: (_ for _ in ()).throw(ReleaseError("Invalid JSON number")))
+        value = json.loads(
+            data.decode("utf-8", errors="strict"),
+            object_pairs_hook=unique,
+            parse_constant=lambda _: (_ for _ in ()).throw(ReleaseError("Invalid JSON number")),
+        )
     except (ValueError, UnicodeError, RecursionError) as failure:
         raise ReleaseError("Invalid bounded UTF-8 JSON document") from failure
     if not isinstance(value, dict):
@@ -98,10 +113,17 @@ def integer(value, maximum: int, minimum: int = 0) -> bool:
 
 
 def path_name(name: str) -> None:
-    if not isinstance(name, str) or len(name) > 240 or ".." in name or not re.fullmatch(r"[A-Za-z0-9._/-]+", name):
+    if (
+        not isinstance(name, str)
+        or len(name) > 240
+        or ".." in name
+        or not re.fullmatch(r"[A-Za-z0-9._/-]+", name)
+    ):
         raise ReleaseError("Unsafe payload path")
-    if any(p in ("", ".", "..") or p.endswith(".") or p.split(".", 1)[0].lower() in DEVICES
-           for p in name.split("/")):
+    if any(
+        p in ("", ".", "..") or p.endswith(".") or p.split(".", 1)[0].lower() in DEVICES
+        for p in name.split("/")
+    ):
         raise ReleaseError("Unsafe payload path segment")
 
 
@@ -120,7 +142,9 @@ def sha_file(path: Path, limit: int = MAX_FILE) -> str:
 
 def openssl(arguments: list[str], *, data: bytes | None = None) -> bytes:
     try:
-        result = subprocess.run(["openssl", *arguments], input=data, capture_output=True, timeout=30)
+        result = subprocess.run(
+            ["openssl", *arguments], input=data, capture_output=True, timeout=30
+        )
     except (OSError, subprocess.TimeoutExpired):
         raise ReleaseError("OpenSSL operation unavailable") from None
     if result.returncode:
@@ -129,7 +153,9 @@ def openssl(arguments: list[str], *, data: bytes | None = None) -> bytes:
     return result.stdout
 
 
-def sign(manifest: bytes, key_id: str, private_key: Path, trusted_keys: Path, temporary: Path) -> bytes:
+def sign(
+    manifest: bytes, key_id: str, private_key: Path, trusted_keys: Path, temporary: Path
+) -> bytes:
     if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", key_id) or len(key_id) > 64:
         raise ReleaseError("Invalid signing key ID")
     keyring = document(trusted_keys, 16384)
@@ -156,7 +182,19 @@ def sign(manifest: bytes, key_id: str, private_key: Path, trusted_keys: Path, te
     with os.fdopen(fd, "wb") as output:
         output.write(secret)
     try:
-        signature = openssl(["pkeyutl", "-sign", "-rawin", "-passin", "pass:", "-inkey", str(key), "-in", str(payload)])
+        signature = openssl(
+            [
+                "pkeyutl",
+                "-sign",
+                "-rawin",
+                "-passin",
+                "pass:",
+                "-inkey",
+                str(key),
+                "-in",
+                str(payload),
+            ]
+        )
     finally:
         key.unlink()
     if len(signature) != 64:
@@ -165,11 +203,32 @@ def sign(manifest: bytes, key_id: str, private_key: Path, trusted_keys: Path, te
     public_file.write_bytes(public)
     signature_file = temporary / "signature.bin"
     signature_file.write_bytes(signature)
-    openssl(["pkeyutl", "-verify", "-pubin", "-keyform", "DER", "-inkey", str(public_file),
-             "-rawin", "-in", str(payload), "-sigfile", str(signature_file)])
-    return canonical_bytes({"format": SIGNATURE_FORMAT, "schemaVersion": 1, "algorithm": "Ed25519",
-                            "keyId": key_id, "manifestSha256": hashlib.sha256(manifest).hexdigest(),
-                            "signature": base64.b64encode(signature).decode("ascii")})
+    openssl(
+        [
+            "pkeyutl",
+            "-verify",
+            "-pubin",
+            "-keyform",
+            "DER",
+            "-inkey",
+            str(public_file),
+            "-rawin",
+            "-in",
+            str(payload),
+            "-sigfile",
+            str(signature_file),
+        ]
+    )
+    return canonical_bytes(
+        {
+            "format": SIGNATURE_FORMAT,
+            "schemaVersion": 1,
+            "algorithm": "Ed25519",
+            "keyId": key_id,
+            "manifestSha256": hashlib.sha256(manifest).hexdigest(),
+            "signature": base64.b64encode(signature).decode("ascii"),
+        }
+    )
 
 
 def jar_identity(path: Path, identity: dict) -> None:
@@ -177,11 +236,13 @@ def jar_identity(path: Path, identity: dict) -> None:
         names = jar.namelist()
         if len(names) != len(set(names)):
             raise ReleaseError("Agent contains duplicate archive entries")
+
         def text(name):
             info = jar.getinfo(name)
             if info.file_size > 16384:
                 raise ReleaseError("Agent identity metadata too large")
             return jar.read(info).decode("utf-8", errors="strict")
+
         raw = text("META-INF/MANIFEST.MF").replace("\r\n ", "").replace("\r\n", "\n")
         fields = {}
         for line in raw.split("\n\n", 1)[0].splitlines():
@@ -190,9 +251,13 @@ def jar_identity(path: Path, identity: dict) -> None:
                 if key in fields:
                     raise ReleaseError("Duplicate agent identity field")
                 fields[key] = value
-        expected = {"Implementation-Version": identity["version"], "Turboism-Version": identity["version"],
-                    "Turboism-Channel": identity["channel"], "Turboism-Build-Number": str(identity["buildNumber"]),
-                    "Turboism-Source-Revision": identity["sourceRevision"]}
+        expected = {
+            "Implementation-Version": identity["version"],
+            "Turboism-Version": identity["version"],
+            "Turboism-Channel": identity["channel"],
+            "Turboism-Build-Number": str(identity["buildNumber"]),
+            "Turboism-Source-Revision": identity["sourceRevision"],
+        }
         if any(fields.get(k) != v for k, v in expected.items()):
             raise ReleaseError("Agent build identity differs from candidate")
         properties = {}
@@ -202,7 +267,12 @@ def jar_identity(path: Path, identity: dict) -> None:
                 if key in properties:
                     raise ReleaseError("Duplicate runtime identity property")
                 properties[key] = value
-        for key, value in {**identity, "buildNumber": str(identity["buildNumber"]), "buildKind": "ci", "dirty": "false"}.items():
+        for key, value in {
+            **identity,
+            "buildNumber": str(identity["buildNumber"]),
+            "buildKind": "ci",
+            "dirty": "false",
+        }.items():
             if properties.get(key) != value:
                 raise ReleaseError("Embedded runtime identity differs from candidate")
 
@@ -213,20 +283,42 @@ def validate_inputs(candidate: Path, receipt: Path, inventory: Path, archive: Pa
         raise ReleaseError("Release version must use ASCII digits")
     if any(int(x) > 2147483647 for x in identity["version"].split("-", 1)[0].split(".")):
         raise ReleaseError("Version components exceed Java protocol bounds")
-    if not integer(identity["buildNumber"], 9007199254740991, 1) or not re.fullmatch(r"[0-9a-f]{40}", identity["sourceRevision"]):
+    if not integer(identity["buildNumber"], 9007199254740991, 1) or not re.fullmatch(
+        r"[0-9a-f]{40}", identity["sourceRevision"]
+    ):
         raise ReleaseError("Invalid expected build/source")
     candidate_doc = validate_document(document(candidate), "candidate")
     if type(candidate_doc["schemaVersion"]) is not int:
         raise ReleaseError("Invalid candidate schema type")
     receipt_doc = document(receipt, 8192)
-    expected_receipt = {"schemaVersion", "version", "channel", "buildNumber", "sourceRevision", "runId", "runAttempt"}
-    if set(receipt_doc) != expected_receipt or any(receipt_doc.get(k) != v for k, v in identity.items()):
+    expected_receipt = {
+        "schemaVersion",
+        "version",
+        "channel",
+        "buildNumber",
+        "sourceRevision",
+        "runId",
+        "runAttempt",
+    }
+    if set(receipt_doc) != expected_receipt or any(
+        receipt_doc.get(k) != v for k, v in identity.items()
+    ):
         raise ReleaseError("Ledger receipt differs from expected identity")
-    if not integer(receipt_doc["buildNumber"], 9007199254740991, 1) or type(receipt_doc["schemaVersion"]) is not int or receipt_doc["schemaVersion"] != 1 or not re.fullmatch(r"[1-9][0-9]{0,19}", str(receipt_doc["runId"])) or not integer(receipt_doc["runAttempt"], 2147483647, 1):
+    if (
+        not integer(receipt_doc["buildNumber"], 9007199254740991, 1)
+        or type(receipt_doc["schemaVersion"]) is not int
+        or receipt_doc["schemaVersion"] != 1
+        or not re.fullmatch(r"[1-9][0-9]{0,19}", str(receipt_doc["runId"]))
+        or not integer(receipt_doc["runAttempt"], 2147483647, 1)
+    ):
         raise ReleaseError("Invalid ledger receipt")
     source = candidate_doc.get("source", {})
     framework = candidate_doc.get("framework", {})
-    if source.get("repository") != "turboism/Turboism" or source.get("revision") != identity["sourceRevision"] or framework.get("version") != identity["version"]:
+    if (
+        source.get("repository") != "turboism/Turboism"
+        or source.get("revision") != identity["sourceRevision"]
+        or framework.get("version") != identity["version"]
+    ):
         raise ReleaseError("Release candidate differs from expected source/version")
     if source.get("tag") not in (None, "v" + identity["version"]):
         raise ReleaseError("Candidate tag identity mismatch")
@@ -236,13 +328,25 @@ def validate_inputs(candidate: Path, receipt: Path, inventory: Path, archive: Pa
         raise ReleaseError("Exactly one standard Windows ZIP candidate is required")
     artifact = artifacts[0]
     attrs = regular(archive, MAX_ARCHIVE)
-    if not integer(artifact.get("size"), MAX_ARCHIVE, 1) or attrs.st_size != artifact["size"] or sha_file(archive, MAX_ARCHIVE) != artifact.get("sha256"):
+    if (
+        not integer(artifact.get("size"), MAX_ARCHIVE, 1)
+        or attrs.st_size != artifact["size"]
+        or sha_file(archive, MAX_ARCHIVE) != artifact.get("sha256")
+    ):
         raise ReleaseError("Candidate archive digest/size mismatch")
     policy = document(POLICY)
     compatibility_roots = set(policy.get("compatibilityRootFiles", []))
     allowed_roots = set(policy["frameworkRootFiles"]) | compatibility_roots
     stock = document(inventory)
-    if set(stock) != {"format", "schemaVersion", "layout", "identity", "files", "excludedPaths"} or stock.get("format") != "turboism.framework-payload-inventory" or type(stock.get("schemaVersion")) is not int or stock["schemaVersion"] != 1 or stock.get("layout") != policy["layout"] or stock.get("identity") != identity or not integer(stock.get("identity", {}).get("buildNumber"), 9007199254740991, 1):
+    if (
+        set(stock) != {"format", "schemaVersion", "layout", "identity", "files", "excludedPaths"}
+        or stock.get("format") != "turboism.framework-payload-inventory"
+        or type(stock.get("schemaVersion")) is not int
+        or stock["schemaVersion"] != 1
+        or stock.get("layout") != policy["layout"]
+        or stock.get("identity") != identity
+        or not integer(stock.get("identity", {}).get("buildNumber"), 9007199254740991, 1)
+    ):
         raise ReleaseError("Build inventory identity/layout mismatch")
     files = stock["files"]
     if not isinstance(files, list) or not 1 <= len(files) <= MAX_ENTRIES:
@@ -255,7 +359,12 @@ def validate_inputs(candidate: Path, receipt: Path, inventory: Path, archive: Pa
         path_name(name)
         if name not in allowed_roots and not re.fullmatch(r"graal/lib/[A-Za-z0-9._-]+\.jar", name):
             raise ReleaseError("Inventory cannot authorize unknown framework paths")
-        if name in owned or not integer(item["bytes"], MAX_FILE) or not isinstance(item["sha256"], str) or not re.fullmatch(r"[a-f0-9]{64}", item["sha256"]):
+        if (
+            name in owned
+            or not integer(item["bytes"], MAX_FILE)
+            or not isinstance(item["sha256"], str)
+            or not re.fullmatch(r"[a-f0-9]{64}", item["sha256"])
+        ):
             raise ReleaseError("Invalid or duplicate build inventory entry")
         owned[name] = item
     required_roots = set(policy["frameworkRootFiles"]) | compatibility_roots
@@ -265,11 +374,17 @@ def validate_inputs(candidate: Path, receipt: Path, inventory: Path, archive: Pa
     if f"graal/lib/sdk-{identity['version']}.jar" not in owned:
         raise ReleaseError("Inventory lacks unambiguous SDK build product")
     excluded = stock["excludedPaths"]
-    if not isinstance(excluded, list) or len(excluded) > MAX_ENTRIES or len(excluded) != len(set(excluded)):
+    if (
+        not isinstance(excluded, list)
+        or len(excluded) > MAX_ENTRIES
+        or len(excluded) != len(set(excluded))
+    ):
         raise ReleaseError("Invalid excluded-path inventory")
     for name in excluded:
         path_name(name)
-        if name not in policy["excludedStateFiles"] and not re.fullmatch(r"plugins/[a-z0-9-]+\.jar", name):
+        if name not in policy["excludedStateFiles"] and not re.fullmatch(
+            r"plugins/[a-z0-9-]+\.jar", name
+        ):
             raise ReleaseError("Unknown excluded file ownership")
     if not set(policy["excludedStateFiles"]) <= set(excluded) or set(excluded) & owned.keys():
         raise ReleaseError("Incomplete or overlapping exclusion inventory")
@@ -287,8 +402,16 @@ def unpack(archive: Path, owned: dict, excluded: list[str], temporary: Path, ide
             path_name(info.filename)
             folded = info.filename.lower()
             mode = info.external_attr >> 16
-            if folded in seen or info.is_dir() or stat.S_IFMT(mode) not in (0, stat.S_IFREG) or info.flag_bits & 1 or info.extra:
-                raise ReleaseError("ZIP links, directories, encryption or aliases are not permitted")
+            if (
+                folded in seen
+                or info.is_dir()
+                or stat.S_IFMT(mode) not in (0, stat.S_IFREG)
+                or info.flag_bits & 1
+                or info.extra
+            ):
+                raise ReleaseError(
+                    "ZIP links, directories, encryption or aliases are not permitted"
+                )
             seen.add(folded)
             if info.filename not in owned and info.filename not in excluded:
                 raise ReleaseError("Unknown archive file ownership")
@@ -324,16 +447,28 @@ def unpack(archive: Path, owned: dict, excluded: list[str], temporary: Path, ide
 
 def publish(output: Path, blobs: dict[str, Path], documents: dict[str, bytes]) -> None:
     """Preflight conflicts before writing. Reuse exact immutable bytes, never overwrite."""
-    targets = {f"objects/{digest}/payload": (source.stat().st_size, digest, source)
-               for digest, source in blobs.items()}
-    targets.update({name: (len(data), hashlib.sha256(data).hexdigest(), data) for name, data in documents.items()})
+    targets = {
+        f"objects/{digest}/payload": (source.stat().st_size, digest, source)
+        for digest, source in blobs.items()
+    }
+    targets.update(
+        {
+            name: (len(data), hashlib.sha256(data).hexdigest(), data)
+            for name, data in documents.items()
+        }
+    )
     missing = []
     for name, (size, digest, source) in targets.items():
         target = output / name
         attrs = checked_path(target, missing=True)
         if attrs is None:
             missing.append((target, source))
-        elif not stat.S_ISREG(attrs.st_mode) or attrs.st_nlink != 1 or attrs.st_size != size or sha_file(target, max(MAX_FILE, MAX_DOCUMENT)) != digest:
+        elif (
+            not stat.S_ISREG(attrs.st_mode)
+            or attrs.st_nlink != 1
+            or attrs.st_size != size
+            or sha_file(target, max(MAX_FILE, MAX_DOCUMENT)) != digest
+        ):
             raise ReleaseError("Immutable local output conflict")
     # Objects are installed first. Documents (manifest/envelope/inventory) never reference missing bytes.
     for target, source in missing:
@@ -348,11 +483,26 @@ def publish(output: Path, blobs: dict[str, Path], documents: dict[str, bytes]) -
                         destination.write(block)
 
 
-def generate(*, candidate: Path, receipt: Path, inventory: Path, archive: Path, identity: dict,
-             key_id: str, private_key: Path, trusted_keys: Path, minimum_updater: str, output: Path) -> dict:
-    if len(minimum_updater) > 128 or not re.fullmatch(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:[-+][0-9A-Za-z.-]+)?", minimum_updater):
+def generate(
+    *,
+    candidate: Path,
+    receipt: Path,
+    inventory: Path,
+    archive: Path,
+    identity: dict,
+    key_id: str,
+    private_key: Path,
+    trusted_keys: Path,
+    minimum_updater: str,
+    output: Path,
+) -> dict:
+    if len(minimum_updater) > 128 or not re.fullmatch(
+        r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:[-+][0-9A-Za-z.-]+)?", minimum_updater
+    ):
         raise ReleaseError("Invalid minimum updater version")
-    if any(int(x) > 2147483647 for x in minimum_updater.split("-", 1)[0].split("+", 1)[0].split(".")):
+    if any(
+        int(x) > 2147483647 for x in minimum_updater.split("-", 1)[0].split("+", 1)[0].split(".")
+    ):
         raise ReleaseError("Minimum updater exceeds Java bounds")
     owned, excluded = validate_inputs(candidate, receipt, inventory, archive, identity)
     for path in (candidate, receipt, inventory, archive, private_key, trusted_keys):
@@ -361,49 +511,97 @@ def generate(*, candidate: Path, receipt: Path, inventory: Path, archive: Path, 
     with tempfile.TemporaryDirectory(prefix="turboism-update-sign-") as directory:
         temporary = Path(directory)
         entries, blobs = unpack(archive, owned, excluded, temporary, identity)
-        manifest = canonical_bytes({"schemaVersion": 1, "keyId": key_id, **identity,
-                                    "minimumUpdaterVersion": minimum_updater, "targetPlatform": "windows-x64",
-                                    "entries": entries})
+        manifest = canonical_bytes(
+            {
+                "schemaVersion": 1,
+                "keyId": key_id,
+                **identity,
+                "minimumUpdaterVersion": minimum_updater,
+                "targetPlatform": "windows-x64",
+                "entries": entries,
+            }
+        )
         if len(manifest) > MAX_DOCUMENT:
             raise ReleaseError("Manifest exceeds document limit")
         envelope = sign(manifest, key_id, private_key, trusted_keys, temporary)
         prefix = f"turboism-{identity['version']}"
         manifest_name = prefix + "-manifest.json"
-        objects = [{"sha256": digest, "bytes": path.stat().st_size,
-                    "relativeObjectPath": f"objects/{digest}/payload"} for digest, path in sorted(blobs.items())]
-        stock = {"format": "turboism.framework-update-objects", "schemaVersion": 1,
-                 "layout": "windows-standard-zip", "identity": identity, "manifest": manifest_name,
-                 "manifestSha256": hashlib.sha256(manifest).hexdigest(), "objects": objects,
-                 "excludedPaths": excluded}
+        objects = [
+            {
+                "sha256": digest,
+                "bytes": path.stat().st_size,
+                "relativeObjectPath": f"objects/{digest}/payload",
+            }
+            for digest, path in sorted(blobs.items())
+        ]
+        stock = {
+            "format": "turboism.framework-update-objects",
+            "schemaVersion": 1,
+            "layout": "windows-standard-zip",
+            "identity": identity,
+            "manifest": manifest_name,
+            "manifestSha256": hashlib.sha256(manifest).hexdigest(),
+            "objects": objects,
+            "excludedPaths": excluded,
+        }
         # Versioned offline admission input. The service MUST recompute the object
         # closure from the authenticated manifest; this descriptor conveys no trust.
-        closure = [{"sha256": digest, "bytes": path.stat().st_size} for digest, path in sorted(blobs.items())]
-        admission = {"format": "turboism.incremental-candidate", "schemaVersion": 1,
-                     "repository": "turboism/Turboism", "identity": identity,
-                     "manifest": {"sha256": hashlib.sha256(manifest).hexdigest(), "bytes": len(manifest)},
-                     "envelope": {"sha256": hashlib.sha256(envelope).hexdigest(), "bytes": len(envelope)},
-                     "objectsSha256": hashlib.sha256(canonical_bytes(closure)).hexdigest()}
-        publish(output, blobs, {manifest_name: manifest, manifest_name + ".sig": envelope,
-                                prefix + "-objects.json": canonical_bytes(stock),
-                                prefix + "-incremental.json": canonical_bytes(admission)})
+        closure = [
+            {"sha256": digest, "bytes": path.stat().st_size}
+            for digest, path in sorted(blobs.items())
+        ]
+        admission = {
+            "format": "turboism.incremental-candidate",
+            "schemaVersion": 1,
+            "repository": "turboism/Turboism",
+            "identity": identity,
+            "manifest": {"sha256": hashlib.sha256(manifest).hexdigest(), "bytes": len(manifest)},
+            "envelope": {"sha256": hashlib.sha256(envelope).hexdigest(), "bytes": len(envelope)},
+            "objectsSha256": hashlib.sha256(canonical_bytes(closure)).hexdigest(),
+        }
+        publish(
+            output,
+            blobs,
+            {
+                manifest_name: manifest,
+                manifest_name + ".sig": envelope,
+                prefix + "-objects.json": canonical_bytes(stock),
+                prefix + "-incremental.json": canonical_bytes(admission),
+            },
+        )
         return stock
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ("candidate", "receipt", "inventory", "archive", "private-key", "trusted-keys", "output"):
+    for name in (
+        "candidate",
+        "receipt",
+        "inventory",
+        "archive",
+        "private-key",
+        "trusted-keys",
+        "output",
+    ):
         parser.add_argument("--" + name, type=Path, required=True)
     for name in ("version", "channel", "source-revision", "key-id", "minimum-updater"):
         parser.add_argument("--" + name, required=True)
     parser.add_argument("--build-number", type=int, required=True)
     args = vars(parser.parse_args())
-    identity = {"version": args.pop("version"), "channel": args.pop("channel"),
-                "sourceRevision": args.pop("source_revision"), "buildNumber": args.pop("build_number")}
+    identity = {
+        "version": args.pop("version"),
+        "channel": args.pop("channel"),
+        "sourceRevision": args.pop("source_revision"),
+        "buildNumber": args.pop("build_number"),
+    }
     try:
         generate(identity=identity, **args)
     except (ValueError, OSError, KeyError, TypeError, zipfile.BadZipFile, RuntimeError):
         # Do not print input values, key data or subprocess diagnostics.
-        print("Offline framework signing failed: invalid inputs, signing material or output conflict", file=__import__("sys").stderr)
+        print(
+            "Offline framework signing failed: invalid inputs, signing material or output conflict",
+            file=__import__("sys").stderr,
+        )
         return 1
     print("Offline framework manifest, signature and object inventory generated")
     return 0

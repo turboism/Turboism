@@ -280,8 +280,7 @@ public final class FileChooserHistoryVerificationManifest {
         if (resolver == null) {
             return false;
         }
-        final boolean reviewedVersion = reviewedCubismVersions().stream()
-                .anyMatch(resolver::isAdmittedCubismVersion);
+        final boolean reviewedVersion = reviewedCubismVersions().stream().anyMatch(resolver::isAdmittedCubismVersion);
         return reviewedVersion && resolver.authorizes(ADAPTER_SLICE_ID, CAPABILITY_IDS, REQUIRED_ALIASES);
     }
 

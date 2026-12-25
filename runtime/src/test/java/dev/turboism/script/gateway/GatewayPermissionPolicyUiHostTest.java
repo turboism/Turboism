@@ -76,5 +76,11 @@ final class GatewayPermissionPolicyUiHostTest {
                 .isEmpty());
         assertTrue(GatewayPermissionPolicy.collectPublicSdkTypes(TurboismCardWindow.class)
                 .isEmpty());
+
+        // Unmapped UiHostCapabilityService method fails closed on narrowed sessions
+        assertThrows(
+                CubismPermissionException.class,
+                () -> GatewayPermissionPolicy.checkReceiverPermissions(
+                        service, "syntheticUnmappedUiHostMethod", 0, false, dialogPerms, true));
     }
 }

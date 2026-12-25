@@ -13,7 +13,8 @@ final class NativeHookHandles {
         if (registry == null) throw new IllegalStateException("hook registry absent");
         Object found = null;
         for (Object entry : (List<?>) field(registry.getClass(), "entries").get(registry)) {
-            if (!"TURBOISM_TEXTURE_UPLOAD_PREPARATION".equals(field(entry.getClass(), "id").get(entry))) continue;
+            if (!"TURBOISM_TEXTURE_UPLOAD_PREPARATION"
+                    .equals(field(entry.getClass(), "id").get(entry))) continue;
             Object handle = field(entry.getClass(), "handle").get(entry);
             // Both TurboismAgent and the native contributor wrap the installation.
             Object candidate = unwrap(handle, "dev.turboism.bootstrap.VerifiedTextureUploadPreparationInstaller", 4);

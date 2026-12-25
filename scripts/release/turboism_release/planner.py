@@ -1,4 +1,5 @@
 """Classify candidate state against canonical published observations."""
+
 from __future__ import annotations
 
 import hashlib
@@ -58,18 +59,33 @@ def classify_framework(
     if not eligible:
         return {"action": "none", "reason": "source has no exact release tag"}
     from .artifact_layout import DEVELOPER_PRIMARY, LEGACY_PRODUCT_PRIMARY, PRODUCT_PRIMARY
+
     version = framework.get("version")
-    rosters = [{name.format(version=version) for pattern in roster for name in (pattern, pattern + ".sha256")}
-               for roster in (PRODUCT_PRIMARY, LEGACY_PRODUCT_PRIMARY)]
-    names = {a.get("name") for a in artifacts if isinstance(a, dict)} if isinstance(artifacts, list) else set()
+    rosters = [
+        {
+            name.format(version=version)
+            for pattern in roster
+            for name in (pattern, pattern + ".sha256")
+        }
+        for roster in (PRODUCT_PRIMARY, LEGACY_PRODUCT_PRIMARY)
+    ]
+    names = (
+        {a.get("name") for a in artifacts if isinstance(a, dict)}
+        if isinstance(artifacts, list)
+        else set()
+    )
     if names not in rosters or len(artifacts) != len(names):
-        raise ReleaseError("tagged framework candidate must contain a complete canonical verified artifact set")
+        raise ReleaseError(
+            "tagged framework candidate must contain a complete canonical verified artifact set"
+        )
     # Developer artifacts (the standalone SDK jar, event-processor jar, and Python SDK wheel)
     # are GitHub Release assets only; they never enter the product or Updates media contracts.
     developer = framework.get("developerArtifacts")
     expected_developer_count = len(DEVELOPER_PRIMARY) * 2
     if not isinstance(developer, list) or len(developer) != expected_developer_count:
-        raise ReleaseError(f"tagged framework candidate must contain exactly {expected_developer_count} developer artifacts")
+        raise ReleaseError(
+            f"tagged framework candidate must contain exactly {expected_developer_count} developer artifacts"
+        )
     expected = _artifact_map(artifacts, "framework candidate")
     github_expected = {**expected, **_artifact_map(developer, "framework candidate developer")}
     github_result = _classify_artifact_host(github_expected, github, "GitHub Release")
@@ -105,7 +121,9 @@ def classify_plugins(
         raise ReleaseError("candidate plugins.candidates must be an array")
     if catalog is None:
         if candidates:
-            raise ReleaseError("signed plugin catalog observation is required for store-eligible plugins")
+            raise ReleaseError(
+                "signed plugin catalog observation is required for store-eligible plugins"
+            )
         return {"action": "none", "catalogBefore": None, "actions": [], "expectedCandidates": []}
     if catalog.get("format") != "turboism.plugin.catalog" or catalog.get("schemaVersion") != 2:
         raise ReleaseError("plugin catalog observation is not a v2 catalog")
@@ -194,8 +212,7 @@ def initial_state(plan: dict[str, Any]) -> dict[str, Any]:
         "schemaVersion": 1,
         "planId": plan["planId"],
         "steps": {
-            step["id"]: {"status": "pending", "attempts": 0}
-            for step in plan.get("steps", [])
+            step["id"]: {"status": "pending", "attempts": 0} for step in plan.get("steps", [])
         },
     }
 
@@ -212,8 +229,12 @@ def _classify_artifact_host(
     if isinstance(remote_version, str) and remote_version != expected_version:
         if compare_versions(remote_version, expected_version) > 0:
             raise ReleaseError(f"{label} already publishes newer version {remote_version}")
-        return {"action": "publish", "observed": True, "observedVersion": remote_version,
-                "missing": sorted(expected)}
+        return {
+            "action": "publish",
+            "observed": True,
+            "observedVersion": remote_version,
+            "missing": sorted(expected),
+        }
     draft = observation.get("draft")
     if draft is not None and not isinstance(draft, bool):
         raise ReleaseError(f"{label} observation draft state must be boolean")
@@ -231,14 +252,21 @@ def _classify_artifact_host(
             missing.append(name)
             continue
         if actual.get("size") != artifact["size"] or actual.get("sha256") != artifact["sha256"]:
-            raise ReleaseError(f"{label} asset {name} differs for the same version (VERSION_NOT_BUMPED)")
+            raise ReleaseError(
+                f"{label} asset {name} differs for the same version (VERSION_NOT_BUMPED)"
+            )
     if not missing:
         if draft is True:
             return {"action": "resume", "observed": True, "draft": True, "missing": []}
         return {"action": "none", "observed": True, "missing": []}
     if draft is False:
         raise ReleaseError(f"{label} is published but missing immutable assets: {sorted(missing)}")
-    return {"action": "resume", "observed": True, "draft": draft is True, "missing": sorted(missing)}
+    return {
+        "action": "resume",
+        "observed": True,
+        "draft": draft is True,
+        "missing": sorted(missing),
+    }
 
 
 def _artifact_map(artifacts: list[Any], label: str) -> dict[str, dict[str, Any]]:
@@ -263,22 +291,29 @@ def _artifact_map(artifacts: list[Any], label: str) -> dict[str, dict[str, Any]]
 
 def _github_digest(value: Any) -> str | None:
     if isinstance(value, str) and value.startswith("sha256:"):
-        return value[len("sha256:"):]
+        return value[len("sha256:") :]
     return None
 
 
 def _version_from_assets(assets: dict[str, dict[str, Any]]) -> str:
     versions = set()
     for name in assets:
-        match = re.search(r"(?:turboism-|TurboismInstaller-)((?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))", name)
+        match = re.search(
+            r"(?:turboism-|TurboismInstaller-)((?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))",
+            name,
+        )
         if match:
             versions.add(match.group(1))
     if len(versions) != 1:
-        raise ReleaseError(f"cannot derive one framework version from asset names: {sorted(versions)}")
+        raise ReleaseError(
+            f"cannot derive one framework version from asset names: {sorted(versions)}"
+        )
     return versions.pop()
 
 
-def _classify_plugin(candidate: dict[str, Any], plugin: dict[str, Any] | None) -> dict[str, Any] | None:
+def _classify_plugin(
+    candidate: dict[str, Any], plugin: dict[str, Any] | None
+) -> dict[str, Any] | None:
     plugin_id = candidate.get("id")
     module = candidate.get("module")
     version = candidate.get("version")
@@ -304,8 +339,12 @@ def _classify_plugin(candidate: dict[str, Any], plugin: dict[str, Any] | None) -
         artifact = same.get("artifact")
         if not isinstance(artifact, dict):
             raise ReleaseError(f"catalog release {plugin_id}@{version} lacks artifact metadata")
-        if artifact.get("sha256") != candidate.get("jarSha256") or artifact.get("descriptorSha256") != candidate.get("descriptorSha256"):
-            raise ReleaseError(f"plugin {plugin_id}@{version} differs from the catalog (VERSION_NOT_BUMPED)")
+        if artifact.get("sha256") != candidate.get("jarSha256") or artifact.get(
+            "descriptorSha256"
+        ) != candidate.get("descriptorSha256"):
+            raise ReleaseError(
+                f"plugin {plugin_id}@{version} differs from the catalog (VERSION_NOT_BUMPED)"
+            )
         if _policy_equal(candidate.get("policy"), plugin, same):
             return None
         return {"id": plugin_id, "module": module, "version": version, "action": "metadata-update"}
@@ -336,29 +375,37 @@ def _steps(
 ) -> list[dict[str, Any]]:
     plan_steps: list[tuple[str, list[str]]] = []
     if intent in ("plugins", "combined"):
-        plan_steps.extend([
-            ("plugin-directory.publish", []),
-            ("plugin-directory.verify", ["plugin-directory.publish"]),
-            ("plugin-directory.deploy", ["plugin-directory.verify"]),
-        ])
+        plan_steps.extend(
+            [
+                ("plugin-directory.publish", []),
+                ("plugin-directory.verify", ["plugin-directory.publish"]),
+                ("plugin-directory.deploy", ["plugin-directory.verify"]),
+            ]
+        )
     if intent in ("framework", "combined"):
         dependencies = ["plugin-directory.deploy"] if intent == "combined" else []
-        plan_steps.extend([
-            ("framework.github", dependencies),
-            ("updates.assets", ["framework.github"]),
-            ("updates.release-manifest", ["updates.assets"]),
-            ("framework.github-publish", ["updates.release-manifest"]),
-            ("updates.channel-pointer", ["framework.github-publish"]),
-        ])
+        plan_steps.extend(
+            [
+                ("framework.github", dependencies),
+                ("updates.assets", ["framework.github"]),
+                ("updates.release-manifest", ["updates.assets"]),
+                ("framework.github-publish", ["updates.release-manifest"]),
+                ("updates.channel-pointer", ["framework.github-publish"]),
+            ]
+        )
     if intent in ("plugins", "combined"):
-        dependencies = ["updates.channel-pointer"] if intent == "combined" else ["plugin-directory.deploy"]
+        dependencies = (
+            ["updates.channel-pointer"] if intent == "combined" else ["plugin-directory.deploy"]
+        )
         plan_steps.append(("updates.plugin-store-pointer", dependencies))
     if intent != "none":
         terminal = plan_steps[-1][0]
-        plan_steps.extend([
-            ("website.verify", [terminal]),
-            ("release.verify", ["website.verify"]),
-        ])
+        plan_steps.extend(
+            [
+                ("website.verify", [terminal]),
+                ("release.verify", ["website.verify"]),
+            ]
+        )
     seed = hashlib.sha256(f"{version}:{channel}:{intent}".encode("utf-8")).hexdigest()
     return [
         {

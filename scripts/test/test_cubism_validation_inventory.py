@@ -55,10 +55,18 @@ class CubismValidationInventoryTest(unittest.TestCase):
                 ROOT / "scripts" / "preview" / "host-validation-tasks.json",
                 preview / "host-validation-tasks.json",
             )
-            (preview / "run-cubism-host-validation.sh").write_text("#!/usr/bin/env bash\n", encoding="utf-8")
-            (preview / "run-atlas-image-shadow-host-validation.sh").write_text("#!/usr/bin/env bash\n", encoding="utf-8")
-            (preview / "run-incremental-undo-host-validation.sh").write_text("#!/usr/bin/env bash\n", encoding="utf-8")
-            (preview / "run-brand-new-untracked-host-validation.sh").write_text("#!/usr/bin/env bash\n", encoding="utf-8")
+            (preview / "run-cubism-host-validation.sh").write_text(
+                "#!/usr/bin/env bash\n", encoding="utf-8"
+            )
+            (preview / "run-atlas-image-shadow-host-validation.sh").write_text(
+                "#!/usr/bin/env bash\n", encoding="utf-8"
+            )
+            (preview / "run-incremental-undo-host-validation.sh").write_text(
+                "#!/usr/bin/env bash\n", encoding="utf-8"
+            )
+            (preview / "run-brand-new-untracked-host-validation.sh").write_text(
+                "#!/usr/bin/env bash\n", encoding="utf-8"
+            )
 
             reconciliation = inventory.reconcile_unregistered_scripts(temp_root)
             self.assertEqual(
@@ -73,7 +81,9 @@ class CubismValidationInventoryTest(unittest.TestCase):
                 temp_root / "compatibility" / "cubism" / "reviewed-releases.json",
             )
             (temp_root / "build" / "generated" / "verification").mkdir(parents=True)
-            service_path = temp_root / "sdk/src/main/java/dev/turboism/sdk/plugin/PluginService.java"
+            service_path = (
+                temp_root / "sdk/src/main/java/dev/turboism/sdk/plugin/PluginService.java"
+            )
             service_path.parent.mkdir(parents=True)
             service_path.write_text("public enum PluginService {}\n", encoding="utf-8")
             (temp_root / "plugins").mkdir()
@@ -107,8 +117,15 @@ class CubismValidationInventoryTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             temp_root = Path(tmp)
             plugin_manifest = (
-                temp_root / "plugins" / "alpha" / "src" / "main" / "resources"
-                / "META-INF" / "turboism" / "plugin.json"
+                temp_root
+                / "plugins"
+                / "alpha"
+                / "src"
+                / "main"
+                / "resources"
+                / "META-INF"
+                / "turboism"
+                / "plugin.json"
             )
             plugin_manifest.parent.mkdir(parents=True)
             plugin_manifest.write_text('{"id": "dev.turboism.plugin.alpha"}\n', encoding="utf-8")
@@ -116,15 +133,17 @@ class CubismValidationInventoryTest(unittest.TestCase):
             preview = temp_root / "scripts" / "preview"
             preview.mkdir(parents=True)
             (preview / "host-validation-tasks.json").write_text(
-                json.dumps({
-                    "schemaVersion": 1,
-                    "tasks": {
-                        "stale-task": {
-                            "plugin": "deleted-plugin",
-                            "command": "scripts/preview/run-stale.sh",
+                json.dumps(
+                    {
+                        "schemaVersion": 1,
+                        "tasks": {
+                            "stale-task": {
+                                "plugin": "deleted-plugin",
+                                "command": "scripts/preview/run-stale.sh",
+                            },
                         },
-                    },
-                }),
+                    }
+                ),
                 encoding="utf-8",
             )
             constants_dir = temp_root / "scripts" / "compat_matrix"

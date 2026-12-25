@@ -8,6 +8,7 @@ remains the authority for ClassLoader and ABI enforcement; this module makes
 the same declared contract reviewable and fails closed on descriptor-local
 inconsistencies.
 """
+
 from __future__ import annotations
 
 import re
@@ -21,9 +22,7 @@ PLUGIN_ID = EVENT_ID
 BINARY_TYPE = re.compile(r"^[A-Za-z_$][A-Za-z0-9_$]*(?:\.[A-Za-z_$][A-Za-z0-9_$]*)+$")
 SHA256 = re.compile(r"^[0-9a-f]{64}$")
 VERSION_RANGE = re.compile(r"^[\[(][0-9]+\.[0-9]+\.[0-9]+,[0-9]+\.[0-9]+\.[0-9]+[\])]$")
-CONTRACT_ARTIFACT = re.compile(
-    r"^META-INF/turboism/contracts/[A-Za-z0-9][A-Za-z0-9._-]*\.jar$"
-)
+CONTRACT_ARTIFACT = re.compile(r"^META-INF/turboism/contracts/[A-Za-z0-9][A-Za-z0-9._-]*\.jar$")
 # Retired event ABI digest: descriptors published before the retirement still carry it,
 # so the normalizer admits and ignores it instead of failing an otherwise valid manifest.
 LEGACY_EVENT_FIELDS = frozenset({"abiSha256"})
@@ -56,9 +55,7 @@ def normalize_event_contracts(document: dict, label: str) -> list[dict]:
     schema = document.get("schemaVersion")
     if schema != 5:
         if "eventContracts" in document:
-            raise EventMetadataError(
-                f"{label}: eventContracts requires descriptor schemaVersion 5"
-            )
+            raise EventMetadataError(f"{label}: eventContracts requires descriptor schemaVersion 5")
         return []
     return _contracts(document.get("eventContracts", []), label)
 
@@ -102,7 +99,9 @@ def validate_event_routes(descriptors: Iterable[dict], *, require_providers: boo
                     f"{consumer['id']}: public event contract version mismatch for {provider_id}:{event_import['eventId']}"
                 )
             dependency_range = dependencies.get(provider_id)
-            if dependency_range is None or not version_in_range(provider["version"], dependency_range):
+            if dependency_range is None or not version_in_range(
+                provider["version"], dependency_range
+            ):
                 raise EventMetadataError(
                     f"{consumer['id']}: provider version mismatch for {provider_id}:{event_import['eventId']}"
                 )
@@ -137,11 +136,13 @@ def _exports(value, label: str) -> list[dict]:
             raise EventMetadataError(f"{where}: duplicate exported event type {event_type!r}")
         ids.add(event_id)
         types.add(event_type)
-        result.append({
-            "id": event_id,
-            "contractVersion": _text(item, "contractVersion", where, STRICT_VERSION),
-            "eventType": event_type,
-        })
+        result.append(
+            {
+                "id": event_id,
+                "contractVersion": _text(item, "contractVersion", where, STRICT_VERSION),
+                "eventType": event_type,
+            }
+        )
     return sorted(result, key=lambda item: (item["id"], item["eventType"]))
 
 
@@ -161,18 +162,22 @@ def _imports(value, label: str) -> list[dict]:
         event_id = _text(item, "eventId", where, EVENT_ID)
         route = (provider, event_id)
         if route in routes:
-            raise EventMetadataError(f"{where}: duplicate imported event route {provider}:{event_id}")
+            raise EventMetadataError(
+                f"{where}: duplicate imported event route {provider}:{event_id}"
+            )
         routes.add(route)
         required = item.get("required")
         if type(required) is not bool:
             raise EventMetadataError(f"{where}.required: must be a boolean")
-        result.append({
-            "provider": provider,
-            "eventId": event_id,
-            "contractVersion": _text(item, "contractVersion", where, VERSION_RANGE),
-            "eventType": _text(item, "eventType", where, BINARY_TYPE),
-            "required": required,
-        })
+        result.append(
+            {
+                "provider": provider,
+                "eventId": event_id,
+                "contractVersion": _text(item, "contractVersion", where, VERSION_RANGE),
+                "eventType": _text(item, "eventType", where, BINARY_TYPE),
+                "required": required,
+            }
+        )
     return sorted(result, key=lambda item: (item["provider"], item["eventId"], item["eventType"]))
 
 
@@ -192,12 +197,14 @@ def _contracts(value, label: str) -> list[dict]:
             raise EventMetadataError(f"{where}: duplicate event contract artifact {artifact!r}")
         ids.add(contract_id)
         artifacts.add(artifact)
-        result.append({
-            "id": contract_id,
-            "version": _text(item, "version", where, STRICT_VERSION),
-            "artifact": artifact,
-            "sha256": _text(item, "sha256", where, SHA256),
-        })
+        result.append(
+            {
+                "id": contract_id,
+                "version": _text(item, "version", where, STRICT_VERSION),
+                "artifact": artifact,
+                "sha256": _text(item, "sha256", where, SHA256),
+            }
+        )
     return sorted(result, key=lambda item: (item["id"], item["artifact"]))
 
 

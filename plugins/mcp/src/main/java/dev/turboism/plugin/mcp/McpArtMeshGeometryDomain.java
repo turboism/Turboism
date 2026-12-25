@@ -609,9 +609,10 @@ final class McpArtMeshGeometryDomain {
 
             final List<SilhouetteTargetSnapshot> targetSnapshots = new ArrayList<>(boundedTargets.size());
             final Set<String> candidateIds = new LinkedHashSet<>();
+            final McpTexturePixelBatch textureBatch = new McpTexturePixelBatch(model);
             for (final Drawable drawable : boundedTargets) {
                 final String id = drawable.id().value();
-                final Optional<TexturePixels> maybeTexture = drawable.texturePixels();
+                final Optional<TexturePixels> maybeTexture = textureBatch.pixelsOf(drawable);
                 if (maybeTexture.isEmpty()) {
                     if (boundedTargets.size() == 1) {
                         return InspectSilhouetteSnapshot.failed(
@@ -637,7 +638,7 @@ final class McpArtMeshGeometryDomain {
 
             final List<McpMeshRasterizer.RenderMesh> bodyOverviewMeshes =
                     request.includeBodyOverview() && !candidateIds.isEmpty()
-                            ? McpSilhouetteRenderer.snapshotBodyOverviewMeshes(model, candidateIds)
+                            ? McpSilhouetteRenderer.snapshotBodyOverviewMeshes(model, candidateIds, textureBatch)
                             : List.of();
 
             return new InspectSilhouetteSnapshot(

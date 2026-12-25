@@ -65,13 +65,15 @@ def export_badge_assets():
                 f'width="{(right - left) * 100:g}" height="{(bottom - top) * 100:g}" '
                 f'fill="{palette[role]}"/>'
             )
-        svg = '\n'.join([
-            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">',
-            f'  <title>Turboism first-party badge ({state})</title>',
-            *rectangles,
-            '</svg>',
-            '',
-        ])
+        svg = "\n".join(
+            [
+                '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">',
+                f"  <title>Turboism first-party badge ({state})</title>",
+                *rectangles,
+                "</svg>",
+                "",
+            ]
+        )
         (ASSET_DIR / f"{stem}.svg").write_text(svg, encoding="utf-8")
         for size in EXPORT_SIZES:
             render_plugin_badge(size, disabled=state == "disabled").save(

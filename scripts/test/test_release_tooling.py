@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Tests for product release note and artifact verification tooling."""
+
 from __future__ import annotations
 
 import importlib.util
@@ -87,15 +88,12 @@ def compatibility_entries(version: str) -> tuple[tuple[str, bytes], ...]:
         (
             "install-script-engine.ps1",
             (
-                ROOT
-                / "packaging/windows-installer/compatibility/install-script-engine.ps1"
+                ROOT / "packaging/windows-installer/compatibility/install-script-engine.ps1"
             ).read_bytes(),
         ),
         (
             "script-engine.json",
-            (
-                ROOT / "packaging/windows-installer/compatibility/script-engine.json"
-            ).read_bytes(),
+            (ROOT / "packaging/windows-installer/compatibility/script-engine.json").read_bytes(),
         ),
         (f"graal/lib/graal-host-{version}-turboism.jar", shim.getvalue()),
     )
@@ -110,8 +108,13 @@ def python_wheel_archive(path: Path, version: str) -> None:
         z.writestr("turboism/__init__.py", "# turboism\n")
         z.writestr("turboism/__init__.pyi", "# turboism stub\n")
         z.writestr("turboism/py.typed", "")
-        z.writestr(f"{dist_info}/METADATA", f"Metadata-Version: 2.1\nName: turboism-sdk\nVersion: {pep440}\n")
-        z.writestr(f"{dist_info}/WHEEL", "Wheel-Version: 1.0\nRoot-Is-Purelib: true\nTag: py3-none-any\n")
+        z.writestr(
+            f"{dist_info}/METADATA",
+            f"Metadata-Version: 2.1\nName: turboism-sdk\nVersion: {pep440}\n",
+        )
+        z.writestr(
+            f"{dist_info}/WHEEL", "Wheel-Version: 1.0\nRoot-Is-Purelib: true\nTag: py3-none-any\n"
+        )
         z.writestr(f"{dist_info}/RECORD", f"{dist_info}/RECORD,,\n")
 
 
@@ -166,13 +169,9 @@ class ReleaseWorkflowTest(unittest.TestCase):
         # stays idempotent and fail-closed on its own side.
         candidate_workflows = [
             (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8"),
-            (ROOT / ".github/workflows/publish-selected-plugins.yml").read_text(
-                encoding="utf-8"
-            ),
+            (ROOT / ".github/workflows/publish-selected-plugins.yml").read_text(encoding="utf-8"),
         ]
-        publisher = (ROOT / ".github/workflows/release-github-only.yml").read_text(
-            encoding="utf-8"
-        )
+        publisher = (ROOT / ".github/workflows/release-github-only.yml").read_text(encoding="utf-8")
         self.assertFalse((ROOT / ".github/workflows/release-publisher.yml").exists())
         for workflow in candidate_workflows + [publisher]:
             self.assertNotIn("PLUGIN_DIRECTORY_REVISION", workflow)
@@ -184,9 +183,7 @@ class ReleaseWorkflowTest(unittest.TestCase):
             publisher,
         )
         self.assertEqual(verifier_refs, ["main"])
-        top_permissions = re.search(
-            r"(?m)^permissions:\n((?:  [^\n]+\n)+)", publisher
-        )
+        top_permissions = re.search(r"(?m)^permissions:\n((?:  [^\n]+\n)+)", publisher)
         self.assertIsNotNone(top_permissions)
         self.assertEqual(
             set(top_permissions.group(1).splitlines()),
@@ -216,9 +213,9 @@ class ReleaseWorkflowTest(unittest.TestCase):
 
     def test_all_release_verifier_calls_supply_roster_and_windows_stage(self):
         workflow = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
-        candidate = (
-            ROOT / "scripts/release/turboism_release/candidate.py"
-        ).read_text(encoding="utf-8")
+        candidate = (ROOT / "scripts/release/turboism_release/candidate.py").read_text(
+            encoding="utf-8"
+        )
         for text in (workflow,):
             self.assertIn("scripts/release/verify-release.py", text)
             self.assertIn("--release-plugins", text)
@@ -246,8 +243,10 @@ class ReleaseWorkflowTest(unittest.TestCase):
         self.assertIn("uses: ./.github/workflows/host-table-jar-verification.yml", workflow)
         self.assertNotIn("git push", workflow)
         self.assertNotIn("gh release create", workflow)
-        self.assertLess(workflow.index("Verify checksums and release metadata"),
-                        workflow.index("promote-github-release.py candidate-tag"))
+        self.assertLess(
+            workflow.index("Verify checksums and release metadata"),
+            workflow.index("promote-github-release.py candidate-tag"),
+        )
         self.assertIn("--verify-bundled build/windows-installer/staging/plugins", workflow)
         self.assertNotIn("--build-root", workflow)
         self.assertNotIn("--market-dir", workflow)
@@ -256,9 +255,9 @@ class ReleaseWorkflowTest(unittest.TestCase):
     def test_release_and_ci_use_fail_closed_reusable_host_table_verification(self):
         release_text = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
         ci_text = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
-        reusable_text = (
-            ROOT / ".github/workflows/host-table-jar-verification.yml"
-        ).read_text(encoding="utf-8")
+        reusable_text = (ROOT / ".github/workflows/host-table-jar-verification.yml").read_text(
+            encoding="utf-8"
+        )
 
         self.assertNotRegex(release_text, r"\$\{\{[^}]*\bsecrets[.\[]")
 
@@ -274,7 +273,9 @@ class ReleaseWorkflowTest(unittest.TestCase):
         self.assertIn("uses: ./.github/workflows/host-table-jar-verification.yml", rel_gate)
         self.assertIn("secrets: inherit", rel_gate)
         self.assertIn("source_sha: ${{ github.sha }}", rel_gate)
-        self.assertIn("require_token: ${{ vars.HOST_TABLE_JAR_VERIFICATION_REQUIRED == 'true' }}", rel_gate)
+        self.assertIn(
+            "require_token: ${{ vars.HOST_TABLE_JAR_VERIFICATION_REQUIRED == 'true' }}", rel_gate
+        )
         for gated in ("sign-framework-update", "verify-release-candidate", "publish-nightly"):
             block = job_block(release_text, gated)
             self.assertRegex(block, r"needs:\s*\[[^\]]*\bhost-table-jar-verification\b")
@@ -327,9 +328,9 @@ class ReleaseWorkflowTest(unittest.TestCase):
         )
 
     def test_windows_zip_writer_uses_a_fixed_timestamp(self):
-        script = (
-            ROOT / "packaging/windows-installer/assemble-release.sh"
-        ).read_text(encoding="utf-8")
+        script = (ROOT / "packaging/windows-installer/assemble-release.sh").read_text(
+            encoding="utf-8"
+        )
         self.assertRegex(script, r"TIMESTAMP\s*=\s*\(1980, 1, 1, 0, 0, 0\)")
         self.assertIn("zipfile.ZipInfo(name, TIMESTAMP)", script)
         self.assertIsNone(re.search(r"\bz\.write\(", script))
@@ -369,14 +370,58 @@ class RootReadmeTest(unittest.TestCase):
     }
 
     PAGES = {
-        "README.md": ["Disclaimer", "About", "Screenshots", "Current Features", "Platform Support",
-                      "Cubism Support", "Installation", "Development", "Documentation", "Community", "License"],
-        "README.zh-CN.md": ["免责声明", "项目简介", "截图", "当前功能", "平台支持",
-                            "Cubism 兼容支持", "安装", "开发", "文档", "社区", "开源协议"],
-        "README.ja.md": ["免責事項", "概要", "スクリーンショット", "現在の機能", "対応プラットフォーム",
-                         "Cubism 対応状況", "インストール", "開発", "ドキュメント", "コミュニティ", "ライセンス"],
-        "README.ko.md": ["면책 조항", "소개", "스크린샷", "현재 기능", "플랫폼 지원",
-                         "Cubism 지원 현황", "설치", "개발", "문서", "커뮤니티", "라이선스"],
+        "README.md": [
+            "Disclaimer",
+            "About",
+            "Screenshots",
+            "Current Features",
+            "Platform Support",
+            "Cubism Support",
+            "Installation",
+            "Development",
+            "Documentation",
+            "Community",
+            "License",
+        ],
+        "README.zh-CN.md": [
+            "免责声明",
+            "项目简介",
+            "截图",
+            "当前功能",
+            "平台支持",
+            "Cubism 兼容支持",
+            "安装",
+            "开发",
+            "文档",
+            "社区",
+            "开源协议",
+        ],
+        "README.ja.md": [
+            "免責事項",
+            "概要",
+            "スクリーンショット",
+            "現在の機能",
+            "対応プラットフォーム",
+            "Cubism 対応状況",
+            "インストール",
+            "開発",
+            "ドキュメント",
+            "コミュニティ",
+            "ライセンス",
+        ],
+        "README.ko.md": [
+            "면책 조항",
+            "소개",
+            "스크린샷",
+            "현재 기능",
+            "플랫폼 지원",
+            "Cubism 지원 현황",
+            "설치",
+            "개발",
+            "문서",
+            "커뮤니티",
+            "라이선스",
+        ],
     }
 
     PAGE_LOCALES = {
@@ -418,17 +463,29 @@ class RootReadmeTest(unittest.TestCase):
         for filename in self.PAGES:
             with self.subTest(page=filename):
                 text = self.read_page(filename)
-                self.assertEqual(tuple(self.CUBISM_VERSION_COLUMN.findall(text)), self.CUBISM_VERSION_ROWS)
-                for token in ("Windows x64", "macOS", "Linux", "JDK 17", ".sha256",
-                              "turboism-<version>.zip",
-                              "TurboismInstaller-<version>.exe",
-                              "configure_turboism.ps1", "launch-cubism-turboism.bat",
-                              "gradlew.bat", "compileOnly", "com.live2d.*"):
+                self.assertEqual(
+                    tuple(self.CUBISM_VERSION_COLUMN.findall(text)), self.CUBISM_VERSION_ROWS
+                )
+                for token in (
+                    "Windows x64",
+                    "macOS",
+                    "Linux",
+                    "JDK 17",
+                    ".sha256",
+                    "turboism-<version>.zip",
+                    "TurboismInstaller-<version>.exe",
+                    "configure_turboism.ps1",
+                    "launch-cubism-turboism.bat",
+                    "gradlew.bat",
+                    "compileOnly",
+                    "com.live2d.*",
+                ):
                     self.assertIn(token, text)
 
     def test_links_exist_and_match_across_languages(self):
         from collections import Counter
         from urllib.parse import urlsplit
+
         english_links = None
         for filename in self.PAGES:
             links = re.findall(r"\[[^\]]+\]\(([^)]+)\)", self.read_page(filename))
@@ -442,24 +499,30 @@ class RootReadmeTest(unittest.TestCase):
             locale = self.PAGE_LOCALES[filename]
             locale_docs_prefix = f"https://turboism.dev/docs/{locale}/"
             normalized_links = [
-                "EULA" if link == "EULA.md"
-                else "CAPABILITIES" if link == f"../../{self.CAPABILITY_PATHS[filename]}"
-                else "https://turboism.dev/docs/<locale>/" + link[len(locale_docs_prefix):]
+                "EULA"
+                if link == "EULA.md"
+                else "CAPABILITIES"
+                if link == f"../../{self.CAPABILITY_PATHS[filename]}"
+                else "https://turboism.dev/docs/<locale>/" + link[len(locale_docs_prefix) :]
                 if link.startswith(locale_docs_prefix)
                 else re.sub(r"_(?:zh|ja|ko)\.md$", ".md", link)
-                for link in links]
+                for link in links
+            ]
             if english_links is None:
                 english_links = Counter(normalized_links)
             self.assertEqual(Counter(normalized_links), english_links, filename)
             for link in links:
                 parsed = urlsplit(link)
                 if not parsed.scheme and parsed.path:
-                    self.assertTrue((ROOT / "docs/en" / parsed.path).exists(), f"{filename}: broken link {link}")
+                    self.assertTrue(
+                        (ROOT / "docs/en" / parsed.path).exists(), f"{filename}: broken link {link}"
+                    )
             self.assertIn("https://docs.turboism.dev", links)
             self.assertIn("https://github.com/turboism/Turboism/releases/latest", links)
 
     def test_root_readme_and_eula_links_resolve(self):
         from urllib.parse import urlsplit
+
         root_eula = (ROOT / "EULA.md").read_text(encoding="utf-8")
         self.assertIn("TURBOISM END USER RUNTIME STATEMENT AND DISCLAIMER", root_eula)
         self.assertIn("The Simplified Chinese text is authoritative", root_eula)
@@ -532,12 +595,17 @@ class ReleaseVerifierTest(unittest.TestCase):
         (dist / f"turboism-{version}-thin.zip.sha256").unlink()
         (dist / f"TurboismInstaller-{version}-thin.exe").unlink()
         (dist / f"TurboismInstaller-{version}-thin.exe.sha256").unlink()
-        for old, new in ((f"turboism-{version}-full.zip", f"turboism-{version}.zip"),
-                         (f"TurboismInstaller-{version}-full.exe", f"TurboismInstaller-{version}.exe")):
+        for old, new in (
+            (f"turboism-{version}-full.zip", f"turboism-{version}.zip"),
+            (f"TurboismInstaller-{version}-full.exe", f"TurboismInstaller-{version}.exe"),
+        ):
             (dist / old).rename(dist / new)
             (dist / (old + ".sha256")).unlink()
         with zipfile.ZipFile(dist / f"turboism-{version}.zip", "a") as z:
-            z.writestr(f"graal/lib/sdk-{version}.jar", (stage / f"graal/lib/sdk-{version}.jar").read_bytes())
+            z.writestr(
+                f"graal/lib/sdk-{version}.jar",
+                (stage / f"graal/lib/sdk-{version}.jar").read_bytes(),
+            )
             for name, content in compatibility_entries(version):
                 z.writestr(name, content)
         for path in dist.iterdir():
@@ -548,31 +616,50 @@ class ReleaseVerifierTest(unittest.TestCase):
     def test_accepts_standard_layout_with_optional_graaljs(self):
         fixture = self.standard_fixture()
         self.verify(fixture)
-        self.assertEqual(len(release.artifact_manifest(fixture[0], "0.42.0", fixture[1], fixture[2])["artifacts"]), 10)
+        self.assertEqual(
+            len(
+                release.artifact_manifest(fixture[0], "0.42.0", fixture[1], fixture[2])["artifacts"]
+            ),
+            10,
+        )
 
     def test_unified_zip_build_receipt_is_verified_without_full_thin_archives(self):
         import base64
         import json
         import sys
+
         sys.path.insert(0, str(ROOT / "scripts/release"))
         from turboism_release.build_identity import identity, verify_receipt
+
         dist, _, stage = self.standard_fixture()
         source = "a" * 40
         receipt = dict(identity("0.42.0", source, "123", 1), buildNumber=40)
         (dist.parent / "build-identity.json").write_text(json.dumps(receipt))
         data = io.BytesIO()
         with zipfile.ZipFile(data, "w") as z:
-            z.writestr("META-INF/MANIFEST.MF", "Manifest-Version: 1.0\r\nImplementation-Version: 0.42.0\r\nTurboism-Build-Number: 40\r\nTurboism-Source-Revision: " + source + "\r\n\r\n")
+            z.writestr(
+                "META-INF/MANIFEST.MF",
+                "Manifest-Version: 1.0\r\nImplementation-Version: 0.42.0\r\nTurboism-Build-Number: 40\r\nTurboism-Source-Revision: "
+                + source
+                + "\r\n\r\n",
+            )
         path = dist / "turboism-0.42.0.zip"
         with zipfile.ZipFile(path) as z:
             entries = [(n, z.read(n)) for n in z.namelist()]
         with zipfile.ZipFile(path, "w") as z:
             for n, value in entries:
                 z.writestr(n, data.getvalue() if n == "turboism-agent.jar" else value)
+
         class Ledger:
             def api(self, path):
-                return {"encoding":"base64", "content":base64.b64encode(json.dumps(receipt).encode()).decode()}
-        self.assertEqual(verify_receipt(Ledger(), stage, dist.parent, "0.42.0", source, "123", 1), receipt)
+                return {
+                    "encoding": "base64",
+                    "content": base64.b64encode(json.dumps(receipt).encode()).decode(),
+                }
+
+        self.assertEqual(
+            verify_receipt(Ledger(), stage, dist.parent, "0.42.0", source, "123", 1), receipt
+        )
         receipt["buildNumber"] = 41
         with self.assertRaisesRegex(ValueError, "differs from allocated"):
             verify_receipt(Ledger(), stage, dist.parent, "0.42.0", source, "123", 1)
@@ -766,9 +853,7 @@ class ReleaseVerifierTest(unittest.TestCase):
             )
         self.assertEqual(data, b"jar-bytes")
         request = urlopen.call_args.args[0]
-        self.assertEqual(
-            request.get_header("X-turboism-download-purpose"), "verification"
-        )
+        self.assertEqual(request.get_header("X-turboism-download-purpose"), "verification")
 
     def test_rejects_event_processor_missing_service_or_class(self):
         for entries in (
@@ -792,6 +877,7 @@ class ReleaseVerifierTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.verify(fixture)
 
+
 class FrameworkUpdateToolTest(unittest.TestCase):
     """Offline trust-bound build fixtures; no product signing material or network."""
 
@@ -799,21 +885,34 @@ class FrameworkUpdateToolTest(unittest.TestCase):
         self.temporary = tempfile.TemporaryDirectory(prefix="framework-sign-test-")
         self.addCleanup(self.temporary.cleanup)
         self.home = Path(self.temporary.name)
-        self.identity = {"version": "0.68.0", "channel": "stable", "buildNumber": 50,
-                         "sourceRevision": "0123456789abcdef0123456789abcdef01234567"}
+        self.identity = {
+            "version": "0.68.0",
+            "channel": "stable",
+            "buildNumber": 50,
+            "sourceRevision": "0123456789abcdef0123456789abcdef01234567",
+        }
         self.key = self.home / "temporary.pem"
         framework_update.openssl(["genpkey", "-algorithm", "Ed25519", "-out", str(self.key)])
         self.key.chmod(0o600)
-        public = framework_update.openssl(["pkey", "-in", str(self.key), "-pubout", "-outform", "DER"])
+        public = framework_update.openssl(
+            ["pkey", "-in", str(self.key), "-pubout", "-outform", "DER"]
+        )
         self.keyring = self.home / "public-keys.json"
-        self.keyring.write_text(json.dumps({"offline-test": base64.b64encode(public).decode("ascii")}))
+        self.keyring.write_text(
+            json.dumps({"offline-test": base64.b64encode(public).decode("ascii")})
+        )
         policy = json.loads(framework_update.POLICY.read_text())
-        self.payloads = {name: (name + "\n").encode("ascii") for name in
-                         [*policy["frameworkRootFiles"], *policy.get("compatibilityRootFiles", [])]}
+        self.payloads = {
+            name: (name + "\n").encode("ascii")
+            for name in [*policy["frameworkRootFiles"], *policy.get("compatibilityRootFiles", [])]
+        }
         self.payloads["turboism-agent.jar"] = self.agent()
         self.payloads["graal/lib/sdk-0.68.0.jar"] = b"sdk"
-        self.excluded = {"config.json": b"user-config-seed", "installed-build.json": b"installation-state",
-                         "plugins/acp.jar": b"independent-catalog-plugin"}
+        self.excluded = {
+            "config.json": b"user-config-seed",
+            "installed-build.json": b"installation-state",
+            "plugins/acp.jar": b"independent-catalog-plugin",
+        }
         self.archive = self.home / "turboism-0.68.0.zip"
         self.candidate = self.home / "candidate.json"
         self.receipt = self.home / "build-identity.json"
@@ -822,14 +921,24 @@ class FrameworkUpdateToolTest(unittest.TestCase):
 
     def agent(self):
         data = io.BytesIO()
-        fields = {"Manifest-Version": "1.0", "Implementation-Version": self.identity["version"],
-                  "Turboism-Version": self.identity["version"], "Turboism-Channel": self.identity["channel"],
-                  "Turboism-Build-Number": str(self.identity["buildNumber"]),
-                  "Turboism-Source-Revision": self.identity["sourceRevision"]}
+        fields = {
+            "Manifest-Version": "1.0",
+            "Implementation-Version": self.identity["version"],
+            "Turboism-Version": self.identity["version"],
+            "Turboism-Channel": self.identity["channel"],
+            "Turboism-Build-Number": str(self.identity["buildNumber"]),
+            "Turboism-Source-Revision": self.identity["sourceRevision"],
+        }
         properties = {**self.identity, "buildKind": "ci", "dirty": "false"}
         with zipfile.ZipFile(data, "w") as jar:
-            jar.writestr("META-INF/MANIFEST.MF", "\r\n".join(f"{k}: {v}" for k, v in fields.items()) + "\r\n\r\n")
-            jar.writestr("META-INF/turboism/framework-version.properties", "\n".join(f"{k}={v}" for k, v in properties.items()) + "\n")
+            jar.writestr(
+                "META-INF/MANIFEST.MF",
+                "\r\n".join(f"{k}: {v}" for k, v in fields.items()) + "\r\n\r\n",
+            )
+            jar.writestr(
+                "META-INF/turboism/framework-version.properties",
+                "\n".join(f"{k}={v}" for k, v in properties.items()) + "\n",
+            )
         return data.getvalue()
 
     def rebuild(self):
@@ -837,58 +946,131 @@ class FrameworkUpdateToolTest(unittest.TestCase):
             for name, data in sorted({**self.payloads, **self.excluded}.items()):
                 archive_file.writestr(name, data)
         self.bind_archive()
-        self.receipt.write_text(json.dumps({"schemaVersion": 1, **self.identity, "runId": "123", "runAttempt": 1}))
-        entries = [{"relativePath": name, "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
-                   for name, data in sorted(self.payloads.items())]
-        self.inventory.write_text(json.dumps({"format": "turboism.framework-payload-inventory", "schemaVersion": 1,
-                                             "layout": "windows-standard-zip", "identity": self.identity,
-                                             "files": entries, "excludedPaths": sorted(self.excluded)}))
+        self.receipt.write_text(
+            json.dumps({"schemaVersion": 1, **self.identity, "runId": "123", "runAttempt": 1})
+        )
+        entries = [
+            {"relativePath": name, "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+            for name, data in sorted(self.payloads.items())
+        ]
+        self.inventory.write_text(
+            json.dumps(
+                {
+                    "format": "turboism.framework-payload-inventory",
+                    "schemaVersion": 1,
+                    "layout": "windows-standard-zip",
+                    "identity": self.identity,
+                    "files": entries,
+                    "excludedPaths": sorted(self.excluded),
+                }
+            )
+        )
 
     def bind_archive(self):
-        self.candidate.write_text(json.dumps({"format": "turboism.release-candidate", "schemaVersion": 1,
-                                             "source": {"repository": "turboism/Turboism", "revision": self.identity["sourceRevision"], "tag": None},
-                                             "framework": {"version": self.identity["version"], "artifacts": [
-                                                 {"name": self.archive.name, "size": self.archive.stat().st_size,
-                                                  "sha256": hashlib.sha256(self.archive.read_bytes()).hexdigest()}]}}))
+        self.candidate.write_text(
+            json.dumps(
+                {
+                    "format": "turboism.release-candidate",
+                    "schemaVersion": 1,
+                    "source": {
+                        "repository": "turboism/Turboism",
+                        "revision": self.identity["sourceRevision"],
+                        "tag": None,
+                    },
+                    "framework": {
+                        "version": self.identity["version"],
+                        "artifacts": [
+                            {
+                                "name": self.archive.name,
+                                "size": self.archive.stat().st_size,
+                                "sha256": hashlib.sha256(self.archive.read_bytes()).hexdigest(),
+                            }
+                        ],
+                    },
+                }
+            )
+        )
 
     def generate(self, output=None, **changes):
-        args = dict(candidate=self.candidate, receipt=self.receipt, inventory=self.inventory, archive=self.archive,
-                    identity=self.identity, key_id="offline-test", private_key=self.key, trusted_keys=self.keyring,
-                    minimum_updater="0.67.0", output=output or self.home / "out")
+        args = dict(
+            candidate=self.candidate,
+            receipt=self.receipt,
+            inventory=self.inventory,
+            archive=self.archive,
+            identity=self.identity,
+            key_id="offline-test",
+            private_key=self.key,
+            trusted_keys=self.keyring,
+            minimum_updater="0.67.0",
+            output=output or self.home / "out",
+        )
         args.update(changes)
         return framework_update.generate(**args)
 
     def test_actual_zip_builder_and_staging_source_agree_with_inventory(self):
         # Derive root payloads from real staging source, NOT from update layout policy.
-        staging = (ROOT / "packaging/java-installer/installer.gradle.kts").read_text(encoding="utf-8")
-        staging = staging.split("val stageInstallerPayload by tasks.registering {", 1)[1].split("// Opt-in source-bound", 1)[0]
+        staging = (ROOT / "packaging/java-installer/installer.gradle.kts").read_text(
+            encoding="utf-8"
+        )
+        staging = staging.split("val stageInstallerPayload by tasks.registering {", 1)[1].split(
+            "// Opt-in source-bound", 1
+        )[0]
         roots = {}
         for source in re.findall(r'from\("([^"$]+)"\)', staging):
             target = {"LICENSE": "LICENSE.txt"}.get(source, Path(source).name)
             roots[target] = (ROOT / source).read_bytes()
         for template, target in re.findall(r'"(README[^" ]+\.template)" to "([^"]+)"', staging):
-            roots[target] = (ROOT / "packaging/windows-installer" / template).read_bytes().replace(b"__VERSION__", self.identity["version"].encode())
+            roots[target] = (
+                (ROOT / "packaging/windows-installer" / template)
+                .read_bytes()
+                .replace(b"__VERSION__", self.identity["version"].encode())
+            )
         roots["turboism-agent.jar"] = self.agent()
         # Installer-only files are deliberately stripped by the real ZIP builder.
-        roots["config.template.json"] = (ROOT / "packaging/windows-installer/config.template.json").read_bytes()
+        roots["config.template.json"] = (
+            ROOT / "packaging/windows-installer/config.template.json"
+        ).read_bytes()
         roster = (ROOT / "packaging/release-plugins.txt").read_text(encoding="utf-8").splitlines()
-        self.excluded = {**self.excluded, **{"plugins/" + n.split(":")[-1] + ".jar": b"catalog-only" for n in roster}}
-        self.assertIn("archiveClassifier.set(resolvedWorktreeId)",
-                      (ROOT / "buildSrc/src/main/kotlin/turboism.java-conventions.gradle.kts").read_text(encoding="utf-8"))
+        self.excluded = {
+            **self.excluded,
+            **{"plugins/" + n.split(":")[-1] + ".jar": b"catalog-only" for n in roster},
+        }
+        self.assertIn(
+            "archiveClassifier.set(resolvedWorktreeId)",
+            (ROOT / "buildSrc/src/main/kotlin/turboism.java-conventions.gradle.kts").read_text(
+                encoding="utf-8"
+            ),
+        )
         stage = self.home / "stage"
-        for name, data in {**roots, **{n: d for n, d in self.payloads.items() if n.startswith("graal/lib/")},
-                           **{n: d for n, d in self.excluded.items() if n.startswith("plugins/")}}.items():
+        for name, data in {
+            **roots,
+            **{n: d for n, d in self.payloads.items() if n.startswith("graal/lib/")},
+            **{n: d for n, d in self.excluded.items() if n.startswith("plugins/")},
+        }.items():
             path = stage / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(data)
-        source = (ROOT / "packaging/windows-installer/assemble-release.sh").read_text(encoding="utf-8")
+        source = (ROOT / "packaging/windows-installer/assemble-release.sh").read_text(
+            encoding="utf-8"
+        )
         block = source.split("zip_dir() {", 1)[1].split("<<'PYEOF'\n", 1)[1].split("\nPYEOF", 1)[0]
-        subprocess.run([sys.executable, "-", str(stage), str(self.archive), self.identity["version"], "",
-                        str(ROOT / "packaging/forbidden-cubism-jars.txt")],
-                       input=block, text=True, check=True, capture_output=True)
+        subprocess.run(
+            [
+                sys.executable,
+                "-",
+                str(stage),
+                str(self.archive),
+                self.identity["version"],
+                "",
+                str(ROOT / "packaging/forbidden-cubism-jars.txt"),
+            ],
+            input=block,
+            text=True,
+            check=True,
+            capture_output=True,
+        )
         with zipfile.ZipFile(self.archive) as actual:
-            self.payloads = {n: actual.read(n) for n in actual.namelist()
-                             if n not in self.excluded}
+            self.payloads = {n: actual.read(n) for n in actual.namelist() if n not in self.excluded}
             self.excluded = {n: actual.read(n) for n in self.excluded}
             self.assertTrue(all(not i.extra and not i.is_dir() for i in actual.infolist()))
         policy = json.loads(framework_update.POLICY.read_text())
@@ -904,12 +1086,21 @@ class FrameworkUpdateToolTest(unittest.TestCase):
         # Roster is independent catalog inventory, not an update ownership allowlist.
         roster = (ROOT / "packaging/release-plugins.txt").read_text(encoding="utf-8").splitlines()
         self.assertTrue(all(re.fullmatch(r":plugins:[a-z0-9-]+", n) for n in roster))
-        self.assertIn('pluginModuleNames.map { "plugins/$it.jar" }',
-                      (ROOT / "packaging/java-installer/installer.gradle.kts").read_text(encoding="utf-8"))
-        self.assertIn('implementation(project(":sdk"))', (ROOT / "runtime/build.gradle.kts").read_text(encoding="utf-8"))
+        self.assertIn(
+            'pluginModuleNames.map { "plugins/$it.jar" }',
+            (ROOT / "packaging/java-installer/installer.gradle.kts").read_text(encoding="utf-8"),
+        )
+        self.assertIn(
+            'implementation(project(":sdk"))',
+            (ROOT / "runtime/build.gradle.kts").read_text(encoding="utf-8"),
+        )
 
     def test_protocol_rejects_java_incompatible_path_and_numeric_boundaries(self):
-        for name in ("graal/lib/foo..bar.jar", "graal/lib/NUL.jar", "graal/lib/" + "a" * 230 + ".jar"):
+        for name in (
+            "graal/lib/foo..bar.jar",
+            "graal/lib/NUL.jar",
+            "graal/lib/" + "a" * 230 + ".jar",
+        ):
             with self.subTest(path=name), self.assertRaises(ValueError):
                 framework_update.path_name(name)
         for value in (True, 0, -1, 9007199254740992):
@@ -925,13 +1116,27 @@ class FrameworkUpdateToolTest(unittest.TestCase):
     def test_deterministic_output_and_immutable_object_reuse(self):
         first = self.generate()
         output = self.home / "out"
-        before = {p.relative_to(output): (p.read_bytes(), p.stat().st_mtime_ns) for p in output.rglob("*") if p.is_file()}
+        before = {
+            p.relative_to(output): (p.read_bytes(), p.stat().st_mtime_ns)
+            for p in output.rglob("*")
+            if p.is_file()
+        }
         self.assertEqual(first, self.generate())
-        after = {p.relative_to(output): (p.read_bytes(), p.stat().st_mtime_ns) for p in output.rglob("*") if p.is_file()}
+        after = {
+            p.relative_to(output): (p.read_bytes(), p.stat().st_mtime_ns)
+            for p in output.rglob("*")
+            if p.is_file()
+        }
         self.assertEqual(before, after)
         self.generate(self.home / "second")
-        self.assertEqual({p: data[0] for p, data in before.items()},
-                         {p.relative_to(self.home / "second"): p.read_bytes() for p in (self.home / "second").rglob("*") if p.is_file()})
+        self.assertEqual(
+            {p: data[0] for p, data in before.items()},
+            {
+                p.relative_to(self.home / "second"): p.read_bytes()
+                for p in (self.home / "second").rglob("*")
+                if p.is_file()
+            },
+        )
         # Change one legitimate build output and its trusted inventory/candidate, retaining old objects.
         self.payloads["README.txt"] += b"updated"
         self.rebuild()
@@ -953,14 +1158,36 @@ class FrameworkUpdateToolTest(unittest.TestCase):
             self.assertEqual(timestamp, (output / relative).stat().st_mtime_ns)
 
     def test_cli_executes_real_tool_and_masks_invalid_key_diagnostics(self):
-        command = [sys.executable, str(ROOT / "scripts/release/build-framework-update.py"),
-                   "--candidate", str(self.candidate), "--receipt", str(self.receipt),
-                   "--inventory", str(self.inventory), "--archive", str(self.archive),
-                   "--version", self.identity["version"], "--channel", self.identity["channel"],
-                   "--build-number", str(self.identity["buildNumber"]),
-                   "--source-revision", self.identity["sourceRevision"], "--minimum-updater", "0.67.0",
-                   "--key-id", "offline-test", "--private-key", str(self.key),
-                   "--trusted-keys", str(self.keyring), "--output", str(self.home / "cli-out")]
+        command = [
+            sys.executable,
+            str(ROOT / "scripts/release/build-framework-update.py"),
+            "--candidate",
+            str(self.candidate),
+            "--receipt",
+            str(self.receipt),
+            "--inventory",
+            str(self.inventory),
+            "--archive",
+            str(self.archive),
+            "--version",
+            self.identity["version"],
+            "--channel",
+            self.identity["channel"],
+            "--build-number",
+            str(self.identity["buildNumber"]),
+            "--source-revision",
+            self.identity["sourceRevision"],
+            "--minimum-updater",
+            "0.67.0",
+            "--key-id",
+            "offline-test",
+            "--private-key",
+            str(self.key),
+            "--trusted-keys",
+            str(self.keyring),
+            "--output",
+            str(self.home / "cli-out"),
+        ]
         result = subprocess.run(command, capture_output=True, timeout=30)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         command[command.index("--key-id") + 1] = "unknown"
@@ -976,13 +1203,21 @@ class FrameworkUpdateToolTest(unittest.TestCase):
         self.assertEqual({e["relativePath"] for e in manifest["entries"]}, set(self.payloads))
         self.assertFalse({e["relativePath"] for e in manifest["entries"]} & set(self.excluded))
         self.assertEqual(len(manifest["entries"]), len(self.payloads))
-        self.assertNotIn(b"user-config-seed", b"".join(p.read_bytes() for p in (self.home / "out/objects").rglob("payload")))
+        self.assertNotIn(
+            b"user-config-seed",
+            b"".join(p.read_bytes() for p in (self.home / "out/objects").rglob("payload")),
+        )
         for name, data in {**self.payloads, **self.excluded}.items():
             with zipfile.ZipFile(self.archive) as archive_file:
                 self.assertEqual(data, archive_file.read(name))
 
     def test_wrong_identity_and_embedded_metadata_fail_before_output(self):
-        for field, value in {"version": "0.69.0", "channel": "beta", "buildNumber": 51, "sourceRevision": "f" * 40}.items():
+        for field, value in {
+            "version": "0.69.0",
+            "channel": "beta",
+            "buildNumber": 51,
+            "sourceRevision": "f" * 40,
+        }.items():
             with self.subTest(field=field), self.assertRaises(ValueError):
                 self.generate(identity={**self.identity, field: value})
         doc = json.loads(self.receipt.read_text())
@@ -991,7 +1226,9 @@ class FrameworkUpdateToolTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.generate()
         self.rebuild()
-        self.payloads["turboism-agent.jar"] = agent("0.68.0")  # Old unbound JAR metadata is insufficient.
+        self.payloads["turboism-agent.jar"] = agent(
+            "0.68.0"
+        )  # Old unbound JAR metadata is insufficient.
         self.rebuild()
         with self.assertRaises((ValueError, KeyError)):
             self.generate()
@@ -1048,8 +1285,17 @@ class FrameworkUpdateToolTest(unittest.TestCase):
             self.generate()
 
     def test_links_hardlinks_limits_and_signing_material_fail(self):
-        for field in ("archive", "inventory", "receipt", "candidate", "private_key", "trusted_keys"):
-            original = {"private_key": self.key, "trusted_keys": self.keyring}.get(field, getattr(self, field, None))
+        for field in (
+            "archive",
+            "inventory",
+            "receipt",
+            "candidate",
+            "private_key",
+            "trusted_keys",
+        ):
+            original = {"private_key": self.key, "trusted_keys": self.keyring}.get(
+                field, getattr(self, field, None)
+            )
             link = self.home / (field + "-link")
             link.symlink_to(original)
             with self.subTest(field=field), self.assertRaises(ValueError):
@@ -1089,7 +1335,10 @@ class FrameworkUpdateToolTest(unittest.TestCase):
         before = {p.relative_to(output): p.read_bytes() for p in output.rglob("*") if p.is_file()}
         with self.assertRaises(ValueError):
             self.generate()
-        self.assertEqual(before, {p.relative_to(output): p.read_bytes() for p in output.rglob("*") if p.is_file()})
+        self.assertEqual(
+            before,
+            {p.relative_to(output): p.read_bytes() for p in output.rglob("*") if p.is_file()},
+        )
         self.assertFalse(any(b"PRIVATE KEY" in data for data in before.values()))
 
 
@@ -1119,11 +1368,15 @@ class PreSigningVerifyTest(unittest.TestCase):
             event_processor_archive(dist / f"turboism-event-processor-{version}.jar")
             from turboism_release.artifact_layout import pep440_version
 
-            python_wheel_archive(dist / f"turboism_sdk-{pep440_version(version)}-py3-none-any.whl", version)
+            python_wheel_archive(
+                dist / f"turboism_sdk-{pep440_version(version)}-py3-none-any.whl", version
+            )
             for item in list(dist.iterdir()):
                 sidecar(item)
 
-            manifest = release.artifact_manifest(dist, version, roster, stage, "beta", include_installer=False)
+            manifest = release.artifact_manifest(
+                dist, version, roster, stage, "beta", include_installer=False
+            )
             self.assertEqual(len(manifest["artifacts"]), 8)
             with self.assertRaises(ValueError):
                 release.verify(dist, version, roster, stage, "beta", include_installer=True)

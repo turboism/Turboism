@@ -1,20 +1,38 @@
 """Shared canonical-record builders for raw and tier-aware SDK views."""
+
 from __future__ import annotations
 
-from sdk_api_baseline_common import ACC_ENUM, ACC_INTERFACE, API_VISIBILITY, encode_list, encode_name, encode_string
+from sdk_api_baseline_common import (
+    ACC_ENUM,
+    ACC_INTERFACE,
+    API_VISIBILITY,
+    encode_list,
+    encode_name,
+    encode_string,
+)
 from sdk_api_baseline_model import ParsedClass
-from sdk_api_baseline_render import annotations_value, class_flags, encode_constant, field_flags, method_flags, parameter_annotations_value
+from sdk_api_baseline_render import (
+    annotations_value,
+    class_flags,
+    encode_constant,
+    field_flags,
+    method_flags,
+    parameter_annotations_value,
+)
 
 
 def package_record(name: str, annotations: str) -> str:
-    return "package" f"\tname={name}" f"\tannotations={annotations}"
+    return f"package\tname={name}\tannotations={annotations}"
 
 
 def class_record(parsed_class: ParsedClass) -> str:
     item = parsed_class.info
     return (
-        "class" f"\tname={item.name}" f"\tflags={class_flags(item)}"
-        f"\tsuper={item.super_name or '-'}" f"\tinterfaces={encode_list(item.interfaces)}"
+        "class"
+        f"\tname={item.name}"
+        f"\tflags={class_flags(item)}"
+        f"\tsuper={item.super_name or '-'}"
+        f"\tinterfaces={encode_list(item.interfaces)}"
         f"\tsignature={_signature(item.attributes.signature)}"
         f"\tpermitted={encode_list(sorted(item.attributes.permitted_subclasses))}"
         f"\tannotations={annotations_value(item.attributes)}"
@@ -35,8 +53,11 @@ def field_records(parsed_class: ParsedClass) -> list[str]:
 
 def _field_record(parsed_class: ParsedClass, field_info, enum_ordinal: int) -> str:
     return (
-        "field" f"\towner={parsed_class.info.name}" f"\tname={field_info.name}"
-        f"\tdescriptor={field_info.descriptor}" f"\tflags={field_flags(field_info.access)}"
+        "field"
+        f"\towner={parsed_class.info.name}"
+        f"\tname={field_info.name}"
+        f"\tdescriptor={field_info.descriptor}"
+        f"\tflags={field_flags(field_info.access)}"
         f"\tsignature={_signature(field_info.attributes.signature)}"
         f"\tconstant={_field_constant(parsed_class, field_info)}"
         f"\tenum-ordinal={_enum_order(field_info.access, enum_ordinal)}"
@@ -58,12 +79,17 @@ def _enum_order(access: int, ordinal: int) -> str:
 
 def component_records(parsed_class: ParsedClass) -> list[str]:
     owner = parsed_class.info.name
-    return [_component_record(owner, component) for component in parsed_class.info.attributes.record_components]
+    return [
+        _component_record(owner, component)
+        for component in parsed_class.info.attributes.record_components
+    ]
 
 
 def _component_record(owner: str, component) -> str:
     return (
-        "record-component" f"\towner={owner}" f"\tname={component.name}"
+        "record-component"
+        f"\towner={owner}"
+        f"\tname={component.name}"
         f"\tdescriptor={component.descriptor}"
         f"\tsignature={_signature(component.attributes.signature)}"
         f"\tindex={component.declaration_index}"
@@ -83,7 +109,10 @@ def method_records(parsed_class: ParsedClass) -> list[str]:
 
 def _method_record(owner: str, owner_interface: bool, method) -> str:
     return (
-        "method" f"\towner={owner}" f"\tname={method.name}" f"\tdescriptor={method.descriptor}"
+        "method"
+        f"\towner={owner}"
+        f"\tname={method.name}"
+        f"\tdescriptor={method.descriptor}"
         f"\tflags={method_flags(method.access, owner_interface)}"
         f"\tsignature={_signature(method.attributes.signature)}"
         f"\tthrows={encode_list(method.attributes.exceptions)}"

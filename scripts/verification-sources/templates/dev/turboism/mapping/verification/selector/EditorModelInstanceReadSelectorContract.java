@@ -37,24 +37,21 @@ public final class EditorModelInstanceReadSelectorContract {
     /** Exact installations whose RenderType enum has no ONION_SKIN_FOR_MODELING member. */
     public static final Set<String> ONION_SKIN_ABSENT_VERSIONS = ReviewedVersions.between("5.0.00", "5.2.03");
 
-    public static final Set<String> ONION_SKIN_ALIASES = Set.of(
-        "cubism.editor-model.render-type.onion-skin-for-modeling"
-    );
+    public static final Set<String> ONION_SKIN_ALIASES =
+            Set.of("cubism.editor-model.render-type.onion-skin-for-modeling");
 
     public static final Set<String> REQUIRED_ALIASES = Set.of(
-        "cubism.editor-model.model-source.model-instances",
-        "cubism.editor-model.model-source.model-editing",
-        "cubism.editor-model.model-source.current-instance",
-        "cubism.editor-model.model-instance.class",
-        "cubism.editor-model.model-instance.render-type",
-        "cubism.editor-model.render-type.class",
-        "cubism.editor-model.render-type.normal",
-        "cubism.editor-model.render-type.psd-export",
-        "cubism.editor-model.render-type.art-path",
-        "cubism.editor-model.render-type.art-path-illegal",
-        "cubism.editor-model.render-type.onion-skin-for-modeling"
-    );
+            "cubism.editor-model.model-source.model-instances",
+            "cubism.editor-model.model-source.model-editing",
+            "cubism.editor-model.model-source.current-instance",
+            "cubism.editor-model.model-instance.class",
+            "cubism.editor-model.model-instance.render-type",
+            "cubism.editor-model.render-type.class",
+            "cubism.editor-model.render-type.normal",
+            "cubism.editor-model.render-type.psd-export",
+            "cubism.editor-model.render-type.art-path",
+            "cubism.editor-model.render-type.art-path-illegal",
+            "cubism.editor-model.render-type.onion-skin-for-modeling");
 
-    private EditorModelInstanceReadSelectorContract() {
-    }
+    private EditorModelInstanceReadSelectorContract() {}
 }

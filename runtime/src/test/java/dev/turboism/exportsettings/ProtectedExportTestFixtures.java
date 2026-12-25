@@ -18,6 +18,7 @@ import dev.turboism.sdk.cubism.export.ProtectedExportPlanResult;
 import dev.turboism.sdk.cubism.export.ProtectedExportPlanner;
 import dev.turboism.sdk.cubism.model.BlendMode;
 import dev.turboism.sdk.cubism.model.Color;
+import dev.turboism.sdk.cubism.model.CubismMocExport;
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -982,6 +983,9 @@ final class ProtectedExportTestFixtures {
         volatile boolean extendedInterpolation;
         final Set<String> extendedInterpolationDeformerGuids = new LinkedHashSet<>();
         volatile byte[] stagedMocBytes;
+        volatile CubismMocExport inMemoryExportResult;
+        volatile Runnable onInMemoryExport;
+        final AtomicInteger inMemoryExportCalls = new AtomicInteger();
         volatile boolean exportShowsDialog = true;
         volatile boolean exportWritesFiles = true;
         volatile boolean exportCompletes = true;
@@ -2177,6 +2181,39 @@ final class ProtectedExportTestFixtures {
                 return null;
             }
             return realPick;
+        }
+
+        @Override
+        public CubismMocExport exportMocInMemoryProgrammatically(
+                final Object modelSource, final Object modelInstance, final String modelStem) throws IOException {
+            if (inMemoryExportResult == null) {
+                return null;
+            }
+            inMemoryExportCalls.incrementAndGet();
+            exportedModel = (FakeModel) modelSource;
+            final Runnable hook = onInMemoryExport;
+            if (hook != null) {
+                hook.run();
+            }
+            if (!exportShowsDialog) {
+                throw new IOException("programmatic export vetoed by host pre-check");
+            }
+            if (revokeBindingOnNativeExport && bindingLiveFlag != null) {
+                bindingLiveFlag.set(false);
+            }
+            if (bumpGenerationOnNativeExport && hostGenerationFlag != null) {
+                hostGenerationFlag.incrementAndGet();
+            }
+            if (removeOriginalOnNativeExport) {
+                project.remove(original);
+            }
+            if (removeCopyOnNativeExport && copy != null) {
+                project.remove(copy);
+            }
+            if (!exportCompletes) {
+                return null;
+            }
+            return inMemoryExportResult;
         }
 
         @Override

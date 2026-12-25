@@ -14,15 +14,6 @@ import com.sun.source.util.DocTrees;
 import com.sun.source.util.JavacTask;
 import com.sun.source.util.TreePath;
 import com.sun.source.util.TreePathScanner;
-
-import javax.lang.model.element.Modifier;
-import javax.lang.model.type.TypeKind;
-import javax.tools.Diagnostic;
-import javax.tools.DiagnosticCollector;
-import javax.tools.JavaFileObject;
-import javax.tools.StandardJavaFileManager;
-import javax.tools.ToolProvider;
-
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -32,6 +23,13 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import javax.lang.model.element.Modifier;
+import javax.lang.model.type.TypeKind;
+import javax.tools.Diagnostic;
+import javax.tools.DiagnosticCollector;
+import javax.tools.JavaFileObject;
+import javax.tools.StandardJavaFileManager;
+import javax.tools.ToolProvider;
 
 /**
  * Syntax-based Javadoc scan used by check_code_quality.py.
@@ -105,19 +103,22 @@ public final class JavadocPublicApiScan {
         try (StandardJavaFileManager manager =
                 compiler.getStandardFileManager(diagnostics, null, StandardCharsets.UTF_8)) {
             JavacTask task = (JavacTask) compiler.getTask(
-                null, manager, diagnostics, List.of("-proc:none"), null,
-                manager.getJavaFileObjectsFromPaths(sources));
+                    null,
+                    manager,
+                    diagnostics,
+                    List.of("-proc:none"),
+                    null,
+                    manager.getJavaFileObjectsFromPaths(sources));
             DocTrees trees = DocTrees.instance(task);
             for (CompilationUnitTree unit : task.parse()) {
                 String display = displayByUri.get(unit.getSourceFile().toUri().toString());
-                String resolvedDisplay = display != null ? display : unit.getSourceFile().getName();
-                if (resolvedDisplay.equals("package-info.java")
-                        || resolvedDisplay.endsWith("/package-info.java")) {
+                String resolvedDisplay =
+                        display != null ? display : unit.getSourceFile().getName();
+                if (resolvedDisplay.equals("package-info.java") || resolvedDisplay.endsWith("/package-info.java")) {
                     checkPackageInfo(unit, trees, resolvedDisplay, findings);
                     continue;
                 }
-                PublicApiScanner scanner =
-                    new PublicApiScanner(unit, trees, resolvedDisplay);
+                PublicApiScanner scanner = new PublicApiScanner(unit, trees, resolvedDisplay);
                 scanner.scan(unit, true);
                 findings.addAll(scanner.findings());
             }
@@ -128,21 +129,16 @@ public final class JavadocPublicApiScan {
             }
             JavaFileObject file = diagnostic.getSource();
             String display = file == null
-                ? "<unknown>"
-                : displayByUri.getOrDefault(file.toUri().toString(), file.getName());
-            System.err.println(display + ":" + diagnostic.getLineNumber() + ": "
-                + diagnostic.getMessage(null));
+                    ? "<unknown>"
+                    : displayByUri.getOrDefault(file.toUri().toString(), file.getName());
+            System.err.println(display + ":" + diagnostic.getLineNumber() + ": " + diagnostic.getMessage(null));
         }
         findings.forEach(System.out::println);
-        return diagnostics.getDiagnostics().stream()
-            .anyMatch(d -> d.getKind() == Diagnostic.Kind.ERROR) ? 3 : 0;
+        return diagnostics.getDiagnostics().stream().anyMatch(d -> d.getKind() == Diagnostic.Kind.ERROR) ? 3 : 0;
     }
 
     private static void checkPackageInfo(
-            CompilationUnitTree unit,
-            DocTrees trees,
-            String display,
-            List<String> findings) {
+            CompilationUnitTree unit, DocTrees trees, String display, List<String> findings) {
         PackageTree pkg = unit.getPackage();
         if (pkg == null) {
             findings.add("FINDING\tpackage-info\t<default>\t" + display + "\t1");
@@ -167,14 +163,12 @@ public final class JavadocPublicApiScan {
     }
 
     private static boolean isInterfaceKind(ClassTree node) {
-        return node.getKind() == Tree.Kind.INTERFACE
-            || node.getKind() == Tree.Kind.ANNOTATION_TYPE;
+        return node.getKind() == Tree.Kind.INTERFACE || node.getKind() == Tree.Kind.ANNOTATION_TYPE;
     }
 
     private static boolean isVoidReturn(MethodTree node) {
         Tree returnType = node.getReturnType();
-        return returnType instanceof PrimitiveTypeTree primitive
-            && primitive.getPrimitiveTypeKind() == TypeKind.VOID;
+        return returnType instanceof PrimitiveTypeTree primitive && primitive.getPrimitiveTypeKind() == TypeKind.VOID;
     }
 
     private static final class PublicApiScanner extends TreePathScanner<Void, Boolean> {
@@ -198,10 +192,10 @@ public final class JavadocPublicApiScan {
         public Void visitClass(ClassTree node, Boolean parentVisible) {
             Tree parent = getCurrentPath().getParentPath().getLeaf();
             boolean implicitPublic = parent instanceof ClassTree owner
-                && isInterfaceKind(owner)
-                && !node.getModifiers().getFlags().contains(Modifier.PRIVATE);
+                    && isInterfaceKind(owner)
+                    && !node.getModifiers().getFlags().contains(Modifier.PRIVATE);
             boolean visible = Boolean.TRUE.equals(parentVisible)
-                && (implicitPublic || node.getModifiers().getFlags().contains(Modifier.PUBLIC));
+                    && (implicitPublic || node.getModifiers().getFlags().contains(Modifier.PUBLIC));
             if (visible && node.getSimpleName().length() > 0) {
                 check(node, "type", node.getSimpleName().toString());
             }
@@ -210,22 +204,20 @@ public final class JavadocPublicApiScan {
 
         @Override
         public Void visitMethod(MethodTree node, Boolean ownerVisible) {
-            if (!Boolean.TRUE.equals(ownerVisible)
-                    || trees.getSourcePositions().getStartPosition(unit, node) < 0) {
+            if (!Boolean.TRUE.equals(ownerVisible) || trees.getSourcePositions().getStartPosition(unit, node) < 0) {
                 return null;
             }
             Tree owner = getCurrentPath().getParentPath().getLeaf();
             boolean implicitPublic = owner instanceof ClassTree ownerClass
-                && isInterfaceKind(ownerClass)
-                && !node.getModifiers().getFlags().contains(Modifier.PRIVATE);
-            boolean isPublic = implicitPublic
-                || node.getModifiers().getFlags().contains(Modifier.PUBLIC);
+                    && isInterfaceKind(ownerClass)
+                    && !node.getModifiers().getFlags().contains(Modifier.PRIVATE);
+            boolean isPublic = implicitPublic || node.getModifiers().getFlags().contains(Modifier.PUBLIC);
             boolean constructor = node.getReturnType() == null;
             if (constructor) {
                 if (node.getModifiers().getFlags().contains(Modifier.PUBLIC)) {
                     String name = owner instanceof ClassTree ownerClass
-                        ? ownerClass.getSimpleName().toString()
-                        : node.getName().toString();
+                            ? ownerClass.getSimpleName().toString()
+                            : node.getName().toString();
                     DocCommentTree doc = trees.getDocCommentTree(getCurrentPath());
                     if (doc == null) {
                         addFinding(node, "constructor", name);
@@ -236,8 +228,8 @@ public final class JavadocPublicApiScan {
                 return null;
             }
             boolean override = node.getModifiers().getAnnotations().stream()
-                .map(annotation -> annotation.getAnnotationType().toString())
-                .anyMatch(OVERRIDE_ANNOTATIONS::contains);
+                    .map(annotation -> annotation.getAnnotationType().toString())
+                    .anyMatch(OVERRIDE_ANNOTATIONS::contains);
             if (isPublic && !override) {
                 String name = node.getName().toString();
                 DocCommentTree doc = trees.getDocCommentTree(getCurrentPath());
@@ -263,12 +255,12 @@ public final class JavadocPublicApiScan {
             if (ownerClass.getKind() == Tree.Kind.ENUM
                     && node.getInitializer() instanceof NewClassTree
                     && (node.getType() == null
-                        || trees.getSourcePositions().getEndPosition(unit, node.getType()) < 0)) {
+                            || trees.getSourcePositions().getEndPosition(unit, node.getType()) < 0)) {
                 check(node, "enum-constant", node.getName().toString());
                 return null;
             }
             boolean isPublic = isInterfaceKind(ownerClass)
-                || node.getModifiers().getFlags().contains(Modifier.PUBLIC);
+                    || node.getModifiers().getFlags().contains(Modifier.PUBLIC);
             if (isPublic) {
                 check(node, "field", node.getName().toString());
             }

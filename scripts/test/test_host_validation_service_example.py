@@ -4,6 +4,7 @@
 Requires a running systemd user manager. Never starts the queue or Cubism,
 installs a unit, reads the private project .env, or changes an existing service.
 """
+
 from pathlib import Path
 import json
 import shlex
@@ -21,10 +22,23 @@ class ServiceExampleTest(unittest.TestCase):
         source = (ROOT / "scripts/preview/turboism-host-validation.service.example").read_text()
         self.assertIn("EnvironmentFile=/path/to/turboism/.env", source)
         self.assertNotIn("WorkingDirectory=", source)
-        command = shlex.split(next(line.removeprefix("ExecStart=") for line in source.splitlines()
-                                   if line.startswith("ExecStart=")))
-        self.assertEqual(command, ["/usr/bin/env", "--chdir=${" + VARIABLE + "}",
-                                   "/usr/bin/python3", "scripts/preview/host_validation.py", "serve"])
+        command = shlex.split(
+            next(
+                line.removeprefix("ExecStart=")
+                for line in source.splitlines()
+                if line.startswith("ExecStart=")
+            )
+        )
+        self.assertEqual(
+            command,
+            [
+                "/usr/bin/env",
+                "--chdir=${" + VARIABLE + "}",
+                "/usr/bin/python3",
+                "scripts/preview/host_validation.py",
+                "serve",
+            ],
+        )
         self.assertIn(VARIABLE + "=/path/to/turboism", (ROOT / ".env.example").read_text())
         with tempfile.TemporaryDirectory(prefix="host-service-example-") as temporary:
             base = Path(temporary)
@@ -32,19 +46,35 @@ class ServiceExampleTest(unittest.TestCase):
             checkout = base / "checkout with spaces;$literal"
             script = checkout / "scripts/preview/host_validation.py"
             script.parent.mkdir(parents=True)
-            script.write_text("import json, os, sys\nprint(json.dumps([os.getcwd(), sys.argv[1:]]))\n")
+            script.write_text(
+                "import json, os, sys\nprint(json.dumps([os.getcwd(), sys.argv[1:]]))\n"
+            )
             env_file = base / ".env"
             env_file.write_text(VARIABLE + '="' + str(checkout) + '"\n')
             unit = base / "host-validation-example-test.service"
-            unit.write_text(source.replace("EnvironmentFile=/path/to/turboism/.env",
-                                           "EnvironmentFile=" + str(env_file)))
-            subprocess.run(["systemd-analyze", "--user", "verify", str(unit)], check=True,
-                           capture_output=True, text=True)
+            unit.write_text(
+                source.replace(
+                    "EnvironmentFile=/path/to/turboism/.env", "EnvironmentFile=" + str(env_file)
+                )
+            )
+            subprocess.run(
+                ["systemd-analyze", "--user", "verify", str(unit)],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
             # Environment expansion is enabled by default, including on systemd
             # versions before the --expand-environment option was introduced.
             # No shell expansion by Python; the manager expands ExecStart arguments.
-            run = ["systemd-run", "--user", "--wait", "--collect", "--pipe", "--quiet",
-                   "--property=EnvironmentFile=" + str(env_file)]
+            run = [
+                "systemd-run",
+                "--user",
+                "--wait",
+                "--collect",
+                "--pipe",
+                "--quiet",
+                "--property=EnvironmentFile=" + str(env_file),
+            ]
             result = subprocess.run(run + command, capture_output=True, text=True, timeout=20)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(json.loads(result.stdout), [str(checkout), ["serve"]])
@@ -53,8 +83,12 @@ class ServiceExampleTest(unittest.TestCase):
                 result = subprocess.run(run + command, capture_output=True, text=True, timeout=20)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertEqual(result.stdout, "")
-            result = subprocess.run(run + ["--property=UnsetEnvironment=" + VARIABLE] + command,
-                                    capture_output=True, text=True, timeout=20)
+            result = subprocess.run(
+                run + ["--property=UnsetEnvironment=" + VARIABLE] + command,
+                capture_output=True,
+                text=True,
+                timeout=20,
+            )
             self.assertNotEqual(result.returncode, 0)
             self.assertEqual(result.stdout, "")
 

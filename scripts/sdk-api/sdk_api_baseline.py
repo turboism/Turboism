@@ -1,4 +1,5 @@
 """Stable compatibility façade for deterministic SDK API canonicalization."""
+
 from __future__ import annotations
 
 from sdk_api_baseline_common import (

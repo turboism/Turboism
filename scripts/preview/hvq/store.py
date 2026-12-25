@@ -1,4 +1,5 @@
 """Queue database Store and SQLite connection/retry primitives."""
+
 from __future__ import annotations
 
 import contextlib
@@ -91,8 +92,12 @@ class Store:
             # can keep reading/writing the same live database during rollout.
             if db.execute("PRAGMA user_version").fetchone()[0] < 2:
                 columns = {row[1] for row in db.execute("PRAGMA table_info(jobs)")}
-                for name, ddl in (("version", "TEXT"), ("resources_json", "TEXT"),
-                                  ("display", "TEXT"), ("xvfb_pid", "INTEGER")):
+                for name, ddl in (
+                    ("version", "TEXT"),
+                    ("resources_json", "TEXT"),
+                    ("display", "TEXT"),
+                    ("xvfb_pid", "INTEGER"),
+                ):
                     if name not in columns:
                         db.execute(f"ALTER TABLE jobs ADD COLUMN {name} {ddl}")
                 db.execute("PRAGMA user_version=2")
@@ -143,40 +148,63 @@ class Store:
 
     @staticmethod
     def event(db: sqlite3.Connection, job: str | None, kind: str, **payload: Any) -> None:
-        db.execute("INSERT INTO events(job_id,kind,payload,created_at) VALUES(?,?,?,?)",
-                   (job, kind, canonical_json(payload), time.time()))
+        db.execute(
+            "INSERT INTO events(job_id,kind,payload,created_at) VALUES(?,?,?,?)",
+            (job, kind, canonical_json(payload), time.time()),
+        )
 
-    def submit(self, prepared_id: str, digest: str, request_key: str,
-               timeout_seconds: int = 1800) -> dict[str, Any]:
+    def submit(
+        self, prepared_id: str, digest: str, request_key: str, timeout_seconds: int = 1800
+    ) -> dict[str, Any]:
         if not request_key or len(request_key) > 128 or "\0" in request_key:
             raise QueueError("request id must contain 1..128 non-NUL characters")
         if type(timeout_seconds) is not int or not 1 <= timeout_seconds <= 86400:
             raise QueueError("timeout must be an integer in 1..86400 seconds")
         from .snapshot import PreparedStore
+
         with storage_lock(self.root):
             with self.connection() as db:
-                prior = db.execute("SELECT 1 FROM jobs WHERE request_key=?", (request_key,)).fetchone()
-                retained = db.execute("SELECT retired FROM retention_objects WHERE kind='prepared' AND object_id=?",
-                                      (prepared_id,)).fetchone()
+                prior = db.execute(
+                    "SELECT 1 FROM jobs WHERE request_key=?", (request_key,)
+                ).fetchone()
+                retained = db.execute(
+                    "SELECT retired FROM retention_objects WHERE kind='prepared' AND object_id=?",
+                    (prepared_id,),
+                ).fetchone()
             if retained is not None and prior is None:
-                if retained["retired"] or (self.root / "retention-prepared" / (prepared_id + ".json")).exists():
-                    raise QueueError("prepared input retired; prepare it again before a new submission")
+                if (
+                    retained["retired"]
+                    or (self.root / "retention-prepared" / (prepared_id + ".json")).exists()
+                ):
+                    raise QueueError(
+                        "prepared input retired; prepare it again before a new submission"
+                    )
                 # Storage ownership prevents GC here. Do not hold a SQLite write
                 # transaction while hashing large inputs and delay host completion.
                 PreparedStore(self).load(prepared_id)
             now = time.time()
             with self.transaction() as db:
-                existing = db.execute("SELECT * FROM jobs WHERE request_key=?", (request_key,)).fetchone()
+                existing = db.execute(
+                    "SELECT * FROM jobs WHERE request_key=?", (request_key,)
+                ).fetchone()
                 if existing:
-                    if (existing["prepared_id"], existing["digest"], existing["timeout_seconds"]) != (
-                            prepared_id, digest, timeout_seconds):
+                    if (
+                        existing["prepared_id"],
+                        existing["digest"],
+                        existing["timeout_seconds"],
+                    ) != (prepared_id, digest, timeout_seconds):
                         raise QueueError("idempotency key conflicts with different inputs")
                     return dict(existing)
                 job = str(uuid.uuid4())
-                db.execute("INSERT INTO retention_objects(kind,object_id,created_at) VALUES('job',?,?)", (job, now))
-                db.execute("""INSERT INTO jobs(job_id,request_key,prepared_id,digest,timeout_seconds,
+                db.execute(
+                    "INSERT INTO retention_objects(kind,object_id,created_at) VALUES('job',?,?)",
+                    (job, now),
+                )
+                db.execute(
+                    """INSERT INTO jobs(job_id,request_key,prepared_id,digest,timeout_seconds,
                            state,created_at,updated_at) VALUES(?,?,?,?,?,'queued',?,?)""",
-                           (job, request_key, prepared_id, digest, timeout_seconds, now, now))
+                    (job, request_key, prepared_id, digest, timeout_seconds, now, now),
+                )
                 self.event(db, job, "queued", preparedId=prepared_id)
                 return dict(db.execute("SELECT * FROM jobs WHERE job_id=?", (job,)).fetchone())
 
@@ -219,7 +247,9 @@ class Store:
 
     def active_run_ids(self) -> set[str]:
         with self.connection() as db:
-            rows = db.execute("SELECT run_id FROM jobs WHERE state IN ('starting','running')").fetchall()
+            rows = db.execute(
+                "SELECT run_id FROM jobs WHERE state IN ('starting','running')"
+            ).fetchall()
             return {row[0] for row in rows if row[0]}
 
     def _job_profile(self, prepared_id: str) -> tuple[str | None, list[str] | None, int]:
@@ -229,6 +259,7 @@ class Store:
         if cached is not None:
             return cached
         from .snapshot import PreparedStore
+
         profile: tuple[str | None, list[str] | None, int] = (None, None, 1)
         try:
             descriptor = PreparedStore(self).load(prepared_id)
@@ -253,8 +284,9 @@ class Store:
         self._profiles[prepared_id] = profile
         return profile
 
-    def _deferred(self, db: sqlite3.Connection, job_id: str | None, kind: str,
-                  **payload: Any) -> None:
+    def _deferred(
+        self, db: sqlite3.Connection, job_id: str | None, kind: str, **payload: Any
+    ) -> None:
         """Log a claim obstruction once per job/reason; durable but not spammy."""
         if (job_id, kind) in self._claim_notes:
             return
@@ -269,7 +301,8 @@ class Store:
                 if host["state"] not in {"idle", "owned"}:
                     return None
                 running = db.execute(
-                    "SELECT * FROM jobs WHERE state IN ('starting','running') ORDER BY sequence").fetchall()
+                    "SELECT * FROM jobs WHERE state IN ('starting','running') ORDER BY sequence"
+                ).fetchall()
                 # A running attempt with an unversioned/legacy slot has unknown
                 # resources and an old admission protocol: it blocks every claim.
                 if any(row["version"] is None for row in running):
@@ -278,56 +311,77 @@ class Store:
                 used_displays = {row["display"] for row in running if row["display"]}
                 global_running = any(
                     GLOBAL_RESOURCES & set(json.loads(row["resources_json"] or "[]"))
-                    for row in running)
+                    for row in running
+                )
                 if global_running:
                     return None
                 skipped = 0
                 for job in db.execute(
-                        "SELECT * FROM jobs WHERE state='queued' ORDER BY sequence").fetchall():
+                    "SELECT * FROM jobs WHERE state='queued' ORDER BY sequence"
+                ).fetchall():
                     if skipped >= CLAIM_SCAN_LIMIT:
                         break
                     version, resources, protocol = self._job_profile(job["prepared_id"])
-                    parallel = (protocol >= common.QUEUE_PROTOCOL and version is not None
-                                and resources is not None
-                                and not set(resources) - KNOWN_RESOURCES)
+                    parallel = (
+                        protocol >= common.QUEUE_PROTOCOL
+                        and version is not None
+                        and resources is not None
+                        and not set(resources) - KNOWN_RESOURCES
+                    )
                     if not parallel:
                         if resources is not None and set(resources) - KNOWN_RESOURCES:
                             # An undeclared resource name can never be scheduled
                             # safely; fail closed and keep it queued.
-                            self._deferred(db, job["job_id"], "claim-deferred",
-                                           reason="unknown resource declaration; never claimable")
+                            self._deferred(
+                                db,
+                                job["job_id"],
+                                "claim-deferred",
+                                reason="unknown resource declaration; never claimable",
+                            )
                             skipped += 1
                             continue
                         if running:
-                            self._deferred(db, job["job_id"], "claim-deferred",
-                                           reason="missing version or declared resources; serial-only")
+                            self._deferred(
+                                db,
+                                job["job_id"],
+                                "claim-deferred",
+                                reason="missing version or declared resources; serial-only",
+                            )
                             skipped += 1
                             continue
                         return self._begin_claim(db, job)
-                    if version in running_versions or (running and GLOBAL_RESOURCES & set(resources)):
+                    if version in running_versions or (
+                        running and GLOBAL_RESOURCES & set(resources)
+                    ):
                         skipped += 1
                         continue
                     # performance-host jobs measure real GPU/CPU — they must stay
                     # on the physical display :0, not a software-rendered Xvfb.
-                    display = ":0" if {"interactive-desktop", "performance-host"} & set(resources) \
+                    display = (
+                        ":0"
+                        if {"interactive-desktop", "performance-host"} & set(resources)
                         else self._allocate_display(db, job["job_id"], used_displays, spawned)
+                    )
                     if display is None:
                         skipped += 1
                         continue
-                    return self._begin_claim(db, job, version=version, resources=resources,
-                                             display=display)
+                    return self._begin_claim(
+                        db, job, version=version, resources=resources, display=display
+                    )
                 return None
         except BaseException:
             # Rolled-back claims must not leak a worker-owned Xvfb process.
             from .display import terminate_process
+
             for job_id in spawned:
                 process = self.xvfb_processes.pop(job_id, None)
                 if process is not None:
                     terminate_process(process)
             raise
 
-    def _allocate_display(self, db: sqlite3.Connection, job_id: str,
-                          used: set[str], spawned: list[str]) -> str | None:
+    def _allocate_display(
+        self, db: sqlite3.Connection, job_id: str, used: set[str], spawned: list[str]
+    ) -> str | None:
         """Reserve a private Xvfb display inside the claim transaction."""
         if not display.xvfb_available():
             self._deferred(db, job_id, "display-pool-unavailable", reason="no Xvfb binary")
@@ -344,26 +398,47 @@ class Store:
             return None
         process = display.spawn_xvfb(display_name)
         if process is None or process.poll() is not None:
-            self._deferred(db, job_id, "display-pool-unavailable",
-                           reason=f"Xvfb failed to start on {display_name}")
+            self._deferred(
+                db,
+                job_id,
+                "display-pool-unavailable",
+                reason=f"Xvfb failed to start on {display_name}",
+            )
             return None
         self.xvfb_processes[job_id] = process
         spawned.append(job_id)
         used.add(display_name)
         return display_name
 
-    def _begin_claim(self, db: sqlite3.Connection, job: Any, *,
-                     version: str | None = None, resources: list[str] | None = None,
-                     display: str | None = None) -> dict[str, Any]:
+    def _begin_claim(
+        self,
+        db: sqlite3.Connection,
+        job: Any,
+        *,
+        version: str | None = None,
+        resources: list[str] | None = None,
+        display: str | None = None,
+    ) -> dict[str, Any]:
         attempt, run = str(uuid.uuid4()), "queue-" + uuid.uuid4().hex
         process = self.xvfb_processes.get(job["job_id"])
         xvfb_pid = process.pid if process is not None else None
-        db.execute("""UPDATE jobs SET state='starting',attempt_id=?,run_id=?,version=?,
+        db.execute(
+            """UPDATE jobs SET state='starting',attempt_id=?,run_id=?,version=?,
                       resources_json=?,display=?,xvfb_pid=?,updated_at=? WHERE job_id=?""",
-                   (attempt, run, version,
-                    canonical_json(resources) if resources is not None else None,
-                    display, xvfb_pid, time.time(), job["job_id"]))
-        db.execute("UPDATE host SET state='owned',job_id=?,reason='' WHERE singleton=1", (job["job_id"],))
+            (
+                attempt,
+                run,
+                version,
+                canonical_json(resources) if resources is not None else None,
+                display,
+                xvfb_pid,
+                time.time(),
+                job["job_id"],
+            ),
+        )
+        db.execute(
+            "UPDATE host SET state='owned',job_id=?,reason='' WHERE singleton=1", (job["job_id"],)
+        )
         payload: dict[str, Any] = {"attemptId": attempt, "runId": run}
         if version is not None:
             payload.update(version=version, display=display, xvfbPid=xvfb_pid)
@@ -374,9 +449,11 @@ class Store:
         if not identity_alive(identity) or identity["uid"] != os.getuid():
             raise QueueError("supervisor identity mismatch")
         with self.transaction() as db:
-            result = db.execute("""UPDATE jobs SET state='running',identity_json=?,updated_at=?
+            result = db.execute(
+                """UPDATE jobs SET state='running',identity_json=?,updated_at=?
                                 WHERE job_id=? AND attempt_id=? AND state='starting'""",
-                                (canonical_json(identity), time.time(), job_id, attempt_id))
+                (canonical_json(identity), time.time(), job_id, attempt_id),
+            )
             if result.rowcount != 1:
                 raise QueueError("attempt handshake is no longer valid")
             self.event(db, job_id, "running", attemptId=attempt_id, identity=identity)
@@ -384,8 +461,10 @@ class Store:
     def release_display(self, job_id: str) -> None:
         """Clear the slot display/xvfb fields after the attempt is terminal."""
         with self.transaction() as db:
-            db.execute("UPDATE jobs SET display=NULL,xvfb_pid=NULL,updated_at=? WHERE job_id=?",
-                       (time.time(), job_id))
+            db.execute(
+                "UPDATE jobs SET display=NULL,xvfb_pid=NULL,updated_at=? WHERE job_id=?",
+                (time.time(), job_id),
+            )
 
     def cancel(self, job_id: str) -> dict[str, Any]:
         with self.transaction() as db:
@@ -394,8 +473,10 @@ class Store:
                 raise QueueError("unknown job id")
             if row["state"] not in TERMINAL | ADMINISTRATIVE and not row["cancel_requested"]:
                 state = "cancelled" if row["state"] == "queued" else row["state"]
-                db.execute("UPDATE jobs SET state=?,cancel_requested=1,updated_at=? WHERE job_id=?",
-                           (state, time.time(), job_id))
+                db.execute(
+                    "UPDATE jobs SET state=?,cancel_requested=1,updated_at=? WHERE job_id=?",
+                    (state, time.time(), job_id),
+                )
                 self.event(db, job_id, "cancel-requested", state=state)
         return self.jobs(job_id)[0]
 
@@ -406,34 +487,52 @@ class Store:
                 raise QueueError("cannot quarantine an unowned/terminal job")
             if row["state"] == "quarantined" and row["reason"] == reason:
                 return
-            db.execute("UPDATE jobs SET state='quarantined',reason=?,updated_at=? WHERE job_id=?",
-                       (reason, time.time(), job_id))
-            db.execute("UPDATE host SET state='quarantined',job_id=?,reason=? WHERE singleton=1",
-                       (job_id, reason))
+            db.execute(
+                "UPDATE jobs SET state='quarantined',reason=?,updated_at=? WHERE job_id=?",
+                (reason, time.time(), job_id),
+            )
+            db.execute(
+                "UPDATE host SET state='quarantined',job_id=?,reason=? WHERE singleton=1",
+                (job_id, reason),
+            )
             self.event(db, job_id, "quarantined", reason=reason)
 
     @staticmethod
     def validate_completion(row: Any, state: str, evidence: dict[str, Any]) -> None:
-        if not isinstance(evidence, dict) or type(evidence.get("schemaVersion")) is not int or evidence["schemaVersion"] != 1:
+        if (
+            not isinstance(evidence, dict)
+            or type(evidence.get("schemaVersion")) is not int
+            or evidence["schemaVersion"] != 1
+        ):
             raise QueueError("unsupported lifecycle evidence schema")
         if state not in TERMINAL:
             raise QueueError("invalid terminal state")
-        expected = {"jobId": row["job_id"], "attemptId": row["attempt_id"],
-                    "runId": row["run_id"], "preparedDigest": row["digest"]}
+        expected = {
+            "jobId": row["job_id"],
+            "attemptId": row["attempt_id"],
+            "runId": row["run_id"],
+            "preparedDigest": row["digest"],
+        }
         if any(evidence.get(key) != value for key, value in expected.items()):
             raise QueueError("lifecycle evidence identity mismatch")
         if evidence.get("cleanup") != "safe":
             raise QueueError("cleanup is not proven safe")
         if state == "succeeded" and not (
-            evidence.get("validationStatus") == "PASS" and
-            evidence.get("identityVerified") is True and
-            evidence.get("fixtureUnchanged") is True and
-            evidence.get("normalExit") is True
+            evidence.get("validationStatus") == "PASS"
+            and evidence.get("identityVerified") is True
+            and evidence.get("fixtureUnchanged") is True
+            and evidence.get("normalExit") is True
         ):
             raise QueueError("PASS requires structured host, fixture and exit evidence")
 
-    def complete(self, job_id: str, state: str, evidence: dict[str, Any],
-                 *, recovery_reason: str | None = None) -> None:
+    def complete(
+        self,
+        job_id: str,
+        state: str,
+        evidence: dict[str, Any],
+        *,
+        recovery_reason: str | None = None,
+    ) -> None:
         with self.transaction() as db:
             row = db.execute("SELECT * FROM jobs WHERE job_id=?", (job_id,)).fetchone()
             if row is None or row["state"] not in ACTIVE:
@@ -442,33 +541,53 @@ class Store:
             if recovery_reason is not None:
                 if not recovery_reason.strip():
                     raise QueueError("recovery confirmation requires an operator reason")
-                self.event(db, job_id, "operator-recovery", reason=recovery_reason, operatorUid=os.getuid())
-            db.execute("UPDATE jobs SET state=?,evidence_json=?,updated_at=? WHERE job_id=?",
-                       (state, canonical_json(evidence), time.time(), job_id))
+                self.event(
+                    db, job_id, "operator-recovery", reason=recovery_reason, operatorUid=os.getuid()
+                )
+            db.execute(
+                "UPDATE jobs SET state=?,evidence_json=?,updated_at=? WHERE job_id=?",
+                (state, canonical_json(evidence), time.time(), job_id),
+            )
             # Release the host only when no attempt still occupies a slot; hand
             # the marker to a surviving parallel attempt otherwise.
-            other = db.execute("""SELECT job_id FROM jobs WHERE state IN ('starting','running')
-                               AND job_id<>? ORDER BY sequence LIMIT 1""", (job_id,)).fetchone()
-            db.execute("""UPDATE host SET state=?,job_id=?,reason='' WHERE singleton=1
+            other = db.execute(
+                """SELECT job_id FROM jobs WHERE state IN ('starting','running')
+                               AND job_id<>? ORDER BY sequence LIMIT 1""",
+                (job_id,),
+            ).fetchone()
+            db.execute(
+                """UPDATE host SET state=?,job_id=?,reason='' WHERE singleton=1
                           AND (state='owned' OR job_id=?)""",
-                       ("owned" if other else "idle",
-                        other["job_id"] if other else None, job_id))
+                ("owned" if other else "idle", other["job_id"] if other else None, job_id),
+            )
             details = evidence.get("details")
             task_dir = details.get("taskDir") if isinstance(details, dict) else None
             if task_dir:
                 task = Path(task_dir)
                 if task.is_dir() and not task.is_symlink():
                     info = task.stat()
-                    retained = db.execute("SELECT metadata FROM retention_objects WHERE kind='job' AND object_id=?", (job_id,)).fetchone()
+                    retained = db.execute(
+                        "SELECT metadata FROM retention_objects WHERE kind='job' AND object_id=?",
+                        (job_id,),
+                    ).fetchone()
                     if retained is not None:
                         metadata = json.loads(retained["metadata"])
                         metadata.update(taskDir=str(task), taskIdentity=[info.st_dev, info.st_ino])
-                        db.execute("UPDATE retention_objects SET metadata=? WHERE kind='job' AND object_id=?",
-                                   (canonical_json(metadata), job_id))
+                        db.execute(
+                            "UPDATE retention_objects SET metadata=? WHERE kind='job' AND object_id=?",
+                            (canonical_json(metadata), job_id),
+                        )
             self.event(db, job_id, state, evidence=evidence)
 
-    def complete_retry(self, job_id: str, state: str, evidence: dict[str, Any],
-                       *, recovery_reason: str | None = None, attempts: int = 6) -> None:
+    def complete_retry(
+        self,
+        job_id: str,
+        state: str,
+        evidence: dict[str, Any],
+        *,
+        recovery_reason: str | None = None,
+        attempts: int = 6,
+    ) -> None:
         """Persist the final verdict through transient SQLite lock outcomes.
 
         The durable verdict already lives in the attempt directory; this only
@@ -476,6 +595,7 @@ class Store:
         error may still have landed, so a retried nonterminal-attempt refusal
         re-reads the row and accepts an identical recorded verdict instead of
         treating its own committed write as a validation failure."""
+
         def commit() -> None:
             try:
                 self.complete(job_id, state, evidence, recovery_reason=recovery_reason)
@@ -486,12 +606,16 @@ class Store:
                 if row["state"] == state and json.loads(row["evidence_json"] or "null") == evidence:
                     return
                 raise
+
         retry_transient_lock(commit, attempts=attempts)
 
     def events(self, after: int = 0, job_id: str | None = None) -> list[dict[str, Any]]:
         with self.connection() as db:
-            rows = db.execute("""SELECT * FROM events WHERE event_id>? AND (? IS NULL OR job_id=?)
-                               ORDER BY event_id LIMIT 1000""", (after, job_id, job_id)).fetchall()
+            rows = db.execute(
+                """SELECT * FROM events WHERE event_id>? AND (? IS NULL OR job_id=?)
+                               ORDER BY event_id LIMIT 1000""",
+                (after, job_id, job_id),
+            ).fetchall()
             return [{**dict(row), "payload": json.loads(row["payload"])} for row in rows]
 
 
@@ -511,13 +635,14 @@ def _read_only_database_uri(database: Path) -> str:
 
 
 @contextlib.contextmanager
-def read_only_connection(database: Path, *, connect=sqlite3.connect) -> Iterator[sqlite3.Connection]:
+def read_only_connection(
+    database: Path, *, connect=sqlite3.connect
+) -> Iterator[sqlite3.Connection]:
     """Open an existing queue database without running queue initialization."""
     uri = _read_only_database_uri(database)
     db = None
     try:
-        db = connect(uri, uri=True, timeout=READ_ONLY_CONNECT_TIMEOUT_SECONDS,
-                     isolation_level=None)
+        db = connect(uri, uri=True, timeout=READ_ONLY_CONNECT_TIMEOUT_SECONDS, isolation_level=None)
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA query_only=ON")
         yield db
@@ -548,8 +673,9 @@ def is_retryable_read_error(error: BaseException) -> bool:
     return str(error).strip().casefold() in _READ_LOCK_MESSAGES
 
 
-def retry_transient_lock(operation, *, attempts: int = 6, base_seconds: float = 0.05,
-                         cap_seconds: float = 2.0):
+def retry_transient_lock(
+    operation, *, attempts: int = 6, base_seconds: float = 0.05, cap_seconds: float = 2.0
+):
     """Bounded exponential backoff for SQLite's explicit transient lock
     outcomes (BUSY/LOCKED/PROTOCOL, e.g. "locking protocol" from wal-index
     churn). Everything else, and a still-locked final attempt, raises."""
@@ -559,4 +685,4 @@ def retry_transient_lock(operation, *, attempts: int = 6, base_seconds: float = 
         except sqlite3.Error as failure:
             if not is_retryable_read_error(failure) or attempt == attempts - 1:
                 raise
-            time.sleep(min(cap_seconds, base_seconds * (2 ** attempt)))
+            time.sleep(min(cap_seconds, base_seconds * (2**attempt)))

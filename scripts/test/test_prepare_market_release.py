@@ -7,6 +7,7 @@ staging determinism and atomicity, and static assertions on
 Java/Gradle/upload/secret/dispatch; no .tplugin, release creation, broad
 permissions or Provider contents write).
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -49,10 +50,14 @@ def load_script():
 def run_script(repo_root: Path, *args: str) -> subprocess.CompletedProcess:
     return subprocess.run(
         [sys.executable, str(SCRIPT), "--repo-root", str(repo_root), *args],
-        capture_output=True, text=True)
+        capture_output=True,
+        text=True,
+    )
 
 
-def write_manifest(repo_root: Path, plugins: list, *, default_publication: str = "approved") -> Path:
+def write_manifest(
+    repo_root: Path, plugins: list, *, default_publication: str = "approved"
+) -> Path:
     """Write a manifest, defaulting omitted publication decisions.
 
     Most fixtures exercise staging, not the approval gate, so they default to approved.
@@ -70,10 +75,19 @@ def write_manifest(repo_root: Path, plugins: list, *, default_publication: str =
     return path
 
 
-def make_module(repo_root: Path, name: str, plugin_id: str, requires_cubism: bool,
-                version: str = "0.1.0", locales=None, en_description=None,
-                schema_version: int = 3, dependencies=None, event_exports=None,
-                event_imports=None):
+def make_module(
+    repo_root: Path,
+    name: str,
+    plugin_id: str,
+    requires_cubism: bool,
+    version: str = "0.1.0",
+    locales=None,
+    en_description=None,
+    schema_version: int = 3,
+    dependencies=None,
+    event_exports=None,
+    event_imports=None,
+):
     """Create a tracked descriptor plus i18n catalogs for a plugin module."""
     locales = locales or ("en", "ja", "ko", "zh-Hans", "zh-Hant")
     dependencies = list(dependencies or [])
@@ -97,8 +111,9 @@ def make_module(repo_root: Path, name: str, plugin_id: str, requires_cubism: boo
         "resources": [],
         "i18n": {"baseName": BASE_NAME, "locales": list(locales)},
         "dependencies": dependencies,
-        "permissions": [{"id": "turboism.cubism.model.read", "scope": "application",
-                         "reason": "fixture"}],
+        "permissions": [
+            {"id": "turboism.cubism.model.read", "scope": "application", "reason": "fixture"}
+        ],
         "capabilities": ["cubism.model.objects.read"],
         "environment": {"requiresCubism": requires_cubism, "ui": "none"},
         "tags": ["fixture", "test"],
@@ -110,21 +125,25 @@ def make_module(repo_root: Path, name: str, plugin_id: str, requires_cubism: boo
     descriptor_path = resources / DESCRIPTOR_ENTRY
     descriptor_path.write_text(json.dumps(descriptor, indent=2) + "\n")
     (i18n_dir / "messages.properties").write_text(
-        f"plugin.name={name} plugin\n"
-        f"plugin.description={name} description.\n")
+        f"plugin.name={name} plugin\nplugin.description={name} description.\n"
+    )
     for locale in locales:
         suffix = "_" + locale.replace("-", "_")
         name_value = locale + " "
-        description = en_description if locale == "en" and en_description else (
-            f"{name_value}{name} description.")
+        description = (
+            en_description
+            if locale == "en" and en_description
+            else (f"{name_value}{name} description.")
+        )
         (i18n_dir / f"messages{suffix}.properties").write_text(
-            f"plugin.name={name_value}{name} plugin\n"
-            f"plugin.description={description}\n")
+            f"plugin.name={name_value}{name} plugin\nplugin.description={description}\n"
+        )
     return descriptor_path
 
 
-def make_jar(module_dir: Path, descriptor_bytes: bytes, catalogs: dict, module: str,
-             pad: int = 0) -> Path:
+def make_jar(
+    module_dir: Path, descriptor_bytes: bytes, catalogs: dict, module: str, pad: int = 0
+) -> Path:
     libs = module_dir / "libs"
     libs.mkdir(parents=True, exist_ok=True)
     jar = libs / f"{module}-0.42.0-SNAPSHOT-market-publish.jar"
@@ -146,28 +165,49 @@ class Fixture:
         self.build_id = build_id
         (root / "settings.gradle.kts").write_text(
             'rootProject.name = "fixture"\n'
-            'include("plugins:mcp", "plugins:webdav-backup", "plugins:metrics", "plugins:core")\n')
+            'include("plugins:mcp", "plugins:webdav-backup", "plugins:metrics", "plugins:core")\n'
+        )
         self.mcp_descriptor = make_module(
-            root, "mcp", "dev.turboism.plugin.mcp", requires_cubism=True,
-            en_description="Loopback MCP server for \\u0054urboism \\\n  automation.")
+            root,
+            "mcp",
+            "dev.turboism.plugin.mcp",
+            requires_cubism=True,
+            en_description="Loopback MCP server for \\u0054urboism \\\n  automation.",
+        )
         self.backup_descriptor = make_module(
-            root, "webdav-backup", "dev.turboism.plugin.webdav", requires_cubism=True)
+            root, "webdav-backup", "dev.turboism.plugin.webdav", requires_cubism=True
+        )
         self.metrics_descriptor = make_module(
-            root, "metrics", "dev.turboism.plugin.metrics", requires_cubism=False)
-        self.write_manifest([
-            {"project": ":plugins:mcp", "channel": "preview",
-             "cubismVersions": ["5.3.02"],
-             "repository": "https://example.invalid/mcp",
-             "support": "https://example.invalid/mcp/support"},
-            {"project": ":plugins:webdav-backup", "channel": "stable",
-             "cubismVersions": ["5.2.03", "5.3.02"],
-             "repository": "https://example.invalid/webdav-backup",
-             "support": "https://example.invalid/webdav-backup/support"},
-        ])
-        self.build_modules([("mcp", self.mcp_descriptor.read_bytes()),
-                            ("webdav-backup", self.backup_descriptor.read_bytes())])
+            root, "metrics", "dev.turboism.plugin.metrics", requires_cubism=False
+        )
+        self.write_manifest(
+            [
+                {
+                    "project": ":plugins:mcp",
+                    "channel": "preview",
+                    "cubismVersions": ["5.3.02"],
+                    "repository": "https://example.invalid/mcp",
+                    "support": "https://example.invalid/mcp/support",
+                },
+                {
+                    "project": ":plugins:webdav-backup",
+                    "channel": "stable",
+                    "cubismVersions": ["5.2.03", "5.3.02"],
+                    "repository": "https://example.invalid/webdav-backup",
+                    "support": "https://example.invalid/webdav-backup/support",
+                },
+            ]
+        )
+        self.build_modules(
+            [
+                ("mcp", self.mcp_descriptor.read_bytes()),
+                ("webdav-backup", self.backup_descriptor.read_bytes()),
+            ]
+        )
 
-    def write_manifest(self, plugins: list, *, default_publication: str | None = "approved") -> Path:
+    def write_manifest(
+        self, plugins: list, *, default_publication: str | None = "approved"
+    ) -> Path:
         return write_manifest(self.root, plugins, default_publication=default_publication)
 
     def build_modules(self, modules) -> None:
@@ -180,8 +220,9 @@ class Fixture:
             make_jar(build / module, descriptor_bytes, catalogs, module)
 
     def catalog_text(self, module: str, locale: str) -> str:
-        return (self.root / "plugins" / module / "src/main/resources" /
-                CATALOGS[locale]).read_text()
+        return (
+            self.root / "plugins" / module / "src/main/resources" / CATALOGS[locale]
+        ).read_text()
 
 
 class PropertiesTest(unittest.TestCase):
@@ -252,8 +293,9 @@ class ManifestValidationTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.strip(), "selected=0")
         # staging an empty selection also succeeds without output or build root
-        result = run_script(self.tmp, "--manifest", str(manifest),
-                            "--output", str(self.tmp / "out"))
+        result = run_script(
+            self.tmp, "--manifest", str(manifest), "--output", str(self.tmp / "out")
+        )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.strip(), "selected=0")
         self.assertFalse((self.tmp / "out").exists())
@@ -278,16 +320,24 @@ class ManifestValidationTest(unittest.TestCase):
             ":plugins:mcp\n:plugins:webdav-backup\n",
             encoding="utf-8",
         )
-        self.fixture.write_manifest([
-            {"project": ":plugins:mcp", "channel": "stable",
-             "cubismVersions": ["5.3.02"],
-             "repository": "https://example.invalid/mcp",
-             "support": "https://example.invalid/mcp/support"},
-            {"project": ":plugins:webdav-backup", "channel": "stable",
-             "cubismVersions": ["5.2.03", "5.3.02"],
-             "repository": "https://example.invalid/webdav-backup",
-             "support": "https://example.invalid/webdav-backup/support"},
-        ])
+        self.fixture.write_manifest(
+            [
+                {
+                    "project": ":plugins:mcp",
+                    "channel": "stable",
+                    "cubismVersions": ["5.3.02"],
+                    "repository": "https://example.invalid/mcp",
+                    "support": "https://example.invalid/mcp/support",
+                },
+                {
+                    "project": ":plugins:webdav-backup",
+                    "channel": "stable",
+                    "cubismVersions": ["5.2.03", "5.3.02"],
+                    "repository": "https://example.invalid/webdav-backup",
+                    "support": "https://example.invalid/webdav-backup/support",
+                },
+            ]
+        )
         result = run_script(self.tmp, "--plan")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.strip(), "selected=2")
@@ -302,120 +352,265 @@ class ManifestValidationTest(unittest.TestCase):
         self.assertIn("does not match", result.stderr)
 
     def test_duplicate_entries_rejected(self):
-        self.plan([
-            {"project": ":plugins:mcp", "channel": "stable", "cubismVersions": ["5.3.02"],
-             "repository": "https://example.invalid/a", "support": "https://example.invalid/b"},
-            {"project": ":plugins:mcp", "channel": "stable", "cubismVersions": ["5.3.02"],
-             "repository": "https://example.invalid/a", "support": "https://example.invalid/b"},
-        ], expect_ok=False)
+        self.plan(
+            [
+                {
+                    "project": ":plugins:mcp",
+                    "channel": "stable",
+                    "cubismVersions": ["5.3.02"],
+                    "repository": "https://example.invalid/a",
+                    "support": "https://example.invalid/b",
+                },
+                {
+                    "project": ":plugins:mcp",
+                    "channel": "stable",
+                    "cubismVersions": ["5.3.02"],
+                    "repository": "https://example.invalid/a",
+                    "support": "https://example.invalid/b",
+                },
+            ],
+            expect_ok=False,
+        )
 
     def test_unsorted_entries_rejected(self):
-        result = self.plan([
-            {"project": ":plugins:webdav-backup", "channel": "stable", "cubismVersions": ["5.3.02"],
-             "repository": "https://example.invalid/a", "support": "https://example.invalid/b"},
-            {"project": ":plugins:mcp", "channel": "stable",
-             "cubismVersions": ["5.2.03"],
-             "repository": "https://example.invalid/a", "support": "https://example.invalid/b"},
-        ], expect_ok=False)
+        result = self.plan(
+            [
+                {
+                    "project": ":plugins:webdav-backup",
+                    "channel": "stable",
+                    "cubismVersions": ["5.3.02"],
+                    "repository": "https://example.invalid/a",
+                    "support": "https://example.invalid/b",
+                },
+                {
+                    "project": ":plugins:mcp",
+                    "channel": "stable",
+                    "cubismVersions": ["5.2.03"],
+                    "repository": "https://example.invalid/a",
+                    "support": "https://example.invalid/b",
+                },
+            ],
+            expect_ok=False,
+        )
         self.assertIn("ASCII-sorted", result.stderr)
 
     def test_unknown_and_non_plugin_projects_rejected(self):
         for project in (":plugins:nope", ":runtime", "plugins:mcp"):
-            self.plan([
-                {"project": project, "channel": "stable", "cubismVersions": ["5.3.02"],
-                 "repository": "https://example.invalid/a",
-                 "support": "https://example.invalid/b"},
-            ], expect_ok=False)
+            self.plan(
+                [
+                    {
+                        "project": project,
+                        "channel": "stable",
+                        "cubismVersions": ["5.3.02"],
+                        "repository": "https://example.invalid/a",
+                        "support": "https://example.invalid/b",
+                    },
+                ],
+                expect_ok=False,
+            )
 
     def test_core_rejected(self):
-        self.plan([
-            {"project": ":plugins:core", "channel": "stable", "cubismVersions": [],
-             "repository": "https://example.invalid/a", "support": "https://example.invalid/b"},
-        ], expect_ok=False)
+        self.plan(
+            [
+                {
+                    "project": ":plugins:core",
+                    "channel": "stable",
+                    "cubismVersions": [],
+                    "repository": "https://example.invalid/a",
+                    "support": "https://example.invalid/b",
+                },
+            ],
+            expect_ok=False,
+        )
 
     def test_retired_id_rejected(self):
         make_module(self.tmp, "retired", "dev.turboism.plugin.logfilter", False)
         (self.tmp / "settings.gradle.kts").write_text(
-            'rootProject.name = "fixture"\ninclude("plugins:retired")\n')
-        self.plan([
-            {"project": ":plugins:retired", "channel": "stable", "cubismVersions": [],
-             "repository": "https://example.invalid/a", "support": "https://example.invalid/b"},
-        ], expect_ok=False)
+            'rootProject.name = "fixture"\ninclude("plugins:retired")\n'
+        )
+        self.plan(
+            [
+                {
+                    "project": ":plugins:retired",
+                    "channel": "stable",
+                    "cubismVersions": [],
+                    "repository": "https://example.invalid/a",
+                    "support": "https://example.invalid/b",
+                },
+            ],
+            expect_ok=False,
+        )
 
     def test_duplicate_descriptor_ids_rejected(self):
         make_module(self.tmp, "mcp2", "dev.turboism.plugin.mcp", True)
         (self.tmp / "settings.gradle.kts").write_text(
-            'rootProject.name = "fixture"\ninclude("plugins:mcp", "plugins:mcp2")\n')
-        self.plan([
-            {"project": ":plugins:mcp", "channel": "stable", "cubismVersions": ["5.3.02"],
-             "repository": "https://example.invalid/a", "support": "https://example.invalid/b"},
-            {"project": ":plugins:mcp2", "channel": "stable", "cubismVersions": ["5.3.02"],
-             "repository": "https://example.invalid/a", "support": "https://example.invalid/b"},
-        ], expect_ok=False)
+            'rootProject.name = "fixture"\ninclude("plugins:mcp", "plugins:mcp2")\n'
+        )
+        self.plan(
+            [
+                {
+                    "project": ":plugins:mcp",
+                    "channel": "stable",
+                    "cubismVersions": ["5.3.02"],
+                    "repository": "https://example.invalid/a",
+                    "support": "https://example.invalid/b",
+                },
+                {
+                    "project": ":plugins:mcp2",
+                    "channel": "stable",
+                    "cubismVersions": ["5.3.02"],
+                    "repository": "https://example.invalid/a",
+                    "support": "https://example.invalid/b",
+                },
+            ],
+            expect_ok=False,
+        )
 
     def test_channel_rejected(self):
-        self.plan([
-            {"project": ":plugins:mcp", "channel": "beta", "cubismVersions": ["5.3.02"],
-             "repository": "https://example.invalid/a", "support": "https://example.invalid/b"},
-        ], expect_ok=False)
+        self.plan(
+            [
+                {
+                    "project": ":plugins:mcp",
+                    "channel": "beta",
+                    "cubismVersions": ["5.3.02"],
+                    "repository": "https://example.invalid/a",
+                    "support": "https://example.invalid/b",
+                },
+            ],
+            expect_ok=False,
+        )
 
     def test_urls_rejected(self):
-        for url in ("http://example.invalid/a", "example.invalid/a", "https://",
-                    "https://exa mple.invalid/a"):
-            self.plan([
-                {"project": ":plugins:mcp", "channel": "stable", "cubismVersions": ["5.3.02"],
-                 "repository": url, "support": "https://example.invalid/b"},
-            ], expect_ok=False)
-        self.plan([
-            {"project": ":plugins:mcp", "channel": "stable", "cubismVersions": ["5.3.02"],
-             "repository": "https://example.invalid/a", "support": "http://example.invalid/b"},
-        ], expect_ok=False)
+        for url in (
+            "http://example.invalid/a",
+            "example.invalid/a",
+            "https://",
+            "https://exa mple.invalid/a",
+        ):
+            self.plan(
+                [
+                    {
+                        "project": ":plugins:mcp",
+                        "channel": "stable",
+                        "cubismVersions": ["5.3.02"],
+                        "repository": url,
+                        "support": "https://example.invalid/b",
+                    },
+                ],
+                expect_ok=False,
+            )
+        self.plan(
+            [
+                {
+                    "project": ":plugins:mcp",
+                    "channel": "stable",
+                    "cubismVersions": ["5.3.02"],
+                    "repository": "https://example.invalid/a",
+                    "support": "http://example.invalid/b",
+                },
+            ],
+            expect_ok=False,
+        )
 
     def test_cubism_versions_policy(self):
         # requiresCubism=true without versions
-        self.plan([
-            {"project": ":plugins:mcp", "channel": "stable", "cubismVersions": [],
-             "repository": "https://example.invalid/a", "support": "https://example.invalid/b"},
-        ], expect_ok=False)
+        self.plan(
+            [
+                {
+                    "project": ":plugins:mcp",
+                    "channel": "stable",
+                    "cubismVersions": [],
+                    "repository": "https://example.invalid/a",
+                    "support": "https://example.invalid/b",
+                },
+            ],
+            expect_ok=False,
+        )
         # requiresCubism=false with versions
-        self.plan([
-            {"project": ":plugins:metrics", "channel": "stable", "cubismVersions": ["5.3.02"],
-             "repository": "https://example.invalid/a", "support": "https://example.invalid/b"},
-        ], expect_ok=False)
+        self.plan(
+            [
+                {
+                    "project": ":plugins:metrics",
+                    "channel": "stable",
+                    "cubismVersions": ["5.3.02"],
+                    "repository": "https://example.invalid/a",
+                    "support": "https://example.invalid/b",
+                },
+            ],
+            expect_ok=False,
+        )
         # non-strict version string
-        self.plan([
-            {"project": ":plugins:mcp", "channel": "stable",
-             "cubismVersions": ["5.3"], "repository": "https://example.invalid/a",
-             "support": "https://example.invalid/b"},
-        ], expect_ok=False)
-        self.plan([
-            {"project": ":plugins:mcp", "channel": "stable",
-             "cubismVersions": ["5.3.02.1"], "repository": "https://example.invalid/a",
-             "support": "https://example.invalid/b"},
-        ], expect_ok=False)
-        self.plan([
-            {"project": ":plugins:mcp", "channel": "stable",
-             "cubismVersions": ["5.3.02-SNAPSHOT"], "repository": "https://example.invalid/a",
-             "support": "https://example.invalid/b"},
-        ], expect_ok=False)
+        self.plan(
+            [
+                {
+                    "project": ":plugins:mcp",
+                    "channel": "stable",
+                    "cubismVersions": ["5.3"],
+                    "repository": "https://example.invalid/a",
+                    "support": "https://example.invalid/b",
+                },
+            ],
+            expect_ok=False,
+        )
+        self.plan(
+            [
+                {
+                    "project": ":plugins:mcp",
+                    "channel": "stable",
+                    "cubismVersions": ["5.3.02.1"],
+                    "repository": "https://example.invalid/a",
+                    "support": "https://example.invalid/b",
+                },
+            ],
+            expect_ok=False,
+        )
+        self.plan(
+            [
+                {
+                    "project": ":plugins:mcp",
+                    "channel": "stable",
+                    "cubismVersions": ["5.3.02-SNAPSHOT"],
+                    "repository": "https://example.invalid/a",
+                    "support": "https://example.invalid/b",
+                },
+            ],
+            expect_ok=False,
+        )
 
     def test_descriptor_version_strict(self):
         make_module(self.tmp, "loose", "dev.turboism.plugin.loose", True, version="0.1.0-SNAPSHOT")
         (self.tmp / "settings.gradle.kts").write_text(
-            'rootProject.name = "fixture"\ninclude("plugins:loose")\n')
-        self.plan([
-            {"project": ":plugins:loose", "channel": "stable", "cubismVersions": ["5.3.02"],
-             "repository": "https://example.invalid/a", "support": "https://example.invalid/b"},
-        ], expect_ok=False)
+            'rootProject.name = "fixture"\ninclude("plugins:loose")\n'
+        )
+        self.plan(
+            [
+                {
+                    "project": ":plugins:loose",
+                    "channel": "stable",
+                    "cubismVersions": ["5.3.02"],
+                    "repository": "https://example.invalid/a",
+                    "support": "https://example.invalid/b",
+                },
+            ],
+            expect_ok=False,
+        )
 
     def test_schema_v2_rejected(self):
         path = self.fixture.mcp_descriptor
         text = path.read_text().replace('"schemaVersion": 3', '"schemaVersion": 2')
         path.write_text(text)
-        self.plan([
-            {"project": ":plugins:mcp", "channel": "stable", "cubismVersions": ["5.3.02"],
-             "repository": "https://example.invalid/a", "support": "https://example.invalid/b"},
-        ], expect_ok=False)
+        self.plan(
+            [
+                {
+                    "project": ":plugins:mcp",
+                    "channel": "stable",
+                    "cubismVersions": ["5.3.02"],
+                    "repository": "https://example.invalid/a",
+                    "support": "https://example.invalid/b",
+                },
+            ],
+            expect_ok=False,
+        )
 
     def test_schema_v4_event_routes_accepted(self):
         provider = make_module(
@@ -424,11 +619,13 @@ class ManifestValidationTest(unittest.TestCase):
             "dev.turboism.plugin.provider",
             False,
             schema_version=4,
-            event_exports=[{
-                "id": "model.ready",
-                "contractVersion": "1.0.0",
-                "eventType": "dev.turboism.sdk.fixture.ModelReadyEvent",
-            }],
+            event_exports=[
+                {
+                    "id": "model.ready",
+                    "contractVersion": "1.0.0",
+                    "eventType": "dev.turboism.sdk.fixture.ModelReadyEvent",
+                }
+            ],
         )
         consumer = make_module(
             self.tmp,
@@ -437,26 +634,43 @@ class ManifestValidationTest(unittest.TestCase):
             False,
             schema_version=4,
             dependencies=[{"id": "dev.turboism.plugin.provider", "version": "[0.1.0,0.2.0)"}],
-            event_imports=[{
-                "provider": "dev.turboism.plugin.provider",
-                "eventId": "model.ready",
-                "contractVersion": "[1.0.0,2.0.0)",
-                "eventType": "dev.turboism.sdk.fixture.ModelReadyEvent",
-                "required": True,
-            }],
+            event_imports=[
+                {
+                    "provider": "dev.turboism.plugin.provider",
+                    "eventId": "model.ready",
+                    "contractVersion": "[1.0.0,2.0.0)",
+                    "eventType": "dev.turboism.sdk.fixture.ModelReadyEvent",
+                    "required": True,
+                }
+            ],
         )
         (self.tmp / "settings.gradle.kts").write_text(
-            'rootProject.name = "fixture"\ninclude("plugins:consumer", "plugins:provider")\n')
-        self.fixture.build_modules([
-            ("provider", provider.read_bytes()),
-            ("consumer", consumer.read_bytes()),
-        ])
-        result = self.plan([
-            {"project": ":plugins:consumer", "channel": "stable", "cubismVersions": [],
-             "repository": "https://example.invalid/a", "support": "https://example.invalid/b"},
-            {"project": ":plugins:provider", "channel": "stable", "cubismVersions": [],
-             "repository": "https://example.invalid/a", "support": "https://example.invalid/b"},
-        ])
+            'rootProject.name = "fixture"\ninclude("plugins:consumer", "plugins:provider")\n'
+        )
+        self.fixture.build_modules(
+            [
+                ("provider", provider.read_bytes()),
+                ("consumer", consumer.read_bytes()),
+            ]
+        )
+        result = self.plan(
+            [
+                {
+                    "project": ":plugins:consumer",
+                    "channel": "stable",
+                    "cubismVersions": [],
+                    "repository": "https://example.invalid/a",
+                    "support": "https://example.invalid/b",
+                },
+                {
+                    "project": ":plugins:provider",
+                    "channel": "stable",
+                    "cubismVersions": [],
+                    "repository": "https://example.invalid/a",
+                    "support": "https://example.invalid/b",
+                },
+            ]
+        )
         self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_schema_v4_required_provider_may_already_be_published(self):
@@ -467,21 +681,31 @@ class ManifestValidationTest(unittest.TestCase):
             False,
             schema_version=4,
             dependencies=[{"id": "dev.turboism.plugin.provider", "version": "[0.1.0,0.2.0)"}],
-            event_imports=[{
-                "provider": "dev.turboism.plugin.provider",
-                "eventId": "model.ready",
-                "contractVersion": "[1.0.0,2.0.0)",
-                "eventType": "dev.turboism.sdk.fixture.ModelReadyEvent",
-                "required": True,
-            }],
+            event_imports=[
+                {
+                    "provider": "dev.turboism.plugin.provider",
+                    "eventId": "model.ready",
+                    "contractVersion": "[1.0.0,2.0.0)",
+                    "eventType": "dev.turboism.sdk.fixture.ModelReadyEvent",
+                    "required": True,
+                }
+            ],
         )
         (self.tmp / "settings.gradle.kts").write_text(
-            'rootProject.name = "fixture"\ninclude("plugins:consumer")\n')
+            'rootProject.name = "fixture"\ninclude("plugins:consumer")\n'
+        )
         self.fixture.build_modules([("consumer", path.read_bytes())])
-        result = self.plan([
-            {"project": ":plugins:consumer", "channel": "stable", "cubismVersions": [],
-             "repository": "https://example.invalid/a", "support": "https://example.invalid/b"},
-        ])
+        result = self.plan(
+            [
+                {
+                    "project": ":plugins:consumer",
+                    "channel": "stable",
+                    "cubismVersions": [],
+                    "repository": "https://example.invalid/a",
+                    "support": "https://example.invalid/b",
+                },
+            ]
+        )
         self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_schema_v4_event_import_requires_dependency(self):
@@ -491,76 +715,145 @@ class ManifestValidationTest(unittest.TestCase):
             "dev.turboism.plugin.consumer",
             False,
             schema_version=4,
-            event_imports=[{
-                "provider": "dev.turboism.plugin.provider",
-                "eventId": "model.ready",
-                "contractVersion": "[1.0.0,2.0.0)",
-                "eventType": "dev.turboism.sdk.fixture.ModelReadyEvent",
-                "required": False,
-            }],
+            event_imports=[
+                {
+                    "provider": "dev.turboism.plugin.provider",
+                    "eventId": "model.ready",
+                    "contractVersion": "[1.0.0,2.0.0)",
+                    "eventType": "dev.turboism.sdk.fixture.ModelReadyEvent",
+                    "required": False,
+                }
+            ],
         )
         (self.tmp / "settings.gradle.kts").write_text(
-            'rootProject.name = "fixture"\ninclude("plugins:consumer")\n')
+            'rootProject.name = "fixture"\ninclude("plugins:consumer")\n'
+        )
         self.fixture.build_modules([("consumer", path.read_bytes())])
-        result = self.plan([
-            {"project": ":plugins:consumer", "channel": "stable", "cubismVersions": [],
-             "repository": "https://example.invalid/a", "support": "https://example.invalid/b"},
-        ], expect_ok=False)
+        result = self.plan(
+            [
+                {
+                    "project": ":plugins:consumer",
+                    "channel": "stable",
+                    "cubismVersions": [],
+                    "repository": "https://example.invalid/a",
+                    "support": "https://example.invalid/b",
+                },
+            ],
+            expect_ok=False,
+        )
         self.assertIn("declared dependency", result.stderr)
 
     def test_missing_category_or_tags_rejected(self):
         path = self.fixture.mcp_descriptor
-        text = path.read_text().replace('"category": "workflow",', '')
+        text = path.read_text().replace('"category": "workflow",', "")
         path.write_text(text)
-        self.plan([
-            {"project": ":plugins:mcp", "channel": "stable", "cubismVersions": ["5.3.02"],
-             "repository": "https://example.invalid/a", "support": "https://example.invalid/b"},
-        ], expect_ok=False)
+        self.plan(
+            [
+                {
+                    "project": ":plugins:mcp",
+                    "channel": "stable",
+                    "cubismVersions": ["5.3.02"],
+                    "repository": "https://example.invalid/a",
+                    "support": "https://example.invalid/b",
+                },
+            ],
+            expect_ok=False,
+        )
         self.fixture.write_manifest([])  # reset below
         make_module(self.tmp, "notags", "dev.turboism.plugin.notags", False)
         tagless = self.tmp / "plugins/notags/src/main/resources/META-INF/turboism/plugin.json"
-        tagless.write_text(tagless.read_text().replace(
-            '"tags": ["fixture", "test"],\n', ''))
+        tagless.write_text(tagless.read_text().replace('"tags": ["fixture", "test"],\n', ""))
         (self.tmp / "settings.gradle.kts").write_text(
-            'rootProject.name = "fixture"\ninclude("plugins:notags")\n')
-        self.plan([
-            {"project": ":plugins:notags", "channel": "stable", "cubismVersions": [],
-             "repository": "https://example.invalid/a", "support": "https://example.invalid/b"},
-        ], expect_ok=False)
+            'rootProject.name = "fixture"\ninclude("plugins:notags")\n'
+        )
+        self.plan(
+            [
+                {
+                    "project": ":plugins:notags",
+                    "channel": "stable",
+                    "cubismVersions": [],
+                    "repository": "https://example.invalid/a",
+                    "support": "https://example.invalid/b",
+                },
+            ],
+            expect_ok=False,
+        )
 
     def test_missing_required_locale_rejected(self):
-        make_module(self.tmp, "noja", "dev.turboism.plugin.noja", False,
-                    locales=("en", "zh-Hans"))
+        make_module(self.tmp, "noja", "dev.turboism.plugin.noja", False, locales=("en", "zh-Hans"))
         (self.tmp / "settings.gradle.kts").write_text(
-            'rootProject.name = "fixture"\ninclude("plugins:noja")\n')
-        self.plan([
-            {"project": ":plugins:noja", "channel": "stable", "cubismVersions": [],
-             "repository": "https://example.invalid/a", "support": "https://example.invalid/b"},
-        ], expect_ok=False)
+            'rootProject.name = "fixture"\ninclude("plugins:noja")\n'
+        )
+        self.plan(
+            [
+                {
+                    "project": ":plugins:noja",
+                    "channel": "stable",
+                    "cubismVersions": [],
+                    "repository": "https://example.invalid/a",
+                    "support": "https://example.invalid/b",
+                },
+            ],
+            expect_ok=False,
+        )
         self.fixture.write_manifest([])
-        make_module(self.tmp, "noko", "dev.turboism.plugin.noko", False,
-                    locales=("en", "ja", "zh-Hans", "zh-Hant"))
+        make_module(
+            self.tmp,
+            "noko",
+            "dev.turboism.plugin.noko",
+            False,
+            locales=("en", "ja", "zh-Hans", "zh-Hant"),
+        )
         (self.tmp / "settings.gradle.kts").write_text(
-            'rootProject.name = "fixture"\ninclude("plugins:noko")\n')
-        self.plan([
-            {"project": ":plugins:noko", "channel": "stable", "cubismVersions": [],
-             "repository": "https://example.invalid/a", "support": "https://example.invalid/b"},
-        ], expect_ok=False)
+            'rootProject.name = "fixture"\ninclude("plugins:noko")\n'
+        )
+        self.plan(
+            [
+                {
+                    "project": ":plugins:noko",
+                    "channel": "stable",
+                    "cubismVersions": [],
+                    "repository": "https://example.invalid/a",
+                    "support": "https://example.invalid/b",
+                },
+            ],
+            expect_ok=False,
+        )
 
     def test_incomplete_i18n_rejected(self):
-        (self.tmp / "plugins/mcp/src/main/resources/META-INF/turboism/i18n/"
-                   "messages_zh_Hans.properties").write_text("plugin.name=仅名称\n")
-        self.plan([
-            {"project": ":plugins:mcp", "channel": "stable", "cubismVersions": ["5.3.02"],
-             "repository": "https://example.invalid/a", "support": "https://example.invalid/b"},
-        ], expect_ok=False)
+        (
+            self.tmp / "plugins/mcp/src/main/resources/META-INF/turboism/i18n/"
+            "messages_zh_Hans.properties"
+        ).write_text("plugin.name=仅名称\n")
+        self.plan(
+            [
+                {
+                    "project": ":plugins:mcp",
+                    "channel": "stable",
+                    "cubismVersions": ["5.3.02"],
+                    "repository": "https://example.invalid/a",
+                    "support": "https://example.invalid/b",
+                },
+            ],
+            expect_ok=False,
+        )
         self.fixture.write_manifest([])
-        (self.tmp / "plugins/mcp/src/main/resources/META-INF/turboism/i18n/"
-                   "messages_ja.properties").write_text("plugin.description=説明\n")
-        self.plan([
-            {"project": ":plugins:mcp", "channel": "stable", "cubismVersions": ["5.3.02"],
-             "repository": "https://example.invalid/a", "support": "https://example.invalid/b"},
-        ], expect_ok=False)
+        (
+            self.tmp / "plugins/mcp/src/main/resources/META-INF/turboism/i18n/"
+            "messages_ja.properties"
+        ).write_text("plugin.description=説明\n")
+        self.plan(
+            [
+                {
+                    "project": ":plugins:mcp",
+                    "channel": "stable",
+                    "cubismVersions": ["5.3.02"],
+                    "repository": "https://example.invalid/a",
+                    "support": "https://example.invalid/b",
+                },
+            ],
+            expect_ok=False,
+        )
 
     def test_unknown_manifest_keys_rejected(self):
         path = self.tmp / "packaging/market-plugins.json"
@@ -568,11 +861,24 @@ class ManifestValidationTest(unittest.TestCase):
         result = run_script(self.tmp, "--manifest", str(path), "--plan")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("unknown manifest keys", result.stderr)
-        path.write_text(json.dumps({
-            "schemaVersion": 1,
-            "plugins": [{"project": ":plugins:mcp", "channel": "stable",
-                         "cubismVersions": ["5.3.02"], "repository": "https://example.invalid/a",
-                         "support": "https://example.invalid/b", "trust": "official"}]}) + "\n")
+        path.write_text(
+            json.dumps(
+                {
+                    "schemaVersion": 1,
+                    "plugins": [
+                        {
+                            "project": ":plugins:mcp",
+                            "channel": "stable",
+                            "cubismVersions": ["5.3.02"],
+                            "repository": "https://example.invalid/a",
+                            "support": "https://example.invalid/b",
+                            "trust": "official",
+                        }
+                    ],
+                }
+            )
+            + "\n"
+        )
         result = run_script(self.tmp, "--manifest", str(path), "--plan")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("unknown entry keys", result.stderr)
@@ -584,45 +890,68 @@ class ManifestValidationTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
 
     def test_publication_decision_selects_only_approved_plugins(self):
-        manifest = self.fixture.write_manifest([
-            {"project": ":plugins:mcp", "channel": "stable", "publication": "withheld",
-             "cubismVersions": ["5.3.02"],
-             "repository": "https://example.invalid/mcp",
-             "support": "https://example.invalid/mcp/support"},
-            {"project": ":plugins:webdav-backup", "channel": "stable", "publication": "approved",
-             "cubismVersions": ["5.3.02"],
-             "repository": "https://example.invalid/webdav-backup",
-             "support": "https://example.invalid/webdav-backup/support"},
-        ])
+        manifest = self.fixture.write_manifest(
+            [
+                {
+                    "project": ":plugins:mcp",
+                    "channel": "stable",
+                    "publication": "withheld",
+                    "cubismVersions": ["5.3.02"],
+                    "repository": "https://example.invalid/mcp",
+                    "support": "https://example.invalid/mcp/support",
+                },
+                {
+                    "project": ":plugins:webdav-backup",
+                    "channel": "stable",
+                    "publication": "approved",
+                    "cubismVersions": ["5.3.02"],
+                    "repository": "https://example.invalid/webdav-backup",
+                    "support": "https://example.invalid/webdav-backup/support",
+                },
+            ]
+        )
         result = run_script(self.tmp, "--manifest", str(manifest), "--plan")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.strip(), "selected=1")
 
     def test_missing_publication_defaults_to_withheld(self):
-        manifest = self.fixture.write_manifest([
-            {"project": ":plugins:webdav-backup", "channel": "stable",
-             "cubismVersions": ["5.3.02"],
-             "repository": "https://example.invalid/webdav-backup",
-             "support": "https://example.invalid/webdav-backup/support"},
-        ], default_publication=None)
+        manifest = self.fixture.write_manifest(
+            [
+                {
+                    "project": ":plugins:webdav-backup",
+                    "channel": "stable",
+                    "cubismVersions": ["5.3.02"],
+                    "repository": "https://example.invalid/webdav-backup",
+                    "support": "https://example.invalid/webdav-backup/support",
+                },
+            ],
+            default_publication=None,
+        )
         result = run_script(self.tmp, "--manifest", str(manifest), "--plan")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.strip(), "selected=0")
 
     def test_unknown_publication_value_rejected(self):
-        manifest = self.fixture.write_manifest([
-            {"project": ":plugins:webdav-backup", "channel": "stable", "publication": "maybe",
-             "cubismVersions": ["5.3.02"],
-             "repository": "https://example.invalid/webdav-backup",
-             "support": "https://example.invalid/webdav-backup/support"},
-        ])
+        manifest = self.fixture.write_manifest(
+            [
+                {
+                    "project": ":plugins:webdav-backup",
+                    "channel": "stable",
+                    "publication": "maybe",
+                    "cubismVersions": ["5.3.02"],
+                    "repository": "https://example.invalid/webdav-backup",
+                    "support": "https://example.invalid/webdav-backup/support",
+                },
+            ]
+        )
         result = run_script(self.tmp, "--manifest", str(manifest), "--plan")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("publication", result.stderr)
 
     def test_committed_manifest_declares_every_publication_decision(self):
         document = json.loads(
-            (REPO_ROOT / "packaging/market-plugins.json").read_text(encoding="utf-8"))
+            (REPO_ROOT / "packaging/market-plugins.json").read_text(encoding="utf-8")
+        )
         for entry in document["plugins"]:
             self.assertIn(entry.get("publication"), ("approved", "withheld"), entry["project"])
 
@@ -640,26 +969,44 @@ class StagingTest(unittest.TestCase):
         self._tmp.cleanup()
 
     def stage(self, expect_ok=True, *extra):
-        result = run_script(self.tmp, "--manifest", str(self.manifest),
-                            "--build-root", str(self.build_root),
-                            "--output", str(self.output),
-                            "--source-revision", GIT_SHA, *extra)
+        result = run_script(
+            self.tmp,
+            "--manifest",
+            str(self.manifest),
+            "--build-root",
+            str(self.build_root),
+            "--output",
+            str(self.output),
+            "--source-revision",
+            GIT_SHA,
+            *extra,
+        )
         if expect_ok:
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(result.stdout.strip(), "selected=2")
         return result
 
     def test_stage_skips_withheld_plugins(self):
-        self.fixture.write_manifest([
-            {"project": ":plugins:mcp", "channel": "preview", "publication": "withheld",
-             "cubismVersions": ["5.3.02"],
-             "repository": "https://example.invalid/mcp",
-             "support": "https://example.invalid/mcp/support"},
-            {"project": ":plugins:webdav-backup", "channel": "stable", "publication": "approved",
-             "cubismVersions": ["5.2.03", "5.3.02"],
-             "repository": "https://example.invalid/webdav-backup",
-             "support": "https://example.invalid/webdav-backup/support"},
-        ])
+        self.fixture.write_manifest(
+            [
+                {
+                    "project": ":plugins:mcp",
+                    "channel": "preview",
+                    "publication": "withheld",
+                    "cubismVersions": ["5.3.02"],
+                    "repository": "https://example.invalid/mcp",
+                    "support": "https://example.invalid/mcp/support",
+                },
+                {
+                    "project": ":plugins:webdav-backup",
+                    "channel": "stable",
+                    "publication": "approved",
+                    "cubismVersions": ["5.2.03", "5.3.02"],
+                    "repository": "https://example.invalid/webdav-backup",
+                    "support": "https://example.invalid/webdav-backup/support",
+                },
+            ]
+        )
         result = self.stage(False)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.strip(), "selected=1")
@@ -681,27 +1028,44 @@ class StagingTest(unittest.TestCase):
 
     def test_approved_plugin_requiring_withheld_plugin_fails_closed(self):
         dependent = make_module(
-            self.tmp, "dependent", "dev.turboism.plugin.dependent", requires_cubism=False,
-            dependencies=[{
-                "id": "dev.turboism.plugin.mcp",
-                "version": "[0.1.0,1.0.0)",
-                "type": "required",
-                "ordering": "after",
-            }])
+            self.tmp,
+            "dependent",
+            "dev.turboism.plugin.dependent",
+            requires_cubism=False,
+            dependencies=[
+                {
+                    "id": "dev.turboism.plugin.mcp",
+                    "version": "[0.1.0,1.0.0)",
+                    "type": "required",
+                    "ordering": "after",
+                }
+            ],
+        )
         (self.tmp / "settings.gradle.kts").write_text(
             'rootProject.name = "fixture"\n'
-            'include("plugins:mcp", "plugins:webdav-backup", "plugins:dependent")\n')
+            'include("plugins:mcp", "plugins:webdav-backup", "plugins:dependent")\n'
+        )
         self.fixture.build_modules([("dependent", dependent.read_bytes())])
-        self.fixture.write_manifest([
-            {"project": ":plugins:dependent", "channel": "stable", "publication": "approved",
-             "cubismVersions": [],
-             "repository": "https://example.invalid/dependent",
-             "support": "https://example.invalid/dependent/support"},
-            {"project": ":plugins:mcp", "channel": "preview", "publication": "withheld",
-             "cubismVersions": ["5.3.02"],
-             "repository": "https://example.invalid/mcp",
-             "support": "https://example.invalid/mcp/support"},
-        ])
+        self.fixture.write_manifest(
+            [
+                {
+                    "project": ":plugins:dependent",
+                    "channel": "stable",
+                    "publication": "approved",
+                    "cubismVersions": [],
+                    "repository": "https://example.invalid/dependent",
+                    "support": "https://example.invalid/dependent/support",
+                },
+                {
+                    "project": ":plugins:mcp",
+                    "channel": "preview",
+                    "publication": "withheld",
+                    "cubismVersions": ["5.3.02"],
+                    "repository": "https://example.invalid/mcp",
+                    "support": "https://example.invalid/mcp/support",
+                },
+            ]
+        )
         result = self.stage(False)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("withholds", result.stderr)
@@ -716,17 +1080,20 @@ class StagingTest(unittest.TestCase):
         self.assertEqual(sidecar["format"], "turboism.market-release")
         self.assertEqual(sidecar["source"], {"revision": GIT_SHA})
         artifacts = sidecar["artifacts"]
-        self.assertEqual([a["project"] for a in artifacts],
-                         [":plugins:mcp", ":plugins:webdav-backup"])
+        self.assertEqual(
+            [a["project"] for a in artifacts], [":plugins:mcp", ":plugins:webdav-backup"]
+        )
         mcp = artifacts[0]
         self.assertEqual(mcp["module"], "mcp")
         self.assertEqual(mcp["asset"], "mcp-0.1.0.jar")
-        self.assertEqual(mcp["size"],
-                         (self.output / "mcp-0.1.0.jar").stat().st_size)
-        self.assertEqual(mcp["sha256"], hashlib.sha256(
-            (self.output / "mcp-0.1.0.jar").read_bytes()).hexdigest())
-        self.assertEqual(mcp["descriptorSha256"], hashlib.sha256(
-            self.fixture.mcp_descriptor.read_bytes()).hexdigest())
+        self.assertEqual(mcp["size"], (self.output / "mcp-0.1.0.jar").stat().st_size)
+        self.assertEqual(
+            mcp["sha256"], hashlib.sha256((self.output / "mcp-0.1.0.jar").read_bytes()).hexdigest()
+        )
+        self.assertEqual(
+            mcp["descriptorSha256"],
+            hashlib.sha256(self.fixture.mcp_descriptor.read_bytes()).hexdigest(),
+        )
         self.assertEqual(mcp["policy"]["channel"], "preview")
         self.assertEqual(mcp["policy"]["cubismVersions"], ["5.3.02"])
         self.assertEqual(mcp["descriptor"]["id"], "dev.turboism.plugin.mcp")
@@ -734,20 +1101,20 @@ class StagingTest(unittest.TestCase):
         self.assertEqual(mcp["descriptor"]["category"], "workflow")
         self.assertEqual(mcp["descriptor"]["tags"], ["fixture", "test"])
         self.assertEqual(mcp["descriptor"]["turboismApi"], "[0.67.0,1.0.0)")
-        self.assertEqual(mcp["descriptor"]["environment"],
-                         {"requiresCubism": True, "ui": "none"})
+        self.assertEqual(mcp["descriptor"]["environment"], {"requiresCubism": True, "ui": "none"})
         self.assertEqual(mcp["descriptor"]["publishedEvents"], [])
         self.assertEqual(mcp["descriptor"]["subscribedEvents"], [])
         self.assertEqual(mcp["descriptor"]["author"], "Turboism Contributors")
         self.assertEqual(mcp["localizations"]["en"]["name"], "en mcp plugin")
-        self.assertEqual(mcp["localizations"]["en"]["description"],
-                         "Loopback MCP server for Turboism automation.")
+        self.assertEqual(
+            mcp["localizations"]["en"]["description"],
+            "Loopback MCP server for Turboism automation.",
+        )
         self.assertEqual(mcp["localizations"]["zh-Hans"]["name"], "zh-Hans mcp plugin")
         self.assertEqual(mcp["localizations"]["zh-Hant"]["name"], "zh-Hant mcp plugin")
         self.assertEqual(mcp["localizations"]["ja"]["name"], "ja mcp plugin")
         self.assertEqual(mcp["localizations"]["ko"]["name"], "ko mcp plugin")
-        self.assertEqual(sorted(mcp["localizations"]),
-                         ["en", "ja", "ko", "zh-Hans", "zh-Hant"])
+        self.assertEqual(sorted(mcp["localizations"]), ["en", "ja", "ko", "zh-Hans", "zh-Hant"])
         backup = artifacts[1]
         self.assertEqual(backup["policy"]["channel"], "stable")
         self.assertEqual(backup["policy"]["cubismVersions"], ["5.2.03", "5.3.02"])
@@ -759,11 +1126,13 @@ class StagingTest(unittest.TestCase):
             "dev.turboism.plugin.provider",
             False,
             schema_version=4,
-            event_exports=[{
-                "id": "model.ready",
-                "contractVersion": "1.0.0",
-                "eventType": "dev.turboism.sdk.fixture.ModelReadyEvent",
-            }],
+            event_exports=[
+                {
+                    "id": "model.ready",
+                    "contractVersion": "1.0.0",
+                    "eventType": "dev.turboism.sdk.fixture.ModelReadyEvent",
+                }
+            ],
         )
         consumer = make_module(
             self.tmp,
@@ -772,43 +1141,70 @@ class StagingTest(unittest.TestCase):
             False,
             schema_version=4,
             dependencies=[{"id": "dev.turboism.plugin.provider", "version": "[0.1.0,0.2.0)"}],
-            event_imports=[{
-                "provider": "dev.turboism.plugin.provider",
-                "eventId": "model.ready",
-                "contractVersion": "[1.0.0,2.0.0)",
-                "eventType": "dev.turboism.sdk.fixture.ModelReadyEvent",
-                "required": True,
-            }],
+            event_imports=[
+                {
+                    "provider": "dev.turboism.plugin.provider",
+                    "eventId": "model.ready",
+                    "contractVersion": "[1.0.0,2.0.0)",
+                    "eventType": "dev.turboism.sdk.fixture.ModelReadyEvent",
+                    "required": True,
+                }
+            ],
         )
         (self.tmp / "settings.gradle.kts").write_text(
-            'rootProject.name = "fixture"\ninclude("plugins:consumer", "plugins:provider")\n')
-        self.manifest = self.fixture.write_manifest([
-            {"project": ":plugins:consumer", "channel": "stable", "cubismVersions": [],
-             "repository": "https://example.invalid/a", "support": "https://example.invalid/b"},
-            {"project": ":plugins:provider", "channel": "stable", "cubismVersions": [],
-             "repository": "https://example.invalid/a", "support": "https://example.invalid/b"},
-        ])
-        self.fixture.build_modules([
-            ("consumer", consumer.read_bytes()),
-            ("provider", provider.read_bytes()),
-        ])
+            'rootProject.name = "fixture"\ninclude("plugins:consumer", "plugins:provider")\n'
+        )
+        self.manifest = self.fixture.write_manifest(
+            [
+                {
+                    "project": ":plugins:consumer",
+                    "channel": "stable",
+                    "cubismVersions": [],
+                    "repository": "https://example.invalid/a",
+                    "support": "https://example.invalid/b",
+                },
+                {
+                    "project": ":plugins:provider",
+                    "channel": "stable",
+                    "cubismVersions": [],
+                    "repository": "https://example.invalid/a",
+                    "support": "https://example.invalid/b",
+                },
+            ]
+        )
+        self.fixture.build_modules(
+            [
+                ("consumer", consumer.read_bytes()),
+                ("provider", provider.read_bytes()),
+            ]
+        )
 
         self.stage()
 
         sidecar = json.loads((self.output / "market-release.json").read_text())
         by_id = {item["descriptor"]["id"]: item["descriptor"] for item in sidecar["artifacts"]}
-        self.assertEqual(by_id["dev.turboism.plugin.provider"]["publishedEvents"], [{
-            "id": "model.ready",
-            "contractVersion": "1.0.0",
-            "eventType": "dev.turboism.sdk.fixture.ModelReadyEvent",
-        }])
-        self.assertEqual(by_id["dev.turboism.plugin.consumer"]["subscribedEvents"], [{
-            "provider": "dev.turboism.plugin.provider",
-            "eventId": "model.ready",
-            "contractVersion": "[1.0.0,2.0.0)",
-            "eventType": "dev.turboism.sdk.fixture.ModelReadyEvent",
-            "required": True,
-        }])
+        self.assertEqual(
+            by_id["dev.turboism.plugin.provider"]["publishedEvents"],
+            [
+                {
+                    "id": "model.ready",
+                    "contractVersion": "1.0.0",
+                    "eventType": "dev.turboism.sdk.fixture.ModelReadyEvent",
+                }
+            ],
+        )
+        self.assertEqual(
+            by_id["dev.turboism.plugin.consumer"]["subscribedEvents"],
+            [
+                {
+                    "provider": "dev.turboism.plugin.provider",
+                    "eventId": "model.ready",
+                    "contractVersion": "[1.0.0,2.0.0)",
+                    "eventType": "dev.turboism.sdk.fixture.ModelReadyEvent",
+                    "required": True,
+                }
+            ],
+        )
 
     def test_byte_identical_rerun(self):
         self.stage()
@@ -816,16 +1212,24 @@ class StagingTest(unittest.TestCase):
         self.stage()
         second = {p.name: p.read_bytes() for p in self.output.iterdir()}
         self.assertEqual(first, second)
-        self.assertEqual(sorted(first), ["market-release.json", "mcp-0.1.0.jar",
-                                         "webdav-backup-0.1.0.jar"])
+        self.assertEqual(
+            sorted(first), ["market-release.json", "mcp-0.1.0.jar", "webdav-backup-0.1.0.jar"]
+        )
 
     def test_deterministic_across_directories(self):
         self.stage()
         other = self.tmp / "release-other"
-        result = run_script(self.tmp, "--manifest", str(self.manifest),
-                            "--build-root", str(self.build_root),
-                            "--output", str(other),
-                            "--source-revision", GIT_SHA)
+        result = run_script(
+            self.tmp,
+            "--manifest",
+            str(self.manifest),
+            "--build-root",
+            str(self.build_root),
+            "--output",
+            str(other),
+            "--source-revision",
+            GIT_SHA,
+        )
         self.assertEqual(result.returncode, 0, result.stderr)
         for name in ("mcp-0.1.0.jar", "market-release.json"):
             self.assertEqual((self.output / name).read_bytes(), (other / name).read_bytes())
@@ -835,8 +1239,9 @@ class StagingTest(unittest.TestCase):
         marker = self.output / "marker"
         marker.write_text("keep")
         extra = self.tmp / "build/market-publish/mcp/libs/extra.jar"
-        shutil.copy(self.tmp / "build/market-publish/mcp/libs/mcp-0.42.0-SNAPSHOT-market-publish.jar",
-                    extra)
+        shutil.copy(
+            self.tmp / "build/market-publish/mcp/libs/mcp-0.42.0-SNAPSHOT-market-publish.jar", extra
+        )
         result = self.stage(expect_ok=False)
         self.assertIn("ambiguous", result.stderr)
         self.assertEqual(marker.read_text(), "keep")
@@ -856,9 +1261,13 @@ class StagingTest(unittest.TestCase):
         libs = self.tmp / "build/market-publish/mcp/libs"
         for stale in libs.glob("*.jar"):
             stale.unlink()
-        make_jar(self.tmp / "build/market-publish/mcp",
-                 self.fixture.mcp_descriptor.read_bytes(),
-                 {}, "mcp", pad=17 * 1024 * 1024)
+        make_jar(
+            self.tmp / "build/market-publish/mcp",
+            self.fixture.mcp_descriptor.read_bytes(),
+            {},
+            "mcp",
+            pad=17 * 1024 * 1024,
+        )
         result = self.stage(expect_ok=False)
         self.assertIn("exceeds", result.stderr)
         self.assertFalse(self.output.exists())
@@ -905,12 +1314,18 @@ class StagingTest(unittest.TestCase):
         self.assertFalse(self.output.exists())
 
     def test_missing_conditional_args_rejected(self):
-        manifest = self.fixture.write_manifest([
-            {"project": ":plugins:mcp", "channel": "stable", "cubismVersions": ["5.3.02"],
-             "repository": "https://example.invalid/a", "support": "https://example.invalid/b"},
-        ])
-        for missing, expected in (("--output", "--output"),
-                                  ("--build-root", "--build-root")):
+        manifest = self.fixture.write_manifest(
+            [
+                {
+                    "project": ":plugins:mcp",
+                    "channel": "stable",
+                    "cubismVersions": ["5.3.02"],
+                    "repository": "https://example.invalid/a",
+                    "support": "https://example.invalid/b",
+                },
+            ]
+        )
+        for missing, expected in (("--output", "--output"), ("--build-root", "--build-root")):
             args = ["--manifest", str(manifest), "--source-revision", GIT_SHA]
             if missing == "--output":
                 args += ["--build-root", str(self.tmp / "build")]
@@ -921,17 +1336,24 @@ class StagingTest(unittest.TestCase):
             self.assertIn(f"error: {expected}", result.stderr)
             self.assertNotIn("Traceback", result.stderr)
         # both missing
-        result = run_script(self.tmp, "--manifest", str(manifest),
-                            "--source-revision", GIT_SHA)
+        result = run_script(self.tmp, "--manifest", str(manifest), "--source-revision", GIT_SHA)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("error: --build-root", result.stderr)
         self.assertNotIn("Traceback", result.stderr)
         self.assertFalse((self.tmp / "out").exists())
+
     def test_malformed_revision_rejected(self):
-        result = run_script(self.tmp, "--manifest", str(self.manifest),
-                            "--build-root", str(self.build_root),
-                            "--output", str(self.output),
-                            "--source-revision", "not-a-sha")
+        result = run_script(
+            self.tmp,
+            "--manifest",
+            str(self.manifest),
+            "--build-root",
+            str(self.build_root),
+            "--output",
+            str(self.output),
+            "--source-revision",
+            "not-a-sha",
+        )
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("source-revision", result.stderr)
 
@@ -949,16 +1371,24 @@ class CommittedPluginVersionTest(unittest.TestCase):
         self._tmp = tempfile.TemporaryDirectory()
         self.tmp = Path(self._tmp.name)
         self.fixture = Fixture(self.tmp)
-        self.manifest = self.fixture.write_manifest([
-            {"project": ":plugins:mcp", "channel": "stable",
-             "cubismVersions": ["5.3.02"],
-             "repository": "https://example.invalid/mcp",
-             "support": "https://example.invalid/mcp/support"},
-            {"project": ":plugins:webdav-backup", "channel": "stable",
-             "cubismVersions": ["5.2.03", "5.3.02"],
-             "repository": "https://example.invalid/webdav-backup",
-             "support": "https://example.invalid/webdav-backup/support"},
-        ])
+        self.manifest = self.fixture.write_manifest(
+            [
+                {
+                    "project": ":plugins:mcp",
+                    "channel": "stable",
+                    "cubismVersions": ["5.3.02"],
+                    "repository": "https://example.invalid/mcp",
+                    "support": "https://example.invalid/mcp/support",
+                },
+                {
+                    "project": ":plugins:webdav-backup",
+                    "channel": "stable",
+                    "cubismVersions": ["5.2.03", "5.3.02"],
+                    "repository": "https://example.invalid/webdav-backup",
+                    "support": "https://example.invalid/webdav-backup/support",
+                },
+            ]
+        )
         self.build_root = self.tmp / "build" / "market-publish"
         self.output = self.tmp / "release"
         self.catalog_path = self.tmp / "catalog.json"
@@ -979,17 +1409,30 @@ class CommittedPluginVersionTest(unittest.TestCase):
 
     def stage_with_dependency(self, version_range):
         descriptor = json.loads(self.fixture.backup_descriptor.read_text())
-        descriptor["dependencies"] = [{
-            "id": "dev.turboism.plugin.mcp", "version": version_range,
-            "type": "required", "ordering": "after", "reason": "fixture",
-        }]
+        descriptor["dependencies"] = [
+            {
+                "id": "dev.turboism.plugin.mcp",
+                "version": version_range,
+                "type": "required",
+                "ordering": "after",
+                "reason": "fixture",
+            }
+        ]
         self.fixture.backup_descriptor.write_text(json.dumps(descriptor) + "\n")
         self.fixture.build_modules([("webdav-backup", self.fixture.backup_descriptor.read_bytes())])
         self.write_catalog([])
         return run_script(
-            self.tmp, "--manifest", str(self.manifest),
-            "--build-root", str(self.build_root), "--output", str(self.output),
-            "--source-revision", GIT_SHA, "--catalog", str(self.catalog_path),
+            self.tmp,
+            "--manifest",
+            str(self.manifest),
+            "--build-root",
+            str(self.build_root),
+            "--output",
+            str(self.output),
+            "--source-revision",
+            GIT_SHA,
+            "--catalog",
+            str(self.catalog_path),
         )
 
     def test_incompatible_published_dependency_preserves_previous_output(self):
@@ -1025,12 +1468,18 @@ class CommittedPluginVersionTest(unittest.TestCase):
         self.write_catalog([])
         result = run_script(
             self.tmp,
-            "--manifest", str(self.manifest),
-            "--build-root", str(self.build_root),
-            "--output", str(self.output),
-            "--source-revision", GIT_SHA,
-            "--catalog", str(self.catalog_path),
-            "--release-channel", "stable",
+            "--manifest",
+            str(self.manifest),
+            "--build-root",
+            str(self.build_root),
+            "--output",
+            str(self.output),
+            "--source-revision",
+            GIT_SHA,
+            "--catalog",
+            str(self.catalog_path),
+            "--release-channel",
+            "stable",
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.strip(), "selected=2")
@@ -1052,40 +1501,56 @@ class CommittedPluginVersionTest(unittest.TestCase):
 
     def test_changed_plugin_requires_a_committed_version_and_preserves_jar_bytes(self):
         descriptor = json.loads(self.fixture.mcp_descriptor.read_text())
-        descriptor["dependencies"] = [{
-            "id": "dev.turboism.plugin.webdav", "version": "[0.1.0,0.2.0)",
-            "type": "required", "ordering": "after", "reason": "fixture",
-        }]
+        descriptor["dependencies"] = [
+            {
+                "id": "dev.turboism.plugin.webdav",
+                "version": "[0.1.0,0.2.0)",
+                "type": "required",
+                "ordering": "after",
+                "reason": "fixture",
+            }
+        ]
         self.fixture.mcp_descriptor.write_text(json.dumps(descriptor) + "\n")
         self.fixture.build_modules([("mcp", self.fixture.mcp_descriptor.read_bytes())])
         # First publish at 0.67.0
         self.write_catalog([])
         run_script(
             self.tmp,
-            "--manifest", str(self.manifest),
-            "--build-root", str(self.build_root),
-            "--output", str(self.output),
-            "--source-revision", GIT_SHA,
-            "--catalog", str(self.catalog_path),
+            "--manifest",
+            str(self.manifest),
+            "--build-root",
+            str(self.build_root),
+            "--output",
+            str(self.output),
+            "--source-revision",
+            GIT_SHA,
+            "--catalog",
+            str(self.catalog_path),
         )
-        first_sidecar = json.loads((self.output / "market-release.json").read_text(encoding="utf-8"))
+        first_sidecar = json.loads(
+            (self.output / "market-release.json").read_text(encoding="utf-8")
+        )
         catalog_plugins = []
         for art in first_sidecar["artifacts"]:
             published_jar = self.tmp / f"published-{art['asset']}"
             shutil.copy(self.output / art["asset"], published_jar)
-            catalog_plugins.append({
-                "id": art["descriptor"]["id"],
-                "releases": [{
-                    "version": art["descriptor"]["version"],
-                    "channel": "stable",
-                    "artifact": {
-                        "url": published_jar.as_uri(),
-                        "sha256": art["sha256"],
-                        "size": art["size"],
-                        "descriptorSha256": art["descriptorSha256"],
-                    },
-                }],
-            })
+            catalog_plugins.append(
+                {
+                    "id": art["descriptor"]["id"],
+                    "releases": [
+                        {
+                            "version": art["descriptor"]["version"],
+                            "channel": "stable",
+                            "artifact": {
+                                "url": published_jar.as_uri(),
+                                "sha256": art["sha256"],
+                                "size": art["size"],
+                                "descriptorSha256": art["descriptorSha256"],
+                            },
+                        }
+                    ],
+                }
+            )
         self.write_catalog(catalog_plugins)
 
         # Modify only mcp's class bytes; leave webdav-backup untouched.
@@ -1095,11 +1560,16 @@ class CommittedPluginVersionTest(unittest.TestCase):
 
         second_out = self.tmp / "release-2"
         args = (
-            "--manifest", str(self.manifest),
-            "--build-root", str(self.build_root),
-            "--output", str(second_out),
-            "--source-revision", GIT_SHA,
-            "--catalog", str(self.catalog_path),
+            "--manifest",
+            str(self.manifest),
+            "--build-root",
+            str(self.build_root),
+            "--output",
+            str(second_out),
+            "--source-revision",
+            GIT_SHA,
+            "--catalog",
+            str(self.catalog_path),
         )
         result = run_script(self.tmp, *args)
         self.assertNotEqual(result.returncode, 0)
@@ -1114,8 +1584,12 @@ class CommittedPluginVersionTest(unittest.TestCase):
         result = run_script(self.tmp, *args)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.strip(), "selected=1")
-        self.assertEqual(sorted(p.name for p in second_out.iterdir()), ["market-release.json", "mcp-0.1.1.jar"])
-        second_sidecar = json.loads((second_out / "market-release.json").read_text(encoding="utf-8"))
+        self.assertEqual(
+            sorted(p.name for p in second_out.iterdir()), ["market-release.json", "mcp-0.1.1.jar"]
+        )
+        second_sidecar = json.loads(
+            (second_out / "market-release.json").read_text(encoding="utf-8")
+        )
         self.assertEqual(len(second_sidecar["artifacts"]), 1)
         self.assertEqual(second_sidecar["artifacts"][0]["module"], "mcp")
         self.assertEqual(second_sidecar["artifacts"][0]["descriptor"]["version"], "0.1.1")
@@ -1125,35 +1599,51 @@ class CommittedPluginVersionTest(unittest.TestCase):
         self.write_catalog([])
         run_script(
             self.tmp,
-            "--manifest", str(self.manifest),
-            "--build-root", str(self.build_root),
-            "--output", str(self.output),
-            "--source-revision", GIT_SHA,
-            "--catalog", str(self.catalog_path),
+            "--manifest",
+            str(self.manifest),
+            "--build-root",
+            str(self.build_root),
+            "--output",
+            str(self.output),
+            "--source-revision",
+            GIT_SHA,
+            "--catalog",
+            str(self.catalog_path),
         )
-        first_sidecar = json.loads((self.output / "market-release.json").read_text(encoding="utf-8"))
-        self.write_catalog([
-            {
-                "id": art["descriptor"]["id"],
-                "releases": [{
-                    "version": art["descriptor"]["version"],
-                    "channel": "stable",
-                    "artifact": {
-                        "sha256": art["sha256"],
-                        "size": art["size"],
-                        "descriptorSha256": art["descriptorSha256"],
-                    },
-                }],
-            }
-            for art in first_sidecar["artifacts"]
-        ])
+        first_sidecar = json.loads(
+            (self.output / "market-release.json").read_text(encoding="utf-8")
+        )
+        self.write_catalog(
+            [
+                {
+                    "id": art["descriptor"]["id"],
+                    "releases": [
+                        {
+                            "version": art["descriptor"]["version"],
+                            "channel": "stable",
+                            "artifact": {
+                                "sha256": art["sha256"],
+                                "size": art["size"],
+                                "descriptorSha256": art["descriptorSha256"],
+                            },
+                        }
+                    ],
+                }
+                for art in first_sidecar["artifacts"]
+            ]
+        )
         result = run_script(
             self.tmp,
-            "--manifest", str(self.manifest),
-            "--build-root", str(self.build_root),
-            "--output", str(self.output),
-            "--source-revision", GIT_SHA,
-            "--catalog", str(self.catalog_path),
+            "--manifest",
+            str(self.manifest),
+            "--build-root",
+            str(self.build_root),
+            "--output",
+            str(self.output),
+            "--source-revision",
+            GIT_SHA,
+            "--catalog",
+            str(self.catalog_path),
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.strip(), "selected=0")
@@ -1164,46 +1654,64 @@ class CommittedPluginVersionTest(unittest.TestCase):
         self.write_catalog([])
         run_script(
             self.tmp,
-            "--manifest", str(self.manifest),
-            "--build-root", str(self.build_root),
-            "--output", str(self.output),
-            "--source-revision", GIT_SHA,
-            "--catalog", str(self.catalog_path),
+            "--manifest",
+            str(self.manifest),
+            "--build-root",
+            str(self.build_root),
+            "--output",
+            str(self.output),
+            "--source-revision",
+            GIT_SHA,
+            "--catalog",
+            str(self.catalog_path),
         )
         sidecar = json.loads((self.output / "market-release.json").read_text(encoding="utf-8"))
-        self.write_catalog([
-            {
-                "id": art["descriptor"]["id"],
-                "releases": [{
-                    "version": art["descriptor"]["version"],
-                    "channel": channel,
-                    "artifact": {
-                        "sha256": art["sha256"],
-                        "size": art["size"],
-                        "descriptorSha256": art["descriptorSha256"],
-                    },
-                }],
-            }
-            for art in sidecar["artifacts"]
-        ])
+        self.write_catalog(
+            [
+                {
+                    "id": art["descriptor"]["id"],
+                    "releases": [
+                        {
+                            "version": art["descriptor"]["version"],
+                            "channel": channel,
+                            "artifact": {
+                                "sha256": art["sha256"],
+                                "size": art["size"],
+                                "descriptorSha256": art["descriptorSha256"],
+                            },
+                        }
+                    ],
+                }
+                for art in sidecar["artifacts"]
+            ]
+        )
         return sidecar
 
     def test_unchanged_preview_content_requires_committed_version_for_stable(self):
         self.publish_once_then_catalog("preview")
         promoted_out = self.tmp / "release-promoted"
         args = (
-            "--manifest", str(self.manifest),
-            "--build-root", str(self.build_root),
-            "--output", str(promoted_out),
-            "--source-revision", GIT_SHA,
-            "--catalog", str(self.catalog_path),
-            "--release-channel", "stable",
+            "--manifest",
+            str(self.manifest),
+            "--build-root",
+            str(self.build_root),
+            "--output",
+            str(promoted_out),
+            "--source-revision",
+            GIT_SHA,
+            "--catalog",
+            str(self.catalog_path),
+            "--release-channel",
+            "stable",
         )
         refused = run_script(self.tmp, *args)
         self.assertNotEqual(refused.returncode, 0)
         self.assertIn("for the channel promotion", refused.stderr)
         descriptors = []
-        for module, path in (("mcp", self.fixture.mcp_descriptor), ("webdav-backup", self.fixture.backup_descriptor)):
+        for module, path in (
+            ("mcp", self.fixture.mcp_descriptor),
+            ("webdav-backup", self.fixture.backup_descriptor),
+        ):
             descriptor = json.loads(path.read_text())
             descriptor["version"] = "0.1.1"
             path.write_text(json.dumps(descriptor) + "\n")
@@ -1224,12 +1732,18 @@ class CommittedPluginVersionTest(unittest.TestCase):
         demoted_out = self.tmp / "release-demoted"
         result = run_script(
             self.tmp,
-            "--manifest", str(self.manifest),
-            "--build-root", str(self.build_root),
-            "--output", str(demoted_out),
-            "--source-revision", GIT_SHA,
-            "--catalog", str(self.catalog_path),
-            "--release-channel", "beta",
+            "--manifest",
+            str(self.manifest),
+            "--build-root",
+            str(self.build_root),
+            "--output",
+            str(demoted_out),
+            "--source-revision",
+            GIT_SHA,
+            "--catalog",
+            str(self.catalog_path),
+            "--release-channel",
+            "beta",
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.strip(), "selected=0")
@@ -1249,7 +1763,9 @@ class CommittedPluginVersionTest(unittest.TestCase):
                     zinfo = zipfile.ZipInfo(info.filename, date_time=(2025, 6, 1, 12, 0, 0))
                     target.writestr(zinfo, data)
         reordered_bytes = reordered.read_bytes()
-        self.assertEqual(pmr.jar_content_digest(mcp_jar.read_bytes()), pmr.jar_content_digest(reordered_bytes))
+        self.assertEqual(
+            pmr.jar_content_digest(mcp_jar.read_bytes()), pmr.jar_content_digest(reordered_bytes)
+        )
         release_entry = {
             "version": "0.67.3",
             "artifact": {
@@ -1273,12 +1789,18 @@ class CommittedPluginVersionTest(unittest.TestCase):
         self.write_catalog([])
         nightly = run_script(
             self.tmp,
-            "--manifest", str(self.manifest),
-            "--build-root", str(self.build_root),
-            "--output", str(self.output),
-            "--source-revision", GIT_SHA,
-            "--catalog", str(self.catalog_path),
-            "--release-channel", "nightly",
+            "--manifest",
+            str(self.manifest),
+            "--build-root",
+            str(self.build_root),
+            "--output",
+            str(self.output),
+            "--source-revision",
+            GIT_SHA,
+            "--catalog",
+            str(self.catalog_path),
+            "--release-channel",
+            "nightly",
         )
         self.assertEqual(nightly.returncode, 0, nightly.stderr)
         self.assertEqual(nightly.stdout.strip(), "selected=0")
@@ -1286,12 +1808,18 @@ class CommittedPluginVersionTest(unittest.TestCase):
 
         beta = run_script(
             self.tmp,
-            "--manifest", str(self.manifest),
-            "--build-root", str(self.build_root),
-            "--output", str(self.output),
-            "--source-revision", GIT_SHA,
-            "--catalog", str(self.catalog_path),
-            "--release-channel", "beta",
+            "--manifest",
+            str(self.manifest),
+            "--build-root",
+            str(self.build_root),
+            "--output",
+            str(self.output),
+            "--source-revision",
+            GIT_SHA,
+            "--catalog",
+            str(self.catalog_path),
+            "--release-channel",
+            "beta",
         )
         self.assertEqual(beta.returncode, 0, beta.stderr)
         self.assertEqual(beta.stdout.strip(), "selected=2")
@@ -1304,9 +1832,13 @@ class CommittedPluginVersionTest(unittest.TestCase):
         pmr = load_script()
         bundled = self.tmp / "bundled"
         bundled.mkdir()
-        shutil.copy(self.build_root / "mcp/libs/mcp-0.42.0-SNAPSHOT-market-publish.jar", bundled / "mcp.jar")
+        shutil.copy(
+            self.build_root / "mcp/libs/mcp-0.42.0-SNAPSHOT-market-publish.jar", bundled / "mcp.jar"
+        )
         self.publish_once_then_catalog("stable")
-        self.assertEqual(pmr.verify_bundled_versions(self.tmp, bundled, str(self.catalog_path), None), 1)
+        self.assertEqual(
+            pmr.verify_bundled_versions(self.tmp, bundled, str(self.catalog_path), None), 1
+        )
         catalog = json.loads(self.catalog_path.read_text())
         published = catalog["plugins"][0]
         published["releases"][0]["version"] = "0.1.1"
@@ -1321,12 +1853,18 @@ class CommittedPluginVersionTest(unittest.TestCase):
             archive.writestr("native/pi-mcp-extension.mjs", "export default {};\n")
         res = run_script(
             self.tmp,
-            "--manifest", str(self.manifest),
-            "--build-root", str(self.build_root),
-            "--output", str(self.output),
-            "--source-revision", GIT_SHA,
-            "--catalog", str(self.catalog_path),
-            "--release-channel", "beta",
+            "--manifest",
+            str(self.manifest),
+            "--build-root",
+            str(self.build_root),
+            "--output",
+            str(self.output),
+            "--source-revision",
+            GIT_SHA,
+            "--catalog",
+            str(self.catalog_path),
+            "--release-channel",
+            "beta",
         )
         self.assertNotEqual(res.returncode, 0)
         self.assertIn("contaminated plugin entry 'native/pi-mcp-extension.mjs'", res.stderr)
@@ -1341,13 +1879,19 @@ class CommittedPluginVersionTest(unittest.TestCase):
 
         result = run_script(
             self.tmp,
-            "--manifest", str(self.manifest),
-            "--build-root", str(self.build_root),
-            "--catalog", str(self.catalog_path),
+            "--manifest",
+            str(self.manifest),
+            "--build-root",
+            str(self.build_root),
+            "--catalog",
+            str(self.catalog_path),
             "--check-only",
         )
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("dev.turboism.plugin.mcp: commit a version above 0.1.0 for the changed plugin content", result.stderr)
+        self.assertIn(
+            "dev.turboism.plugin.mcp: commit a version above 0.1.0 for the changed plugin content",
+            result.stderr,
+        )
         self.assertFalse((self.tmp / "build/market-release").exists())
         self.assertFalse(self.output.exists())
 
@@ -1357,9 +1901,12 @@ class CommittedPluginVersionTest(unittest.TestCase):
 
         unchanged = run_script(
             self.tmp,
-            "--manifest", str(self.manifest),
-            "--build-root", str(self.build_root),
-            "--catalog", str(self.catalog_path),
+            "--manifest",
+            str(self.manifest),
+            "--build-root",
+            str(self.build_root),
+            "--catalog",
+            str(self.catalog_path),
             "--check-only",
         )
         self.assertEqual(unchanged.returncode, 0, unchanged.stderr)
@@ -1377,9 +1924,12 @@ class CommittedPluginVersionTest(unittest.TestCase):
 
         bumped = run_script(
             self.tmp,
-            "--manifest", str(self.manifest),
-            "--build-root", str(self.build_root),
-            "--catalog", str(self.catalog_path),
+            "--manifest",
+            str(self.manifest),
+            "--build-root",
+            str(self.build_root),
+            "--catalog",
+            str(self.catalog_path),
             "--check-only",
         )
         self.assertEqual(bumped.returncode, 0, bumped.stderr)
@@ -1390,25 +1940,34 @@ class CommittedPluginVersionTest(unittest.TestCase):
     def test_check_only_requires_build_root_and_enforces_dependencies(self):
         missing_build_root = run_script(
             self.tmp,
-            "--manifest", str(self.manifest),
+            "--manifest",
+            str(self.manifest),
             "--check-only",
         )
         self.assertNotEqual(missing_build_root.returncode, 0)
         self.assertIn("error: --build-root", missing_build_root.stderr)
 
         descriptor = json.loads(self.fixture.backup_descriptor.read_text())
-        descriptor["dependencies"] = [{
-            "id": "dev.turboism.plugin.mcp", "version": "[0.2.0,0.3.0)",
-            "type": "required", "ordering": "after", "reason": "fixture",
-        }]
+        descriptor["dependencies"] = [
+            {
+                "id": "dev.turboism.plugin.mcp",
+                "version": "[0.2.0,0.3.0)",
+                "type": "required",
+                "ordering": "after",
+                "reason": "fixture",
+            }
+        ]
         self.fixture.backup_descriptor.write_text(json.dumps(descriptor) + "\n")
         self.fixture.build_modules([("webdav-backup", self.fixture.backup_descriptor.read_bytes())])
         self.write_catalog([])
         incompatible = run_script(
             self.tmp,
-            "--manifest", str(self.manifest),
-            "--build-root", str(self.build_root),
-            "--catalog", str(self.catalog_path),
+            "--manifest",
+            str(self.manifest),
+            "--build-root",
+            str(self.build_root),
+            "--catalog",
+            str(self.catalog_path),
             "--check-only",
         )
         self.assertNotEqual(incompatible.returncode, 0)
@@ -1419,55 +1978,77 @@ class CommittedPluginVersionTest(unittest.TestCase):
         shutil.rmtree(self.output)
 
         # Empty --project preserves full selection (used by workflow_dispatch blank input).
-        blank_plan = run_script(self.tmp, "--manifest", str(self.manifest), "--project", "", "--plan")
+        blank_plan = run_script(
+            self.tmp, "--manifest", str(self.manifest), "--project", "", "--plan"
+        )
         self.assertEqual(blank_plan.returncode, 0, blank_plan.stderr)
         self.assertEqual(blank_plan.stdout.strip(), "selected=2")
 
         # Repeatable --project selects multiple plugins in one invocation.
         multi_plan = run_script(
             self.tmp,
-            "--manifest", str(self.manifest),
-            "--project", ":plugins:mcp",
-            "--project", ":plugins:webdav-backup",
+            "--manifest",
+            str(self.manifest),
+            "--project",
+            ":plugins:mcp",
+            "--project",
+            ":plugins:webdav-backup",
             "--plan",
         )
         self.assertEqual(multi_plan.returncode, 0, multi_plan.stderr)
         self.assertEqual(multi_plan.stdout.strip(), "selected=2")
 
         # Modify webdav-backup without bumping; checking only mcp passes while checking both fails.
-        backup_jar = self.build_root / "webdav-backup/libs/webdav-backup-0.42.0-SNAPSHOT-market-publish.jar"
+        backup_jar = (
+            self.build_root / "webdav-backup/libs/webdav-backup-0.42.0-SNAPSHOT-market-publish.jar"
+        )
         with zipfile.ZipFile(backup_jar, "a") as archive:
             archive.writestr("dev/turboism/plugin/fixture/Extra.class", b"changed-bytecode")
 
         mcp_only = run_script(
             self.tmp,
-            "--manifest", str(self.manifest),
-            "--build-root", str(self.build_root),
-            "--catalog", str(self.catalog_path),
+            "--manifest",
+            str(self.manifest),
+            "--build-root",
+            str(self.build_root),
+            "--catalog",
+            str(self.catalog_path),
             "--check-only",
-            "--project", ":plugins:mcp",
+            "--project",
+            ":plugins:mcp",
         )
         self.assertEqual(mcp_only.returncode, 0, mcp_only.stderr)
         self.assertEqual(mcp_only.stdout.strip(), "selected=0")
 
         both = run_script(
             self.tmp,
-            "--manifest", str(self.manifest),
-            "--build-root", str(self.build_root),
-            "--catalog", str(self.catalog_path),
+            "--manifest",
+            str(self.manifest),
+            "--build-root",
+            str(self.build_root),
+            "--catalog",
+            str(self.catalog_path),
             "--check-only",
-            "--project", ":plugins:mcp",
-            "--project", ":plugins:webdav-backup",
+            "--project",
+            ":plugins:mcp",
+            "--project",
+            ":plugins:webdav-backup",
         )
         self.assertNotEqual(both.returncode, 0)
-        self.assertIn("dev.turboism.plugin.webdav: commit a version above 0.1.0 for the changed plugin content", both.stderr)
+        self.assertIn(
+            "dev.turboism.plugin.webdav: commit a version above 0.1.0 for the changed plugin content",
+            both.stderr,
+        )
 
         # Any unapproved project in a repeatable --project list fails closed.
         unknown = run_script(
             self.tmp,
-            "--manifest", str(self.manifest),
-            "--project", ":plugins:mcp",
-            "--project", ":plugins:metrics",
+            "--manifest",
+            str(self.manifest),
+            "--project",
+            ":plugins:mcp",
+            "--project",
+            ":plugins:metrics",
             "--plan",
         )
         self.assertNotEqual(unknown.returncode, 0)
@@ -1476,9 +2057,11 @@ class CommittedPluginVersionTest(unittest.TestCase):
 
 class WorkflowStaticTest(unittest.TestCase):
     def test_all_checkouts_drop_persisted_credentials(self):
-        for name in ("publish-selected-plugins.yml",
-                     "macos-packaging-verification.yml",
-                     "windows-managed-launch-verification.yml"):
+        for name in (
+            "publish-selected-plugins.yml",
+            "macos-packaging-verification.yml",
+            "windows-managed-launch-verification.yml",
+        ):
             text = (REPO_ROOT / ".github/workflows" / name).read_text()
             self.assertIn("persist-credentials: false", text, name)
             self.assertNotIn("persist-credentials: true", text, name)
@@ -1503,10 +2086,8 @@ class WorkflowStaticTest(unittest.TestCase):
         self.assertIn("Stage all eligible plugin candidates", text)
         self.assertIn("turboism-release.py build", text)
         self.assertIn("build/release-orchestrator/candidate.json", text)
-        market_name = (
-            "turboism-market-release-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}")
-        candidate_name = (
-            "turboism-plugin-candidate-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}")
+        market_name = "turboism-market-release-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}"
+        candidate_name = "turboism-plugin-candidate-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}"
         self.assertEqual(text.count(market_name), 1)
         self.assertEqual(text.count(candidate_name), 1)
         self.assertIn("Upload release-plan candidate", text)
@@ -1524,10 +2105,10 @@ class WorkflowStaticTest(unittest.TestCase):
         guard = "steps.policy.outputs.eligible != '0'"
         for step in ("Set up Java", "Validate and build eligible", "Stage all eligible"):
             index = text.index(step)
-            self.assertIn(guard, text[index:index + 800])
+            self.assertIn(guard, text[index : index + 800])
         candidate_index = text.index("Generate deterministic release candidate")
         self.assertGreater(candidate_index, text.index("Validate store eligibility policy"))
-        self.assertNotIn(guard, text[candidate_index:candidate_index + 200])
+        self.assertNotIn(guard, text[candidate_index : candidate_index + 200])
 
     def test_workflow_does_not_build_extra_gates(self):
         text = WORKFLOW.read_text()
@@ -1548,18 +2129,14 @@ class WorkflowStaticTest(unittest.TestCase):
             },
         )
         steps = job["steps"]
-        stage_idx = next(
-            i for i, step in enumerate(steps) if step.get("id") == "market"
-        )
+        stage_idx = next(i for i, step in enumerate(steps) if step.get("id") == "market")
         attest_idx = next(
             i
             for i, step in enumerate(steps)
             if str(step.get("uses", "")).startswith("actions/attest-build-provenance@")
         )
         upload_candidate_idx = next(
-            i
-            for i, step in enumerate(steps)
-            if step.get("name") == "Upload release-plan candidate"
+            i for i, step in enumerate(steps) if step.get("name") == "Upload release-plan candidate"
         )
         upload_market_idx = next(
             i

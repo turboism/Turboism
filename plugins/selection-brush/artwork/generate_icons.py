@@ -63,13 +63,15 @@ def cubic(start, control_a, control_b, end):
     for step in range(1, 65):
         t = step / 64
         u = 1 - t
-        points.append(tuple(
-            u**3 * start[axis]
-            + 3 * u**2 * t * control_a[axis]
-            + 3 * u * t**2 * control_b[axis]
-            + t**3 * end[axis]
-            for axis in (0, 1)
-        ))
+        points.append(
+            tuple(
+                u**3 * start[axis]
+                + 3 * u**2 * t * control_a[axis]
+                + 3 * u * t**2 * control_b[axis]
+                + t**3 * end[axis]
+                for axis in (0, 1)
+            )
+        )
     return points
 
 
@@ -128,7 +130,9 @@ def main():
         for size, name in sizes:
             path = OUTPUT / f"{name}.png"
             if size == SIZE and path.exists() and not redraw_base:
-                print(f"kept {path.relative_to(OUTPUT.parent)} (pass --base after an artwork change)")
+                print(
+                    f"kept {path.relative_to(OUTPUT.parent)} (pass --base after an artwork change)"
+                )
                 continue
             image = render(background, frame, foreground, mask, size)
             with_plugin_badge(image, disabled="disabled" in suffix).save(path, optimize=True)

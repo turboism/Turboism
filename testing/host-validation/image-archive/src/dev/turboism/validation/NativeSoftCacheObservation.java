@@ -53,15 +53,29 @@ final class NativeSoftCacheObservation {
      * soft reference, and they are the only way to see the entries outside the retained cohort.
      */
     private static final String[] HOST_COUNTERS = {
-            "access$getCreatedCount$cp", "access$getDisposedCount$cp", "access$getByteDataBytes$cp",
-            "access$getDEBUG$cp", "access$getDEBUG_IMAGES$cp"};
-    private static final String[] COUNT_KEYS =
-            {"entries", "visited", "cohortSize", "matchedCohort", "matchedDistinct", "matchedDecoded",
-             "matchedArchived", "matchedArchivedBytes", "matchedWithArchiveBytes", "matchedUnreadable",
-             "matchedDecodedPixels", "matchedDecodedBytes"};
+        "access$getCreatedCount$cp",
+        "access$getDisposedCount$cp",
+        "access$getByteDataBytes$cp",
+        "access$getDEBUG$cp",
+        "access$getDEBUG_IMAGES$cp"
+    };
 
-    private NativeSoftCacheObservation() {
-    }
+    private static final String[] COUNT_KEYS = {
+        "entries",
+        "visited",
+        "cohortSize",
+        "matchedCohort",
+        "matchedDistinct",
+        "matchedDecoded",
+        "matchedArchived",
+        "matchedArchivedBytes",
+        "matchedWithArchiveBytes",
+        "matchedUnreadable",
+        "matchedDecodedPixels",
+        "matchedDecodedBytes"
+    };
+
+    private NativeSoftCacheObservation() {}
 
     /** Only scalars escape; counters stay staged until the whole audit completed for one consistent size. */
     static final class Result {
@@ -115,13 +129,18 @@ final class NativeSoftCacheObservation {
             var origin = verifiedHost.getProtectionDomain().getCodeSource();
             Class<?> owner = Class.forName(CACHE_OWNER, false, loader);
             Class<?> holder = Class.forName(HOLDER, false, loader);
-            for (Class<?> type : new Class<?>[]{owner, holder}) {
+            for (Class<?> type : new Class<?>[] {owner, holder}) {
                 if (type.getClassLoader() != loader || !same(origin, type)) {
                     throw new ClassNotFoundException("origin mismatch");
                 }
             }
             long remaining = Math.max(0, CAPTURE_BUDGET_NS - (System.nanoTime() - start));
-            result = audit(loader, owner, holder, cohort, new Limits(ENTRY_LIMIT, COMPARISON_LIMIT, remaining),
+            result = audit(
+                    loader,
+                    owner,
+                    holder,
+                    cohort,
+                    new Limits(ENTRY_LIMIT, COMPARISON_LIMIT, remaining),
                     System::nanoTime);
         } catch (ReflectiveOperationException | SecurityException problem) {
             result = new Result();
@@ -134,19 +153,27 @@ final class NativeSoftCacheObservation {
     }
 
     /** Types are injected only for synthetic regression; the exact-host path always resolves the frozen names. */
-    static Result audit(ClassLoader loader, Class<?> owner, Class<?> holder, List<? extends Reference<?>> cohort,
-                        Limits limits, LongSupplier clock) {
+    static Result audit(
+            ClassLoader loader,
+            Class<?> owner,
+            Class<?> holder,
+            List<? extends Reference<?>> cohort,
+            Limits limits,
+            LongSupplier clock) {
         Result result = new Result();
         long start = clock.getAsLong();
         try {
             Field field = owner.getDeclaredField(CACHE_FIELD);
-            if (!Modifier.isStatic(field.getModifiers()) || field.getType().isPrimitive() || !field.trySetAccessible()) {
+            if (!Modifier.isStatic(field.getModifiers())
+                    || field.getType().isPrimitive()
+                    || !field.trySetAccessible()) {
                 throw new NoSuchFieldException(CACHE_FIELD);
             }
             readHostCounters(owner, result);
             Object cache = field.get(null);
             Method accessor = holder.getMethod(HOLDER_ACCESSOR);
-            if (Modifier.isStatic(accessor.getModifiers()) || accessor.getParameterCount() != 0
+            if (Modifier.isStatic(accessor.getModifiers())
+                    || accessor.getParameterCount() != 0
                     || !SOFT_REFERENCE.equals(accessor.getReturnType().getName())) {
                 throw new NoSuchMethodException(HOLDER_ACCESSOR);
             }
@@ -203,8 +230,10 @@ final class NativeSoftCacheObservation {
         } catch (Stop stop) {
             result.values.setProperty("status", stop.status);
             result.values.setProperty("reason", stop.reason);
-        } catch (ReflectiveOperationException | IllegalArgumentException | IllegalStateException
-                 | ClassCastException problem) {
+        } catch (ReflectiveOperationException
+                | IllegalArgumentException
+                | IllegalStateException
+                | ClassCastException problem) {
             result.values.setProperty("status", "UNSUPPORTED");
             result.values.setProperty("reason", "access");
             result.values.setProperty("failureKind", problem.getClass().getSimpleName());
@@ -216,7 +245,11 @@ final class NativeSoftCacheObservation {
     private static final class Stop extends RuntimeException {
         final String status, reason;
 
-        Stop(String status, String reason) { super(reason, null, false, false); this.status = status; this.reason = reason; }
+        Stop(String status, String reason) {
+            super(reason, null, false, false);
+            this.status = status;
+            this.reason = reason;
+        }
     }
 
     /**
@@ -225,20 +258,22 @@ final class NativeSoftCacheObservation {
      */
     private static void readHostCounters(Class<?> owner, Result result) {
         for (String name : HOST_COUNTERS) {
-            String key = switch (name) {
-                case "access$getCreatedCount$cp" -> "hostCreated";
-                case "access$getDisposedCount$cp" -> "hostDisposed";
-                case "access$getByteDataBytes$cp" -> "hostArchivedBytes";
-                case "access$getDEBUG$cp" -> "hostDebugEnabled";
-                default -> "hostDebugImages";
-            };
+            String key =
+                    switch (name) {
+                        case "access$getCreatedCount$cp" -> "hostCreated";
+                        case "access$getDisposedCount$cp" -> "hostDisposed";
+                        case "access$getByteDataBytes$cp" -> "hostArchivedBytes";
+                        case "access$getDEBUG$cp" -> "hostDebugEnabled";
+                        default -> "hostDebugImages";
+                    };
             try {
                 Method accessor = owner.getMethod(name);
                 accessor.setAccessible(true);
                 Object value = accessor.invoke(null);
                 if (value instanceof Number number) result.values.setProperty(key, Long.toString(number.longValue()));
                 else if (value instanceof Boolean flag) result.values.setProperty(key, flag.toString());
-                else if (value instanceof java.util.List<?> list) result.values.setProperty(key, Integer.toString(list.size()));
+                else if (value instanceof java.util.List<?> list)
+                    result.values.setProperty(key, Integer.toString(list.size()));
                 else result.values.setProperty(key, "unsupported");
             } catch (ReflectiveOperationException | RuntimeException unreadable) {
                 result.values.setProperty(key, "unreadable");
@@ -267,10 +302,13 @@ final class NativeSoftCacheObservation {
      * Classifies one matched resource: still holding decoded pixels, or archived down to PNG bytes. Only field reads
      * are performed and the decoded image object is never touched beyond the null check.
      */
-    private static void recordResourceState(Object resource, Field decoded, Field archived, Field width, Field height,
-                                            Result result) {
+    private static void recordResourceState(
+            Object resource, Field decoded, Field archived, Field width, Field height, Result result) {
         try {
-            if (decoded == null || archived == null) { result.add("matchedUnreadable", 1); return; }
+            if (decoded == null || archived == null) {
+                result.add("matchedUnreadable", 1);
+                return;
+            }
             boolean live = decoded.get(resource) != null;
             if (live) {
                 result.add("matchedDecoded", 1);

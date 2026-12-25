@@ -22,6 +22,5 @@ public final class ValidationLaneVerificationManifest {
                 .orElse(false);
     }
 
-    private ValidationLaneVerificationManifest() {
-    }
+    private ValidationLaneVerificationManifest() {}
 }

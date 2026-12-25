@@ -38,8 +38,9 @@ public final class TextureLoadJfrReport {
         var result = new ArrayList<String>();
         if (event.getStackTrace() != null) {
             for (RecordedFrame frame : event.getStackTrace().getFrames()) {
-                if (frame.getMethod() != null) result.add(frame.getMethod().getType().getName()
-                        + "." + frame.getMethod().getName());
+                if (frame.getMethod() != null)
+                    result.add(frame.getMethod().getType().getName() + "."
+                            + frame.getMethod().getName());
             }
         }
         return result;
@@ -92,8 +93,14 @@ public final class TextureLoadJfrReport {
                 String kind = event.getEventType().getName();
                 boolean sample = kind.equals("jdk.ExecutionSample") || kind.equals("jdk.NativeMethodSample");
                 boolean allocation = kind.equals("jdk.ObjectAllocationSample");
-                boolean wait = List.of("jdk.FileRead", "jdk.FileWrite", "jdk.ThreadPark", "jdk.JavaMonitorEnter",
-                        "jdk.JavaMonitorWait", "jdk.GCPhasePause").contains(kind);
+                boolean wait = List.of(
+                                "jdk.FileRead",
+                                "jdk.FileWrite",
+                                "jdk.ThreadPark",
+                                "jdk.JavaMonitorEnter",
+                                "jdk.JavaMonitorWait",
+                                "jdk.GCPhasePause")
+                        .contains(kind);
                 if (!sample && !allocation && !wait) continue;
                 if (event.getStartTime().isBefore(start) || event.getStartTime().isAfter(end)) continue;
                 var trace = frames(event);
@@ -122,11 +129,15 @@ public final class TextureLoadJfrReport {
                     allocationEvents++;
                     long weight = event.getLong("weight");
                     add(allocationClasses, event.getClass("objectClass").getName(), weight);
-                    add(allocationSites, leaf + " | " + event.getClass("objectClass").getName(), weight);
+                    add(
+                            allocationSites,
+                            leaf + " | " + event.getClass("objectClass").getName(),
+                            weight);
                     add(allocationCategories, category(trace), weight);
                 } else {
                     Instant clippedEnd = event.getEndTime().isAfter(end) ? end : event.getEndTime();
-                    long ns = java.time.Duration.between(event.getStartTime(), clippedEnd).toNanos();
+                    long ns = java.time.Duration.between(event.getStartTime(), clippedEnd)
+                            .toNanos();
                     RecordedThread thread = event.getThread();
                     String key = kind + " | " + (thread == null ? "?" : thread.getJavaName()) + " | " + leaf;
                     add(waits, key, ns);
@@ -172,8 +183,17 @@ public final class TextureLoadJfrReport {
             map.forEach((key, item) -> entries.add(json(key.toString()) + ":" + json(item)));
             return "{" + String.join(",", entries) + "}";
         }
-        if (value instanceof List<?> list) return "[" + String.join(",", list.stream().map(TextureLoadJfrReport::json).toList()) + "]";
-        return "\"" + value.toString().replace("\\", "\\\\").replace("\"", "\\\"")
-                .replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t") + "\"";
+        if (value instanceof List<?> list)
+            return "["
+                    + String.join(
+                            ",", list.stream().map(TextureLoadJfrReport::json).toList()) + "]";
+        return "\""
+                + value.toString()
+                        .replace("\\", "\\\\")
+                        .replace("\"", "\\\"")
+                        .replace("\n", "\\n")
+                        .replace("\r", "\\r")
+                        .replace("\t", "\\t")
+                + "\"";
     }
 }

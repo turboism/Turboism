@@ -54,6 +54,8 @@ public final class EditableMeshTopologyOptimizer {
     private static final String EDGE_TYPE_USER = "USER_TRIANGULATION";
 
     private static final AtomicInteger FULL_BUILD_COUNT = new AtomicInteger();
+    private static final AtomicInteger POINT_DIGEST_SCAN_COUNT = new AtomicInteger();
+    private static final AtomicInteger COORD_LOAD_COUNT = new AtomicInteger();
 
     private static final WeakIdentityMap<Object, MeshIndex> MESH_INDICES = new WeakIdentityMap<>();
 
@@ -99,6 +101,19 @@ public final class EditableMeshTopologyOptimizer {
 
     static int fullBuildCountForTest() {
         return FULL_BUILD_COUNT.get();
+    }
+
+    static void resetPointDigestScanCountForTest() {
+        POINT_DIGEST_SCAN_COUNT.set(0);
+        COORD_LOAD_COUNT.set(0);
+    }
+
+    static int pointDigestScanCountForTest() {
+        return POINT_DIGEST_SCAN_COUNT.get();
+    }
+
+    static int coordLoadCountForTest() {
+        return COORD_LOAD_COUNT.get();
     }
 
     /**
@@ -672,7 +687,9 @@ public final class EditableMeshTopologyOptimizer {
         if (mesh == null || returnedIndex == null || returnedIndex < 0) {
             return;
         }
+        final long prevEpoch = EditableMeshRenderOptimizer.currentMutationEpoch(mesh);
         EditableMeshRenderOptimizer.onMeshMutated(mesh);
+        final long nextEpoch = EditableMeshRenderOptimizer.currentMutationEpoch(mesh);
         final MeshIndex index = MESH_INDICES.get(mesh);
         if (index == null) {
             return;
@@ -683,6 +700,8 @@ public final class EditableMeshTopologyOptimizer {
             final int edgeVer = (int) mh.edgeVersion.invokeExact(mesh);
             if (!index.tryAppendOrRefreshEdge(edges, edgeVer, returnedIndex)) {
                 MESH_INDICES.remove(mesh);
+            } else {
+                index.advanceCoordEpochIfUnchanged(prevEpoch, nextEpoch);
             }
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
@@ -701,7 +720,9 @@ public final class EditableMeshTopologyOptimizer {
         if (mesh == null || returnedIndex == null || returnedIndex < 0) {
             return;
         }
+        final long prevEpoch = EditableMeshRenderOptimizer.currentMutationEpoch(mesh);
         EditableMeshRenderOptimizer.onMeshMutated(mesh);
+        final long nextEpoch = EditableMeshRenderOptimizer.currentMutationEpoch(mesh);
         final MeshIndex index = MESH_INDICES.get(mesh);
         if (index == null) {
             return;
@@ -712,6 +733,8 @@ public final class EditableMeshTopologyOptimizer {
             final int edgeVer = (int) mh.edgeVersion.invokeExact(mesh);
             if (!index.tryRefreshEdge(edges, edgeVer, returnedIndex)) {
                 MESH_INDICES.remove(mesh);
+            } else {
+                index.advanceCoordEpochIfUnchanged(prevEpoch, nextEpoch);
             }
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
@@ -754,9 +777,15 @@ public final class EditableMeshTopologyOptimizer {
         if (mesh == null) {
             return;
         }
+        final long prevEpoch = EditableMeshRenderOptimizer.currentMutationEpoch(mesh);
         EditableMeshRenderOptimizer.onMeshMutated(mesh);
         if (!ADD_EDGE_SCOPE.get().recordEdgeUpdatedIfActive(mesh)) {
             invalidateMesh(mesh);
+            return;
+        }
+        final MeshIndex index = MESH_INDICES.get(mesh);
+        if (index != null) {
+            index.advanceCoordEpochIfUnchanged(prevEpoch, EditableMeshRenderOptimizer.currentMutationEpoch(mesh));
         }
     }
 
@@ -774,6 +803,7 @@ public final class EditableMeshTopologyOptimizer {
 
     private static MeshIndex ensureIndex(
             final Object mesh, final boolean needCoordinates, final boolean needSpatialGrid) throws Throwable {
+        final long mutationEpoch = EditableMeshRenderOptimizer.currentMutationEpoch(mesh);
         final MeshHandles mh = MESH_HANDLES.get(mesh.getClass());
         final List<?> points = (List<?>) mh.getPoints.invokeExact(mesh);
         final List<?> edges = (List<?>) mh.getEdges.invokeExact(mesh);
@@ -784,12 +814,13 @@ public final class EditableMeshTopologyOptimizer {
         final int allowedEdgeVerDelta = ADD_EDGE_SCOPE.get().allowedEdgeVersionDelta(mesh);
         if (existing != null && existing.matchesTopology(edgeVer, allowedEdgeVerDelta, edges, points)) {
             if (needCoordinates || needSpatialGrid) {
-                existing.ensureCoordinatesAndGrid(points, posVer, needSpatialGrid);
+                existing.ensureCoordinatesAndGrid(points, posVer, mutationEpoch, needSpatialGrid);
             }
             return existing;
         }
 
-        final MeshIndex built = MeshIndex.build(points, edges, edgeVer, posVer, needCoordinates, needSpatialGrid);
+        final MeshIndex built =
+                MeshIndex.build(points, edges, edgeVer, posVer, mutationEpoch, needCoordinates, needSpatialGrid);
         MESH_INDICES.remove(mesh);
         MESH_INDICES.computeIfAbsent(mesh, ignored -> built);
         return built;
@@ -878,6 +909,7 @@ public final class EditableMeshTopologyOptimizer {
 
     // Hashes every point so in-place coordinate edits without posVersion bumps invalidate cached coordinates and grids.
     private static long computePointDigest(final List<?> points) throws Throwable {
+        POINT_DIGEST_SCAN_COUNT.incrementAndGet();
         final int size = points.size();
         if (size == 0) {
             return 0L;
@@ -964,6 +996,8 @@ public final class EditableMeshTopologyOptimizer {
         float[] pointY;
         int coordPosVer = Integer.MIN_VALUE;
         long coordPointDigest;
+        long coordMutationEpoch;
+        boolean coordEpochTrusted;
         boolean coordinatesLoaded;
 
         private long[] orderedEdgeKeys;
@@ -1027,6 +1061,7 @@ public final class EditableMeshTopologyOptimizer {
                 final List<?> edges,
                 final int edgeVer,
                 final int posVer,
+                final long mutationEpoch,
                 final boolean loadCoordinates,
                 final boolean buildGrid)
                 throws Throwable {
@@ -1080,7 +1115,7 @@ public final class EditableMeshTopologyOptimizer {
             index.buildUidTable(uids);
             index.rebuildEdgeTables();
             if (loadCoordinates || buildGrid) {
-                index.ensureCoordinatesAndGrid(points, posVer, buildGrid);
+                index.ensureCoordinatesAndGrid(points, posVer, mutationEpoch, buildGrid);
             }
             return index;
         }
@@ -1108,19 +1143,34 @@ public final class EditableMeshTopologyOptimizer {
             return true;
         }
 
-        void ensureCoordinatesAndGrid(final List<?> points, final int posVer, final boolean needSpatialGrid)
+        void advanceCoordEpochIfUnchanged(final long prevEpoch, final long nextEpoch) {
+            if (coordEpochTrusted && coordMutationEpoch == prevEpoch) {
+                coordMutationEpoch = nextEpoch;
+            }
+        }
+
+        void ensureCoordinatesAndGrid(
+                final List<?> points, final int posVer, final long mutationEpoch, final boolean needSpatialGrid)
                 throws Throwable {
+            final boolean epochActive = MeshEditTopologyPatcher.isEditableMeshPatched();
             boolean coordsChanged = !coordinatesLoaded || coordPosVer != posVer;
             boolean digestKnown = false;
             long currentDigest = coordPointDigest;
             if (!coordsChanged) {
-                currentDigest = computePointDigest(points);
-                digestKnown = true;
-                if (currentDigest != coordPointDigest) {
-                    coordsChanged = true;
+                if (epochActive && coordEpochTrusted) {
+                    if (coordMutationEpoch != mutationEpoch) {
+                        coordsChanged = true;
+                    }
+                } else {
+                    currentDigest = computePointDigest(points);
+                    digestKnown = true;
+                    if (currentDigest != coordPointDigest) {
+                        coordsChanged = true;
+                    }
                 }
             }
             if (coordsChanged) {
+                COORD_LOAD_COUNT.incrementAndGet();
                 if (pointX == null || pointX.length < pointCount) {
                     pointX = new float[pointCount];
                     pointY = new float[pointCount];
@@ -1142,6 +1192,8 @@ public final class EditableMeshTopologyOptimizer {
                 }
                 coordPosVer = posVer;
                 coordPointDigest = hash;
+                coordMutationEpoch = mutationEpoch;
+                coordEpochTrusted = epochActive;
                 coordinatesLoaded = true;
                 gridCells = null;
             }

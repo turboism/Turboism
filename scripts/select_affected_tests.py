@@ -16,6 +16,7 @@ configuration, `sdk/**`, `core/**`, `plugins/build.gradle.kts`, or an unmapped
 Developers can preview selected tasks locally with:
     python3 scripts/select_affected_tests.py --paths <repo-relative-path> [...]
 """
+
 from __future__ import annotations
 
 import argparse
@@ -29,53 +30,57 @@ from typing import NamedTuple
 
 ROOT = Path(__file__).resolve().parents[1]
 
-ROOT_FALLBACK_FILES = frozenset({
-    'build.gradle.kts',
-    'settings.gradle.kts',
-    'gradle.properties',
-    'gradlew',
-    'gradlew.bat',
-    'plugins/build.gradle.kts',
-})
-
-FALLBACK_PREFIXES = (
-    'gradle/',
-    'buildSrc/',
-    'sdk/',
-    'core/',
+ROOT_FALLBACK_FILES = frozenset(
+    {
+        "build.gradle.kts",
+        "settings.gradle.kts",
+        "gradle.properties",
+        "gradlew",
+        "gradlew.bat",
+        "plugins/build.gradle.kts",
+    }
 )
 
-PYTHON_SDK_EXACT_PATHS = frozenset({
-    'scripts/generate_python_sdk.py',
-    'scripts/test/run_host_tooling_selftest.py',
-    'scripts/test/test_generate_python_sdk.py',
-    'scripts/test/test_python_worker_sandbox.py',
-    'sdk/api-contracts/python-current.json',
-})
+FALLBACK_PREFIXES = (
+    "gradle/",
+    "buildSrc/",
+    "sdk/",
+    "core/",
+)
+
+PYTHON_SDK_EXACT_PATHS = frozenset(
+    {
+        "scripts/generate_python_sdk.py",
+        "scripts/test/run_host_tooling_selftest.py",
+        "scripts/test/test_generate_python_sdk.py",
+        "scripts/test/test_python_worker_sandbox.py",
+        "sdk/api-contracts/python-current.json",
+    }
+)
 
 PYTHON_SDK_PREFIXES = (
-    'scripts/python_sdk_template/',
-    'scripts/sdk-api/',
-    'sdk/',
+    "scripts/python_sdk_template/",
+    "scripts/sdk-api/",
+    "sdk/",
 )
 
 PYTHON_RUNTIME_HOST_PREFIXES = (
-    'runtime/src/main/java/dev/turboism/script/',
-    'runtime/src/test/java/dev/turboism/script/',
+    "runtime/src/main/java/dev/turboism/script/",
+    "runtime/src/test/java/dev/turboism/script/",
 )
 
 PYTHON_RUNTIME_HOST_FILE_PREFIXES = (
-    'runtime/src/main/java/dev/turboism/kernel/Python',
-    'runtime/src/test/java/dev/turboism/kernel/Python',
-    'runtime/src/main/java/dev/turboism/pluginmanagement/Python',
-    'runtime/src/test/java/dev/turboism/pluginmanagement/Python',
+    "runtime/src/main/java/dev/turboism/kernel/Python",
+    "runtime/src/test/java/dev/turboism/kernel/Python",
+    "runtime/src/main/java/dev/turboism/pluginmanagement/Python",
+    "runtime/src/test/java/dev/turboism/pluginmanagement/Python",
 )
 
-PYTHON_SDK_API_TASK = 'checkPythonSdkApiCurrent'
-PYTHON_SDK_SELFTEST_TASK = 'checkPythonSdkSelfTest'
-PYTHON_RUNTIME_TEST_TASK = ':runtime:pythonRuntimeTests'
+PYTHON_SDK_API_TASK = "checkPythonSdkApiCurrent"
+PYTHON_SDK_SELFTEST_TASK = "checkPythonSdkSelfTest"
+PYTHON_RUNTIME_TEST_TASK = ":runtime:pythonRuntimeTests"
 
-SHARED_PLUGIN_PREFIX = 'plugins/shared/'
+SHARED_PLUGIN_PREFIX = "plugins/shared/"
 
 
 class RootGateRule(NamedTuple):
@@ -91,113 +96,115 @@ class RootGateRule(NamedTuple):
 # Inputs stay aligned with the Gradle task declarations in `gradle/verification/*.gradle.kts`,
 # `gradle/sdk-api.gradle.kts`, and `gradle/image-archive-validation.gradle.kts`.
 ROOT_GATE_RULES: dict[str, RootGateRule] = {
-    'checkBootstrapReceipt': RootGateRule(
-        exact=frozenset({
-            'scripts/test/test_bootstrap_receipt.py',
-            'packaging/framework-update-layout.json',
-            'packaging/windows-installer/bootstrap-receipt.ps1',
-            'packaging/windows-installer/assemble-release.sh',
-            'packaging/windows-installer/installer.nsi',
-            'packaging/windows-installer/configure_turboism.ps1',
-            'packaging/windows-installer/launch-cubism-turboism.ps1',
-            'runtime/src/main/java/dev/turboism/update/UpdateManifestEntry.java',
-        }),
+    "checkBootstrapReceipt": RootGateRule(
+        exact=frozenset(
+            {
+                "scripts/test/test_bootstrap_receipt.py",
+                "packaging/framework-update-layout.json",
+                "packaging/windows-installer/bootstrap-receipt.ps1",
+                "packaging/windows-installer/assemble-release.sh",
+                "packaging/windows-installer/installer.nsi",
+                "packaging/windows-installer/configure_turboism.ps1",
+                "packaging/windows-installer/launch-cubism-turboism.ps1",
+                "runtime/src/main/java/dev/turboism/update/UpdateManifestEntry.java",
+            }
+        ),
+        prefixes=("scripts/release/turboism_release/",),
+    ),
+    "checkFrameworkUpdateTooling": RootGateRule(
+        exact=frozenset(
+            {
+                ".github/workflows/release.yml",
+                ".github/workflows/release-github-only.yml",
+                ".github/workflows/framework-release-signing.yml",
+                "scripts/test/test_release_tooling.py",
+                "bootstrap/build.gradle.kts",
+                "LICENSE",
+            }
+        ),
         prefixes=(
-            'scripts/release/turboism_release/',
+            "scripts/release/",
+            "packaging/",
         ),
+        globs=("scripts/test/test_framework_*.py",),
     ),
-    'checkFrameworkUpdateTooling': RootGateRule(
-        exact=frozenset({
-            '.github/workflows/release.yml',
-            '.github/workflows/release-github-only.yml',
-            '.github/workflows/framework-release-signing.yml',
-            'scripts/test/test_release_tooling.py',
-            'bootstrap/build.gradle.kts',
-            'LICENSE',
-        }),
+    "checkHostToolingSelfTest": RootGateRule(
         prefixes=(
-            'scripts/release/',
-            'packaging/',
-        ),
-        globs=(
-            'scripts/test/test_framework_*.py',
+            "scripts/host-validation/",
+            "scripts/dev/",
+            "scripts/test/",
+            "scripts/turboism_dev/",
+            "docs/cubism-version-matrix/",
+            "compatibility/",
+            "scripts/preview/",
+            "scripts/python_sdk_template/",
         ),
     ),
-    'checkHostToolingSelfTest': RootGateRule(
+    "checkLocalizedChangelogsSelfTest": RootGateRule(
+        exact=frozenset(
+            {
+                "scripts/release/render_localized_changelogs.py",
+                "scripts/test/test_render_localized_changelogs.py",
+            }
+        ),
+    ),
+    "checkNativeHookHandles": RootGateRule(
+        prefixes=("testing/host-validation/image-archive/",),
+    ),
+    "checkNativeTextureFactorySelection": RootGateRule(
+        prefixes=("testing/host-validation/image-archive/",),
+    ),
+    "checkPerformanceProbeReports": RootGateRule(
+        exact=frozenset(
+            {
+                "scripts/preview/verify-cubism-performance-probe.py",
+                "scripts/test/test_image_performance_probe.py",
+            }
+        ),
+    ),
+    "checkPluginEventReference": RootGateRule(
+        exact=frozenset(
+            {
+                "scripts/plugin_event_metadata.py",
+                "scripts/test/generate_plugin_event_reference.py",
+            }
+        ),
+        globs=("plugins/*/src/main/resources/META-INF/turboism/plugin.json",),
+    ),
+    "checkSdkApiBaselineTool": RootGateRule(
+        exact=frozenset(
+            {
+                "scripts/test/test_sdk_api_baseline.sh",
+            }
+        ),
+        prefixes=("scripts/sdk-api/",),
+        globs=("scripts/test/sdk_api_baseline_selftest*.py",),
+    ),
+    "checkStructuredChangelogSelfTest": RootGateRule(
+        exact=frozenset(
+            {
+                "distribution/changelog.json",
+                "scripts/release/changelog.py",
+                "scripts/release/turboism_release/changelog.py",
+                "scripts/test/test_structured_changelog.py",
+            }
+        ),
+    ),
+    "checkVerificationSources": RootGateRule(
+        exact=frozenset(
+            {
+                "scripts/generate_verification_sources.py",
+                "compatibility/cubism/reviewed-releases.json",
+                "scripts/preview/reviewed_host_artifacts.py",
+            }
+        ),
         prefixes=(
-            'scripts/host-validation/',
-            'scripts/dev/',
-            'scripts/test/',
-            'scripts/turboism_dev/',
-            'docs/cubism-version-matrix/',
-            'compatibility/',
-            'scripts/preview/',
-            'scripts/python_sdk_template/',
-        ),
-    ),
-    'checkLocalizedChangelogsSelfTest': RootGateRule(
-        exact=frozenset({
-            'scripts/release/render_localized_changelogs.py',
-            'scripts/test/test_render_localized_changelogs.py',
-        }),
-    ),
-    'checkNativeHookHandles': RootGateRule(
-        prefixes=(
-            'testing/host-validation/image-archive/',
-        ),
-    ),
-    'checkNativeTextureFactorySelection': RootGateRule(
-        prefixes=(
-            'testing/host-validation/image-archive/',
-        ),
-    ),
-    'checkPerformanceProbeReports': RootGateRule(
-        exact=frozenset({
-            'scripts/preview/verify-cubism-performance-probe.py',
-            'scripts/test/test_image_performance_probe.py',
-        }),
-    ),
-    'checkPluginEventReference': RootGateRule(
-        exact=frozenset({
-            'scripts/plugin_event_metadata.py',
-            'scripts/test/generate_plugin_event_reference.py',
-        }),
-        globs=(
-            'plugins/*/src/main/resources/META-INF/turboism/plugin.json',
-        ),
-    ),
-    'checkSdkApiBaselineTool': RootGateRule(
-        exact=frozenset({
-            'scripts/test/test_sdk_api_baseline.sh',
-        }),
-        prefixes=(
-            'scripts/sdk-api/',
-        ),
-        globs=(
-            'scripts/test/sdk_api_baseline_selftest*.py',
-        ),
-    ),
-    'checkStructuredChangelogSelfTest': RootGateRule(
-        exact=frozenset({
-            'distribution/changelog.json',
-            'scripts/release/changelog.py',
-            'scripts/release/turboism_release/changelog.py',
-            'scripts/test/test_structured_changelog.py',
-        }),
-    ),
-    'checkVerificationSources': RootGateRule(
-        exact=frozenset({
-            'scripts/generate_verification_sources.py',
-            'compatibility/cubism/reviewed-releases.json',
-            'scripts/preview/reviewed_host_artifacts.py',
-        }),
-        prefixes=(
-            'scripts/verification-sources/',
-            'scripts/turboism_dev/',
-            'runtime/src/main/resources/dev/turboism/adapter/cubism/target-classes/',
-            'runtime/src/main/java/dev/turboism/mapping/verification/',
-            'runtime/src/main/java/dev/turboism/adapter/cubism/',
-            'runtime/src/main/java/dev/turboism/ui/',
+            "scripts/verification-sources/",
+            "scripts/turboism_dev/",
+            "runtime/src/main/resources/dev/turboism/adapter/cubism/target-classes/",
+            "runtime/src/main/java/dev/turboism/mapping/verification/",
+            "runtime/src/main/java/dev/turboism/adapter/cubism/",
+            "runtime/src/main/java/dev/turboism/ui/",
         ),
     ),
 }
@@ -206,49 +213,44 @@ ROOT_GATE_RULES: dict[str, RootGateRule] = {
 # intentionally omitted from PR path selection, mapped to a non-empty rationale.
 ROOT_GATE_EXCLUSIONS: dict[str, str] = {}
 
-_KOTLIN_COMMENT_OR_STRING_RE = re.compile(
-    r'"(?:\\.|[^"\\])*"|/\*[\s\S]*?\*/|//[^\n]*'
-)
-_PROJECT_DEP_RE = re.compile(
-    r'\bproject\s*\(\s*(?:path\s*=\s*)?"(:[^"]+)"'
-)
-_DEPENDS_ON_CALL_RE = re.compile(r'\bdependsOn\s*\(([^)]*)\)')
+_KOTLIN_COMMENT_OR_STRING_RE = re.compile(r'"(?:\\.|[^"\\])*"|/\*[\s\S]*?\*/|//[^\n]*')
+_PROJECT_DEP_RE = re.compile(r'\bproject\s*\(\s*(?:path\s*=\s*)?"(:[^"]+)"')
+_DEPENDS_ON_CALL_RE = re.compile(r"\bdependsOn\s*\(([^)]*)\)")
 _JAR_TASK_REF_RE = re.compile(r'"(:[^"]+):jar"')
 _PLUGIN_ID_RE = re.compile(r'\bid\s*\(\s*"([^"]+)"\s*\)')
 _JAVA_SRCDIR_ROOT_FILE_RE = re.compile(
     r'\bjava\.srcDir\s*\(\s*rootProject\.file\s*\(\s*"([^"]+)"\s*\)\s*\)'
 )
-_JAVA_SRCDIR_REL_RE = re.compile(
-    r'\bjava\.srcDir\s*\(\s*(?:file\s*\(\s*)?"([^"]+)"\s*\)?\s*\)'
-)
+_JAVA_SRCDIR_REL_RE = re.compile(r'\bjava\.srcDir\s*\(\s*(?:file\s*\(\s*)?"([^"]+)"\s*\)?\s*\)')
 
 
 def _strip_kotlin_comments(text: str) -> str:
     """Remove `//` and `/* ... */` comments while preserving quoted string literals."""
+
     def _replace(match: re.Match[str]) -> str:
         token = match.group(0)
-        return token if token.startswith('"') else ' '
+        return token if token.startswith('"') else " "
 
     return _KOTLIN_COMMENT_OR_STRING_RE.sub(_replace, text)
 
 
 def _normalize_repo_path(path: str) -> str:
-    normalized = path.replace('\\', '/')
-    while normalized.startswith('./'):
+    normalized = path.replace("\\", "/")
+    while normalized.startswith("./"):
         normalized = normalized[2:]
-    return normalized.rstrip('/')
+    return normalized.rstrip("/")
 
 
 def _parse_project_refs(script_text: str, known_projects: set[str]) -> set[str]:
     """Extract known Gradle subproject references from a comment-stripped Kotlin build script."""
     deps: set[str] = set()
     for match in _PROJECT_DEP_RE.finditer(script_text):
-        candidate = ':' + match.group(1).lstrip(':')
+        candidate = ":" + match.group(1).lstrip(":")
         if candidate in known_projects:
             deps.add(candidate)
     for call_match in _DEPENDS_ON_CALL_RE.finditer(script_text):
         for jar_match in _JAR_TASK_REF_RE.finditer(call_match.group(1)):
-            candidate = ':' + jar_match.group(1).lstrip(':')
+            candidate = ":" + jar_match.group(1).lstrip(":")
             if candidate in known_projects:
                 deps.add(candidate)
     return deps
@@ -256,15 +258,15 @@ def _parse_project_refs(script_text: str, known_projects: set[str]) -> set[str]:
 
 def parse_convention_dependencies(root: Path, known_projects: set[str]) -> dict[str, set[str]]:
     """Parse `buildSrc` convention plugins to map plugin IDs to their transitive project deps."""
-    conventions_dir = root / 'buildSrc' / 'src' / 'main' / 'kotlin'
+    conventions_dir = root / "buildSrc" / "src" / "main" / "kotlin"
     if not conventions_dir.is_dir():
         return {}
 
     direct_deps: dict[str, set[str]] = {}
     applied_plugins: dict[str, set[str]] = {}
-    for script_path in sorted(conventions_dir.glob('*.gradle.kts')):
-        plugin_id = script_path.name.removesuffix('.gradle.kts')
-        stripped = _strip_kotlin_comments(script_path.read_text(encoding='utf-8'))
+    for script_path in sorted(conventions_dir.glob("*.gradle.kts")):
+        plugin_id = script_path.name.removesuffix(".gradle.kts")
+        stripped = _strip_kotlin_comments(script_path.read_text(encoding="utf-8"))
         direct_deps[plugin_id] = _parse_project_refs(stripped, known_projects)
         applied_plugins[plugin_id] = set(_PLUGIN_ID_RE.findall(stripped))
 
@@ -288,14 +290,14 @@ def _parse_external_src_dirs(script_text: str, rel_dir: str) -> set[str]:
     """Extract normalized repo-relative directories declared via `java.srcDir(...)`."""
     dirs: set[str] = set()
     for match in _JAVA_SRCDIR_ROOT_FILE_RE.finditer(script_text):
-        raw = match.group(1).replace('\\', '/')
-        norm = posixpath.normpath(raw).lstrip('./').rstrip('/')
-        if norm and norm != '.' and not norm.startswith('..'):
+        raw = match.group(1).replace("\\", "/")
+        norm = posixpath.normpath(raw).lstrip("./").rstrip("/")
+        if norm and norm != "." and not norm.startswith(".."):
             dirs.add(norm)
     for match in _JAVA_SRCDIR_REL_RE.finditer(script_text):
-        raw = match.group(1).replace('\\', '/')
-        norm = posixpath.normpath(posixpath.join(rel_dir, raw)).lstrip('./').rstrip('/')
-        if norm and norm != '.' and not norm.startswith('..'):
+        raw = match.group(1).replace("\\", "/")
+        norm = posixpath.normpath(posixpath.join(rel_dir, raw)).lstrip("./").rstrip("/")
+        if norm and norm != "." and not norm.startswith(".."):
             dirs.add(norm)
     return dirs
 
@@ -311,10 +313,10 @@ def build_project_graph(
     external_src_dirs: dict[str, set[str]] = {}
 
     for rel_dir, gradle_path in sorted(dir_to_project.items()):
-        build_file = root / rel_dir / 'build.gradle.kts'
+        build_file = root / rel_dir / "build.gradle.kts"
         if not build_file.is_file():
             continue
-        stripped = _strip_kotlin_comments(build_file.read_text(encoding='utf-8'))
+        stripped = _strip_kotlin_comments(build_file.read_text(encoding="utf-8"))
 
         deps = _parse_project_refs(stripped, known_projects)
         for plugin_id in _PLUGIN_ID_RE.findall(stripped):
@@ -348,27 +350,27 @@ def expand_reverse_dependents(
 
 def parse_subprojects(settings_text: str) -> dict[str, str]:
     """Return a mapping of relative project directory (posix) -> Gradle path (e.g. `:plugins:demo`)."""
-    include_match = re.search(r'\binclude\s*\(([\s\S]*?)\)', settings_text)
+    include_match = re.search(r"\binclude\s*\(([\s\S]*?)\)", settings_text)
     if not include_match:
-        raise ValueError('settings.gradle.kts does not declare include(...)')
+        raise ValueError("settings.gradle.kts does not declare include(...)")
 
     included = re.findall(r'"([^"]+)"', include_match.group(1))
     if not included:
-        raise ValueError('settings.gradle.kts include(...) declares no subprojects')
+        raise ValueError("settings.gradle.kts include(...) declares no subprojects")
 
     dir_overrides: dict[str, str] = {}
     for match in re.finditer(
         r'project\("([^"]+)"\)\.projectDir\s*=\s*file\("([^"]+)"\)',
         settings_text,
     ):
-        gradle_path = ':' + match.group(1).lstrip(':')
-        rel_dir = match.group(2).strip('/').replace('\\', '/')
+        gradle_path = ":" + match.group(1).lstrip(":")
+        rel_dir = match.group(2).strip("/").replace("\\", "/")
         dir_overrides[gradle_path] = rel_dir
 
     dir_to_project: dict[str, str] = {}
     for raw in included:
-        gradle_path = ':' + raw.lstrip(':')
-        default_dir = raw.lstrip(':').replace(':', '/')
+        gradle_path = ":" + raw.lstrip(":")
+        default_dir = raw.lstrip(":").replace(":", "/")
         rel_dir = dir_overrides.get(gradle_path, default_dir)
         dir_to_project[rel_dir] = gradle_path
     return dir_to_project
@@ -376,7 +378,7 @@ def parse_subprojects(settings_text: str) -> dict[str, str]:
 
 def all_module_test_tasks(dir_to_project: dict[str, str]) -> list[str]:
     """Return sorted `:test` tasks for every subproject (matching `@all-module-tests`)."""
-    return sorted(f'{project}:test' for project in dir_to_project.values())
+    return sorted(f"{project}:test" for project in dir_to_project.values())
 
 
 def all_root_gate_tasks() -> list[str]:
@@ -391,27 +393,27 @@ def all_fallback_tasks(dir_to_project: dict[str, str]) -> list[str]:
 
 def _glob_matches(pattern: str, path: str) -> bool:
     """Match a normalized POSIX relative path against a segment-aware glob pattern."""
-    regex_parts: list[str] = ['^']
+    regex_parts: list[str] = ["^"]
     index = 0
     length = len(pattern)
     while index < length:
-        if pattern.startswith('**/', index):
-            regex_parts.append('(?:.+/)?')
+        if pattern.startswith("**/", index):
+            regex_parts.append("(?:.+/)?")
             index += 3
-        elif pattern[index:index + 2] == '**':
-            regex_parts.append('.*')
+        elif pattern[index : index + 2] == "**":
+            regex_parts.append(".*")
             index += 2
-        elif pattern[index] == '*':
-            regex_parts.append('[^/]*')
+        elif pattern[index] == "*":
+            regex_parts.append("[^/]*")
             index += 1
-        elif pattern[index] == '?':
-            regex_parts.append('[^/]')
+        elif pattern[index] == "?":
+            regex_parts.append("[^/]")
             index += 1
         else:
             regex_parts.append(re.escape(pattern[index]))
             index += 1
-    regex_parts.append('$')
-    return re.match(''.join(regex_parts), path) is not None
+    regex_parts.append("$")
+    return re.match("".join(regex_parts), path) is not None
 
 
 def _rule_matches_path(rule: RootGateRule, normalized_path: str) -> bool:
@@ -419,8 +421,8 @@ def _rule_matches_path(rule: RootGateRule, normalized_path: str) -> bool:
     if normalized_path in rule.exact:
         return True
     for prefix in rule.prefixes:
-        bare = prefix.rstrip('/')
-        if normalized_path == bare or normalized_path.startswith(bare + '/'):
+        bare = prefix.rstrip("/")
+        if normalized_path == bare or normalized_path.startswith(bare + "/"):
             return True
     return any(_glob_matches(pattern, normalized_path) for pattern in rule.globs)
 
@@ -445,7 +447,7 @@ def triggers_all_module_fallback(path: str) -> bool:
         return False
     if normalized in ROOT_FALLBACK_FILES:
         return True
-    if '/' not in normalized and normalized.endswith('.gradle.kts'):
+    if "/" not in normalized and normalized.endswith(".gradle.kts"):
         return True
     return normalized.startswith(FALLBACK_PREFIXES)
 
@@ -458,7 +460,7 @@ def triggers_python_sdk_checks(path: str) -> bool:
     if normalized in PYTHON_SDK_EXACT_PATHS:
         return True
     for prefix in PYTHON_SDK_PREFIXES + PYTHON_RUNTIME_HOST_PREFIXES:
-        if normalized == prefix.rstrip('/') or normalized.startswith(prefix):
+        if normalized == prefix.rstrip("/") or normalized.startswith(prefix):
             return True
     return normalized.startswith(PYTHON_RUNTIME_HOST_FILE_PREFIXES)
 
@@ -468,9 +470,9 @@ def _with_python_sdk_tasks(tasks: set[str], *, python_sdk_affected: bool) -> lis
     selected = set(tasks)
     if python_sdk_affected:
         selected.add(PYTHON_SDK_API_TASK)
-        if 'checkHostToolingSelfTest' not in selected:
+        if "checkHostToolingSelfTest" not in selected:
             selected.add(PYTHON_SDK_SELFTEST_TASK)
-        if ':runtime:test' not in selected:
+        if ":runtime:test" not in selected:
             selected.add(PYTHON_RUNTIME_TEST_TASK)
     return sorted(selected)
 
@@ -498,7 +500,9 @@ def select_test_tasks(
 
     # Match longest subproject directory prefix first so nested projects win cleanly.
     ordered_dirs = sorted(dir_to_project.items(), key=lambda item: len(item[0]), reverse=True)
-    ordered_src_dirs = sorted(external_src_dirs.items(), key=lambda item: len(item[0]), reverse=True)
+    ordered_src_dirs = sorted(
+        external_src_dirs.items(), key=lambda item: len(item[0]), reverse=True
+    )
 
     directly_affected: set[str] = set()
     for raw_path in changed_paths:
@@ -508,26 +512,25 @@ def select_test_tasks(
 
         matched_subproject = False
         for rel_dir, gradle_path in ordered_dirs:
-            if normalized == rel_dir or normalized.startswith(rel_dir + '/'):
+            if normalized == rel_dir or normalized.startswith(rel_dir + "/"):
                 directly_affected.add(gradle_path)
                 matched_subproject = True
                 break
 
         matched_external = False
         for src_dir, consumers in ordered_src_dirs:
-            if normalized == src_dir or normalized.startswith(src_dir + '/'):
+            if normalized == src_dir or normalized.startswith(src_dir + "/"):
                 directly_affected.update(consumers)
                 matched_external = True
 
-        is_shared_plugin_path = (
-            normalized == SHARED_PLUGIN_PREFIX.rstrip('/')
-            or normalized.startswith(SHARED_PLUGIN_PREFIX)
-        )
+        is_shared_plugin_path = normalized == SHARED_PLUGIN_PREFIX.rstrip(
+            "/"
+        ) or normalized.startswith(SHARED_PLUGIN_PREFIX)
         if is_shared_plugin_path and not matched_external and not matched_subproject:
             return all_fallback_tasks(dir_to_project)
 
     affected = expand_reverse_dependents(directly_affected, reverse_deps)
-    selected_tasks = {f'{project}:test' for project in affected}
+    selected_tasks = {f"{project}:test" for project in affected}
     selected_tasks.update(select_root_gate_tasks(changed_paths))
     return _with_python_sdk_tasks(selected_tasks, python_sdk_affected=python_sdk_affected)
 
@@ -536,9 +539,9 @@ def git_changed_paths(root: Path, base: str, head: str) -> list[str] | None:
     """Return paths changed between `base` and `head`, or None on failure (fail closed)."""
     if not base or not base.strip():
         return None
-    for diff_spec in (f'{base}...{head}', f'{base}..{head}'):
+    for diff_spec in (f"{base}...{head}", f"{base}..{head}"):
         result = subprocess.run(
-            ['git', 'diff', '--name-only', diff_spec],
+            ["git", "diff", "--name-only", diff_spec],
             cwd=root,
             capture_output=True,
             text=True,
@@ -550,18 +553,18 @@ def git_changed_paths(root: Path, base: str, head: str) -> list[str] | None:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--root', type=Path, default=ROOT, help='Repository root directory')
-    parser.add_argument('--base', default='', help='Base commit SHA to diff against')
-    parser.add_argument('--head', default='HEAD', help='Head commit ref (default: HEAD)')
+    parser.add_argument("--root", type=Path, default=ROOT, help="Repository root directory")
+    parser.add_argument("--base", default="", help="Base commit SHA to diff against")
+    parser.add_argument("--head", default="HEAD", help="Head commit ref (default: HEAD)")
     parser.add_argument(
-        '--paths',
-        nargs='*',
+        "--paths",
+        nargs="*",
         default=None,
-        help='Explicit repo-relative changed paths (skips git diff; for testing)',
+        help="Explicit repo-relative changed paths (skips git diff; for testing)",
     )
     args = parser.parse_args(argv)
 
-    settings_text = (args.root / 'settings.gradle.kts').read_text(encoding='utf-8')
+    settings_text = (args.root / "settings.gradle.kts").read_text(encoding="utf-8")
     dir_to_project = parse_subprojects(settings_text)
 
     if args.paths is not None:
@@ -570,8 +573,8 @@ def main(argv: list[str] | None = None) -> int:
         changed = git_changed_paths(args.root, args.base, args.head)
         if changed is None:
             print(
-                f'select_affected_tests: unable to diff against base {args.base!r}; '
-                'falling back to all module tests and managed root gates',
+                f"select_affected_tests: unable to diff against base {args.base!r}; "
+                "falling back to all module tests and managed root gates",
                 file=sys.stderr,
             )
             tasks = all_fallback_tasks(dir_to_project)
@@ -583,5 +586,5 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     raise SystemExit(main())

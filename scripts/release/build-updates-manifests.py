@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Build reviewed Updates service manifests from release contracts."""
+
 from __future__ import annotations
 
 import argparse
@@ -16,6 +17,7 @@ if _SCRIPTS_DIR not in sys.path:
 from turboism_release.contracts import ReleaseError, read_document
 
 from turboism_release.artifact_layout import PRODUCT_PRIMARY, LEGACY_PRODUCT_PRIMARY
+
 MEDIA_NAMES = {name for item in PRODUCT_PRIMARY for name in (item, item + ".sha256")}
 LEGACY_MEDIA_NAMES = {name for item in LEGACY_PRODUCT_PRIMARY for name in (item, item + ".sha256")}
 
@@ -59,9 +61,13 @@ def main(argv=None) -> int:
 def framework_manifest(args) -> dict:
     if args.plan is not None or args.catalog_state is not None:
         raise ReleaseError("framework manifest does not accept --plan or --catalog-state")
-    if not isinstance(args.source_run_id, str) or not re.fullmatch(r"[1-9][0-9]{0,19}", args.source_run_id):
+    if not isinstance(args.source_run_id, str) or not re.fullmatch(
+        r"[1-9][0-9]{0,19}", args.source_run_id
+    ):
         raise ReleaseError("--source-run-id must be a positive Actions run ID")
-    if not isinstance(args.source_run_attempt, str) or not re.fullmatch(r"[1-9][0-9]*", args.source_run_attempt):
+    if not isinstance(args.source_run_attempt, str) or not re.fullmatch(
+        r"[1-9][0-9]*", args.source_run_attempt
+    ):
         raise ReleaseError("--source-run-attempt must be positive")
     candidate = read_document(args.candidate.resolve(), "candidate")
     source = candidate.get("source", {})
@@ -76,8 +82,10 @@ def framework_manifest(args) -> dict:
     artifacts = framework.get("artifacts")
     if not isinstance(artifacts, list):
         raise ReleaseError("candidate framework artifacts must be an array")
-    candidates = [{name.format(version=version) for name in roster}
-                  for roster in (MEDIA_NAMES, LEGACY_MEDIA_NAMES)]
+    candidates = [
+        {name.format(version=version) for name in roster}
+        for roster in (MEDIA_NAMES, LEGACY_MEDIA_NAMES)
+    ]
     names = {item.get("name") for item in artifacts if isinstance(item, dict)}
     if names not in candidates or len(artifacts) != len(names):
         raise ReleaseError("candidate must contain a complete canonical framework artifact set")
@@ -97,14 +105,16 @@ def framework_manifest(args) -> dict:
         if not isinstance(media_type, str) or not media_type:
             raise ReleaseError(f"candidate framework artifact {name} has an invalid media type")
         key = f"turboism/releases/{version}/{name}"
-        assets.append({
-            "name": name,
-            "key": key,
-            "url": f"https://updates.turboism.dev/{key}",
-            "mediaType": media_type,
-            "size": size,
-            "sha256": digest,
-        })
+        assets.append(
+            {
+                "name": name,
+                "key": key,
+                "url": f"https://updates.turboism.dev/{key}",
+                "mediaType": media_type,
+                "size": size,
+                "sha256": digest,
+            }
+        )
     if {item["name"] for item in assets} != expected_names:
         raise ReleaseError("candidate framework artifact set is incomplete")
     return {
@@ -127,7 +137,11 @@ def framework_manifest(args) -> dict:
 
 
 def plugin_pointer(args) -> dict:
-    if args.candidate is not None or args.source_run_id is not None or args.source_run_attempt is not None:
+    if (
+        args.candidate is not None
+        or args.source_run_id is not None
+        or args.source_run_attempt is not None
+    ):
         raise ReleaseError("plugin pointer accepts only --plan and --catalog-state")
     plan = read_document(args.plan.resolve(), "plan")
     if plan.get("intent") not in ("plugins", "combined"):
@@ -136,10 +150,18 @@ def plugin_pointer(args) -> dict:
     fingerprint = state.get("catalogFingerprint") if isinstance(state, dict) else None
     expected_plugins = plan.get("plugins", {}).get("expectedCandidates")
     verified_plugins = state.get("plugins") if isinstance(state, dict) else None
-    if not isinstance(fingerprint, dict) or not isinstance(expected_plugins, list) or not isinstance(verified_plugins, list):
+    if (
+        not isinstance(fingerprint, dict)
+        or not isinstance(expected_plugins, list)
+        or not isinstance(verified_plugins, list)
+    ):
         raise ReleaseError("verified catalog state is incomplete")
-    expected = sorted((item.get("id"), item.get("version"), item.get("jarSha256")) for item in expected_plugins)
-    actual = sorted((item.get("id"), item.get("version"), item.get("jarSha256")) for item in verified_plugins)
+    expected = sorted(
+        (item.get("id"), item.get("version"), item.get("jarSha256")) for item in expected_plugins
+    )
+    actual = sorted(
+        (item.get("id"), item.get("version"), item.get("jarSha256")) for item in verified_plugins
+    )
     if expected != actual:
         raise ReleaseError("verified catalog state does not match the planned plugin candidates")
     catalog_version = fingerprint.get("catalogVersion")
@@ -153,7 +175,11 @@ def plugin_pointer(args) -> dict:
         raise ReleaseError("catalog fingerprint generation is invalid")
     if not isinstance(digest, str) or not SHA256.fullmatch(digest):
         raise ReleaseError("catalog fingerprint SHA-256 is invalid")
-    if not isinstance(key_id, str) or not key_id or url != "https://plugin.turboism.dev/api/v2/catalog.json":
+    if (
+        not isinstance(key_id, str)
+        or not key_id
+        or url != "https://plugin.turboism.dev/api/v2/catalog.json"
+    ):
         raise ReleaseError("catalog fingerprint authority is invalid")
     return {
         "schemaVersion": 2,
@@ -172,7 +198,9 @@ def timestamp(value: str) -> None:
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z", value):
         raise ReleaseError("--published-at must be a canonical UTC timestamp")
     try:
-        parsed = dt.datetime.strptime(value, "%Y-%m-%dT%H:%M:%S.%fZ").replace(tzinfo=dt.timezone.utc)
+        parsed = dt.datetime.strptime(value, "%Y-%m-%dT%H:%M:%S.%fZ").replace(
+            tzinfo=dt.timezone.utc
+        )
     except ValueError as failure:
         raise ReleaseError("--published-at is not a real timestamp") from failure
     if parsed.strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z" != value:
@@ -180,7 +208,12 @@ def timestamp(value: str) -> None:
 
 
 def canonical(value: dict) -> bytes:
-    return (json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(",", ":"), sort_keys=True) + "\n").encode("utf-8")
+    return (
+        json.dumps(
+            value, ensure_ascii=False, allow_nan=False, separators=(",", ":"), sort_keys=True
+        )
+        + "\n"
+    ).encode("utf-8")
 
 
 if __name__ == "__main__":

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Exact task-prefix process cleanup. No substring ownership guesses or raw-PID signal fallback."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -23,39 +24,53 @@ class Process:
     environment: tuple[bytes, ...]
 
 
-def read_process(pid: int, proc: Path = Path('/proc'), read_environment: bool = True) -> Process | None:
+def read_process(
+    pid: int, proc: Path = Path("/proc"), read_environment: bool = True
+) -> Process | None:
     directory = proc / str(pid)
     uid = None
     stat = None
     try:
-        status = (directory / 'status').read_text().splitlines()
-        uid = int(next(line for line in status if line.startswith('Uid:')).split()[1])
-        stat = (directory / 'stat').read_text().rsplit(')', 1)[1].split()
+        status = (directory / "status").read_text().splitlines()
+        uid = int(next(line for line in status if line.startswith("Uid:")).split()[1])
+        stat = (directory / "stat").read_text().rsplit(")", 1)[1].split()
         # A non-dumpable zombie can deny environ even to its own UID. It cannot
         # run or own live descendants by this identity and needs no signal.
-        if stat[0] in ('Z', 'X'):
+        if stat[0] in ("Z", "X"):
             return None
-        command = tuple(os.fsdecode(item) for item in (directory / 'cmdline').read_bytes().split(b'\0') if item)
-        environment = tuple((directory / 'environ').read_bytes().split(b'\0')) if read_environment else ()
+        command = tuple(
+            os.fsdecode(item) for item in (directory / "cmdline").read_bytes().split(b"\0") if item
+        )
+        environment = (
+            tuple((directory / "environ").read_bytes().split(b"\0")) if read_environment else ()
+        )
         return Process(pid, int(stat[1]), int(stat[19]), uid, stat[0], command, environment)
     except PermissionError as error:
         if uid == os.getuid():
             # The process may have exited between stat and environ. Recheck only
             # liveness/identity, never waive an unreadable live process.
             try:
-                current_stat = (directory / 'stat').read_text().rsplit(')', 1)[1].split()
-                current_status = (directory / 'status').read_text().splitlines()
-                current_uid = int(next(line for line in current_status if line.startswith('Uid:')).split()[1])
+                current_stat = (directory / "stat").read_text().rsplit(")", 1)[1].split()
+                current_status = (directory / "status").read_text().splitlines()
+                current_uid = int(
+                    next(line for line in current_status if line.startswith("Uid:")).split()[1]
+                )
             except (FileNotFoundError, ProcessLookupError):
                 return None
             except (OSError, ValueError, IndexError, StopIteration) as recheck:
-                raise RuntimeError(f'cannot recheck denied process identity for PID {pid}') from recheck
+                raise RuntimeError(
+                    f"cannot recheck denied process identity for PID {pid}"
+                ) from recheck
             if stat is None or current_stat[19] != stat[19] or current_uid != uid:
-                raise RuntimeError(f'process identity changed after read denial for PID {pid}') from error
-            if current_stat[0] in ('Z', 'X'):
+                raise RuntimeError(
+                    f"process identity changed after read denial for PID {pid}"
+                ) from error
+            if current_stat[0] in ("Z", "X"):
                 return None
-            raise RuntimeError(f'cannot establish same-user process identity for PID {pid}; '
-                               f'state={current_stat[0]} started={current_stat[19]} uid={current_uid}') from error
+            raise RuntimeError(
+                f"cannot establish same-user process identity for PID {pid}; "
+                f"state={current_stat[0]} started={current_stat[19]} uid={current_uid}"
+            ) from error
         return None
     except (OSError, ValueError, IndexError, StopIteration):
         return None
@@ -66,33 +81,40 @@ def normalized(value: str | bytes) -> Path:
 
 
 def tagged(process: Process, task: Path) -> bool:
-    prefix = (task / 'prefix').resolve()
+    prefix = (task / "prefix").resolve()
     for item in process.environment:
-        key, separator, value = item.partition(b'=')
+        key, separator, value = item.partition(b"=")
         if not separator or not value:
             continue
-        if key == b'WINEPREFIX' and normalized(value) in {prefix, prefix / 'pfx'}:
+        if key == b"WINEPREFIX" and normalized(value) in {prefix, prefix / "pfx"}:
             return True
-        if key == b'STEAM_COMPAT_DATA_PATH' and normalized(value) == prefix:
+        if key == b"STEAM_COMPAT_DATA_PATH" and normalized(value) == prefix:
             return True
     # The coordinator may mention a task path in shell text. Only an exact script
     # argv element establishes wrapper ownership, never arbitrary command text.
-    return str(task / 'launch.sh') in process.command
+    return str(task / "launch.sh") in process.command
 
 
-def owned_processes(task: Path, proc: Path = Path('/proc'), self_pid: int | None = None,
-                    uid: int | None = None) -> dict[int, Process]:
+def owned_processes(
+    task: Path, proc: Path = Path("/proc"), self_pid: int | None = None, uid: int | None = None
+) -> dict[int, Process]:
     task = task.resolve()
     uid = os.getuid() if uid is None else uid
     self_pid = os.getpid() if self_pid is None else self_pid
     records = {}
     earliest = 0
-    record = task / 'evidence/identity-before.properties'
-    if record.exists() and (proc / 'stat').is_file():
-        boot = int(next(line.split()[1] for line in (proc / 'stat').read_text().splitlines() if line.startswith('btime ')))
+    record = task / "evidence/identity-before.properties"
+    if record.exists() and (proc / "stat").is_file():
+        boot = int(
+            next(
+                line.split()[1]
+                for line in (proc / "stat").read_text().splitlines()
+                if line.startswith("btime ")
+            )
+        )
         # A task cannot own processes predating its staged identity record. This
         # also avoids querying protected, unrelated long-lived user services.
-        earliest = max(0, int((record.stat().st_mtime - boot - 2) * os.sysconf('SC_CLK_TCK')))
+        earliest = max(0, int((record.stat().st_mtime - boot - 2) * os.sysconf("SC_CLK_TCK")))
     for entry in proc.iterdir():
         if entry.name.isdigit():
             process = read_process(int(entry.name), proc, read_environment=False)
@@ -103,8 +125,14 @@ def owned_processes(task: Path, proc: Path = Path('/proc'), self_pid: int | None
     while current > 0 and current not in excluded:
         excluded.add(current)
         current = records[current].parent if current in records else 0
-    eligible = {pid: process for pid, process in records.items()
-                if pid not in excluded and process.uid == uid and process.started >= earliest and process.state not in ('Z', 'X')}
+    eligible = {
+        pid: process
+        for pid, process in records.items()
+        if pid not in excluded
+        and process.uid == uid
+        and process.started >= earliest
+        and process.state not in ("Z", "X")
+    }
     detailed = (read_process(pid, proc) for pid in eligible)
     eligible = {process.pid: process for process in detailed if process is not None}
     owned = {pid: process for pid, process in eligible.items() if tagged(process, task)}
@@ -119,14 +147,17 @@ def owned_processes(task: Path, proc: Path = Path('/proc'), self_pid: int | None
 
 
 def properties(path: Path) -> dict[str, str]:
-    return dict(line.split('=', 1) for line in path.read_text().splitlines()
-                if '=' in line and not line.startswith('#'))
+    return dict(
+        line.split("=", 1)
+        for line in path.read_text().splitlines()
+        if "=" in line and not line.startswith("#")
+    )
 
 
 def digest(path: Path) -> str:
     value = hashlib.sha256()
-    with path.open('rb') as source:
-        for block in iter(lambda: source.read(65536), b''):
+    with path.open("rb") as source:
+        for block in iter(lambda: source.read(65536), b""):
             value.update(block)
     return value.hexdigest()
 
@@ -134,40 +165,52 @@ def digest(path: Path) -> str:
 def reviewed_host_artifacts():
     """Load the single reviewed-digest reader staged next to this file, else the repository's."""
     here = Path(__file__).resolve()
-    for candidate in (here.with_name('reviewed_host_artifacts.py'),
-                      here.parents[1] / 'preview' / 'reviewed_host_artifacts.py'):
+    for candidate in (
+        here.with_name("reviewed_host_artifacts.py"),
+        here.parents[1] / "preview" / "reviewed_host_artifacts.py",
+    ):
         if candidate.is_file():
-            spec = importlib.util.spec_from_file_location('reviewed_host_artifacts', candidate)
+            spec = importlib.util.spec_from_file_location("reviewed_host_artifacts", candidate)
             module = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(module)
             return module
-    raise RuntimeError('reviewed_host_artifacts.py is unavailable; reviewed host digests unresolvable')
+    raise RuntimeError(
+        "reviewed_host_artifacts.py is unavailable; reviewed host digests unresolvable"
+    )
 
 
 # Install directory per reviewed version this cleanup may verify; digests come from the single source.
 TASK_INSTALL_DIRECTORIES = {
-    '5.2.03': 'Live2D Cubism 5.2',
-    '5.3.02': 'Live2D Cubism 5.3',
-    '5.3.03': 'Live2D Cubism 5.3.03',
+    "5.2.03": "Live2D Cubism 5.2",
+    "5.3.02": "Live2D Cubism 5.3",
+    "5.3.03": "Live2D Cubism 5.3.03",
 }
 
 
 def verify_task(task: Path) -> None:
-    if not task.is_absolute() or task.is_symlink() or (task / 'prefix').is_symlink() or (task / 'prefix/pfx').is_symlink():
-        raise RuntimeError('task/prefix identity is not a normal task-owned directory')
-    identity = properties(task / 'evidence/identity-before.properties')
-    if identity.get('taskId') != task.name:
-        raise RuntimeError('task ID differs from original identity record')
+    if (
+        not task.is_absolute()
+        or task.is_symlink()
+        or (task / "prefix").is_symlink()
+        or (task / "prefix/pfx").is_symlink()
+    ):
+        raise RuntimeError("task/prefix identity is not a normal task-owned directory")
+    identity = properties(task / "evidence/identity-before.properties")
+    if identity.get("taskId") != task.name:
+        raise RuntimeError("task ID differs from original identity record")
     reviewed = reviewed_host_artifacts()
-    roots = {reviewed.sha256(version): directory for version, directory in TASK_INSTALL_DIRECTORIES.items()}
-    expected = identity.get('hostJarSha256', '')
+    roots = {
+        reviewed.sha256(version): directory
+        for version, directory in TASK_INSTALL_DIRECTORIES.items()
+    }
+    expected = identity.get("hostJarSha256", "")
     if expected not in roots:
-        raise RuntimeError('unreviewed task host artifact')
-    cubism = task / 'prefix/pfx/drive_c/Program Files' / roots[expected]
-    if digest(cubism / 'app/lib/Live2D_Cubism.jar') != expected:
-        raise RuntimeError('task Cubism artifact identity changed; no processes signalled')
-    if digest(cubism / 'CubismEditor5.bat') != identity.get('officialBatSha256'):
-        raise RuntimeError('task official BAT identity changed; no processes signalled')
+        raise RuntimeError("unreviewed task host artifact")
+    cubism = task / "prefix/pfx/drive_c/Program Files" / roots[expected]
+    if digest(cubism / "app/lib/Live2D_Cubism.jar") != expected:
+        raise RuntimeError("task Cubism artifact identity changed; no processes signalled")
+    if digest(cubism / "CubismEditor5.bat") != identity.get("officialBatSha256"):
+        raise RuntimeError("task official BAT identity changed; no processes signalled")
 
 
 def send_verified(process: Process, kind: int) -> None:
@@ -179,7 +222,7 @@ def send_verified(process: Process, kind: int) -> None:
         if current is None:
             return
         if current.started != process.started or current.uid != process.uid:
-            raise RuntimeError(f'process identity changed for PID {process.pid}')
+            raise RuntimeError(f"process identity changed for PID {process.pid}")
         signal.pidfd_send_signal(descriptor, kind)
     except ProcessLookupError:
         return
@@ -190,8 +233,8 @@ def send_verified(process: Process, kind: int) -> None:
 
 def clean(task: Path) -> dict[str, str]:
     verify_task(task)
-    if not hasattr(os, 'pidfd_open') or not hasattr(signal, 'pidfd_send_signal'):
-        raise RuntimeError('pidfd identity-safe signalling unavailable; no raw-PID fallback')
+    if not hasattr(os, "pidfd_open") or not hasattr(signal, "pidfd_send_signal"):
+        raise RuntimeError("pidfd identity-safe signalling unavailable; no raw-PID fallback")
     seen = set()
     known: dict[tuple[int, int], Process] = {}
     for kind, seconds in ((signal.SIGTERM, 5), (signal.SIGKILL, 5)):
@@ -201,13 +244,19 @@ def clean(task: Path) -> dict[str, str]:
             known.update({(item.pid, item.started): item for item in processes.values()})
             for identity, previous in known.items():
                 current = read_process(previous.pid)
-                if current is None or current.state in ('Z', 'X'):
+                if current is None or current.state in ("Z", "X"):
                     continue
                 if current.started != previous.started or current.uid != previous.uid:
-                    raise RuntimeError(f'process identity changed during cleanup for PID {previous.pid}')
+                    raise RuntimeError(
+                        f"process identity changed during cleanup for PID {previous.pid}"
+                    )
                 processes[current.pid] = current
             if not processes:
-                return {'trackedProcesses': str(len({(pid, started) for pid, started, _ in seen})), 'survivors': '0', 'cleanupStatus': 'CLEANED'}
+                return {
+                    "trackedProcesses": str(len({(pid, started) for pid, started, _ in seen})),
+                    "survivors": "0",
+                    "cleanupStatus": "CLEANED",
+                }
             for process in processes.values():
                 identity = (process.pid, process.started, kind)
                 if identity not in seen:
@@ -219,44 +268,49 @@ def clean(task: Path) -> dict[str, str]:
     survivors = owned_processes(task)
     for previous in known.values():
         current = read_process(previous.pid)
-        if current is not None and current.state not in ('Z', 'X'):
+        if current is not None and current.state not in ("Z", "X"):
             if current.started != previous.started or current.uid != previous.uid:
-                raise RuntimeError(f'process identity changed during final cleanup check for PID {previous.pid}')
+                raise RuntimeError(
+                    f"process identity changed during final cleanup check for PID {previous.pid}"
+                )
             survivors[current.pid] = current
-    return {'trackedProcesses': str(len({(pid, started) for pid, started, _ in seen})),
-            'survivors': str(len(survivors)), 'cleanupStatus': 'FAILED' if survivors else 'CLEANED'}
+    return {
+        "trackedProcesses": str(len({(pid, started) for pid, started, _ in seen})),
+        "survivors": str(len(survivors)),
+        "cleanupStatus": "FAILED" if survivors else "CLEANED",
+    }
 
 
 def main(arguments: list[str]) -> int:
     # Same first two argument roles as the existing runner cleanup seam.
     pid_file, wine_prefix = Path(arguments[0]).absolute(), Path(arguments[1]).absolute()
     task = wine_prefix.parent.parent
-    if wine_prefix != task / 'prefix/pfx' or pid_file != task / 'evidence/wrapper.pid':
-        raise RuntimeError('cleanup arguments do not describe one task')
-    if properties(task / 'evidence/identity-before.properties').get('taskId') != task.name:
-        raise RuntimeError('task identity absent; refusing cleanup and diagnostic writes')
-    result = {'taskDir': str(task)}
+    if wine_prefix != task / "prefix/pfx" or pid_file != task / "evidence/wrapper.pid":
+        raise RuntimeError("cleanup arguments do not describe one task")
+    if properties(task / "evidence/identity-before.properties").get("taskId") != task.name:
+        raise RuntimeError("task identity absent; refusing cleanup and diagnostic writes")
+    result = {"taskDir": str(task)}
     try:
         result.update(clean(task))
     except Exception as error:
-        result.update(cleanupStatus='BLOCKED', error=str(error))
-    output = task / 'evidence/task-process-cleanup.properties'
-    stamp = f'{time.time_ns()}-{os.getpid()}'
+        result.update(cleanupStatus="BLOCKED", error=str(error))
+    output = task / "evidence/task-process-cleanup.properties"
+    stamp = f"{time.time_ns()}-{os.getpid()}"
     if output.is_symlink():
-        raise RuntimeError('cleanup evidence is a symlink')
+        raise RuntimeError("cleanup evidence is a symlink")
     if output.exists():
-        prior = output.with_name(f'task-process-cleanup-prior-{stamp}.properties')
-        with prior.open('xb') as saved:
+        prior = output.with_name(f"task-process-cleanup-prior-{stamp}.properties")
+        with prior.open("xb") as saved:
             saved.write(output.read_bytes())
-        result['previousAttempt'] = prior.name
-    text = ''.join(f'{key}={value}\n' for key, value in result.items())
-    attempt = output.with_name(f'task-process-cleanup-{stamp}.properties')
-    with attempt.open('x') as saved:
+        result["previousAttempt"] = prior.name
+    text = "".join(f"{key}={value}\n" for key, value in result.items())
+    attempt = output.with_name(f"task-process-cleanup-{stamp}.properties")
+    with attempt.open("x") as saved:
         saved.write(text)
     output.write_text(text)
-    print(text, end='')
-    return 0 if result.get('cleanupStatus') == 'CLEANED' else 1
+    print(text, end="")
+    return 0 if result.get("cleanupStatus") == "CLEANED" else 1
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     raise SystemExit(main(sys.argv[1:]))

@@ -6,14 +6,13 @@ import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
 import java.lang.ref.WeakReference;
-import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Properties;
 import java.util.WeakHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.LongAdder;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -48,6 +47,7 @@ public final class SceneHandlerCacheBridge implements AutoCloseable {
     private static final long INITIAL_EPOCH = 1L;
     private static final int MAX_DEFERRED_ENTITIES = 16;
     private static final WeakReference<?>[] EMPTY_HANDLERS = new WeakReference<?>[0];
+    private static final WeakReference<List<Object>> EMPTY_LIST_REF = new WeakReference<>(List.of());
     private static final String OBJECT_INTERNAL = "java/lang/Object";
     private static final String LIST_INTERNAL = "java/util/List";
     private static final String PREDICATE_INTERNAL = "java/util/function/Predicate";
@@ -76,17 +76,36 @@ public final class SceneHandlerCacheBridge implements AutoCloseable {
 
     private volatile long epoch = INITIAL_EPOCH;
     private boolean hasLiveEntries;
-    private int pendingEntityCount;
+    private volatile int pendingEntityCount;
+    private volatile FastHit lastHit;
     private Properties installedProperties;
 
-    private long lookups;
-    private long hits;
+    private final LongAdder lookups = new LongAdder();
+    private final LongAdder hits = new LongAdder();
     private long misses;
     private long invalidations;
     private long skippedInvalidations;
     private long observerFailures;
 
-    private record CachedEntry(long epoch, WeakReference<?>[] handlers) {}
+    private record FastHit(long epoch, WeakReference<Object> sceneGraphRef, WeakReference<List<Object>> handlersRef) {}
+
+    private static final class CachedEntry {
+        private final long epoch;
+        private final WeakReference<Object> sceneGraphRef;
+        private final WeakReference<?>[] handlers;
+        private volatile WeakReference<List<Object>> materializedListRef;
+
+        private CachedEntry(
+                final long epoch,
+                final WeakReference<Object> sceneGraphRef,
+                final WeakReference<?>[] handlers,
+                final WeakReference<List<Object>> materializedListRef) {
+            this.epoch = epoch;
+            this.sceneGraphRef = sceneGraphRef;
+            this.handlers = handlers;
+            this.materializedListRef = materializedListRef;
+        }
+    }
 
     /**
      * Resolves all required host types and compiles a direct topology scanner on the host loader.
@@ -152,12 +171,13 @@ public final class SceneHandlerCacheBridge implements AutoCloseable {
             properties.put(STATS_PROPERTY, statistics);
             installedProperties = properties;
             synchronized (stateLock) {
+                lastHit = null;
                 cache.clear();
                 clearPendingEntities();
                 hasLiveEntries = false;
                 epoch++;
-                lookups = 0L;
-                hits = 0L;
+                lookups.reset();
+                hits.reset();
                 misses = 0L;
                 invalidations = 0L;
                 skippedInvalidations = 0L;
@@ -172,6 +192,8 @@ public final class SceneHandlerCacheBridge implements AutoCloseable {
     public synchronized void close() {
         active.set(false);
         synchronized (stateLock) {
+            lastHit = null;
+            epoch++;
             cache.clear();
             clearPendingEntities();
             hasLiveEntries = false;
@@ -195,8 +217,8 @@ public final class SceneHandlerCacheBridge implements AutoCloseable {
             return Map.of(
                     "active", active.get() ? 1L : 0L,
                     "epoch", epoch,
-                    "lookups", lookups,
-                    "hits", hits,
+                    "lookups", lookups.sum(),
+                    "hits", hits.sum(),
                     "misses", misses,
                     "invalidations", invalidations,
                     "skippedInvalidations", skippedInvalidations,
@@ -209,28 +231,46 @@ public final class SceneHandlerCacheBridge implements AutoCloseable {
         if (!active.get() || sceneGraph == null) {
             return null;
         }
+        final FastHit hit = lastHit;
+        if (hit != null
+                && pendingEntityCount == 0
+                && hit.epoch() == epoch
+                && hit.sceneGraphRef().get() == sceneGraph) {
+            final List<Object> cached = hit.handlersRef().get();
+            if (cached != null && active.get() && pendingEntityCount == 0 && hit.epoch() == epoch) {
+                lookups.increment();
+                hits.increment();
+                return cached;
+            }
+        }
         synchronized (stateLock) {
+            if (!active.get()) {
+                return null;
+            }
             try {
                 flushPendingEntities();
                 final long currentEpoch = epoch;
                 final CachedEntry entry = cache.get(sceneGraph);
-                lookups++;
+                lookups.increment();
                 if (entry == null) {
                     misses++;
                     return null;
                 }
-                if (entry.epoch() != currentEpoch) {
+                if (entry.epoch != currentEpoch) {
                     cache.remove(sceneGraph);
+                    clearLastHitIfMatching(entry);
                     misses++;
                     return null;
                 }
-                final List<Object> handlers = materializeHandlers(entry.handlers());
+                final List<Object> handlers = materializeHandlers(entry);
                 if (handlers == null) {
                     cache.remove(sceneGraph);
+                    clearLastHitIfMatching(entry);
                     misses++;
                     return null;
                 }
-                hits++;
+                lastHit = new FastHit(currentEpoch, entry.sceneGraphRef, entry.materializedListRef);
+                hits.increment();
                 return handlers;
             } catch (final Throwable failure) {
                 FatalErrors.rethrowIfFatal(failure);
@@ -245,14 +285,23 @@ public final class SceneHandlerCacheBridge implements AutoCloseable {
             return handlers;
         }
         synchronized (stateLock) {
+            if (!active.get()) {
+                return handlers;
+            }
             try {
                 final long epochBeforeFlush = epoch;
                 flushPendingEntities();
                 if (epoch != epochBeforeFlush) {
                     return handlers;
                 }
-                cache.put(sceneGraph, new CachedEntry(epoch, toWeakReferences(list)));
+                final WeakReference<?>[] weakHandlers = toWeakReferences(list);
+                final WeakReference<List<Object>> listRef =
+                        weakHandlers.length == 0 ? EMPTY_LIST_REF : new WeakReference<>(List.<Object>copyOf(list));
+                final WeakReference<Object> sceneGraphRef = new WeakReference<>(sceneGraph);
+                final long currentEpoch = epoch;
+                cache.put(sceneGraph, new CachedEntry(currentEpoch, sceneGraphRef, weakHandlers, listRef));
                 hasLiveEntries = true;
+                lastHit = new FastHit(currentEpoch, sceneGraphRef, listRef);
             } catch (final Throwable failure) {
                 FatalErrors.rethrowIfFatal(failure);
                 observerFailures++;
@@ -273,19 +322,37 @@ public final class SceneHandlerCacheBridge implements AutoCloseable {
         return refs;
     }
 
-    private static List<Object> materializeHandlers(final WeakReference<?>[] refs) {
+    private static List<Object> materializeHandlers(final CachedEntry entry) {
+        final WeakReference<List<Object>> currentRef = entry.materializedListRef;
+        if (currentRef != null) {
+            final List<Object> existing = currentRef.get();
+            if (existing != null) {
+                return existing;
+            }
+        }
+        final WeakReference<?>[] refs = entry.handlers;
         if (refs.length == 0) {
+            entry.materializedListRef = EMPTY_LIST_REF;
             return List.of();
         }
-        final List<Object> resolved = new ArrayList<>(refs.length);
-        for (final WeakReference<?> ref : refs) {
-            final Object handler = ref.get();
+        final Object[] resolved = new Object[refs.length];
+        for (int i = 0; i < refs.length; i++) {
+            final Object handler = refs[i].get();
             if (handler == null) {
                 return null;
             }
-            resolved.add(handler);
+            resolved[i] = handler;
         }
-        return Collections.unmodifiableList(resolved);
+        final List<Object> rebuilt = List.of(resolved);
+        entry.materializedListRef = new WeakReference<>(rebuilt);
+        return rebuilt;
+    }
+
+    private void clearLastHitIfMatching(final CachedEntry entry) {
+        final FastHit current = lastHit;
+        if (current != null && current.sceneGraphRef() == entry.sceneGraphRef) {
+            lastHit = null;
+        }
     }
 
     private void invalidateIfRelevant(final Object mutatedTarget) {
@@ -324,14 +391,16 @@ public final class SceneHandlerCacheBridge implements AutoCloseable {
     }
 
     private void deferEntityScan(final Object entity) {
-        for (int i = 0; i < pendingEntityCount; i++) {
+        final int count = pendingEntityCount;
+        for (int i = 0; i < count; i++) {
             if (pendingEntities[i] == entity) {
                 skippedInvalidations++;
                 return;
             }
         }
-        if (pendingEntityCount < MAX_DEFERRED_ENTITIES) {
-            pendingEntities[pendingEntityCount++] = entity;
+        if (count < MAX_DEFERRED_ENTITIES) {
+            pendingEntities[count] = entity;
+            pendingEntityCount = count + 1;
             return;
         }
         // Collapse large bursts in O(1) instead of traversing every queued subtree.
@@ -339,11 +408,10 @@ public final class SceneHandlerCacheBridge implements AutoCloseable {
     }
 
     private void flushPendingEntities() {
-        if (pendingEntityCount == 0) {
+        final int count = pendingEntityCount;
+        if (count == 0) {
             return;
         }
-        final int count = pendingEntityCount;
-        pendingEntityCount = 0;
         for (int i = 0; i < count; i++) {
             final Object entity = pendingEntities[i];
             pendingEntities[i] = null;
@@ -365,9 +433,11 @@ public final class SceneHandlerCacheBridge implements AutoCloseable {
                 return;
             }
         }
+        pendingEntityCount = 0;
     }
 
     private void invalidateLiveCache() {
+        lastHit = null;
         epoch++;
         invalidations++;
         hasLiveEntries = false;

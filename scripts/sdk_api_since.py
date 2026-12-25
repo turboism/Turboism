@@ -5,6 +5,7 @@
 --check  compare each plugin's `turboismApi` lower bound with the newest SDK member it links, and
          reject a changed SDK surface inside an already released MAJOR.MINOR.PATCH
 """
+
 from __future__ import annotations
 
 import argparse
@@ -84,7 +85,9 @@ def surface_failures(frozen: str, current: str, base: str, tag: str) -> list[str
 def surface_freeze() -> tuple[str, str] | None:
     """Return the base version and the tag that froze its surface, or None when it is unreleased."""
     base = framework_version(ROOT)
-    tags = subprocess.run(["git", "tag", "-l", "v*"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split()
+    tags = subprocess.run(
+        ["git", "tag", "-l", "v*"], cwd=ROOT, capture_output=True, text=True, check=True
+    ).stdout.split()
     tag = dict(release_tags(tags)).get(base)
     return (base, tag) if tag else None
 
@@ -96,11 +99,17 @@ def base_surface_failures() -> list[str]:
         return []
     base, tag = freeze
     frozen = subprocess.run(
-        ["git", "show", f"{tag}:{SURFACE_FILE}"], cwd=ROOT, capture_output=True, text=True, check=False
+        ["git", "show", f"{tag}:{SURFACE_FILE}"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
     )
     if frozen.returncode != 0:
         return []
-    return surface_failures(frozen.stdout, (ROOT / SURFACE_FILE).read_text(encoding="utf-8"), base, tag)
+    return surface_failures(
+        frozen.stdout, (ROOT / SURFACE_FILE).read_text(encoding="utf-8"), base, tag
+    )
 
 
 def java_binary() -> str:
@@ -109,7 +118,9 @@ def java_binary() -> str:
 
 
 def run_helper(*args: str) -> list[str]:
-    result = subprocess.run([java_binary(), str(HELPER), *args], capture_output=True, text=True, check=False)
+    result = subprocess.run(
+        [java_binary(), str(HELPER), *args], capture_output=True, text=True, check=False
+    )
     if result.returncode != 0:
         raise RuntimeError(f"SdkApiRefs {args[0]} failed:\n{result.stderr}")
     return result.stdout.splitlines()
@@ -154,7 +165,8 @@ def build_since(snapshots: list[tuple[str, list[str]]]) -> dict:
             first.setdefault(key, version)
     classes = {key: v for key, v in first.items() if "#" not in key and v != BASELINE}
     members = {
-        key: v for key, v in first.items()
+        key: v
+        for key, v in first.items()
         if "#" in key and v != BASELINE and v != classes.get(class_of(key))
     }
     return {
@@ -170,7 +182,9 @@ def since_of(table: dict, key: str) -> str:
 
 
 def write() -> int:
-    tags = subprocess.run(["git", "tag", "-l", "v*"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split()
+    tags = subprocess.run(
+        ["git", "tag", "-l", "v*"], cwd=ROOT, capture_output=True, text=True, check=True
+    ).stdout.split()
     current = framework_version(ROOT)
     selected = release_tags(tags)
     if not selected:
@@ -182,7 +196,12 @@ def write() -> int:
         for base, tag in selected:
             sources = work / f"{tag}-src"
             sources.mkdir()
-            archive = subprocess.run(["git", "archive", tag, "sdk/src/main/java"], cwd=ROOT, capture_output=True, check=True).stdout
+            archive = subprocess.run(
+                ["git", "archive", tag, "sdk/src/main/java"],
+                cwd=ROOT,
+                capture_output=True,
+                check=True,
+            ).stdout
             subprocess.run(["tar", "-x", "-C", str(sources)], input=archive, check=True)
             out = work / f"{tag}-out"
             compile_sdk(sources / "sdk/src/main/java", out)
@@ -192,7 +211,9 @@ def write() -> int:
         snapshots.append((current, run_helper("enumerate", str(head_out))))
     table = build_since(snapshots)
     SINCE_FILE.write_text(json.dumps(table, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    print(f"Wrote {SINCE_FILE.relative_to(ROOT)}: {len(table['classes'])} classes, {len(table['members'])} members after {BASELINE}.")
+    print(
+        f"Wrote {SINCE_FILE.relative_to(ROOT)}: {len(table['classes'])} classes, {len(table['members'])} members after {BASELINE}."
+    )
     return 0
 
 
@@ -210,7 +231,11 @@ def plugin_floors(table: dict, lines: list[str]) -> dict[str, tuple[str, list[st
         resolved = [key for key in keys[1:] if not key.startswith("UNRESOLVED")]
         need = since_of(table, keys[0])
         if resolved:
-            need = max(need, min((since_of(table, key) for key in resolved), key=version_key), key=version_key)
+            need = max(
+                need,
+                min((since_of(table, key) for key in resolved), key=version_key),
+                key=version_key,
+            )
         label = resolved[0] if resolved else owner
         best = floors.get(plugin)
         if best is None or version_key(need) > version_key(best[0]):
@@ -232,8 +257,10 @@ def check(sdk_classes: str, plugins: list[str]) -> int:
         need, culprits = floors.get(plugin, (table["baseline"], []))
         lower = declared_lower(plugin)
         if version_key(lower) < version_key(need):
-            failures.append(f"plugins/{plugin}: turboismApi starts at {lower} but it links SDK members "
-                            f"added in {need} ({', '.join(culprits)})")
+            failures.append(
+                f"plugins/{plugin}: turboismApi starts at {lower} but it links SDK members "
+                f"added in {need} ({', '.join(culprits)})"
+            )
     if failures:
         print("\n".join(failures), file=sys.stderr)
         return 1
@@ -246,7 +273,9 @@ def check(sdk_classes: str, plugins: list[str]) -> int:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     parser.add_argument("--write", action="store_true")
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--sdk-classes", help="compiled SDK classes directory (--check)")

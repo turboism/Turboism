@@ -1,4 +1,5 @@
 """Shared primitives for deterministic SDK API canonicalization."""
+
 from __future__ import annotations
 
 import hashlib
@@ -11,7 +12,7 @@ if TYPE_CHECKING:
 
 SCHEMA_VERSION = 1
 GENERATOR_VERSION = 1
-HEADER = f"sdk-api-schema\t{SCHEMA_VERSION}\n" f"sdk-api-generator\t{GENERATOR_VERSION}\n"
+HEADER = f"sdk-api-schema\t{SCHEMA_VERSION}\nsdk-api-generator\t{GENERATOR_VERSION}\n"
 API_VISIBILITY = 0x0001 | 0x0004
 ACC_PUBLIC = 0x0001
 ACC_PRIVATE = 0x0002
@@ -34,10 +35,21 @@ ACC_ENUM = 0x4000
 ACC_MODULE = 0x8000
 
 FORBIDDEN_API_TOKENS = (
-    "com/live2d/", "dev/turboism/core/", "dev/turboism/hook/", "dev/turboism/mapping/",
-    "dev/turboism/adapter/", "dev/turboism/internal/", "org/objectweb/asm/",
-    "net/bytebuddy/", "com/fasterxml/jackson/", "org/slf4j/", "org/junit/",
-    "com/google/common/", "lombok/", "javax/swing/", "java/awt/",
+    "com/live2d/",
+    "dev/turboism/core/",
+    "dev/turboism/hook/",
+    "dev/turboism/mapping/",
+    "dev/turboism/adapter/",
+    "dev/turboism/internal/",
+    "org/objectweb/asm/",
+    "net/bytebuddy/",
+    "com/fasterxml/jackson/",
+    "org/slf4j/",
+    "org/junit/",
+    "com/google/common/",
+    "lombok/",
+    "javax/swing/",
+    "java/awt/",
 )
 
 # Package-scoped exception to FORBIDDEN_API_TOKENS, authorized by

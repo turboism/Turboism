@@ -1,16 +1,28 @@
 package dev.turboism.exportsettings;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.mapping.verification.VerifiedAccessException;
+import dev.turboism.sdk.cubism.model.CubismExportTexture;
+import dev.turboism.sdk.cubism.model.CubismMocExport;
+import dev.turboism.sdk.cubism.model.CubismMocExportSettings;
+import java.awt.image.BufferedImage;
 import java.io.File;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
+import javax.imageio.ImageIO;
 import kotlin.jvm.functions.Function1;
 import kotlin.jvm.functions.Function2;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
  * Behavioural pins for {@link ProtectedExportHostExportSurfaceOps}.
@@ -95,6 +107,54 @@ class ProtectedExportHostExportSurfaceOpsTest {
         fn2.invoke(staged51, List.of("staged-51.moc3", "staged-51.model3.json"));
         assertEquals(staged51, receivedFile51.get());
         assertEquals(List.of("staged-51.moc3", "staged-51.model3.json"), receivedOutputs51.get());
+    }
+
+    @Test
+    void stageInMemoryExportStagesSidecarsWithoutEncodingPngsUntilFlush(@TempDir final Path tempDir) throws Exception {
+        final int w = 16;
+        final int h = 16;
+        final int[] page0 = new int[w * h];
+        final int[] page1 = new int[w * h];
+        for (int i = 0; i < w * h; i++) {
+            page0[i] = 0xFF102030 + i;
+            page1[i] = 0xFF405060 + i;
+        }
+        final byte[] mocBytes = Moc3HardeningAndWatermarkTest.buildMinimalValidMoc3();
+        final CubismMocExportSettings settings = new CubismMocExportSettings(
+                0f, 0f, 100f, false, false, false, false, false, false, Optional.empty(), true, false);
+        final CubismMocExport export = new CubismMocExport(
+                mocBytes,
+                List.of(new CubismExportTexture(w, h, page0), new CubismExportTexture(w, h, page1)),
+                settings,
+                Optional.empty(),
+                Optional.of("{\"FileReferences\":{\"Moc\":\"demo.moc3\",\"Textures\":[\"demo.2048/texture_00.png\","
+                        + "\"demo.2048/texture_01.png\"]}}"),
+                Optional.empty());
+
+        final Path stagedMoc = tempDir.resolve("demo.moc3");
+        final ProtectedExportHostExportSurfaceOps.StagedMocBundle bundle =
+                ProtectedExportHostExportSurfaceOps.stageInMemoryExport(export, stagedMoc.toFile());
+
+        assertTrue(Files.isRegularFile(stagedMoc), ".moc3 must be written immediately during staging");
+        assertTrue(Files.isRegularFile(tempDir.resolve("demo.model3.json")), ".model3.json must be written");
+        final Path tex0 = tempDir.resolve("demo.2048/texture_00.png");
+        final Path tex1 = tempDir.resolve("demo.2048/texture_01.png");
+        assertFalse(Files.exists(tex0), "PNG encoding must be deferred until parallel flush");
+        assertFalse(Files.exists(tex1), "PNG encoding must be deferred until parallel flush");
+        assertEquals(2, bundle.texturePages().size());
+        assertTrue(bundle.texturePages().get(0).isDirty());
+        assertTrue(bundle.texturePages().get(1).isDirty());
+
+        ProtectedExportTextureEncoder.writeDirtyPages(bundle.texturePages());
+        assertTrue(Files.isRegularFile(tex0));
+        assertTrue(Files.isRegularFile(tex1));
+        assertFalse(bundle.texturePages().get(0).isDirty());
+        assertFalse(bundle.texturePages().get(1).isDirty());
+
+        final BufferedImage img0 = ImageIO.read(tex0.toFile());
+        final BufferedImage img1 = ImageIO.read(tex1.toFile());
+        assertArrayEquals(page0, img0.getRGB(0, 0, w, h, null, 0, w));
+        assertArrayEquals(page1, img1.getRGB(0, 0, w, h, null, 0, w));
     }
 
     private static ProtectedExportHostExportSurfaceOps ops() {

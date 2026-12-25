@@ -1,4 +1,5 @@
 """Canonical SDK API record rendering from parsed class-file models."""
+
 from __future__ import annotations
 
 from typing import Any
@@ -40,7 +41,10 @@ def annotations_value(attributes: Attributes) -> str:
 def _declaration_annotations(attributes: Attributes) -> list[str]:
     return [
         f"{visibility}:{annotation.encode()}"
-        for visibility, source in (("visible", attributes.visible_annotations), ("invisible", attributes.invisible_annotations))
+        for visibility, source in (
+            ("visible", attributes.visible_annotations),
+            ("invisible", attributes.invisible_annotations),
+        )
         for annotation in source
     ]
 
@@ -58,7 +62,9 @@ def _type_annotations(attributes: Attributes) -> list[str]:
 
 def parameter_annotations_value(attributes: Attributes) -> str:
     values = _parameter_annotation_values("visible", attributes.visible_parameter_annotations)
-    values.extend(_parameter_annotation_values("invisible", attributes.invisible_parameter_annotations))
+    values.extend(
+        _parameter_annotation_values("invisible", attributes.invisible_parameter_annotations)
+    )
     return encode_list(sorted(values))
 
 

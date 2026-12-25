@@ -43,6 +43,7 @@ Descriptor semantics remain validated by the existing Gradle gates
 (``validatePluginMeta`` / ``verifyFirstPartyPluginMetadata``); this script
 implements only the market-selection subset. Python stdlib only.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -98,13 +99,15 @@ PRODUCTION_CATALOG_PUBLIC_KEY_PEM = (
 # retired or superseded ids from being selected for publication in the first
 # place. dev.turboism.plugin.backup is superseded by
 # dev.turboism.plugin.webdav after the webdav-backup rename.
-RETIRED_PLUGIN_IDS = frozenset({
-    "dev.turboism.plugin.logfilter",
-    "dev.turboism.plugin.clipmask",
-    "dev.turboism.plugin.perfopt",
-    "dev.turboism.plugin.renderopt",
-    "dev.turboism.plugin.backup",
-})
+RETIRED_PLUGIN_IDS = frozenset(
+    {
+        "dev.turboism.plugin.logfilter",
+        "dev.turboism.plugin.clipmask",
+        "dev.turboism.plugin.perfopt",
+        "dev.turboism.plugin.renderopt",
+        "dev.turboism.plugin.backup",
+    }
+)
 
 # Mirrors runtime/src/main/java/dev/turboism/distribution/PluginPathPolicy.java
 # contamination() rules so contaminated JAR entries fail staging before publication.
@@ -155,6 +158,7 @@ class MarketError(Exception):
 # Java .properties subset (java.util.Properties.load semantics for the
 # catalogs tracked in plugins/*/src/main/resources/META-INF/turboism/i18n)
 # --------------------------------------------------------------------------
+
 
 def _logical_lines(text: str):
     """Yield Java .properties logical lines, joining continuations.
@@ -212,7 +216,7 @@ def _convert_escapes(segment: str) -> str:
         elif nxt == "f":
             out.append("\f")
         elif nxt == "u":
-            hex_part = segment[i + 2:i + 6]
+            hex_part = segment[i + 2 : i + 6]
             if len(hex_part) != 4 or not all(c in "0123456789abcdefABCDEF" for c in hex_part):
                 raise ValueError("malformed \\u escape")
             out.append(chr(int(hex_part, 16)))
@@ -268,6 +272,7 @@ def parse_java_properties(text: str) -> dict:
 # Manifest and selection validation
 # --------------------------------------------------------------------------
 
+
 def _https_url(value: str) -> bool:
     if any(ch.isspace() for ch in value):
         return False
@@ -300,7 +305,10 @@ def load_manifest(path: Path) -> list:
         where = f"{path}: plugins[{index}]"
         if not isinstance(item, dict):
             raise MarketError(f"{where}: entry must be a JSON object")
-        unknown = sorted(set(item) - {"project", "channel", "cubismVersions", "repository", "support", "publication"})
+        unknown = sorted(
+            set(item)
+            - {"project", "channel", "cubismVersions", "repository", "support", "publication"}
+        )
         if unknown:
             raise MarketError(f"{where}: unknown entry keys: {', '.join(unknown)}")
         project = item.get("project")
@@ -312,28 +320,32 @@ def load_manifest(path: Path) -> list:
         publication = item.get("publication", "withheld")
         if publication not in ("approved", "withheld"):
             raise MarketError(
-                f"{where}.publication: must be 'approved' or 'withheld', got {publication!r}")
+                f"{where}.publication: must be 'approved' or 'withheld', got {publication!r}"
+            )
         cubism_versions = item.get("cubismVersions")
         if not isinstance(cubism_versions, list):
             raise MarketError(f"{where}.cubismVersions: must be an array")
         for version in cubism_versions:
             if not isinstance(version, str) or not STRICT_VERSION.match(version):
                 raise MarketError(
-                    f"{where}.cubismVersions: {version!r} is not strict MAJOR.MINOR.PATCH")
+                    f"{where}.cubismVersions: {version!r} is not strict MAJOR.MINOR.PATCH"
+                )
         urls = {}
         for key in ("repository", "support"):
             value = item.get(key)
             if not isinstance(value, str) or not _https_url(value):
                 raise MarketError(f"{where}.{key}: must be an explicit public HTTPS URL")
             urls[key] = value
-        entries.append({
-            "project": project,
-            "channel": channel,
-            "publication": publication,
-            "cubismVersions": list(cubism_versions),
-            "repository": urls["repository"],
-            "support": urls["support"],
-        })
+        entries.append(
+            {
+                "project": project,
+                "channel": channel,
+                "publication": publication,
+                "cubismVersions": list(cubism_versions),
+                "repository": urls["repository"],
+                "support": urls["support"],
+            }
+        )
     projects = [entry["project"] for entry in entries]
     if len(set(projects)) != len(projects):
         raise MarketError(f"{path}: duplicate project entries")
@@ -373,6 +385,7 @@ def load_descriptor(repo_root: Path, module: str):
 
 def derive_descriptor(document: dict, module: str) -> dict:
     """Extract the publication-relevant descriptor data (market subset)."""
+
     def text(key):
         value = document.get(key)
         if not isinstance(value, str) or not value.strip():
@@ -392,7 +405,9 @@ def derive_descriptor(document: dict, module: str) -> dict:
         raise MarketError(f"plugins/{module}: plugin id {plugin_id!r} is retired")
     version = text("version")
     if not STRICT_VERSION.match(version):
-        raise MarketError(f"plugins/{module}: descriptor version {version!r} is not strict MAJOR.MINOR.PATCH")
+        raise MarketError(
+            f"plugins/{module}: descriptor version {version!r} is not strict MAJOR.MINOR.PATCH"
+        )
     name = text("name")
     description = text("description")
     authors = document.get("authors")
@@ -400,15 +415,23 @@ def derive_descriptor(document: dict, module: str) -> dict:
         raise MarketError(f"plugins/{module}: descriptor authors must be a non-empty list")
     author = authors[0].get("name") if isinstance(authors[0], dict) else None
     if not isinstance(author, str) or not author.strip():
-        raise MarketError(f"plugins/{module}: descriptor first author name must be a nonblank string")
+        raise MarketError(
+            f"plugins/{module}: descriptor first author name must be a nonblank string"
+        )
     category = text("category")
     tags = document.get("tags")
-    if not isinstance(tags, list) or not tags or not all(isinstance(t, str) and t.strip() for t in tags):
+    if (
+        not isinstance(tags, list)
+        or not tags
+        or not all(isinstance(t, str) and t.strip() for t in tags)
+    ):
         raise MarketError(f"plugins/{module}: descriptor tags must be a non-empty list of strings")
     turboism_api = text("turboismApi")
     environment = document.get("environment")
     if not isinstance(environment, dict) or not isinstance(environment.get("requiresCubism"), bool):
-        raise MarketError(f"plugins/{module}: descriptor environment.requiresCubism must be a boolean")
+        raise MarketError(
+            f"plugins/{module}: descriptor environment.requiresCubism must be a boolean"
+        )
     ui = environment.get("ui", "")
     if not isinstance(ui, str):
         raise MarketError(f"plugins/{module}: descriptor environment.ui must be a string")
@@ -435,7 +458,9 @@ def derive_descriptor(document: dict, module: str) -> dict:
             raise MarketError(f"plugins/{module}: descriptor lifecycle must be an object")
         if "hotReload" in lifecycle:
             if not isinstance(lifecycle["hotReload"], bool):
-                raise MarketError(f"plugins/{module}: descriptor lifecycle.hotReload must be a boolean")
+                raise MarketError(
+                    f"plugins/{module}: descriptor lifecycle.hotReload must be a boolean"
+                )
             hot_reload = bool(lifecycle["hotReload"])
     return {
         "id": plugin_id,
@@ -482,7 +507,8 @@ def required_localizations(read_catalog, base_name: str, locales: list) -> dict:
             value = properties.get(key)
             if not isinstance(value, str) or not value.strip():
                 raise MarketError(
-                    f"i18n: {catalog_name(base_name, locale)}: {key!r} must be present and nonblank")
+                    f"i18n: {catalog_name(base_name, locale)}: {key!r} must be present and nonblank"
+                )
             entry[key] = value
         result[locale] = entry
     return result
@@ -497,6 +523,7 @@ def source_catalog_reader(repo_root: Path, module: str):
             return path.read_text(encoding="utf-8")
         except OSError as failure:
             raise MarketError(f"{path}: cannot read catalog: {failure}") from failure
+
     return read_catalog
 
 
@@ -524,25 +551,34 @@ def verify_release_roster_sync(repo_root: Path, manifest_path: Path, entries: li
             raise MarketError(
                 f"{manifest_path}: {entry['project']} in release roster must declare channel 'stable'"
             )
-        module = entry["project"][len(":plugins:"):]
+        module = entry["project"][len(":plugins:") :]
         cubism_path = (
-            repo_root / "plugins" / module / "src/main/resources/META-INF/turboism/cubism-versions.json"
+            repo_root
+            / "plugins"
+            / module
+            / "src/main/resources/META-INF/turboism/cubism-versions.json"
         )
         if cubism_path.is_file():
             try:
                 cubism_doc = json.loads(cubism_path.read_text(encoding="utf-8"))
             except (OSError, json.JSONDecodeError) as failure:
-                raise MarketError(f"{cubism_path}: cannot parse cubism-versions.json: {failure}") from failure
+                raise MarketError(
+                    f"{cubism_path}: cannot parse cubism-versions.json: {failure}"
+                ) from failure
             descriptor_doc, _ = load_descriptor(repo_root, module)
             requires_cubism = bool(descriptor_doc.get("environment", {}).get("requiresCubism"))
-            expected_versions = list(cubism_doc.get("supportedVersions", [])) if requires_cubism else []
+            expected_versions = (
+                list(cubism_doc.get("supportedVersions", [])) if requires_cubism else []
+            )
             if entry["cubismVersions"] != expected_versions:
                 raise MarketError(
                     f"{manifest_path}: {entry['project']} cubismVersions differs from {cubism_path}"
                 )
 
 
-def _normalize_projects(project: str | list[str] | tuple[str, ...] | set[str] | None) -> list[str] | None:
+def _normalize_projects(
+    project: str | list[str] | tuple[str, ...] | set[str] | None,
+) -> list[str] | None:
     if project is None:
         return None
     if isinstance(project, str):
@@ -551,7 +587,9 @@ def _normalize_projects(project: str | list[str] | tuple[str, ...] | set[str] | 
     return filtered or None
 
 
-def select_publishable(prepared: list, project: str | list[str] | tuple[str, ...] | set[str] | None = None) -> list:
+def select_publishable(
+    prepared: list, project: str | list[str] | tuple[str, ...] | set[str] | None = None
+) -> list:
     """Restrict publication to approved entries and honor optional exact project(s)."""
     requested = _normalize_projects(project)
     approved_all = [item for item in prepared if item["entry"]["publication"] == "approved"]
@@ -565,8 +603,9 @@ def select_publishable(prepared: list, project: str | list[str] | tuple[str, ...
     return [item for item in approved_all if item["entry"]["project"] in requested_set]
 
 
-def verify_withheld_dependencies(manifest_path: Path, prepared: list,
-                                 approved: list, catalog_by_id: dict | None) -> None:
+def verify_withheld_dependencies(
+    manifest_path: Path, prepared: list, approved: list, catalog_by_id: dict | None
+) -> None:
     """Fail closed when an approved plugin requires a plugin the manifest withholds.
 
     A withheld plugin may still satisfy dependents when the catalog already carries a
@@ -589,7 +628,8 @@ def verify_withheld_dependencies(manifest_path: Path, prepared: list,
             if dependency_id in approved_ids or dependency_id not in withheld:
                 continue
             if catalog_by_id is not None and _catalog_satisfies(
-                    catalog_by_id.get(dependency_id), dependency["version"]):
+                catalog_by_id.get(dependency_id), dependency["version"]
+            ):
                 continue
             raise MarketError(
                 f"{manifest_path}: {descriptor['id']} is approved for publication but requires "
@@ -627,35 +667,42 @@ def validate_selection(repo_root: Path, manifest_path: Path) -> list:
         if entry["project"] == ":plugins:core":
             raise MarketError(f"{manifest_path}: :plugins:core is not selectable for publication")
         if entry["project"] not in projects:
-            raise MarketError(f"{manifest_path}: {entry['project']} is not a known :plugins:* module")
-        module = entry["project"][len(":plugins:"):]
+            raise MarketError(
+                f"{manifest_path}: {entry['project']} is not a known :plugins:* module"
+            )
+        module = entry["project"][len(":plugins:") :]
         document, _ = load_descriptor(repo_root, module)
         descriptor = derive_descriptor(document, module)
         if descriptor["id"] in seen_ids:
             raise MarketError(
                 f"{manifest_path}: duplicate descriptor id {descriptor['id']!r} "
-                f"({seen_ids[descriptor['id']]} and {entry['project']})")
+                f"({seen_ids[descriptor['id']]} and {entry['project']})"
+            )
         seen_ids[descriptor["id"]] = entry["project"]
         requires_cubism = descriptor["environment"]["requiresCubism"]
         if requires_cubism and not entry["cubismVersions"]:
             raise MarketError(
                 f"{manifest_path}: {entry['project']} requires Cubism, so cubismVersions "
-                "must be non-empty exact versions")
+                "must be non-empty exact versions"
+            )
         if not requires_cubism and entry["cubismVersions"]:
             raise MarketError(
                 f"{manifest_path}: {entry['project']} does not require Cubism, so "
-                "cubismVersions must be empty")
+                "cubismVersions must be empty"
+            )
         localizations = required_localizations(
             source_catalog_reader(repo_root, module),
             descriptor["i18n"]["baseName"],
             descriptor["i18n"]["locales"],
         )
-        prepared.append({
-            "entry": entry,
-            "module": module,
-            "descriptor": descriptor,
-            "localizations": localizations,
-        })
+        prepared.append(
+            {
+                "entry": entry,
+                "module": module,
+                "descriptor": descriptor,
+                "localizations": localizations,
+            }
+        )
     try:
         validate_event_routes(
             [item["descriptor"] for item in prepared],
@@ -669,6 +716,7 @@ def validate_selection(repo_root: Path, manifest_path: Path) -> list:
 # --------------------------------------------------------------------------
 # Staging
 # --------------------------------------------------------------------------
+
 
 def find_jar(build_root: Path, module: str) -> Path:
     module_dir = build_root / module
@@ -689,7 +737,8 @@ def find_jar(build_root: Path, module: str) -> Path:
         raise MarketError(f"{libs_dir}: no built JAR found")
     if len(jars) > 1:
         raise MarketError(
-            f"{libs_dir}: ambiguous built JARs: {', '.join(str(path) for path in jars)}")
+            f"{libs_dir}: ambiguous built JARs: {', '.join(str(path) for path in jars)}"
+        )
     jar = jars[0]
     size = jar.stat().st_size
     if size > MAX_JAR_BYTES:
@@ -708,9 +757,10 @@ def parse_strict_version(version: str) -> tuple[int, int, int]:
 def dependency_range_contains(version_range: str, version: str) -> bool:
     """Match runtime VersionRange: exact, bounded half-open, or unbounded half-open interval."""
     strict = r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)"
-    if not isinstance(version_range, str) or re.fullmatch(
-        rf"{strict}|\[{strict},(?:{strict})?\)", version_range
-    ) is None:
+    if (
+        not isinstance(version_range, str)
+        or re.fullmatch(rf"{strict}|\[{strict},(?:{strict})?\)", version_range) is None
+    ):
         raise MarketError(f"unsupported dependency version range {version_range!r}")
     actual = parse_strict_version(version)
     if version_range.startswith("[") and version_range.endswith(")"):
@@ -818,7 +868,9 @@ def jar_content_digest(jar_bytes: bytes) -> str:
                     try:
                         doc = json.loads(raw.decode("utf-8"))
                     except (UnicodeDecodeError, json.JSONDecodeError) as failure:
-                        raise MarketError(f"cannot parse embedded {DESCRIPTOR_ENTRY}: {failure}") from failure
+                        raise MarketError(
+                            f"cannot parse embedded {DESCRIPTOR_ENTRY}: {failure}"
+                        ) from failure
                     if not isinstance(doc, dict):
                         raise MarketError(f"embedded {DESCRIPTOR_ENTRY} must be a JSON object")
                     normalized = dict(doc)
@@ -842,7 +894,11 @@ def rewrite_jar_version(jar_bytes: bytes, new_descriptor_bytes: bytes) -> bytes:
         infos = source.infolist()
         with zipfile.ZipFile(out, "w") as target:
             for info in infos:
-                data = new_descriptor_bytes if info.filename == DESCRIPTOR_ENTRY else source.read(info.filename)
+                data = (
+                    new_descriptor_bytes
+                    if info.filename == DESCRIPTOR_ENTRY
+                    else source.read(info.filename)
+                )
                 cloned = zipfile.ZipInfo(filename=info.filename, date_time=info.date_time)
                 cloned.compress_type = info.compress_type
                 cloned.create_system = info.create_system
@@ -866,7 +922,11 @@ def jar_matches_catalog_release(
     """Return True if the built JAR has identical content to the cataloged release."""
     version = release.get("version")
     artifact = release.get("artifact")
-    if not isinstance(version, str) or not STRICT_VERSION.match(version) or not isinstance(artifact, dict):
+    if (
+        not isinstance(version, str)
+        or not STRICT_VERSION.match(version)
+        or not isinstance(artifact, dict)
+    ):
         raise MarketError("catalog release lacks valid version or artifact metadata")
     expected_jar_sha = artifact.get("sha256")
     expected_desc_sha = artifact.get("descriptorSha256")
@@ -899,8 +959,13 @@ def catalog_plugins(catalog_doc: dict) -> dict[str, dict]:
 
 
 def requires_catalog_release(
-    descriptor: dict, raw: bytes, data: bytes, catalog_plugin: dict, artifact_loader,
-    *, target_channel: str | None = None,
+    descriptor: dict,
+    raw: bytes,
+    data: bytes,
+    catalog_plugin: dict,
+    artifact_loader,
+    *,
+    target_channel: str | None = None,
 ) -> bool:
     """Require a committed version advance before shipping changed plugin content."""
     plugin_id = descriptor["id"]
@@ -917,15 +982,25 @@ def requires_catalog_release(
     if parse_strict_version(version) > parse_strict_version(latest_version):
         return True
     if version != latest_version:
-        raise MarketError(f"{plugin_id}: committed version {version} is older than catalog version {latest_version}")
+        raise MarketError(
+            f"{plugin_id}: committed version {version} is older than catalog version {latest_version}"
+        )
     if not jar_matches_catalog_release(data, raw, latest, artifact_loader):
-        raise MarketError(f"{plugin_id}: commit a version above {latest_version} for the changed plugin content")
-    if target_channel is not None and is_channel_promotion(latest.get("channel", ""), target_channel):
-        raise MarketError(f"{plugin_id}: commit a version above {latest_version} for the channel promotion")
+        raise MarketError(
+            f"{plugin_id}: commit a version above {latest_version} for the changed plugin content"
+        )
+    if target_channel is not None and is_channel_promotion(
+        latest.get("channel", ""), target_channel
+    ):
+        raise MarketError(
+            f"{plugin_id}: commit a version above {latest_version} for the channel promotion"
+        )
     return False
 
 
-def verify_bundled_versions(repo_root: Path, plugin_dir: Path, catalog: str, catalog_sig: str | None) -> int:
+def verify_bundled_versions(
+    repo_root: Path, plugin_dir: Path, catalog: str, catalog_sig: str | None
+) -> int:
     """Check bundled JAR identities against source and the signed Plugin Directory."""
     catalog_doc, artifact_loader = load_catalog(catalog, catalog_sig)
     by_id = catalog_plugins(catalog_doc)
@@ -937,7 +1012,9 @@ def verify_bundled_versions(repo_root: Path, plugin_dir: Path, catalog: str, cat
         data = jar.read_bytes()
         with zipfile.ZipFile(io.BytesIO(data)) as archive:
             verify_descriptor_against_tracked(archive.read(DESCRIPTOR_ENTRY), raw, str(jar))
-        requires_catalog_release(descriptor, raw, data, by_id.get(descriptor["id"], {}), artifact_loader)
+        requires_catalog_release(
+            descriptor, raw, data, by_id.get(descriptor["id"], {}), artifact_loader
+        )
     return len(jars)
 
 
@@ -977,10 +1054,17 @@ def _verify_ed25519_signature(catalog_bytes: bytes, sig_bytes: bytes) -> None:
         sig_path.write_bytes(raw_sig)
         completed = subprocess.run(
             [
-                "openssl", "pkeyutl", "-verify",
-                "-pubin", "-inkey", str(pub_path),
-                "-rawin", "-in", str(cat_path),
-                "-sigfile", str(sig_path),
+                "openssl",
+                "pkeyutl",
+                "-verify",
+                "-pubin",
+                "-inkey",
+                str(pub_path),
+                "-rawin",
+                "-in",
+                str(cat_path),
+                "-sigfile",
+                str(sig_path),
             ],
             capture_output=True,
             text=True,
@@ -1076,7 +1160,9 @@ def load_catalog(catalog_source: str, sig_source: str | None = None) -> tuple[di
         else:
             return None
         if isinstance(expected_size, int) and len(data) != expected_size:
-            raise MarketError(f"catalog artifact {url} size {len(data)} != expected {expected_size}")
+            raise MarketError(
+                f"catalog artifact {url} size {len(data)} != expected {expected_size}"
+            )
         if isinstance(expected_sha, str) and sha256(data) != expected_sha:
             raise MarketError(f"catalog artifact {url} SHA-256 mismatch")
         return data
@@ -1091,7 +1177,9 @@ def is_contaminated_entry(name: str) -> bool:
         return True
     if lower.startswith("dev/turboism/") and "/internal/" in lower:
         return True
-    if (lower == "meta-inf/turboism/plugin.json" or lower.endswith("/meta-inf/turboism/plugin.json")) and lower != "meta-inf/turboism/plugin.json":
+    if (
+        lower == "meta-inf/turboism/plugin.json" or lower.endswith("/meta-inf/turboism/plugin.json")
+    ) and lower != "meta-inf/turboism/plugin.json":
         return True
     base = lower.removeprefix("scripts/")
     if base in INSTALLER_NAMES or any(base.startswith(prefix + ".") for prefix in INSTALLER_NAMES):
@@ -1100,8 +1188,9 @@ def is_contaminated_entry(name: str) -> bool:
     return False
 
 
-def jar_artifact(build_root: Path, module: str, tracked_raw: bytes,
-                 base_name: str, locales: list) -> tuple:
+def jar_artifact(
+    build_root: Path, module: str, tracked_raw: bytes, base_name: str, locales: list
+) -> tuple:
     """Verify one built JAR; return (jar path, descriptor sha256, localizations)."""
     jar = find_jar(build_root, module)
     raw_bytes = jar.read_bytes()
@@ -1117,14 +1206,24 @@ def jar_artifact(build_root: Path, module: str, tracked_raw: bytes,
                 raise MarketError(f"{jar}: missing {DESCRIPTOR_ENTRY}") from failure
             verify_descriptor_against_tracked(embedded, tracked_raw, str(jar))
 
-            if json.loads(embedded.decode("utf-8")).get("lifecycle", {}).get("hotReload") or json.loads(tracked_raw.decode("utf-8")).get("lifecycle", {}).get("hotReload"):
+            if json.loads(embedded.decode("utf-8")).get("lifecycle", {}).get(
+                "hotReload"
+            ) or json.loads(tracked_raw.decode("utf-8")).get("lifecycle", {}).get("hotReload"):
                 names = set(archive.namelist())
-                if "META-INF/turboism/hooks" in names or any(n.startswith("META-INF/turboism/hooks/") for n in names):
-                    raise MarketError(f"{jar}: plugin declares hotReload=true but built JAR contains META-INF/turboism/hooks")
+                if "META-INF/turboism/hooks" in names or any(
+                    n.startswith("META-INF/turboism/hooks/") for n in names
+                ):
+                    raise MarketError(
+                        f"{jar}: plugin declares hotReload=true but built JAR contains META-INF/turboism/hooks"
+                    )
                 try:
-                    manifest_data = archive.read("META-INF/MANIFEST.MF").decode("utf-8", errors="ignore")
+                    manifest_data = archive.read("META-INF/MANIFEST.MF").decode(
+                        "utf-8", errors="ignore"
+                    )
                     if "Premain-Class" in manifest_data or "Agent-Class" in manifest_data:
-                        raise MarketError(f"{jar}: plugin declares hotReload=true but manifest contains agent hooks")
+                        raise MarketError(
+                            f"{jar}: plugin declares hotReload=true but manifest contains agent hooks"
+                        )
                 except KeyError:
                     pass
 
@@ -1145,7 +1244,9 @@ def sha256(data: bytes) -> str:
 
 
 def canonical_json(value: dict) -> bytes:
-    return json.dumps(value, ensure_ascii=False, separators=(",", ":"), sort_keys=True).encode("utf-8")
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"), sort_keys=True).encode(
+        "utf-8"
+    )
 
 
 def build_sidecar(revision: str, prepared: list) -> dict:
@@ -1154,43 +1255,47 @@ def build_sidecar(revision: str, prepared: list) -> dict:
         entry = item["entry"]
         descriptor = item["descriptor"]
         module = item["module"]
-        artifacts.append({
-            "project": entry["project"],
-            "module": module,
-            "asset": f"{module}-{descriptor['version']}.jar",
-            "sha256": item["jar_sha256"],
-            "size": item["size"],
-            "descriptorSha256": item["descriptor_sha256"],
-            "policy": {
-                "channel": entry["channel"],
-                "cubismVersions": entry["cubismVersions"],
-                "repository": entry["repository"],
-                "support": entry["support"],
-            },
-            "descriptor": {
-                "id": descriptor["id"],
-                "version": descriptor["version"],
-                "name": descriptor["name"],
-                "description": descriptor["description"],
-                "author": descriptor["author"],
-                "license": descriptor["license"],
-                "category": descriptor["category"],
-                "tags": descriptor["tags"],
-                "turboismApi": descriptor["turboismApi"],
-                "environment": descriptor["environment"],
-                "dependencies": descriptor["dependencies"],
-                "permissions": descriptor["permissions"],
-                "publishedEvents": descriptor["eventExports"],
-                "subscribedEvents": descriptor["eventImports"],
-                "embeddedContracts": descriptor["eventContracts"],
-                "lifecycle": {"hotReload": bool(descriptor.get("hotReload", False))},
-            },
-            "localizations": {
-                locale: {"name": entry["plugin.name"],
-                         "description": entry["plugin.description"]}
-                for locale, entry in item["localizations"].items()
-            },
-        })
+        artifacts.append(
+            {
+                "project": entry["project"],
+                "module": module,
+                "asset": f"{module}-{descriptor['version']}.jar",
+                "sha256": item["jar_sha256"],
+                "size": item["size"],
+                "descriptorSha256": item["descriptor_sha256"],
+                "policy": {
+                    "channel": entry["channel"],
+                    "cubismVersions": entry["cubismVersions"],
+                    "repository": entry["repository"],
+                    "support": entry["support"],
+                },
+                "descriptor": {
+                    "id": descriptor["id"],
+                    "version": descriptor["version"],
+                    "name": descriptor["name"],
+                    "description": descriptor["description"],
+                    "author": descriptor["author"],
+                    "license": descriptor["license"],
+                    "category": descriptor["category"],
+                    "tags": descriptor["tags"],
+                    "turboismApi": descriptor["turboismApi"],
+                    "environment": descriptor["environment"],
+                    "dependencies": descriptor["dependencies"],
+                    "permissions": descriptor["permissions"],
+                    "publishedEvents": descriptor["eventExports"],
+                    "subscribedEvents": descriptor["eventImports"],
+                    "embeddedContracts": descriptor["eventContracts"],
+                    "lifecycle": {"hotReload": bool(descriptor.get("hotReload", False))},
+                },
+                "localizations": {
+                    locale: {
+                        "name": entry["plugin.name"],
+                        "description": entry["plugin.description"],
+                    }
+                    for locale, entry in item["localizations"].items()
+                },
+            }
+        )
     return {
         "format": "turboism.market-release",
         "schemaVersion": 1,
@@ -1274,7 +1379,8 @@ def _evaluate_release_items(
         catalog_doc, artifact_loader = load_catalog(catalog, catalog_sig)
         catalog_by_id = catalog_plugins(catalog_doc)
     verify_withheld_dependencies(
-        manifest_path, prepared, approved, catalog_by_id if catalog is not None else None)
+        manifest_path, prepared, approved, catalog_by_id if catalog is not None else None
+    )
 
     resolved_build_root = Path(os.path.abspath(build_root))
     staged_items = []
@@ -1287,38 +1393,52 @@ def _evaluate_release_items(
             entry["channel"] = CHANNEL_PREVIEW
         _, tracked_raw = load_descriptor(repo_root, module)
         jar, descriptor_sha256, localizations = jar_artifact(
-            resolved_build_root, module, tracked_raw,
-            descriptor["i18n"]["baseName"], descriptor["i18n"]["locales"],
+            resolved_build_root,
+            module,
+            tracked_raw,
+            descriptor["i18n"]["baseName"],
+            descriptor["i18n"]["locales"],
         )
         data = jar.read_bytes()
         if len(data) > MAX_JAR_BYTES:
             raise MarketError(f"{jar}: JAR exceeds {MAX_JAR_BYTES} bytes")
         if catalog is not None and not requires_catalog_release(
-            descriptor, tracked_raw, data, catalog_by_id.get(descriptor["id"], {}),
-            artifact_loader, target_channel=entry["channel"],
+            descriptor,
+            tracked_raw,
+            data,
+            catalog_by_id.get(descriptor["id"], {}),
+            artifact_loader,
+            target_channel=entry["channel"],
         ):
             published_descriptors[descriptor["id"]] = descriptor
             continue
-        staged_items.append({
-            **item,
-            "entry": entry,
-            "descriptor": descriptor,
-            "data": data,
-            "jar_sha256": sha256(data),
-            "size": len(data),
-            "descriptor_sha256": descriptor_sha256,
-            "localizations": localizations,
-        })
+        staged_items.append(
+            {
+                **item,
+                "entry": entry,
+                "descriptor": descriptor,
+                "data": data,
+                "jar_sha256": sha256(data),
+                "size": len(data),
+                "descriptor_sha256": descriptor_sha256,
+                "localizations": localizations,
+            }
+        )
         published_descriptors[descriptor["id"]] = descriptor
     validate_published_dependencies(published_descriptors)
     return staged_items
 
 
-def check_only(repo_root: Path, manifest_path: Path, build_root: Path | None,
-               *, catalog: str | None = None,
-               catalog_sig: str | None = None,
-               release_channel: str | None = None,
-               project: str | list[str] | tuple[str, ...] | set[str] | None = None) -> int:
+def check_only(
+    repo_root: Path,
+    manifest_path: Path,
+    build_root: Path | None,
+    *,
+    catalog: str | None = None,
+    catalog_sig: str | None = None,
+    release_channel: str | None = None,
+    project: str | list[str] | tuple[str, ...] | set[str] | None = None,
+) -> int:
     """Validate built plugin JARs against the manifest and catalog without staging files."""
     staged_items = _evaluate_release_items(
         repo_root,
@@ -1333,11 +1453,18 @@ def check_only(repo_root: Path, manifest_path: Path, build_root: Path | None,
     return 0 if not staged_items else len(staged_items)
 
 
-def stage(repo_root: Path, manifest_path: Path, build_root: Path, output: Path,
-          revision: str, *, catalog: str | None = None,
-          catalog_sig: str | None = None,
-          release_channel: str | None = None,
-          project: str | list[str] | tuple[str, ...] | set[str] | None = None) -> int:
+def stage(
+    repo_root: Path,
+    manifest_path: Path,
+    build_root: Path,
+    output: Path,
+    revision: str,
+    *,
+    catalog: str | None = None,
+    catalog_sig: str | None = None,
+    release_channel: str | None = None,
+    project: str | list[str] | tuple[str, ...] | set[str] | None = None,
+) -> int:
     staged_items = _evaluate_release_items(
         repo_root,
         manifest_path,
@@ -1359,13 +1486,16 @@ def stage(repo_root: Path, manifest_path: Path, build_root: Path, output: Path,
         return 0
     resolved_output = Path(os.path.abspath(output))
     resolved_output.parent.mkdir(parents=True, exist_ok=True)
-    temporary = Path(tempfile.mkdtemp(prefix=resolved_output.name + ".tmp-", dir=resolved_output.parent))
+    temporary = Path(
+        tempfile.mkdtemp(prefix=resolved_output.name + ".tmp-", dir=resolved_output.parent)
+    )
     try:
         for item in staged_items:
             canonical_name = f"{item['module']}-{item['descriptor']['version']}.jar"
             (temporary / canonical_name).write_bytes(item["data"])
         (temporary / SIDECAR_NAME).write_bytes(
-            canonical_json(build_sidecar(revision, staged_items)) + b"\n")
+            canonical_json(build_sidecar(revision, staged_items)) + b"\n"
+        )
         commit_directory(temporary, resolved_output)
     except BaseException:
         shutil.rmtree(temporary, ignore_errors=True)
@@ -1373,9 +1503,13 @@ def stage(repo_root: Path, manifest_path: Path, build_root: Path, output: Path,
     return len(staged_items)
 
 
-def plan(repo_root: Path, manifest_path: Path, *,
-         release_channel: str | None = None,
-         project: str | list[str] | tuple[str, ...] | set[str] | None = None) -> int:
+def plan(
+    repo_root: Path,
+    manifest_path: Path,
+    *,
+    release_channel: str | None = None,
+    project: str | list[str] | tuple[str, ...] | set[str] | None = None,
+) -> int:
     channel = _normalize_release_channel(release_channel)
     if channel == "nightly":
         return 0
@@ -1386,70 +1520,124 @@ def plan(repo_root: Path, manifest_path: Path, *,
 # CLI
 # --------------------------------------------------------------------------
 
+
 def parse_args(argv):
     parser = argparse.ArgumentParser(
         prog="prepare-market-release.py",
         description=(
             "Validate the market selection manifest and stage canonical plugin JARs "
             "plus a deterministic sidecar for automatic publication. Prints the "
-            "machine-readable line 'selected=N' on success."),
+            "machine-readable line 'selected=N' on success."
+        ),
     )
-    parser.add_argument("--manifest", type=Path, default=None,
-                        help="market selection manifest (default: <repo-root>/packaging/market-plugins.json)")
-    parser.add_argument("--repo-root", type=Path, default=DEFAULT_REPO_ROOT,
-                        help="repository root (default: inferred from this script)")
-    parser.add_argument("--build-root", type=Path,
-                        help="directory holding built modules as <module>/.../*.jar "
-                             "(required unless the selection is empty)")
-    parser.add_argument("--output", type=Path,
-                        help="output directory atomically replaced with staged JARs and "
-                             "market-release.json (required unless the selection is empty)")
-    parser.add_argument("--source-revision",
-                        help="exact 40-hex source commit SHA (required unless the "
-                             "selection is empty)")
-    parser.add_argument("--catalog",
-                        help="catalog v2 path or HTTPS URL for version and content verification")
-    parser.add_argument("--catalog-sig",
-                        help="optional detached catalog signature path or HTTPS URL")
-    parser.add_argument("--release-channel",
-                        help="optional release channel (stable, beta, preview, nightly); "
-                             "beta maps to catalog channel preview and nightly is skipped")
-    parser.add_argument("--project", action="append",
-                        help="only select this approved Gradle plugin project (repeatable)")
+    parser.add_argument(
+        "--manifest",
+        type=Path,
+        default=None,
+        help="market selection manifest (default: <repo-root>/packaging/market-plugins.json)",
+    )
+    parser.add_argument(
+        "--repo-root",
+        type=Path,
+        default=DEFAULT_REPO_ROOT,
+        help="repository root (default: inferred from this script)",
+    )
+    parser.add_argument(
+        "--build-root",
+        type=Path,
+        help="directory holding built modules as <module>/.../*.jar "
+        "(required unless the selection is empty)",
+    )
+    parser.add_argument(
+        "--output",
+        type=Path,
+        help="output directory atomically replaced with staged JARs and "
+        "market-release.json (required unless the selection is empty)",
+    )
+    parser.add_argument(
+        "--source-revision",
+        help="exact 40-hex source commit SHA (required unless the selection is empty)",
+    )
+    parser.add_argument(
+        "--catalog", help="catalog v2 path or HTTPS URL for version and content verification"
+    )
+    parser.add_argument(
+        "--catalog-sig", help="optional detached catalog signature path or HTTPS URL"
+    )
+    parser.add_argument(
+        "--release-channel",
+        help="optional release channel (stable, beta, preview, nightly); "
+        "beta maps to catalog channel preview and nightly is skipped",
+    )
+    parser.add_argument(
+        "--project",
+        action="append",
+        help="only select this approved Gradle plugin project (repeatable)",
+    )
     operation = parser.add_mutually_exclusive_group()
-    operation.add_argument("--verify-bundled", type=Path,
-                           help="check the staged plugin directory against source and the catalog")
-    operation.add_argument("--plan", action="store_true",
-                        help="validate manifest and source descriptors/i18n only; "
-                             "print selected=N and exit before any build or staging")
-    operation.add_argument("--check-only", action="store_true",
-                        help="validate built JARs against the manifest and catalog without "
-                             "requiring --output or --source-revision and without writing files")
+    operation.add_argument(
+        "--verify-bundled",
+        type=Path,
+        help="check the staged plugin directory against source and the catalog",
+    )
+    operation.add_argument(
+        "--plan",
+        action="store_true",
+        help="validate manifest and source descriptors/i18n only; "
+        "print selected=N and exit before any build or staging",
+    )
+    operation.add_argument(
+        "--check-only",
+        action="store_true",
+        help="validate built JARs against the manifest and catalog without "
+        "requiring --output or --source-revision and without writing files",
+    )
     return parser.parse_args(argv)
 
 
 def main(argv=None) -> int:
     args = parse_args(argv)
-    manifest = args.manifest if args.manifest is not None else (args.repo_root / "packaging/market-plugins.json")
+    manifest = (
+        args.manifest
+        if args.manifest is not None
+        else (args.repo_root / "packaging/market-plugins.json")
+    )
     project = _normalize_projects(args.project)
     try:
         if args.verify_bundled is not None:
             if args.catalog is None:
                 raise MarketError("--verify-bundled requires --catalog")
-            count = verify_bundled_versions(args.repo_root, args.verify_bundled, args.catalog, args.catalog_sig)
+            count = verify_bundled_versions(
+                args.repo_root, args.verify_bundled, args.catalog, args.catalog_sig
+            )
             print(f"verified={count}")
             return 0
         if args.plan:
-            count = plan(args.repo_root, manifest, release_channel=args.release_channel, project=project)
+            count = plan(
+                args.repo_root, manifest, release_channel=args.release_channel, project=project
+            )
         elif args.check_only:
-            count = check_only(args.repo_root, manifest, args.build_root,
-                               catalog=args.catalog, catalog_sig=args.catalog_sig,
-                               release_channel=args.release_channel, project=project)
+            count = check_only(
+                args.repo_root,
+                manifest,
+                args.build_root,
+                catalog=args.catalog,
+                catalog_sig=args.catalog_sig,
+                release_channel=args.release_channel,
+                project=project,
+            )
         else:
-            count = stage(args.repo_root, manifest, args.build_root, args.output,
-                          args.source_revision, catalog=args.catalog,
-                          catalog_sig=args.catalog_sig,
-                          release_channel=args.release_channel, project=project)
+            count = stage(
+                args.repo_root,
+                manifest,
+                args.build_root,
+                args.output,
+                args.source_revision,
+                catalog=args.catalog,
+                catalog_sig=args.catalog_sig,
+                release_channel=args.release_channel,
+                project=project,
+            )
     except (MarketError, OSError, KeyError, zipfile.BadZipFile) as failure:
         print(f"error: {failure}", file=sys.stderr)
         return 1

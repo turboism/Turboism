@@ -1,4 +1,5 @@
 """Class-file annotation attribute decoding for SDK canonicalization."""
+
 from __future__ import annotations
 
 from sdk_api_baseline_annotation_values import (
@@ -90,11 +91,15 @@ def _annotation_default(reader: Reader, cp: ConstantPool, result: Attributes, _e
 
 
 def _record(reader: Reader, cp: ConstantPool, result: Attributes, _end: int) -> None:
-    result.record_components.extend(_record_component(reader, cp, index) for index in range(reader.u2()))
+    result.record_components.extend(
+        _record_component(reader, cp, index) for index in range(reader.u2())
+    )
 
 
 def _record_component(reader: Reader, cp: ConstantPool, index: int) -> RecordComponent:
-    return RecordComponent(cp.utf(reader.u2()), cp.utf(reader.u2()), parse_attributes(reader, cp), index)
+    return RecordComponent(
+        cp.utf(reader.u2()), cp.utf(reader.u2()), parse_attributes(reader, cp), index
+    )
 
 
 def _permitted(reader: Reader, cp: ConstantPool, result: Attributes, _end: int) -> None:
@@ -105,7 +110,9 @@ def _inner_classes(reader: Reader, cp: ConstantPool, result: Attributes, _end: i
     result.inner_classes = [_inner_class(reader, cp) for _ in range(reader.u2())]
 
 
-def _inner_class(reader: Reader, cp: ConstantPool) -> tuple[str | None, str | None, str | None, int]:
+def _inner_class(
+    reader: Reader, cp: ConstantPool
+) -> tuple[str | None, str | None, str | None, int]:
     inner, outer, simple, access = reader.u2(), reader.u2(), reader.u2(), reader.u2()
     return (
         cp.class_name(inner) if inner else None,

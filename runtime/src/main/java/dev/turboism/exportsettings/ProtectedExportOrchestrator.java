@@ -8,6 +8,7 @@ import dev.turboism.sdk.cubism.export.ProtectedExportCensus;
 import dev.turboism.sdk.cubism.export.ProtectedExportPlan;
 import dev.turboism.sdk.cubism.export.ProtectedExportPlanResult;
 import dev.turboism.sdk.cubism.export.ProtectedExportPlanner;
+import dev.turboism.sdk.cubism.model.CubismMocExport;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -1186,24 +1187,42 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
         final File stagedPick = session.stagingPick(destination);
         exportWindow.set(true);
         try {
-            // Programmatic EditorMocExportAccess bundle export — runs headlessly
-            // without opening any EDT modal export dialog or file chooser redirection.
+            // Programmatic EditorMocExportAccess extraction — runs on EDT solely to read
+            // host model bytes and ARGB pixel buffers, releasing EDT before any disk writes
+            // or PNG encoding occur on the background worker.
             edt.submit(() -> {
                 try {
                     requireExportLive(session);
-                    final List<String> written = host.exportMocBundleProgrammatically(
-                            session.copyModelSource, session.copyModelInstance, stagedPick);
-                    requireExportLive(session);
-                    if (written != null
-                            && armed.get() == session
-                            && exportWindow.get()
-                            && !closed.get()
-                            && !session.aborted.get()
-                            && hostGeneration.getAsLong() == session.hostGeneration
-                            && optionBindingLive.getAsBoolean()) {
-                        session.stagedPick = stagedPick;
-                        session.stagedPaths = List.copyOf(written);
-                        session.completion.countDown();
+                    final String modelStem = ProtectedExportHostExportSurfaceOps.modelStemFromMocFile(stagedPick);
+                    final CubismMocExport inMemory = host.exportMocInMemoryProgrammatically(
+                            session.copyModelSource, session.copyModelInstance, modelStem);
+                    if (inMemory != null) {
+                        requireExportLive(session);
+                        if (armed.get() == session
+                                && exportWindow.get()
+                                && !closed.get()
+                                && !session.aborted.get()
+                                && hostGeneration.getAsLong() == session.hostGeneration
+                                && optionBindingLive.getAsBoolean()) {
+                            session.stagedPick = stagedPick;
+                            session.inMemoryExport = inMemory;
+                            session.completion.countDown();
+                        }
+                    } else {
+                        final List<String> written = host.exportMocBundleProgrammatically(
+                                session.copyModelSource, session.copyModelInstance, stagedPick);
+                        requireExportLive(session);
+                        if (written != null
+                                && armed.get() == session
+                                && exportWindow.get()
+                                && !closed.get()
+                                && !session.aborted.get()
+                                && hostGeneration.getAsLong() == session.hostGeneration
+                                && optionBindingLive.getAsBoolean()) {
+                            session.stagedPick = stagedPick;
+                            session.stagedPaths = List.copyOf(written);
+                            session.completion.countDown();
+                        }
                     }
                     session.exportDone.complete(null);
                 } catch (Throwable failure) {
@@ -1248,6 +1267,18 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
             }
             requireExportLive(session);
             requireSessionAdmittedOnEdt(session, true);
+            final CubismMocExport extracted = session.inMemoryExport;
+            if (extracted != null) {
+                session.inMemoryExport = null;
+                try {
+                    final ProtectedExportHostExportSurfaceOps.StagedMocBundle bundle =
+                            ProtectedExportHostExportSurfaceOps.stageInMemoryExport(extracted, session.stagedPick);
+                    session.stagedPaths = bundle.stagedPaths();
+                    session.stagedTexturePages = bundle.texturePages();
+                } catch (IOException | RuntimeException failure) {
+                    throw new SessionRejection(EXPORT_FAILED_KEY, describe(failure));
+                }
+            }
             if (session.stagedPick == null || session.stagedPaths.isEmpty()) {
                 throw new SessionRejection(EXPORT_FAILED_KEY);
             }
@@ -1259,7 +1290,17 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
 
     private void hardenStagedArtifacts(final Session session) throws Exception {
         requireSessionAdmittedOnEdt(session, true);
+        final List<ProtectedExportTexturePage> preloadedTextures = session.stagedTexturePages;
         if (!session.hardeningPolicy.requiresPostExportHardening()) {
+            if (!preloadedTextures.isEmpty()) {
+                try {
+                    ProtectedExportTextureEncoder.writeDirtyPages(preloadedTextures);
+                } catch (IOException | RuntimeException failure) {
+                    throw new SessionRejection(EXPORT_FAILED_KEY, describe(failure));
+                } finally {
+                    session.stagedTexturePages = List.of();
+                }
+            }
             return;
         }
         final Path stagedParent =
@@ -1283,9 +1324,12 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
                     session.expectedGlueIds,
                     session.allowSurvivingDeformers,
                     session.exportedAt,
-                    modelName);
+                    modelName,
+                    preloadedTextures);
         } catch (IOException | RuntimeException failure) {
             throw new SessionRejection(HARDEN_FAILED_KEY, describe(failure));
+        } finally {
+            session.stagedTexturePages = List.of();
         }
         session.stagedPaths = outcome.stagedPaths();
         session.expectedDrawableIds = outcome.expectedDrawableIds();
@@ -1965,6 +2009,8 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
         volatile ProtectedExportModelCensus.ModelCensus censusBefore;
         volatile File realPick;
         volatile File stagedPick;
+        volatile CubismMocExport inMemoryExport;
+        volatile List<ProtectedExportTexturePage> stagedTexturePages = List.of();
         volatile List<String> stagedPaths = List.of();
         volatile List<Path> stagedFiles = List.of();
         volatile Set<String> expectedDrawableIds = Set.of();

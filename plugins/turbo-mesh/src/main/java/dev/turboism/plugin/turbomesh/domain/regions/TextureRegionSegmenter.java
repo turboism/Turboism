@@ -2,10 +2,8 @@ package dev.turboism.plugin.turbomesh.domain.regions;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.PriorityQueue;
 import java.util.Set;
 
@@ -119,14 +117,18 @@ final class TextureRegionSegmenter {
     /** Stroke half widths of the crease detector; one to three pixels covers line-art strokes. */
     private static final int[] RIDGE_HALF_WIDTHS = {1, 2, 3};
 
-    /** Normal directions of the crease detector, in degrees; four axes span every pixel row. */
-    private static final double[] RIDGE_AXES_DEGREES = {0.0, 45.0, 90.0, 135.0};
+    /** Maximum pixel reach of the crease detector along any axis or diagonal. */
+    private static final int RIDGE_MAX_HALF_WIDTH = 3;
+
+    /** Diagonal normal directions of the crease detector that require bilinear interpolation. */
+    private static final double[] DIAGONAL_RIDGE_AXES_DEGREES = {45.0, 135.0};
 
     private static final double DEGREES_TO_RADIANS = Math.PI / 180.0;
 
     private static final int CHANNELS = 3;
 
-    private static final int RIDGE_AXIS_COUNT = RIDGE_AXES_DEGREES.length;
+    /** Precomputed bilinear offsets and weights for the 45° and 135° crease detector taps. */
+    private static final DiagonalTap[] DIAGONAL_TAPS = buildDiagonalTaps();
 
     private TextureRegionSegmenter() {}
 
@@ -158,7 +160,7 @@ final class TextureRegionSegmenter {
         final int height = raster.height();
         final int solidCount = raster.solidCount();
         final float[] lab = raster.lab();
-        final float[] salience = salience(lab, width, height);
+        final float[] salience = salience(lab, raster.mask(), width, height);
         final int[] fine = absorbThinSlivers(
                 segmentFine(raster, lab, salience, solidCount, minRegionRatio, contrast), lab, width, height);
         final int[] medium =
@@ -178,7 +180,7 @@ final class TextureRegionSegmenter {
         final int height = raster.height();
         final int solidCount = raster.solidCount();
         final float[] lab = raster.lab();
-        final float[] salience = salience(lab, width, height);
+        final float[] salience = salience(lab, raster.mask(), width, height);
         final int[] fine = absorbThinSlivers(
                 segmentFine(raster, lab, salience, solidCount, minRegionRatio, contrast), lab, width, height);
         if (targetLevel == 3) {
@@ -204,12 +206,7 @@ final class TextureRegionSegmenter {
         final int height = raster.height();
         final int minComponentSize =
                 Math.max(MIN_COMPONENT_FLOOR, Math.min(MIN_COMPONENT_CEILING, solidCount / COMPONENT_AREA_DIVISOR));
-        final int[] graph = felzenszwalb(raster.rgb(), salience, width, height, minComponentSize);
-        final boolean[] mask = raster.mask();
-        for (int i = 0; i < graph.length; i++) {
-            // Region labels start at one so zero keeps one meaning: outside the silhouette.
-            graph[i] = mask[i] ? graph[i] + 1 : 0;
-        }
+        final int[] graph = felzenszwalb(raster.rgb(), salience, raster.mask(), width, height, minComponentSize);
         final int[] autonomous = splitDisconnected(graph, width, height);
         final int minArea = Math.max(MIN_AREA_FLOOR_PIXELS, (int) (solidCount * minRegionRatio));
         return merge(autonomous, lab, salience, width, height, contrast * FINE_THRESHOLD_SCALE, minArea);
@@ -223,85 +220,171 @@ final class TextureRegionSegmenter {
      * barrier. Airbrush shading stays near zero, so its smooth ramp keeps merging.</p>
      */
     static float[] salience(final float[] lab, final int width, final int height) {
-        final double[] axisX = new double[RIDGE_AXIS_COUNT];
-        final double[] axisY = new double[RIDGE_AXIS_COUNT];
-        for (int axis = 0; axis < RIDGE_AXIS_COUNT; axis++) {
-            axisX[axis] = Math.cos(RIDGE_AXES_DEGREES[axis] * DEGREES_TO_RADIANS);
-            axisY[axis] = Math.sin(RIDGE_AXES_DEGREES[axis] * DEGREES_TO_RADIANS);
+        return salience(lab, null, width, height);
+    }
+
+    /**
+     * Per-pixel crease salience in {@code [0, 1]}, skipping transparent pixels outside {@code mask}.
+     *
+     * @param lab interleaved CIELAB buffer ({@code 3 * width * height})
+     * @param mask solid pixel mask, or {@code null} to evaluate every pixel
+     * @param width raster width in pixels
+     * @param height raster height in pixels
+     * @return per-pixel salience in {@code [0, 1]}, with {@code 0.0f} outside {@code mask}
+     */
+    static float[] salience(final float[] lab, final boolean[] mask, final int width, final int height) {
+        final int pixels = width * height;
+        final float[] out = new float[pixels];
+        if (pixels == 0) {
+            return out;
         }
-        final float[] out = new float[width * height];
+        final float[] luminance = new float[pixels];
+        for (int i = 0; i < pixels; i++) {
+            luminance[i] = lab[3 * i];
+        }
+        final int ridgeMaxX = width - RIDGE_MAX_HALF_WIDTH;
+        final int ridgeMaxY = height - RIDGE_MAX_HALF_WIDTH;
         for (int y = 0; y < height; y++) {
+            final int rowOffset = y * width;
+            final boolean gradInteriorY = y > 0 && y + 1 < height;
+            final boolean ridgeInteriorY = y >= RIDGE_MAX_HALF_WIDTH && y < ridgeMaxY;
             for (int x = 0; x < width; x++) {
-                final int cell = y * width + x;
-                final double gradient = gradientMagnitude(lab, width, height, x, y) / GRADIENT_SALIENCE_SCALE;
-                final double ridge = ridgeResponse(lab, width, height, x, y, axisX, axisY) / RIDGE_SALIENCE_SCALE;
+                final int cell = rowOffset + x;
+                if (mask != null && !mask[cell]) {
+                    continue;
+                }
+                final double gradient = (gradInteriorY && x > 0 && x + 1 < width
+                                ? gradientMagnitudeInterior(lab, width, cell)
+                                : gradientMagnitudeBorder(lab, width, height, x, y))
+                        / GRADIENT_SALIENCE_SCALE;
+                final double ridge = (ridgeInteriorY && x >= RIDGE_MAX_HALF_WIDTH && x < ridgeMaxX
+                                ? ridgeResponseInterior(luminance, width, cell)
+                                : ridgeResponseBorder(luminance, width, height, x, y))
+                        / RIDGE_SALIENCE_SCALE;
                 out[cell] = (float) Math.min(1.0, Math.max(0.0, Math.max(gradient, ridge)));
             }
         }
         return out;
     }
 
-    /** Scharr magnitude over the three CIELAB channels, in CIELAB units per pixel. */
-    private static double gradientMagnitude(
-            final float[] lab, final int width, final int height, final int x, final int y) {
+    /** Unrolled Scharr magnitude for an interior pixel ({@code 1 <= x < width - 1, 1 <= y < height - 1}). */
+    private static double gradientMagnitudeInterior(final float[] lab, final int width, final int cell) {
+        final int stride = 3 * width;
+        final int base = 3 * cell;
+        final int up = base - stride;
+        final int down = base + stride;
         double sum = 0.0;
         for (int channel = 0; channel < CHANNELS; channel++) {
-            double alongX = 0.0;
-            double alongY = 0.0;
-            for (int offsetY = -1; offsetY <= 1; offsetY++) {
-                for (int offsetX = -1; offsetX <= 1; offsetX++) {
-                    if (offsetX == 0 && offsetY == 0) {
-                        continue;
-                    }
-                    final int column = Math.max(0, Math.min(width - 1, x + offsetX));
-                    final int row = Math.max(0, Math.min(height - 1, y + offsetY));
-                    final double weight = (offsetX == 0 || offsetY == 0) ? SCHARR_NEAR_WEIGHT : SCHARR_FAR_WEIGHT;
-                    final double tapped = value(lab, column, row, width, channel) * weight;
-                    alongX += tapped * offsetX;
-                    alongY += tapped * offsetY;
-                }
-            }
-            sum += (alongX * alongX + alongY * alongY) / (SCHARR_KERNEL_SUM * SCHARR_KERNEL_SUM);
+            final double p00 = lab[up - 3 + channel];
+            final double p01 = lab[up + channel];
+            final double p02 = lab[up + 3 + channel];
+            final double p10 = lab[base - 3 + channel];
+            final double p12 = lab[base + 3 + channel];
+            final double p20 = lab[down - 3 + channel];
+            final double p21 = lab[down + channel];
+            final double p22 = lab[down + 3 + channel];
+            final double alongX = SCHARR_FAR_WEIGHT * ((p02 - p00) + (p22 - p20)) + SCHARR_NEAR_WEIGHT * (p12 - p10);
+            final double alongY = SCHARR_FAR_WEIGHT * ((p20 - p00) + (p22 - p02)) + SCHARR_NEAR_WEIGHT * (p21 - p01);
+            sum += alongX * alongX + alongY * alongY;
         }
-        return Math.sqrt(sum);
+        return Math.sqrt(sum) / SCHARR_KERNEL_SUM;
     }
 
-    private static double value(final float[] lab, final int x, final int y, final int width, final int channel) {
-        return lab[3 * (y * width + x) + channel];
+    /** Clamped Scharr magnitude for a border pixel where at least one neighbour clamps to the edge. */
+    private static double gradientMagnitudeBorder(
+            final float[] lab, final int width, final int height, final int x, final int y) {
+        final int xPrev = Math.max(0, x - 1);
+        final int xNext = Math.min(width - 1, x + 1);
+        final int yPrev = Math.max(0, y - 1);
+        final int yNext = Math.min(height - 1, y + 1);
+        final int rowUp = yPrev * width;
+        final int rowMid = y * width;
+        final int rowDown = yNext * width;
+        final int i00 = 3 * (rowUp + xPrev);
+        final int i01 = 3 * (rowUp + x);
+        final int i02 = 3 * (rowUp + xNext);
+        final int i10 = 3 * (rowMid + xPrev);
+        final int i12 = 3 * (rowMid + xNext);
+        final int i20 = 3 * (rowDown + xPrev);
+        final int i21 = 3 * (rowDown + x);
+        final int i22 = 3 * (rowDown + xNext);
+        double sum = 0.0;
+        for (int channel = 0; channel < CHANNELS; channel++) {
+            final double p00 = lab[i00 + channel];
+            final double p01 = lab[i01 + channel];
+            final double p02 = lab[i02 + channel];
+            final double p10 = lab[i10 + channel];
+            final double p12 = lab[i12 + channel];
+            final double p20 = lab[i20 + channel];
+            final double p21 = lab[i21 + channel];
+            final double p22 = lab[i22 + channel];
+            final double alongX = SCHARR_FAR_WEIGHT * ((p02 - p00) + (p22 - p20)) + SCHARR_NEAR_WEIGHT * (p12 - p10);
+            final double alongY = SCHARR_FAR_WEIGHT * ((p20 - p00) + (p22 - p02)) + SCHARR_NEAR_WEIGHT * (p21 - p01);
+            sum += alongX * alongX + alongY * alongY;
+        }
+        return Math.sqrt(sum) / SCHARR_KERNEL_SUM;
     }
 
     /**
-     * Larger of the dark and bright line response at one pixel, in CIELAB units.
-     *
-     * <p>The response needs a local extremum along the stroke normal at the tested half width, so
-     * a plain step edge between two flat colours scores zero and cannot fake a stroke.</p>
+     * Interior crease response using direct integer offsets for 0°/90° and precomputed 4-tap
+     * bilinear weights for 45°/135° without bounds clamping or {@code Math.floor}.
      */
-    private static double ridgeResponse(
-            final float[] lab,
-            final int width,
-            final int height,
-            final int x,
-            final int y,
-            final double[] axisX,
-            final double[] axisY) {
-        final double centre = value(lab, x, y, width, 0);
+    private static double ridgeResponseInterior(final float[] luminance, final int width, final int cell) {
+        final double centre = luminance[cell];
         double best = 0.0;
-        for (int axis = 0; axis < RIDGE_AXIS_COUNT; axis++) {
-            for (final int halfWidth : RIDGE_HALF_WIDTHS) {
-                final double stepX = halfWidth * axisX[axis];
-                final double stepY = halfWidth * axisY[axis];
-                final double forward = sample(lab, width, height, x + stepX, y + stepY);
-                final double backward = sample(lab, width, height, x - stepX, y - stepY);
-                final double dark = Math.min(forward - centre, backward - centre);
-                final double bright = Math.min(centre - forward, centre - backward);
-                best = Math.max(best, Math.max(dark, bright));
-            }
+        for (final int halfWidth : RIDGE_HALF_WIDTHS) {
+            best = updateRidgeBest(best, centre, luminance[cell + halfWidth], luminance[cell - halfWidth]);
+            final int vertical = halfWidth * width;
+            best = updateRidgeBest(best, centre, luminance[cell + vertical], luminance[cell - vertical]);
+        }
+        for (final DiagonalTap tap : DIAGONAL_TAPS) {
+            final int fBase = cell + tap.fwdDy * width + tap.fwdDx;
+            final double forward = luminance[fBase] * tap.fwdW00
+                    + luminance[fBase + 1] * tap.fwdW10
+                    + luminance[fBase + width] * tap.fwdW01
+                    + luminance[fBase + width + 1] * tap.fwdW11;
+            final int bBase = cell + tap.bwdDy * width + tap.bwdDx;
+            final double backward = luminance[bBase] * tap.bwdW00
+                    + luminance[bBase + 1] * tap.bwdW10
+                    + luminance[bBase + width] * tap.bwdW01
+                    + luminance[bBase + width + 1] * tap.bwdW11;
+            best = updateRidgeBest(best, centre, forward, backward);
         }
         return best;
     }
 
+    /** Border crease response with integer clamping for 0°/90° and clamped bilinear sampling for 45°/135°. */
+    private static double ridgeResponseBorder(
+            final float[] luminance, final int width, final int height, final int x, final int y) {
+        final int rowOffset = y * width;
+        final double centre = luminance[rowOffset + x];
+        double best = 0.0;
+        for (final int halfWidth : RIDGE_HALF_WIDTHS) {
+            final double right = luminance[rowOffset + Math.min(width - 1, x + halfWidth)];
+            final double left = luminance[rowOffset + Math.max(0, x - halfWidth)];
+            best = updateRidgeBest(best, centre, right, left);
+            final double down = luminance[Math.min(height - 1, y + halfWidth) * width + x];
+            final double up = luminance[Math.max(0, y - halfWidth) * width + x];
+            best = updateRidgeBest(best, centre, down, up);
+        }
+        for (final DiagonalTap tap : DIAGONAL_TAPS) {
+            final double forward = sampleLuminance(luminance, width, height, x + tap.stepX, y + tap.stepY);
+            final double backward = sampleLuminance(luminance, width, height, x - tap.stepX, y - tap.stepY);
+            best = updateRidgeBest(best, centre, forward, backward);
+        }
+        return best;
+    }
+
+    private static double updateRidgeBest(
+            final double best, final double centre, final double forward, final double backward) {
+        final double dark = Math.min(forward - centre, backward - centre);
+        final double bright = Math.min(centre - forward, centre - backward);
+        return Math.max(best, Math.max(dark, bright));
+    }
+
     /** Bilinear luminance sample at a fractional pixel position; edges clamp to the border pixel. */
-    private static double sample(final float[] lab, final int width, final int height, final double x, final double y) {
+    private static double sampleLuminance(
+            final float[] luminance, final int width, final int height, final double x, final double y) {
         final double clampedX = Math.max(0.0, Math.min(width - 1.0, x));
         final double clampedY = Math.max(0.0, Math.min(height - 1.0, y));
         final int left = (int) Math.floor(clampedX);
@@ -310,23 +393,76 @@ final class TextureRegionSegmenter {
         final int bottom = Math.min(height - 1, top + 1);
         final double fractionX = clampedX - left;
         final double fractionY = clampedY - top;
-        final double upper =
-                value(lab, left, top, width, 0) * (1.0 - fractionX) + value(lab, right, top, width, 0) * fractionX;
-        final double lower = value(lab, left, bottom, width, 0) * (1.0 - fractionX)
-                + value(lab, right, bottom, width, 0) * fractionX;
+        final int topRow = top * width;
+        final int bottomRow = bottom * width;
+        final double upper = luminance[topRow + left] * (1.0 - fractionX) + luminance[topRow + right] * fractionX;
+        final double lower = luminance[bottomRow + left] * (1.0 - fractionX) + luminance[bottomRow + right] * fractionX;
         return upper * (1.0 - fractionY) + lower * fractionY;
     }
 
+    private static DiagonalTap[] buildDiagonalTaps() {
+        final DiagonalTap[] taps = new DiagonalTap[DIAGONAL_RIDGE_AXES_DEGREES.length * RIDGE_HALF_WIDTHS.length];
+        int index = 0;
+        for (final double degrees : DIAGONAL_RIDGE_AXES_DEGREES) {
+            final double cos = Math.cos(degrees * DEGREES_TO_RADIANS);
+            final double sin = Math.sin(degrees * DEGREES_TO_RADIANS);
+            for (final int halfWidth : RIDGE_HALF_WIDTHS) {
+                final double stepX = halfWidth * cos;
+                final double stepY = halfWidth * sin;
+                final int fwdDx = (int) Math.floor(stepX);
+                final int fwdDy = (int) Math.floor(stepY);
+                final double ffx = stepX - fwdDx;
+                final double ffy = stepY - fwdDy;
+                final int bwdDx = (int) Math.floor(-stepX);
+                final int bwdDy = (int) Math.floor(-stepY);
+                final double bfx = -stepX - bwdDx;
+                final double bfy = -stepY - bwdDy;
+                taps[index++] = new DiagonalTap(
+                        stepX,
+                        stepY,
+                        fwdDx,
+                        fwdDy,
+                        (1.0 - ffx) * (1.0 - ffy),
+                        ffx * (1.0 - ffy),
+                        (1.0 - ffx) * ffy,
+                        ffx * ffy,
+                        bwdDx,
+                        bwdDy,
+                        (1.0 - bfx) * (1.0 - bfy),
+                        bfx * (1.0 - bfy),
+                        (1.0 - bfx) * bfy,
+                        bfx * bfy);
+            }
+        }
+        return taps;
+    }
+
     /**
-     * Felzenszwalb minimum-spanning-cut segmentation over an 8-connected pixel graph.
+     * Felzenszwalb minimum-spanning-cut segmentation over the 8-connected solid pixel graph.
      *
-     * @return labels {@code 0..k-1} in root order, one per pixel
+     * <p>Only edges whose endpoints both belong to {@code mask} are materialized into flat primitive
+     * arrays, computing each edge's cost and counting-sort bucket once in a single row-major pass.</p>
+     *
+     * @return labels {@code 1..k} for solid pixels and {@code 0} outside {@code mask}
      */
     private static int[] felzenszwalb(
-            final float[] rgb, final float[] salience, final int width, final int height, final int minComponentSize) {
+            final float[] rgb,
+            final float[] salience,
+            final boolean[] mask,
+            final int width,
+            final int height,
+            final int minComponentSize) {
         final float[][] planes = smoothedPlanes(rgb, width, height);
-        final EdgeGrid grid = new EdgeGrid(planes, salience, width, height);
         final int pixels = width * height;
+        final int edgeCount = countSolidEdges(mask, width, height);
+        final int[] edgeSource = new int[edgeCount];
+        final int[] edgeTarget = new int[edgeCount];
+        final float[] edgeCost = new float[edgeCount];
+        final char[] edgeBucket = new char[edgeCount];
+        final int[] bucketCounts = new int[COST_BUCKETS];
+        populateSolidEdges(
+                planes, salience, mask, width, height, edgeSource, edgeTarget, edgeCost, edgeBucket, bucketCounts);
+        final int[] order = orderByBucket(edgeBucket, bucketCounts, edgeCount);
         final int[] parent = new int[pixels];
         final int[] size = new int[pixels];
         final double[] innerCost = new double[pixels];
@@ -335,25 +471,31 @@ final class TextureRegionSegmenter {
             size[i] = 1;
         }
         final double scale = GRAPH_SCALE / 255.0;
-        final int[] order = orderByCost(grid);
-        for (final int edge : order) {
-            final int rootA = DisjointSets.find(parent, grid.source(edge));
-            final int rootB = DisjointSets.find(parent, grid.target(edge));
+        for (int i = 0; i < edgeCount; i++) {
+            final int edge = order[i];
+            final int rootA = DisjointSets.find(parent, edgeSource[edge]);
+            final int rootB = DisjointSets.find(parent, edgeTarget[edge]);
             if (rootA == rootB) {
+                order[i] = -1;
                 continue;
             }
-            final double cost = grid.cost(edge);
+            final double cost = edgeCost[edge];
             final double limitA = innerCost[rootA] + scale / size[rootA];
             final double limitB = innerCost[rootB] + scale / size[rootB];
             if (cost < Math.min(limitA, limitB)) {
                 final int merged = join(parent, rootA, rootB);
                 size[merged] = size[rootA] + size[rootB];
                 innerCost[merged] = cost;
+                order[i] = -1;
             }
         }
-        for (final int edge : order) {
-            final int rootA = DisjointSets.find(parent, grid.source(edge));
-            final int rootB = DisjointSets.find(parent, grid.target(edge));
+        for (int i = 0; i < edgeCount; i++) {
+            final int edge = order[i];
+            if (edge < 0) {
+                continue;
+            }
+            final int rootA = DisjointSets.find(parent, edgeSource[edge]);
+            final int rootB = DisjointSets.find(parent, edgeTarget[edge]);
             if (rootA == rootB) {
                 continue;
             }
@@ -362,7 +504,184 @@ final class TextureRegionSegmenter {
                 size[merged] = size[rootA] + size[rootB];
             }
         }
-        return compact(parent, pixels);
+        return compactMasked(parent, mask, pixels);
+    }
+
+    /** Counts 8-connected undirected edges with both endpoints inside {@code mask}. */
+    private static int countSolidEdges(final boolean[] mask, final int width, final int height) {
+        long count = 0L;
+        for (int y = 0; y < height; y++) {
+            final int row = y * width;
+            final boolean hasDown = y + 1 < height;
+            final int nextRow = row + width;
+            for (int x = 0; x < width; x++) {
+                final int cell = row + x;
+                if (!mask[cell]) {
+                    continue;
+                }
+                if (x + 1 < width && mask[cell + 1]) {
+                    count++;
+                }
+                if (hasDown) {
+                    if (mask[nextRow + x]) {
+                        count++;
+                    }
+                    if (x + 1 < width && mask[nextRow + x + 1]) {
+                        count++;
+                    }
+                    if (x > 0 && mask[nextRow + x - 1]) {
+                        count++;
+                    }
+                }
+            }
+        }
+        if (count > Integer.MAX_VALUE) {
+            throw new IllegalArgumentException("solid edge count exceeds int capacity: " + count);
+        }
+        return (int) count;
+    }
+
+    /** Populates flat edge arrays, edge costs, and counting-sort histograms in one row-major pass. */
+    private static void populateSolidEdges(
+            final float[][] planes,
+            final float[] salience,
+            final boolean[] mask,
+            final int width,
+            final int height,
+            final int[] edgeSource,
+            final int[] edgeTarget,
+            final float[] edgeCost,
+            final char[] edgeBucket,
+            final int[] bucketCounts) {
+        final float[] red = planes[0];
+        final float[] green = planes[1];
+        final float[] blue = planes[2];
+        int cursor = 0;
+        for (int y = 0; y < height; y++) {
+            final int row = y * width;
+            final boolean hasDown = y + 1 < height;
+            final int nextRow = row + width;
+            for (int x = 0; x < width; x++) {
+                final int cell = row + x;
+                if (!mask[cell]) {
+                    continue;
+                }
+                final float rA = red[cell];
+                final float gA = green[cell];
+                final float bA = blue[cell];
+                final float sA = salience[cell];
+                if (x + 1 < width && mask[cell + 1]) {
+                    cursor = writeEdge(
+                            cursor,
+                            cell,
+                            cell + 1,
+                            rA,
+                            gA,
+                            bA,
+                            sA,
+                            red,
+                            green,
+                            blue,
+                            salience,
+                            edgeSource,
+                            edgeTarget,
+                            edgeCost,
+                            edgeBucket,
+                            bucketCounts);
+                }
+                if (hasDown) {
+                    final int down = nextRow + x;
+                    if (mask[down]) {
+                        cursor = writeEdge(
+                                cursor,
+                                cell,
+                                down,
+                                rA,
+                                gA,
+                                bA,
+                                sA,
+                                red,
+                                green,
+                                blue,
+                                salience,
+                                edgeSource,
+                                edgeTarget,
+                                edgeCost,
+                                edgeBucket,
+                                bucketCounts);
+                    }
+                    if (x + 1 < width && mask[down + 1]) {
+                        cursor = writeEdge(
+                                cursor,
+                                cell,
+                                down + 1,
+                                rA,
+                                gA,
+                                bA,
+                                sA,
+                                red,
+                                green,
+                                blue,
+                                salience,
+                                edgeSource,
+                                edgeTarget,
+                                edgeCost,
+                                edgeBucket,
+                                bucketCounts);
+                    }
+                    if (x > 0 && mask[down - 1]) {
+                        cursor = writeEdge(
+                                cursor,
+                                cell,
+                                down - 1,
+                                rA,
+                                gA,
+                                bA,
+                                sA,
+                                red,
+                                green,
+                                blue,
+                                salience,
+                                edgeSource,
+                                edgeTarget,
+                                edgeCost,
+                                edgeBucket,
+                                bucketCounts);
+                    }
+                }
+            }
+        }
+    }
+
+    private static int writeEdge(
+            final int cursor,
+            final int source,
+            final int target,
+            final float rA,
+            final float gA,
+            final float bA,
+            final float sA,
+            final float[] red,
+            final float[] green,
+            final float[] blue,
+            final float[] salience,
+            final int[] edgeSource,
+            final int[] edgeTarget,
+            final float[] edgeCost,
+            final char[] edgeBucket,
+            final int[] bucketCounts) {
+        final double dr = rA - red[target];
+        final double dg = gA - green[target];
+        final double db = bA - blue[target];
+        final double crease = RIDGE_COST_WEIGHT * 0.5 * (sA + salience[target]);
+        final double cost = Math.sqrt(dr * dr + dg * dg + db * db + crease * crease);
+        final int bucket = bucket(cost);
+        edgeSource[cursor] = source;
+        edgeTarget[cursor] = target;
+        edgeCost[cursor] = (float) cost;
+        edgeBucket[cursor] = (char) bucket;
+        bucketCounts[bucket]++;
+        return cursor + 1;
     }
 
     /** Splits pixels that share a label but touch only at a corner, keeping regions autonomous. */
@@ -420,7 +739,7 @@ final class TextureRegionSegmenter {
      *
      * @param minArea regions below this pixel count merge first, at a reduced weight
      */
-    private static int[] merge(
+    static int[] merge(
             final int[] labels,
             final float[] lab,
             final float[] salience,
@@ -440,18 +759,20 @@ final class TextureRegionSegmenter {
             sumA[label] += lab[3 * i + 1];
             sumB[label] += lab[3 * i + 2];
         }
-        final List<Set<Integer>> adjacency = new ArrayList<>(labelCount);
-        for (int i = 0; i < labelCount; i++) {
-            adjacency.add(new HashSet<>());
+        final PrimitiveIntSet[] adjacency = new PrimitiveIntSet[labelCount];
+        for (int i = 1; i < labelCount; i++) {
+            adjacency[i] = new PrimitiveIntSet();
         }
-        final Map<Long, Border> borders = new HashMap<>();
+        final PrimitiveBorderTable borders = new PrimitiveBorderTable(Math.max(16, labelCount * 3));
         for (int y = 0; y < height; y++) {
+            final int row = y * width;
+            final boolean hasDown = y + 1 < height;
             for (int x = 0; x < width; x++) {
-                final int cell = y * width + x;
+                final int cell = row + x;
                 if (x + 1 < width) {
                     collect(adjacency, borders, labels, lab, salience, cell, cell + 1);
                 }
-                if (y + 1 < height) {
+                if (hasDown) {
                     collect(adjacency, borders, labels, lab, salience, cell, cell + width);
                 }
             }
@@ -460,28 +781,32 @@ final class TextureRegionSegmenter {
         for (int i = 0; i < labelCount; i++) {
             parent[i] = i;
         }
-        final PriorityQueue<Merge> queue = new PriorityQueue<>();
+        final PrimitiveMergeHeap heap = new PrimitiveMergeHeap(Math.max(16, borders.size() * 2));
         for (int a = 1; a < labelCount; a++) {
-            for (final int b : adjacency.get(a)) {
-                if (a < b) {
-                    queue.add(new Merge(weight(a, b, counts, sumL, sumA, sumB, borders, minArea), a, b));
+            final PrimitiveIntSet neighbours = adjacency[a];
+            final int cap = neighbours.capacity();
+            for (int slot = 0; slot < cap; slot++) {
+                final int b = neighbours.entryAt(slot);
+                if (b > a) {
+                    heap.push(weight(a, b, counts, sumL, sumA, sumB, borders, minArea), a, b);
                 }
             }
         }
-        while (!queue.isEmpty()) {
-            final Merge candidate = queue.poll();
-            final int a = candidate.a();
-            final int b = candidate.b();
-            if (parent[a] != a || parent[b] != b || !adjacency.get(a).contains(b)) {
+        while (!heap.isEmpty()) {
+            final double candidateWeight = heap.peekWeight();
+            final int a = heap.peekA();
+            final int b = heap.peekB();
+            heap.pop();
+            if (parent[a] != a || parent[b] != b || !adjacency[a].contains(b)) {
                 continue;
             }
             final double current = weight(a, b, counts, sumL, sumA, sumB, borders, minArea);
-            if (Math.abs(candidate.weight() - current) > WEIGHT_DRIFT_EPS) {
-                queue.add(new Merge(current, a, b));
+            if (Math.abs(candidateWeight - current) > WEIGHT_DRIFT_EPS) {
+                heap.push(current, a, b);
                 continue;
             }
             if (current > threshold) {
-                queue.clear();
+                heap.clear();
                 break;
             }
             parent[b] = a;
@@ -489,22 +814,33 @@ final class TextureRegionSegmenter {
             sumL[a] += sumL[b];
             sumA[a] += sumA[b];
             sumB[a] += sumB[b];
-            final Set<Integer> neighbours = new HashSet<>(adjacency.get(a));
-            neighbours.addAll(adjacency.get(b));
-            neighbours.remove(a);
-            neighbours.remove(b);
-            adjacency.set(a, neighbours);
-            for (final int neighbour : neighbours) {
-                adjacency.get(neighbour).remove(b);
-                adjacency.get(neighbour).remove(a);
-                adjacency.get(neighbour).add(a);
-                borders.put(
-                        pairKey(a, neighbour),
-                        Border.merge(borders.remove(pairKey(b, neighbour)), borders.get(pairKey(a, neighbour))));
-                queue.add(new Merge(
+            final PrimitiveIntSet adjA = adjacency[a];
+            final PrimitiveIntSet adjB = adjacency[b];
+            adjA.remove(b);
+            borders.remove(pairKey(a, b));
+            final int bCap = adjB.capacity();
+            for (int slot = 0; slot < bCap; slot++) {
+                final int neighbour = adjB.entryAt(slot);
+                if (neighbour == 0 || neighbour == a || neighbour == b) {
+                    continue;
+                }
+                final PrimitiveIntSet adjNeighbour = adjacency[neighbour];
+                adjNeighbour.remove(b);
+                adjNeighbour.add(a);
+                adjA.add(neighbour);
+                borders.mergeFromAndRemove(pairKey(b, neighbour), pairKey(a, neighbour));
+            }
+            adjB.clear();
+            final int aCap = adjA.capacity();
+            for (int slot = 0; slot < aCap; slot++) {
+                final int neighbour = adjA.entryAt(slot);
+                if (neighbour == 0) {
+                    continue;
+                }
+                heap.push(
                         weight(a, neighbour, counts, sumL, sumA, sumB, borders, minArea),
                         Math.min(a, neighbour),
-                        Math.max(a, neighbour)));
+                        Math.max(a, neighbour));
             }
         }
         return relabel(labels, parent);
@@ -517,25 +853,28 @@ final class TextureRegionSegmenter {
      * local boundaries stay visible even across shaded regions.</p>
      */
     private static void collect(
-            final List<Set<Integer>> adjacency,
-            final Map<Long, Border> borders,
+            final PrimitiveIntSet[] adjacency,
+            final PrimitiveBorderTable borders,
             final int[] labels,
             final float[] lab,
             final float[] salience,
             final int first,
             final int second) {
-        final int low = Math.min(labels[first], labels[second]);
-        final int high = Math.max(labels[first], labels[second]);
-        if (low == high) {
+        final int labelA = labels[first];
+        final int labelB = labels[second];
+        if (labelA == labelB) {
             return;
         }
-        link(adjacency, low, high);
+        final int low = Math.min(labelA, labelB);
         if (low == 0) {
             return;
         }
+        final int high = Math.max(labelA, labelB);
+        adjacency[low].add(high);
+        adjacency[high].add(low);
         final double pairSalience = Math.max(salience[first], salience[second]);
         final double pairColour = labDistance(lab, first, second);
-        borders.merge(pairKey(low, high), new Border(pairSalience, pairColour, 1L), Border::merge);
+        borders.add(pairKey(low, high), pairSalience, pairColour, 1L);
     }
 
     private static double labDistance(final float[] lab, final int first, final int second) {
@@ -551,38 +890,6 @@ final class TextureRegionSegmenter {
         return ((long) low << 32) | (high & 0xFFFF_FFFFL);
     }
 
-    /** Accumulated crease salience and local colour jump over shared border pixel pairs. */
-    private record Border(double salience, double colourJump, long pixels) {
-
-        static Border merge(final Border first, final Border second) {
-            if (first == null) {
-                return second == null ? new Border(0.0, 0.0, 0L) : second;
-            }
-            return second == null
-                    ? first
-                    : new Border(
-                            first.salience + second.salience,
-                            first.colourJump + second.colourJump,
-                            first.pixels + second.pixels);
-        }
-
-        double meanSalience() {
-            return pixels == 0L ? 0.0 : salience / pixels;
-        }
-
-        double meanColourJump() {
-            return pixels == 0L ? 0.0 : colourJump / pixels;
-        }
-    }
-
-    private static void link(final List<Set<Integer>> adjacency, final int a, final int b) {
-        if (a == b || a == 0 || b == 0) {
-            return;
-        }
-        adjacency.get(a).add(b);
-        adjacency.get(b).add(a);
-    }
-
     private static double weight(
             final int a,
             final int b,
@@ -590,15 +897,15 @@ final class TextureRegionSegmenter {
             final double[] sumL,
             final double[] sumA,
             final double[] sumB,
-            final Map<Long, Border> borders,
+            final PrimitiveBorderTable borders,
             final int minArea) {
         final double dl = sumL[a] / counts[a] - sumL[b] / counts[b];
         final double da = sumA[a] / counts[a] - sumA[b] / counts[b];
         final double db = sumB[a] / counts[a] - sumB[b] / counts[b];
         final double meanColour = Math.sqrt(dl * dl + da * da + db * db);
-        final Border border = borders.get(pairKey(a, b));
-        final double borderColour = border == null ? 0.0 : border.meanColourJump();
-        final double ridgeBarrier = RIDGE_MERGE_WEIGHT * (border == null ? 0.0 : border.meanSalience());
+        final int borderSlot = borders.findSlot(pairKey(a, b));
+        final double borderColour = borderSlot < 0 ? 0.0 : borders.meanColourJumpAt(borderSlot);
+        final double ridgeBarrier = RIDGE_MERGE_WEIGHT * (borderSlot < 0 ? 0.0 : borders.meanSalienceAt(borderSlot));
         final double borderSignal = Math.max(borderColour, ridgeBarrier);
         final double smoothGate = Math.min(1.0, borderSignal / SMOOTH_BORDER_GATE);
         final double effectiveColour = Math.max(meanColour * smoothGate, LOCAL_BORDER_COLOUR_WEIGHT * borderColour);
@@ -954,15 +1261,19 @@ final class TextureRegionSegmenter {
         return out;
     }
 
-    private static int[] compact(final int[] parent, final int pixels) {
+    private static int[] compactMasked(final int[] parent, final boolean[] mask, final int pixels) {
         final int[] root = new int[pixels];
         final boolean[] present = new boolean[pixels];
         for (int i = 0; i < pixels; i++) {
+            if (!mask[i]) {
+                continue;
+            }
             root[i] = DisjointSets.find(parent, i);
             present[root[i]] = true;
         }
         final int[] rank = new int[pixels];
-        int next = 0;
+        // Region labels start at one so zero keeps one meaning: outside the silhouette.
+        int next = 1;
         for (int i = 0; i < pixels; i++) {
             if (present[i]) {
                 rank[i] = next++;
@@ -970,7 +1281,9 @@ final class TextureRegionSegmenter {
         }
         final int[] out = new int[pixels];
         for (int i = 0; i < pixels; i++) {
-            out[i] = rank[root[i]];
+            if (mask[i]) {
+                out[i] = rank[root[i]];
+            }
         }
         return out;
     }
@@ -1041,20 +1354,16 @@ final class TextureRegionSegmenter {
         return index;
     }
 
-    private static int[] orderByCost(final EdgeGrid grid) {
-        final int[] counts = new int[COST_BUCKETS + 1];
-        for (int edge = 0; edge < grid.count(); edge++) {
-            counts[bucket(grid.cost(edge))]++;
-        }
-        final int[] offsets = new int[COST_BUCKETS + 1];
+    private static int[] orderByBucket(final char[] edgeBucket, final int[] bucketCounts, final int edgeCount) {
+        final int[] offsets = new int[COST_BUCKETS];
         int running = 0;
         for (int i = 0; i < COST_BUCKETS; i++) {
             offsets[i] = running;
-            running += counts[i];
+            running += bucketCounts[i];
         }
-        final int[] order = new int[grid.count()];
-        for (int edge = 0; edge < grid.count(); edge++) {
-            order[offsets[bucket(grid.cost(edge))]++] = edge;
+        final int[] order = new int[edgeCount];
+        for (int edge = 0; edge < edgeCount; edge++) {
+            order[offsets[edgeBucket[edge]]++] = edge;
         }
         return order;
     }
@@ -1064,95 +1373,53 @@ final class TextureRegionSegmenter {
         return Math.max(0, Math.min(COST_BUCKETS - 1, index));
     }
 
-    /** Merge candidate; ordering by weight then indices keeps the loop deterministic. */
-    private record Merge(double weight, int a, int b) implements Comparable<Merge> {
+    /** Precomputed integer displacement and 4-tap bilinear weights for one diagonal ridge tap pair. */
+    private static final class DiagonalTap {
 
-        @Override
-        public int compareTo(final Merge other) {
-            int result = Double.compare(weight, other.weight);
-            if (result != 0) {
-                return result;
-            }
-            result = Integer.compare(a, other.a);
-            return result != 0 ? result : Integer.compare(b, other.b);
-        }
-    }
+        final double stepX;
+        final double stepY;
+        final int fwdDx;
+        final int fwdDy;
+        final double fwdW00;
+        final double fwdW10;
+        final double fwdW01;
+        final double fwdW11;
+        final int bwdDx;
+        final int bwdDy;
+        final double bwdW00;
+        final double bwdW10;
+        final double bwdW01;
+        final double bwdW11;
 
-    /** Arithmetic mapping from a linear 8-connected edge index to its pixel pair and cost. */
-    private static final class EdgeGrid {
-
-        private final float[] red;
-        private final float[] green;
-        private final float[] blue;
-        private final float[] salience;
-        private final int width;
-        private final int height;
-        private final int rightCount;
-        private final int downCount;
-        private final int diagonalCount;
-
-        EdgeGrid(final float[][] planes, final float[] salience, final int width, final int height) {
-            this.red = planes[0];
-            this.green = planes[1];
-            this.blue = planes[2];
-            this.salience = salience;
-            this.width = width;
-            this.height = height;
-            this.rightCount = height * Math.max(0, width - 1);
-            this.downCount = Math.max(0, height - 1) * width;
-            this.diagonalCount = Math.max(0, height - 1) * Math.max(0, width - 1);
-        }
-
-        int count() {
-            return rightCount + downCount + 2 * diagonalCount;
-        }
-
-        int source(final int edge) {
-            if (edge < rightCount) {
-                final int y = edge / (width - 1);
-                return y * width + edge % (width - 1);
-            }
-            final int offset = edge - rightCount;
-            if (offset < downCount) {
-                final int y = offset / width;
-                return y * width + offset % width;
-            }
-            final int diagonalOffset = offset - downCount;
-            if (diagonalOffset < diagonalCount) {
-                final int y = diagonalOffset / (width - 1);
-                return (y + 1) * width + diagonalOffset % (width - 1) + 1;
-            }
-            final int other = diagonalOffset - diagonalCount;
-            final int y = other / (width - 1);
-            return y * width + other % (width - 1) + 1;
-        }
-
-        int target(final int edge) {
-            if (edge < rightCount) {
-                return source(edge) + 1;
-            }
-            final int offset = edge - rightCount;
-            if (offset < downCount) {
-                return source(edge) + width;
-            }
-            final int diagonalOffset = offset - downCount;
-            if (diagonalOffset < diagonalCount) {
-                final int y = diagonalOffset / (width - 1);
-                return y * width + diagonalOffset % (width - 1);
-            }
-            final int other = diagonalOffset - diagonalCount;
-            final int y = other / (width - 1);
-            return (y + 1) * width + other % (width - 1);
-        }
-
-        double cost(final int edge) {
-            final int a = source(edge);
-            final int b = target(edge);
-            final double dr = red[a] - red[b];
-            final double dg = green[a] - green[b];
-            final double db = blue[a] - blue[b];
-            final double crease = RIDGE_COST_WEIGHT * 0.5 * (salience[a] + salience[b]);
-            return Math.sqrt(dr * dr + dg * dg + db * db + crease * crease);
+        DiagonalTap(
+                final double stepX,
+                final double stepY,
+                final int fwdDx,
+                final int fwdDy,
+                final double fwdW00,
+                final double fwdW10,
+                final double fwdW01,
+                final double fwdW11,
+                final int bwdDx,
+                final int bwdDy,
+                final double bwdW00,
+                final double bwdW10,
+                final double bwdW01,
+                final double bwdW11) {
+            this.stepX = stepX;
+            this.stepY = stepY;
+            this.fwdDx = fwdDx;
+            this.fwdDy = fwdDy;
+            this.fwdW00 = fwdW00;
+            this.fwdW10 = fwdW10;
+            this.fwdW01 = fwdW01;
+            this.fwdW11 = fwdW11;
+            this.bwdDx = bwdDx;
+            this.bwdDy = bwdDy;
+            this.bwdW00 = bwdW00;
+            this.bwdW10 = bwdW10;
+            this.bwdW01 = bwdW01;
+            this.bwdW11 = bwdW11;
         }
     }
 }

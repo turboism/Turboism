@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Contract tests for the generate_parameterized_catalog.py renderer."""
+
 from __future__ import annotations
 
 import contextlib

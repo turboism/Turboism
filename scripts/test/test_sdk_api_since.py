@@ -1,4 +1,5 @@
 """SDK first-release tracking decides the lowest API a plugin can declare."""
+
 import importlib.util
 from pathlib import Path
 import sys
@@ -16,14 +17,23 @@ NEW = "dev.turboism.sdk.New"
 
 class SdkApiSinceTest(unittest.TestCase):
     def table(self):
-        return SINCE.build_since([
-            ("0.67.0", [OLD, f"{OLD}#run:()V"]),
-            ("0.68.0", [OLD, f"{OLD}#run:()V", f"{OLD}#extra:()V", NEW, f"{NEW}#make:()V"]),
-        ])
+        return SINCE.build_since(
+            [
+                ("0.67.0", [OLD, f"{OLD}#run:()V"]),
+                ("0.68.0", [OLD, f"{OLD}#run:()V", f"{OLD}#extra:()V", NEW, f"{NEW}#make:()V"]),
+            ]
+        )
 
     def test_release_tags_freeze_at_stable_or_at_the_first_beta(self):
-        tags = ["v0.66.0", "v0.67.0-beta.1", "v0.67.0", "v0.68.0-beta.1", "v0.68.0-beta.2",
-                "v0.68.0-0.nightly.71", "v0.69.0-beta.1"]
+        tags = [
+            "v0.66.0",
+            "v0.67.0-beta.1",
+            "v0.67.0",
+            "v0.68.0-beta.1",
+            "v0.68.0-beta.2",
+            "v0.68.0-0.nightly.71",
+            "v0.69.0-beta.1",
+        ]
         self.assertEqual(
             SINCE.release_tags(tags),
             [("0.67.0", "v0.67.0"), ("0.68.0", "v0.68.0-beta.1"), ("0.69.0", "v0.69.0-beta.1")],

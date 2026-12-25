@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Contract tests for the generate_command_tables.py renderer."""
+
 from __future__ import annotations
 
 import contextlib
@@ -40,17 +41,22 @@ ENUM_TAIL = """
 MENU_BODY = """    %s(ReviewedVersions.since("5.0.00")),
     %s_OTHER(ReviewedVersions.since("5.0.00"));"""
 
-FILE_BODY = ",\n".join(
-    [
-        f'    {name}(UserFileMode.READ, ReviewedVersions.since("5.0.00"))'
-        if name == "OPEN"
-        else f'    {name}(UserFileMode.WRITE, ReviewedVersions.since("5.0.00"))'
-        for name in GEN.FILE_COMMAND_ALIASES
-    ]
-    + ["    UNIMPLEMENTED_FILE_COMMAND(UserFileMode.WRITE, Set.of())"]
-) + ";"
+FILE_BODY = (
+    ",\n".join(
+        [
+            f'    {name}(UserFileMode.READ, ReviewedVersions.since("5.0.00"))'
+            if name == "OPEN"
+            else f'    {name}(UserFileMode.WRITE, ReviewedVersions.since("5.0.00"))'
+            for name in GEN.FILE_COMMAND_ALIASES
+        ]
+        + ["    UNIMPLEMENTED_FILE_COMMAND(UserFileMode.WRITE, Set.of())"]
+    )
+    + ";"
+)
 
-FILE_ALIASES = tuple(sorted({alias for aliases in GEN.FILE_COMMAND_ALIASES.values() for alias in aliases}))
+FILE_ALIASES = tuple(
+    sorted({alias for aliases in GEN.FILE_COMMAND_ALIASES.values() for alias in aliases})
+)
 
 
 def record(spans: dict[str, str]) -> dict:
@@ -67,7 +73,12 @@ def boundaries(absent: dict[str, list[str]]) -> dict:
     return {
         "format": "turboism.version-boundaries/v1",
         "boundaries": [
-            {"id": f"command:{name}", "absentOn": versions, "reason": "fixture", "source": "fixture"}
+            {
+                "id": f"command:{name}",
+                "absentOn": versions,
+                "reason": "fixture",
+                "source": "fixture",
+            }
             for name, versions in absent.items()
         ],
     }
@@ -116,44 +127,56 @@ class GenerateCommandTablesTest(unittest.TestCase):
         self.fixture = Fixture(Path(self.directory.name))
 
     def test_committed_tables_match_the_verified_evidence(self) -> None:
-        self.assertEqual(0, GEN.main(["--check", "--root", str(ROOT)]), "committed tables are stale")
+        self.assertEqual(
+            0, GEN.main(["--check", "--root", str(ROOT)]), "committed tables are stale"
+        )
 
     def test_full_coverage_renders_the_first_reviewed_release(self) -> None:
         rendered = self.fixture.render()
-        self.assertIn('COPY(ReviewedVersions.since("5.0.00"))', rendered[
-            "sdk/src/main/java/dev/turboism/sdk/cubism/command/EditorCommand.java"])
+        self.assertIn(
+            'COPY(ReviewedVersions.since("5.0.00"))',
+            rendered["sdk/src/main/java/dev/turboism/sdk/cubism/command/EditorCommand.java"],
+        )
 
     def test_absence_narrows_a_menu_command_to_a_line(self) -> None:
         self.fixture.write_boundaries(boundaries({"COPY": ["5.0.00", "5.1.00", "5.2.00"]}))
         rendered = self.fixture.render()
-        self.assertIn('COPY(ReviewedVersions.line("5.3"))', rendered[
-            "sdk/src/main/java/dev/turboism/sdk/cubism/command/EditorCommand.java"])
+        self.assertIn(
+            'COPY(ReviewedVersions.line("5.3"))',
+            rendered["sdk/src/main/java/dev/turboism/sdk/cubism/command/EditorCommand.java"],
+        )
 
     def test_absence_narrows_a_menu_command_to_an_open_tail(self) -> None:
         self.fixture.write_boundaries(boundaries({"COPY": ["5.0.00"]}))
         rendered = self.fixture.render()
-        self.assertIn('COPY(ReviewedVersions.since("5.1.00"))', rendered[
-            "sdk/src/main/java/dev/turboism/sdk/cubism/command/EditorCommand.java"])
+        self.assertIn(
+            'COPY(ReviewedVersions.since("5.1.00"))',
+            rendered["sdk/src/main/java/dev/turboism/sdk/cubism/command/EditorCommand.java"],
+        )
 
     def test_absence_narrows_a_menu_command_to_a_closed_range(self) -> None:
         self.fixture.write_boundaries(boundaries({"COPY": ["5.2.00", "5.3.00"]}))
         rendered = self.fixture.render()
-        self.assertIn('COPY(ReviewedVersions.between("5.0.00", "5.1.00"))', rendered[
-            "sdk/src/main/java/dev/turboism/sdk/cubism/command/EditorCommand.java"])
+        self.assertIn(
+            'COPY(ReviewedVersions.between("5.0.00", "5.1.00"))',
+            rendered["sdk/src/main/java/dev/turboism/sdk/cubism/command/EditorCommand.java"],
+        )
 
     def test_file_command_follows_the_selector_span_it_replays(self) -> None:
         spans = {alias: "5.0.00-" for alias in FILE_ALIASES}
         spans["cubism.editor-command.file.save-model"] = "5.1.00-"
         self.fixture.write_record(record(spans))
         rendered = self.fixture.render()[
-            "sdk/src/main/java/dev/turboism/sdk/cubism/command/EditorFileCommand.java"]
+            "sdk/src/main/java/dev/turboism/sdk/cubism/command/EditorFileCommand.java"
+        ]
         self.assertIn('OPEN(UserFileMode.READ, ReviewedVersions.since("5.0.00"))', rendered)
         self.assertIn('SAVE_AS(UserFileMode.WRITE, ReviewedVersions.since("5.1.00"))', rendered)
         self.assertIn("UNIMPLEMENTED_FILE_COMMAND(UserFileMode.WRITE, Set.of())", rendered)
 
     def test_file_command_without_a_replayed_selector_advertises_nothing(self) -> None:
         rendered = self.fixture.render()[
-            "sdk/src/main/java/dev/turboism/sdk/cubism/command/EditorFileCommand.java"]
+            "sdk/src/main/java/dev/turboism/sdk/cubism/command/EditorFileCommand.java"
+        ]
         self.assertIn("UNIMPLEMENTED_FILE_COMMAND(UserFileMode.WRITE, Set.of())", rendered)
 
     def test_unreviewed_absence_fails_closed(self) -> None:
@@ -180,8 +203,9 @@ class GenerateCommandTablesTest(unittest.TestCase):
 
     def test_check_reports_drift_without_writing(self) -> None:
         path = self.fixture.root / GEN.ENUM_DIR / "EditorCommand.java"
-        hand_edited = path.read_text().replace('COPY(ReviewedVersions.since("5.0.00"))',
-                                               'COPY(ReviewedVersions.since("5.1.00"))')
+        hand_edited = path.read_text().replace(
+            'COPY(ReviewedVersions.since("5.0.00"))', 'COPY(ReviewedVersions.since("5.1.00"))'
+        )
         path.write_text(hand_edited)
         with contextlib.redirect_stderr(io.StringIO()) as reported:
             self.assertEqual(1, GEN.main(["--check", "--root", str(self.fixture.root)]))

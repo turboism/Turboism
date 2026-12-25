@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Fail-closed fixtures for admitted-version-set completeness."""
+
 from __future__ import annotations
 
 import json
@@ -15,21 +16,25 @@ from scripts import check_reviewed_releases as gate
 VERSIONS = ("5.2.03", "5.3.02", "5.3.03")
 COMPACT = {"5.2.03": "5203", "5.3.02": "5302", "5.3.03": "5303"}
 
-COMPATIBILITY_CATALOG = json.dumps({
-    "format": "turboism.verification-source-family/v1",
-    "family": "compatibility-catalog",
-    "records": [
-        "cubism-5.2.03-editor-model.json",
-        "cubism-5.3.02-editor-model.json",
-        "cubism-5.3.03-editor-model.json",
-    ],
-})
+COMPATIBILITY_CATALOG = json.dumps(
+    {
+        "format": "turboism.verification-source-family/v1",
+        "family": "compatibility-catalog",
+        "records": [
+            "cubism-5.2.03-editor-model.json",
+            "cubism-5.3.02-editor-model.json",
+            "cubism-5.3.03-editor-model.json",
+        ],
+    }
+)
 
 INDEX_MD = "# Contracts\n\n- `profiles/draft/` — catalogues for 5.2.03, 5.3.02, and 5.3.03.\n"
 
 
 def close_route_probe(cases: tuple[str, ...]) -> str:
-    arms = "\n".join(f'            case "{code}" -> HostCloseRoute.SYNTHETIC_WINDOW_CLOSING;' for code in cases)
+    arms = "\n".join(
+        f'            case "{code}" -> HostCloseRoute.SYNTHETIC_WINDOW_CLOSING;' for code in cases
+    )
     return (
         "class Probe {\n"
         "    static HostCloseRoute hostCloseRoute(final String hostVersion) {\n"
@@ -53,10 +58,17 @@ def write_tree(root: Path, versions: tuple[str, ...] = VERSIONS) -> None:
     put(gate.generated.ENV.as_posix(), (ROOT / gate.generated.ENV).read_text())
     for path, content in gate.generated.render(root).items():
         put(path.as_posix(), content)
-    for path in [gate.r1_AVAILABILITY_POLICY, gate.r1_HOST_VALIDATION_PY,
-                 Path('core/compatibility-policy/src/main/java/dev/turboism/compatibility/policy/ReviewedCubismReleases.java'),
-                 Path('runtime/src/main/java/dev/turboism/mapping/verification/CorePublicApiTrustRoots.java'),
-                 Path('runtime/src/main/java/dev/turboism/adapter/cubism/core/CoreVersionExpectation.java')]:
+    for path in [
+        gate.r1_AVAILABILITY_POLICY,
+        gate.r1_HOST_VALIDATION_PY,
+        Path(
+            "core/compatibility-policy/src/main/java/dev/turboism/compatibility/policy/ReviewedCubismReleases.java"
+        ),
+        Path(
+            "runtime/src/main/java/dev/turboism/mapping/verification/CorePublicApiTrustRoots.java"
+        ),
+        Path("runtime/src/main/java/dev/turboism/adapter/cubism/core/CoreVersionExpectation.java"),
+    ]:
         put(path.as_posix(), (ROOT / path).read_text())
     put(gate.r1_COMPATIBILITY_CATALOG.as_posix(), COMPATIBILITY_CATALOG)
     for version in versions:
@@ -66,17 +78,21 @@ def write_tree(root: Path, versions: tuple[str, ...] = VERSIONS) -> None:
         "format": "turboism.host-validation.tasks",
         "tasks": {
             "alpha": {"command": "scripts/preview/a.sh", "versions": [COMPACT[versions[0]]]},
-            "beta": {"command": "scripts/preview/b.sh",
-                     "versions": [COMPACT[v] for v in versions[1:]]},
+            "beta": {
+                "command": "scripts/preview/b.sh",
+                "versions": [COMPACT[v] for v in versions[1:]],
+            },
         },
     }
     put(gate.r1_HOST_VALIDATION_TASKS.as_posix(), json.dumps(tasks))
     put(
         (gate.r1_TARGET_CLASSES_DIR / "test-hook.json").as_posix(),
-        json.dumps({
-            versions[0]: ["com/example/A", "com/example/B"],
-            versions[2]: ["com/example/A"],
-        }),
+        json.dumps(
+            {
+                versions[0]: ["com/example/A", "com/example/B"],
+                versions[2]: ["com/example/A"],
+            }
+        ),
     )
 
 
@@ -99,19 +115,17 @@ class VersionSetCompletenessTest(unittest.TestCase):
             root = Path(directory)
             write_tree(root)
             path = root / gate.r1_COMPATIBILITY_CATALOG
-            path.write_text(path.read_text().replace(
-                '"cubism-5.3.02-editor-model.json",', ""
-            ))
-            self.assertTrue(
-                any("compatibility-catalog" in v for v in violations(root))
-            )
+            path.write_text(path.read_text().replace('"cubism-5.3.02-editor-model.json",', ""))
+            self.assertTrue(any("compatibility-catalog" in v for v in violations(root)))
 
     def test_dropped_availability_version_fails(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             write_tree(root)
             path = root / gate.r1_AVAILABILITY_POLICY
-            path.write_text(path.read_text().replace('ReviewedReleaseTable.versions()', 'List.of("5.3.03")'))
+            path.write_text(
+                path.read_text().replace("ReviewedReleaseTable.versions()", 'List.of("5.3.03")')
+            )
             self.assertTrue(any("AvailabilityPolicy" in v for v in violations(root)))
 
     def test_dropped_materialized_record_fails(self):
@@ -137,7 +151,9 @@ class VersionSetCompletenessTest(unittest.TestCase):
             root = Path(directory)
             write_tree(root)
             path = root / gate.r1_INDEX_MD
-            path.write_text(path.read_text(encoding="utf-8").replace(", and 5.3.03", ""), encoding="utf-8")
+            path.write_text(
+                path.read_text(encoding="utf-8").replace(", and 5.3.03", ""), encoding="utf-8"
+            )
             self.assertTrue(any("index.md" in v for v in violations(root)))
 
     def test_scheduler_whitelist_drift_fails(self):
@@ -145,7 +161,10 @@ class VersionSetCompletenessTest(unittest.TestCase):
             root = Path(directory)
             write_tree(root)
             path = root / gate.r1_HOST_VALIDATION_PY
-            path.write_text(path.read_text(encoding="utf-8").replace('reviewed_host_artifacts.load()', '{}'), encoding="utf-8")
+            path.write_text(
+                path.read_text(encoding="utf-8").replace("reviewed_host_artifacts.load()", "{}"),
+                encoding="utf-8",
+            )
             self.assertTrue(any("host_validation.py" in v for v in violations(root)))
 
     def test_version_constant_mismatched_literal_fails(self):
@@ -153,10 +172,12 @@ class VersionSetCompletenessTest(unittest.TestCase):
             root = Path(directory)
             write_tree(root)
             path = root / gate.r1_REVIEWED_HOST_ARTIFACTS
-            path.write_text(path.read_text().replace(
-                'CUBISM_5_3_03_VERSION = "5.3.03"',
-                'CUBISM_5_3_03_VERSION = "5.3.04"',
-            ))
+            path.write_text(
+                path.read_text().replace(
+                    'CUBISM_5_3_03_VERSION = "5.3.03"',
+                    'CUBISM_5_3_03_VERSION = "5.3.04"',
+                )
+            )
             self.assertTrue(any("generated output" in v for v in violations(root)))
 
     def test_artifact_constant_without_version_fails(self):
@@ -164,10 +185,13 @@ class VersionSetCompletenessTest(unittest.TestCase):
             root = Path(directory)
             write_tree(root)
             path = root / gate.r1_REVIEWED_HOST_ARTIFACTS
-            path.write_text(path.read_text() + (
-                "\n    public static final HostArtifactDigest CUBISM_5_4_01 ="
-                " new HostArtifactDigest(4L, \"d\");\n"
-            ))
+            path.write_text(
+                path.read_text()
+                + (
+                    "\n    public static final HostArtifactDigest CUBISM_5_4_01 ="
+                    ' new HostArtifactDigest(4L, "d");\n'
+                )
+            )
             self.assertTrue(any("generated output" in v for v in violations(root)))
 
     def test_missing_site_fails_closed(self):
@@ -197,9 +221,7 @@ class VersionSetCompletenessTest(unittest.TestCase):
             write_tree(root)
             probe = root / gate.r1_PROBE_CLOSE_ROUTES[0]
             probe.parent.mkdir(parents=True, exist_ok=True)
-            probe.write_text(
-                close_route_probe(("5203", "5302", "5303")), encoding="utf-8"
-            )
+            probe.write_text(close_route_probe(("5203", "5302", "5303")), encoding="utf-8")
             self.assertEqual([], violations(root))
 
     def test_unadmitted_class_pin_version_fails(self):
@@ -254,9 +276,11 @@ class VersionSetCompletenessTest(unittest.TestCase):
             root = Path(directory)
             write_tree(root)
             path = root / gate.r1_TARGET_CLASSES_DIR / "test-hook.json"
-            path.write_text(json.dumps(
-                {"default": ["com/example/A"],
-                 "overrides": {"5.4.01": ["com/example/B"]}}))
+            path.write_text(
+                json.dumps(
+                    {"default": ["com/example/A"], "overrides": {"5.4.01": ["com/example/B"]}}
+                )
+            )
             self.assertTrue(any("target-classes" in v for v in violations(root)))
 
     def test_compact_override_repeating_default_fails(self):
@@ -264,9 +288,11 @@ class VersionSetCompletenessTest(unittest.TestCase):
             root = Path(directory)
             write_tree(root)
             path = root / gate.r1_TARGET_CLASSES_DIR / "test-hook.json"
-            path.write_text(json.dumps(
-                {"default": ["com/example/A"],
-                 "overrides": {VERSIONS[0]: ["com/example/A"]}}))
+            path.write_text(
+                json.dumps(
+                    {"default": ["com/example/A"], "overrides": {VERSIONS[0]: ["com/example/A"]}}
+                )
+            )
             self.assertTrue(any("target-classes" in v for v in violations(root)))
 
     def test_compact_missing_default_fails(self):
@@ -282,9 +308,9 @@ class VersionSetCompletenessTest(unittest.TestCase):
             root = Path(directory)
             write_tree(root)
             path = root / gate.r1_TARGET_CLASSES_DIR / "test-hook.json"
-            path.write_text(json.dumps(
-                {"default": ["com/example/A"],
-                 "overrides": {VERSIONS[0]: ["  "]}}))
+            path.write_text(
+                json.dumps({"default": ["com/example/A"], "overrides": {VERSIONS[0]: ["  "]}})
+            )
             self.assertTrue(any("blank target class" in v for v in violations(root)))
 
 

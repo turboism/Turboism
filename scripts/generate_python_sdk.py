@@ -10,6 +10,7 @@ Boundaries enforced at generation time:
   whose descriptor exposes ``javax.swing.*`` or ``java.awt.*``) are excluded by architectural policy.
 - ``dev.turboism.internal.**`` and ``com.live2d.**`` are physically unreachable.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -44,26 +45,24 @@ from sdk_api_baseline_parse import load_parsed_classes
 from sdk_api_compat_java import DEPRECATED_DESCRIPTOR, decode_encoded_string
 
 SDK_PREFIX = "dev/turboism/sdk/"
-EXCLUDED_PREFIXES = (
-    "dev/turboism/sdk/ui/window/",
-)
+EXCLUDED_PREFIXES = ("dev/turboism/sdk/ui/window/",)
 FORBIDDEN_DESCRIPTOR_TOKENS = (
     "Ljavax/swing/",
     "Ljava/awt/",
     "Lcom/live2d/",
     "Ldev/turboism/internal/",
 )
-FORBIDDEN_PARAM_TYPES = (
-    "java/nio/file/Path",
-)
+FORBIDDEN_PARAM_TYPES = ("java/nio/file/Path",)
 # Records that were already published as Python @dataclass(SdkRecord) types in
 # sdk/api-contracts/python-current.json before transitive FORBIDDEN_PARAM_TYPES
 # filtering was added. Kept as Python dataclasses solely for SDK API backward
 # compatibility; they remain excluded from GeneratedSdkDispatcher.java so they
 # cannot be decoded or dispatched over the gateway.
-LEGACY_PYTHON_COMPAT_RECORDS: frozenset[str] = frozenset({
-    "dev/turboism/sdk/cubism/model/MotionSyncSettings$BakeRequest",
-})
+LEGACY_PYTHON_COMPAT_RECORDS: frozenset[str] = frozenset(
+    {
+        "dev/turboism/sdk/cubism/model/MotionSyncSettings$BakeRequest",
+    }
+)
 # Deprecated .pyi overloads retained solely for SDK API backward compatibility
 # with sdk/api-contracts/python-current.json when a pre-existing method's only
 # parameter type was replaced by a capability-safe overload. The runtime .py
@@ -98,14 +97,18 @@ class JvmType:
     @property
     def binary_name(self) -> str:
         if self.array_dims > 0:
-            elem = JvmType(self.descriptor[self.array_dims:], 0, self.base_kind, self.internal_name)
+            elem = JvmType(
+                self.descriptor[self.array_dims :], 0, self.base_kind, self.internal_name
+            )
             return elem.java_source_name + ("[]" * self.array_dims)
         return self.java_source_name
 
     @property
     def java_source_name(self) -> str:
         if self.array_dims > 0:
-            elem = JvmType(self.descriptor[self.array_dims:], 0, self.base_kind, self.internal_name)
+            elem = JvmType(
+                self.descriptor[self.array_dims :], 0, self.base_kind, self.internal_name
+            )
             return elem.java_source_name + ("[]" * self.array_dims)
         primitives = {
             "V": "void",
@@ -155,11 +158,11 @@ def parse_type(desc: str, pos: int = 0) -> tuple[JvmType, int]:
         pos += 1
     ch = desc[pos]
     if ch in "VZBSCIFJD":
-        return JvmType(desc[start:pos + 1], dims, ch, None), pos + 1
+        return JvmType(desc[start : pos + 1], dims, ch, None), pos + 1
     if ch == "L":
         semi = desc.index(";", pos)
-        internal = desc[pos + 1:semi]
-        return JvmType(desc[start:semi + 1], dims, "L", internal), semi + 1
+        internal = desc[pos + 1 : semi]
+        return JvmType(desc[start : semi + 1], dims, "L", internal), semi + 1
     raise ValueError(f"Invalid JVM type descriptor: {desc} at {pos}")
 
 
@@ -293,7 +296,7 @@ class _SignatureParser:
             raise ValueError(
                 f"Malformed JVM signature '{self.sig}': expected identifier at offset {self.pos}"
             )
-        return self.sig[start:self.pos]
+        return self.sig[start : self.pos]
 
     def parse_type_parameters(self) -> dict[str, SigTypeParam]:
         params: dict[str, SigTypeParam] = {}
@@ -304,7 +307,9 @@ class _SignatureParser:
             raise ValueError(f"Malformed JVM signature '{self.sig}': empty type parameters '<>'")
         while self._peek() != ">":
             if self._peek() is None:
-                raise ValueError(f"Malformed JVM signature '{self.sig}': unclosed '<' in type parameters")
+                raise ValueError(
+                    f"Malformed JVM signature '{self.sig}': unclosed '<' in type parameters"
+                )
             name = self._read_identifier()
             self._expect(":")
             class_bound: SigType | None = None
@@ -359,7 +364,9 @@ class _SignatureParser:
         while self._peek() != ">":
             ch = self._peek()
             if ch is None:
-                raise ValueError(f"Malformed JVM signature '{self.sig}': unclosed '<' in type arguments")
+                raise ValueError(
+                    f"Malformed JVM signature '{self.sig}': unclosed '<' in type arguments"
+                )
             if ch == "*":
                 self.pos += 1
                 args.append(SigWildcard("*"))
@@ -538,8 +545,10 @@ def resolve_sig_type(
         if sig_type.name in resolving:
             return _OBJECT_DESCRIPTOR
         tp = type_env[sig_type.name]
-        bound = tp.class_bound if tp.class_bound is not None else (
-            tp.interface_bounds[0] if tp.interface_bounds else None
+        bound = (
+            tp.class_bound
+            if tp.class_bound is not None
+            else (tp.interface_bounds[0] if tp.interface_bounds else None)
         )
         if bound is None:
             return _OBJECT_DESCRIPTOR
@@ -572,7 +581,9 @@ def resolve_sig_type(
     return ResolvedTypeDescriptor(raw_jvm)
 
 
-def resolve_class_type_env(cls: ClassInfo, by_name: dict[str, ClassInfo]) -> dict[str, SigTypeParam]:
+def resolve_class_type_env(
+    cls: ClassInfo, by_name: dict[str, ClassInfo]
+) -> dict[str, SigTypeParam]:
     chain: list[ClassInfo] = []
     cur_name: str | None = cls.name
     while cur_name is not None:
@@ -655,7 +666,7 @@ class _JvmSignatureParser:
             self._pos += 1
         if self._pos == start:
             raise ValueError(f"Empty identifier at {start} in JVM signature {self._sig!r}")
-        return self._sig[start:self._pos]
+        return self._sig[start : self._pos]
 
     def parse_type_parameters(self) -> dict[str, tuple[JvmTypeSig, ...]]:
         params: dict[str, tuple[JvmTypeSig, ...]] = {}
@@ -752,7 +763,9 @@ class _JvmSignatureParser:
             else:
                 self.parse_class_type()
         if self._pos != self._len:
-            raise ValueError(f"Trailing characters at {self._pos} in method signature {self._sig!r}")
+            raise ValueError(
+                f"Trailing characters at {self._pos} in method signature {self._sig!r}"
+            )
         return JvmMethodSig(type_params=type_params, params=tuple(params), return_type=ret)
 
 
@@ -780,7 +793,9 @@ def parse_field_signature(sig: str | None) -> JvmTypeSig | None:
         return None
 
 
-def parse_method_signature(sig: str | None, expected_param_count: int | None = None) -> JvmMethodSig | None:
+def parse_method_signature(
+    sig: str | None, expected_param_count: int | None = None
+) -> JvmMethodSig | None:
     """Parse a JVM MethodSignature, returning ``None`` if absent, malformed, or arity-mismatched."""
     if not sig:
         return None
@@ -1028,12 +1043,18 @@ def _record_contains_forbidden_param_type(
 def descriptor_allowed(desc: str, by_name: dict[str, ClassInfo]) -> bool:
     if any(tok in desc for tok in FORBIDDEN_DESCRIPTOR_TOKENS):
         return False
-    params, ret = parse_method_descriptor(desc) if desc.startswith("(") else ([], parse_type(desc)[0])
+    params, ret = (
+        parse_method_descriptor(desc) if desc.startswith("(") else ([], parse_type(desc)[0])
+    )
     for t in params:
         if _jvm_type_contains_forbidden_param_type(t, by_name, set()):
             return False
     for t in [*params, ret]:
-        if t.base_kind == "L" and t.internal_name is not None and t.internal_name.startswith(SDK_PREFIX):
+        if (
+            t.base_kind == "L"
+            and t.internal_name is not None
+            and t.internal_name.startswith(SDK_PREFIX)
+        ):
             target = by_name.get(t.internal_name)
             if target is None or not is_admitted_class(target, by_name):
                 return False
@@ -1048,13 +1069,17 @@ _FORBIDS_UI_THREAD_METHODS: frozenset[tuple[str, str]] = frozenset(
 )
 
 
-def method_forbids_ui_thread(owner_internal: str, method_name: str, is_static: bool, is_ctor: bool) -> bool:
+def method_forbids_ui_thread(
+    owner_internal: str, method_name: str, is_static: bool, is_ctor: bool
+) -> bool:
     if is_ctor or is_static:
         return False
     return (owner_internal, method_name) in _FORBIDS_UI_THREAD_METHODS
 
 
-def method_requires_ui_thread(owner_internal: str, method_name: str, is_static: bool, is_ctor: bool) -> bool:
+def method_requires_ui_thread(
+    owner_internal: str, method_name: str, is_static: bool, is_ctor: bool
+) -> bool:
     if is_ctor:
         return False
     if method_forbids_ui_thread(owner_internal, method_name, is_static, is_ctor):
@@ -1087,7 +1112,14 @@ def method_requires_ui_thread(owner_internal: str, method_name: str, is_static: 
     if any(owner_internal.startswith(p) for p in non_ui_prefixes):
         return False
     # Cubism and UI authoring/query operations run safely on the Cubism UI thread
-    return owner_internal.startswith(("dev/turboism/sdk/cubism/", "dev/turboism/sdk/ui/", "dev/turboism/sdk/menu/", "dev/turboism/sdk/action/"))
+    return owner_internal.startswith(
+        (
+            "dev/turboism/sdk/cubism/",
+            "dev/turboism/sdk/ui/",
+            "dev/turboism/sdk/menu/",
+            "dev/turboism/sdk/action/",
+        )
+    )
 
 
 _MUTATING_VERBS = (
@@ -1215,60 +1247,66 @@ _MUTATING_VERBS = (
     "write",
 )
 
-_PURE_STATIC_FACTORIES = frozenset({
-    "unavailable",
-    "of",
-    "empty",
-    "builder",
-    "values",
-    "valueOf",
-    "fromId",
-    "parseObject",
-    "parseArray",
-    "stringify",
-    "bytes",
-    "committed",
-    "noChange",
-    "rolledBack",
-    "failed",
-    "rejected",
-    "rejectedStale",
-    "readNBytes",
-})
+_PURE_STATIC_FACTORIES = frozenset(
+    {
+        "unavailable",
+        "of",
+        "empty",
+        "builder",
+        "values",
+        "valueOf",
+        "fromId",
+        "parseObject",
+        "parseArray",
+        "stringify",
+        "bytes",
+        "committed",
+        "noChange",
+        "rolledBack",
+        "failed",
+        "rejected",
+        "rejectedStale",
+        "readNBytes",
+    }
+)
 
 
-_READ_ONLY_OVERRIDES = frozenset({
-    ("dev/turboism/sdk/cubism/CubismFacade", "edit"),
-    ("dev/turboism/sdk/cubism/model/AnimationScene", "captureTemplate"),
-    ("dev/turboism/sdk/cubism/model/AnimationScene", "startFrame"),
-    ("dev/turboism/sdk/cubism/model/AnimationTrack", "startFrame"),
-    ("dev/turboism/sdk/cubism/model/AutoYureConfig", "syncLeftRight"),
-    ("dev/turboism/sdk/cubism/model/CubismModel", "editLevel"),
-    ("dev/turboism/sdk/cubism/model/CubismModel", "exportExpressionJson"),
-    ("dev/turboism/sdk/cubism/model/CubismModel", "exportMoc"),
-    ("dev/turboism/sdk/cubism/model/CubismModel", "exportPoseJson"),
-    ("dev/turboism/sdk/cubism/model/CubismModel", "openReadScope"),
-    ("dev/turboism/sdk/cubism/model/ModelTextures", "exportRawImagePsd"),
-    ("dev/turboism/sdk/cubism/model/ParameterControllers", "exportJson"),
-    ("dev/turboism/sdk/cubism/model/Part", "editColor"),
-    ("dev/turboism/sdk/cubism/model/Part", "enableDrawOrderGroup"),
-    ("dev/turboism/sdk/cubism/model/YureDeformConfig", "scalePercentX"),
-    ("dev/turboism/sdk/cubism/model/YureDeformConfig", "scalePercentY"),
-})
+_READ_ONLY_OVERRIDES = frozenset(
+    {
+        ("dev/turboism/sdk/cubism/CubismFacade", "edit"),
+        ("dev/turboism/sdk/cubism/model/AnimationScene", "captureTemplate"),
+        ("dev/turboism/sdk/cubism/model/AnimationScene", "startFrame"),
+        ("dev/turboism/sdk/cubism/model/AnimationTrack", "startFrame"),
+        ("dev/turboism/sdk/cubism/model/AutoYureConfig", "syncLeftRight"),
+        ("dev/turboism/sdk/cubism/model/CubismModel", "editLevel"),
+        ("dev/turboism/sdk/cubism/model/CubismModel", "exportExpressionJson"),
+        ("dev/turboism/sdk/cubism/model/CubismModel", "exportMoc"),
+        ("dev/turboism/sdk/cubism/model/CubismModel", "exportPoseJson"),
+        ("dev/turboism/sdk/cubism/model/CubismModel", "openReadScope"),
+        ("dev/turboism/sdk/cubism/model/ModelTextures", "exportRawImagePsd"),
+        ("dev/turboism/sdk/cubism/model/ParameterControllers", "exportJson"),
+        ("dev/turboism/sdk/cubism/model/Part", "editColor"),
+        ("dev/turboism/sdk/cubism/model/Part", "enableDrawOrderGroup"),
+        ("dev/turboism/sdk/cubism/model/YureDeformConfig", "scalePercentX"),
+        ("dev/turboism/sdk/cubism/model/YureDeformConfig", "scalePercentY"),
+    }
+)
 
-_MUTATING_OVERRIDES = frozenset({
-    ("dev/turboism/sdk/cubism/CubismFacade", "controlModelTab"),
-    ("dev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService", "previewExpression"),
-    ("dev/turboism/sdk/cubism/model/Drawable", "autoConnectMesh"),
-    ("dev/turboism/sdk/cubism/model/Drawable", "fitMeshContour"),
-    ("dev/turboism/sdk/cubism/model/ParameterControllers", "convertToLineController"),
-    ("dev/turboism/sdk/cubism/model/ParameterControllers", "previewBake"),
-    ("dev/turboism/sdk/cubism/model/ParameterControllers", "reverseLineControllerDirection"),
-    ("dev/turboism/sdk/cubism/model/ParameterControllers", "upsertPoint"),
-    ("dev/turboism/sdk/ui/UiHostCapabilityService", "choose"),
-    ("dev/turboism/sdk/ui/UiHostCapabilityService", "confirmDialog"),
-    ("dev/turboism/sdk/ui/dialog/HostDialogAutomationService", "act"),
-})
+_MUTATING_OVERRIDES = frozenset(
+    {
+        ("dev/turboism/sdk/cubism/CubismFacade", "controlModelTab"),
+        ("dev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService", "previewExpression"),
+        ("dev/turboism/sdk/cubism/model/Drawable", "autoConnectMesh"),
+        ("dev/turboism/sdk/cubism/model/Drawable", "fitMeshContour"),
+        ("dev/turboism/sdk/cubism/model/ParameterControllers", "convertToLineController"),
+        ("dev/turboism/sdk/cubism/model/ParameterControllers", "previewBake"),
+        ("dev/turboism/sdk/cubism/model/ParameterControllers", "reverseLineControllerDirection"),
+        ("dev/turboism/sdk/cubism/model/ParameterControllers", "upsertPoint"),
+        ("dev/turboism/sdk/ui/UiHostCapabilityService", "choose"),
+        ("dev/turboism/sdk/ui/UiHostCapabilityService", "confirmDialog"),
+        ("dev/turboism/sdk/ui/dialog/HostDialogAutomationService", "act"),
+    }
+)
 
 # Nested class names that were previously unique in a Python module and therefore
 # emitted as top-level module aliases. Pinning preserves backward compatibility
@@ -1352,7 +1390,9 @@ def collect_sdk_model(
     sdk_input: Path,
     *,
     javadoc_catalog: dict[str, Any] | None = None,
-) -> tuple[list[ClassInfo], list[AdmittedMember], dict[str, list[AdmittedConstant]], dict[str, ClassInfo]]:
+) -> tuple[
+    list[ClassInfo], list[AdmittedMember], dict[str, list[AdmittedConstant]], dict[str, ClassInfo]
+]:
     parsed_list, _sha, _size = load_parsed_classes(sdk_input, "dev.turboism.sdk")
     parsed_by_name = {p.info.name: p for p in parsed_list}
     by_name: dict[str, ClassInfo] = {p.info.name: p.info for p in parsed_list}
@@ -1394,7 +1434,9 @@ def collect_sdk_model(
                 continue
             params, ret = parse_method_descriptor(m.descriptor)
             if m.attributes.signature:
-                m_tparams, sig_params, sig_ret, sig_throws = parse_strict_method_signature(m.attributes.signature)
+                m_tparams, sig_params, sig_ret, sig_throws = parse_strict_method_signature(
+                    m.attributes.signature
+                )
                 if len(sig_params) != len(params):
                     raise ValueError(
                         f"Signature parameter count mismatch on {cls.name}.{m.name}{m.descriptor}: "
@@ -1414,16 +1456,20 @@ def collect_sdk_model(
                 ]
             else:
                 param_type_descriptors = [ResolvedTypeDescriptor(p) for p in params]
-            method_sig = parse_method_signature(m.attributes.signature, expected_param_count=len(params))
+            method_sig = parse_method_signature(
+                m.attributes.signature, expected_param_count=len(params)
+            )
             merged_bounds: dict[str, tuple[JvmTypeSig, ...]] | None = None
             if class_type_params or (method_sig is not None and method_sig.type_params):
-                merged_bounds = {**class_type_params, **(method_sig.type_params if method_sig else {})}
+                merged_bounds = {
+                    **class_type_params,
+                    **(method_sig.type_params if method_sig else {}),
+                }
             is_static = bool(m.access & ACC_STATIC)
             fallback_param_names: list[str] | None = None
             if params and javadoc_catalog is not None:
-                has_all_bytecode_names = (
-                    len(m.attributes.method_parameters) >= len(params)
-                    and all(name for name, _acc in m.attributes.method_parameters[:len(params)])
+                has_all_bytecode_names = len(m.attributes.method_parameters) >= len(params) and all(
+                    name for name, _acc in m.attributes.method_parameters[: len(params)]
                 )
                 if not has_all_bytecode_names:
                     doc_entry = _lookup_method_doc_for_sig(
@@ -1442,13 +1488,19 @@ def collect_sdk_model(
             p_names = sanitize_param_names(m, len(params), fallback_names=fallback_param_names)
             snake = "__init__" if is_ctor else to_snake_case(m.name)
             owner_is_value = cls.is_record or bool(cls.access & ACC_ENUM)
-            forbids_ui_thread = False if owner_is_value else method_forbids_ui_thread(
-                cls.name, m.name, is_static, is_ctor
+            forbids_ui_thread = (
+                False
+                if owner_is_value
+                else method_forbids_ui_thread(cls.name, m.name, is_static, is_ctor)
             )
-            ui_thread = False if (owner_is_value or forbids_ui_thread) else method_requires_ui_thread(
-                cls.name, m.name, is_static, is_ctor
+            ui_thread = (
+                False
+                if (owner_is_value or forbids_ui_thread)
+                else method_requires_ui_thread(cls.name, m.name, is_static, is_ctor)
             )
-            read_only = method_is_read_only(cls.name, m.name, is_static, is_ctor, ret, owner_is_value)
+            read_only = method_is_read_only(
+                cls.name, m.name, is_static, is_ctor, ret, owner_is_value
+            )
             m_dep, m_dep_since, m_dep_for_removal = _extract_deprecation(m.attributes)
             members.append(
                 AdmittedMember(
@@ -1588,24 +1640,34 @@ def render_java_dispatcher(
     lines.append("import java.util.Objects;")
     lines.append("")
     lines.append("/**")
-    lines.append(" * Build-time generated zero-reflection static dispatch table for the public {@code :sdk} surface.")
+    lines.append(
+        " * Build-time generated zero-reflection static dispatch table for the public {@code :sdk} surface."
+    )
     lines.append(" */")
-    lines.append("@SuppressWarnings({\"unchecked\", \"rawtypes\", \"deprecation\", \"removal\"})")
+    lines.append('@SuppressWarnings({"unchecked", "rawtypes", "deprecation", "removal"})')
     lines.append("public final class GeneratedSdkDispatcher implements SdkDispatchTable {")
     lines.append("")
     lines.append("    /** Shared stateless singleton dispatcher. */")
-    lines.append("    public static final GeneratedSdkDispatcher INSTANCE = new GeneratedSdkDispatcher();")
+    lines.append(
+        "    public static final GeneratedSdkDispatcher INSTANCE = new GeneratedSdkDispatcher();"
+    )
     lines.append("")
     lines.append("    /** Total admitted SDK callable members. */")
     lines.append(f"    public static final int MEMBER_COUNT = {len(members)};")
     lines.append("")
-    lines.append("    /** Deterministic SHA-256 hex digest of the ordered canonical member keys. */")
+    lines.append(
+        "    /** Deterministic SHA-256 hex digest of the ordered canonical member keys. */"
+    )
     lines.append(f'    public static final String TABLE_HASH = "{table_hash}";')
     lines.append("")
     lines.append("    private record Candidate(int methodId, Class<?>[] paramTypes) {}")
     lines.append("")
     admitted_by_name = {c.name: c for c in admitted_classes}
-    record_classes = [c for c in admitted_classes if c.is_record and descriptor_allowed_for_record(c, admitted_classes)]
+    record_classes = [
+        c
+        for c in admitted_classes
+        if c.is_record and descriptor_allowed_for_record(c, admitted_classes)
+    ]
 
     # Pre-resolve record component descriptors and deduplicate all parameterized SdkTypeDescriptors
     record_comp_descriptors: dict[str, list[ResolvedTypeDescriptor]] = {}
@@ -1644,10 +1706,16 @@ def render_java_dispatcher(
             resolved_comps.append(comp_desc)
         record_comp_descriptors[rc.name] = resolved_comps
 
-    lines.append("    private static final Map<String, Candidate[]> OVERLOAD_INDEX = buildOverloadIndex();")
-    lines.append("    private static final Map<String, Integer> SIGNATURE_INDEX = buildSignatureIndex();")
+    lines.append(
+        "    private static final Map<String, Candidate[]> OVERLOAD_INDEX = buildOverloadIndex();"
+    )
+    lines.append(
+        "    private static final Map<String, Integer> SIGNATURE_INDEX = buildSignatureIndex();"
+    )
     lines.append("    private static final Map<String, Class<?>> SDK_CLASSES = buildClassIndex();")
-    lines.append("    private static final SdkTypeDescriptor[] TYPE_DESCRIPTORS = buildTypeDescriptors();")
+    lines.append(
+        "    private static final SdkTypeDescriptor[] TYPE_DESCRIPTORS = buildTypeDescriptors();"
+    )
     lines.append("")
     lines.append("    private GeneratedSdkDispatcher() {}")
     lines.append("")
@@ -1655,15 +1723,19 @@ def render_java_dispatcher(
     DESC_CHUNK = 200
     num_desc_chunks = (len(ordered_descriptors) + DESC_CHUNK - 1) // DESC_CHUNK
     lines.append("    private static SdkTypeDescriptor[] buildTypeDescriptors() {")
-    lines.append(f"        final SdkTypeDescriptor[] descriptors = new SdkTypeDescriptor[{len(ordered_descriptors)}];")
+    lines.append(
+        f"        final SdkTypeDescriptor[] descriptors = new SdkTypeDescriptor[{len(ordered_descriptors)}];"
+    )
     for idx in range(num_desc_chunks):
         lines.append(f"        populateTypeDescriptors{idx}(descriptors);")
     lines.append("        return descriptors;")
     lines.append("    }")
     lines.append("")
     for idx in range(num_desc_chunks):
-        sub = ordered_descriptors[idx * DESC_CHUNK:(idx + 1) * DESC_CHUNK]
-        lines.append(f"    private static void populateTypeDescriptors{idx}(final SdkTypeDescriptor[] descriptors) {{")
+        sub = ordered_descriptors[idx * DESC_CHUNK : (idx + 1) * DESC_CHUNK]
+        lines.append(
+            f"    private static void populateTypeDescriptors{idx}(final SdkTypeDescriptor[] descriptors) {{"
+        )
         for offset, desc in enumerate(sub):
             tid = idx * DESC_CHUNK + offset
             lines.append(f"        descriptors[{tid}] = {render_type_descriptor_expr(desc)};")
@@ -1678,25 +1750,31 @@ def render_java_dispatcher(
     lines.append("            final Object[] args,")
     lines.append("            final SdkValueBridge bridge)")
     lines.append("            throws Exception {")
-    lines.append("        Objects.requireNonNull(args, \"args\");")
-    lines.append("        Objects.requireNonNull(bridge, \"bridge\");")
+    lines.append('        Objects.requireNonNull(args, "args");')
+    lines.append('        Objects.requireNonNull(bridge, "bridge");')
     if not members:
-        lines.append("        throw new IllegalArgumentException(\"Unknown SDK methodId: \" + methodId);")
+        lines.append(
+            '        throw new IllegalArgumentException("Unknown SDK methodId: " + methodId);'
+        )
     else:
         lines.append(f"        switch (methodId / {CHUNK_SIZE}) {{")
         num_chunks = (len(members) + CHUNK_SIZE - 1) // CHUNK_SIZE
         for chunk_idx in range(num_chunks):
             lines.append(f"            case {chunk_idx} -> {{")
-            lines.append(f"                return invokeChunk{chunk_idx}(methodId, receiver, args, bridge);")
+            lines.append(
+                f"                return invokeChunk{chunk_idx}(methodId, receiver, args, bridge);"
+            )
             lines.append("            }")
-        lines.append("            default -> throw new IllegalArgumentException(\"Unknown SDK methodId: \" + methodId);")
+        lines.append(
+            '            default -> throw new IllegalArgumentException("Unknown SDK methodId: " + methodId);'
+        )
         lines.append("        }")
     lines.append("    }")
     lines.append("")
 
     # Chunk methods
     for chunk_idx in range((len(members) + CHUNK_SIZE - 1) // CHUNK_SIZE):
-        slice_members = members[chunk_idx * CHUNK_SIZE:(chunk_idx + 1) * CHUNK_SIZE]
+        slice_members = members[chunk_idx * CHUNK_SIZE : (chunk_idx + 1) * CHUNK_SIZE]
         lines.append(f"    private static Object invokeChunk{chunk_idx}(")
         lines.append("            final int methodId,")
         lines.append("            final Object receiver,")
@@ -1719,9 +1797,7 @@ def render_java_dispatcher(
                         f"({p_type.java_source_name}) bridge.fromWire(args[{p_idx}], {p_type.java_boxed_name}.class)"
                     )
                 else:
-                    arg_exprs.append(
-                        f"bridge.fromWire(args[{p_idx}], {p_type.java_class_literal})"
-                    )
+                    arg_exprs.append(f"bridge.fromWire(args[{p_idx}], {p_type.java_class_literal})")
             joined_args = ", ".join(arg_exprs)
             if m.is_field_getter:
                 call_expr = f"{m.owner_java}.{m.name}"
@@ -1730,10 +1806,13 @@ def render_java_dispatcher(
             elif m.is_static:
                 call_expr = f"{m.owner_java}.{m.name}({joined_args})"
             else:
-                call_expr = f"(({m.owner_java}) Objects.requireNonNull(receiver, \"receiver\")).{m.name}({joined_args})"
+                call_expr = f'(({m.owner_java}) Objects.requireNonNull(receiver, "receiver")).{m.name}({joined_args})'
 
             # Handle EventSubscriberHandler#handle throwing Throwable
-            throws_throwable = m.owner_internal == "dev/turboism/sdk/event/EventSubscriberHandler" and m.name == "handle"
+            throws_throwable = (
+                m.owner_internal == "dev/turboism/sdk/event/EventSubscriberHandler"
+                and m.name == "handle"
+            )
             if throws_throwable:
                 lines.append("                try {")
                 if m.return_type.base_kind == "V" and m.return_type.array_dims == 0:
@@ -1750,13 +1829,19 @@ def render_java_dispatcher(
                 lines.append("                    throw new RuntimeException(failure);")
                 lines.append("                }")
             else:
-                if not m.is_constructor and m.return_type.base_kind == "V" and m.return_type.array_dims == 0:
+                if (
+                    not m.is_constructor
+                    and m.return_type.base_kind == "V"
+                    and m.return_type.array_dims == 0
+                ):
                     lines.append(f"                {call_expr};")
                     lines.append("                return null;")
                 else:
                     lines.append(f"                return {call_expr};")
             lines.append("            }")
-        lines.append("            default -> throw new IllegalArgumentException(\"Unknown SDK methodId: \" + methodId);")
+        lines.append(
+            '            default -> throw new IllegalArgumentException("Unknown SDK methodId: " + methodId);'
+        )
         lines.append("        }")
         lines.append("    }")
         lines.append("")
@@ -1767,10 +1852,14 @@ def render_java_dispatcher(
         if m.requires_ui_thread:
             words[m.method_id // 64] |= 1 << (m.method_id % 64)
     word_literals = ", ".join(
-        f"0x{w & 0xFFFFFFFFFFFFFFFF:016X}L" if w < (1 << 63) else f"0x{(w - (1 << 64)) & 0xFFFFFFFFFFFFFFFF:016X}L"
+        f"0x{w & 0xFFFFFFFFFFFFFFFF:016X}L"
+        if w < (1 << 63)
+        else f"0x{(w - (1 << 64)) & 0xFFFFFFFFFFFFFFFF:016X}L"
         for w in words
     )
-    lines.append(f"    private static final long[] UI_THREAD_BITS = new long[] {{{word_literals}}};")
+    lines.append(
+        f"    private static final long[] UI_THREAD_BITS = new long[] {{{word_literals}}};"
+    )
     lines.append("")
     lines.append("    @Override")
     lines.append("    public boolean requiresUiThread(final int methodId) {")
@@ -1787,17 +1876,23 @@ def render_java_dispatcher(
         if m.forbids_ui_thread:
             forbid_words[m.method_id // 64] |= 1 << (m.method_id % 64)
     forbid_word_literals = ", ".join(
-        f"0x{w & 0xFFFFFFFFFFFFFFFF:016X}L" if w < (1 << 63) else f"0x{(w - (1 << 64)) & 0xFFFFFFFFFFFFFFFF:016X}L"
+        f"0x{w & 0xFFFFFFFFFFFFFFFF:016X}L"
+        if w < (1 << 63)
+        else f"0x{(w - (1 << 64)) & 0xFFFFFFFFFFFFFFFF:016X}L"
         for w in forbid_words
     )
-    lines.append(f"    private static final long[] FORBIDS_UI_THREAD_BITS = new long[] {{{forbid_word_literals}}};")
+    lines.append(
+        f"    private static final long[] FORBIDS_UI_THREAD_BITS = new long[] {{{forbid_word_literals}}};"
+    )
     lines.append("")
     lines.append("    @Override")
     lines.append("    public boolean forbidsUiThread(final int methodId) {")
     lines.append("        if (methodId < 0 || methodId >= MEMBER_COUNT) {")
     lines.append("            return false;")
     lines.append("        }")
-    lines.append("        return (FORBIDS_UI_THREAD_BITS[methodId >>> 6] & (1L << (methodId & 63))) != 0L;")
+    lines.append(
+        "        return (FORBIDS_UI_THREAD_BITS[methodId >>> 6] & (1L << (methodId & 63))) != 0L;"
+    )
     lines.append("    }")
     lines.append("")
 
@@ -1807,10 +1902,14 @@ def render_java_dispatcher(
         if m.is_read_only:
             ro_words[m.method_id // 64] |= 1 << (m.method_id % 64)
     ro_word_literals = ", ".join(
-        f"0x{w & 0xFFFFFFFFFFFFFFFF:016X}L" if w < (1 << 63) else f"0x{(w - (1 << 64)) & 0xFFFFFFFFFFFFFFFF:016X}L"
+        f"0x{w & 0xFFFFFFFFFFFFFFFF:016X}L"
+        if w < (1 << 63)
+        else f"0x{(w - (1 << 64)) & 0xFFFFFFFFFFFFFFFF:016X}L"
         for w in ro_words
     )
-    lines.append(f"    private static final long[] READ_ONLY_BITS = new long[] {{{ro_word_literals}}};")
+    lines.append(
+        f"    private static final long[] READ_ONLY_BITS = new long[] {{{ro_word_literals}}};"
+    )
     lines.append("")
     lines.append("    @Override")
     lines.append("    public boolean isReadOnly(final int methodId) {")
@@ -1832,7 +1931,7 @@ def render_java_dispatcher(
     lines.append("    }")
     lines.append("")
     for idx in range(num_name_chunks):
-        sub = members[idx * NAME_CHUNK:(idx + 1) * NAME_CHUNK]
+        sub = members[idx * NAME_CHUNK : (idx + 1) * NAME_CHUNK]
         lines.append(f"    private static void populateMemberNames{idx}(final String[] names) {{")
         for m in sub:
             lines.append(f'        names[{m.method_id}] = "{m.name}";')
@@ -1854,7 +1953,9 @@ def render_java_dispatcher(
     lines.append("            final String memberName,")
     lines.append("            final Object[] args,")
     lines.append("            final SdkValueBridge bridge) {")
-    lines.append("        final Candidate[] candidates = OVERLOAD_INDEX.get(ownerBinaryName + \"#\" + memberName + \"/\" + args.length);")
+    lines.append(
+        '        final Candidate[] candidates = OVERLOAD_INDEX.get(ownerBinaryName + "#" + memberName + "/" + args.length);'
+    )
     lines.append("        if (candidates == null || candidates.length == 0) {")
     lines.append("            return -1;")
     lines.append("        }")
@@ -1895,21 +1996,25 @@ def render_java_dispatcher(
     INDEX_CHUNK = 250
     num_idx_chunks = (len(grouped_items) + INDEX_CHUNK - 1) // INDEX_CHUNK
     lines.append("    private static Map<String, Candidate[]> buildOverloadIndex() {")
-    lines.append(f"        final Map<String, Candidate[]> map = new LinkedHashMap<>({len(grouped_items) * 2 + 16});")
+    lines.append(
+        f"        final Map<String, Candidate[]> map = new LinkedHashMap<>({len(grouped_items) * 2 + 16});"
+    )
     for idx in range(num_idx_chunks):
         lines.append(f"        populateOverloadChunk{idx}(map);")
     lines.append("        return Map.copyOf(map);")
     lines.append("    }")
     lines.append("")
     for idx in range(num_idx_chunks):
-        sub = grouped_items[idx * INDEX_CHUNK:(idx + 1) * INDEX_CHUNK]
-        lines.append(f"    private static void populateOverloadChunk{idx}(final Map<String, Candidate[]> map) {{")
+        sub = grouped_items[idx * INDEX_CHUNK : (idx + 1) * INDEX_CHUNK]
+        lines.append(
+            f"    private static void populateOverloadChunk{idx}(final Map<String, Candidate[]> map) {{"
+        )
         for key, cand_list in sub:
             cands_src = ", ".join(
                 f"new Candidate({c.method_id}, new Class<?>[] {{{', '.join(p.java_class_literal for p in c.params)}}})"
                 for c in cand_list
             )
-            lines.append(f"        map.put(\"{key}\", new Candidate[] {{{cands_src}}});")
+            lines.append(f'        map.put("{key}", new Candidate[] {{{cands_src}}});')
         lines.append("    }")
         lines.append("")
 
@@ -1929,15 +2034,19 @@ def render_java_dispatcher(
     SIG_CHUNK = 250
     num_sig_chunks = (len(members) + SIG_CHUNK - 1) // SIG_CHUNK
     lines.append("    private static Map<String, Integer> buildSignatureIndex() {")
-    lines.append(f"        final Map<String, Integer> map = new LinkedHashMap<>({len(members) * 2 + 16});")
+    lines.append(
+        f"        final Map<String, Integer> map = new LinkedHashMap<>({len(members) * 2 + 16});"
+    )
     for idx in range(num_sig_chunks):
         lines.append(f"        populateSignatureChunk{idx}(map);")
     lines.append("        return Map.copyOf(map);")
     lines.append("    }")
     lines.append("")
     for idx in range(num_sig_chunks):
-        sub = members[idx * SIG_CHUNK:(idx + 1) * SIG_CHUNK]
-        lines.append(f"    private static void populateSignatureChunk{idx}(final Map<String, Integer> map) {{")
+        sub = members[idx * SIG_CHUNK : (idx + 1) * SIG_CHUNK]
+        lines.append(
+            f"    private static void populateSignatureChunk{idx}(final Map<String, Integer> map) {{"
+        )
         for m in sub:
             lines.append(f'        map.put("{canonical_member_key(m)}", {m.method_id});')
         lines.append("    }")
@@ -1947,19 +2056,23 @@ def render_java_dispatcher(
     CLASS_CHUNK = 300
     num_cls_chunks = (len(admitted_classes) + CLASS_CHUNK - 1) // CLASS_CHUNK
     lines.append("    private static Map<String, Class<?>> buildClassIndex() {")
-    lines.append(f"        final Map<String, Class<?>> map = new LinkedHashMap<>({len(admitted_classes) * 2 + 16});")
+    lines.append(
+        f"        final Map<String, Class<?>> map = new LinkedHashMap<>({len(admitted_classes) * 2 + 16});"
+    )
     for idx in range(num_cls_chunks):
         lines.append(f"        populateClassChunk{idx}(map);")
     lines.append("        return Map.copyOf(map);")
     lines.append("    }")
     lines.append("")
     for idx in range(num_cls_chunks):
-        sub = admitted_classes[idx * CLASS_CHUNK:(idx + 1) * CLASS_CHUNK]
-        lines.append(f"    private static void populateClassChunk{idx}(final Map<String, Class<?>> map) {{")
+        sub = admitted_classes[idx * CLASS_CHUNK : (idx + 1) * CLASS_CHUNK]
+        lines.append(
+            f"    private static void populateClassChunk{idx}(final Map<String, Class<?>> map) {{"
+        )
         for cls in sub:
             bname = cls.name.replace("/", ".")
             jname = bname.replace("$", ".")
-            lines.append(f"        map.put(\"{bname}\", {jname}.class);")
+            lines.append(f'        map.put("{bname}", {jname}.class);')
         lines.append("    }")
         lines.append("")
 
@@ -1967,7 +2080,9 @@ def render_java_dispatcher(
     lines.append("    public Class<?> resolveSdkClass(final String binaryTypeName) {")
     lines.append("        final Class<?> resolved = SDK_CLASSES.get(binaryTypeName);")
     lines.append("        if (resolved == null) {")
-    lines.append("            throw new IllegalArgumentException(\"Disallowed or unknown SDK class: \" + binaryTypeName);")
+    lines.append(
+        '            throw new IllegalArgumentException("Disallowed or unknown SDK class: " + binaryTypeName);'
+    )
     lines.append("        }")
     lines.append("        return resolved;")
     lines.append("    }")
@@ -1977,13 +2092,17 @@ def render_java_dispatcher(
     REC_CHUNK = 120
     num_rec_chunks = (len(record_classes) + REC_CHUNK - 1) // REC_CHUNK
     lines.append("    @Override")
-    lines.append("    public Object tryEncodeRecord(final Object value, final SdkValueBridge bridge) throws Exception {")
+    lines.append(
+        "    public Object tryEncodeRecord(final Object value, final SdkValueBridge bridge) throws Exception {"
+    )
     lines.append("        if (!(value instanceof Record)) {")
     lines.append("            return null;")
     lines.append("        }")
     lines.append("        final String typeName = value.getClass().getName();")
     for idx in range(num_rec_chunks):
-        lines.append(f"        final Object encoded{idx} = tryEncodeRecordChunk{idx}(typeName, value, bridge);")
+        lines.append(
+            f"        final Object encoded{idx} = tryEncodeRecordChunk{idx}(typeName, value, bridge);"
+        )
         lines.append(f"        if (encoded{idx} != null) {{")
         lines.append(f"            return encoded{idx};")
         lines.append("        }")
@@ -1992,23 +2111,29 @@ def render_java_dispatcher(
     lines.append("")
 
     for idx in range(num_rec_chunks):
-        sub = record_classes[idx * REC_CHUNK:(idx + 1) * REC_CHUNK]
+        sub = record_classes[idx * REC_CHUNK : (idx + 1) * REC_CHUNK]
         lines.append(f"    private static Object tryEncodeRecordChunk{idx}(")
-        lines.append("            final String typeName, final Object value, final SdkValueBridge bridge) throws Exception {")
+        lines.append(
+            "            final String typeName, final Object value, final SdkValueBridge bridge) throws Exception {"
+        )
         lines.append("        switch (typeName) {")
         for rc in sub:
             bname = rc.name.replace("/", ".")
             jname = bname.replace("$", ".")
             comps = rc.attributes.record_components
-            lines.append(f"            case \"{bname}\" -> {{")
+            lines.append(f'            case "{bname}" -> {{')
             lines.append(f"                final {jname} rec = ({jname}) value;")
-            lines.append(f"                final Map<String, Object> fields = new LinkedHashMap<>({len(comps) * 2 + 2});")
+            lines.append(
+                f"                final Map<String, Object> fields = new LinkedHashMap<>({len(comps) * 2 + 2});"
+            )
             for comp in comps:
                 snake_comp = to_snake_case(comp.name)
-                lines.append(f"                fields.put(\"{snake_comp}\", bridge.toWire(rec.{comp.name}()));")
+                lines.append(
+                    f'                fields.put("{snake_comp}", bridge.toWire(rec.{comp.name}()));'
+                )
             lines.append("                final Map<String, Object> wire = new LinkedHashMap<>(4);")
-            lines.append(f"                wire.put(\"$r\", \"{bname}\");")
-            lines.append("                wire.put(\"f\", fields);")
+            lines.append(f'                wire.put("$r", "{bname}");')
+            lines.append('                wire.put("f", fields);')
             lines.append("                return wire;")
             lines.append("            }")
         lines.append("            default -> {")
@@ -2020,41 +2145,53 @@ def render_java_dispatcher(
 
     lines.append("    @Override")
     lines.append("    public Object decodeValueType(")
-    lines.append("            final String binaryTypeName, final Object wirePayload, final SdkValueBridge bridge)")
+    lines.append(
+        "            final String binaryTypeName, final Object wirePayload, final SdkValueBridge bridge)"
+    )
     lines.append("            throws Exception {")
     lines.append("        final Class<?> cls = SDK_CLASSES.get(binaryTypeName);")
-    lines.append("        if (cls != null && cls.isEnum() && wirePayload instanceof String constantName) {")
-    lines.append("            return Enum.valueOf((Class<? extends Enum>) cls.asSubclass(Enum.class), constantName);")
+    lines.append(
+        "        if (cls != null && cls.isEnum() && wirePayload instanceof String constantName) {"
+    )
+    lines.append(
+        "            return Enum.valueOf((Class<? extends Enum>) cls.asSubclass(Enum.class), constantName);"
+    )
     lines.append("        }")
     lines.append("        if (wirePayload instanceof Map<?, ?> fieldMap) {")
     for idx in range(num_rec_chunks):
-        lines.append(f"            final Object decoded{idx} = tryDecodeRecordChunk{idx}(binaryTypeName, fieldMap, bridge);")
+        lines.append(
+            f"            final Object decoded{idx} = tryDecodeRecordChunk{idx}(binaryTypeName, fieldMap, bridge);"
+        )
         lines.append(f"            if (decoded{idx} != null) {{")
         lines.append(f"                return decoded{idx};")
         lines.append("            }")
     lines.append("        }")
-    lines.append("        throw new IllegalArgumentException(\"Cannot decode SDK value type: \" + binaryTypeName);")
+    lines.append(
+        '        throw new IllegalArgumentException("Cannot decode SDK value type: " + binaryTypeName);'
+    )
     lines.append("    }")
     lines.append("")
 
     for idx in range(num_rec_chunks):
-        sub = record_classes[idx * REC_CHUNK:(idx + 1) * REC_CHUNK]
+        sub = record_classes[idx * REC_CHUNK : (idx + 1) * REC_CHUNK]
         lines.append(f"    private static Object tryDecodeRecordChunk{idx}(")
-        lines.append("            final String typeName, final Map<?, ?> fields, final SdkValueBridge bridge)")
+        lines.append(
+            "            final String typeName, final Map<?, ?> fields, final SdkValueBridge bridge)"
+        )
         lines.append("            throws Exception {")
         lines.append("        switch (typeName) {")
         for rc in sub:
             bname = rc.name.replace("/", ".")
             jname = bname.replace("$", ".")
             comps = rc.attributes.record_components
-            lines.append(f"            case \"{bname}\" -> {{")
+            lines.append(f'            case "{bname}" -> {{')
             ctor_args: list[str] = []
             comp_descs = record_comp_descriptors[rc.name]
             for c_idx, comp in enumerate(comps):
                 snake_comp = to_snake_case(comp.name)
                 t, _ = parse_type(comp.descriptor)
                 comp_desc = comp_descs[c_idx]
-                raw_expr = f"fields.containsKey(\"{snake_comp}\") ? fields.get(\"{snake_comp}\") : fields.get(\"{comp.name}\")"
+                raw_expr = f'fields.containsKey("{snake_comp}") ? fields.get("{snake_comp}") : fields.get("{comp.name}")'
                 if comp_desc.is_parameterized:
                     tid = descriptor_index[comp_desc]
                     ctor_args.append(
@@ -2065,9 +2202,7 @@ def render_java_dispatcher(
                         f"({t.java_source_name}) bridge.fromWire({raw_expr}, {t.java_boxed_name}.class)"
                     )
                 else:
-                    ctor_args.append(
-                        f"bridge.fromWire({raw_expr}, {t.java_class_literal})"
-                    )
+                    ctor_args.append(f"bridge.fromWire({raw_expr}, {t.java_class_literal})")
             lines.append(f"                return new {jname}({', '.join(ctor_args)});")
             lines.append("            }")
         lines.append("            default -> {")
@@ -2100,7 +2235,12 @@ def descriptor_allowed_for_record(rc: ClassInfo, admitted_classes: list[ClassInf
         if any(tok in c.descriptor for tok in FORBIDDEN_DESCRIPTOR_TOKENS):
             return False
         t, _ = parse_type(c.descriptor)
-        if t.base_kind == "L" and t.internal_name is not None and t.internal_name.startswith(SDK_PREFIX) and t.internal_name not in admitted_set:
+        if (
+            t.base_kind == "L"
+            and t.internal_name is not None
+            and t.internal_name.startswith(SDK_PREFIX)
+            and t.internal_name not in admitted_set
+        ):
             return False
         if c.attributes.signature:
             sig_type = parse_strict_field_signature(c.attributes.signature)
@@ -2135,7 +2275,7 @@ def build_sdk_type_index(admitted_classes: list[ClassInfo]) -> dict[str, tuple[s
                 break
         else:
             chain.append(_escape_python_ident(cur.rsplit("/", 1)[-1]))
-        rel = cur[len(SDK_PREFIX):]
+        rel = cur[len(SDK_PREFIX) :]
         mod_parts = rel.split("/")[:-1]
         mod_key = ".".join(mod_parts)
         qual_name = ".".join(reversed(chain))
@@ -2188,7 +2328,9 @@ def deduplicate_overloads(
     have identical erased Python parameter types, their return hints are unioned.
     """
     seen_order: list[tuple[str, ...]] = []
-    by_param_types: dict[tuple[str, ...], tuple[list[tuple[str, str]], str, list[AdmittedMember]]] = {}
+    by_param_types: dict[
+        tuple[str, ...], tuple[list[tuple[str, str]], str, list[AdmittedMember]]
+    ] = {}
     for m in overloads:
         param_hints = [
             python_type_hint(
@@ -2217,7 +2359,11 @@ def deduplicate_overloads(
         else:
             existing_params, existing_ret, existing_sources = by_param_types[key]
             existing_sources.append(m)
-            by_param_types[key] = (existing_params, _merge_return_hints(existing_ret, ret_hint), existing_sources)
+            by_param_types[key] = (
+                existing_params,
+                _merge_return_hints(existing_ret, ret_hint),
+                existing_sources,
+            )
     return [by_param_types[k] for k in seen_order]
 
 
@@ -2313,7 +2459,10 @@ def _render_class_hint(
         return f"Callable[[], {_arg(0)}]"
     if internal == "java/lang/Class":
         return f"type[{_arg(0)}] | str"
-    if internal in ("java/util/concurrent/CompletionStage", "java/util/concurrent/CompletableFuture"):
+    if internal in (
+        "java/util/concurrent/CompletionStage",
+        "java/util/concurrent/CompletableFuture",
+    ):
         return f"SdkFuture[{_arg(0, arg_is_return=is_return)}]"
     if internal == "java/io/InputStream":
         return "SdkInputStream" if is_return else "bytes | bytearray | memoryview"
@@ -2350,14 +2499,26 @@ def _render_generic_type_hint(
             if sig.element.base_kind in ("F", "D", "I"):
                 return "Sequence[float | int] | Any"
         elem_hint = _render_generic_type_hint(
-            sig.element, sdk_type_index, current_mod_key, pyi_imports, type_var_bounds, resolving, is_return=is_return
+            sig.element,
+            sdk_type_index,
+            current_mod_key,
+            pyi_imports,
+            type_var_bounds,
+            resolving,
+            is_return=is_return,
         )
         return f"list[{elem_hint}]"
     if isinstance(sig, JvmWildcardSig):
         if sig.variance == "*" or sig.bound is None:
             return "Any"
         return _render_generic_type_hint(
-            sig.bound, sdk_type_index, current_mod_key, pyi_imports, type_var_bounds, resolving, is_return=is_return
+            sig.bound,
+            sdk_type_index,
+            current_mod_key,
+            pyi_imports,
+            type_var_bounds,
+            resolving,
+            is_return=is_return,
         )
     if isinstance(sig, JvmTypeVarSig):
         if sig.name in resolving or not type_var_bounds:
@@ -2406,7 +2567,12 @@ def python_type_hint(
 ) -> str:
     if generic_type is not None:
         return _render_generic_type_hint(
-            generic_type, sdk_type_index, current_mod_key, pyi_imports, type_var_bounds, is_return=is_return
+            generic_type,
+            sdk_type_index,
+            current_mod_key,
+            pyi_imports,
+            type_var_bounds,
+            is_return=is_return,
         )
     if t.array_dims > 0:
         if t.array_dims == 1 and t.base_kind == "B":
@@ -2419,7 +2585,14 @@ def python_type_hint(
         return _PRIMITIVE_TYPE_HINTS[t.base_kind]
     internal = t.internal_name or "java/lang/Object"
     return _render_class_hint(
-        internal, (), sdk_type_index, current_mod_key, pyi_imports, type_var_bounds, frozenset(), is_return=is_return
+        internal,
+        (),
+        sdk_type_index,
+        current_mod_key,
+        pyi_imports,
+        type_var_bounds,
+        frozenset(),
+        is_return=is_return,
     )
 
 
@@ -2443,7 +2616,7 @@ def _top_level_internal(internal_name: str, admitted_by_name: dict[str, ClassInf
 
 def _module_key_for_class(internal_name: str, admitted_by_name: dict[str, ClassInfo]) -> str:
     top = _top_level_internal(internal_name, admitted_by_name)
-    rel = top[len(SDK_PREFIX):]
+    rel = top[len(SDK_PREFIX) :]
     return ".".join(rel.split("/")[:-1])
 
 
@@ -2505,10 +2678,18 @@ def compute_emitted_bases(
                 if iface in admitted_by_name and kinds[iface] == "obj" and iface not in bases:
                     bases.append(iface)
         elif kind == "exc":
-            if cls.super_name and cls.super_name in admitted_by_name and kinds[cls.super_name] == "exc":
+            if (
+                cls.super_name
+                and cls.super_name in admitted_by_name
+                and kinds[cls.super_name] == "exc"
+            ):
                 bases.append(cls.super_name)
         else:
-            if cls.super_name and cls.super_name in admitted_by_name and kinds[cls.super_name] == "obj":
+            if (
+                cls.super_name
+                and cls.super_name in admitted_by_name
+                and kinds[cls.super_name] == "obj"
+            ):
                 bases.append(cls.super_name)
             for iface in cls.interfaces:
                 if iface in admitted_by_name and kinds[iface] == "obj" and iface not in bases:
@@ -2654,7 +2835,12 @@ def _resolve_javadoc_jdk_home() -> Path:
     import os
     import shutil
 
-    for env_var in ("TURBOISM_SDK_JAVADOC_JAVA_HOME", "TURBOISM_QUALITY_JAVA_HOME", "JAVA17_HOME", "JAVA_HOME"):
+    for env_var in (
+        "TURBOISM_SDK_JAVADOC_JAVA_HOME",
+        "TURBOISM_QUALITY_JAVA_HOME",
+        "JAVA17_HOME",
+        "JAVA_HOME",
+    ):
         candidate = os.environ.get(env_var)
         if candidate and _resolve_jdk_executable(Path(candidate), "javac"):
             return Path(candidate)
@@ -2687,7 +2873,9 @@ def extract_javadoc_catalog(
         }
         if catalog_output is not None:
             catalog_output.parent.mkdir(parents=True, exist_ok=True)
-            catalog_output.write_text(json.dumps(empty, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+            catalog_output.write_text(
+                json.dumps(empty, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+            )
         return empty
 
     jdk_home = _resolve_javadoc_jdk_home()
@@ -2729,7 +2917,14 @@ def extract_javadoc_catalog(
         out_json = catalog_output if catalog_output is not None else (workdir / "catalog.json")
         out_json.parent.mkdir(parents=True, exist_ok=True)
         run_proc = subprocess.run(
-            [str(java), "-cp", str(classes_dir), JAVADOC_EXTRACTOR_MAIN, str(list_file), str(out_json)],
+            [
+                str(java),
+                "-cp",
+                str(classes_dir),
+                JAVADOC_EXTRACTOR_MAIN,
+                str(list_file),
+                str(out_json),
+            ],
             capture_output=True,
             text=True,
             timeout=300,
@@ -2914,7 +3109,9 @@ def _match_method_doc_entry_for_sig(
     return best
 
 
-def _match_method_doc_entry(member: AdmittedMember, candidates: list[dict[str, Any]]) -> dict[str, Any] | None:
+def _match_method_doc_entry(
+    member: AdmittedMember, candidates: list[dict[str, Any]]
+) -> dict[str, Any] | None:
     return _match_method_doc_entry_for_sig(member.params, member.param_names, candidates)
 
 
@@ -3076,7 +3273,7 @@ def render_python_sdk_package(
             if outer in admitted_by_name:
                 children_by_outer[outer].append(cls)
                 continue
-        rel = cls.name[len(SDK_PREFIX):]
+        rel = cls.name[len(SDK_PREFIX) :]
         mod_parts = rel.split("/")[:-1]
         mod_key = ".".join(mod_parts)  # "" for root dev.turboism.sdk.*
         by_module[mod_key].append(cls)
@@ -3100,7 +3297,11 @@ def render_python_sdk_package(
                 if other
                 and (
                     (not mod_key and "." not in other)
-                    or (mod_key and other.startswith(mod_key + ".") and "." not in other[len(mod_key) + 1:])
+                    or (
+                        mod_key
+                        and other.startswith(mod_key + ".")
+                        and "." not in other[len(mod_key) + 1 :]
+                    )
                 )
             }
         )
@@ -3139,9 +3340,7 @@ def render_python_sdk_package(
     if runtime_src.is_file():
         (pkg_root / "_runtime.py").write_bytes(runtime_src.read_bytes())
     manifest_entries = sorted(
-        path.relative_to(output_dir).as_posix()
-        for path in pkg_root.rglob("*")
-        if path.is_file()
+        path.relative_to(output_dir).as_posix() for path in pkg_root.rglob("*") if path.is_file()
     )
     (output_dir / "sdk-files.txt").write_text("\n".join(manifest_entries) + "\n", encoding="utf-8")
 
@@ -3216,7 +3415,9 @@ def render_class_def(
     record_field_names: set[str] = set()
 
     if is_rec:
-        cls_members.extend(_collect_record_inherited_methods(cls, admitted_by_name, members_by_owner))
+        cls_members.extend(
+            _collect_record_inherited_methods(cls, admitted_by_name, members_by_owner)
+        )
 
     # Determine which nested classes must be deferred in .py because they inherit from an enclosing
     # class (or from another already-deferred sibling).
@@ -3230,7 +3431,9 @@ def render_class_def(
     enum_constants: list[str] = []
     cls_deprecated, cls_dep_since, cls_dep_for_removal = _extract_deprecation(cls.attributes)
     cls_type_doc = ((javadoc_catalog or {}).get("types") or {}).get(cls.name)
-    cls_dep_note = _clean_deprecation_note(cls_type_doc.get("deprecated") if isinstance(cls_type_doc, dict) else "")
+    cls_dep_note = _clean_deprecation_note(
+        cls_type_doc.get("deprecated") if isinstance(cls_type_doc, dict) else ""
+    )
     cls_py_qual = _qual_name_in_module(cls.name, admitted_by_name)
     class_doc = _format_class_docstring(cls, javadoc_catalog, is_rec=is_rec)
     class_doc_lines = _format_docstring_lines(class_doc, indent + "    ")
@@ -3242,7 +3445,12 @@ def render_class_def(
                     "SdkEnum",
                     *(
                         _resolve_base_expr(
-                            b, current_mod, enclosing_chain, deferred_to_module_scope, admitted_by_name, cross_mod_aliases
+                            b,
+                            current_mod,
+                            enclosing_chain,
+                            deferred_to_module_scope,
+                            admitted_by_name,
+                            cross_mod_aliases,
                         )
                         for b in raw_bases
                     ),
@@ -3253,7 +3461,12 @@ def render_class_def(
                     "SdkEnum",
                     *(
                         _resolve_base_expr(
-                            b, current_mod, enclosing_chain, False, admitted_by_name, cross_mod_aliases
+                            b,
+                            current_mod,
+                            enclosing_chain,
+                            False,
+                            admitted_by_name,
+                            cross_mod_aliases,
                         )
                         for b in raw_bases
                     ),
@@ -3269,9 +3482,7 @@ def render_class_def(
         pyi_lines.extend(class_doc_lines)
         pyi_lines.append(f"{indent}    __turboism_type__: str")
         enum_constants = [
-            f.name
-            for f in cls.fields
-            if (f.access & ACC_ENUM) and (f.access & ACC_PUBLIC)
+            f.name for f in cls.fields if (f.access & ACC_ENUM) and (f.access & ACC_PUBLIC)
         ]
         enum_type_ann = _qual_name_in_module(cls.name, admitted_by_name)
         for c_name in enum_constants:
@@ -3323,7 +3534,12 @@ def render_class_def(
         if raw_bases:
             py_base_list = ", ".join(
                 _resolve_base_expr(
-                    b, current_mod, enclosing_chain, deferred_to_module_scope, admitted_by_name, cross_mod_aliases
+                    b,
+                    current_mod,
+                    enclosing_chain,
+                    deferred_to_module_scope,
+                    admitted_by_name,
+                    cross_mod_aliases,
                 )
                 for b in raw_bases
             )
@@ -3364,10 +3580,14 @@ def render_class_def(
             if const.deprecated or cls_deprecated:
                 owner_fields = ((javadoc_catalog or {}).get("fields") or {}).get(cls.name)
                 fdoc = owner_fields.get(const.name) if isinstance(owner_fields, dict) else None
-                f_note = _clean_deprecation_note(fdoc.get("deprecated") if isinstance(fdoc, dict) else "")
+                f_note = _clean_deprecation_note(
+                    fdoc.get("deprecated") if isinstance(fdoc, dict) else ""
+                )
                 use_since = const.deprecated_since if const.deprecated else cls_dep_since
                 use_note = f_note or (cls_dep_note if cls_deprecated else "")
-                use_for_removal = const.deprecated_for_removal if const.deprecated else cls_dep_for_removal
+                use_for_removal = (
+                    const.deprecated_for_removal if const.deprecated else cls_dep_for_removal
+                )
                 const_dep_kwargs = (
                     f", deprecated_symbol={f'{cls_py_qual}.{const.python_name}'!r}"
                     f", deprecated_since={use_since!r}"
@@ -3375,7 +3595,9 @@ def render_class_def(
                     f", deprecated_for_removal={use_for_removal!r}"
                 )
             if is_rec:
-                py_lines.append(f"{indent}    {const.python_name} = _SdkStaticField({const.method_id}{const_dep_kwargs})")
+                py_lines.append(
+                    f"{indent}    {const.python_name} = _SdkStaticField({const.method_id}{const_dep_kwargs})"
+                )
             else:
                 py_lines.append(
                     f"{indent}    {const.python_name}: {ann} = _SdkStaticField({const.method_id}{const_dep_kwargs})  # type: ignore[assignment]"
@@ -3457,8 +3679,12 @@ def render_class_def(
             return None
         if len(source_members) == 1:
             m = source_members[0]
-            return _format_method_docstring(m, _lookup_method_doc(m, admitted_by_name, javadoc_catalog))
-        return _format_overloaded_method_docstring(source_members, admitted_by_name, javadoc_catalog)
+            return _format_method_docstring(
+                m, _lookup_method_doc(m, admitted_by_name, javadoc_catalog)
+            )
+        return _format_overloaded_method_docstring(
+            source_members, admitted_by_name, javadoc_catalog
+        )
 
     def _member_deprecation_call(
         member: AdmittedMember,
@@ -3483,7 +3709,9 @@ def render_class_def(
         if members_group and all(m.deprecated for m in members_group):
             first = members_group[0]
             first_doc = _lookup_method_doc(first, admitted_by_name, javadoc_catalog)
-            note = _clean_deprecation_note(first_doc.get("deprecated") if isinstance(first_doc, dict) else "")
+            note = _clean_deprecation_note(
+                first_doc.get("deprecated") if isinstance(first_doc, dict) else ""
+            )
             return _format_warn_deprecated_call(
                 emitted_symbol,
                 first.deprecated_since,
@@ -3511,7 +3739,9 @@ def render_class_def(
                 py_lines.extend(_format_docstring_lines(mdoc, indent + "        "))
                 if warn_call:
                     py_lines.append(f"{indent}        {warn_call}")
-                py_lines.append(f"{indent}        _h = _invoke_static({m.method_id}, ({arg_tuple}), read_only={m.is_read_only!r})")
+                py_lines.append(
+                    f"{indent}        _h = _invoke_static({m.method_id}, ({arg_tuple}), read_only={m.is_read_only!r})"
+                )
                 py_lines.append(f"{indent}        super().__init__(_extract_handle(_h))")
                 typed_params = ", ".join(
                     [
@@ -3525,15 +3755,21 @@ def render_class_def(
                 _append_pyi_def(f"{indent}    def __init__({typed_params}) -> None:", mdoc)
             else:
                 ctor_read_only = all(m.is_read_only for m in overloads)
-                ov_doc = _format_overloaded_method_docstring(overloads, admitted_by_name, javadoc_catalog)
+                ov_doc = _format_overloaded_method_docstring(
+                    overloads, admitted_by_name, javadoc_catalog
+                )
                 warn_call = _overloaded_deprecation_call(overloads, cls_py_qual)
                 py_lines.append(f"{indent}    def __init__(self, *args: Any) -> None:")
                 py_lines.extend(_format_docstring_lines(ov_doc, indent + "        "))
                 if warn_call:
                     py_lines.append(f"{indent}        {warn_call}")
-                py_lines.append(f'{indent}        _h = _invoke_overload("{bname}", "<init>", None, args, read_only={ctor_read_only!r})')
+                py_lines.append(
+                    f'{indent}        _h = _invoke_overload("{bname}", "<init>", None, args, read_only={ctor_read_only!r})'
+                )
                 py_lines.append(f"{indent}        super().__init__(_extract_handle(_h))")
-                deduped = deduplicate_overloads(overloads, sdk_type_index, current_mod_key, pyi_imports)
+                deduped = deduplicate_overloads(
+                    overloads, sdk_type_index, current_mod_key, pyi_imports
+                )
                 for typed_param_list, _ret, source_members in deduped:
                     typed_params = ", ".join(
                         ["self", *[f"{pn}: {ph}" for pn, ph in typed_param_list]]
@@ -3581,7 +3817,9 @@ def render_class_def(
                 py_lines.extend(_format_docstring_lines(mdoc, indent + "        "))
                 if warn_call:
                     py_lines.append(f"{indent}        {warn_call}")
-                py_lines.append(f"{indent}        return _invoke_static({m.method_id}, ({arg_tuple}), read_only={m.is_read_only!r}{ret_kw})")
+                py_lines.append(
+                    f"{indent}        return _invoke_static({m.method_id}, ({arg_tuple}), read_only={m.is_read_only!r}{ret_kw})"
+                )
                 typed_params = ", ".join(
                     f"{pn}: {python_type_hint(pt, sdk_type_index, current_mod_key, pyi_imports, generic_type=m.generic_params[idx] if m.generic_params is not None else None, type_var_bounds=m.type_var_bounds)}"
                     for idx, (pn, pt) in enumerate(zip(m.param_names, m.params))
@@ -3589,7 +3827,9 @@ def render_class_def(
                 if legacy_pyi_overloads:
                     pyi_lines.append(f"{indent}    @overload")
                 pyi_lines.append(f"{indent}    @staticmethod")
-                _append_pyi_def(f"{indent}    def {emitted_name}({typed_params}) -> {ret_hint}:", mdoc)
+                _append_pyi_def(
+                    f"{indent}    def {emitted_name}({typed_params}) -> {ret_hint}:", mdoc
+                )
                 for legacy_sig in legacy_pyi_overloads:
                     pyi_lines.append(f"{indent}    @overload")
                     pyi_lines.append(f"{indent}    @staticmethod")
@@ -3603,11 +3843,17 @@ def render_class_def(
                     py_lines.append(f"{indent}        {warn_call}")
                 if is_exc and len(m.params) == 0:
                     if emitted_name == "message":
-                        py_lines.append(f'{indent}        return self._sdk_fields.get("message", str(self))')
+                        py_lines.append(
+                            f'{indent}        return self._sdk_fields.get("message", str(self))'
+                        )
                     else:
-                        py_lines.append(f'{indent}        return self._sdk_fields.get("{emitted_name}")')
+                        py_lines.append(
+                            f'{indent}        return self._sdk_fields.get("{emitted_name}")'
+                        )
                 else:
-                    py_lines.append(f"{indent}        return self._invoke({m.method_id}, ({arg_tuple}), read_only={m.is_read_only!r}{ret_kw})")
+                    py_lines.append(
+                        f"{indent}        return self._invoke({m.method_id}, ({arg_tuple}), read_only={m.is_read_only!r}{ret_kw})"
+                    )
                 typed_params = ", ".join(
                     [
                         "self",
@@ -3619,7 +3865,9 @@ def render_class_def(
                 )
                 if legacy_pyi_overloads:
                     pyi_lines.append(f"{indent}    @overload")
-                _append_pyi_def(f"{indent}    def {emitted_name}({typed_params}) -> {ret_hint}:", mdoc)
+                _append_pyi_def(
+                    f"{indent}    def {emitted_name}({typed_params}) -> {ret_hint}:", mdoc
+                )
                 for legacy_sig in legacy_pyi_overloads:
                     pyi_lines.append(f"{indent}    @overload")
                     pyi_lines.append(f"{indent}    {legacy_sig}")
@@ -3632,7 +3880,9 @@ def render_class_def(
             ret_kw = f', return_type="{common_ret}"' if (not ov_read_only and common_ret) else ""
             deduped = deduplicate_overloads(overloads, sdk_type_index, current_mod_key, pyi_imports)
             has_multi_pyi = len(deduped) + len(legacy_pyi_overloads) > 1
-            ov_doc = _format_overloaded_method_docstring(overloads, admitted_by_name, javadoc_catalog)
+            ov_doc = _format_overloaded_method_docstring(
+                overloads, admitted_by_name, javadoc_catalog
+            )
             warn_call = _overloaded_deprecation_call(overloads, f"{cls_py_qual}.{emitted_name}")
             if all_static:
                 py_lines.append(f"{indent}    @staticmethod")
@@ -3640,14 +3890,18 @@ def render_class_def(
                 py_lines.extend(_format_docstring_lines(ov_doc, indent + "        "))
                 if warn_call:
                     py_lines.append(f"{indent}        {warn_call}")
-                py_lines.append(f'{indent}        return _invoke_overload("{owner_bname}", "{java_name}", None, args, read_only={ov_read_only!r}{ret_kw})')
+                py_lines.append(
+                    f'{indent}        return _invoke_overload("{owner_bname}", "{java_name}", None, args, read_only={ov_read_only!r}{ret_kw})'
+                )
                 for typed_param_list, ret_hint, source_members in deduped:
                     typed_params = ", ".join(f"{pn}: {ph}" for pn, ph in typed_param_list)
                     if has_multi_pyi:
                         pyi_lines.append(f"{indent}    @overload")
                     pyi_lines.append(f"{indent}    @staticmethod")
                     stub_doc = _overload_doc_for_stub(source_members)
-                    _append_pyi_def(f"{indent}    def {emitted_name}({typed_params}) -> {ret_hint}:", stub_doc)
+                    _append_pyi_def(
+                        f"{indent}    def {emitted_name}({typed_params}) -> {ret_hint}:", stub_doc
+                    )
                 for legacy_sig in legacy_pyi_overloads:
                     pyi_lines.append(f"{indent}    @overload")
                     pyi_lines.append(f"{indent}    @staticmethod")
@@ -3657,7 +3911,9 @@ def render_class_def(
                 py_lines.extend(_format_docstring_lines(ov_doc, indent + "        "))
                 if warn_call:
                     py_lines.append(f"{indent}        {warn_call}")
-                py_lines.append(f'{indent}        return self._invoke_overload("{owner_bname}", "{java_name}", args, read_only={ov_read_only!r}{ret_kw})')
+                py_lines.append(
+                    f'{indent}        return self._invoke_overload("{owner_bname}", "{java_name}", args, read_only={ov_read_only!r}{ret_kw})'
+                )
                 for typed_param_list, ret_hint, source_members in deduped:
                     typed_params = ", ".join(
                         ["self", *[f"{pn}: {ph}" for pn, ph in typed_param_list]]
@@ -3665,7 +3921,9 @@ def render_class_def(
                     if has_multi_pyi:
                         pyi_lines.append(f"{indent}    @overload")
                     stub_doc = _overload_doc_for_stub(source_members)
-                    _append_pyi_def(f"{indent}    def {emitted_name}({typed_params}) -> {ret_hint}:", stub_doc)
+                    _append_pyi_def(
+                        f"{indent}    def {emitted_name}({typed_params}) -> {ret_hint}:", stub_doc
+                    )
                 for legacy_sig in legacy_pyi_overloads:
                     pyi_lines.append(f"{indent}    @overload")
                     pyi_lines.append(f"{indent}    {legacy_sig}")
@@ -3673,7 +3931,9 @@ def render_class_def(
     if is_enum:
         for c_name in enum_constants:
             safe_c = _safe_ident(c_name)
-            py_lines.append(f'{indent}{py_class_name}.{safe_c} = {py_class_name}("{bname}", "{c_name}")')
+            py_lines.append(
+                f'{indent}{py_class_name}.{safe_c} = {py_class_name}("{bname}", "{c_name}")'
+            )
 
     return py_lines, pyi_lines, deferred_py_classes
 
@@ -3763,7 +4023,9 @@ def render_module_files(
 
     # Collect explicit cross-module base imports needed by top-level or nested classes in this module
     local_top_names = {_simple_py_name(c.name) for c in classes_here}
-    cross_mod_targets: dict[str, tuple[str, str]] = {}  # base_top_internal -> (base_mod, base_top_simple)
+    cross_mod_targets: dict[
+        str, tuple[str, str]
+    ] = {}  # base_top_internal -> (base_mod, base_top_simple)
     for cls in classes_here:
         for node in collect_subtree(cls):
             for base_internal in emitted_bases.get(node.name, []):
@@ -3895,7 +4157,14 @@ def render_module_files(
     for _bname, qual in all_regs:
         if "." in qual:
             leaf = qual.rsplit(".", 1)[-1]
-            if leaf not in top_level_names and leaf not in ("On", "Before", "After", "Unavailable", "Builder", "Value"):
+            if leaf not in top_level_names and leaf not in (
+                "On",
+                "Before",
+                "After",
+                "Unavailable",
+                "Builder",
+                "Value",
+            ):
                 nested_candidates[leaf].append(qual)
 
     for bname, qual in all_regs:
@@ -3924,8 +4193,6 @@ def render_module_files(
     py_lines.append("")
     pyi_lines.append("")
     return "\n".join(py_lines), "\n".join(pyi_lines)
-
-
 
 
 def to_pep440_version(version: str) -> str:
@@ -3996,8 +4263,7 @@ def build_pure_python_wheel(
         "Description-Content-Type: text/markdown\n"
         "Provides-Extra: scientific\n"
         'Requires-Dist: numpy>=1.26; extra == "scientific"\n'
-        "\n"
-        + readme_text
+        "\n" + readme_text
     )
     wheel_meta = (
         "Wheel-Version: 1.0\n"
@@ -4022,7 +4288,11 @@ def build_pure_python_wheel(
             info.compress_type = zipfile.ZIP_DEFLATED
             info.external_attr = 0o644 << 16
             zf.writestr(info, payload)
-            digest = base64.urlsafe_b64encode(hashlib.sha256(payload).digest()).rstrip(b"=").decode("ascii")
+            digest = (
+                base64.urlsafe_b64encode(hashlib.sha256(payload).digest())
+                .rstrip(b"=")
+                .decode("ascii")
+            )
             record_rows.append((arcname, f"sha256={digest}", str(len(payload))))
 
         record_arcname = f"{dist_info}/RECORD"
@@ -4166,14 +4436,45 @@ with authoring_transaction("Batch Update Parameters"):
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--sdk-input", type=Path, required=True, help="Compiled :sdk classes dir or JAR")
-    parser.add_argument("--java-output", type=Path, required=True, help="Output GeneratedSdkDispatcher.java")
-    parser.add_argument("--python-output-dir", type=Path, required=True, help="Output directory for turboism Python package")
-    parser.add_argument("--pypi-dist-dir", type=Path, default=None, help="Optional output directory for standalone PEP 621 PyPI package")
-    parser.add_argument("--version", type=str, default="0.70.17", help="SDK version string for pyproject.toml")
-    parser.add_argument("--sdk-source-dir", type=Path, default=None, help="Optional :sdk/src/main/java directory for DocTrees Javadoc extraction")
-    parser.add_argument("--javadoc-catalog", type=Path, default=None, help="Optional pre-extracted JSON Javadoc catalog")
-    parser.add_argument("--javadoc-catalog-output", type=Path, default=None, help="Optional output path to persist extracted JSON Javadoc catalog")
+    parser.add_argument(
+        "--sdk-input", type=Path, required=True, help="Compiled :sdk classes dir or JAR"
+    )
+    parser.add_argument(
+        "--java-output", type=Path, required=True, help="Output GeneratedSdkDispatcher.java"
+    )
+    parser.add_argument(
+        "--python-output-dir",
+        type=Path,
+        required=True,
+        help="Output directory for turboism Python package",
+    )
+    parser.add_argument(
+        "--pypi-dist-dir",
+        type=Path,
+        default=None,
+        help="Optional output directory for standalone PEP 621 PyPI package",
+    )
+    parser.add_argument(
+        "--version", type=str, default="0.70.17", help="SDK version string for pyproject.toml"
+    )
+    parser.add_argument(
+        "--sdk-source-dir",
+        type=Path,
+        default=None,
+        help="Optional :sdk/src/main/java directory for DocTrees Javadoc extraction",
+    )
+    parser.add_argument(
+        "--javadoc-catalog",
+        type=Path,
+        default=None,
+        help="Optional pre-extracted JSON Javadoc catalog",
+    )
+    parser.add_argument(
+        "--javadoc-catalog-output",
+        type=Path,
+        default=None,
+        help="Optional output path to persist extracted JSON Javadoc catalog",
+    )
     args = parser.parse_args()
 
     javadoc_catalog: dict[str, Any] | None = None

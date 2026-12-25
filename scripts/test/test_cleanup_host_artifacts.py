@@ -12,6 +12,7 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SCRIPT_DIR.parent.parent
 sys_path_dev = REPO_ROOT / "scripts" / "dev"
 import sys
+
 sys.path.insert(0, str(sys_path_dev))
 
 import cleanup_host_artifacts as cleanup
@@ -275,16 +276,23 @@ TURBOISM_HOST_VALIDATION_FIXTURE_5203={self.fixture}
         result = subprocess.run(
             ["bash", str(REPO_ROOT / "scripts/dev/paseo-worktree-teardown.sh")],
             cwd=self.repo,
-            env={**os.environ, "PATH": f"{commands}:{os.environ['PATH']}",
-                 "PASEO_WORKTREE_PATH": str(self.repo),
-                 "PASEO_SOURCE_CHECKOUT_PATH": str(self.repo),
-                 "PASEO_BRANCH_NAME": "refs/heads/worktree/feature"},
-            capture_output=True, text=True, check=False,
+            env={
+                **os.environ,
+                "PATH": f"{commands}:{os.environ['PATH']}",
+                "PASEO_WORKTREE_PATH": str(self.repo),
+                "PASEO_SOURCE_CHECKOUT_PATH": str(self.repo),
+                "PASEO_BRANCH_NAME": "refs/heads/worktree/feature",
+            },
+            capture_output=True,
+            text=True,
+            check=False,
         )
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertFalse(invocations.exists(), "teardown must not call codegraph unlock")
         self.assertEqual("live indexer ownership", lock.read_text())
-        self.assertEqual(["--worktree repo", "--worktree feature"], cleanup_calls.read_text().splitlines())
+        self.assertEqual(
+            ["--worktree repo", "--worktree feature"], cleanup_calls.read_text().splitlines()
+        )
 
     def test_multi_depth_task_discovery(self):
         context = cleanup.SafetyContext.create(self.repo, cleanup.parse_local_env(self.env_file))

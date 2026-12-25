@@ -1,4 +1,5 @@
 """Capability derivation, editor-model refresh, and draft profile/pack synthesis."""
+
 from __future__ import annotations
 
 import json
@@ -21,6 +22,7 @@ from .constants import (
 )
 from .contracts import required_aliases
 from .wire import wire_editor_model
+
 
 def derive_version(
     version: str,
@@ -160,9 +162,7 @@ def derive_editor_model_record(
     # VERIFICATION_DIR (build/generated/verification). Keep it byte-compatible
     # with materializer.derived(); sync_draft_pack_metadata maps inventoryRef
     # copies of this label to the generated record before reading its bytes.
-    record["evidencePath"] = (
-        f"compatibility/cubism/verification/cubism-{version}-{family}.json"
-    )
+    record["evidencePath"] = f"compatibility/cubism/verification/cubism-{version}-{family}.json"
     record["verifiedAt"] = VERIFIED_AT
     record["selectors"] = merged
     record["capabilityConditions"] = {
@@ -220,9 +220,7 @@ def derive_record(
         if not capabilities:
             return None
         conditions = {
-            cap: record_conditions[cap]
-            for cap in capabilities
-            if cap in record_conditions
+            cap: record_conditions[cap] for cap in capabilities if cap in record_conditions
         }
     artifact = artifact_facts(version, ref_dir=ref_dir)
     record = dict(source)
@@ -237,9 +235,7 @@ def derive_record(
     # VERIFICATION_DIR (build/generated/verification). Keep it byte-compatible
     # with materializer.derived(); sync_draft_pack_metadata maps inventoryRef
     # copies of this label to the generated record before reading its bytes.
-    record["evidencePath"] = (
-        f"compatibility/cubism/verification/cubism-{version}-{family}.json"
-    )
+    record["evidencePath"] = f"compatibility/cubism/verification/cubism-{version}-{family}.json"
     record["verifiedAt"] = VERIFIED_AT
     record["selectors"] = selectors
     # capabilityConditions is a required field; its keys must stay within the
@@ -296,9 +292,7 @@ def synthesize_entry(
         "kind": selector["kind"],
         "name": selector["alias"],
         "runtime": (
-            selector["ownerInternalName"]
-            if selector["kind"] == "class"
-            else selector["memberName"]
+            selector["ownerInternalName"] if selector["kind"] == "class" else selector["memberName"]
         ),
         "profile": profile,
         "status": "DRAFT",
@@ -466,28 +460,46 @@ def refresh_editor_model(constants: dict, editor: dict, families: dict) -> None:
             if inspector_write not in derived["capabilityIds"]:
                 raise ValueError(f"Inspector no-alpha contract is incomplete: {version}")
             scoped_capabilities.append(inspector_write)
-            scoped_aliases.update(required_aliases(
-                constants, editor, derived["selectors"], version, inspector_write,
-                derived["capabilityConditions"][inspector_write],
-            ))
+            scoped_aliases.update(
+                required_aliases(
+                    constants,
+                    editor,
+                    derived["selectors"],
+                    version,
+                    inspector_write,
+                    derived["capabilityConditions"][inspector_write],
+                )
+            )
         texture_write = texture_contract["WRITE_CAPABILITY_ID"]
         if texture_write not in derived["capabilityIds"]:
             raise ValueError(f"texture write lacks a complete capability contract: {version}")
         scoped_capabilities.append(texture_write)
-        scoped_aliases.update(required_aliases(
-            constants, editor, derived["selectors"], version, texture_write,
-            derived["capabilityConditions"][texture_write],
-        ))
+        scoped_aliases.update(
+            required_aliases(
+                constants,
+                editor,
+                derived["selectors"],
+                version,
+                texture_write,
+                derived["capabilityConditions"][texture_write],
+            )
+        )
         texture_register_bind = texture_contract["REGISTER_BIND_CAPABILITY_ID"]
         if texture_register_bind not in derived["capabilityIds"]:
             raise ValueError(
                 f"texture register-bind lacks a complete capability contract: {version}"
             )
         scoped_capabilities.append(texture_register_bind)
-        scoped_aliases.update(required_aliases(
-            constants, editor, derived["selectors"], version, texture_register_bind,
-            derived["capabilityConditions"][texture_register_bind],
-        ))
+        scoped_aliases.update(
+            required_aliases(
+                constants,
+                editor,
+                derived["selectors"],
+                version,
+                texture_register_bind,
+                derived["capabilityConditions"][texture_register_bind],
+            )
+        )
         for capability, contract in psd_contracts.items():
             if version in contract["SUPPORTED_CUBISM_VERSIONS"]:
                 if capability not in derived["capabilityIds"]:
@@ -514,10 +526,16 @@ def refresh_editor_model(constants: dict, editor: dict, families: dict) -> None:
                     )
                 continue
             scoped_capabilities.append(capability)
-            scoped_aliases.update(required_aliases(
-                constants, editor, derived["selectors"], version, capability,
-                derived["capabilityConditions"][capability],
-            ))
+            scoped_aliases.update(
+                required_aliases(
+                    constants,
+                    editor,
+                    derived["selectors"],
+                    version,
+                    capability,
+                    derived["capabilityConditions"][capability],
+                )
+            )
         derived_aliases = {selector["alias"] for selector in derived["selectors"]}
         if not scoped_aliases <= derived_aliases:
             raise ValueError(f"incomplete refreshed feature selectors: {version}")
@@ -533,9 +551,9 @@ def refresh_editor_model(constants: dict, editor: dict, families: dict) -> None:
         for capability in scoped_capabilities:
             if capability not in record["capabilityIds"]:
                 record["capabilityIds"].append(capability)
-                record["capabilityConditions"][capability] = derived[
-                    "capabilityConditions"
-                ][capability]
+                record["capabilityConditions"][capability] = derived["capabilityConditions"][
+                    capability
+                ]
         aliases.update(selector["alias"] for selector in added)
         for capability in record["capabilityIds"]:
             required = required_aliases(
@@ -562,13 +580,9 @@ def refresh_editor_model(constants: dict, editor: dict, families: dict) -> None:
                         f"existing capability lost dependencies: {version} {capability}"
                     )
                 if missing:
-                    print(
-                        f"BASELINE_DEPENDENCY_GAP {version} {capability}: {sorted(missing)}"
-                    )
+                    print(f"BASELINE_DEPENDENCY_GAP {version} {capability}: {sorted(missing)}")
             elif missing:
-                raise ValueError(
-                    f"incomplete new capability contract: {version} {capability}"
-                )
+                raise ValueError(f"incomplete new capability contract: {version} {capability}")
         source_pack = json.loads(pack_path.read_text())
         derived_pack = derive_pack(
             source_pack, record, version, "editor-model", family_packs=family_packs
@@ -577,9 +591,7 @@ def refresh_editor_model(constants: dict, editor: dict, families: dict) -> None:
         pack["metadata"] = derived_pack["metadata"]
         existing_pack_aliases = {entry["name"] for entry in source_pack["entries"]}
         pack["entries"] = source_pack["entries"] + [
-            entry
-            for entry in derived_pack["entries"]
-            if entry["name"] not in existing_pack_aliases
+            entry for entry in derived_pack["entries"] if entry["name"] not in existing_pack_aliases
         ]
         updates.append(
             (
@@ -596,9 +608,7 @@ def refresh_editor_model(constants: dict, editor: dict, families: dict) -> None:
             rendered = json.dumps(document, indent=2) + "\n"
             if path.read_text() != rendered:
                 path.write_text(rendered)
-        print(
-            f"{record['cubismVersion']}: added selectors={added} capabilities={capabilities}"
-        )
+        print(f"{record['cubismVersion']}: added selectors={added} capabilities={capabilities}")
     wire_editor_model(list(TARGET_VERSIONS))
 
 
@@ -612,9 +622,7 @@ def repair_committed_records() -> list[str]:
         doc = json.loads(path.read_text())
         if "capabilityConditions" in doc:
             continue
-        doc["capabilityConditions"] = {
-            cap: ["declaredGeneration"] for cap in doc["capabilityIds"]
-        }
+        doc["capabilityConditions"] = {cap: ["declaredGeneration"] for cap in doc["capabilityIds"]}
         path.write_text(json.dumps(doc, indent=2) + "\n")
         repaired.append(path.name)
     return repaired
@@ -634,9 +642,7 @@ def repair_committed_packs() -> list[str]:
         family = match.group(2)
         record_path = None
         for candidate in sorted(VERIFICATION_DIR.glob(f"cubism-{version}-*.json")):
-            record_family = re.match(
-                r"cubism-\d+\.\d+\.\d+-(.+)\.json", candidate.name
-            ).group(1)
+            record_family = re.match(r"cubism-\d+\.\d+\.\d+-(.+)\.json", candidate.name).group(1)
             if record_family == family or pack_name_for(record_family) == family:
                 record_path = candidate
                 break
@@ -645,10 +651,7 @@ def repair_committed_packs() -> list[str]:
         record = json.loads(record_path.read_text())
         pack = json.loads(path.read_text())
         fixed = derive_pack(pack, record, version, family)
-        if (
-            fixed["entries"] != pack["entries"]
-            or fixed.get("metadata") != pack.get("metadata")
-        ):
+        if fixed["entries"] != pack["entries"] or fixed.get("metadata") != pack.get("metadata"):
             path.write_text(json.dumps(fixed, indent=2) + "\n")
             repaired.append(path.name)
     return repaired

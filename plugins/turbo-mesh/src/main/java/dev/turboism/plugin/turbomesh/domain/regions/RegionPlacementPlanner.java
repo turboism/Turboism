@@ -216,7 +216,8 @@ public final class RegionPlacementPlanner {
         final int beforeMerge = graph.siteCount();
         final SiteGraph.Snapshot filled = graph.snapshot().withRings(domainLoops);
         checkCancelled(cancelled);
-        final SiteGraph.Snapshot merged = mergeEnabled ? SiteMerger.merge(filled, resolved.minSpacing()) : filled;
+        final SiteGraph.Snapshot merged =
+                mergeEnabled ? SiteMerger.merge(filled, resolved.minSpacing(), cancelled) : filled;
         final List<int[]> rings = merged.rings();
         final DomainRingAudit.Verdict verdict = DomainRingAudit.check(merged, rings, domain.area());
         if (verdict != DomainRingAudit.Verdict.PASSED) {

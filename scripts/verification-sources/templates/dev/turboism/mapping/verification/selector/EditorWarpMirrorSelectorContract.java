@@ -23,36 +23,28 @@ public final class EditorWarpMirrorSelectorContract {
      * admission used inside the authoring transaction.
      */
     private static final Set<String> MIRROR_ALIASES = Set.of(
-        "cubism.editor-model.parameter-controllable.calculated-form",
-        "cubism.editor-model.parameter-controllable.interpolated-form",
-        "cubism.editor-model.parameter-controllable-source.default-key-form",
-        "cubism.editor-model.deformer.transform-local-to-canvas",
-        "cubism.editor-model.deformer.transform-canvas-to-local",
-        "cubism.editor-model.art-mesh-source.keyforms",
-        "cubism.editor-model.warp-source.keyforms",
-        "cubism.editor-model.rotation-source.keyforms",
-        "cubism.editor-model.copy-helper.copy",
-        "cubism.editor-model.form.set-updated",
-        "cubism.editor-model.deformer-source.set-updated-flag",
-        "cubism.editor-model.parameter-controllable-handler.create-undo-for-keyform-edit"
-    );
+            "cubism.editor-model.parameter-controllable.calculated-form",
+            "cubism.editor-model.parameter-controllable.interpolated-form",
+            "cubism.editor-model.parameter-controllable-source.default-key-form",
+            "cubism.editor-model.deformer.transform-local-to-canvas",
+            "cubism.editor-model.deformer.transform-canvas-to-local",
+            "cubism.editor-model.art-mesh-source.keyforms",
+            "cubism.editor-model.warp-source.keyforms",
+            "cubism.editor-model.rotation-source.keyforms",
+            "cubism.editor-model.copy-helper.copy",
+            "cubism.editor-model.form.set-updated",
+            "cubism.editor-model.deformer-source.set-updated-flag",
+            "cubism.editor-model.parameter-controllable-handler.create-undo-for-keyform-edit");
 
     public static final Set<String> REQUIRED_ALIASES = union(
-        union(
-            EditorObjectReadSelectorContract.REQUIRED_ALIASES,
             union(
-                union(
-                    EditorObjectWriteSelectorContract.WARP_REQUIRED_ALIASES,
-                    EditorObjectWriteSelectorContract.ART_MESH_REQUIRED_ALIASES
-                ),
-                EditorObjectWriteSelectorContract.ROTATION_REQUIRED_ALIASES
-            )
-        ),
-        union(
-            EditorHistoryReadSelectorContract.REQUIRED_ALIASES,
-            MIRROR_ALIASES
-        )
-    );
+                    EditorObjectReadSelectorContract.REQUIRED_ALIASES,
+                    union(
+                            union(
+                                    EditorObjectWriteSelectorContract.WARP_REQUIRED_ALIASES,
+                                    EditorObjectWriteSelectorContract.ART_MESH_REQUIRED_ALIASES),
+                            EditorObjectWriteSelectorContract.ROTATION_REQUIRED_ALIASES)),
+            union(EditorHistoryReadSelectorContract.REQUIRED_ALIASES, MIRROR_ALIASES));
 
     private static Set<String> union(final Set<String> left, final Set<String> right) {
         final java.util.HashSet<String> values = new java.util.HashSet<>(left);
@@ -60,5 +52,5 @@ public final class EditorWarpMirrorSelectorContract {
         return Set.copyOf(values);
     }
 
-    private EditorWarpMirrorSelectorContract() { }
+    private EditorWarpMirrorSelectorContract() {}
 }

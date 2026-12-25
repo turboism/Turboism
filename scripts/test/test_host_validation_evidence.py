@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Post-containment evidence tests use synthetic files, never a Cubism installation."""
+
 from pathlib import Path
 import copy
 import json
@@ -18,7 +19,9 @@ from host_validation_queue import QueueError, file_digest
 
 class ReviewedHostsCoverageTest(unittest.TestCase):
     def test_every_reviewed_version_has_an_install_directory(self):
-        reviewed = {reviewed_host_artifacts.compact(version) for version in reviewed_host_artifacts.load()}
+        reviewed = {
+            reviewed_host_artifacts.compact(version) for version in reviewed_host_artifacts.load()
+        }
         self.assertEqual(reviewed, set(evidence.HOSTS))
 
 
@@ -44,19 +47,26 @@ class AssertionContractParityTest(unittest.TestCase):
             ("assertions=3\nassertions.verdict=1\nassertion.a.status=PASS\n", True, True),
         )
         for rows, required, expected in cases:
-            with self.subTest(rows=rows, required=required), tempfile.TemporaryDirectory() as directory:
+            with (
+                self.subTest(rows=rows, required=required),
+                tempfile.TemporaryDirectory() as directory,
+            ):
                 task = Path(directory)
                 result = task / "turboism-home/state/result.properties"
                 result.parent.mkdir(parents=True)
                 payload = rows + "status=PASS\n"
                 result.write_text(payload, encoding="utf-8")
-                options = {"--result-file": ["state/result.properties"],
-                           "--result-pass-line": ["status=PASS"], "--result-fail-line": ["status=FAIL"]}
+                options = {
+                    "--result-file": ["state/result.properties"],
+                    "--result-pass-line": ["status=PASS"],
+                    "--result-fail-line": ["status=FAIL"],
+                }
                 if required:
                     options["--require-assertions"] = ["true"]
                 terminal = evidence.terminal_result({"task": task, "options": options})
                 runner = runner_tests.TerminalPublicationRace().poll(
-                    payload, preexisting=True, require_assertions=required)
+                    payload, preexisting=True, require_assertions=required
+                )
                 self.assertEqual(expected, runner.returncode == 0, runner.stderr)
                 self.assertEqual(expected, terminal["passed"], terminal)
 
@@ -72,33 +82,78 @@ class EvidenceTest(unittest.TestCase):
         self.source.write_bytes(b"synthetic fixture")
         self.agent = self.prepared / "agent.jar"
         self.agent.write_bytes(b"synthetic agent")
-        self.job = {"job_id": "job", "attempt_id": "attempt", "run_id": "queue-test", "digest": "digest"}
-        self.identity = {"jobId": "job", "attemptId": "attempt", "runId": "queue-test", "preparedDigest": "digest"}
+        self.job = {
+            "job_id": "job",
+            "attempt_id": "attempt",
+            "run_id": "queue-test",
+            "digest": "digest",
+        }
+        self.identity = {
+            "jobId": "job",
+            "attemptId": "attempt",
+            "runId": "queue-test",
+            "preparedDigest": "digest",
+        }
         self.proof = {"schemaVersion": 1, **self.identity, "cleanup": "safe", "testOnly": True}
-        self.descriptor = {"hostDependencies": [], "argv": ["--name", "test", "--version", getattr(self, "version", "5302"), "--run-label", "one",
-            "--host-root", str(self.root / "host"), "--golden-prefix", str(self.root / "synthetic-golden"),
-            "--fixture-host", str(self.source), "--agent", str(self.agent),
-            "--result-file", "state/result.txt", "--result-pass-line", "status=PASS", "--result-fail-line", "status=FAIL"]}
+        self.descriptor = {
+            "hostDependencies": [],
+            "argv": [
+                "--name",
+                "test",
+                "--version",
+                getattr(self, "version", "5302"),
+                "--run-label",
+                "one",
+                "--host-root",
+                str(self.root / "host"),
+                "--golden-prefix",
+                str(self.root / "synthetic-golden"),
+                "--fixture-host",
+                str(self.source),
+                "--agent",
+                str(self.agent),
+                "--result-file",
+                "state/result.txt",
+                "--result-pass-line",
+                "status=PASS",
+                "--result-fail-line",
+                "status=FAIL",
+            ],
+        }
         self.paths = evidence.layout(self.descriptor, self.prepared, self.job)
         self.paths["fixture"].parent.mkdir(parents=True)
         self.paths["fixture"].write_bytes(self.source.read_bytes())
         (self.paths["task"] / "turboism-agent.jar").write_bytes(self.agent.read_bytes())
         for directory in (self.paths["golden"], self.paths["cloned"]):
             (directory / "app/lib").mkdir(parents=True)
-            (directory / "app/lib/Live2D_Cubism.jar").write_bytes(b"synthetic host, never executable")
+            (directory / "app/lib/Live2D_Cubism.jar").write_bytes(
+                b"synthetic host, never executable"
+            )
             (directory / "CubismEditor5.bat").write_bytes(b"synthetic BAT, never executable")
         fake_hash = file_digest(self.paths["golden"] / "app/lib/Live2D_Cubism.jar")
         version = getattr(self, "version", "5302")
         patch = mock.patch.dict(evidence.HOSTS, {version: (evidence.HOSTS[version][0], fake_hash)})
         patch.start()
         self.addCleanup(patch.stop)
-        self.preliminary = {"schemaVersion": 1, **self.identity, "cleanup": "unknown", "validationStatus": "UNKNOWN",
-            "identityVerified": True, "fixtureUnchanged": True, "normalExit": True,
-            "details": {"taskDir": str(self.paths["task"]), "cleanupOwner": "supervisor", "validationComplete": True,
-                "goldenUnchanged": True, "sourceFixtureBeforeSha256": file_digest(self.source),
+        self.preliminary = {
+            "schemaVersion": 1,
+            **self.identity,
+            "cleanup": "unknown",
+            "validationStatus": "UNKNOWN",
+            "identityVerified": True,
+            "fixtureUnchanged": True,
+            "normalExit": True,
+            "details": {
+                "taskDir": str(self.paths["task"]),
+                "cleanupOwner": "supervisor",
+                "validationComplete": True,
+                "goldenUnchanged": True,
+                "sourceFixtureBeforeSha256": file_digest(self.source),
                 "fixtureBeforeSha256": file_digest(self.paths["fixture"]),
                 "goldenBatBeforeSha256": file_digest(self.paths["golden"] / "CubismEditor5.bat"),
-                "clonedBatBeforeSha256": file_digest(self.paths["cloned"] / "CubismEditor5.bat")}}
+                "clonedBatBeforeSha256": file_digest(self.paths["cloned"] / "CubismEditor5.bat"),
+            },
+        }
         self.directory = self.root / "job"
         self.result = self.paths["task"] / "turboism-home/state/result.txt"
         self.result.parent.mkdir(parents=True)
@@ -108,8 +163,16 @@ class EvidenceTest(unittest.TestCase):
         archiver.write_bytes(Path(evidence.__file__).with_name(archiver.name).read_bytes())
 
     def finish(self, raw=None, proof=None, exit_code=0, requested=None):
-        return evidence.finalize(self.job, self.descriptor, self.prepared, self.directory,
-            self.preliminary if raw is None else raw, self.proof if proof is None else proof, exit_code, requested)
+        return evidence.finalize(
+            self.job,
+            self.descriptor,
+            self.prepared,
+            self.directory,
+            self.preliminary if raw is None else raw,
+            self.proof if proof is None else proof,
+            exit_code,
+            requested,
+        )
 
     def test_safe_proof_plus_post_cleanup_checks_finalizes_and_removes_only_task_prefix(self):
         outside = self.root / "outside"
@@ -132,7 +195,12 @@ class EvidenceTest(unittest.TestCase):
         self.assertFalse(self.directory.exists())
 
     def test_late_conflicting_or_missing_terminal_is_not_pass(self):
-        for contents in (b"status=FAIL\n", b"status=PASS\r\nstatus=FAIL\r\n", b"prefix-status=PASS\n", b""):
+        for contents in (
+            b"status=FAIL\n",
+            b"status=PASS\r\nstatus=FAIL\r\n",
+            b"prefix-status=PASS\n",
+            b"",
+        ):
             with self.subTest(contents=contents):
                 self.result.write_bytes(contents)
                 result = self.finish()
@@ -157,26 +225,35 @@ class EvidenceTest(unittest.TestCase):
         self.result.write_bytes(b"status=PASS\nassertions=many\n")
         result = self.finish()
         self.assertEqual("failed", result["terminalState"])
-        self.assertEqual(-1, result["details"]["postContainmentChecks"]["terminalResult"]["assertionCount"])
+        self.assertEqual(
+            -1, result["details"]["postContainmentChecks"]["terminalResult"]["assertionCount"]
+        )
 
     def test_blocking_assertion_status_under_published_pass_is_not_pass(self):
         for status in (b"BLOCKED", b"SKIPPED", b"FAIL"):
             with self.subTest(status=status):
                 self.result.write_bytes(
-                    b"status=PASS\nassertions=12\nassertion.matrix.status=" + status + b"\n")
+                    b"status=PASS\nassertions=12\nassertion.matrix.status=" + status + b"\n"
+                )
                 result = self.finish()
                 self.assertEqual("failed", result["terminalState"])
                 terminal = result["details"]["postContainmentChecks"]["terminalResult"]
                 self.assertTrue(terminal["passSeen"])
-                self.assertEqual([f"assertion.matrix.status={status.decode()}"],
-                    terminal["blockingStatusRecords"])
+                self.assertEqual(
+                    [f"assertion.matrix.status={status.decode()}"],
+                    terminal["blockingStatusRecords"],
+                )
                 self.assertTrue(self.paths["prefix"].exists())
 
     def test_blocked_terminal_value_is_not_pass_even_with_a_secondary_pass_line(self):
         argv = self.descriptor["argv"]
         pass_index = argv.index("--result-pass-line")
-        self.descriptor["argv"] = argv[:pass_index] + ["--result-pass-line",
-            "collectionStatus=COMPLETE", "--result-fail-line", "status=FAIL"]
+        self.descriptor["argv"] = argv[:pass_index] + [
+            "--result-pass-line",
+            "collectionStatus=COMPLETE",
+            "--result-fail-line",
+            "status=FAIL",
+        ]
         self.result.write_bytes(b"collectionStatus=COMPLETE\nstatus=BLOCKED\nassertions=4\n")
         result = self.finish()
         self.assertEqual("failed", result["terminalState"])
@@ -187,7 +264,8 @@ class EvidenceTest(unittest.TestCase):
     def test_non_status_counters_do_not_fail_a_pass(self):
         self.result.write_bytes(
             b"status=PASS\nassertions=3\nskippedExamples=0\nceilUnexpected=0\n"
-            b"assertion.zero.expected=0\nassertion.zero.actual=0\nassertion.zero.status=PASS\n")
+            b"assertion.zero.expected=0\nassertion.zero.actual=0\nassertion.zero.status=PASS\n"
+        )
         result = self.finish()
         self.assertEqual("succeeded", result["terminalState"])
         terminal = result["details"]["postContainmentChecks"]["terminalResult"]
@@ -214,20 +292,25 @@ class EvidenceTest(unittest.TestCase):
         self.result.write_bytes(b"status=PASS\n")
         result = self.finish()
         self.assertEqual("failed", result["terminalState"])
-        self.assertTrue(result["details"]["postContainmentChecks"]["terminalResult"]["missingAssertionCount"])
+        self.assertTrue(
+            result["details"]["postContainmentChecks"]["terminalResult"]["missingAssertionCount"]
+        )
 
     def test_required_assertions_result_with_count_passes(self):
         self.descriptor["argv"].append("--require-assertions")
         self.result.write_bytes(
             b"status=PASS\nassertions=2\nassertions.verdict=2\n"
-            b"assertion.a.status=PASS\nassertion.b.status=PASS\n")
+            b"assertion.a.status=PASS\nassertion.b.status=PASS\n"
+        )
         self.assertEqual("succeeded", self.finish()["terminalState"])
 
     def test_probe_without_required_assertions_keeps_the_runner_first_screen_rule(self):
         # ACP, protocol-edit and FPS write assertion.* rows and a pass line but never counts.
         # Their Runner calls do not pass --require-assertions, so the Runner accepts the
         # result; the evidence gate must accept it too instead of failing a good run.
-        self.result.write_bytes(b"status=PASS\nassertion.alpha.status=PASS\nassertion.beta.status=PASS\n")
+        self.result.write_bytes(
+            b"status=PASS\nassertion.alpha.status=PASS\nassertion.beta.status=PASS\n"
+        )
         result = self.finish()
         self.assertEqual("succeeded", result["terminalState"])
         terminal = result["details"]["postContainmentChecks"]["terminalResult"]
@@ -235,7 +318,9 @@ class EvidenceTest(unittest.TestCase):
         self.assertFalse(terminal["missingAssertionCount"])
         self.assertTrue(terminal["passed"])
 
-    def test_probe_without_required_assertions_still_fails_on_published_zero_or_blocking_status(self):
+    def test_probe_without_required_assertions_still_fails_on_published_zero_or_blocking_status(
+        self,
+    ):
         # The relaxation covers a missing count only; every other fail closed rule stays.
         for contents in (
             b"status=PASS\nassertions=0\n",
@@ -252,7 +337,8 @@ class EvidenceTest(unittest.TestCase):
     def test_info_only_total_does_not_mask_a_zero_verdict_count(self):
         self.result.write_bytes(
             b"status=PASS\nassertions=3\nassertions.verdict=0\n"
-            b"assertion.diag.status=INFO\nassertion.diag2.status=INFO\nassertion.diag3.status=INFO\n")
+            b"assertion.diag.status=INFO\nassertion.diag2.status=INFO\nassertion.diag3.status=INFO\n"
+        )
         result = self.finish()
         self.assertEqual("failed", result["terminalState"])
         terminal = result["details"]["postContainmentChecks"]["terminalResult"]
@@ -265,7 +351,8 @@ class EvidenceTest(unittest.TestCase):
         self.result.write_bytes(
             b"status=PASS\nassertions=5\nassertions.verdict=2\n"
             b"assertion.a.status=PASS\nassertion.b.status=PASS\n"
-            b"assertion.c.status=INFO\nassertion.d.status=INFO\nassertion.e.status=INFO\n")
+            b"assertion.c.status=INFO\nassertion.d.status=INFO\nassertion.e.status=INFO\n"
+        )
         result = self.finish()
         self.assertEqual("succeeded", result["terminalState"])
         terminal = result["details"]["postContainmentChecks"]["terminalResult"]
@@ -282,15 +369,24 @@ class EvidenceTest(unittest.TestCase):
         self.assertEqual("failed", self.finish()["terminalState"])
 
     def test_marker_terminal_is_rechecked_after_cleanup(self):
-        self.descriptor["argv"] += ["--result-marker", "MATRIX_PASS", "--failure-marker", "MATRIX_FAIL"]
+        self.descriptor["argv"] += [
+            "--result-marker",
+            "MATRIX_PASS",
+            "--failure-marker",
+            "MATRIX_FAIL",
+        ]
         log = self.paths["task"] / "turboism-home/logs/runtime/day/runtime.log"
         log.parent.mkdir(parents=True)
         log.write_text("MATRIX_PASS\nMATRIX_FAIL\n")
         self.assertEqual("failed", self.finish()["terminalState"])
         log.write_text("MATRIX_PASS\n")
         self.assertEqual("succeeded", self.finish()["terminalState"])
+
     def test_preliminary_pass_and_exit_zero_alone_are_not_final_pass(self):
-        for change in ({"normalExit": False}, {"details": {**self.preliminary["details"], "validationComplete": False}}):
+        for change in (
+            {"normalExit": False},
+            {"details": {**self.preliminary["details"], "validationComplete": False}},
+        ):
             raw = {**self.preliminary, **change, "validationStatus": "PASS"}
             result = self.finish(raw=raw)
             self.assertEqual("failed", result["terminalState"])
@@ -314,7 +410,9 @@ class EvidenceTest(unittest.TestCase):
     def test_host_runtime_modified_after_launch_is_not_pass(self):
         runtime = self.root / "proton"
         runtime.write_bytes(b"fixed runtime")
-        self.descriptor["hostDependencies"] = [{"path": str(runtime), "sha256": file_digest(runtime)}]
+        self.descriptor["hostDependencies"] = [
+            {"path": str(runtime), "sha256": file_digest(runtime)}
+        ]
         runtime.write_bytes(b"changed runtime")
         result = self.finish()
         self.assertEqual("failed", result["terminalState"])
@@ -326,6 +424,7 @@ class EvidenceTest(unittest.TestCase):
             self.finish(proof={**self.proof, "schemaVersion": True})
         with self.assertRaises(QueueError):
             self.finish(raw={**self.preliminary, "schemaVersion": True})
+
     def test_wrong_task_path_and_symlink_prefix_are_rejected(self):
         raw = copy.deepcopy(self.preliminary)
         raw["details"]["taskDir"] = str(self.root)
@@ -339,8 +438,16 @@ class EvidenceTest(unittest.TestCase):
             evidence.layout(self.descriptor, self.prepared, self.job)
 
     def test_missing_preliminary_after_scoped_cancel_does_not_invent_pass(self):
-        result = evidence.finalize(self.job, self.descriptor, self.prepared, self.directory,
-            None, self.proof, None, "cancelled")
+        result = evidence.finalize(
+            self.job,
+            self.descriptor,
+            self.prepared,
+            self.directory,
+            None,
+            self.proof,
+            None,
+            "cancelled",
+        )
         self.assertEqual("cancelled", result["terminalState"])
         self.assertEqual("UNKNOWN", result["validationStatus"])
         self.assertFalse(result["identityVerified"])
@@ -360,7 +467,8 @@ class HostIdentityMatrixTest(unittest.TestCase):
             record = json.loads(path.read_text())
             version = record["cubismVersion"]
             directory = {"5.2.03": "Live2D Cubism 5.2", "5.3.02": "Live2D Cubism 5.3"}.get(
-                version, "Live2D Cubism " + version)
+                version, "Live2D Cubism " + version
+            )
             expected[version.replace(".", "")] = (directory, record["artifact"]["sha256"])
         self.assertTrue(expected)
         self.assertEqual(expected, evidence.HOSTS)

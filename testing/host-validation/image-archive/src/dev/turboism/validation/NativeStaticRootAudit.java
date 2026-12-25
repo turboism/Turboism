@@ -28,10 +28,10 @@ final class NativeStaticRootAudit {
 
     /** Direct static holders of the recorded native model source, reviewed at the exact JAR hash. */
     private static final String[][] DIRECT = {
-            {"com.live2d.cubism.appCtrlImpl.ui.a.a", "d"},
-            {"com.live2d.cubism.view.palette.parameter.dialog.G", "d"},
-            {"com.live2d.cubism.view.palette.parameter.dialog.af", "i"},
-            {"com.live2d.cubism.view.palette.parts.a.a", "d"},
+        {"com.live2d.cubism.appCtrlImpl.ui.a.a", "d"},
+        {"com.live2d.cubism.view.palette.parameter.dialog.G", "d"},
+        {"com.live2d.cubism.view.palette.parameter.dialog.af", "i"},
+        {"com.live2d.cubism.view.palette.parts.a.a", "d"},
     };
 
     /**
@@ -39,28 +39,41 @@ final class NativeStaticRootAudit {
      * singleton. Each entry is {@code owner#field}; the value is scanned one hop for a source or document field.
      */
     private static final String[] HOLDERS = {
-            "com.live2d.cubism.appCtrlImpl.ar#a", "com.live2d.cubism.appCtrlImpl.ar#f",
-            "com.live2d.cubism.appCtrlImpl.ar#g", "com.live2d.cubism.appCtrlImpl.ui.motionSync.e#q",
-            "com.live2d.cubism.doc.model.ax#q", "com.live2d.cubism.doc.model.deformer.autoYure.f#G",
-            "com.live2d.cubism.doc.model.deformer.autoface.w#a", "com.live2d.cubism.doc.model.deformer.autoface.w#b",
-            "com.live2d.cubism.doc.model.extension.rotate3d.B#p", "com.live2d.cubism.doc.model.morphTarget.MorphTargetConstraintEditDialog#a",
-            "com.live2d.cubism.doc.model.morphTarget.MorphTargetConstraintEditDialog#c",
-            "com.live2d.cubism.doc.modeling.ui.template.G#m",
-            "com.live2d.cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.hitArea.a#lastSelectedHitArea",
-            "com.live2d.cubism.doc.webSocket.l#i", "com.live2d.cubism.doc.webSocket.l#j",
-            "com.live2d.cubism.doc.webSocket.x#a", "com.live2d.cubism.doc.webSocket.x#b",
-            "com.live2d.cubism.setting.AppSetting#INSTANCE", "com.live2d.cubism.setting.AppSetting#gui",
-            "com.live2d.cubism.view.context.action.C$c#a", "com.live2d.cubism.view.context.action.C$c#d",
-            "com.live2d.cubism.view.palette.parameter.dialog.av#a", "com.live2d.cubism.view.palette.parameter.dialog.av#b",
-            "com.live2d.cubism.view.palette.tool.toolMode.artPath.G#a", "com.live2d.cubism.view.palette.tool.toolMode.artPath.G#b",
-            "com.live2d.cubism.view.palette.tool.toolMode.artPath.y#a", "com.live2d.cubism.view.palette.tool.toolMode.artPath.y#b",
-            "com.live2d.cubism.view.palette.tool.toolMode.artPath.y#c", "s#a", "s#b",
+        "com.live2d.cubism.appCtrlImpl.ar#a",
+        "com.live2d.cubism.appCtrlImpl.ar#f",
+        "com.live2d.cubism.appCtrlImpl.ar#g",
+        "com.live2d.cubism.appCtrlImpl.ui.motionSync.e#q",
+        "com.live2d.cubism.doc.model.ax#q",
+        "com.live2d.cubism.doc.model.deformer.autoYure.f#G",
+        "com.live2d.cubism.doc.model.deformer.autoface.w#a",
+        "com.live2d.cubism.doc.model.deformer.autoface.w#b",
+        "com.live2d.cubism.doc.model.extension.rotate3d.B#p",
+        "com.live2d.cubism.doc.model.morphTarget.MorphTargetConstraintEditDialog#a",
+        "com.live2d.cubism.doc.model.morphTarget.MorphTargetConstraintEditDialog#c",
+        "com.live2d.cubism.doc.modeling.ui.template.G#m",
+        "com.live2d.cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.hitArea.a#lastSelectedHitArea",
+        "com.live2d.cubism.doc.webSocket.l#i",
+        "com.live2d.cubism.doc.webSocket.l#j",
+        "com.live2d.cubism.doc.webSocket.x#a",
+        "com.live2d.cubism.doc.webSocket.x#b",
+        "com.live2d.cubism.setting.AppSetting#INSTANCE",
+        "com.live2d.cubism.setting.AppSetting#gui",
+        "com.live2d.cubism.view.context.action.C$c#a",
+        "com.live2d.cubism.view.context.action.C$c#d",
+        "com.live2d.cubism.view.palette.parameter.dialog.av#a",
+        "com.live2d.cubism.view.palette.parameter.dialog.av#b",
+        "com.live2d.cubism.view.palette.tool.toolMode.artPath.G#a",
+        "com.live2d.cubism.view.palette.tool.toolMode.artPath.G#b",
+        "com.live2d.cubism.view.palette.tool.toolMode.artPath.y#a",
+        "com.live2d.cubism.view.palette.tool.toolMode.artPath.y#b",
+        "com.live2d.cubism.view.palette.tool.toolMode.artPath.y#c",
+        "s#a",
+        "s#b",
     };
 
     private static final String[] COUNT_KEYS = {"examined", "read", "unreadable", "nonNull", "scannedFields"};
 
-    private NativeStaticRootAudit() {
-    }
+    private NativeStaticRootAudit() {}
 
     /** Only scalars escape the audit; counters stay staged until the whole audit completed. */
     static final class Result {
@@ -122,14 +135,21 @@ final class NativeStaticRootAudit {
             Class<?> source = Class.forName(SOURCE, false, loader);
             Class<?> document = Class.forName(DOCUMENT, false, loader);
             var origin = verifiedHost.getProtectionDomain().getCodeSource();
-            for (Class<?> type : new Class<?>[]{source, document}) {
+            for (Class<?> type : new Class<?>[] {source, document}) {
                 if (type.getClassLoader() != loader || !same(origin, type)) {
                     throw new ClassNotFoundException("origin mismatch");
                 }
             }
             long remaining = Math.max(0, 250_000_000L - (System.nanoTime() - start));
-            result = audit(loader, source, document, weak, DIRECT, HOLDERS,
-                    new Limits(HOLDER_LIMIT, FIELD_LIMIT, remaining), System::nanoTime);
+            result = audit(
+                    loader,
+                    source,
+                    document,
+                    weak,
+                    DIRECT,
+                    HOLDERS,
+                    new Limits(HOLDER_LIMIT, FIELD_LIMIT, remaining),
+                    System::nanoTime);
         } catch (ReflectiveOperationException | SecurityException problem) {
             result = new Result();
             result.values.setProperty("status", "UNSUPPORTED");
@@ -140,9 +160,15 @@ final class NativeStaticRootAudit {
     }
 
     /** Field lists are injected only for synthetic regression; the exact-host path always uses the frozen constants. */
-    static Result audit(ClassLoader loader, Class<?> source, Class<?> document,
-                        NativeCloseOwnershipObservation.WeakPair weak, String[][] direct, String[] holders,
-                        Limits limits, LongSupplier clock) {
+    static Result audit(
+            ClassLoader loader,
+            Class<?> source,
+            Class<?> document,
+            NativeCloseOwnershipObservation.WeakPair weak,
+            String[][] direct,
+            String[] holders,
+            Limits limits,
+            LongSupplier clock) {
         Result result = new Result();
         long start = clock.getAsLong();
         try {
@@ -152,7 +178,10 @@ final class NativeStaticRootAudit {
                 Class<?> owner = Class.forName(entry[0], false, loader);
                 if (owner.getClassLoader() != loader) throw new IllegalStateException("foreign loader");
                 Field field = declaredField(owner, entry[1]);
-                if (field == null) { result.add("unreadable", 1); continue; }
+                if (field == null) {
+                    result.add("unreadable", 1);
+                    continue;
+                }
                 Object value = read(field, null, start, limits, clock);
                 result.add("read", 1);
                 if (value != null) result.add("nonNull", 1);
@@ -165,21 +194,28 @@ final class NativeStaticRootAudit {
                 Class<?> owner = Class.forName(entry.substring(0, hash), false, loader);
                 if (owner.getClassLoader() != loader) throw new IllegalStateException("foreign loader");
                 Field field = declaredField(owner, entry.substring(hash + 1));
-                if (field == null) { result.add("unreadable", 1); continue; }
+                if (field == null) {
+                    result.add("unreadable", 1);
+                    continue;
+                }
                 Object holder = read(field, null, start, limits, clock);
                 result.add("read", 1);
                 if (holder == null) continue;
                 result.add("nonNull", 1);
                 result.note(weak.sourceIs(holder), weak.documentIs(holder), entry);
                 int depth = 0;
-                for (Class<?> type = holder.getClass(); type != null && type != Object.class && depth < SUPER_LIMIT;
+                for (Class<?> type = holder.getClass();
+                        type != null && type != Object.class && depth < SUPER_LIMIT;
                         type = type.getSuperclass(), depth++) {
                     for (Field candidate : type.getDeclaredFields()) {
                         tick(start, limits, clock);
                         if (Modifier.isStatic(candidate.getModifiers())) continue;
                         String declared = candidate.getType().getName();
                         if (!declared.contentEquals(SOURCE) && !declared.contentEquals(DOCUMENT)) continue;
-                        if (!candidate.trySetAccessible()) { result.add("unreadable", 1); continue; }
+                        if (!candidate.trySetAccessible()) {
+                            result.add("unreadable", 1);
+                            continue;
+                        }
                         result.add("scannedFields", 1);
                         if (limits.fields() < Long.parseLong(result.counts.getProperty("scannedFields"))) {
                             throw new Stop("PARTIAL", "field-limit");
@@ -207,7 +243,11 @@ final class NativeStaticRootAudit {
     private static final class Stop extends RuntimeException {
         final String status, reason;
 
-        Stop(String status, String reason) { super(reason, null, false, false); this.status = status; this.reason = reason; }
+        Stop(String status, String reason) {
+            super(reason, null, false, false);
+            this.status = status;
+            this.reason = reason;
+        }
     }
 
     private static void tick(long start, Limits limits, LongSupplier clock) {
@@ -217,7 +257,8 @@ final class NativeStaticRootAudit {
     private static Field declaredField(Class<?> owner, String name) {
         try {
             Field field = owner.getDeclaredField(name);
-            boolean shaped = Modifier.isStatic(field.getModifiers()) && !field.getType().isPrimitive()
+            boolean shaped = Modifier.isStatic(field.getModifiers())
+                    && !field.getType().isPrimitive()
                     && field.trySetAccessible();
             return shaped ? field : null;
         } catch (NoSuchFieldException | RuntimeException absent) {

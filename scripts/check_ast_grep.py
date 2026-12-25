@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Fail-closed ast-grep rule tests and production scans."""
+
 from __future__ import annotations
 
 import re
@@ -10,9 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 AST_GREP_CONFIG = "tooling/ast-grep/sgconfig.yml"
-VERSION_LINE = re.compile(
-    r"^(?:ast-grep|sg)\s+\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$", re.IGNORECASE
-)
+VERSION_LINE = re.compile(r"^(?:ast-grep|sg)\s+\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$", re.IGNORECASE)
 
 
 def valid_binary(executable: str) -> bool:
@@ -23,9 +22,7 @@ def valid_binary(executable: str) -> bool:
     lifecycle scripts by default), and unrelated binaries (such as the Unix `sg`
     group command) must not satisfy the gate.
     """
-    result = subprocess.run(
-        [executable, "--version"], capture_output=True, text=True, check=False
-    )
+    result = subprocess.run([executable, "--version"], capture_output=True, text=True, check=False)
     if result.returncode != 0:
         return False
     for line in (result.stdout + "\n" + result.stderr).splitlines():
@@ -39,9 +36,7 @@ def binary() -> str:
         executable = shutil.which(candidate)
         if executable is not None and valid_binary(executable):
             return executable
-    sys.exit(
-        "checkArchitectureRules: ast-grep is required; install npm i -g @ast-grep/cli"
-    )
+    sys.exit("checkArchitectureRules: ast-grep is required; install npm i -g @ast-grep/cli")
 
 
 def main() -> int:

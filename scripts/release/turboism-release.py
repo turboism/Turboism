@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Build, plan, dispatch, resume, and verify coordinated Turboism releases."""
+
 from __future__ import annotations
 
 import argparse
@@ -44,7 +45,9 @@ def parser() -> argparse.ArgumentParser:
     _publish_arguments(resume)
     resume.add_argument("--state", required=True, type=Path)
 
-    release = commands.add_parser("release", help="build and plan; dispatch only with production confirmation")
+    release = commands.add_parser(
+        "release", help="build and plan; dispatch only with production confirmation"
+    )
     _candidate_arguments(release)
     release.add_argument("--github-observation")
     release.add_argument("--updates-observation")
@@ -117,7 +120,8 @@ def main(argv=None) -> int:
                 state = load_or_create_state(plan, args.state)
                 verify_plan_state(plan, state)
             dispatch_production(
-                args.plan.resolve(), plan,
+                args.plan.resolve(),
+                plan,
                 candidate_run_id=args.candidate_run_id,
                 production=args.production,
                 confirmation=args.confirm,
@@ -136,7 +140,8 @@ def main(argv=None) -> int:
             print(f"intent={plan['intent']}")
             if args.production:
                 dispatch_production(
-                    args.plan, plan,
+                    args.plan,
+                    plan,
                     candidate_run_id=args.candidate_run_id,
                     production=True,
                     confirmation=args.confirm,
@@ -166,18 +171,28 @@ def _plan(args, candidate=None):
     candidate = candidate or read_document(args.candidate, "candidate")
     framework = candidate["framework"]
     tag = candidate["source"].get("tag")
-    github = _observation_or_live(
-        args.github_observation,
-        "GitHub Release",
-        lambda: github_release(args.github_repo if hasattr(args, "github_repo") else "turboism/Turboism", tag),
-        required=False,
-    ) if tag else None
-    updates = _observation_or_live(
-        args.updates_observation,
-        "updates service",
-        lambda: updates_release(framework["version"]),
-        required=False,
-    ) if framework.get("eligible") else None
+    github = (
+        _observation_or_live(
+            args.github_observation,
+            "GitHub Release",
+            lambda: github_release(
+                args.github_repo if hasattr(args, "github_repo") else "turboism/Turboism", tag
+            ),
+            required=False,
+        )
+        if tag
+        else None
+    )
+    updates = (
+        _observation_or_live(
+            args.updates_observation,
+            "updates service",
+            lambda: updates_release(framework["version"]),
+            required=False,
+        )
+        if framework.get("eligible")
+        else None
+    )
     catalog = _catalog_observation(args, candidate)
     plan = make_plan(
         candidate,
@@ -197,7 +212,9 @@ def _catalog_observation(args, candidate):
     if not candidates:
         return None
     if args.plugin_directory_repo is None:
-        raise ReleaseError("--plugin-directory-repo is required to verify a non-empty remote catalog")
+        raise ReleaseError(
+            "--plugin-directory-repo is required to verify a non-empty remote catalog"
+        )
     return verified_catalog(args.plugin_directory_repo.resolve())
 
 

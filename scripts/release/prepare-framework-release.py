@@ -22,9 +22,7 @@ def parser() -> argparse.ArgumentParser:
     root = argparse.ArgumentParser(description=__doc__)
     commands = root.add_subparsers(dest="command", required=True)
 
-    sign = commands.add_parser(
-        "sign", help="sign the audited payload ZIP into producer output"
-    )
+    sign = commands.add_parser("sign", help="sign the audited payload ZIP into producer output")
     sign.add_argument("--dist", required=True, type=Path)
     sign.add_argument(
         "--identity",
@@ -32,13 +30,9 @@ def parser() -> argparse.ArgumentParser:
         type=Path,
         help="ledger build receipt (build-identity.json)",
     )
-    sign.add_argument(
-        "--inventory", required=True, type=Path, help="framework payload inventory"
-    )
+    sign.add_argument("--inventory", required=True, type=Path, help="framework payload inventory")
     sign.add_argument("--evidence", type=Path, help="stable candidate.json")
-    sign.add_argument(
-        "--prerelease-evidence", type=Path, help="beta prerelease-candidate.json"
-    )
+    sign.add_argument("--prerelease-evidence", type=Path, help="beta prerelease-candidate.json")
     sign.add_argument(
         "--client-trusted-keys",
         type=Path,
@@ -74,9 +68,7 @@ def parser() -> argparse.ArgumentParser:
     refresh.add_argument("--dist", required=True, type=Path)
     refresh.add_argument("--bundle", required=True, type=Path)
     refresh.add_argument("--version", required=True)
-    refresh.add_argument(
-        "--channel", required=True, choices=framework_release.SUPPORTED_CHANNELS
-    )
+    refresh.add_argument("--channel", required=True, choices=framework_release.SUPPORTED_CHANNELS)
     return root
 
 
@@ -128,9 +120,7 @@ def main(argv=None) -> int:
         print(f"error: {error}", file=sys.stderr)
         return 2
     except zipfile.BadZipFile:
-        print(
-            "error: the release package is not a readable ZIP archive", file=sys.stderr
-        )
+        print("error: the release package is not a readable ZIP archive", file=sys.stderr)
         return 1
     except (OSError, KeyError, TypeError, ValueError):
         print(

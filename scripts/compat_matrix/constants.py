@@ -1,4 +1,5 @@
 """Constants, paths, regular expressions, and static mappings for compatibility matrix."""
+
 from __future__ import annotations
 
 import re
@@ -22,9 +23,7 @@ FAMILIES_DIR = Path("scripts/verification-sources/families")
 # Generated build product (never committed): see turboism_dev.paths.
 MATRIX_JSON = COMPATIBILITY_MATRIX
 DOCS_DIR = Path("compatibility/cubism")
-REVIEWED_HOST_ARTIFACTS = Path(
-    "compatibility/cubism/reviewed-releases.json"
-)
+REVIEWED_HOST_ARTIFACTS = Path("compatibility/cubism/reviewed-releases.json")
 SDK_MAIN = Path("sdk/src/main/java")
 RUNTIME_MAIN = Path("runtime/src/main/java")
 TEMPLATES_DIR = Path("scripts/verification-sources/templates")
@@ -52,6 +51,7 @@ def is_generated_output(relative: str | Path) -> bool:
     """True when ``relative`` is an untracked build product, not a committed output."""
     return Path(relative).is_relative_to(GENERATED_ROOT)
 
+
 README_HEADINGS = {
     "README.md": "## Requirements and compatibility",
     "README_zh.md": "## 要求与兼容性",
@@ -67,26 +67,16 @@ README_LOCALE = {
 DOC_SUFFIX = {"en": "", "zh": "_zh", "ja": "_ja", "ko": "_ko"}
 
 VERSION_RE = re.compile(r"^\d+\.\d+\.\d+$")
-ANNOTATION_RE = re.compile(
-    r"@(?:dev\.turboism\.sdk\.)?CubismEditor\b(?:\s*\((.*?)\))?", re.DOTALL
-)
+ANNOTATION_RE = re.compile(r"@(?:dev\.turboism\.sdk\.)?CubismEditor\b(?:\s*\((.*?)\))?", re.DOTALL)
 QUOTED_VERSIONS_RE = re.compile(r'"(\d+\.\d+\.\d+)"')
 IMPORT_RE = re.compile(r"^import\s+([\w.]+)\s*;", re.MULTILINE)
-SDK_IMPORT_RE = re.compile(
-    r"^import\s+(dev\.turboism\.sdk\.[\w.]+)\s*;", re.MULTILINE
-)
+SDK_IMPORT_RE = re.compile(r"^import\s+(dev\.turboism\.sdk\.[\w.]+)\s*;", re.MULTILINE)
 FQCN_REF_RE = re.compile(r"\bdev\.turboism\.sdk\.[A-Z][\w.]*")
 PACKAGE_RE = re.compile(r"^package\s+([\w.]+)\s*;", re.MULTILINE)
-CAPABILITY_CONSTANT_RE = re.compile(
-    r'\b\w*CAPABILITY\w*\s*=\s*"((?:cubism|ui|turboism)\.[\w.-]+)"'
-)
-SUPPORTED_SET_RE = re.compile(
-    r"\b(\w*SUPPORTED\w*_VERSIONS)\s*=\s*([^;]+);", re.DOTALL
-)
+CAPABILITY_CONSTANT_RE = re.compile(r'\b\w*CAPABILITY\w*\s*=\s*"((?:cubism|ui|turboism)\.[\w.-]+)"')
+SUPPORTED_SET_RE = re.compile(r"\b(\w*SUPPORTED\w*_VERSIONS)\s*=\s*([^;]+);", re.DOTALL)
 TARGET_CLASS_LOAD_RE = re.compile(r'TargetClassTable\.load\("([\w.-]+)"\)')
-ENUM_ENTRY_RE = re.compile(
-    r"^ {4}([A-Z][A-Z0-9_]*)\s*\((.*?)\)\s*[,;]", re.MULTILINE | re.DOTALL
-)
+ENUM_ENTRY_RE = re.compile(r"^ {4}([A-Z][A-Z0-9_]*)\s*\((.*?)\)\s*[,;]", re.MULTILINE | re.DOTALL)
 TYPE_DECL_RE = re.compile(
     r"(?:public|protected|private|final|abstract|static|sealed|strictfp|\s)+"
     r"(?:class|interface|enum|@interface)\s+(\w+)"
@@ -119,15 +109,11 @@ DECLARED_CAPABILITY_ALIASES: dict[str, dict[str, list[str]]] = {
     },
     "cubism.editor-commands.execute": {"capabilities": ["cubism.editor-ui.top-menu"]},
     "cubism.model.objects.read": {"capabilities": ["cubism.editor-model.objects.read"]},
-    "cubism.model.objects.write": {
-        "capabilities": ["cubism.editor-model.object-hierarchy.edit"]
-    },
+    "cubism.model.objects.write": {"capabilities": ["cubism.editor-model.object-hierarchy.edit"]},
     "cubism.model.read": {"capabilities": ["cubism.editor-model.read"]},
     # Model lifecycle observation needs model identity and project/document access.
     # Native hook installation remains a runtime condition, verified separately.
-    "cubism.model.observe": {
-        "capabilities": ["cubism.editor-model.read", "cubism.project.read"]
-    },
+    "cubism.model.observe": {"capabilities": ["cubism.editor-model.read", "cubism.project.read"]},
     # ParameterHooks interception uses these three exact aliases in
     # VerifiedParameterHookInstaller, in addition to the model write contract.
     "cubism.model.intercept": {
@@ -166,13 +152,9 @@ DECLARED_CAPABILITY_ALIASES: dict[str, dict[str, list[str]]] = {
     "cubism.mesh.custom-tools": {
         "capabilities": ["cubism.mesh-tool.session", "ui.mesh-toolbar.contribute"]
     },
-    "cubism.modeling.custom-tools": {
-        "capabilities": ["cubism.modeling-tool.selection-brush"]
-    },
+    "cubism.modeling.custom-tools": {"capabilities": ["cubism.modeling-tool.selection-brush"]},
     "cubism.mesh.mirror-axis-angle": {"pins": ["mesh-mirror"]},
-    "cubism.psd.external-edit": {
-        "capabilities": ["cubism.editor-model.psd.raw-image.replace"]
-    },
+    "cubism.psd.external-edit": {"capabilities": ["cubism.editor-model.psd.raw-image.replace"]},
     "cubism.psd.layer-relationship.read": {
         "capabilities": ["cubism.editor-model.psd.snapshot.read"]
     },
@@ -182,17 +164,11 @@ DECLARED_CAPABILITY_ALIASES: dict[str, dict[str, list[str]]] = {
     "cubism.transaction.real-write-undo": {
         "capabilities": ["cubism.editor-model.edit.session.edit-begin"]
     },
-    "cubism.texture-atlas.layout": {
-        "capabilities": ["cubism.texture-atlas.layout.write"]
-    },
-    "cubism.texture-atlas.statistics": {
-        "capabilities": ["cubism.editor-model.statistics.read"]
-    },
+    "cubism.texture-atlas.layout": {"capabilities": ["cubism.texture-atlas.layout.write"]},
+    "cubism.texture-atlas.statistics": {"capabilities": ["cubism.editor-model.statistics.read"]},
     "ui.embedded-panel.contribute": {"capabilities": ["cubism.editor-ui.embedded-panel"]},
     "ui.menu.contribute": {"capabilities": ["cubism.editor-ui.top-menu"]},
-    "ui.context-menu.contribute": {
-        "capabilities": ["ui.object-context-menu.contribute"]
-    },
+    "ui.context-menu.contribute": {"capabilities": ["ui.object-context-menu.contribute"]},
     "ui.context-source.read": {"capabilities": ["ui.canvas.hint"]},
     "ui.mesh-edit.mirror-axis-angle": {"capabilities": ["ui.mesh-toolbar.contribute"]},
     "performance.stats.read": {"capabilities": ["turboism.performance.stats.read"]},
@@ -353,47 +329,207 @@ CAPABILITY_GROUP_RULES: tuple[tuple[str, str], ...] = (
 )
 
 GROUP_LABELS: dict[str, dict[str, str]] = {
-    "parameter-structure-edit": {"en": "Parameter structure editing", "zh": "参数结构编辑", "ja": "パラメータ構造編集", "ko": "파라미터 구조 편집"},
-    "deformer-lifecycle": {"en": "Deformer lifecycle", "zh": "变形器生命周期", "ja": "デフォーマライフサイクル", "ko": "디포머 라이프사이클"},
-    "parameter-key-edit": {"en": "Parameter key editing", "zh": "参数键编辑", "ja": "パラメータキー編集", "ko": "파라미터 키 편집"},
-    "part-object-edit": {"en": "Part/object editing", "zh": "部件对象编辑", "ja": "パーツ・オブジェクト編集", "ko": "파트/오브젝트 편집"},
-    "selection-edit": {"en": "Selection editing", "zh": "选区编辑", "ja": "選択編集", "ko": "선택 편집"},
-    "deformer-edit": {"en": "Deformer editing", "zh": "变形器编辑", "ja": "デフォーマ編集", "ko": "디포머 편집"},
-    "edit-session": {"en": "Edit session", "zh": "编辑会话", "ja": "編集セッション", "ko": "편집 세션"},
-    "parameter-controller": {"en": "Parameter controllers", "zh": "参数控制器", "ja": "パラメータコントローラー", "ko": "파라미터 컨트롤러"},
-    "parameter": {"en": "Parameters & bindings", "zh": "参数与绑定", "ja": "パラメータとバインド", "ko": "파라미터와 바인딩"},
-    "part": {"en": "Parts & inspector", "zh": "部件与检查器", "ja": "パーツとインスペクタ", "ko": "파트와 인스펙터"},
-    "object-hierarchy": {"en": "Object hierarchy", "zh": "对象层级", "ja": "オブジェクト階層", "ko": "오브젝트 계층"},
+    "parameter-structure-edit": {
+        "en": "Parameter structure editing",
+        "zh": "参数结构编辑",
+        "ja": "パラメータ構造編集",
+        "ko": "파라미터 구조 편집",
+    },
+    "deformer-lifecycle": {
+        "en": "Deformer lifecycle",
+        "zh": "变形器生命周期",
+        "ja": "デフォーマライフサイクル",
+        "ko": "디포머 라이프사이클",
+    },
+    "parameter-key-edit": {
+        "en": "Parameter key editing",
+        "zh": "参数键编辑",
+        "ja": "パラメータキー編集",
+        "ko": "파라미터 키 편집",
+    },
+    "part-object-edit": {
+        "en": "Part/object editing",
+        "zh": "部件对象编辑",
+        "ja": "パーツ・オブジェクト編集",
+        "ko": "파트/오브젝트 편집",
+    },
+    "selection-edit": {
+        "en": "Selection editing",
+        "zh": "选区编辑",
+        "ja": "選択編集",
+        "ko": "선택 편집",
+    },
+    "deformer-edit": {
+        "en": "Deformer editing",
+        "zh": "变形器编辑",
+        "ja": "デフォーマ編集",
+        "ko": "디포머 편집",
+    },
+    "edit-session": {
+        "en": "Edit session",
+        "zh": "编辑会话",
+        "ja": "編集セッション",
+        "ko": "편집 세션",
+    },
+    "parameter-controller": {
+        "en": "Parameter controllers",
+        "zh": "参数控制器",
+        "ja": "パラメータコントローラー",
+        "ko": "파라미터 컨트롤러",
+    },
+    "parameter": {
+        "en": "Parameters & bindings",
+        "zh": "参数与绑定",
+        "ja": "パラメータとバインド",
+        "ko": "파라미터와 바인딩",
+    },
+    "part": {
+        "en": "Parts & inspector",
+        "zh": "部件与检查器",
+        "ja": "パーツとインスペクタ",
+        "ko": "파트와 인스펙터",
+    },
+    "object-hierarchy": {
+        "en": "Object hierarchy",
+        "zh": "对象层级",
+        "ja": "オブジェクト階層",
+        "ko": "오브젝트 계층",
+    },
     "art-mesh": {"en": "ArtMesh", "zh": "ArtMesh", "ja": "アートメッシュ", "ko": "아트메시"},
-    "texture": {"en": "Textures & raw images", "zh": "纹理与原始图像", "ja": "テクスチャと raw 画像", "ko": "텍스처와 원본 이미지"},
-    "psd": {"en": "PSD raw image", "zh": "PSD 原始图像", "ja": "PSD raw 画像", "ko": "PSD 원본 이미지"},
-    "animation": {"en": "Animation & timeline", "zh": "动画与时间线", "ja": "アニメーションとタイムライン", "ko": "애니메이션과 타임라인"},
-    "warp-mirror": {"en": "Warp deformer mirror", "zh": "曲面变形器镜像", "ja": "ワープデフォーマミラー", "ko": "워프 디포머 미러"},
+    "texture": {
+        "en": "Textures & raw images",
+        "zh": "纹理与原始图像",
+        "ja": "テクスチャと raw 画像",
+        "ko": "텍스처와 원본 이미지",
+    },
+    "psd": {
+        "en": "PSD raw image",
+        "zh": "PSD 原始图像",
+        "ja": "PSD raw 画像",
+        "ko": "PSD 원본 이미지",
+    },
+    "animation": {
+        "en": "Animation & timeline",
+        "zh": "动画与时间线",
+        "ja": "アニメーションとタイムライン",
+        "ko": "애니메이션과 타임라인",
+    },
+    "warp-mirror": {
+        "en": "Warp deformer mirror",
+        "zh": "曲面变形器镜像",
+        "ja": "ワープデフォーマミラー",
+        "ko": "워프 디포머 미러",
+    },
     "physics": {"en": "Physics", "zh": "物理", "ja": "物理演算", "ko": "물리"},
-    "model-instance": {"en": "Model instance read", "zh": "模型实例读取", "ja": "モデルインスタンス読み取り", "ko": "모델 인스턴스 읽기"},
-    "auto-yure": {"en": "Auto sway (yure)", "zh": "自动摆动", "ja": "自動揺れ", "ko": "자동 흔들림"},
+    "model-instance": {
+        "en": "Model instance read",
+        "zh": "模型实例读取",
+        "ja": "モデルインスタンス読み取り",
+        "ko": "모델 인스턴스 읽기",
+    },
+    "auto-yure": {
+        "en": "Auto sway (yure)",
+        "zh": "自动摆动",
+        "ja": "自動揺れ",
+        "ko": "자동 흔들림",
+    },
     "rotate-3d": {"en": "3D rotation", "zh": "3D 旋转", "ja": "3D回転", "ko": "3D 회전"},
-    "auto-face": {"en": "Auto facial motion", "zh": "面部动作自动生成", "ja": "顔のモーション自動生成", "ko": "얼굴 모션 자동 생성"},
+    "auto-face": {
+        "en": "Auto facial motion",
+        "zh": "面部动作自动生成",
+        "ja": "顔のモーション自動生成",
+        "ko": "얼굴 모션 자동 생성",
+    },
     "edit-level": {"en": "Edit level", "zh": "编辑级别", "ja": "編集レベル", "ko": "편집 레벨"},
     "undo": {"en": "Undo revert", "zh": "撤销恢复", "ja": "元に戻す復帰", "ko": "실행 취소 복귀"},
     "history": {"en": "Editor history", "zh": "编辑历史", "ja": "編集履歴", "ko": "편집 기록"},
-    "editor-ui": {"en": "Editor UI surfaces", "zh": "编辑器 UI 表面", "ja": "エディタ UI サーフェス", "ko": "에디터 UI 표면"},
-    "texture-atlas": {"en": "Texture atlas", "zh": "纹理图集", "ja": "テクスチャアトラス", "ko": "텍스처 아틀라스"},
-    "clipmask": {"en": "Clip mask", "zh": "剪贴蒙版", "ja": "クリッピングマスク", "ko": "클리핑 마스크"},
+    "editor-ui": {
+        "en": "Editor UI surfaces",
+        "zh": "编辑器 UI 表面",
+        "ja": "エディタ UI サーフェス",
+        "ko": "에디터 UI 표면",
+    },
+    "texture-atlas": {
+        "en": "Texture atlas",
+        "zh": "纹理图集",
+        "ja": "テクスチャアトラス",
+        "ko": "텍스처 아틀라스",
+    },
+    "clipmask": {
+        "en": "Clip mask",
+        "zh": "剪贴蒙版",
+        "ja": "クリッピングマスク",
+        "ko": "클리핑 마스크",
+    },
     "core": {"en": "Cubism Core", "zh": "Cubism Core", "ja": "Cubism Core", "ko": "Cubism Core"},
-    "autobackup": {"en": "Auto backup", "zh": "自动备份", "ja": "自動バックアップ", "ko": "자동 백업"},
-    "project-workspace": {"en": "Project read", "zh": "项目读取", "ja": "プロジェクト読み取り", "ko": "프로젝트 읽기"},
+    "autobackup": {
+        "en": "Auto backup",
+        "zh": "自动备份",
+        "ja": "自動バックアップ",
+        "ko": "자동 백업",
+    },
+    "project-workspace": {
+        "en": "Project read",
+        "zh": "项目读取",
+        "ja": "プロジェクト読み取り",
+        "ko": "프로젝트 읽기",
+    },
     "workspace": {"en": "Workspace", "zh": "工作区", "ja": "ワークスペース", "ko": "워크스페이스"},
     "startup": {"en": "Startup suppression", "zh": "启动抑制", "ja": "起動抑制", "ko": "시작 억제"},
-    "protected-export": {"en": "Protected export", "zh": "受保护导出", "ja": "保護付きエクスポート", "ko": "보호된 내보내기"},
-    "integration": {"en": "Integration bridges", "zh": "集成桥接", "ja": "統合ブリッジ", "ko": "통합 브리지"},
-    "mesh-tool": {"en": "Mesh tool session", "zh": "网格工具会话", "ja": "メッシュツールセッション", "ko": "메시 도구 세션"},
-    "modeling-tool": {"en": "Modeling custom tools", "zh": "建模自定义工具", "ja": "モデリングカスタムツール", "ko": "모델링 사용자 도구"},
-    "geometry": {"en": "Geometry read", "zh": "几何读取", "ja": "ジオメトリ読み取り", "ko": "지오메트리 읽기"},
-    "performance": {"en": "Performance stats", "zh": "性能统计", "ja": "パフォーマンス統計", "ko": "성능 통계"},
-    "mesh-toolbar": {"en": "Mesh toolbar contribution", "zh": "网格工具栏贡献", "ja": "メッシュツールバー贡献", "ko": "메시 도구 모음 기여"},
-    "plugin-ui": {"en": "Plugin UI surfaces", "zh": "插件 UI 表面", "ja": "プラグイン UI サーフェス", "ko": "플러그인 UI 표면"},
-    "misc": {"en": "Other model surfaces", "zh": "其他模型表面", "ja": "その他のモデルサーフェス", "ko": "기타 모델 표면"},
+    "protected-export": {
+        "en": "Protected export",
+        "zh": "受保护导出",
+        "ja": "保護付きエクスポート",
+        "ko": "보호된 내보내기",
+    },
+    "integration": {
+        "en": "Integration bridges",
+        "zh": "集成桥接",
+        "ja": "統合ブリッジ",
+        "ko": "통합 브리지",
+    },
+    "mesh-tool": {
+        "en": "Mesh tool session",
+        "zh": "网格工具会话",
+        "ja": "メッシュツールセッション",
+        "ko": "메시 도구 세션",
+    },
+    "modeling-tool": {
+        "en": "Modeling custom tools",
+        "zh": "建模自定义工具",
+        "ja": "モデリングカスタムツール",
+        "ko": "모델링 사용자 도구",
+    },
+    "geometry": {
+        "en": "Geometry read",
+        "zh": "几何读取",
+        "ja": "ジオメトリ読み取り",
+        "ko": "지오메트리 읽기",
+    },
+    "performance": {
+        "en": "Performance stats",
+        "zh": "性能统计",
+        "ja": "パフォーマンス統計",
+        "ko": "성능 통계",
+    },
+    "mesh-toolbar": {
+        "en": "Mesh toolbar contribution",
+        "zh": "网格工具栏贡献",
+        "ja": "メッシュツールバー贡献",
+        "ko": "메시 도구 모음 기여",
+    },
+    "plugin-ui": {
+        "en": "Plugin UI surfaces",
+        "zh": "插件 UI 表面",
+        "ja": "プラグイン UI サーフェス",
+        "ko": "플러그인 UI 표면",
+    },
+    "misc": {
+        "en": "Other model surfaces",
+        "zh": "其他模型表面",
+        "ja": "その他のモデルサーフェス",
+        "ko": "기타 모델 표면",
+    },
 }
 
 FEATURE_LABELS: dict[str, dict[str, str]] = {
@@ -427,7 +563,7 @@ FEATURE_LABELS: dict[str, dict[str, str]] = {
         "ja": "ネイティブアトラスエディタセッションへのアクセス",
         "ko": "네이티브 아틀라스 편집기 세션 액세스",
     },
-        "dev.turboism.sdk.cubism.model.AlphaComposition": {
+    "dev.turboism.sdk.cubism.model.AlphaComposition": {
         "en": "Alpha composition (blend modes)",
         "zh": "Alpha 合成（混合模式）",
         "ja": "アルファ合成（ブレンドモード）",
@@ -926,7 +1062,6 @@ FEATURE_LABELS: dict[str, dict[str, str]] = {
         "ko": "MCP Editor 명령 목록",
     },
 }
-
 
 
 # Triage categories that denote a real capability boundary (the feature is

@@ -32,6 +32,7 @@ Usage:
   generate_command_tables.py --check [--root REPO]
       Report every stale or unrenderable version set; write nothing.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -280,7 +281,7 @@ def absent_versions(root: Path, versions: list[str]) -> dict[str, set[str]]:
         identifier = boundary.get("id", "")
         if not identifier.startswith(BOUNDARY_PREFIX):
             continue
-        name = identifier[len(BOUNDARY_PREFIX):]
+        name = identifier[len(BOUNDARY_PREFIX) :]
         recorded = set(boundary.get("absentOn", ()))
         unknown = recorded - admitted
         if unknown:
@@ -313,9 +314,7 @@ def menu_command_sets(
         )
     tables: dict[str, dict[str, set[str]]] = {}
     for enum in MENU_ENUMS:
-        tables[enum] = {
-            name: admitted - absent.get(name, set()) for name in constants[enum]
-        }
+        tables[enum] = {name: admitted - absent.get(name, set()) for name in constants[enum]}
     return tables
 
 
@@ -327,7 +326,9 @@ def record_alias_versions(root: Path, versions: list[str]) -> dict[str, set[str]
         alias = selector.get("base", {}).get("alias", "")
         spec = selector.get("versions")
         if not alias or not isinstance(spec, str):
-            raise CommandTableError(f"{root / FILE_COMMAND_RECORD}: selector without alias or versions")
+            raise CommandTableError(
+                f"{root / FILE_COMMAND_RECORD}: selector without alias or versions"
+            )
         try:
             span = set(expand_ranges(spec, versions))
         except ValueError as failure:
@@ -342,13 +343,13 @@ def file_command_sets(
     """File command version sets from the selectors the typed dispatcher replays."""
     resolved = record_alias_versions(root, versions)
     missing = sorted(
-        alias for aliases in FILE_COMMAND_ALIASES.values() for alias in aliases
+        alias
+        for aliases in FILE_COMMAND_ALIASES.values()
+        for alias in aliases
         if alias not in resolved
     )
     if missing:
-        raise CommandTableError(
-            "the file-command record no longer declares: " + ", ".join(missing)
-        )
+        raise CommandTableError("the file-command record no longer declares: " + ", ".join(missing))
     unknown = sorted(set(FILE_COMMAND_ALIASES) - set(constants[FILE_COMMAND_ENUM]))
     if unknown:
         raise CommandTableError(
@@ -419,7 +420,7 @@ def rewrite(text: str, expected: dict[str, str]) -> str:
         token = SET_TOKEN.search(arguments)
         if token is None:
             raise CommandTableError(f"{name} has no version-set argument")
-        rendered = arguments[: token.start()] + expected[name] + arguments[token.end():]
+        rendered = arguments[: token.start()] + expected[name] + arguments[token.end() :]
         return f"    {name}({rendered}){terminator}"
 
     return ENTRY.sub(replace, text)
@@ -428,9 +429,7 @@ def rewrite(text: str, expected: dict[str, str]) -> str:
 def render(root: Path) -> dict[str, str]:
     """Path -> full file text for every command enum."""
     versions = reviewed_versions(root)
-    constants = {
-        enum: enum_constants(root / ENUM_DIR / f"{enum}.java") for enum in ENUMS
-    }
+    constants = {enum: enum_constants(root / ENUM_DIR / f"{enum}.java") for enum in ENUMS}
     tables = menu_command_sets(root, versions, constants)
     tables[FILE_COMMAND_ENUM] = file_command_sets(root, versions, constants)
     output: dict[str, str] = {}
@@ -446,8 +445,9 @@ def render(root: Path) -> dict[str, str]:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--root", type=Path, default=ROOT)
-    parser.add_argument("--check", action="store_true",
-                        help="report stale version tables and write nothing")
+    parser.add_argument(
+        "--check", action="store_true", help="report stale version tables and write nothing"
+    )
     args = parser.parse_args(argv)
     root = args.root.resolve()
     try:
@@ -455,9 +455,11 @@ def main(argv: list[str] | None = None) -> int:
     except CommandTableError as failure:
         sys.stderr.write(f"generate_command_tables: {failure}\n")
         return 1
-    stale = [relative for relative, text in sorted(rendered.items())
-             if not (root / relative).is_file()
-             or (root / relative).read_text(encoding="utf-8") != text]
+    stale = [
+        relative
+        for relative, text in sorted(rendered.items())
+        if not (root / relative).is_file() or (root / relative).read_text(encoding="utf-8") != text
+    ]
     if args.check:
         if stale:
             sys.stderr.write(

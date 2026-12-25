@@ -23,14 +23,6 @@ import com.sun.source.util.DocTrees;
 import com.sun.source.util.JavacTask;
 import com.sun.source.util.TreePath;
 import com.sun.source.util.TreePathScanner;
-
-import javax.lang.model.element.Modifier;
-import javax.tools.Diagnostic;
-import javax.tools.DiagnosticCollector;
-import javax.tools.JavaFileObject;
-import javax.tools.StandardJavaFileManager;
-import javax.tools.ToolProvider;
-
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -43,6 +35,12 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
+import javax.lang.model.element.Modifier;
+import javax.tools.Diagnostic;
+import javax.tools.DiagnosticCollector;
+import javax.tools.JavaFileObject;
+import javax.tools.StandardJavaFileManager;
+import javax.tools.ToolProvider;
 
 /**
  * Build-time JDK 17 DocTrees extractor that parses Java SDK sources into a deterministic JSON
@@ -92,7 +90,11 @@ public final class SdkJavadocExtractor {
             try (StandardJavaFileManager manager =
                     compiler.getStandardFileManager(diagnostics, null, StandardCharsets.UTF_8)) {
                 JavacTask task = (JavacTask) compiler.getTask(
-                        null, manager, diagnostics, List.of("-proc:none"), null,
+                        null,
+                        manager,
+                        diagnostics,
+                        List.of("-proc:none"),
+                        null,
                         manager.getJavaFileObjectsFromPaths(sources));
                 DocTrees docTrees = DocTrees.instance(task);
                 for (CompilationUnitTree unit : task.parse()) {
@@ -102,8 +104,7 @@ public final class SdkJavadocExtractor {
                         continue;
                     }
                     String pkgPath = packageInternalPath(unit);
-                    ExtractorScanner scanner =
-                            new ExtractorScanner(unit, docTrees, pkgPath, types, methods, fields);
+                    ExtractorScanner scanner = new ExtractorScanner(unit, docTrees, pkgPath, types, methods, fields);
                     scanner.scan(unit, true);
                 }
             }
@@ -144,9 +145,7 @@ public final class SdkJavadocExtractor {
     }
 
     private static void extractPackageInfo(
-            CompilationUnitTree unit,
-            DocTrees docTrees,
-            Map<String, PackageDoc> packages) {
+            CompilationUnitTree unit, DocTrees docTrees, Map<String, PackageDoc> packages) {
         PackageTree pkg = unit.getPackage();
         if (pkg == null) {
             return;
@@ -163,8 +162,7 @@ public final class SdkJavadocExtractor {
     }
 
     private static boolean isInterfaceKind(ClassTree node) {
-        return node.getKind() == Tree.Kind.INTERFACE
-                || node.getKind() == Tree.Kind.ANNOTATION_TYPE;
+        return node.getKind() == Tree.Kind.INTERFACE || node.getKind() == Tree.Kind.ANNOTATION_TYPE;
     }
 
     private static String renderNodes(List<? extends DocTree> nodes) {
@@ -203,7 +201,9 @@ public final class SdkJavadocExtractor {
             }
         } else if (node instanceof ValueTree val) {
             if (val.getReference() != null) {
-                out.append('`').append(val.getReference().getSignature().replace('#', '.')).append('`');
+                out.append('`')
+                        .append(val.getReference().getSignature().replace('#', '.'))
+                        .append('`');
             }
         } else if (node instanceof ReturnTree ret) {
             String desc = renderNodes(ret.getDescription()).trim();
@@ -387,8 +387,7 @@ public final class SdkJavadocExtractor {
             }
             boolean implicitPublic = isInterfaceKind(ownerClass)
                     && !node.getModifiers().getFlags().contains(Modifier.PRIVATE);
-            boolean isPublic = implicitPublic
-                    || node.getModifiers().getFlags().contains(Modifier.PUBLIC);
+            boolean isPublic = implicitPublic || node.getModifiers().getFlags().contains(Modifier.PUBLIC);
             if (!isPublic) {
                 return null;
             }
@@ -468,7 +467,7 @@ public final class SdkJavadocExtractor {
             boolean isEnumConst = ownerClass.getKind() == Tree.Kind.ENUM
                     && node.getInitializer() instanceof NewClassTree
                     && (node.getType() == null
-                        || docTrees.getSourcePositions().getEndPosition(unit, node.getType()) < 0);
+                            || docTrees.getSourcePositions().getEndPosition(unit, node.getType()) < 0);
             boolean isPublic = isEnumConst
                     || isInterfaceKind(ownerClass)
                     || node.getModifiers().getFlags().contains(Modifier.PUBLIC);
@@ -501,11 +500,7 @@ public final class SdkJavadocExtractor {
 
     private record PackageDoc(String summary, String description) {}
 
-    private record TypeDoc(
-            String summary,
-            String description,
-            Map<String, String> params,
-            String deprecated) {}
+    private record TypeDoc(String summary, String description, Map<String, String> params, String deprecated) {}
 
     private record ThrowsDoc(String type, String description) {}
 
@@ -587,8 +582,10 @@ public final class SdkJavadocExtractor {
                     for (int i = 0; i < md.throwsDocs().size(); i++) {
                         if (i > 0) sb.append(", ");
                         ThrowsDoc th = md.throwsDocs().get(i);
-                        sb.append("{\"type\": ").append(jsonStr(th.type()))
-                                .append(", \"description\": ").append(jsonStr(th.description()))
+                        sb.append("{\"type\": ")
+                                .append(jsonStr(th.type()))
+                                .append(", \"description\": ")
+                                .append(jsonStr(th.description()))
                                 .append('}');
                     }
                     sb.append(']');

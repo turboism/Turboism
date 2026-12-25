@@ -6,6 +6,7 @@ registers the aggregates from, so gate membership has exactly one statement. The
 scripts is still tokenized for one purpose only: the inventory of commands a gate executes, which is
 how test-source coverage is proven.
 """
+
 from __future__ import annotations
 
 import ast
@@ -22,10 +23,13 @@ from typing import NamedTuple
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
-TOKEN = re.compile(r'"""[\s\S]*?"""|"(?:\\.|[^"\\])*"|/\*[\s\S]*?\*/|//[^\n]*|[A-Za-z_][\w:.-]*|[^\s]')
+TOKEN = re.compile(
+    r'"""[\s\S]*?"""|"(?:\\.|[^"\\])*"|/\*[\s\S]*?\*/|//[^\n]*|[A-Za-z_][\w:.-]*|[^\s]'
+)
 REGISTER = re.compile(
-    r'(?:val\s+(\w+)\s+by\s+tasks\.registering(?:\([^\n]*?\))?'
-    r'|tasks\.(?:register|named)(?:<[^>]+>)?\("([^"\n]+)"[^\n]*?\)|([A-Za-z_]\w*)\.configure)\s*\{')
+    r"(?:val\s+(\w+)\s+by\s+tasks\.registering(?:\([^\n]*?\))?"
+    r'|tasks\.(?:register|named)(?:<[^>]+>)?\("([^"\n]+)"[^\n]*?\)|([A-Za-z_]\w*)\.configure)\s*\{'
+)
 
 
 def balanced(tokens: list[str], start: int, opening: str, closing: str) -> int:
@@ -38,18 +42,21 @@ def balanced(tokens: list[str], start: int, opening: str, closing: str) -> int:
 
 
 def kotlin_tokens(text: str) -> list[str]:
-    return [t for t in TOKEN.findall(text) if not t.startswith(('//', '/*'))]
+    return [t for t in TOKEN.findall(text) if not t.startswith(("//", "/*"))]
 
 
 def task_bodies(text: str) -> dict[str, list[str]]:
     bodies: dict[str, list[str]] = {}
     # Comments are removed before locating declarations; strings stay atomic when
     # matching braces, so embedded Java/shell fixtures cannot truncate a task.
-    text = re.sub(r'"""[\s\S]*?"""|"(?:\\.|[^"\\])*"|/\*[\s\S]*?\*/|//[^\n]*',
-                  lambda m: '' if m[0].startswith(('//', '/*')) else m[0], text)
+    text = re.sub(
+        r'"""[\s\S]*?"""|"(?:\\.|[^"\\])*"|/\*[\s\S]*?\*/|//[^\n]*',
+        lambda m: "" if m[0].startswith(("//", "/*")) else m[0],
+        text,
+    )
     for match in REGISTER.finditer(text):
-        tokens = kotlin_tokens(text[match.end() - 1:])
-        end = balanced(tokens, 0, '{', '}')
+        tokens = kotlin_tokens(text[match.end() - 1 :])
+        end = balanced(tokens, 0, "{", "}")
         bodies.setdefault(match[1] or match[2] or match[3], []).extend(tokens[1:end])
     return bodies
 
@@ -64,24 +71,27 @@ def dependency_graph(bodies: dict[str, list[str]]) -> dict[str, set[str]]:
     for name, tokens in bodies.items():
         edges = set()
         for index, token in enumerate(tokens[:-1]):
-            if token == 'dependsOn' and tokens[index + 1] == '(':
-                end = balanced(tokens, index + 1, '(', ')')
-                edges.update(t.strip('"') for t in tokens[index + 2:end]
-                             if t.strip('"') in bodies or t.startswith('\":'))
+            if token == "dependsOn" and tokens[index + 1] == "(":
+                end = balanced(tokens, index + 1, "(", ")")
+                edges.update(
+                    t.strip('"')
+                    for t in tokens[index + 2 : end]
+                    if t.strip('"') in bodies or t.startswith('":')
+                )
         graph[name] = edges
     return graph
 
 
-GATES_MANIFEST = Path('gradle/gates.txt')
+GATES_MANIFEST = Path("gradle/gates.txt")
 # A first-party plugin module in settings.gradle.kts, and the two distribution rosters that decide
 # where it ships. The market manifest must select the same plugins as the market roster. Includes
 # are written without a leading colon (`"plugins:demo"`); rosters always carry one.
 PLUGIN_INCLUDE = re.compile(r'"(?::)?plugins:([\w-]+)"')
-RELEASE_ROSTER = 'packaging/release-plugins.txt'
-MARKET_ROSTER = 'packaging/market-plugins.txt'
-MARKET_MANIFEST = 'packaging/market-plugins.json'
-DEVELOPMENT_ONLY = 'development-only'
-PUBLISHED_DELIVERY = frozenset({'bundled', 'store-candidate'})
+RELEASE_ROSTER = "packaging/release-plugins.txt"
+MARKET_ROSTER = "packaging/market-plugins.txt"
+MARKET_MANIFEST = "packaging/market-plugins.json"
+DEVELOPMENT_ONLY = "development-only"
+PUBLISHED_DELIVERY = frozenset({"bundled", "store-candidate"})
 
 
 class Aggregate(NamedTuple):
@@ -122,7 +132,7 @@ def strip_comment(line: str) -> str:
     for index, character in enumerate(line):
         if character == '"':
             quoted = not quoted
-        elif character == '#' and not quoted:
+        elif character == "#" and not quoted:
             return line[:index]
     return line
 
@@ -137,12 +147,12 @@ def split_words(text: str) -> list[str]:
             quoted = not quoted
         if not quoted and character.isspace():
             if current:
-                words.append(''.join(current))
+                words.append("".join(current))
                 current = []
             continue
         current.append(character)
     if current:
-        words.append(''.join(current))
+        words.append("".join(current))
     return words
 
 
@@ -157,7 +167,7 @@ def parse_manifest(source: str, path: str = str(GATES_MANIFEST)) -> Manifest:
     routes: dict[str, Route] = {}
     problems: list[str] = []
     for number, raw in enumerate(source.splitlines(), 1):
-        where = f'{path}:{number}'
+        where = f"{path}:{number}"
         line = strip_comment(raw).strip()
         if not line:
             continue
@@ -169,63 +179,71 @@ def parse_manifest(source: str, path: str = str(GATES_MANIFEST)) -> Manifest:
         name = words[1]
         attributes: dict[str, str] = {}
         flags: set[str] = set()
-        if directive not in ('aggregate', 'member', 'manual', 'opt-in', 'orphan'):
+        if directive not in ("aggregate", "member", "manual", "opt-in", "orphan"):
             problems.append(f'{where}: unknown directive "{directive}"')
             continue
         for word in words[2:]:
-            key, separator, value = word.partition('=')
+            key, separator, value = word.partition("=")
             if not separator:
                 flags.add(word)
             elif len(value) < 2 or not value.startswith('"') or not value.endswith('"'):
                 problems.append(f'{where}: "{word}" must be written as {key}="value"')
             else:
                 attributes.setdefault(key, value[1:-1])
-        if directive == 'aggregate':
+        if directive == "aggregate":
             if name in declared:
                 problems.append(f'{where}: aggregate "{name}" is declared twice')
                 continue
-            declared[name] = {'attributes': attributes, 'flags': flags, 'where': where}
-        elif directive == 'member':
+            declared[name] = {"attributes": attributes, "flags": flags, "where": where}
+        elif directive == "member":
             if len(words) < 3:
                 problems.append(f'{where}: member of "{name}" names no task')
                 continue
             members.setdefault(name, []).append(words[2])
         else:
-            reason = attributes.get('reason', '')
+            reason = attributes.get("reason", "")
             if not reason:
                 problems.append(f'{where}: {directive} route for "{name}" is missing reason')
             if name in routes:
                 problems.append(f'{where}: "{name}" is already routed')
-            routes[name] = Route(name, directive, reason, attributes.get('doc', ''))
+            routes[name] = Route(name, directive, reason, attributes.get("doc", ""))
     for aggregate_name in sorted(members):
         if aggregate_name not in declared:
             problems.append(f'{path}: member belongs to undeclared aggregate "{aggregate_name}"')
     aggregates: dict[str, Aggregate] = {}
     for name, declaration in declared.items():
-        attributes = declaration['attributes']
-        for attribute in ('group', 'owner', 'harm', 'description'):
+        attributes = declaration["attributes"]
+        for attribute in ("group", "owner", "harm", "description"):
             if not attributes.get(attribute):
-                problems.append(f'{declaration["where"]}: aggregate "{name}" is missing {attribute}')
-        aggregates[name] = Aggregate(name, attributes.get('group', ''), attributes.get('owner', ''),
-                                     attributes.get('harm', ''), attributes.get('description', ''),
-                                     'release-flags' in declaration['flags'],
-                                     'require-xvfb' in declaration['flags'],
-                                     tuple(members.get(name, ())))
+                problems.append(
+                    f'{declaration["where"]}: aggregate "{name}" is missing {attribute}'
+                )
+        aggregates[name] = Aggregate(
+            name,
+            attributes.get("group", ""),
+            attributes.get("owner", ""),
+            attributes.get("harm", ""),
+            attributes.get("description", ""),
+            "release-flags" in declaration["flags"],
+            "require-xvfb" in declaration["flags"],
+            tuple(members.get(name, ())),
+        )
     for route in routes.values():
         if any(route.task in aggregate.members for aggregate in aggregates.values()):
             problems.append(f'{path}: routed task "{route.task}" is also an aggregate member')
     if problems:
-        raise AssertionError('malformed gate manifest:\n  ' + '\n  '.join(problems))
+        raise AssertionError("malformed gate manifest:\n  " + "\n  ".join(problems))
     return Manifest(aggregates, tuple(declared), routes)
 
 
 def load_manifest(root: Path) -> Manifest:
-    return parse_manifest((root / GATES_MANIFEST).read_text(encoding='utf-8'), str(GATES_MANIFEST))
+    return parse_manifest((root / GATES_MANIFEST).read_text(encoding="utf-8"), str(GATES_MANIFEST))
 
 
 def aggregate_graph(manifest: Manifest) -> dict[str, set[str]]:
     """Declared membership as a graph: a member that is not an aggregate is a leaf."""
     return {name: set(aggregate.members) for name, aggregate in manifest.aggregates.items()}
+
 
 def reachable(graph: dict[str, set[str]], roots: set[str]) -> set[str]:
     seen = set()
@@ -238,11 +256,20 @@ def reachable(graph: dict[str, set[str]], roots: set[str]) -> set[str]:
     return seen
 
 
-SIMULATION_FLAGS = {'-s', '--simulate', '--just-print', '--dry-run', '--recon', '--no-act', '-d', '--download-only'}
+SIMULATION_FLAGS = {
+    "-s",
+    "--simulate",
+    "--just-print",
+    "--dry-run",
+    "--recon",
+    "--no-act",
+    "-d",
+    "--download-only",
+}
 
 
 def is_xvfb_install_line(line: str) -> bool:
-    if any(x in line for x in ('&&', '||', ';', '`', '$(', '|')):
+    if any(x in line for x in ("&&", "||", ";", "`", "$(", "|")):
         return False
     try:
         tokens = shlex.split(line, comments=True)
@@ -250,11 +277,11 @@ def is_xvfb_install_line(line: str) -> bool:
         return False
     if not tokens:
         return False
-    cmd_start = 1 if tokens[0] == 'sudo' else 0
-    if cmd_start < len(tokens) and tokens[cmd_start] in ('apt', 'apt-get'):
-        sub_tokens = tokens[cmd_start + 1:]
-        subcmd = next((t for t in sub_tokens if not t.startswith('-')), None)
-        if subcmd == 'install' and 'xvfb' in sub_tokens:
+    cmd_start = 1 if tokens[0] == "sudo" else 0
+    if cmd_start < len(tokens) and tokens[cmd_start] in ("apt", "apt-get"):
+        sub_tokens = tokens[cmd_start + 1 :]
+        subcmd = next((t for t in sub_tokens if not t.startswith("-")), None)
+        if subcmd == "install" and "xvfb" in sub_tokens:
             return not any(flag in sub_tokens for flag in SIMULATION_FLAGS)
     return False
 
@@ -263,35 +290,43 @@ def is_xvfb_install_line(line: str) -> bool:
 # separately invocable release-only gate; the formal candidate keeps the complete
 # `checkRelease` gate. These four names are the contract's expectation of the manifest,
 # not a copy of it: `check_manifest` asserts gradle/gates.txt declares them.
-GATE_TASKS = ('devCheck', 'checkCompletedCommit', 'checkReleasePackaging', 'checkRelease')
-ORDINARY_GATES = frozenset({'devCheck', 'checkCompletedCommit'})
-PR_FAST_GATE = 'devCheck'
-BUILDSRC_TEST_TASK = ':buildSrc:test'
-BUILDSRC_SPOTLESS_TASK = ':buildSrc:spotlessCheck'
+GATE_TASKS = ("devCheck", "checkCompletedCommit", "checkReleasePackaging", "checkRelease")
+ORDINARY_GATES = frozenset({"devCheck", "checkCompletedCommit"})
+PR_FAST_GATE = "devCheck"
+BUILDSRC_TEST_TASK = ":buildSrc:test"
+BUILDSRC_SPOTLESS_TASK = ":buildSrc:spotlessCheck"
 PR_EVENT_CONDITION = "github.event_name == 'pull_request'"
 MAIN_PUSH_EVENT_CONDITION = "github.event_name == 'push'"
 NON_PR_EVENT_CONDITION = "github.event_name != 'pull_request'"
 PR_CONCURRENCY_CANCEL = "${{ github.event_name == 'pull_request' }}"
-AFFECTED_TEST_SELECTOR = 'scripts/select_affected_tests.py'
+AFFECTED_TEST_SELECTOR = "scripts/select_affected_tests.py"
 MAIN_SAFE_CONCURRENCY_WORKFLOWS = (
-    'ci.yml',
-    'remote-hygiene.yml',
-    'unified-channel-checks.yml',
+    "ci.yml",
+    "remote-hygiene.yml",
+    "unified-channel-checks.yml",
 )
 HISTORY_BOUNDARY_WORKFLOWS = (
-    ('remote-hygiene.yml', "hashFiles('scripts/check_remote_hygiene.py')"),
-    ('release.yml', "hashFiles('scripts/check_remote_hygiene.py')"),
-    ('publish-selected-plugins.yml', "hashFiles('scripts/check_remote_hygiene.py')"),
-    ('release-github-only.yml', "hashFiles('release-tools/scripts/check_remote_hygiene.py')"),
+    ("remote-hygiene.yml", "hashFiles('scripts/check_remote_hygiene.py')"),
+    ("release.yml", "hashFiles('scripts/check_remote_hygiene.py')"),
+    ("publish-selected-plugins.yml", "hashFiles('scripts/check_remote_hygiene.py')"),
+    ("release-github-only.yml", "hashFiles('release-tools/scripts/check_remote_hygiene.py')"),
 )
 CI_EVENT_PARTITIONS = frozenset({PR_EVENT_CONDITION, MAIN_PUSH_EVENT_CONDITION})
-FORBIDDEN_BROAD_CHANNEL_PATHS = frozenset({'release-notes/**', 'runtime/**', 'scripts/test/**'})
-PACKAGING_GATE = 'checkReleasePackaging'
-FORMAL_RELEASE_GATE = 'checkRelease'
-ALLOWED_GATE_ARGS = frozenset({
-    *GATE_TASKS, BUILDSRC_TEST_TASK, BUILDSRC_SPOTLESS_TASK,
-    '--no-daemon', '--offline', '--console=plain', '--stacktrace', '--continue',
-})
+FORBIDDEN_BROAD_CHANNEL_PATHS = frozenset({"release-notes/**", "runtime/**", "scripts/test/**"})
+PACKAGING_GATE = "checkReleasePackaging"
+FORMAL_RELEASE_GATE = "checkRelease"
+ALLOWED_GATE_ARGS = frozenset(
+    {
+        *GATE_TASKS,
+        BUILDSRC_TEST_TASK,
+        BUILDSRC_SPOTLESS_TASK,
+        "--no-daemon",
+        "--offline",
+        "--console=plain",
+        "--stacktrace",
+        "--continue",
+    }
+)
 # Both release gates bind a resolved installer identity and the release flag; only
 # the formal candidate gate must also execute under the pinned Xvfb display.
 RELEASE_FLAGS = (PACKAGING_GATE, FORMAL_RELEASE_GATE)
@@ -300,13 +335,24 @@ XVFB_GATES = (FORMAL_RELEASE_GATE,)
 
 def gate_options(manifest: Manifest) -> dict[str, dict[str, bool]]:
     """The display and identity requirements the manifest declares, per launched gate."""
-    return {gate: {'release_flags': manifest.aggregates[gate].release_flags,
-                   'require_xvfb': manifest.aggregates[gate].require_xvfb}
-            for gate in GATE_TASKS if gate in manifest.aggregates}
+    return {
+        gate: {
+            "release_flags": manifest.aggregates[gate].release_flags,
+            "require_xvfb": manifest.aggregates[gate].require_xvfb,
+        }
+        for gate in GATE_TASKS
+        if gate in manifest.aggregates
+    }
 
 
-def gate_commands(document: dict, gate: str | None = None, *, release_flags: bool = False,
-                  require_xvfb: bool = False, allow_event_partition: bool = False) -> list[list[str]]:
+def gate_commands(
+    document: dict,
+    gate: str | None = None,
+    *,
+    release_flags: bool = False,
+    require_xvfb: bool = False,
+    allow_event_partition: bool = False,
+) -> list[list[str]]:
     """Validate deterministic Gradle aggregate invocations and return their arguments.
 
     `gate=None` collects every aggregate invocation. A release gate additionally has
@@ -315,194 +361,271 @@ def gate_commands(document: dict, gate: str | None = None, *, release_flags: boo
     formal candidate gate also has to execute under the pinned Xvfb display.
     """
     commands: list[list[str]] = []
-    for job in document.get('jobs', {}).values():
-        assert not job.get('continue-on-error'), 'CI job must propagate failures'
+    for job in document.get("jobs", {}).values():
+        assert not job.get("continue-on-error"), "CI job must propagate failures"
         xvfb_installed = False
-        for step in job.get('steps', []):
-            if 'run' not in step:
+        for step in job.get("steps", []):
+            if "run" not in step:
                 continue
-            step_condition = step.get('if')
-            is_unconditional_step = not step_condition and not step.get('continue-on-error')
-            for line in step['run'].replace('\\\n', ' ').splitlines():
+            step_condition = step.get("if")
+            is_unconditional_step = not step_condition and not step.get("continue-on-error")
+            for line in step["run"].replace("\\\n", " ").splitlines():
                 if is_unconditional_step and is_xvfb_install_line(line):
                     xvfb_installed = True
-                if './gradlew' not in line:
+                if "./gradlew" not in line:
                     continue
                 tokens = shlex.split(line, comments=True)
-                if not tokens or './gradlew' not in tokens:
+                if not tokens or "./gradlew" not in tokens:
                     continue
                 if gate is None:
-                    if not any(name in tokens for name in GATE_TASKS) and BUILDSRC_TEST_TASK not in tokens:
+                    if (
+                        not any(name in tokens for name in GATE_TASKS)
+                        and BUILDSRC_TEST_TASK not in tokens
+                    ):
                         continue
                 elif gate not in tokens:
                     continue
-                assert not step.get('continue-on-error'), 'conditional gate'
+                assert not step.get("continue-on-error"), "conditional gate"
                 if step_condition:
-                    assert allow_event_partition and step_condition in CI_EVENT_PARTITIONS, 'conditional gate'
-                assert require_xvfb or not job.get('if'), 'conditional CI job'
-                assert tokens[0] in ('./gradlew', 'xvfb-run'), 'gate must execute directly'
-                assert not any(x in line for x in ('&&', '||', ';', '`', '$(', '|')), 'shell gate bypass'
-                prefix = tokens[:tokens.index('./gradlew')]
+                    assert allow_event_partition and step_condition in CI_EVENT_PARTITIONS, (
+                        "conditional gate"
+                    )
+                assert require_xvfb or not job.get("if"), "conditional CI job"
+                assert tokens[0] in ("./gradlew", "xvfb-run"), "gate must execute directly"
+                assert not any(x in line for x in ("&&", "||", ";", "`", "$(", "|")), (
+                    "shell gate bypass"
+                )
+                prefix = tokens[: tokens.index("./gradlew")]
                 if prefix:
                     index = 1
                     while index < len(prefix):
                         option = prefix[index]
-                        assert option in {'-a', '--auto-servernum', '-s', '--server-args'}, 'xvfb must execute Gradle'
-                        index += 2 if option in {'-s', '--server-args'} else 1
-                    assert index == len(prefix), 'missing xvfb option value'
+                        assert option in {"-a", "--auto-servernum", "-s", "--server-args"}, (
+                            "xvfb must execute Gradle"
+                        )
+                        index += 2 if option in {"-s", "--server-args"} else 1
+                    assert index == len(prefix), "missing xvfb option value"
                 if require_xvfb:
-                    assert prefix and tokens[0] == 'xvfb-run', 'release gate must execute under xvfb-run'
-                    assert '-screen 0 1920x1080x24' in prefix, 'xvfb-run must specify standard screen geometry'
-                    assert xvfb_installed, 'release gate requires xvfb to be installed in a preceding unconditional step'
-                args = tokens[tokens.index('./gradlew') + 1:]
-                assert not any(x in args for x in ('-m', '--dry-run', '-x', '--exclude-task')), 'disabled gate'
+                    assert prefix and tokens[0] == "xvfb-run", (
+                        "release gate must execute under xvfb-run"
+                    )
+                    assert "-screen 0 1920x1080x24" in prefix, (
+                        "xvfb-run must specify standard screen geometry"
+                    )
+                    assert xvfb_installed, (
+                        "release gate requires xvfb to be installed in a preceding unconditional step"
+                    )
+                args = tokens[tokens.index("./gradlew") + 1 :]
+                assert not any(x in args for x in ("-m", "--dry-run", "-x", "--exclude-task")), (
+                    "disabled gate"
+                )
                 if release_flags:
-                    identities = [x for x in args if x.startswith('-PinstallerVersion=')]
-                    assert len(identities) == 1, 'release gate must bind one installer version'
-                    assert '$' in identities[0], 'release gate installer identity must come from the build identity'
-                    assert '-PturboismRelease=true' in args, 'release gate must set -PturboismRelease=true'
-                    args = [x for x in args if x not in identities and x != '-PturboismRelease=true']
-                assert not any(x.startswith(('-P', '-I', '--exclude-task=', '--tests')) for x in args), 'filtered gate'
-                assert set(args) <= ALLOWED_GATE_ARGS, 'unexpected gate argument'
+                    identities = [x for x in args if x.startswith("-PinstallerVersion=")]
+                    assert len(identities) == 1, "release gate must bind one installer version"
+                    assert "$" in identities[0], (
+                        "release gate installer identity must come from the build identity"
+                    )
+                    assert "-PturboismRelease=true" in args, (
+                        "release gate must set -PturboismRelease=true"
+                    )
+                    args = [
+                        x for x in args if x not in identities and x != "-PturboismRelease=true"
+                    ]
+                assert not any(
+                    x.startswith(("-P", "-I", "--exclude-task=", "--tests")) for x in args
+                ), "filtered gate"
+                assert set(args) <= ALLOWED_GATE_ARGS, "unexpected gate argument"
                 commands.append(args)
     return commands
 
 
 def workflow_document(root: Path, name: str) -> dict:
-    return yaml.safe_load((root / '.github/workflows' / name).read_text(encoding='utf-8'))
+    return yaml.safe_load((root / ".github/workflows" / name).read_text(encoding="utf-8"))
 
 
 def job_runs(job: dict) -> str:
-    return '\n'.join(step.get('run', '') for step in job.get('steps', []))
+    return "\n".join(step.get("run", "") for step in job.get("steps", []))
 
 
 def workflow_gates(root: Path, options: dict[str, dict[str, bool]]) -> dict[str, set[str]]:
     """Every aggregate gate each workflow really launches, validated for direct execution."""
     gates = {}
-    for path in sorted((root / '.github/workflows').glob('*.yml')):
-        document = yaml.safe_load(path.read_text(encoding='utf-8'))
+    for path in sorted((root / ".github/workflows").glob("*.yml")):
+        document = yaml.safe_load(path.read_text(encoding="utf-8"))
         gates[path.name] = {
-            gate for gate in GATE_TASKS
-            if gate_commands(document, gate, allow_event_partition=(path.name == 'ci.yml'),
-                             **options.get(gate, {}))
+            gate
+            for gate in GATE_TASKS
+            if gate_commands(
+                document,
+                gate,
+                allow_event_partition=(path.name == "ci.yml"),
+                **options.get(gate, {}),
+            )
         }
     return gates
 
 
-def check_no_inline_run_expressions(document: dict, workflow_name: str = '<workflow>') -> None:
+def check_no_inline_run_expressions(document: dict, workflow_name: str = "<workflow>") -> None:
     """Reject GitHub Actions `${{ ... }}` interpolation inside shell `run:` blocks."""
     offenses: list[str] = []
-    for job_name, job in (document.get('jobs') or {}).items():
+    for job_name, job in (document.get("jobs") or {}).items():
         if not isinstance(job, dict):
             continue
-        for index, step in enumerate(job.get('steps') or []):
+        for index, step in enumerate(job.get("steps") or []):
             if not isinstance(step, dict):
                 continue
-            run = step.get('run')
-            if not isinstance(run, str) or '${{' not in run:
+            run = step.get("run")
+            if not isinstance(run, str) or "${{" not in run:
                 continue
-            step_label = step.get('name') or f'step[{index}]'
+            step_label = step.get("name") or f"step[{index}]"
             for line in run.splitlines():
-                if '${{' in line:
-                    offenses.append(f'{workflow_name} ({job_name} / {step_label}): {line.strip()}')
+                if "${{" in line:
+                    offenses.append(f"{workflow_name} ({job_name} / {step_label}): {line.strip()}")
     assert not offenses, (
-        'workflow step `run:` blocks must pass `${{ ... }}` values through `env:`, not inline:\n  '
-        + '\n  '.join(offenses))
+        "workflow step `run:` blocks must pass `${{ ... }}` values through `env:`, not inline:\n  "
+        + "\n  ".join(offenses)
+    )
 
 
 def check_workflow_run_expressions(root: Path) -> None:
     """Every workflow file keeps `${{ ... }}` expressions out of shell `run:` blocks."""
-    for path in sorted((root / '.github/workflows').glob('*.yml')):
-        check_no_inline_run_expressions(yaml.safe_load(path.read_text(encoding='utf-8')) or {}, path.name)
+    for path in sorted((root / ".github/workflows").glob("*.yml")):
+        check_no_inline_run_expressions(
+            yaml.safe_load(path.read_text(encoding="utf-8")) or {}, path.name
+        )
 
 
 # A full regression suite executes once in the repository; a second copy is
 # duplication, not extra coverage.
-DEDUP_MARKERS = (('node --test distribution/test/*.test.mjs', 'the Node distribution suite'),
-                 ('wrangler@4.127.0 deploy --dry-run', 'the Worker dry-run'),
-                 ('scripts/check_remote_hygiene.py --worktree', 'the worktree hygiene scan'))
+DEDUP_MARKERS = (
+    ("node --test distribution/test/*.test.mjs", "the Node distribution suite"),
+    ("wrangler@4.127.0 deploy --dry-run", "the Worker dry-run"),
+    ("scripts/check_remote_hygiene.py --worktree", "the worktree hygiene scan"),
+)
 
-CHANNEL_SWITCH_CHAIN = ['beta', 'nightly', 'stable']
+CHANNEL_SWITCH_CHAIN = ["beta", "nightly", "stable"]
 
 
 def check_workflow(root: Path, gates: dict[str, set[str]]) -> None:
-    workflow = workflow_document(root, 'ci.yml')
-    triggers = workflow.get('on', workflow.get(True, {}))
-    assert 'pull_request' in triggers and 'push' in triggers, 'missing ordinary CI event'
-    assert not triggers['pull_request'], 'pull requests must not be path/branch filtered'
-    assert triggers['push'] == {'branches': ['main']}, 'main pushes must run CI'
-    assert workflow.get('permissions') == {'contents': 'read'}, 'CI must be read-only'
-    assert 'secrets.' not in str(workflow['jobs']['dev-check']), 'ordinary devCheck CI must not consume secrets'
-    assert 'devCheck' in {job.get('name') for job in workflow['jobs'].values()}, \
-        'the required devCheck check name must stay'
-    assert gates['ci.yml'] == set(ORDINARY_GATES), \
-        f'CI must execute both ordinary aggregates: {sorted(gates["ci.yml"])}'
+    workflow = workflow_document(root, "ci.yml")
+    triggers = workflow.get("on", workflow.get(True, {}))
+    assert "pull_request" in triggers and "push" in triggers, "missing ordinary CI event"
+    assert not triggers["pull_request"], "pull requests must not be path/branch filtered"
+    assert triggers["push"] == {"branches": ["main"]}, "main pushes must run CI"
+    assert workflow.get("permissions") == {"contents": "read"}, "CI must be read-only"
+    assert "secrets." not in str(workflow["jobs"]["dev-check"]), (
+        "ordinary devCheck CI must not consume secrets"
+    )
+    assert "devCheck" in {job.get("name") for job in workflow["jobs"].values()}, (
+        "the required devCheck check name must stay"
+    )
+    assert gates["ci.yml"] == set(ORDINARY_GATES), (
+        f"CI must execute both ordinary aggregates: {sorted(gates['ci.yml'])}"
+    )
     ci_commands = gate_commands(workflow, allow_event_partition=True)
-    assert any(ORDINARY_GATES <= set(command) for command in ci_commands), \
-        'CI must execute both aggregates in one main invocation'
-    pr_steps = [step for job in workflow['jobs'].values() for step in job.get('steps', [])
-                if step.get('if') == PR_EVENT_CONDITION and './gradlew' in step.get('run', '')]
-    main_steps = [step for job in workflow['jobs'].values() for step in job.get('steps', [])
-                  if step.get('if') == MAIN_PUSH_EVENT_CONDITION and './gradlew' in step.get('run', '')]
-    pr_fast_steps = [step for step in pr_steps
-                     if PR_FAST_GATE in step['run'] and BUILDSRC_TEST_TASK in step['run']
-                     and BUILDSRC_SPOTLESS_TASK in step['run']]
-    pr_affected_steps = [step for step in pr_steps if AFFECTED_TEST_SELECTOR in step['run']]
-    assert len(pr_fast_steps) == 1 and 'checkCompletedCommit' not in pr_fast_steps[0]['run'], \
-        'PR CI must run :buildSrc:test, :buildSrc:spotlessCheck and devCheck in one invocation'
-    assert len(pr_affected_steps) == 1 and 'checkCompletedCommit' not in pr_affected_steps[0]['run'], \
-        'PR CI must run affected-module tests via scripts/select_affected_tests.py'
-    assert len(pr_steps) == 2, 'PR CI must have exactly the fast devCheck and affected-module Gradle steps'
+    assert any(ORDINARY_GATES <= set(command) for command in ci_commands), (
+        "CI must execute both aggregates in one main invocation"
+    )
+    pr_steps = [
+        step
+        for job in workflow["jobs"].values()
+        for step in job.get("steps", [])
+        if step.get("if") == PR_EVENT_CONDITION and "./gradlew" in step.get("run", "")
+    ]
+    main_steps = [
+        step
+        for job in workflow["jobs"].values()
+        for step in job.get("steps", [])
+        if step.get("if") == MAIN_PUSH_EVENT_CONDITION and "./gradlew" in step.get("run", "")
+    ]
+    pr_fast_steps = [
+        step
+        for step in pr_steps
+        if PR_FAST_GATE in step["run"]
+        and BUILDSRC_TEST_TASK in step["run"]
+        and BUILDSRC_SPOTLESS_TASK in step["run"]
+    ]
+    pr_affected_steps = [step for step in pr_steps if AFFECTED_TEST_SELECTOR in step["run"]]
+    assert len(pr_fast_steps) == 1 and "checkCompletedCommit" not in pr_fast_steps[0]["run"], (
+        "PR CI must run :buildSrc:test, :buildSrc:spotlessCheck and devCheck in one invocation"
+    )
+    assert (
+        len(pr_affected_steps) == 1 and "checkCompletedCommit" not in pr_affected_steps[0]["run"]
+    ), "PR CI must run affected-module tests via scripts/select_affected_tests.py"
+    assert len(pr_steps) == 2, (
+        "PR CI must have exactly the fast devCheck and affected-module Gradle steps"
+    )
     affected_step = pr_affected_steps[0]
-    assert 'github.event.pull_request.base.sha' in str(affected_step.get('env', {})) \
-        or 'github.event.pull_request.base.sha' in affected_step['run'], \
-        'PR affected-module step must diff against github.event.pull_request.base.sha'
+    assert (
+        "github.event.pull_request.base.sha" in str(affected_step.get("env", {}))
+        or "github.event.pull_request.base.sha" in affected_step["run"]
+    ), "PR affected-module step must diff against github.event.pull_request.base.sha"
     assert any(
-        step.get('uses', '').startswith('actions/checkout@')
-        and (step.get('with') or {}).get('fetch-depth') == 0
-        for job in workflow['jobs'].values()
-        for step in job.get('steps', [])
-    ), 'CI checkout must set fetch-depth: 0 so PR base commits are reachable for affected-module diffing'
+        step.get("uses", "").startswith("actions/checkout@")
+        and (step.get("with") or {}).get("fetch-depth") == 0
+        for job in workflow["jobs"].values()
+        for step in job.get("steps", [])
+    ), (
+        "CI checkout must set fetch-depth: 0 so PR base commits are reachable for affected-module diffing"
+    )
     assert len(main_steps) == 1 and all(
-        t in main_steps[0]['run'] for t in (*ORDINARY_GATES, BUILDSRC_TEST_TASK, BUILDSRC_SPOTLESS_TASK)), \
-        'main push CI must run :buildSrc:test, :buildSrc:spotlessCheck, devCheck and checkCompletedCommit in one invocation'
-    guard_runs = [step for job in workflow['jobs'].values() for step in job.get('steps', [])
-                  if step.get('run', '').strip() == 'python3 scripts/test/test_ci_coverage.py']
-    assert guard_runs and all(not step.get('if') and not step.get('continue-on-error')
-                              for step in guard_runs), 'CI must execute its coverage guard'
-    for job in workflow['jobs'].values():
-        assert not job.get('permissions'), 'job must inherit read-only permissions'
+        t in main_steps[0]["run"]
+        for t in (*ORDINARY_GATES, BUILDSRC_TEST_TASK, BUILDSRC_SPOTLESS_TASK)
+    ), (
+        "main push CI must run :buildSrc:test, :buildSrc:spotlessCheck, devCheck and checkCompletedCommit in one invocation"
+    )
+    guard_runs = [
+        step
+        for job in workflow["jobs"].values()
+        for step in job.get("steps", [])
+        if step.get("run", "").strip() == "python3 scripts/test/test_ci_coverage.py"
+    ]
+    assert guard_runs and all(
+        not step.get("if") and not step.get("continue-on-error") for step in guard_runs
+    ), "CI must execute its coverage guard"
+    for job in workflow["jobs"].values():
+        assert not job.get("permissions"), "job must inherit read-only permissions"
 
     # One owner per responsibility: the required lane, the release-only delta and the
     # formal candidate. Any other workflow launching an aggregate duplicates a closure.
-    assert gates['unified-channel-checks.yml'] == {PACKAGING_GATE}, \
-        'unified must execute the release packaging gate and no other closure'
-    assert gates['release.yml'] == {FORMAL_RELEASE_GATE}, \
-        'release.yml must execute the complete release gate'
+    assert gates["unified-channel-checks.yml"] == {PACKAGING_GATE}, (
+        "unified must execute the release packaging gate and no other closure"
+    )
+    assert gates["release.yml"] == {FORMAL_RELEASE_GATE}, (
+        "release.yml must execute the complete release gate"
+    )
     assert {name for name, found in gates.items() if found} == {
-        'ci.yml', 'unified-channel-checks.yml', 'release.yml'}, 'an extra workflow executes an aggregate gate'
+        "ci.yml",
+        "unified-channel-checks.yml",
+        "release.yml",
+    }, "an extra workflow executes an aggregate gate"
 
     for marker, label in DEDUP_MARKERS:
-        owners = [path.name for path in sorted((root / '.github/workflows').glob('*.yml'))
-                  if marker in path.read_text(encoding='utf-8')]
-        assert owners == ['unified-channel-checks.yml'], f'{label} must run exactly once: {owners}'
-    unified = workflow_document(root, 'unified-channel-checks.yml')
-    runs = '\n'.join(job_runs(job) for job in unified['jobs'].values())
+        owners = [
+            path.name
+            for path in sorted((root / ".github/workflows").glob("*.yml"))
+            if marker in path.read_text(encoding="utf-8")
+        ]
+        assert owners == ["unified-channel-checks.yml"], f"{label} must run exactly once: {owners}"
+    unified = workflow_document(root, "unified-channel-checks.yml")
+    runs = "\n".join(job_runs(job) for job in unified["jobs"].values())
     # Unique archival responsibility: exact source plus the tag history bundle.
-    for marker in ('git archive HEAD', 'git bundle create artifacts/history.bundle'):
-        assert marker in runs, f'unified must keep its source/history archive: {marker}'
-    events = unified.get('on', unified.get(True)) or {}
-    for event in ('pull_request', 'push'):
-        event_paths = set((events.get(event) or {}).get('paths') or [])
+    for marker in ("git archive HEAD", "git bundle create artifacts/history.bundle"):
+        assert marker in runs, f"unified must keep its source/history archive: {marker}"
+    events = unified.get("on", unified.get(True)) or {}
+    for event in ("pull_request", "push"):
+        event_paths = set((events.get(event) or {}).get("paths") or [])
         forbidden = sorted(event_paths & FORBIDDEN_BROAD_CHANNEL_PATHS)
-        assert not forbidden, f'unified {event} paths must stay scoped to channel/release inputs: {forbidden}'
+        assert not forbidden, (
+            f"unified {event} paths must stay scoped to channel/release inputs: {forbidden}"
+        )
     check_channel_topology(unified)
     check_main_concurrency(root)
     check_job_timeouts(root)
     check_history_gate(root)
     check_plugin_version_bump_workflow(root)
-    release_workflow = workflow_document(root, 'release.yml')
-    host_table_reusable = workflow_document(root, 'host-table-jar-verification.yml')
+    release_workflow = workflow_document(root, "release.yml")
+    host_table_reusable = workflow_document(root, "host-table-jar-verification.yml")
     check_windows_release_gate(release_workflow)
     check_host_table_jar_verification_gate(workflow, release_workflow, host_table_reusable)
     check_fast_stable_promotion(release_workflow)
@@ -510,34 +633,34 @@ def check_workflow(root: Path, gates: dict[str, set[str]]) -> None:
 
 def _workflow_path_matches(pattern: str, path: str) -> bool:
     """Match a repository-relative path against a GitHub Actions `paths` glob."""
-    regex_parts: list[str] = ['^']
+    regex_parts: list[str] = ["^"]
     index = 0
     length = len(pattern)
     while index < length:
-        if pattern.startswith('**/', index):
-            regex_parts.append('(?:.+/)?')
+        if pattern.startswith("**/", index):
+            regex_parts.append("(?:.+/)?")
             index += 3
-        elif pattern[index:index + 2] == '**':
-            regex_parts.append('.*')
+        elif pattern[index : index + 2] == "**":
+            regex_parts.append(".*")
             index += 2
-        elif pattern[index] == '*':
-            regex_parts.append('[^/]*')
+        elif pattern[index] == "*":
+            regex_parts.append("[^/]*")
             index += 1
-        elif pattern[index] == '?':
-            regex_parts.append('[^/]')
+        elif pattern[index] == "?":
+            regex_parts.append("[^/]")
             index += 1
         else:
             regex_parts.append(re.escape(pattern[index]))
             index += 1
-    regex_parts.append('$')
-    return re.match(''.join(regex_parts), path) is not None
+    regex_parts.append("$")
+    return re.match("".join(regex_parts), path) is not None
 
 
 def _workflow_paths_cover(paths: list[str], candidate: str) -> bool:
     """Return True if an ordered GitHub Actions `paths` list matches `candidate`."""
     matched = False
     for pattern in paths:
-        if pattern.startswith('!'):
+        if pattern.startswith("!"):
             if _workflow_path_matches(pattern[1:], candidate):
                 matched = False
         elif _workflow_path_matches(pattern, candidate):
@@ -552,25 +675,29 @@ def _extract_scope_shared_inputs(scope_run: str) -> tuple[set[str], set[str]]:
         scope_run,
         re.DOTALL,
     )
-    assert match, 'check-plugin-version-bumps.yml scope step must embed a Python heredoc'
+    assert match, "check-plugin-version-bumps.yml scope step must embed a Python heredoc"
     tree = ast.parse(textwrap.dedent(match.group(2)))
     extracted: dict[str, set[str]] = {}
     for node in ast.walk(tree):
         if not isinstance(node, ast.Assign):
             continue
         for target in node.targets:
-            if isinstance(target, ast.Name) and target.id in {'shared_exact', 'shared_prefixes'}:
+            if isinstance(target, ast.Name) and target.id in {"shared_exact", "shared_prefixes"}:
                 value = ast.literal_eval(node.value)
                 assert isinstance(value, (set, frozenset, list, tuple)) and value, (
-                    f'check-plugin-version-bumps.yml scope step {target.id} must be a non-empty string collection'
+                    f"check-plugin-version-bumps.yml scope step {target.id} must be a non-empty string collection"
                 )
                 assert all(isinstance(item, str) and item for item in value), (
-                    f'check-plugin-version-bumps.yml scope step {target.id} must contain only non-empty strings'
+                    f"check-plugin-version-bumps.yml scope step {target.id} must contain only non-empty strings"
                 )
                 extracted[target.id] = set(value)
-    assert 'shared_exact' in extracted, 'check-plugin-version-bumps.yml scope step must define shared_exact'
-    assert 'shared_prefixes' in extracted, 'check-plugin-version-bumps.yml scope step must define shared_prefixes'
-    return extracted['shared_exact'], extracted['shared_prefixes']
+    assert "shared_exact" in extracted, (
+        "check-plugin-version-bumps.yml scope step must define shared_exact"
+    )
+    assert "shared_prefixes" in extracted, (
+        "check-plugin-version-bumps.yml scope step must define shared_prefixes"
+    )
+    return extracted["shared_exact"], extracted["shared_prefixes"]
 
 
 def _check_shared_inputs_covered(
@@ -582,80 +709,96 @@ def _check_shared_inputs_covered(
 ) -> None:
     """Assert every scope shared_exact and shared_prefixes entry is covered by workflow `paths`."""
     missing_exact = sorted(
-        entry for entry in shared_exact
-        if not _workflow_paths_cover(paths, entry)
+        entry for entry in shared_exact if not _workflow_paths_cover(paths, entry)
     )
     assert not missing_exact, (
-        f'{workflow_name} {trigger_label} does not cover scope shared_exact entries: {missing_exact}'
+        f"{workflow_name} {trigger_label} does not cover scope shared_exact entries: {missing_exact}"
     )
     missing_prefixes: list[str] = []
     for prefix in sorted(shared_prefixes):
-        normalized = prefix if prefix.endswith('/') else f'{prefix}/'
+        normalized = prefix if prefix.endswith("/") else f"{prefix}/"
         if not (
-            _workflow_paths_cover(paths, f'{normalized}file')
-            and _workflow_paths_cover(paths, f'{normalized}nested/file')
+            _workflow_paths_cover(paths, f"{normalized}file")
+            and _workflow_paths_cover(paths, f"{normalized}nested/file")
         ):
             missing_prefixes.append(prefix)
     assert not missing_prefixes, (
-        f'{workflow_name} {trigger_label} does not cover scope shared_prefixes entries: {missing_prefixes}'
+        f"{workflow_name} {trigger_label} does not cover scope shared_prefixes entries: {missing_prefixes}"
     )
 
 
 def check_plugin_version_bump_workflow(root: Path) -> None:
     """Guard the path-filtered PR live-catalog version-bump dry-run workflow."""
-    workflow = workflow_document(root, 'check-plugin-version-bumps.yml')
-    publish_workflow = workflow_document(root, 'publish-selected-plugins.yml')
+    workflow = workflow_document(root, "check-plugin-version-bumps.yml")
+    publish_workflow = workflow_document(root, "publish-selected-plugins.yml")
 
-    triggers = workflow.get('on', workflow.get(True)) or {}
-    assert set(triggers) == {'pull_request'}, 'version-bump dry-run workflow must trigger on pull_request only'
-    pr_path_list = list((triggers.get('pull_request') or {}).get('paths') or [])
+    triggers = workflow.get("on", workflow.get(True)) or {}
+    assert set(triggers) == {"pull_request"}, (
+        "version-bump dry-run workflow must trigger on pull_request only"
+    )
+    pr_path_list = list((triggers.get("pull_request") or {}).get("paths") or [])
     pr_paths = set(pr_path_list)
-    publish_triggers = publish_workflow.get('on', publish_workflow.get(True)) or {}
-    publish_path_list = list((publish_triggers.get('push') or {}).get('paths') or [])
+    publish_triggers = publish_workflow.get("on", publish_workflow.get(True)) or {}
+    publish_path_list = list((publish_triggers.get("push") or {}).get("paths") or [])
     publish_paths = set(publish_path_list)
     missing_paths = sorted(publish_paths - pr_paths)
-    assert not missing_paths, f'check-plugin-version-bumps.yml missing publish-selected-plugins.yml paths: {missing_paths}'
-
-    assert workflow.get('permissions') == {'contents': 'read'}, 'PR catalog dry-run must be read-only'
-    assert 'secrets.' not in str(workflow), 'PR catalog dry-run must not consume secrets'
-    concurrency = workflow.get('concurrency') or {}
-    assert concurrency.get('cancel-in-progress') is True, 'PR catalog dry-run must set cancel-in-progress: true'
-    publish_concurrency = publish_workflow.get('concurrency') or {}
-    assert publish_concurrency.get('cancel-in-progress') is False, \
-        'publish-selected-plugins.yml must keep cancel-in-progress: false'
-
-    sha_pin = re.compile(r'^[^@]+@[0-9a-f]{40}$')
-    all_steps = [step for job in workflow['jobs'].values() for step in job.get('steps', [])]
-    for step in all_steps:
-        uses = step.get('uses')
-        if uses:
-            assert sha_pin.match(uses), f'action must be pinned by full 40-char commit SHA: {uses}'
-            assert not uses.startswith('actions/upload-artifact@'), 'PR catalog dry-run must not upload artifacts'
-    checkout_steps = [step for step in all_steps if step.get('uses', '').startswith('actions/checkout@')]
-    assert checkout_steps and all(
-        (step.get('with') or {}).get('persist-credentials') is False for step in checkout_steps
-    ), 'PR catalog dry-run checkout must set persist-credentials: false'
-
-    runs = '\n'.join(job_runs(job) for job in workflow['jobs'].values())
-    for marker in (
-        'scripts/release/prepare-market-release.py',
-        '--plan',
-        '--check-only',
-        '--catalog https://plugin.turboism.dev/api/v2/catalog.json',
-        'validatePluginMeta verifyFirstPartyPluginMetadata',
-        ':jar',
-    ):
-        assert marker in runs, f'check-plugin-version-bumps.yml lost required command marker: {marker}'
-
-    scope_steps = [step for step in all_steps if step.get('id') == 'scope']
-    assert len(scope_steps) == 1, 'check-plugin-version-bumps.yml must define a single scope selection step'
-    scope_env = scope_steps[0].get('env') or {}
-    assert scope_env.get('HEAD_SHA') == '${{ github.event.pull_request.head.sha }}', (
-        'check-plugin-version-bumps.yml scope step must pass github.event.pull_request.head.sha as HEAD_SHA'
+    assert not missing_paths, (
+        f"check-plugin-version-bumps.yml missing publish-selected-plugins.yml paths: {missing_paths}"
     )
-    scope_run = scope_steps[0].get('run', '')
+
+    assert workflow.get("permissions") == {"contents": "read"}, (
+        "PR catalog dry-run must be read-only"
+    )
+    assert "secrets." not in str(workflow), "PR catalog dry-run must not consume secrets"
+    concurrency = workflow.get("concurrency") or {}
+    assert concurrency.get("cancel-in-progress") is True, (
+        "PR catalog dry-run must set cancel-in-progress: true"
+    )
+    publish_concurrency = publish_workflow.get("concurrency") or {}
+    assert publish_concurrency.get("cancel-in-progress") is False, (
+        "publish-selected-plugins.yml must keep cancel-in-progress: false"
+    )
+
+    sha_pin = re.compile(r"^[^@]+@[0-9a-f]{40}$")
+    all_steps = [step for job in workflow["jobs"].values() for step in job.get("steps", [])]
+    for step in all_steps:
+        uses = step.get("uses")
+        if uses:
+            assert sha_pin.match(uses), f"action must be pinned by full 40-char commit SHA: {uses}"
+            assert not uses.startswith("actions/upload-artifact@"), (
+                "PR catalog dry-run must not upload artifacts"
+            )
+    checkout_steps = [
+        step for step in all_steps if step.get("uses", "").startswith("actions/checkout@")
+    ]
+    assert checkout_steps and all(
+        (step.get("with") or {}).get("persist-credentials") is False for step in checkout_steps
+    ), "PR catalog dry-run checkout must set persist-credentials: false"
+
+    runs = "\n".join(job_runs(job) for job in workflow["jobs"].values())
+    for marker in (
+        "scripts/release/prepare-market-release.py",
+        "--plan",
+        "--check-only",
+        "--catalog https://plugin.turboism.dev/api/v2/catalog.json",
+        "validatePluginMeta verifyFirstPartyPluginMetadata",
+        ":jar",
+    ):
+        assert marker in runs, (
+            f"check-plugin-version-bumps.yml lost required command marker: {marker}"
+        )
+
+    scope_steps = [step for step in all_steps if step.get("id") == "scope"]
+    assert len(scope_steps) == 1, (
+        "check-plugin-version-bumps.yml must define a single scope selection step"
+    )
+    scope_env = scope_steps[0].get("env") or {}
+    assert scope_env.get("HEAD_SHA") == "${{ github.event.pull_request.head.sha }}", (
+        "check-plugin-version-bumps.yml scope step must pass github.event.pull_request.head.sha as HEAD_SHA"
+    )
+    scope_run = scope_steps[0].get("run", "")
     assert '"HEAD^1", "HEAD"' in scope_run, (
-        'check-plugin-version-bumps.yml scope step must diff HEAD^1..HEAD on synthetic PR merge commits'
+        "check-plugin-version-bumps.yml scope step must diff HEAD^1..HEAD on synthetic PR merge commits"
     )
     for non_plugin_path in (
         '".github/workflows/check-plugin-version-bumps.yml"',
@@ -664,23 +807,23 @@ def check_plugin_version_bump_workflow(root: Path) -> None:
         '"scripts/test/test_prepare_market_release.py"',
     ):
         assert non_plugin_path not in scope_run, (
-            f'check-plugin-version-bumps.yml scope step must not force mode=all on non-plugin file {non_plugin_path}'
+            f"check-plugin-version-bumps.yml scope step must not force mode=all on non-plugin file {non_plugin_path}"
         )
-    assert '"gradle/gates.txt"' in scope_run and 'non_plugin_gradle_exact' in scope_run, (
-        'check-plugin-version-bumps.yml scope step must exclude verification-only gradle/gates.txt from mode=all'
+    assert '"gradle/gates.txt"' in scope_run and "non_plugin_gradle_exact" in scope_run, (
+        "check-plugin-version-bumps.yml scope step must exclude verification-only gradle/gates.txt from mode=all"
     )
 
     shared_exact, shared_prefixes = _extract_scope_shared_inputs(scope_run)
     _check_shared_inputs_covered(
-        'check-plugin-version-bumps.yml',
-        'on.pull_request.paths',
+        "check-plugin-version-bumps.yml",
+        "on.pull_request.paths",
         pr_path_list,
         shared_exact,
         shared_prefixes,
     )
     _check_shared_inputs_covered(
-        'publish-selected-plugins.yml',
-        'on.push.paths',
+        "publish-selected-plugins.yml",
+        "on.push.paths",
         publish_path_list,
         shared_exact,
         shared_prefixes,
@@ -689,208 +832,287 @@ def check_plugin_version_bump_workflow(root: Path) -> None:
 
 def check_fast_stable_promotion(workflow: dict) -> None:
     """Guard the fast Beta-to-Stable job so it stays Stable-only and Beta-verified."""
-    jobs = workflow['jobs']
-    fast = jobs['build-fast-stable']
-    assert set(fast['needs']) == {'preflight', 'allocate-build'}, \
-        'fast stable job must depend on preflight and allocate-build'
-    fast_if = fast.get('if', '')
+    jobs = workflow["jobs"]
+    fast = jobs["build-fast-stable"]
+    assert set(fast["needs"]) == {"preflight", "allocate-build"}, (
+        "fast stable job must depend on preflight and allocate-build"
+    )
+    fast_if = fast.get("if", "")
     for required in (
         "needs.preflight.outputs.should_build == 'true'",
         "needs.preflight.outputs.build_mode == 'fast-stable'",
         "needs.preflight.outputs.channel == 'stable'",
     ):
-        assert required in fast_if, f'fast stable job condition lost {required}'
-    assert fast.get('permissions') == {'contents': 'read', 'actions': 'read'}, \
-        'fast stable job must stay read-only with actions:read for Beta verification'
+        assert required in fast_if, f"fast stable job condition lost {required}"
+    assert fast.get("permissions") == {"contents": "read", "actions": "read"}, (
+        "fast stable job must stay read-only with actions:read for Beta verification"
+    )
     runs = job_runs(fast)
     for marker in (
-        'scripts/release/product-build.py verify-beta-source',
-        'packaging/windows-installer/assemble-release.sh',
-        'scripts/release/verify-release.py',
-        'scripts/release/prepare-market-release.py',
-        'scripts/release/promote-github-release.py candidate-tag',
-        'scripts/release/turboism-release.py build',
-        'scripts/release/build-identity.py receipt',
+        "scripts/release/product-build.py verify-beta-source",
+        "packaging/windows-installer/assemble-release.sh",
+        "scripts/release/verify-release.py",
+        "scripts/release/prepare-market-release.py",
+        "scripts/release/promote-github-release.py candidate-tag",
+        "scripts/release/turboism-release.py build",
+        "scripts/release/build-identity.py receipt",
     ):
-        assert marker in runs, f'fast stable job lost required step: {marker}'
-    signing = jobs['sign-framework-update']
-    assert 'build-fast-stable' in signing['needs'], \
-        'framework signing job must accept fast stable candidates'
-    assert '!failure() && !cancelled()' in signing.get('if', ''), \
-        'framework signing job must fail closed when either build path fails'
+        assert marker in runs, f"fast stable job lost required step: {marker}"
+    signing = jobs["sign-framework-update"]
+    assert "build-fast-stable" in signing["needs"], (
+        "framework signing job must accept fast stable candidates"
+    )
+    assert "!failure() && !cancelled()" in signing.get("if", ""), (
+        "framework signing job must fail closed when either build path fails"
+    )
 
 
 def check_windows_release_gate(workflow: dict) -> None:
     """Keep native file locking and installer cases on every publication path."""
-    name = 'windows-release-verification'
-    jobs = workflow['jobs']
+    name = "windows-release-verification"
+    jobs = workflow["jobs"]
     # The gate reads the source, never the candidate payload, so it belongs beside the
     # Linux build rather than in front of it. Publication and promotion must wait for it.
-    assert name not in jobs['build']['needs'], \
-        'native Windows verification must not serialize the candidate build'
-    for gated in ('sign-framework-update', 'verify-release-candidate', 'publish-nightly'):
-        assert name in jobs[gated]['needs'], f'{gated} must wait for native Windows verification'
-        condition = jobs[gated].get('if', '')
-        assert '!failure()' in condition or f'needs.{name}.result' in condition, \
-            f'{gated} must fail closed when native Windows verification fails'
-    assert 'always()' not in jobs['build'].get('if', ''), 'candidate packaging must not ignore gate failure'
+    assert name not in jobs["build"]["needs"], (
+        "native Windows verification must not serialize the candidate build"
+    )
+    for gated in ("sign-framework-update", "verify-release-candidate", "publish-nightly"):
+        assert name in jobs[gated]["needs"], f"{gated} must wait for native Windows verification"
+        condition = jobs[gated].get("if", "")
+        assert "!failure()" in condition or f"needs.{name}.result" in condition, (
+            f"{gated} must fail closed when native Windows verification fails"
+        )
+    assert "always()" not in jobs["build"].get("if", ""), (
+        "candidate packaging must not ignore gate failure"
+    )
     job = jobs[name]
-    assert job['runs-on'].startswith('windows-'), 'native release verification requires Windows'
-    assert job['needs'] == 'preflight' and job['if'] == jobs['build']['if'], \
-        'test every channel that produces a candidate'
-    assert any(step.get('uses', '').startswith('actions/checkout@') and
-               step.get('with', {}).get('ref') == '${{ github.sha }}' for step in job['steps']), \
-        'native verification must use the exact source revision'
-    commands = '\n'.join(step.get('run', '') for step in job['steps'] if not step.get('if')
-                         and not step.get('continue-on-error'))
-    for verification in ('test-installer-import.ps1', 'test-bat-integration.ps1', 'test-shortcut-recovery.ps1',
-                         'FrameworkInstallationReceiptLoaderTest', 'FrameworkUpdateApplierTest',
-                         'FrameworkUpdateNextLaunchTest'):
-        assert verification in commands, f'Windows release gate lost {verification}'
+    assert job["runs-on"].startswith("windows-"), "native release verification requires Windows"
+    assert job["needs"] == "preflight" and job["if"] == jobs["build"]["if"], (
+        "test every channel that produces a candidate"
+    )
+    assert any(
+        step.get("uses", "").startswith("actions/checkout@")
+        and step.get("with", {}).get("ref") == "${{ github.sha }}"
+        for step in job["steps"]
+    ), "native verification must use the exact source revision"
+    commands = "\n".join(
+        step.get("run", "")
+        for step in job["steps"]
+        if not step.get("if") and not step.get("continue-on-error")
+    )
+    for verification in (
+        "test-installer-import.ps1",
+        "test-bat-integration.ps1",
+        "test-shortcut-recovery.ps1",
+        "FrameworkInstallationReceiptLoaderTest",
+        "FrameworkUpdateApplierTest",
+        "FrameworkUpdateNextLaunchTest",
+    ):
+        assert verification in commands, f"Windows release gate lost {verification}"
 
 
 def check_host_table_jar_verification_gate(
     ci_workflow: dict, release_workflow: dict, reusable_workflow: dict
 ) -> None:
     """Ensure the 21-JAR host table verification reusable workflow is fail-closed and wired into CI and release."""
-    name = 'host-table-jar-verification'
-    reusable_ref = './.github/workflows/host-table-jar-verification.yml'
+    name = "host-table-jar-verification"
+    reusable_ref = "./.github/workflows/host-table-jar-verification.yml"
 
-    reusable_on = reusable_workflow.get('on', reusable_workflow.get(True)) or {}
-    assert 'workflow_call' in reusable_on, 'host-table-jar-verification.yml must be a workflow_call reusable workflow'
-    reusable_inputs = (reusable_on['workflow_call'] or {}).get('inputs') or {}
-    require_token_input = reusable_inputs.get('require_token') or {}
-    assert require_token_input.get('default') is True, \
-        'host-table-jar-verification.yml must default require_token to true (fail-closed)'
-    reusable_job = reusable_workflow['jobs'].get('verify-host-tables')
-    assert reusable_job is not None, 'host-table-jar-verification.yml is missing verify-host-tables job'
-    reusable_if = str(reusable_job.get('if', ''))
-    assert "github.repository == 'turboism/Turboism'" in reusable_if, \
-        'host-table-jar-verification.yml must be restricted to turboism/Turboism'
-    assert 'inputs.source_sha == github.sha' in reusable_if, \
-        'host-table-jar-verification.yml must bind inputs.source_sha to github.sha'
+    reusable_on = reusable_workflow.get("on", reusable_workflow.get(True)) or {}
+    assert "workflow_call" in reusable_on, (
+        "host-table-jar-verification.yml must be a workflow_call reusable workflow"
+    )
+    reusable_inputs = (reusable_on["workflow_call"] or {}).get("inputs") or {}
+    require_token_input = reusable_inputs.get("require_token") or {}
+    assert require_token_input.get("default") is True, (
+        "host-table-jar-verification.yml must default require_token to true (fail-closed)"
+    )
+    reusable_job = reusable_workflow["jobs"].get("verify-host-tables")
+    assert reusable_job is not None, (
+        "host-table-jar-verification.yml is missing verify-host-tables job"
+    )
+    reusable_if = str(reusable_job.get("if", ""))
+    assert "github.repository == 'turboism/Turboism'" in reusable_if, (
+        "host-table-jar-verification.yml must be restricted to turboism/Turboism"
+    )
+    assert "inputs.source_sha == github.sha" in reusable_if, (
+        "host-table-jar-verification.yml must bind inputs.source_sha to github.sha"
+    )
     reusable_runs = job_runs(reusable_job)
-    for marker in (':runtime:hostTableArtifactTest', 'checkCubismVersionCoverage', '-PturboismRequireCubismJars=true'):
-        assert marker in reusable_runs, f'host-table-jar-verification.yml lost {marker}'
-    assert 'exit 1' in reusable_runs and 'REQUIRE_TOKEN' in reusable_runs, \
-        'host-table-jar-verification.yml must fail closed when require_token is true and token is missing'
+    for marker in (
+        ":runtime:hostTableArtifactTest",
+        "checkCubismVersionCoverage",
+        "-PturboismRequireCubismJars=true",
+    ):
+        assert marker in reusable_runs, f"host-table-jar-verification.yml lost {marker}"
+    assert "exit 1" in reusable_runs and "REQUIRE_TOKEN" in reusable_runs, (
+        "host-table-jar-verification.yml must fail closed when require_token is true and token is missing"
+    )
     assert any(
-        step.get('uses', '').startswith('actions/checkout@')
-        and (step.get('with') or {}).get('repository') == 'turboism/cubism-host-artifacts'
-        for step in reusable_job.get('steps', [])
-    ), 'host-table-jar-verification.yml must check out turboism/cubism-host-artifacts'
+        step.get("uses", "").startswith("actions/checkout@")
+        and (step.get("with") or {}).get("repository") == "turboism/cubism-host-artifacts"
+        for step in reusable_job.get("steps", [])
+    ), "host-table-jar-verification.yml must check out turboism/cubism-host-artifacts"
 
-    ci_job = ci_workflow['jobs'].get(name)
-    assert ci_job is not None, f'ci.yml is missing {name}'
-    ci_if = str(ci_job.get('if', ''))
-    assert "github.repository == 'turboism/Turboism'" in ci_if, \
-        'ci.yml host-table-jar-verification must be restricted to turboism/Turboism'
-    assert 'github.event.pull_request.head.repo.full_name == github.repository' in ci_if, \
-        'ci.yml host-table-jar-verification must skip fork pull requests'
-    assert ci_job.get('uses') == reusable_ref, f'ci.yml {name} must call {reusable_ref}'
-    assert ci_job.get('secrets') == 'inherit', f'ci.yml {name} must use secrets: inherit'
-    assert (ci_job.get('with') or {}).get('source_sha') == '${{ github.sha }}', \
-        f'ci.yml {name} must pass source_sha: ${{{{ github.sha }}}}'
-    assert (ci_job.get('with') or {}).get('require_token') is False, \
-        f'ci.yml {name} must pass require_token: false so PRs without the secret rely on devCheck offline gate'
+    ci_job = ci_workflow["jobs"].get(name)
+    assert ci_job is not None, f"ci.yml is missing {name}"
+    ci_if = str(ci_job.get("if", ""))
+    assert "github.repository == 'turboism/Turboism'" in ci_if, (
+        "ci.yml host-table-jar-verification must be restricted to turboism/Turboism"
+    )
+    assert "github.event.pull_request.head.repo.full_name == github.repository" in ci_if, (
+        "ci.yml host-table-jar-verification must skip fork pull requests"
+    )
+    assert ci_job.get("uses") == reusable_ref, f"ci.yml {name} must call {reusable_ref}"
+    assert ci_job.get("secrets") == "inherit", f"ci.yml {name} must use secrets: inherit"
+    assert (ci_job.get("with") or {}).get("source_sha") == "${{ github.sha }}", (
+        f"ci.yml {name} must pass source_sha: ${{{{ github.sha }}}}"
+    )
+    assert (ci_job.get("with") or {}).get("require_token") is False, (
+        f"ci.yml {name} must pass require_token: false so PRs without the secret rely on devCheck offline gate"
+    )
 
-    release_jobs = release_workflow['jobs']
-    assert name in release_jobs, f'release.yml is missing {name}'
-    assert name not in release_jobs['build']['needs'], \
-        'host-table-jar-verification must run beside the candidate build, not serialize it'
-    for gated in ('sign-framework-update', 'verify-release-candidate', 'publish-nightly'):
-        assert name in release_jobs[gated]['needs'], f'{gated} must wait for {name}'
-        condition = release_jobs[gated].get('if', '')
-        assert f'needs.{name}.result' in condition, \
-            f'{gated} must fail closed when {name} fails'
+    release_jobs = release_workflow["jobs"]
+    assert name in release_jobs, f"release.yml is missing {name}"
+    assert name not in release_jobs["build"]["needs"], (
+        "host-table-jar-verification must run beside the candidate build, not serialize it"
+    )
+    for gated in ("sign-framework-update", "verify-release-candidate", "publish-nightly"):
+        assert name in release_jobs[gated]["needs"], f"{gated} must wait for {name}"
+        condition = release_jobs[gated].get("if", "")
+        assert f"needs.{name}.result" in condition, f"{gated} must fail closed when {name} fails"
     rel_job = release_jobs[name]
-    assert rel_job['needs'] == 'preflight' and rel_job['if'] == release_jobs['build']['if'], \
-        f'release.yml {name} must test every channel that produces a candidate'
-    assert rel_job.get('uses') == reusable_ref, f'release.yml {name} must call {reusable_ref}'
-    assert rel_job.get('secrets') == 'inherit', f'release.yml {name} must use secrets: inherit'
-    assert (rel_job.get('with') or {}).get('source_sha') == '${{ github.sha }}', \
-        f'release.yml {name} must pass source_sha: ${{{{ github.sha }}}}'
-    assert (rel_job.get('with') or {}).get('require_token') == "${{ vars.HOST_TABLE_JAR_VERIFICATION_REQUIRED == 'true' }}", \
-        f'release.yml {name} must gate require_token on vars.HOST_TABLE_JAR_VERIFICATION_REQUIRED'
+    assert rel_job["needs"] == "preflight" and rel_job["if"] == release_jobs["build"]["if"], (
+        f"release.yml {name} must test every channel that produces a candidate"
+    )
+    assert rel_job.get("uses") == reusable_ref, f"release.yml {name} must call {reusable_ref}"
+    assert rel_job.get("secrets") == "inherit", f"release.yml {name} must use secrets: inherit"
+    assert (rel_job.get("with") or {}).get("source_sha") == "${{ github.sha }}", (
+        f"release.yml {name} must pass source_sha: ${{{{ github.sha }}}}"
+    )
+    assert (rel_job.get("with") or {}).get(
+        "require_token"
+    ) == "${{ vars.HOST_TABLE_JAR_VERIFICATION_REQUIRED == 'true' }}", (
+        f"release.yml {name} must gate require_token on vars.HOST_TABLE_JAR_VERIFICATION_REQUIRED"
+    )
 
 
 def check_channel_topology(document: dict) -> None:
     """One serial no-clean channel chain and one real per-channel package matrix."""
-    chains = {name: job for name, job in document['jobs'].items()
-              if 'FrameworkBuildInfoTest' in job_runs(job)}
-    assert len(chains) == 1, f'the no-clean channel chain must run in exactly one job: {sorted(chains)}'
+    chains = {
+        name: job
+        for name, job in document["jobs"].items()
+        if "FrameworkBuildInfoTest" in job_runs(job)
+    }
+    assert len(chains) == 1, (
+        f"the no-clean channel chain must run in exactly one job: {sorted(chains)}"
+    )
     job = next(iter(chains.values()))
-    assert not job.get('strategy'), 'the channel switch chain must not be duplicated per channel'
-    found = re.findall(r'-PturboismChannel=([a-z]+)', job_runs(job))
-    assert found == CHANNEL_SWITCH_CHAIN, f'the chain must run beta->nightly->stable once: {found}'
+    assert not job.get("strategy"), "the channel switch chain must not be duplicated per channel"
+    found = re.findall(r"-PturboismChannel=([a-z]+)", job_runs(job))
+    assert found == CHANNEL_SWITCH_CHAIN, f"the chain must run beta->nightly->stable once: {found}"
     # A QA identity injected first makes the beta/nightly runs fail the channel
     # consistency check instead of exercising a real switch.
-    runs = [step.get('run', '') for step in job['steps']]
-    chain = next(index for index, run in enumerate(runs) if 'FrameworkBuildInfoTest' in run)
-    identity = next((index for index, run in enumerate(runs) if 'TURBOISM_BUILD_CHANNEL=' in run), None)
-    assert identity is None or chain < identity, \
-        'the QA identity must be injected after the no-clean channel chain'
+    runs = [step.get("run", "") for step in job["steps"]]
+    chain = next(index for index, run in enumerate(runs) if "FrameworkBuildInfoTest" in run)
+    identity = next(
+        (index for index, run in enumerate(runs) if "TURBOISM_BUILD_CHANNEL=" in run), None
+    )
+    assert identity is None or chain < identity, (
+        "the QA identity must be injected after the no-clean channel chain"
+    )
 
-    packages = [(name, job) for name, job in document['jobs'].items()
-                if ((job.get('strategy') or {}).get('matrix') or {}).get('channel')]
-    assert len(packages) == 1, f'exactly one channel package matrix is allowed: {[n for n, _ in packages]}'
+    packages = [
+        (name, job)
+        for name, job in document["jobs"].items()
+        if ((job.get("strategy") or {}).get("matrix") or {}).get("channel")
+    ]
+    assert len(packages) == 1, (
+        f"exactly one channel package matrix is allowed: {[n for n, _ in packages]}"
+    )
     name, package = packages[0]
-    assert package['strategy']['matrix']['channel'] == ['stable', 'beta', 'nightly'], 'channel matrix changed'
-    assert package.get('if') == NON_PR_EVENT_CONDITION, \
-        'three-channel package matrix must run on main pushes only, never on pull requests'
-    assert 'release-gates' in str(package.get('needs')), 'channel packages must consume the shared upstream gate'
+    assert package["strategy"]["matrix"]["channel"] == ["stable", "beta", "nightly"], (
+        "channel matrix changed"
+    )
+    assert package.get("if") == NON_PR_EVENT_CONDITION, (
+        "three-channel package matrix must run on main pushes only, never on pull requests"
+    )
+    assert "release-gates" in str(package.get("needs")), (
+        "channel packages must consume the shared upstream gate"
+    )
     package_runs = job_runs(package)
-    for marker in ('assemble-release.sh', 'scripts/release/verify-release.py',
-                   'scripts/test/verify_built_identity.py'):
-        assert marker in package_runs, f'channel packaging lost real artifact verification: {marker}'
+    for marker in (
+        "assemble-release.sh",
+        "scripts/release/verify-release.py",
+        "scripts/test/verify_built_identity.py",
+    ):
+        assert marker in package_runs, (
+            f"channel packaging lost real artifact verification: {marker}"
+        )
 
 
 def check_main_concurrency(root: Path) -> None:
     """PR-and-main workflows must cancel superseded PR runs only, never main pushes."""
     for name in MAIN_SAFE_CONCURRENCY_WORKFLOWS:
         document = workflow_document(root, name)
-        concurrency = document.get('concurrency') or {}
-        assert concurrency.get('cancel-in-progress') == PR_CONCURRENCY_CANCEL, (
-            f'{name} must set concurrency.cancel-in-progress to {PR_CONCURRENCY_CANCEL!r} '
-            f'so main push builds queue instead of cancelling; got {concurrency.get("cancel-in-progress")!r}')
+        concurrency = document.get("concurrency") or {}
+        assert concurrency.get("cancel-in-progress") == PR_CONCURRENCY_CANCEL, (
+            f"{name} must set concurrency.cancel-in-progress to {PR_CONCURRENCY_CANCEL!r} "
+            f"so main push builds queue instead of cancelling; got {concurrency.get('cancel-in-progress')!r}"
+        )
 
 
 def check_job_timeouts(root: Path) -> None:
     """Every runner job across .github/workflows/ must declare an explicit timeout-minutes."""
     missing: list[str] = []
-    for path in sorted((root / '.github/workflows').glob('*.yml')):
-        document = yaml.safe_load(path.read_text(encoding='utf-8'))
-        for job_name, job in (document.get('jobs') or {}).items():
-            if 'runs-on' not in job:
+    for path in sorted((root / ".github/workflows").glob("*.yml")):
+        document = yaml.safe_load(path.read_text(encoding="utf-8"))
+        for job_name, job in (document.get("jobs") or {}).items():
+            if "runs-on" not in job:
                 continue
-            timeout = job.get('timeout-minutes')
+            timeout = job.get("timeout-minutes")
             if isinstance(timeout, bool) or not isinstance(timeout, int) or timeout <= 0:
-                missing.append(f'{path.name}:{job_name} (timeout-minutes={timeout!r})')
-    assert not missing, 'runner jobs missing explicit positive timeout-minutes: ' + ', '.join(missing)
+                missing.append(f"{path.name}:{job_name} (timeout-minutes={timeout!r})")
+    assert not missing, "runner jobs missing explicit positive timeout-minutes: " + ", ".join(
+        missing
+    )
 
 
 def check_history_gate(root: Path) -> None:
     """The required history gate scans reachable history and rotates its boundary cache."""
-    document = workflow_document(root, 'remote-hygiene.yml')
-    triggers = document.get('on', document.get(True)) or {}
-    assert 'pull_request' in triggers, 'history hygiene must gate every pull request'
-    assert triggers.get('push') == {'branches': ['main']}, \
-        'history hygiene push trigger must target main only to avoid duplicate PR branch runs'
-    job = next(iter(document['jobs'].values()))
-    assert job.get('name') == 'scan reachable history', 'the required history check name must stay'
-    assert 'scripts/check_remote_hygiene.py --all' in job_runs(job), 'the history gate must scan reachable history'
+    document = workflow_document(root, "remote-hygiene.yml")
+    triggers = document.get("on", document.get(True)) or {}
+    assert "pull_request" in triggers, "history hygiene must gate every pull request"
+    assert triggers.get("push") == {"branches": ["main"]}, (
+        "history hygiene push trigger must target main only to avoid duplicate PR branch runs"
+    )
+    job = next(iter(document["jobs"].values()))
+    assert job.get("name") == "scan reachable history", "the required history check name must stay"
+    assert "scripts/check_remote_hygiene.py --all" in job_runs(job), (
+        "the history gate must scan reachable history"
+    )
     for name, fingerprint in HISTORY_BOUNDARY_WORKFLOWS:
-        steps = [step for job in workflow_document(root, name)['jobs'].values()
-                 for step in job.get('steps', [])]
-        assert any('--boundary-file' in step.get('run', '') for step in steps), \
-            f'{name} must consume the verified boundary file'
-        cache = next(step for step in steps
-                     if 'remote-hygiene-boundary.json' in str((step.get('with') or {}).get('path', '')))
-        key, restore = str(cache['with']['key']), str(cache['with'].get('restore-keys', ''))
-        for token in (fingerprint, 'github.sha', 'github.run_id', 'github.run_attempt'):
+        steps = [
+            step
+            for job in workflow_document(root, name)["jobs"].values()
+            for step in job.get("steps", [])
+        ]
+        assert any("--boundary-file" in step.get("run", "") for step in steps), (
+            f"{name} must consume the verified boundary file"
+        )
+        cache = next(
+            step
+            for step in steps
+            if "remote-hygiene-boundary.json" in str((step.get("with") or {}).get("path", ""))
+        )
+        key, restore = str(cache["with"]["key"]), str(cache["with"].get("restore-keys", ""))
+        for token in (fingerprint, "github.sha", "github.run_id", "github.run_attempt"):
             assert token in key, (
-                f'{name} boundary cache key must include {token} to rotate per commit and run')
-        assert fingerprint in restore, f'{name} boundary cache must restore by the rules fingerprint'
+                f"{name} boundary cache key must include {token} to rotate per commit and run"
+            )
+        assert fingerprint in restore, (
+            f"{name} boundary cache must restore by the rules fingerprint"
+        )
 
 
 def build_script_bodies(root: Path) -> dict[str, list[str]]:
@@ -900,60 +1122,67 @@ def build_script_bodies(root: Path) -> dict[str, list[str]]:
     commands a gate executes and which gate tasks a script declares without a manifest line.
     """
     bodies: dict[str, list[str]] = {}
-    for file in sorted(root.glob('**/*.gradle.kts')):
+    for file in sorted(root.glob("**/*.gradle.kts")):
         relative = file.relative_to(root).parts
-        if 'build' in relative or 'buildSrc' in relative:
+        if "build" in relative or "buildSrc" in relative:
             continue
-        for name, tokens in task_bodies(file.read_text(encoding='utf-8')).items():
+        for name, tokens in task_bodies(file.read_text(encoding="utf-8")).items():
             bodies.setdefault(name, []).extend(tokens)
     return bodies
 
 
 def member_names(gates: set[str]) -> set[str]:
     """Members keyed the way a build script declares them: `:module:task` also answers to `task`."""
-    return {name.rsplit(':', 1)[-1] for name in gates if not name.startswith('@')}
+    return {name.rsplit(":", 1)[-1] for name in gates if not name.startswith("@")}
 
 
 def check_manifest(manifest: Manifest, graph: dict[str, set[str]]) -> None:
     """The manifest declares the launched aggregates and composes them as the contract expects."""
     for gate in GATE_TASKS:
-        assert gate in manifest.aggregates, f'gradle/gates.txt must declare {gate}'
+        assert gate in manifest.aggregates, f"gradle/gates.txt must declare {gate}"
     release = reachable(graph, {FORMAL_RELEASE_GATE})
-    assert 'checkCompletedCommit' in release, 'release gate must include completed commits'
+    assert "checkCompletedCommit" in release, "release gate must include completed commits"
     # The formal gate is exactly the public completed-commit closure plus the
     # separately invocable release-only gate. A release check that is added to one
     # side but not the other fails here instead of silently leaving the PR flow.
-    composition = reachable(graph, {'checkCompletedCommit', PACKAGING_GATE}) | {FORMAL_RELEASE_GATE}
+    composition = reachable(graph, {"checkCompletedCommit", PACKAGING_GATE}) | {FORMAL_RELEASE_GATE}
     assert composition == release, (
-        'checkRelease must equal checkCompletedCommit plus the release packaging gate; '
-        f'missing: {sorted(release - composition)}; unexpected: {sorted(composition - release)}')
+        "checkRelease must equal checkCompletedCommit plus the release packaging gate; "
+        f"missing: {sorted(release - composition)}; unexpected: {sorted(composition - release)}"
+    )
     # The identity and display requirements stay bound to the gates that need them: the
     # workflow invocation check below is only as strong as these flags.
     options = gate_options(manifest)
     for gate in GATE_TASKS:
-        expected = {'release_flags': gate in RELEASE_FLAGS, 'require_xvfb': gate in XVFB_GATES}
-        assert options[gate] == expected, \
-            f'{gate} declares {options[gate]} but the workflow contract requires {expected}'
+        expected = {"release_flags": gate in RELEASE_FLAGS, "require_xvfb": gate in XVFB_GATES}
+        assert options[gate] == expected, (
+            f"{gate} declares {options[gate]} but the workflow contract requires {expected}"
+        )
 
 
 def check_gate_ownership(root: Path, manifest: Manifest, gates: dict[str, set[str]]) -> None:
     """`owner=` names the workflow and line that launch the aggregate, and every gate is reached."""
     for gate in GATE_TASKS:
         owner = manifest.aggregates[gate].owner
-        assert not owner.startswith('via:'), f'{gate} is launched by a workflow, not through another gate'
-        path, _, line = owner.rpartition(':')
-        assert line.isdigit(), f'{gate} owner must be <workflow>:<line>: {owner}'
+        assert not owner.startswith("via:"), (
+            f"{gate} is launched by a workflow, not through another gate"
+        )
+        path, _, line = owner.rpartition(":")
+        assert line.isdigit(), f"{gate} owner must be <workflow>:<line>: {owner}"
         workflows = sorted(name for name, found in gates.items() if gate in found)
-        assert workflows == [Path(path).name], f'{gate} is launched by {workflows}, not {path}'
-        source = (root / path).read_text(encoding='utf-8').splitlines()
-        assert int(line) <= len(source), f'{owner} is past the end of {path}'
+        assert workflows == [Path(path).name], f"{gate} is launched by {workflows}, not {path}"
+        source = (root / path).read_text(encoding="utf-8").splitlines()
+        assert int(line) <= len(source), f"{owner} is past the end of {path}"
         invocation = source[int(line) - 1]
-        assert './gradlew' in invocation and gate in invocation, \
-            f'{owner} does not launch {gate}: {invocation!r}'
+        assert "./gradlew" in invocation and gate in invocation, (
+            f"{owner} does not launch {gate}: {invocation!r}"
+        )
     graph = aggregate_graph(manifest)
-    launched = {gate for gate in GATE_TASKS if not manifest.aggregates[gate].owner.startswith('via:')}
+    launched = {
+        gate for gate in GATE_TASKS if not manifest.aggregates[gate].owner.startswith("via:")
+    }
     unreachable = [name for name in manifest.order if name not in reachable(graph, launched)]
-    assert not unreachable, f'aggregates no workflow reaches: {unreachable}'
+    assert not unreachable, f"aggregates no workflow reaches: {unreachable}"
 
 
 def check_declarations(root: Path, manifest: Manifest) -> None:
@@ -966,25 +1195,36 @@ def check_declarations(root: Path, manifest: Manifest) -> None:
     otherwise escape the rule.
     """
     reopen = re.compile(r'tasks\.(?:named|register|getByName)(?:<[^>]+>)?\(\s*"([\w:]+)"')
-    for file in [root / 'build.gradle.kts', *sorted((root / 'gradle').rglob('*.gradle.kts'))]:
-        if file.name == 'verification.gradle.kts':
+    for file in [root / "build.gradle.kts", *sorted((root / "gradle").rglob("*.gradle.kts"))]:
+        if file.name == "verification.gradle.kts":
             continue
-        patched = sorted({name for name in reopen.findall(file.read_text(encoding='utf-8'))
-                          if name in manifest.aggregates})
-        assert not patched, f'{file.relative_to(root)} re-opens aggregate gates: {patched}'
-    verification = (root / 'gradle/verification.gradle.kts').read_text(encoding='utf-8')
-    assert 'GateManifest.load' in verification, \
-        'gradle/verification.gradle.kts must register the aggregates from gradle/gates.txt'
+        patched = sorted(
+            {
+                name
+                for name in reopen.findall(file.read_text(encoding="utf-8"))
+                if name in manifest.aggregates
+            }
+        )
+        assert not patched, f"{file.relative_to(root)} re-opens aggregate gates: {patched}"
+    verification = (root / "gradle/verification.gradle.kts").read_text(encoding="utf-8")
+    assert "GateManifest.load" in verification, (
+        "gradle/verification.gradle.kts must register the aggregates from gradle/gates.txt"
+    )
     for gate in manifest.order:
-        inline = re.search(rf'(?:val\s+{gate}\s+by\s+tasks\.registering'
-                           rf'|tasks\.register(?:<[^>]+>)?\("{gate}"\))', verification)
-        assert not inline, f'{gate} must be registered from gradle/gates.txt, not declared inline'
-        assert not re.search(rf'tasks\.(?:named|getByName)\("{gate}"\)', verification), \
-            f'{gate} must not be patched after its registration'
+        inline = re.search(
+            rf"(?:val\s+{gate}\s+by\s+tasks\.registering"
+            rf'|tasks\.register(?:<[^>]+>)?\("{gate}"\))',
+            verification,
+        )
+        assert not inline, f"{gate} must be registered from gradle/gates.txt, not declared inline"
+        assert not re.search(rf'tasks\.(?:named|getByName)\("{gate}"\)', verification), (
+            f"{gate} must not be patched after its registration"
+        )
 
 
-def ungated_tasks(bodies: dict[str, list[str]], graph: dict[str, set[str]],
-                  manifest: Manifest) -> list[str]:
+def ungated_tasks(
+    bodies: dict[str, list[str]], graph: dict[str, set[str]], manifest: Manifest
+) -> list[str]:
     """Declared gate tasks that no aggregate reaches and no route explains.
 
     The inventory is every `check*`/`*SelfTest`/`verify*` task any build script declares, including
@@ -993,13 +1233,18 @@ def ungated_tasks(bodies: dict[str, list[str]], graph: dict[str, set[str]],
     separately, so an aggregate that exists but no workflow starts fails on that line instead.
     """
     members = member_names(reachable(graph, set(manifest.aggregates)))
-    return sorted(name for name in bodies
-                  if (name.startswith('check') or name.endswith('SelfTest') or name.startswith('verify'))
-                  and name not in members and not manifest.is_routed(name))
+    return sorted(
+        name
+        for name in bodies
+        if (name.startswith("check") or name.endswith("SelfTest") or name.startswith("verify"))
+        and name not in members
+        and not manifest.is_routed(name)
+    )
 
 
-def check_gates(bodies: dict[str, list[str]], manifest: Manifest,
-                graph: dict[str, set[str]]) -> set[str]:
+def check_gates(
+    bodies: dict[str, list[str]], manifest: Manifest, graph: dict[str, set[str]]
+) -> set[str]:
     """Every gate task is a member or explicitly routed, so a gate cannot shrink silently.
 
     The inventory is every `check*`/`*SelfTest`/`verify*` task any build script declares, including
@@ -1009,33 +1254,43 @@ def check_gates(bodies: dict[str, list[str]], manifest: Manifest,
     covered = reachable(graph, set(ORDINARY_GATES))
     release = reachable(graph, {FORMAL_RELEASE_GATE})
     orphans = ungated_tasks(bodies, graph, manifest)
-    assert not orphans, ('ungated gates: add a member line, or a manual/opt-in/orphan route, '
-                         f'in gradle/gates.txt: {orphans}')
-    dev_check = reachable(graph, {'devCheck'})
-    assert 'checkHostToolingSelfTest' in covered, 'host tooling selftest is orphaned'
-    assert 'checkHostToolingSelfTest' not in dev_check, \
-        'host tooling belongs to completed commits'
-    assert '@all-module-tests' in covered, 'all module tests must run on completed commits'
-    assert '@all-module-spotless' in dev_check, \
-        'spotless formatting must run in devCheck on every pull request'
-    assert ':runtime:updateUiRegressionTest' in dev_check, \
-        'update and UI regressions must run before merge'
+    assert not orphans, (
+        "ungated gates: add a member line, or a manual/opt-in/orphan route, "
+        f"in gradle/gates.txt: {orphans}"
+    )
+    dev_check = reachable(graph, {"devCheck"})
+    assert "checkHostToolingSelfTest" in covered, "host tooling selftest is orphaned"
+    assert "checkHostToolingSelfTest" not in dev_check, "host tooling belongs to completed commits"
+    assert "@all-module-tests" in covered, "all module tests must run on completed commits"
+    assert "@all-module-spotless" in dev_check, (
+        "spotless formatting must run in devCheck on every pull request"
+    )
+    assert "checkPythonLint" in dev_check, (
+        "Python lint and formatting must run in devCheck on every pull request"
+    )
+    assert "checkFormattingCoverage" in dev_check, (
+        "formatting coverage guard must run in devCheck on every pull request"
+    )
+    assert ":runtime:updateUiRegressionTest" in dev_check, (
+        "update and UI regressions must run before merge"
+    )
     for gate in (
-        'verifyFirstPartyPluginReadmes',
-        'checkOfficialPluginI18nCompleteness',
-        'checkOfficialPluginReadmes',
-        'checkDraftPackMetadata',
+        "verifyFirstPartyPluginReadmes",
+        "checkOfficialPluginI18nCompleteness",
+        "checkOfficialPluginReadmes",
+        "checkDraftPackMetadata",
     ):
-        assert gate in dev_check, f'{gate} must run in devCheck on every pull request'
-    assert 'checkLocalizedChangelogs' in covered, \
-        'release-notes data changes must stay gated by the required changelog render check'
+        assert gate in dev_check, f"{gate} must run in devCheck on every pull request"
+    assert "checkLocalizedChangelogs" in covered, (
+        "release-notes data changes must stay gated by the required changelog render check"
+    )
     for name in OPT_IN_TESTS:
-        assert name in bodies, f'missing opt-in task: {name}'
-        assert name not in covered | release, f'opt-in task became gated: {name}'
-        assert '"host verification"' in bodies[name], f'opt-in task must be labelled: {name}'
+        assert name in bodies, f"missing opt-in task: {name}"
+        assert name not in covered | release, f"opt-in task became gated: {name}"
+        assert '"host verification"' in bodies[name], f"opt-in task must be labelled: {name}"
     check_opt_in_gradle_tests(bodies, member_names(covered))
     for name in RETIRED_META_GATE_SELFTESTS:
-        assert name not in bodies, f'retired meta-gate selftest is back: {name}'
+        assert name not in bodies, f"retired meta-gate selftest is back: {name}"
     return covered
 
 
@@ -1043,52 +1298,60 @@ def check_opt_in_gradle_tests(bodies: dict[str, list[str]], covered: set[str]) -
     """Opt-in host-evidence Test tasks must stay registered and stay ungated."""
     module_bodies: dict[str, list[str]] = {}
     for relative in OPT_IN_GRADLE_TEST_SOURCES:
-        for name, tokens in task_bodies((ROOT / relative).read_text(encoding='utf-8')).items():
+        for name, tokens in task_bodies((ROOT / relative).read_text(encoding="utf-8")).items():
             module_bodies.setdefault(name, []).extend(tokens)
     gated_tokens = set()
     for name in covered:
         gated_tokens.update(bodies.get(name, ()))
     for name, evidence in OPT_IN_GRADLE_TESTS.items():
-        assert name not in OPT_IN_TESTS, f'{name} cannot be both an Exec and a Test opt-in lane'
-        assert name in module_bodies, f'missing opt-in Gradle test task: {name}'
-        assert f':runtime:{name}' not in gated_tokens, f'opt-in Gradle test became gated: {name}'
+        assert name not in OPT_IN_TESTS, f"{name} cannot be both an Exec and a Test opt-in lane"
+        assert name in module_bodies, f"missing opt-in Gradle test task: {name}"
+        assert f":runtime:{name}" not in gated_tokens, f"opt-in Gradle test became gated: {name}"
         body = module_bodies[name]
-        assert any(token in ('"verification"', '"host verification"') for token in body), \
-            f'opt-in Gradle test must declare a verification group: {name}'
-        assert 'includeTestsMatching' in body or 'excludeTestsMatching' in body, \
-            f'opt-in Gradle test must define its own explicit selection: {name}'
+        assert any(token in ('"verification"', '"host verification"') for token in body), (
+            f"opt-in Gradle test must declare a verification group: {name}"
+        )
+        assert "includeTestsMatching" in body or "excludeTestsMatching" in body, (
+            f"opt-in Gradle test must define its own explicit selection: {name}"
+        )
         for required in evidence:
-            assert f'"{required}"' in body, \
-                f'opt-in Gradle test must declare its evidence input: {name} -> {required}'
+            assert f'"{required}"' in body, (
+                f"opt-in Gradle test must declare its evidence input: {name} -> {required}"
+            )
     # The ordinary runtime suite must keep excluding the opt-in evidence classes so
     # enabling one lane cannot silently double-run them in the default suite.
-    ordinary = module_bodies.get('test', [])
-    for class_name in ('WarpAltMirrorReviewedArtifactsTest', 'ParameterLockReviewedArtifactsTest'):
-        assert any(class_name in token for token in ordinary), \
-            f'opt-in evidence class must stay excluded from :runtime:test: {class_name}'
-    assert any(token.startswith('legacyEvidenceTests') for token in ordinary), \
-        'the ordinary runtime suite must keep excluding legacy evidence tests'
+    ordinary = module_bodies.get("test", [])
+    for class_name in ("WarpAltMirrorReviewedArtifactsTest", "ParameterLockReviewedArtifactsTest"):
+        assert any(class_name in token for token in ordinary), (
+            f"opt-in evidence class must stay excluded from :runtime:test: {class_name}"
+        )
+    assert any(token.startswith("legacyEvidenceTests") for token in ordinary), (
+        "the ordinary runtime suite must keep excluding legacy evidence tests"
+    )
 
 
 def first_party_plugin_modules(root: Path) -> set[str]:
     """Every `:plugins:<slug>` module settings.gradle.kts includes, as a slug."""
-    settings = (root / 'settings.gradle.kts').read_text(encoding='utf-8')
+    settings = (root / "settings.gradle.kts").read_text(encoding="utf-8")
     return set(PLUGIN_INCLUDE.findall(settings))
 
 
 def roster_projects(root: Path, relative: str) -> set[str]:
     """One `:plugins:<slug>` per line in a packaging roster; `#` comments are free."""
-    lines = (root / relative).read_text(encoding='utf-8').splitlines()
-    return {line.strip().removeprefix(':plugins:')
-            for line in lines if line.strip() and not line.lstrip().startswith('#')}
+    lines = (root / relative).read_text(encoding="utf-8").splitlines()
+    return {
+        line.strip().removeprefix(":plugins:")
+        for line in lines
+        if line.strip() and not line.lstrip().startswith("#")
+    }
 
 
 def readme_delivery(root: Path, slug: str) -> str | None:
     """The `delivery:` value of a plugin README front matter, or None when it declares none."""
-    readme = root / 'plugins' / slug / 'README.md'
+    readme = root / "plugins" / slug / "README.md"
     if not readme.is_file():
         return None
-    match = re.search(r'^delivery:\s*(\S+)\s*$', readme.read_text(encoding='utf-8'), re.MULTILINE)
+    match = re.search(r"^delivery:\s*(\S+)\s*$", readme.read_text(encoding="utf-8"), re.MULTILINE)
     return match.group(1) if match else None
 
 
@@ -1108,33 +1371,43 @@ def check_plugin_registry(root: Path) -> None:
     role it implies instead of against the other roster.
     """
     included = first_party_plugin_modules(root)
-    assert included, 'settings.gradle.kts declares no :plugins: module'
+    assert included, "settings.gradle.kts declares no :plugins: module"
     release = roster_projects(root, RELEASE_ROSTER)
     market = roster_projects(root, MARKET_ROSTER)
-    market_manifest = {entry['project'].removeprefix(':plugins:')
-                       for entry in json.loads((root / MARKET_MANIFEST).read_text(encoding='utf-8'))['plugins']}
-    for roster, name in ((release, RELEASE_ROSTER), (market, MARKET_ROSTER),
-                         (market_manifest, MARKET_MANIFEST)):
+    market_manifest = {
+        entry["project"].removeprefix(":plugins:")
+        for entry in json.loads((root / MARKET_MANIFEST).read_text(encoding="utf-8"))["plugins"]
+    }
+    for roster, name in (
+        (release, RELEASE_ROSTER),
+        (market, MARKET_ROSTER),
+        (market_manifest, MARKET_MANIFEST),
+    ):
         unknown = sorted(roster - included)
-        assert not unknown, f'{name} lists modules settings.gradle.kts does not include: {unknown}'
+        assert not unknown, f"{name} lists modules settings.gradle.kts does not include: {unknown}"
     assert market == market_manifest, (
-        f'{MARKET_MANIFEST} and {MARKET_ROSTER} must select the same plugins; '
-        f'only in the manifest: {sorted(market_manifest - market)}; '
-        f'only in the roster: {sorted(market - market_manifest)}')
+        f"{MARKET_MANIFEST} and {MARKET_ROSTER} must select the same plugins; "
+        f"only in the manifest: {sorted(market_manifest - market)}; "
+        f"only in the roster: {sorted(market - market_manifest)}"
+    )
     unpublished = included - release - market
-    development_only = {slug for slug in included if readme_delivery(root, slug) == DEVELOPMENT_ONLY}
+    development_only = {
+        slug for slug in included if readme_delivery(root, slug) == DEVELOPMENT_ONLY
+    }
     assert unpublished == development_only, (
-        'a plugin outside every release/market roster must declare '
-        f'`delivery: {DEVELOPMENT_ONLY}` in its README, and vice versa; '
-        f'unrostered but not development-only: {sorted(unpublished - development_only)}; '
-        f'development-only but rostered: {sorted(development_only - unpublished)}')
+        "a plugin outside every release/market roster must declare "
+        f"`delivery: {DEVELOPMENT_ONLY}` in its README, and vice versa; "
+        f"unrostered but not development-only: {sorted(unpublished - development_only)}; "
+        f"development-only but rostered: {sorted(development_only - unpublished)}"
+    )
     # A rostered plugin states one of the published roles, so a copy-pasted development-only README
     # cannot hide behind a roster entry.
     for slug in sorted(release | market):
         delivery = readme_delivery(root, slug)
         assert delivery in PUBLISHED_DELIVERY, (
-            f'plugins/{slug} is rostered for publication but its README declares delivery={delivery!r}; '
-            f'expected one of {sorted(PUBLISHED_DELIVERY)}')
+            f"plugins/{slug} is rostered for publication but its README declares delivery={delivery!r}; "
+            f"expected one of {sorted(PUBLISHED_DELIVERY)}"
+        )
 
 
 def check_sources(root: Path, bodies: dict[str, list[str]], covered: set[str]) -> None:
@@ -1144,58 +1417,72 @@ def check_sources(root: Path, bodies: dict[str, list[str]], covered: set[str]) -
     for name in covered | OPT_IN_TESTS.keys():
         body = bodies.get(name, [])
         for index, token in enumerate(body[:-1]):
-            if token == 'commandLine' and body[index + 1] == '(':
-                end = balanced(body, index + 1, '(', ')')
+            if token == "commandLine" and body[index + 1] == "(":
+                end = balanced(body, index + 1, "(", ")")
                 if name in OPT_IN_TESTS:
-                    opt_in_commands[name] = [t.strip('"') for t in body[index + 2:end] if t.startswith('"')]
-                selected.extend(t.strip('"') for t in body[index + 2:end] if t.startswith('"'))
-    assert opt_in_commands == OPT_IN_TESTS, 'missing or changed opt-in execution command'
-    runner = root / 'scripts/test/run_host_tooling_selftest.py'
-    assert runner.relative_to(root).as_posix() in selected, 'host tooling runner must execute'
-    selected.extend(re.findall(r'"(test_[^"\n]+\.(?:py|sh))"', runner.read_text(encoding='utf-8')))
+                    opt_in_commands[name] = [
+                        t.strip('"') for t in body[index + 2 : end] if t.startswith('"')
+                    ]
+                selected.extend(t.strip('"') for t in body[index + 2 : end] if t.startswith('"'))
+    assert opt_in_commands == OPT_IN_TESTS, "missing or changed opt-in execution command"
+    runner = root / "scripts/test/run_host_tooling_selftest.py"
+    assert runner.relative_to(root).as_posix() in selected, "host tooling runner must execute"
+    selected.extend(re.findall(r'"(test_[^"\n]+\.(?:py|sh))"', runner.read_text(encoding="utf-8")))
     # Existing manual/evidence tests are an explicit inventory, never a wildcard:
     # adding a new source requires routing it or deliberately reviewing an exemption.
     manual = set(MANUAL_TESTS.split())
-    for file in sorted((root / 'scripts').rglob('test_*')):
-        if file.suffix not in ('.py', '.sh'):
+    for file in sorted((root / "scripts").rglob("test_*")):
+        if file.suffix not in (".py", ".sh"):
             continue
         relative = file.relative_to(root).as_posix()
-        module = relative[:-3].replace('/', '.') if file.suffix == '.py' else ''
-        assert (relative in selected or module in selected or
-                any(fnmatch.fnmatchcase(file.name, pattern) for pattern in selected) or
-                relative in manual or relative == 'scripts/test/test_ci_coverage.py'), f'ungated test: {relative}'
+        module = relative[:-3].replace("/", ".") if file.suffix == ".py" else ""
+        assert (
+            relative in selected
+            or module in selected
+            or any(fnmatch.fnmatchcase(file.name, pattern) for pattern in selected)
+            or relative in manual
+            or relative == "scripts/test/test_ci_coverage.py"
+        ), f"ungated test: {relative}"
     # Java test directories must belong to a module included in settings, where
     # checkCompletedCommit discovers its ordinary Test task automatically.
     # buildSrc is a special Gradle build that settings.gradle.kts cannot list; its
     # tests run through the explicit `:buildSrc:test` CI step instead.
-    settings = (root / 'settings.gradle.kts').read_text(encoding='utf-8')
-    ci_workflow = (root / '.github/workflows/ci.yml').read_text(encoding='utf-8')
+    settings = (root / "settings.gradle.kts").read_text(encoding="utf-8")
+    ci_workflow = (root / ".github/workflows/ci.yml").read_text(encoding="utf-8")
     # A module may live at a directory other than its include name
     # (`project(":name").projectDir = file("dir")`); resolve those mappings so
     # directory-derived paths are matched against the registered include name.
     dir_includes = {
         match.group(2): match.group(1).lstrip(chr(58))
         for match in re.finditer(
-            r'project\("([^"]+)"\)\.projectDir\s*=\s*file\("([^"]+)"\)', settings)
+            r'project\("([^"]+)"\)\.projectDir\s*=\s*file\("([^"]+)"\)', settings
+        )
     }
-    for source in root.glob('**/src/test/java'):
-        if 'build' in source.relative_to(root).parts:
+    for source in root.glob("**/src/test/java"):
+        if "build" in source.relative_to(root).parts:
             continue
         module = source.parents[2]
         relative_module = module.relative_to(root).as_posix()
-        path = ':' + relative_module.replace('/', ':')
-        assert (module / 'build.gradle.kts').is_file(), f'test source without module: {source}'
-        if path == ':buildSrc':
-            assert ':buildSrc:test' in ci_workflow, (
-                'buildSrc tests are not run by CI; add a `:buildSrc:test` step to ci.yml')
+        path = ":" + relative_module.replace("/", ":")
+        assert (module / "build.gradle.kts").is_file(), f"test source without module: {source}"
+        if path == ":buildSrc":
+            assert ":buildSrc:test" in ci_workflow, (
+                "buildSrc tests are not run by CI; add a `:buildSrc:test` step to ci.yml"
+            )
             continue
         registered = dir_includes.get(relative_module, path.lstrip(chr(58)))
-        assert f'"{registered}"' in settings or f'"{path}"' in settings, f'test module omitted from settings: {path}'
+        assert f'"{registered}"' in settings or f'"{path}"' in settings, (
+            f"test module omitted from settings: {path}"
+        )
 
 
 OPT_IN_TESTS = {
-    'worktreeIdGateTest': ['bash', 'scripts/test/test_worktree_id_gate.sh'],
-    'modelImport3dHostToolingTest': ['python3', 'validation/model-import-3d-host-probe/test-tooling.py', 'test_model_import_3d_*.py'],
+    "worktreeIdGateTest": ["bash", "scripts/test/test_worktree_id_gate.sh"],
+    "modelImport3dHostToolingTest": [
+        "python3",
+        "validation/model-import-3d-host-probe/test-tooling.py",
+        "test_model_import_3d_*.py",
+    ],
 }
 
 # Opt-in Gradle Test tasks that need separately supplied Cubism bytecode evidence.
@@ -1204,19 +1491,20 @@ OPT_IN_TESTS = {
 # task through explicit filters. Listing them here keeps each one an intentional,
 # reviewable lane instead of an orphaned task nobody runs.
 OPT_IN_GRADLE_TESTS = {
-    'warpAltMirrorArtifactTest': ['TURBOISM_CUBISM_REF_ROOT'],
-    'parameterLockArtifactTest': ['TURBOISM_CUBISM_REF_ROOT'],
-    'legacyCubismEvidenceTest': ['turboism.test.cubismEditorJar', 'turboism.test.verificationDir'],
+    "warpAltMirrorArtifactTest": ["TURBOISM_CUBISM_REF_ROOT"],
+    "parameterLockArtifactTest": ["TURBOISM_CUBISM_REF_ROOT"],
+    "legacyCubismEvidenceTest": ["turboism.test.cubismEditorJar", "turboism.test.verificationDir"],
 }
 
 # Test tasks that are deliberately only reachable through their own opt-in lane.
-OPT_IN_GRADLE_TEST_SOURCES = ('runtime/build.gradle.kts',)
+OPT_IN_GRADLE_TEST_SOURCES = ("runtime/build.gradle.kts",)
 
 # Third-order meta-gates removed by the centralization slice: they proved the wiring
 # and negative fixtures of other gates rather than the product. Keeping the names
 # here makes an accidental re-introduction a review decision instead of a silent
 # return of the task the slice deleted.
-RETIRED_META_GATE_SELFTESTS = frozenset("""
+RETIRED_META_GATE_SELFTESTS = frozenset(
+    """
 checkAstGrepSelfTest checkCodeQualitySelfTest checkCompatibilityMatrixSelfTest
 checkDependencyInventorySelfTest checkDraftPackMetadataSelfTest
 checkEditorModelAliasesSelfTest checkExternalPluginTemplateSelfTest
@@ -1226,7 +1514,8 @@ checkModuleBoundariesSelfTest checkRemoteHygieneSelfTest checkReviewedReleasesSe
 checkSdkCubismEditorAnnotationsSelfTest checkTestCorpusSelfTest
 checkThrowableContainmentSelfTest checkVerificationSourcesSelfTest
 generateClassPinsSelfTest
-""".split())
+""".split()
+)
 
 # Negative-fixture suites whose meta-gate selftest task was retired above. The
 # checker each one exercises is still an executing gate; the fixtures stay an
@@ -1301,7 +1590,7 @@ scripts/test_corpus.py
 def self_test() -> None:
     # The manifest grammar: declaration order, route kinds and the fail-closed cases the
     # contract depends on. The Kotlin reader proves the same rules against the same shape.
-    source = '''
+    source = """
         # A comment, and blank lines, are free.
 
         aggregate devCheck group="verification" owner=".github/workflows/ci.yml:76" harm="h" description="d"
@@ -1313,142 +1602,214 @@ def self_test() -> None:
         manual checkManual reason="on demand" doc="docs/gates.md:1"
         opt-in verifySelectionBrushJar reason="module check anchor"
         orphan checkLegacyTargetSelection reason="runs nowhere"
-    '''
-    manifest = parse_manifest(source, 'gates.txt')
-    assert manifest.order == ('devCheck', 'release')
-    assert manifest.aggregates['release'].release_flags
-    assert manifest.aggregates['release'].members == ('devCheck', 'checkNewSelfTest')
-    assert manifest.routes['checkManual'].kind == 'manual'
-    assert manifest.routes['checkManual'].documentation == 'docs/gates.md:1'
-    assert manifest.is_routed('checkLegacyTargetSelection')
-    assert not manifest.is_routed('checkOne')
+    """
+    manifest = parse_manifest(source, "gates.txt")
+    assert manifest.order == ("devCheck", "release")
+    assert manifest.aggregates["release"].release_flags
+    assert manifest.aggregates["release"].members == ("devCheck", "checkNewSelfTest")
+    assert manifest.routes["checkManual"].kind == "manual"
+    assert manifest.routes["checkManual"].documentation == "docs/gates.md:1"
+    assert manifest.is_routed("checkLegacyTargetSelection")
+    assert not manifest.is_routed("checkOne")
     graph = aggregate_graph(manifest)
-    assert reachable(graph, {'release'}) == {
-        'release', 'devCheck', 'checkOne', '@all-module-tests', 'checkNewSelfTest'}
+    assert reachable(graph, {"release"}) == {
+        "release",
+        "devCheck",
+        "checkOne",
+        "@all-module-tests",
+        "checkNewSelfTest",
+    }
     # An orphan is a tombstone, not a free pass: dropping the route line must redden the rule
     # that keeps every declared gate wired.
-    inventory = {name: [] for name in ('checkOne', 'checkNewSelfTest',
-                                       'checkLegacyTargetSelection', 'checkManual')}
+    inventory = {
+        name: []
+        for name in ("checkOne", "checkNewSelfTest", "checkLegacyTargetSelection", "checkManual")
+    }
     assert ungated_tasks(inventory, dependency_graph(inventory) | graph, manifest) == []
-    unrouted = parse_manifest(source.replace(
-        'orphan checkLegacyTargetSelection reason="runs nowhere"', ''), 'gates.txt')
-    assert ungated_tasks(inventory, dependency_graph(inventory) | aggregate_graph(unrouted),
-                         unrouted) == ['checkLegacyTargetSelection']
-    graph['release'].remove('devCheck')
-    assert 'checkOne' not in reachable(graph, {'release'})
-    full = 'aggregate devCheck group="g" owner=".github/workflows/ci.yml:1" harm="h" description="d"'
+    unrouted = parse_manifest(
+        source.replace('orphan checkLegacyTargetSelection reason="runs nowhere"', ""), "gates.txt"
+    )
+    assert ungated_tasks(
+        inventory, dependency_graph(inventory) | aggregate_graph(unrouted), unrouted
+    ) == ["checkLegacyTargetSelection"]
+    graph["release"].remove("devCheck")
+    assert "checkOne" not in reachable(graph, {"release"})
+    full = (
+        'aggregate devCheck group="g" owner=".github/workflows/ci.yml:1" harm="h" description="d"'
+    )
     for broken, expected in (
-            ('member devCheck checkOne', 'undeclared aggregate'),
-            ('manual checkOne', 'missing reason'),
-            (full + '\n' + full, 'declared twice')):
+        ("member devCheck checkOne", "undeclared aggregate"),
+        ("manual checkOne", "missing reason"),
+        (full + "\n" + full, "declared twice"),
+    ):
         try:
-            parse_manifest(broken, 'gates.txt')
+            parse_manifest(broken, "gates.txt")
         except AssertionError as err:
             assert expected in str(err), (broken, expected, str(err))
         else:
-            raise AssertionError(f'malformed manifest accepted: {broken}')
+            raise AssertionError(f"malformed manifest accepted: {broken}")
 
-    for option in ('--dry-run', '-x test', '--tests Foo'):
-        workflow = {'jobs': {'ci': {'steps': [{'run': f'./gradlew devCheck checkCompletedCommit {option}'}]}}}
+    for option in ("--dry-run", "-x test", "--tests Foo"):
+        workflow = {
+            "jobs": {
+                "ci": {"steps": [{"run": f"./gradlew devCheck checkCompletedCommit {option}"}]}
+            }
+        }
         try:
             gate_commands(workflow)
         except AssertionError:
             pass
         else:
-            raise AssertionError(f'gate bypass accepted: {option}')
+            raise AssertionError(f"gate bypass accepted: {option}")
 
     try:
-        gate_commands({'jobs': {'ci': {'steps': [
-            {'run': 'xvfb-run -a echo ./gradlew devCheck checkCompletedCommit'}]}}})
+        gate_commands(
+            {
+                "jobs": {
+                    "ci": {
+                        "steps": [
+                            {"run": "xvfb-run -a echo ./gradlew devCheck checkCompletedCommit"}
+                        ]
+                    }
+                }
+            }
+        )
     except AssertionError:
         pass
     else:
-        raise AssertionError('xvfb wrapping echo accepted')
+        raise AssertionError("xvfb wrapping echo accepted")
 
     def rejected(steps: list[dict], expected: str, gate: str | None = None, **options) -> None:
         try:
-            gate_commands({'jobs': {'gate': {'steps': steps}}}, gate, **options)
+            gate_commands({"jobs": {"gate": {"steps": steps}}}, gate, **options)
         except AssertionError as err:
             assert expected in str(err), (steps, expected, str(err))
         else:
-            raise AssertionError(f'gate bypass accepted: {expected}')
+            raise AssertionError(f"gate bypass accepted: {expected}")
 
     display = "xvfb-run -a -s '-screen 0 1920x1080x24' "
-    identity = '-PinstallerVersion=${VERSION} -PturboismRelease=true'
-    release = {'run': display + './gradlew --no-daemon checkRelease ' + identity}
-    install = {'run': 'sudo apt-get install --yes xvfb'}
+    identity = "-PinstallerVersion=${VERSION} -PturboismRelease=true"
+    release = {"run": display + "./gradlew --no-daemon checkRelease " + identity}
+    install = {"run": "sudo apt-get install --yes xvfb"}
     formal = dict(gate=FORMAL_RELEASE_GATE, release_flags=True, require_xvfb=True)
 
     # The formal gate must execute under xvfb-run with xvfb installed beforehand.
-    rejected([{'run': './gradlew --no-daemon checkRelease ' + identity}],
-             'release gate must execute under xvfb-run', **formal)
-    for disguise in ({'run': 'echo sudo apt-get install --yes xvfb'},
-                     {'run': 'false && sudo apt-get install --yes xvfb'},
-                     {'run': 'sudo apt-get install --yes --simulate xvfb'},
-                     {'run': 'sudo apt-get remove install xvfb'}):
-        rejected([disguise, release], 'release gate requires xvfb to be installed', **formal)
-    for steps in ([release, install], [{'run': release['run'] + '\n' + install['run']}]):
-        rejected(steps, 'release gate requires xvfb to be installed', **formal)
-    assert gate_commands({'jobs': {'release': {'steps': [install, {'run': '# ' + release['run']}]}}},
-                         **formal) == [], 'commented-out checkRelease must yield no executable command'
+    rejected(
+        [{"run": "./gradlew --no-daemon checkRelease " + identity}],
+        "release gate must execute under xvfb-run",
+        **formal,
+    )
+    for disguise in (
+        {"run": "echo sudo apt-get install --yes xvfb"},
+        {"run": "false && sudo apt-get install --yes xvfb"},
+        {"run": "sudo apt-get install --yes --simulate xvfb"},
+        {"run": "sudo apt-get remove install xvfb"},
+    ):
+        rejected([disguise, release], "release gate requires xvfb to be installed", **formal)
+    for steps in ([release, install], [{"run": release["run"] + "\n" + install["run"]}]):
+        rejected(steps, "release gate requires xvfb to be installed", **formal)
+    assert (
+        gate_commands(
+            {"jobs": {"release": {"steps": [install, {"run": "# " + release["run"]}]}}}, **formal
+        )
+        == []
+    ), "commented-out checkRelease must yield no executable command"
 
     # Arbitrary step conditions stay forbidden even when CI event partitioning is allowed.
-    rejected([{'if': "github.ref == 'refs/heads/other'", 'run': './gradlew --no-daemon devCheck'}],
-             'conditional gate', PR_FAST_GATE, allow_event_partition=True)
+    rejected(
+        [{"if": "github.ref == 'refs/heads/other'", "run": "./gradlew --no-daemon devCheck"}],
+        "conditional gate",
+        PR_FAST_GATE,
+        allow_event_partition=True,
+    )
     assert gate_commands(
-        {'jobs': {'ci': {'steps': [{'if': PR_EVENT_CONDITION, 'run': './gradlew --no-daemon devCheck'}]}}},
-        PR_FAST_GATE, allow_event_partition=True) == [['--no-daemon', PR_FAST_GATE]]
-    packaging = {'run': './gradlew --no-daemon checkReleasePackaging ' + identity + ' --console=plain'}
-    assert gate_commands({'jobs': {'packaging': {'steps': [packaging]}}},
-                         PACKAGING_GATE, release_flags=True) == [['--no-daemon', PACKAGING_GATE, '--console=plain']]
-    assert gate_commands({'jobs': {'packaging': {'steps': [release]}}}, PACKAGING_GATE) == [], \
-        'gate filtering must not treat the formal gate as the packaging gate'
+        {
+            "jobs": {
+                "ci": {
+                    "steps": [{"if": PR_EVENT_CONDITION, "run": "./gradlew --no-daemon devCheck"}]
+                }
+            }
+        },
+        PR_FAST_GATE,
+        allow_event_partition=True,
+    ) == [["--no-daemon", PR_FAST_GATE]]
+    packaging = {
+        "run": "./gradlew --no-daemon checkReleasePackaging " + identity + " --console=plain"
+    }
+    assert gate_commands(
+        {"jobs": {"packaging": {"steps": [packaging]}}}, PACKAGING_GATE, release_flags=True
+    ) == [["--no-daemon", PACKAGING_GATE, "--console=plain"]]
+    assert gate_commands({"jobs": {"packaging": {"steps": [release]}}}, PACKAGING_GATE) == [], (
+        "gate filtering must not treat the formal gate as the packaging gate"
+    )
     for broken, expected in (
-            ('./gradlew --no-daemon checkReleasePackaging -PinstallerVersion=1.0.0 -PturboismRelease=true',
-             'installer identity must come from the build identity'),
-            ('./gradlew --no-daemon checkReleasePackaging -PinstallerVersion=${VERSION}',
-             'release gate must set -PturboismRelease=true')):
-        rejected([{'run': broken}], expected, PACKAGING_GATE, release_flags=True)
+        (
+            "./gradlew --no-daemon checkReleasePackaging -PinstallerVersion=1.0.0 -PturboismRelease=true",
+            "installer identity must come from the build identity",
+        ),
+        (
+            "./gradlew --no-daemon checkReleasePackaging -PinstallerVersion=${VERSION}",
+            "release gate must set -PturboismRelease=true",
+        ),
+    ):
+        rejected([{"run": broken}], expected, PACKAGING_GATE, release_flags=True)
 
     # Inline `${{ ... }}` expressions inside step `run:` blocks must be rejected,
     # while `env:`, `if:`, and `with:` remain valid places for GitHub Actions expressions.
     try:
         check_no_inline_run_expressions(
-            {'jobs': {'sign': {'steps': [{'name': 'Unsafe', 'run': 'echo "${{ inputs.version }}"'}]}}},
-            'fixture.yml')
+            {
+                "jobs": {
+                    "sign": {"steps": [{"name": "Unsafe", "run": 'echo "${{ inputs.version }}"'}]}
+                }
+            },
+            "fixture.yml",
+        )
     except AssertionError as err:
-        assert 'fixture.yml' in str(err) and '${{ inputs.version }}' in str(err), str(err)
+        assert "fixture.yml" in str(err) and "${{ inputs.version }}" in str(err), str(err)
     else:
-        raise AssertionError('inline run expression accepted')
+        raise AssertionError("inline run expression accepted")
     check_no_inline_run_expressions(
-        {'jobs': {'sign': {
-            'if': "${{ inputs.channel == 'stable' }}",
-            'steps': [
-                {'uses': 'actions/checkout@v4', 'with': {'ref': '${{ inputs.source_sha }}'}},
-                {'name': 'Safe', 'env': {'VERSION': '${{ inputs.version }}'}, 'run': 'echo "$VERSION"'},
-            ],
-        }}},
-        'safe-fixture.yml')
+        {
+            "jobs": {
+                "sign": {
+                    "if": "${{ inputs.channel == 'stable' }}",
+                    "steps": [
+                        {
+                            "uses": "actions/checkout@v4",
+                            "with": {"ref": "${{ inputs.source_sha }}"},
+                        },
+                        {
+                            "name": "Safe",
+                            "env": {"VERSION": "${{ inputs.version }}"},
+                            "run": 'echo "$VERSION"',
+                        },
+                    ],
+                }
+            }
+        },
+        "safe-fixture.yml",
+    )
 
     # Workflow path coverage contract for scope shared_exact and shared_prefixes.
-    sample_exact = {'gradle.properties', 'plugins/build.gradle.kts'}
-    sample_prefixes = {'sdk/', 'plugins/shared/'}
+    sample_exact = {"gradle.properties", "plugins/build.gradle.kts"}
+    sample_prefixes = {"sdk/", "plugins/shared/"}
     _check_shared_inputs_covered(
-        'fixture.yml',
-        'on.pull_request.paths',
-        ['gradle.properties', 'plugins/**', 'sdk/**'],
+        "fixture.yml",
+        "on.pull_request.paths",
+        ["gradle.properties", "plugins/**", "sdk/**"],
         sample_exact,
         sample_prefixes,
     )
     for bad_paths, expected in (
-        (['plugins/**', 'sdk/**'], 'gradle.properties'),
-        (['gradle.properties', 'plugins/**'], 'sdk/'),
-        (['gradle.properties', 'plugins/**', 'sdk/*'], 'sdk/'),
+        (["plugins/**", "sdk/**"], "gradle.properties"),
+        (["gradle.properties", "plugins/**"], "sdk/"),
+        (["gradle.properties", "plugins/**", "sdk/*"], "sdk/"),
     ):
         try:
             _check_shared_inputs_covered(
-                'fixture.yml',
-                'on.pull_request.paths',
+                "fixture.yml",
+                "on.pull_request.paths",
                 bad_paths,
                 sample_exact,
                 sample_prefixes,
@@ -1456,7 +1817,7 @@ def self_test() -> None:
         except AssertionError as err:
             assert expected in str(err), (bad_paths, expected, str(err))
         else:
-            raise AssertionError(f'uncovered shared input accepted: {bad_paths}')
+            raise AssertionError(f"uncovered shared input accepted: {bad_paths}")
 
     self_test_affected_selector()
 
@@ -1464,12 +1825,12 @@ def self_test() -> None:
 def completed_commit_only_root_gates(manifest: Manifest) -> set[str]:
     """Return root `check*` tasks in `checkCompletedCommit` outside `devCheck` and `checkIntegration`."""
     graph = aggregate_graph(manifest)
-    completed = reachable(graph, {'checkCompletedCommit'}) - {'checkCompletedCommit'}
-    excluded = reachable(graph, {'devCheck', 'checkIntegration'})
+    completed = reachable(graph, {"checkCompletedCommit"}) - {"checkCompletedCommit"}
+    excluded = reachable(graph, {"devCheck", "checkIntegration"})
     return {
         name
         for name in completed - excluded
-        if name.startswith('check') and ':' not in name and not name.startswith('@')
+        if name.startswith("check") and ":" not in name and not name.startswith("@")
     }
 
 
@@ -1481,37 +1842,42 @@ def check_affected_selector_root_gate_coverage(
     """Assert every `checkCompletedCommit`-only root `check*` gate is mapped or explicitly excluded."""
     overlap = sorted(set(rules) & set(exclusions))
     assert not overlap, (
-        'select_affected_tests.py cannot both map and exclude the same root gate(s): '
-        f'{overlap}'
+        f"select_affected_tests.py cannot both map and exclude the same root gate(s): {overlap}"
     )
     empty_rules = sorted(
-        name for name, rule in rules.items()
-        if not (getattr(rule, 'exact', None) or getattr(rule, 'prefixes', None) or getattr(rule, 'globs', None))
+        name
+        for name, rule in rules.items()
+        if not (
+            getattr(rule, "exact", None)
+            or getattr(rule, "prefixes", None)
+            or getattr(rule, "globs", None)
+        )
     )
     assert not empty_rules, (
-        f'select_affected_tests.py ROOT_GATE_RULES entries must declare at least one path matcher: {empty_rules}'
+        f"select_affected_tests.py ROOT_GATE_RULES entries must declare at least one path matcher: {empty_rules}"
     )
     blank_exclusions = sorted(
-        name for name, reason in exclusions.items()
+        name
+        for name, reason in exclusions.items()
         if not isinstance(reason, str) or not reason.strip()
     )
     assert not blank_exclusions, (
-        f'select_affected_tests.py ROOT_GATE_EXCLUSIONS entries must provide a non-empty reason: {blank_exclusions}'
+        f"select_affected_tests.py ROOT_GATE_EXCLUSIONS entries must provide a non-empty reason: {blank_exclusions}"
     )
 
     required = completed_commit_only_root_gates(manifest)
     covered = set(rules) | set(exclusions)
     missing = sorted(required - covered)
     assert not missing, (
-        'gradle/gates.txt declares checkCompletedCommit-only root gate(s) missing from '
-        'scripts/select_affected_tests.py ROOT_GATE_RULES / ROOT_GATE_EXCLUSIONS: '
-        f'{missing}'
+        "gradle/gates.txt declares checkCompletedCommit-only root gate(s) missing from "
+        "scripts/select_affected_tests.py ROOT_GATE_RULES / ROOT_GATE_EXCLUSIONS: "
+        f"{missing}"
     )
     stale = sorted(covered - required)
     assert not stale, (
-        'scripts/select_affected_tests.py ROOT_GATE_RULES / ROOT_GATE_EXCLUSIONS lists '
-        'stale gate(s) not exclusive to checkCompletedCommit in gradle/gates.txt: '
-        f'{stale}'
+        "scripts/select_affected_tests.py ROOT_GATE_RULES / ROOT_GATE_EXCLUSIONS lists "
+        "stale gate(s) not exclusive to checkCompletedCommit in gradle/gates.txt: "
+        f"{stale}"
     )
 
 
@@ -1521,12 +1887,14 @@ def self_test_affected_selector() -> None:
         sys.path.insert(0, str(ROOT))
     from scripts import select_affected_tests
 
-    settings_text = (ROOT / 'settings.gradle.kts').read_text(encoding='utf-8')
+    settings_text = (ROOT / "settings.gradle.kts").read_text(encoding="utf-8")
     dir_to_project = select_affected_tests.parse_subprojects(settings_text)
     all_module_tasks = select_affected_tests.all_module_test_tasks(dir_to_project)
     all_root_gates = select_affected_tests.all_root_gate_tasks()
     all_fallback_tasks = select_affected_tests.all_fallback_tasks(dir_to_project)
-    reverse_deps, external_src_dirs = select_affected_tests.build_project_graph(ROOT, dir_to_project)
+    reverse_deps, external_src_dirs = select_affected_tests.build_project_graph(
+        ROOT, dir_to_project
+    )
 
     def select(paths: list[str]) -> list[str]:
         return select_affected_tests.select_test_tasks(
@@ -1537,184 +1905,204 @@ def self_test_affected_selector() -> None:
             external_src_dirs=external_src_dirs,
         )
 
-    assert ':plugins:demo:test' in all_module_tasks and ':runtime:test' in all_module_tasks
-    assert ':core-contract:test' in all_module_tasks
-    assert 'checkFrameworkUpdateTooling' in all_root_gates and 'checkHostToolingSelfTest' in all_root_gates
+    assert ":plugins:demo:test" in all_module_tasks and ":runtime:test" in all_module_tasks
+    assert ":core-contract:test" in all_module_tasks
+    assert (
+        "checkFrameworkUpdateTooling" in all_root_gates
+        and "checkHostToolingSelfTest" in all_root_gates
+    )
     assert set(all_module_tasks).issubset(all_fallback_tasks)
     assert set(all_root_gates).issubset(all_fallback_tasks)
 
     # Leaf plugin README and Java source stay narrowly scoped (checkSdkApiCurrent runs in devCheck).
-    assert select(['plugins/paste-in-place/README.md']) == [':plugins:paste-in-place:test']
-    assert select(['plugins/paste-in-place/src/main/java/Paste.java']) == [
-        ':plugins:paste-in-place:test',
+    assert select(["plugins/paste-in-place/README.md"]) == [":plugins:paste-in-place:test"]
+    assert select(["plugins/paste-in-place/src/main/java/Paste.java"]) == [
+        ":plugins:paste-in-place:test",
     ]
     # Direct + reverse dependent resolution.
-    assert select(['plugins/demo/src/main/java/Demo.java']) == [
-        ':plugins:demo:test',
-        ':testing:integration-tests:test',
+    assert select(["plugins/demo/src/main/java/Demo.java"]) == [
+        ":plugins:demo:test",
+        ":testing:integration-tests:test",
     ]
-    assert select(['runtime/src/main/java/App.java']) == [
-        ':bootstrap:test',
-        ':runtime:test',
-        ':testing:integration-tests:test',
+    assert select(["runtime/src/main/java/App.java"]) == [
+        ":bootstrap:test",
+        ":runtime:test",
+        ":testing:integration-tests:test",
     ]
-    assert select(['plugins/demo/README.md', 'runtime/src/main/java/App.java']) == [
-        ':bootstrap:test',
-        ':plugins:demo:test',
-        ':runtime:test',
-        ':testing:integration-tests:test',
+    assert select(["plugins/demo/README.md", "runtime/src/main/java/App.java"]) == [
+        ":bootstrap:test",
+        ":plugins:demo:test",
+        ":runtime:test",
+        ":testing:integration-tests:test",
     ]
     # Multi-hop reverse plugin dependencies: atlas-maxrects-bssf -> atlas-bitmask-nesting -> atlas-folder-layout (+ integration-tests).
-    assert select(['plugins/atlas-maxrects-bssf/src/main/java/Packer.java']) == [
-        ':plugins:atlas-bitmask-nesting:test',
-        ':plugins:atlas-folder-layout:test',
-        ':plugins:atlas-maxrects-bssf:test',
-        ':testing:integration-tests:test',
+    assert select(["plugins/atlas-maxrects-bssf/src/main/java/Packer.java"]) == [
+        ":plugins:atlas-bitmask-nesting:test",
+        ":plugins:atlas-folder-layout:test",
+        ":plugins:atlas-maxrects-bssf:test",
+        ":testing:integration-tests:test",
     ]
     # Shared plugin source trees under plugins/shared/ map to all compiling plugins + reverse dependents.
-    assert select(['plugins/shared/psd/src/main/java/Foo.java']) == [
-        ':plugins:mcp:test',
-        ':plugins:psd-clip-mask-import:test',
-        ':testing:integration-tests:test',
+    assert select(["plugins/shared/psd/src/main/java/Foo.java"]) == [
+        ":plugins:mcp:test",
+        ":plugins:psd-clip-mask-import:test",
+        ":testing:integration-tests:test",
     ]
-    assert select(['plugins/shared/declarative-mesh/src/main/java/Bar.java']) == [
-        ':plugins:mcp:test',
-        ':plugins:turbo-mesh:test',
-        ':testing:integration-tests:test',
+    assert select(["plugins/shared/declarative-mesh/src/main/java/Bar.java"]) == [
+        ":plugins:mcp:test",
+        ":plugins:turbo-mesh:test",
+        ":testing:integration-tests:test",
     ]
-    assert select(['plugins/shared/settings-binding/src/main/java/Baz.java']) == [
-        ':plugins:protected-export:test',
-        ':plugins:webdav-backup:test',
+    assert select(["plugins/shared/settings-binding/src/main/java/Baz.java"]) == [
+        ":plugins:protected-export:test",
+        ":plugins:webdav-backup:test",
     ]
     # External rootProject.file(...) java.srcDir consumer.
-    assert select(['validation/shared/src/dev/turboism/validation/shared/Foo.java']) == [
-        ':testing:integration-tests:test',
+    assert select(["validation/shared/src/dev/turboism/validation/shared/Foo.java"]) == [
+        ":testing:integration-tests:test",
     ]
     # testing/test-support fans out via buildSrc plugin conventions + direct dependents.
-    test_support_tasks = set(select(['testing/test-support/src/main/java/Support.java']))
+    test_support_tasks = set(select(["testing/test-support/src/main/java/Support.java"]))
     assert {
-        ':testing:test-support:test',
-        ':bootstrap:test',
-        ':runtime:test',
-        ':testing:integration-tests:test',
-        ':plugins:demo:test',
-        ':plugins:mcp:test',
-        ':plugins:paste-in-place:test',
+        ":testing:test-support:test",
+        ":bootstrap:test",
+        ":runtime:test",
+        ":testing:integration-tests:test",
+        ":plugins:demo:test",
+        ":plugins:mcp:test",
+        ":plugins:paste-in-place:test",
     }.issubset(test_support_tasks)
-    assert ':sdk:test' not in test_support_tasks and ':core-contract:test' not in test_support_tasks
+    assert ":sdk:test" not in test_support_tasks and ":core-contract:test" not in test_support_tasks
 
     # Path-to-root-gate mapping checks for checkCompletedCommit-only gates.
-    assert select(['.github/workflows/release.yml']) == ['checkFrameworkUpdateTooling']
-    assert select(['./.github/workflows/release-github-only.yml']) == ['checkFrameworkUpdateTooling']
-    assert select(['packaging/framework-update-layout.json']) == [
-        'checkBootstrapReceipt',
-        'checkFrameworkUpdateTooling',
+    assert select([".github/workflows/release.yml"]) == ["checkFrameworkUpdateTooling"]
+    assert select(["./.github/workflows/release-github-only.yml"]) == [
+        "checkFrameworkUpdateTooling"
     ]
-    assert select(['docs/cubism-version-matrix/verification-table.md']) == ['checkHostToolingSelfTest']
-    assert select(['scripts/test/test_host_validation_static_gates.py']) == ['checkHostToolingSelfTest']
-    assert select(['scripts/verification-sources/model-update-targets.json']) == ['checkVerificationSources']
+    assert select(["packaging/framework-update-layout.json"]) == [
+        "checkBootstrapReceipt",
+        "checkFrameworkUpdateTooling",
+    ]
+    assert select(["docs/cubism-version-matrix/verification-table.md"]) == [
+        "checkHostToolingSelfTest"
+    ]
+    assert select(["scripts/test/test_host_validation_static_gates.py"]) == [
+        "checkHostToolingSelfTest"
+    ]
+    assert select(["scripts/verification-sources/model-update-targets.json"]) == [
+        "checkVerificationSources"
+    ]
     # SDK snapshot gates are promoted into devCheck and no longer managed by ROOT_GATE_RULES.
-    assert 'checkSdkApiCurrent' not in all_root_gates
-    assert 'checkPythonSdkApiCurrent' not in all_root_gates
-    assert select_affected_tests.select_root_gate_tasks(['sdk/api-contracts/current.txt']) == []
-    assert select(['scripts/test/test_sdk_api_baseline.sh']) == [
-        'checkHostToolingSelfTest',
-        'checkSdkApiBaselineTool',
+    assert "checkSdkApiCurrent" not in all_root_gates
+    assert "checkPythonSdkApiCurrent" not in all_root_gates
+    assert select_affected_tests.select_root_gate_tasks(["sdk/api-contracts/current.txt"]) == []
+    assert select(["scripts/test/test_sdk_api_baseline.sh"]) == [
+        "checkHostToolingSelfTest",
+        "checkSdkApiBaselineTool",
     ]
-    assert select(['scripts/test/test_bootstrap_receipt.py']) == [
-        'checkBootstrapReceipt',
-        'checkHostToolingSelfTest',
+    assert select(["scripts/test/test_bootstrap_receipt.py"]) == [
+        "checkBootstrapReceipt",
+        "checkHostToolingSelfTest",
     ]
-    assert select(['scripts/test/test_render_localized_changelogs.py']) == [
-        'checkHostToolingSelfTest',
-        'checkLocalizedChangelogsSelfTest',
+    assert select(["scripts/test/test_render_localized_changelogs.py"]) == [
+        "checkHostToolingSelfTest",
+        "checkLocalizedChangelogsSelfTest",
     ]
-    assert select(['scripts/test/test_structured_changelog.py']) == [
-        'checkHostToolingSelfTest',
-        'checkStructuredChangelogSelfTest',
+    assert select(["scripts/test/test_structured_changelog.py"]) == [
+        "checkHostToolingSelfTest",
+        "checkStructuredChangelogSelfTest",
     ]
-    assert select(['scripts/test/test_image_performance_probe.py']) == [
-        'checkHostToolingSelfTest',
-        'checkPerformanceProbeReports',
+    assert select(["scripts/test/test_image_performance_probe.py"]) == [
+        "checkHostToolingSelfTest",
+        "checkPerformanceProbeReports",
     ]
-    assert select(['scripts/plugin_event_metadata.py']) == ['checkPluginEventReference']
-    assert 'checkPluginEventReference' in select(['plugins/demo/src/main/resources/META-INF/turboism/plugin.json'])
-    assert select(['testing/host-validation/image-archive/test/NativeHookHandlesTest.java']) == [
-        'checkNativeHookHandles',
-        'checkNativeTextureFactorySelection',
+    assert select(["scripts/plugin_event_metadata.py"]) == ["checkPluginEventReference"]
+    assert "checkPluginEventReference" in select(
+        ["plugins/demo/src/main/resources/META-INF/turboism/plugin.json"]
+    )
+    assert select(["testing/host-validation/image-archive/test/NativeHookHandlesTest.java"]) == [
+        "checkNativeHookHandles",
+        "checkNativeTextureFactorySelection",
     ]
 
     # Non-code docs outside module directories remain fast (no module tests or root gates).
-    assert select(['docs/README.md']) == []
+    assert select(["docs/README.md"]) == []
 
     # Python SDK generator, runtime template, API tooling, and Python SDK unit tests
     # trigger the targeted Python SDK PR gates without pulling in unrelated module tests
     # (deduplicating checkPythonSdkSelfTest whenever checkHostToolingSelfTest is already selected).
-    assert select(['scripts/generate_python_sdk.py']) == [
-        ':runtime:pythonRuntimeTests',
-        'checkPythonSdkApiCurrent',
-        'checkPythonSdkSelfTest',
+    assert select(["scripts/generate_python_sdk.py"]) == [
+        ":runtime:pythonRuntimeTests",
+        "checkPythonSdkApiCurrent",
+        "checkPythonSdkSelfTest",
     ]
     for host_tooling_python_sdk_path in (
-        'scripts/python_sdk_template/_runtime.py',
-        'scripts/test/test_generate_python_sdk.py',
-        'scripts/test/test_python_worker_sandbox.py',
-        'scripts/test/run_host_tooling_selftest.py',
+        "scripts/python_sdk_template/_runtime.py",
+        "scripts/test/test_generate_python_sdk.py",
+        "scripts/test/test_python_worker_sandbox.py",
+        "scripts/test/run_host_tooling_selftest.py",
     ):
         assert select([host_tooling_python_sdk_path]) == [
-            ':runtime:pythonRuntimeTests',
-            'checkHostToolingSelfTest',
-            'checkPythonSdkApiCurrent',
-        ], f'{host_tooling_python_sdk_path} must select targeted Python runtime + host tooling + Python API gates'
+            ":runtime:pythonRuntimeTests",
+            "checkHostToolingSelfTest",
+            "checkPythonSdkApiCurrent",
+        ], (
+            f"{host_tooling_python_sdk_path} must select targeted Python runtime + host tooling + Python API gates"
+        )
 
     for sdk_api_tool_path in (
-        'scripts/sdk-api/sdk_api_compat.py',
-        'scripts/sdk-api/java/SdkJavadocExtractor.java',
+        "scripts/sdk-api/sdk_api_compat.py",
+        "scripts/sdk-api/java/SdkJavadocExtractor.java",
     ):
         assert select([sdk_api_tool_path]) == [
-            ':runtime:pythonRuntimeTests',
-            'checkPythonSdkApiCurrent',
-            'checkPythonSdkSelfTest',
-            'checkSdkApiBaselineTool',
-        ], f'{sdk_api_tool_path} must select targeted Python SDK and SDK API baseline gates'
+            ":runtime:pythonRuntimeTests",
+            "checkPythonSdkApiCurrent",
+            "checkPythonSdkSelfTest",
+            "checkSdkApiBaselineTool",
+        ], f"{sdk_api_tool_path} must select targeted Python SDK and SDK API baseline gates"
 
     # Combining a Python SDK change with a leaf plugin keeps both narrowly scoped.
-    assert select(['plugins/paste-in-place/src/main/java/Paste.java', 'scripts/generate_python_sdk.py']) == [
-        ':plugins:paste-in-place:test',
-        ':runtime:pythonRuntimeTests',
-        'checkPythonSdkApiCurrent',
-        'checkPythonSdkSelfTest',
+    assert select(
+        ["plugins/paste-in-place/src/main/java/Paste.java", "scripts/generate_python_sdk.py"]
+    ) == [
+        ":plugins:paste-in-place:test",
+        ":runtime:pythonRuntimeTests",
+        "checkPythonSdkApiCurrent",
+        "checkPythonSdkSelfTest",
     ]
 
     # Python host/gateway changes in :runtime trigger :runtime:test (deduplicating
     # :runtime:pythonRuntimeTests) plus Python SDK unit tests and API snapshot verification.
     runtime_with_python_sdk = [
-        ':bootstrap:test',
-        ':runtime:test',
-        ':testing:integration-tests:test',
-        'checkPythonSdkApiCurrent',
-        'checkPythonSdkSelfTest',
+        ":bootstrap:test",
+        ":runtime:test",
+        ":testing:integration-tests:test",
+        "checkPythonSdkApiCurrent",
+        "checkPythonSdkSelfTest",
     ]
     for runtime_python_path in (
-        'runtime/src/main/java/dev/turboism/script/host/PythonHost.java',
-        'runtime/src/test/java/dev/turboism/script/gateway/PythonSdkGatewaySessionPermissionTest.java',
-        'runtime/src/main/java/dev/turboism/kernel/PythonPluginManager.java',
-        'runtime/src/test/java/dev/turboism/kernel/PythonPluginRuntimeParityTest.java',
-        'runtime/src/main/java/dev/turboism/pluginmanagement/PythonPluginInstaller.java',
-        'runtime/src/test/java/dev/turboism/pluginmanagement/PythonPluginZipInstallerTest.java',
+        "runtime/src/main/java/dev/turboism/script/host/PythonHost.java",
+        "runtime/src/test/java/dev/turboism/script/gateway/PythonSdkGatewaySessionPermissionTest.java",
+        "runtime/src/main/java/dev/turboism/kernel/PythonPluginManager.java",
+        "runtime/src/test/java/dev/turboism/kernel/PythonPluginRuntimeParityTest.java",
+        "runtime/src/main/java/dev/turboism/pluginmanagement/PythonPluginInstaller.java",
+        "runtime/src/test/java/dev/turboism/pluginmanagement/PythonPluginZipInstallerTest.java",
     ):
-        assert select([runtime_python_path]) == runtime_with_python_sdk, \
-            f'{runtime_python_path} must trigger runtime + Python SDK gates (deduplicating pythonRuntimeTests)'
+        assert select([runtime_python_path]) == runtime_with_python_sdk, (
+            f"{runtime_python_path} must trigger runtime + Python SDK gates (deduplicating pythonRuntimeTests)"
+        )
 
     # Combining a Python SDK template change with a general :runtime change deduplicates both
     # :runtime:pythonRuntimeTests (covered by :runtime:test) and checkPythonSdkSelfTest
     # (covered by checkHostToolingSelfTest).
-    assert select(['runtime/src/main/java/App.java', 'scripts/python_sdk_template/_runtime.py']) == [
-        ':bootstrap:test',
-        ':runtime:test',
-        ':testing:integration-tests:test',
-        'checkHostToolingSelfTest',
-        'checkPythonSdkApiCurrent',
+    assert select(
+        ["runtime/src/main/java/App.java", "scripts/python_sdk_template/_runtime.py"]
+    ) == [
+        ":bootstrap:test",
+        ":runtime:test",
+        ":testing:integration-tests:test",
+        "checkHostToolingSelfTest",
+        "checkPythonSdkApiCurrent",
     ]
 
     # SDK changes (including Python API snapshot contracts) fall back to all module tests +
@@ -1722,47 +2110,119 @@ def self_test_affected_selector() -> None:
     # without duplicating :runtime:pythonRuntimeTests or checkPythonSdkSelfTest;
     # checkPythonSdkApiCurrent runs in devCheck).
     for sdk_path in (
-        'sdk/src/main/java/dev/turboism/sdk/Plugin.java',
-        'sdk/api-contracts/python-current.json',
+        "sdk/src/main/java/dev/turboism/sdk/Plugin.java",
+        "sdk/api-contracts/python-current.json",
     ):
-        assert select([sdk_path]) == all_fallback_tasks, \
-            f'{sdk_path} must fall back to all module tests and managed root gates'
+        assert select([sdk_path]) == all_fallback_tasks, (
+            f"{sdk_path} must fall back to all module tests and managed root gates"
+        )
 
     # Shared build inputs and unmapped plugins/shared/ paths fail closed to all module tests + all managed root gates.
     for fallback_path in (
-        'build.gradle.kts',
-        'settings.gradle.kts',
-        'gradle.properties',
-        'gradlew',
-        'gradle/gates.txt',
-        'buildSrc/src/main/java/dev/turboism/gradle/internal/GateManifest.java',
-        'core/contract/src/main/java/dev/turboism/core/Contract.java',
-        'core/persistence/src/main/java/dev/turboism/core/Persistence.java',
-        'plugins/build.gradle.kts',
-        'plugins/shared/new-helper/Foo.java',
+        "build.gradle.kts",
+        "settings.gradle.kts",
+        "gradle.properties",
+        "gradlew",
+        "gradle/gates.txt",
+        "buildSrc/src/main/java/dev/turboism/gradle/internal/GateManifest.java",
+        "core/contract/src/main/java/dev/turboism/core/Contract.java",
+        "core/persistence/src/main/java/dev/turboism/core/Persistence.java",
+        "plugins/build.gradle.kts",
+        "plugins/shared/new-helper/Foo.java",
     ):
-        assert select([fallback_path]) == all_fallback_tasks, \
-            f'{fallback_path} must fall back to all module tests and managed root gates'
-    assert select_affected_tests.git_changed_paths(ROOT, '', 'HEAD') is None
+        assert select([fallback_path]) == all_fallback_tasks, (
+            f"{fallback_path} must fall back to all module tests and managed root gates"
+        )
+    assert select_affected_tests.git_changed_paths(ROOT, "", "HEAD") is None
+
+    scripts_dir = str(ROOT / "scripts")
+    if scripts_dir not in sys.path:
+        sys.path.insert(0, scripts_dir)
+    import check_formatting_coverage
+
+    sample_subprojects = check_formatting_coverage.parse_subproject_dirs(
+        (ROOT / "settings.gradle.kts").read_text(encoding="utf-8")
+    )
+    for active_py in (
+        "scripts/example.py",
+        "packaging/windows-installer/example.py",
+        "plugins/demo/artwork/example.py",
+        "testing/host-validation/example.py",
+    ):
+        assert check_formatting_coverage.classify_python_path(active_py) == "active", active_py
+    assert check_formatting_coverage.classify_python_path("validation/probe/run.py") == "exempt"
+    for uncovered_py in ("tools/new_script.py", "stray.py"):
+        assert check_formatting_coverage.classify_python_path(uncovered_py) == "uncovered", (
+            uncovered_py
+        )
+
+    for active_java in (
+        "buildSrc/src/main/java/Example.java",
+        "runtime/src/main/java/Example.java",
+        "core/persistence/src/main/java/Example.java",
+        "plugins/shared/psd/src/main/java/Example.java",
+        "packaging/java-installer/listener-src/Example.java",
+        "scripts/SdkApiRefs.java",
+        "scripts/sdk-api/java/Example.java",
+        "scripts/test/java/Example.java",
+        "scripts/verification-sources/templates/Example.java",
+        "testing/host-validation/image-archive/src/Example.java",
+        "plugins/turbo-mesh/prototypes/texture-regions/Example.java",
+    ):
+        assert (
+            check_formatting_coverage.classify_java_path(active_java, sample_subprojects)
+            == "active"
+        ), active_java
+    assert (
+        check_formatting_coverage.classify_java_path(
+            "validation/probe/Example.java", sample_subprojects
+        )
+        == "exempt"
+    )
+    for uncovered_java in (
+        "tools/Example.java",
+        "packaging/other/Example.java",
+        "plugins/demo/extra/Example.java",
+    ):
+        assert (
+            check_formatting_coverage.classify_java_path(uncovered_java, sample_subprojects)
+            == "uncovered"
+        ), uncovered_java
+
+    bad_py, bad_java = check_formatting_coverage.find_uncovered_paths(
+        [
+            "scripts/ok.py",
+            "validation/probe/ok.py",
+            "tools/unregistered.py",
+            "packaging/java-installer/listener-src/Ok.java",
+            "validation/probe/Ok.java",
+            "tools/Unregistered.java",
+        ],
+        sample_subprojects,
+    )
+    assert bad_py == ["tools/unregistered.py"], bad_py
+    assert bad_java == ["tools/Unregistered.java"], bad_java
 
     # Lock the targeted :runtime:pythonRuntimeTests task filters and fail-closed guard.
-    runtime_bodies = task_bodies((ROOT / 'runtime/build.gradle.kts').read_text(encoding='utf-8'))
-    assert 'pythonRuntimeTests' in runtime_bodies, 'runtime/build.gradle.kts must register pythonRuntimeTests'
-    python_runtime_body = runtime_bodies['pythonRuntimeTests']
+    runtime_bodies = task_bodies((ROOT / "runtime/build.gradle.kts").read_text(encoding="utf-8"))
+    assert "pythonRuntimeTests" in runtime_bodies, (
+        "runtime/build.gradle.kts must register pythonRuntimeTests"
+    )
+    python_runtime_body = runtime_bodies["pythonRuntimeTests"]
     for required_token in (
         '"dev.turboism.script.*"',
         '"dev.turboism.kernel.Python*"',
         '"dev.turboism.pluginmanagement.Python*"',
-        'isFailOnNoMatchingTests',
+        "isFailOnNoMatchingTests",
     ):
         assert required_token in python_runtime_body, (
-            f':runtime:pythonRuntimeTests lost required filter/guard token: {required_token}'
+            f":runtime:pythonRuntimeTests lost required filter/guard token: {required_token}"
         )
 
     # Negative contract check: an unmapped checkCompletedCommit root gate must fail loudly with its task name.
-    manifest_text = (ROOT / GATES_MANIFEST).read_text(encoding='utf-8')
+    manifest_text = (ROOT / GATES_MANIFEST).read_text(encoding="utf-8")
     augmented = parse_manifest(
-        manifest_text + '\nmember checkCompletedCommit checkUnmappedExampleGate\n',
+        manifest_text + "\nmember checkCompletedCommit checkUnmappedExampleGate\n",
         str(GATES_MANIFEST),
     )
     try:
@@ -1772,9 +2232,9 @@ def self_test_affected_selector() -> None:
             select_affected_tests.ROOT_GATE_EXCLUSIONS,
         )
     except AssertionError as err:
-        assert 'checkUnmappedExampleGate' in str(err), str(err)
+        assert "checkUnmappedExampleGate" in str(err), str(err)
     else:
-        raise AssertionError('unmapped checkCompletedCommit root gate was silently accepted')
+        raise AssertionError("unmapped checkCompletedCommit root gate was silently accepted")
 
 
 def contract(root: Path) -> None:
@@ -1793,16 +2253,20 @@ def contract(root: Path) -> None:
     covered = check_gates(bodies, manifest, graph)
     # The pull-request flow must execute the complete formal release closure between
     # ci.yml and the merged channel workflow, and nothing outside it.
-    executed = reachable(graph, gates['ci.yml'] | gates['unified-channel-checks.yml']) | {FORMAL_RELEASE_GATE}
+    executed = reachable(graph, gates["ci.yml"] | gates["unified-channel-checks.yml"]) | {
+        FORMAL_RELEASE_GATE
+    }
     release = reachable(graph, {FORMAL_RELEASE_GATE})
     assert executed == release, (
-        'PR workflows must cover the complete release closure; '
-        f'missing: {sorted(release - executed)}; unexpected: {sorted(executed - release)}')
+        "PR workflows must cover the complete release closure; "
+        f"missing: {sorted(release - executed)}; unexpected: {sorted(executed - release)}"
+    )
     check_sources(root, bodies, member_names(covered))
     check_plugin_registry(root)
     if str(root) not in sys.path:
         sys.path.insert(0, str(root))
     from scripts import select_affected_tests
+
     check_affected_selector_root_gate_coverage(
         manifest,
         select_affected_tests.ROOT_GATE_RULES,
@@ -1820,9 +2284,11 @@ class CiCoverageContractTest(unittest.TestCase):
 def main() -> int:
     root = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else ROOT
     contract(root)
-    print('PASS: workflow gate ownership, release closure equivalence, channel topology and test source coverage')
+    print(
+        "PASS: workflow gate ownership, release closure equivalence, channel topology and test source coverage"
+    )
     return 0
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     raise SystemExit(main())

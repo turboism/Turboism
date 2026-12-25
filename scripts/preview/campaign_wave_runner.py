@@ -146,9 +146,7 @@ def discover_first_party_plugins(root: Path) -> list[str]:
         return []
     return sorted(
         path.relative_to(plugins_dir).parts[0]
-        for path in plugins_dir.glob(
-            "*/src/main/resources/META-INF/turboism/plugin.json"
-        )
+        for path in plugins_dir.glob("*/src/main/resources/META-INF/turboism/plugin.json")
     )
 
 
@@ -165,9 +163,7 @@ def find_unverified_plugins(
         if any(entry["state"] == "verified" for entry in version_map.values()):
             verified_plugins.add(plugin)
     return [
-        plugin
-        for plugin in discover_first_party_plugins(root)
-        if plugin not in verified_plugins
+        plugin for plugin in discover_first_party_plugins(root) if plugin not in verified_plugins
     ]
 
 
@@ -231,17 +227,17 @@ def plan_wave(
         if version_code not in task.versions:
             return
         if not task.runnable:
-            skipped_non_runnable.append({
-                "task": task.name,
-                "version": version_code,
-                "dottedVersion": reviewed_by_code[version_code],
-                "reason": reason,
-                "blockedReason": task.blocked_reason,
-            })
+            skipped_non_runnable.append(
+                {
+                    "task": task.name,
+                    "version": version_code,
+                    "dottedVersion": reviewed_by_code[version_code],
+                    "reason": reason,
+                    "blockedReason": task.blocked_reason,
+                }
+            )
             return
-        base_request = scheduler.parse_request(
-            f"{task.name}:{version_code}", run_label, manifest
-        )
+        base_request = scheduler.parse_request(f"{task.name}:{version_code}", run_label, manifest)
         try:
             routed_request, outcome = static_gates.evaluate(
                 base_request,
@@ -251,27 +247,31 @@ def plan_wave(
                 startup_assistance=startup_assistance,
             )
         except static_gates.StaticGateRefusal as refusal:
-            skipped_static.append({
-                "task": task.name,
-                "version": version_code,
-                "dottedVersion": reviewed_by_code[version_code],
-                "skip": refusal.skip,
-                "reason": refusal.reason,
-                "detail": refusal.detail,
-            })
+            skipped_static.append(
+                {
+                    "task": task.name,
+                    "version": version_code,
+                    "dottedVersion": reviewed_by_code[version_code],
+                    "skip": refusal.skip,
+                    "reason": refusal.reason,
+                    "detail": refusal.detail,
+                }
+            )
             return
-        items.append({
-            "task": routed_request.task.name,
-            "version": routed_request.version,
-            "dottedVersion": reviewed_by_code[routed_request.version],
-            "variant": routed_request.variant,
-            "spec": routed_request.spec,
-            "reason": reason,
-            "probeKind": probe_kind_for(routed_request.task),
-            "plugin": manifest_plugins.get(routed_request.task.name),
-            "routedToAssisted": outcome.routed,
-            "notes": list(outcome.notes),
-        })
+        items.append(
+            {
+                "task": routed_request.task.name,
+                "version": routed_request.version,
+                "dottedVersion": reviewed_by_code[routed_request.version],
+                "variant": routed_request.variant,
+                "spec": routed_request.spec,
+                "reason": reason,
+                "probeKind": probe_kind_for(routed_request.task),
+                "plugin": manifest_plugins.get(routed_request.task.name),
+                "routedToAssisted": outcome.routed,
+                "notes": list(outcome.notes),
+            }
+        )
 
     if profile == "unverified-plugins":
         unverified_plugins = find_unverified_plugins(root, ledger_states)
@@ -284,28 +284,24 @@ def plan_wave(
         selected_tasks: list[scheduler.Task] = []
         seen_task_names: set[str] = set()
         for plugin in unverified_plugins:
-            candidates = sorted(
-                plugin_to_tasks.get(plugin, []), key=lambda item: item.name
-            )
+            candidates = sorted(plugin_to_tasks.get(plugin, []), key=lambda item: item.name)
             if not candidates:
                 unmapped_unverified_plugins.append(plugin)
                 continue
             preferred = PREFERRED_PLUGIN_TASKS.get(plugin)
             if preferred:
-                chosen = [
-                    manifest.tasks[name]
-                    for name in preferred
-                    if name in manifest.tasks
-                ]
+                chosen = [manifest.tasks[name] for name in preferred if name in manifest.tasks]
                 for task in candidates:
                     if not task.runnable and task.name not in seen_task_names:
-                        skipped_non_runnable.append({
-                            "task": task.name,
-                            "version": latest_code,
-                            "dottedVersion": reviewed_by_code[latest_code],
-                            "reason": "unverified-plugin",
-                            "blockedReason": task.blocked_reason,
-                        })
+                        skipped_non_runnable.append(
+                            {
+                                "task": task.name,
+                                "version": latest_code,
+                                "dottedVersion": reviewed_by_code[latest_code],
+                                "reason": "unverified-plugin",
+                                "blockedReason": task.blocked_reason,
+                            }
+                        )
                         seen_task_names.add(task.name)
             else:
                 chosen = candidates
@@ -567,9 +563,7 @@ def execute_wave(
             None,
         )
         if not prepared_id:
-            sys.stderr.write(
-                f"wave {wave_id}: prepare returned no preparedId for {spec}\n"
-            )
+            sys.stderr.write(f"wave {wave_id}: prepare returned no preparedId for {spec}\n")
             failed_specs.append(spec)
             continue
 
@@ -605,9 +599,7 @@ def execute_wave(
             None,
         )
         if not job_id:
-            sys.stderr.write(
-                f"wave {wave_id}: submit returned no job_id for {spec}\n"
-            )
+            sys.stderr.write(f"wave {wave_id}: submit returned no job_id for {spec}\n")
             failed_specs.append(spec)
             continue
         submitted_jobs.append({"spec": spec, "jobId": job_id, "requestId": request_id})
@@ -666,19 +658,13 @@ def _print_plan_table(plan: dict[str, Any]) -> None:
     if plan["items"]:
         print("SPEC\tREASON\tPROBE_KIND\tPLUGIN")
         for item in plan["items"]:
-            print(
-                f"{item['spec']}\t{item['reason']}\t"
-                f"{item['probeKind']}\t{item['plugin'] or '-'}"
-            )
+            print(f"{item['spec']}\t{item['reason']}\t{item['probeKind']}\t{item['plugin'] or '-'}")
     if plan["skippedNonRunnable"]:
         print(f"skipped-non-runnable: {len(plan['skippedNonRunnable'])}")
     if plan["skippedStatic"]:
         print(f"skipped-static: {len(plan['skippedStatic'])}")
     if plan["unmappedUnverifiedPlugins"]:
-        print(
-            "unmapped-unverified-plugins: "
-            + ", ".join(plan["unmappedUnverifiedPlugins"])
-        )
+        print("unmapped-unverified-plugins: " + ", ".join(plan["unmappedUnverifiedPlugins"]))
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -766,9 +752,7 @@ def main(argv: list[str] | None = None) -> int:
         reviewed_codes, reviewed_by_code = load_reviewed_versions(reviewed_path)
         ledger_states = load_ledger_states(ledger_path, reviewed_by_code)
         env = dict(
-            scheduler.parse_local_env(
-                Path(os.environ.get("TURBOISM_ENV_FILE", root / ".env"))
-            )
+            scheduler.parse_local_env(Path(os.environ.get("TURBOISM_ENV_FILE", root / ".env")))
         )
         env.update(os.environ)
         manifest = scheduler.load_manifest(manifest_path, env)
@@ -795,13 +779,9 @@ def main(argv: list[str] | None = None) -> int:
             if args.json:
                 print(json.dumps(payload, indent=2, ensure_ascii=False))
             else:
-                print(
-                    f"excluded-shared-runners: {len(reconciliation['excludedSharedRunners'])}"
-                )
+                print(f"excluded-shared-runners: {len(reconciliation['excludedSharedRunners'])}")
                 print(f"classified-unregistered: {len(reconciliation['classified'])}")
-                print(
-                    f"unclassified-unregistered: {len(reconciliation['unclassified'])}"
-                )
+                print(f"unclassified-unregistered: {len(reconciliation['unclassified'])}")
                 print(f"unconfirmed-runnable: {len(unconfirmed_plan['items'])}")
                 for item in unconfirmed_plan["items"]:
                     print(f"  {item['spec']} ({item['dottedVersion']})")

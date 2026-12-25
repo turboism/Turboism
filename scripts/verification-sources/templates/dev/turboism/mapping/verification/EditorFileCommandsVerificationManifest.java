@@ -7,290 +7,297 @@ public final class EditorFileCommandsVerificationManifest {
     public static final String ADAPTER_SLICE_ID = "${record:cubism-5.0.00-editor-file-commands.json:adapterSliceId}";
     public static final String CAPABILITY_ID = "cubism.editor-ui.file-commands";
     public static final Set<String> REQUIRED_ALIASES = Set.of(
-        "cubism.editor-command.file.app-controller.instance",
-        "cubism.editor-command.canvas.current-view-context",
-        "cubism.editor-command.canvas.modeling-view",
-        "cubism.editor-command.canvas.modeling-doc",
-        "cubism.editor-command.file.scene-document",
-        "cubism.editor-command.file.scene-content",
-        "cubism.editor-command.file.save-scene",
-        "cubism.editor-command.file.save-model",
-        "cubism.editor-command.file.open-model",
-        "cubism.editor-command.canvas.model-source",
-        "cubism.editor-command.file.model.all-objects",
-        "cubism.editor-command.file.model.all-parts",
-        "cubism.editor-command.file.model.all-parameters",
-        "cubism.editor-command.file.model.update-param-instance",
-        "cubism.editor-command.file.object.get-id",
-        "cubism.editor-command.file.object.get-name",
-        "cubism.editor-command.file.object.set-name",
-        "cubism.editor-command.file.param.get-id",
-        "cubism.editor-command.file.param.get-name",
-        "cubism.editor-command.file.param.set-name",
-        "cubism.editor-command.file.param.get-min",
-        "cubism.editor-command.file.param.set-min",
-        "cubism.editor-command.file.param.get-default",
-        "cubism.editor-command.file.param.set-default",
-        "cubism.editor-command.file.param.get-max",
-        "cubism.editor-command.file.param.set-max",
-        "cubism.editor-command.file.param.is-repeat",
-        "cubism.editor-command.file.param.set-repeat",
-        "cubism.editor-command.file.param.get-description",
-        "cubism.editor-command.file.param.set-description",
-        "cubism.editor-command.file.physics.settings-set",
-        "cubism.editor-command.file.physics.verified-set",
-        "cubism.editor-command.file.physics.exporter-create",
-        "cubism.editor-command.file.physics.export-json",
-        "cubism.editor-command.file.scene.animation",
-        "cubism.editor-command.file.animation.current-scene",
-        "cubism.editor-command.file.animation.resource-manager",
-        "cubism.editor-command.file.scene.all-tracks",
-        "cubism.editor-command.file.scene.movie-info",
-        "cubism.editor-command.file.movie-info.fps",
-        "cubism.editor-command.file.movie-info.duration",
-        "cubism.editor-command.file.track.live2d-model",
-        "cubism.editor-command.file.track.reset-model",
-        "cubism.editor-command.file.track.resource-ref",
-        "cubism.editor-command.file.resource.linked-model-create",
-        "cubism.editor-command.file.resource.file-base",
-        "cubism.editor-command.file.resource.set-src-file",
-        "cubism.editor-command.file.resource.fire-reload"
-    );
+            "cubism.editor-command.file.app-controller.instance",
+            "cubism.editor-command.canvas.current-view-context",
+            "cubism.editor-command.canvas.modeling-view",
+            "cubism.editor-command.canvas.modeling-doc",
+            "cubism.editor-command.file.scene-document",
+            "cubism.editor-command.file.scene-content",
+            "cubism.editor-command.file.save-scene",
+            "cubism.editor-command.file.save-model",
+            "cubism.editor-command.file.open-model",
+            "cubism.editor-command.canvas.model-source",
+            "cubism.editor-command.file.model.all-objects",
+            "cubism.editor-command.file.model.all-parts",
+            "cubism.editor-command.file.model.all-parameters",
+            "cubism.editor-command.file.model.update-param-instance",
+            "cubism.editor-command.file.object.get-id",
+            "cubism.editor-command.file.object.get-name",
+            "cubism.editor-command.file.object.set-name",
+            "cubism.editor-command.file.param.get-id",
+            "cubism.editor-command.file.param.get-name",
+            "cubism.editor-command.file.param.set-name",
+            "cubism.editor-command.file.param.get-min",
+            "cubism.editor-command.file.param.set-min",
+            "cubism.editor-command.file.param.get-default",
+            "cubism.editor-command.file.param.set-default",
+            "cubism.editor-command.file.param.get-max",
+            "cubism.editor-command.file.param.set-max",
+            "cubism.editor-command.file.param.is-repeat",
+            "cubism.editor-command.file.param.set-repeat",
+            "cubism.editor-command.file.param.get-description",
+            "cubism.editor-command.file.param.set-description",
+            "cubism.editor-command.file.physics.settings-set",
+            "cubism.editor-command.file.physics.verified-set",
+            "cubism.editor-command.file.physics.exporter-create",
+            "cubism.editor-command.file.physics.export-json",
+            "cubism.editor-command.file.scene.animation",
+            "cubism.editor-command.file.animation.current-scene",
+            "cubism.editor-command.file.animation.resource-manager",
+            "cubism.editor-command.file.scene.all-tracks",
+            "cubism.editor-command.file.scene.movie-info",
+            "cubism.editor-command.file.movie-info.fps",
+            "cubism.editor-command.file.movie-info.duration",
+            "cubism.editor-command.file.track.live2d-model",
+            "cubism.editor-command.file.track.reset-model",
+            "cubism.editor-command.file.track.resource-ref",
+            "cubism.editor-command.file.resource.linked-model-create",
+            "cubism.editor-command.file.resource.file-base",
+            "cubism.editor-command.file.resource.set-src-file",
+            "cubism.editor-command.file.resource.fire-reload");
     public static final Set<String> IMPORT_SCENE_ALIASES = Set.of(
-        "cubism.editor-command.file.import-scene.instance",
-        "cubism.editor-command.file.import-scene.execute"
-    );
+            "cubism.editor-command.file.import-scene.instance", "cubism.editor-command.file.import-scene.execute");
     public static final Set<String> EXPORT_TEMPLATE_ALIASES = Set.of(
-        "cubism.editor-command.file.export-template.instance",
-        "cubism.editor-command.file.export-template.meta-create",
-        "cubism.editor-command.file.export-template.execute"
-    );
+            "cubism.editor-command.file.export-template.instance",
+            "cubism.editor-command.file.export-template.meta-create",
+            "cubism.editor-command.file.export-template.execute");
     /** Verified selector aliases required for native {@code .motion3.json} export across all reviewed versions. */
     public static final Set<String> EXPORT_MOTION_ALIASES = Set.of(
-        "cubism.editor-command.file.motion.exporter-create",
-        "cubism.editor-command.file.motion.export-json"
-    );
+            "cubism.editor-command.file.motion.exporter-create", "cubism.editor-command.file.motion.export-json");
     /** Verified result-wrapper selector aliases used by native {@code .motion3.json} export on Cubism 5.3.00+. */
-    public static final Set<String> EXPORT_MOTION_V53_RESULT_ALIASES = Set.of(
-        "cubism.editor-command.file.motion.result-success",
-        "cubism.editor-command.file.motion.result-json"
-    );
+    public static final Set<String> EXPORT_MOTION_V53_RESULT_ALIASES =
+            Set.of("cubism.editor-command.file.motion.result-success", "cubism.editor-command.file.motion.result-json");
     /** Verified selector aliases required for non-modal scene media export (video, animated GIF, PNG sequence). */
     public static final Set<String> EXPORT_MEDIA_ALIASES = Set.of(
-        "cubism.editor-command.file.media.app-ctrl-instance",
-        "cubism.editor-command.file.media.scene-width",
-        "cubism.editor-command.file.media.scene-height",
-        "cubism.editor-command.file.media.canvas-create",
-        "cubism.editor-command.file.media.array-list-create",
-        "cubism.editor-command.file.media.frame-time-create",
-        "cubism.editor-command.file.media.frame-time-set",
-        "cubism.editor-command.file.media.render-ctx-create",
-        "cubism.editor-command.file.media.render-ctx-dispose",
-        "cubism.editor-command.file.media.export-frame-png",
-        "cubism.editor-command.file.media.export-gif"
-    );
+            "cubism.editor-command.file.media.app-ctrl-instance",
+            "cubism.editor-command.file.media.scene-width",
+            "cubism.editor-command.file.media.scene-height",
+            "cubism.editor-command.file.media.canvas-create",
+            "cubism.editor-command.file.media.array-list-create",
+            "cubism.editor-command.file.media.frame-time-create",
+            "cubism.editor-command.file.media.frame-time-set",
+            "cubism.editor-command.file.media.render-ctx-create",
+            "cubism.editor-command.file.media.render-ctx-dispose",
+            "cubism.editor-command.file.media.export-frame-png",
+            "cubism.editor-command.file.media.export-gif");
     /** Verified selector aliases required for audio-mixed scene video export across all reviewed versions. */
     public static final Set<String> EXPORT_MEDIA_AUDIO_ALIASES = Set.of(
-        "cubism.editor-command.file.media.sound-track",
-        "cubism.editor-command.file.media.sound-track.default-volume",
-        "cubism.editor-command.file.media.sound-track.start-frame",
-        "cubism.editor-command.file.media.track.is-sound-track",
-        "cubism.editor-command.file.media.track.mute",
-        "cubism.editor-command.file.media.track.visible-in-hierarchy",
-        "cubism.editor-command.file.media.track.solo-or-visible",
-        "cubism.editor-command.file.media.track.start",
-        "cubism.editor-command.file.media.track.internal-offset",
-        "cubism.editor-command.file.media.track.duration",
-        "cubism.editor-command.file.media.track.is-repeat",
-        "cubism.editor-command.file.media.track.sound-effect",
-        "cubism.editor-command.file.media.linked-track.resource-ref",
-        "cubism.editor-command.file.media.resource-ref.src-file",
-        "cubism.editor-command.file.media.sound-effect.attr-volume",
-        "cubism.editor-command.file.media.attr-volume.double-value"
-    );
+            "cubism.editor-command.file.media.sound-track",
+            "cubism.editor-command.file.media.sound-track.default-volume",
+            "cubism.editor-command.file.media.sound-track.start-frame",
+            "cubism.editor-command.file.media.track.is-sound-track",
+            "cubism.editor-command.file.media.track.mute",
+            "cubism.editor-command.file.media.track.visible-in-hierarchy",
+            "cubism.editor-command.file.media.track.solo-or-visible",
+            "cubism.editor-command.file.media.track.start",
+            "cubism.editor-command.file.media.track.internal-offset",
+            "cubism.editor-command.file.media.track.duration",
+            "cubism.editor-command.file.media.track.is-repeat",
+            "cubism.editor-command.file.media.track.sound-effect",
+            "cubism.editor-command.file.media.linked-track.resource-ref",
+            "cubism.editor-command.file.media.resource-ref.src-file",
+            "cubism.editor-command.file.media.sound-effect.attr-volume",
+            "cubism.editor-command.file.media.attr-volume.double-value");
     /** Verified selector aliases required for non-modal {@code CREATE_SCENE_FROM_SOUNDS} execution. */
     public static final Set<String> CREATE_SCENE_FROM_SOUNDS_ALIASES = Set.of(
-        "cubism.editor-command.file.create-scene-from-sounds.instance",
-        "cubism.editor-command.file.create-scene-from-sounds.execute"
-    );
+            "cubism.editor-command.file.create-scene-from-sounds.instance",
+            "cubism.editor-command.file.create-scene-from-sounds.execute");
 
     static PinnedVerifiedResolverWorkflow.Manifest forArtifact(final HostArtifactDigest artifact) {
         if (ReviewedHostArtifacts.CUBISM_5_0_00.equals(artifact)) {
             return manifest(
-                "${record:cubism-5.0.00-editor-file-commands.json:verificationId}",
-                ReviewedHostArtifacts.CUBISM_5_0_00_VERSION, "${record:cubism-5.0.00-editor-file-commands.json:profileId}",
-                ReviewedHostArtifacts.CUBISM_5_0_00.size(), artifact.sha256(),
-                "${record:cubism-5.0.00-editor-file-commands.json:adapterSliceId}"
-            );
+                    "${record:cubism-5.0.00-editor-file-commands.json:verificationId}",
+                    ReviewedHostArtifacts.CUBISM_5_0_00_VERSION,
+                    "${record:cubism-5.0.00-editor-file-commands.json:profileId}",
+                    ReviewedHostArtifacts.CUBISM_5_0_00.size(),
+                    artifact.sha256(),
+                    "${record:cubism-5.0.00-editor-file-commands.json:adapterSliceId}");
         }
         if (ReviewedHostArtifacts.CUBISM_5_0_01.equals(artifact)) {
             return manifest(
-                "${record:cubism-5.0.01-editor-file-commands.json:verificationId}",
-                ReviewedHostArtifacts.CUBISM_5_0_01_VERSION, "${record:cubism-5.0.01-editor-file-commands.json:profileId}",
-                ReviewedHostArtifacts.CUBISM_5_0_01.size(), artifact.sha256(),
-                "${record:cubism-5.0.01-editor-file-commands.json:adapterSliceId}"
-            );
+                    "${record:cubism-5.0.01-editor-file-commands.json:verificationId}",
+                    ReviewedHostArtifacts.CUBISM_5_0_01_VERSION,
+                    "${record:cubism-5.0.01-editor-file-commands.json:profileId}",
+                    ReviewedHostArtifacts.CUBISM_5_0_01.size(),
+                    artifact.sha256(),
+                    "${record:cubism-5.0.01-editor-file-commands.json:adapterSliceId}");
         }
         if (ReviewedHostArtifacts.CUBISM_5_0_02.equals(artifact)) {
             return manifest(
-                "${record:cubism-5.0.02-editor-file-commands.json:verificationId}",
-                ReviewedHostArtifacts.CUBISM_5_0_02_VERSION, "${record:cubism-5.0.02-editor-file-commands.json:profileId}",
-                ReviewedHostArtifacts.CUBISM_5_0_02.size(), artifact.sha256(),
-                "${record:cubism-5.0.02-editor-file-commands.json:adapterSliceId}"
-            );
+                    "${record:cubism-5.0.02-editor-file-commands.json:verificationId}",
+                    ReviewedHostArtifacts.CUBISM_5_0_02_VERSION,
+                    "${record:cubism-5.0.02-editor-file-commands.json:profileId}",
+                    ReviewedHostArtifacts.CUBISM_5_0_02.size(),
+                    artifact.sha256(),
+                    "${record:cubism-5.0.02-editor-file-commands.json:adapterSliceId}");
         }
         if (ReviewedHostArtifacts.CUBISM_5_0_03.equals(artifact)) {
             return manifest(
-                "${record:cubism-5.0.03-editor-file-commands.json:verificationId}",
-                ReviewedHostArtifacts.CUBISM_5_0_03_VERSION, "${record:cubism-5.0.03-editor-file-commands.json:profileId}",
-                ReviewedHostArtifacts.CUBISM_5_0_03.size(), artifact.sha256(),
-                "${record:cubism-5.0.03-editor-file-commands.json:adapterSliceId}"
-            );
+                    "${record:cubism-5.0.03-editor-file-commands.json:verificationId}",
+                    ReviewedHostArtifacts.CUBISM_5_0_03_VERSION,
+                    "${record:cubism-5.0.03-editor-file-commands.json:profileId}",
+                    ReviewedHostArtifacts.CUBISM_5_0_03.size(),
+                    artifact.sha256(),
+                    "${record:cubism-5.0.03-editor-file-commands.json:adapterSliceId}");
         }
         if (ReviewedHostArtifacts.CUBISM_5_0_04.equals(artifact)) {
             return manifest(
-                "${record:cubism-5.0.04-editor-file-commands.json:verificationId}",
-                ReviewedHostArtifacts.CUBISM_5_0_04_VERSION, "${record:cubism-5.0.04-editor-file-commands.json:profileId}",
-                ReviewedHostArtifacts.CUBISM_5_0_04.size(), artifact.sha256(),
-                "${record:cubism-5.0.04-editor-file-commands.json:adapterSliceId}"
-            );
+                    "${record:cubism-5.0.04-editor-file-commands.json:verificationId}",
+                    ReviewedHostArtifacts.CUBISM_5_0_04_VERSION,
+                    "${record:cubism-5.0.04-editor-file-commands.json:profileId}",
+                    ReviewedHostArtifacts.CUBISM_5_0_04.size(),
+                    artifact.sha256(),
+                    "${record:cubism-5.0.04-editor-file-commands.json:adapterSliceId}");
         }
         if (ReviewedHostArtifacts.CUBISM_5_0_05.equals(artifact)) {
             return manifest(
-                "${record:cubism-5.0.05-editor-file-commands.json:verificationId}",
-                ReviewedHostArtifacts.CUBISM_5_0_05_VERSION, "${record:cubism-5.0.05-editor-file-commands.json:profileId}",
-                ReviewedHostArtifacts.CUBISM_5_0_05.size(), artifact.sha256(),
-                "${record:cubism-5.0.05-editor-file-commands.json:adapterSliceId}"
-            );
+                    "${record:cubism-5.0.05-editor-file-commands.json:verificationId}",
+                    ReviewedHostArtifacts.CUBISM_5_0_05_VERSION,
+                    "${record:cubism-5.0.05-editor-file-commands.json:profileId}",
+                    ReviewedHostArtifacts.CUBISM_5_0_05.size(),
+                    artifact.sha256(),
+                    "${record:cubism-5.0.05-editor-file-commands.json:adapterSliceId}");
         }
         if (ReviewedHostArtifacts.CUBISM_5_0_06.equals(artifact)) {
             return manifest(
-                "${record:cubism-5.0.06-editor-file-commands.json:verificationId}",
-                ReviewedHostArtifacts.CUBISM_5_0_06_VERSION, "${record:cubism-5.0.06-editor-file-commands.json:profileId}",
-                ReviewedHostArtifacts.CUBISM_5_0_06.size(), artifact.sha256(),
-                "${record:cubism-5.0.06-editor-file-commands.json:adapterSliceId}"
-            );
+                    "${record:cubism-5.0.06-editor-file-commands.json:verificationId}",
+                    ReviewedHostArtifacts.CUBISM_5_0_06_VERSION,
+                    "${record:cubism-5.0.06-editor-file-commands.json:profileId}",
+                    ReviewedHostArtifacts.CUBISM_5_0_06.size(),
+                    artifact.sha256(),
+                    "${record:cubism-5.0.06-editor-file-commands.json:adapterSliceId}");
         }
         if (ReviewedHostArtifacts.CUBISM_5_1_00.equals(artifact)) {
             return manifest(
-                "${record:cubism-5.1.00-editor-file-commands.json:verificationId}",
-                ReviewedHostArtifacts.CUBISM_5_1_00_VERSION, "${record:cubism-5.1.00-editor-file-commands.json:profileId}",
-                ReviewedHostArtifacts.CUBISM_5_1_00.size(), artifact.sha256(),
-                "${record:cubism-5.1.00-editor-file-commands.json:adapterSliceId}"
-            );
+                    "${record:cubism-5.1.00-editor-file-commands.json:verificationId}",
+                    ReviewedHostArtifacts.CUBISM_5_1_00_VERSION,
+                    "${record:cubism-5.1.00-editor-file-commands.json:profileId}",
+                    ReviewedHostArtifacts.CUBISM_5_1_00.size(),
+                    artifact.sha256(),
+                    "${record:cubism-5.1.00-editor-file-commands.json:adapterSliceId}");
         }
         if (ReviewedHostArtifacts.CUBISM_5_1_01.equals(artifact)) {
             return manifest(
-                "${record:cubism-5.1.01-editor-file-commands.json:verificationId}",
-                ReviewedHostArtifacts.CUBISM_5_1_01_VERSION, "${record:cubism-5.1.01-editor-file-commands.json:profileId}",
-                ReviewedHostArtifacts.CUBISM_5_1_01.size(), artifact.sha256(),
-                "${record:cubism-5.1.01-editor-file-commands.json:adapterSliceId}"
-            );
+                    "${record:cubism-5.1.01-editor-file-commands.json:verificationId}",
+                    ReviewedHostArtifacts.CUBISM_5_1_01_VERSION,
+                    "${record:cubism-5.1.01-editor-file-commands.json:profileId}",
+                    ReviewedHostArtifacts.CUBISM_5_1_01.size(),
+                    artifact.sha256(),
+                    "${record:cubism-5.1.01-editor-file-commands.json:adapterSliceId}");
         }
         if (ReviewedHostArtifacts.CUBISM_5_1_02.equals(artifact)) {
             return manifest(
-                "${record:cubism-5.1.02-editor-file-commands.json:verificationId}",
-                ReviewedHostArtifacts.CUBISM_5_1_02_VERSION, "${record:cubism-5.1.02-editor-file-commands.json:profileId}",
-                ReviewedHostArtifacts.CUBISM_5_1_02.size(), artifact.sha256(),
-                "${record:cubism-5.1.02-editor-file-commands.json:adapterSliceId}"
-            );
+                    "${record:cubism-5.1.02-editor-file-commands.json:verificationId}",
+                    ReviewedHostArtifacts.CUBISM_5_1_02_VERSION,
+                    "${record:cubism-5.1.02-editor-file-commands.json:profileId}",
+                    ReviewedHostArtifacts.CUBISM_5_1_02.size(),
+                    artifact.sha256(),
+                    "${record:cubism-5.1.02-editor-file-commands.json:adapterSliceId}");
         }
         if (ReviewedHostArtifacts.CUBISM_5_1_03.equals(artifact)) {
             return manifest(
-                "${record:cubism-5.1.03-editor-file-commands.json:verificationId}",
-                ReviewedHostArtifacts.CUBISM_5_1_03_VERSION, "${record:cubism-5.1.03-editor-file-commands.json:profileId}",
-                ReviewedHostArtifacts.CUBISM_5_1_03.size(), artifact.sha256(),
-                "${record:cubism-5.1.03-editor-file-commands.json:adapterSliceId}"
-            );
+                    "${record:cubism-5.1.03-editor-file-commands.json:verificationId}",
+                    ReviewedHostArtifacts.CUBISM_5_1_03_VERSION,
+                    "${record:cubism-5.1.03-editor-file-commands.json:profileId}",
+                    ReviewedHostArtifacts.CUBISM_5_1_03.size(),
+                    artifact.sha256(),
+                    "${record:cubism-5.1.03-editor-file-commands.json:adapterSliceId}");
         }
         if (ReviewedHostArtifacts.CUBISM_5_2_00.equals(artifact)) {
             return manifest(
-                "${record:cubism-5.2.00-editor-file-commands.json:verificationId}",
-                ReviewedHostArtifacts.CUBISM_5_2_00_VERSION, "${record:cubism-5.2.00-editor-file-commands.json:profileId}",
-                ReviewedHostArtifacts.CUBISM_5_2_00.size(), artifact.sha256(),
-                "${record:cubism-5.2.00-editor-file-commands.json:adapterSliceId}"
-            );
+                    "${record:cubism-5.2.00-editor-file-commands.json:verificationId}",
+                    ReviewedHostArtifacts.CUBISM_5_2_00_VERSION,
+                    "${record:cubism-5.2.00-editor-file-commands.json:profileId}",
+                    ReviewedHostArtifacts.CUBISM_5_2_00.size(),
+                    artifact.sha256(),
+                    "${record:cubism-5.2.00-editor-file-commands.json:adapterSliceId}");
         }
         if (ReviewedHostArtifacts.CUBISM_5_2_01.equals(artifact)) {
             return manifest(
-                "${record:cubism-5.2.01-editor-file-commands.json:verificationId}",
-                ReviewedHostArtifacts.CUBISM_5_2_01_VERSION, "${record:cubism-5.2.01-editor-file-commands.json:profileId}",
-                ReviewedHostArtifacts.CUBISM_5_2_01.size(), artifact.sha256(),
-                "${record:cubism-5.2.01-editor-file-commands.json:adapterSliceId}"
-            );
+                    "${record:cubism-5.2.01-editor-file-commands.json:verificationId}",
+                    ReviewedHostArtifacts.CUBISM_5_2_01_VERSION,
+                    "${record:cubism-5.2.01-editor-file-commands.json:profileId}",
+                    ReviewedHostArtifacts.CUBISM_5_2_01.size(),
+                    artifact.sha256(),
+                    "${record:cubism-5.2.01-editor-file-commands.json:adapterSliceId}");
         }
         if (ReviewedHostArtifacts.CUBISM_5_2_02.equals(artifact)) {
             return manifest(
-                "${record:cubism-5.2.02-editor-file-commands.json:verificationId}",
-                ReviewedHostArtifacts.CUBISM_5_2_02_VERSION, "${record:cubism-5.2.02-editor-file-commands.json:profileId}",
-                ReviewedHostArtifacts.CUBISM_5_2_02.size(), artifact.sha256(),
-                "${record:cubism-5.2.02-editor-file-commands.json:adapterSliceId}"
-            );
+                    "${record:cubism-5.2.02-editor-file-commands.json:verificationId}",
+                    ReviewedHostArtifacts.CUBISM_5_2_02_VERSION,
+                    "${record:cubism-5.2.02-editor-file-commands.json:profileId}",
+                    ReviewedHostArtifacts.CUBISM_5_2_02.size(),
+                    artifact.sha256(),
+                    "${record:cubism-5.2.02-editor-file-commands.json:adapterSliceId}");
         }
         if (ReviewedHostArtifacts.CUBISM_5_2_03.equals(artifact)) {
             return manifest(
-                "${record:cubism-5.2.03-editor-file-commands.json:verificationId}",
-                ReviewedHostArtifacts.CUBISM_5_2_03_VERSION, "${record:cubism-5.2.03-editor-file-commands.json:profileId}",
-                ReviewedHostArtifacts.CUBISM_5_2_03.size(), artifact.sha256(),
-                "${record:cubism-5.2.03-editor-file-commands.json:adapterSliceId}"
-            );
+                    "${record:cubism-5.2.03-editor-file-commands.json:verificationId}",
+                    ReviewedHostArtifacts.CUBISM_5_2_03_VERSION,
+                    "${record:cubism-5.2.03-editor-file-commands.json:profileId}",
+                    ReviewedHostArtifacts.CUBISM_5_2_03.size(),
+                    artifact.sha256(),
+                    "${record:cubism-5.2.03-editor-file-commands.json:adapterSliceId}");
         }
         if (ReviewedHostArtifacts.CUBISM_5_3_00.equals(artifact)) {
             return manifest(
-                "${record:cubism-5.3.00-editor-file-commands.json:verificationId}",
-                ReviewedHostArtifacts.CUBISM_5_3_00_VERSION, "${record:cubism-5.3.00-editor-file-commands.json:profileId}",
-                ReviewedHostArtifacts.CUBISM_5_3_00.size(), artifact.sha256(),
-                "${record:cubism-5.3.00-editor-file-commands.json:adapterSliceId}"
-            );
+                    "${record:cubism-5.3.00-editor-file-commands.json:verificationId}",
+                    ReviewedHostArtifacts.CUBISM_5_3_00_VERSION,
+                    "${record:cubism-5.3.00-editor-file-commands.json:profileId}",
+                    ReviewedHostArtifacts.CUBISM_5_3_00.size(),
+                    artifact.sha256(),
+                    "${record:cubism-5.3.00-editor-file-commands.json:adapterSliceId}");
         }
         if (ReviewedHostArtifacts.CUBISM_5_3_01.equals(artifact)) {
             return manifest(
-                "${record:cubism-5.3.01-editor-file-commands.json:verificationId}",
-                ReviewedHostArtifacts.CUBISM_5_3_01_VERSION, "${record:cubism-5.3.01-editor-file-commands.json:profileId}",
-                ReviewedHostArtifacts.CUBISM_5_3_01.size(), artifact.sha256(),
-                "${record:cubism-5.3.01-editor-file-commands.json:adapterSliceId}"
-            );
+                    "${record:cubism-5.3.01-editor-file-commands.json:verificationId}",
+                    ReviewedHostArtifacts.CUBISM_5_3_01_VERSION,
+                    "${record:cubism-5.3.01-editor-file-commands.json:profileId}",
+                    ReviewedHostArtifacts.CUBISM_5_3_01.size(),
+                    artifact.sha256(),
+                    "${record:cubism-5.3.01-editor-file-commands.json:adapterSliceId}");
         }
         if (ReviewedHostArtifacts.CUBISM_5_3_02.equals(artifact)) {
             return manifest(
-                "${record:cubism-5.3.02-editor-file-commands.json:verificationId}",
-                ReviewedHostArtifacts.CUBISM_5_3_02_VERSION, "${record:cubism-5.3.02-editor-file-commands.json:profileId}",
-                ReviewedHostArtifacts.CUBISM_5_3_02.size(), artifact.sha256(),
-                "${record:cubism-5.3.02-editor-file-commands.json:adapterSliceId}"
-            );
+                    "${record:cubism-5.3.02-editor-file-commands.json:verificationId}",
+                    ReviewedHostArtifacts.CUBISM_5_3_02_VERSION,
+                    "${record:cubism-5.3.02-editor-file-commands.json:profileId}",
+                    ReviewedHostArtifacts.CUBISM_5_3_02.size(),
+                    artifact.sha256(),
+                    "${record:cubism-5.3.02-editor-file-commands.json:adapterSliceId}");
         }
         if (ReviewedHostArtifacts.CUBISM_5_3_03.equals(artifact)) {
             return manifest(
-                "${record:cubism-5.3.03-editor-file-commands.json:verificationId}",
-                ReviewedHostArtifacts.CUBISM_5_3_03_VERSION, "${record:cubism-5.3.03-editor-file-commands.json:profileId}",
-                ReviewedHostArtifacts.CUBISM_5_3_03.size(), artifact.sha256(),
-                "${record:cubism-5.3.03-editor-file-commands.json:adapterSliceId}"
-            );
+                    "${record:cubism-5.3.03-editor-file-commands.json:verificationId}",
+                    ReviewedHostArtifacts.CUBISM_5_3_03_VERSION,
+                    "${record:cubism-5.3.03-editor-file-commands.json:profileId}",
+                    ReviewedHostArtifacts.CUBISM_5_3_03.size(),
+                    artifact.sha256(),
+                    "${record:cubism-5.3.03-editor-file-commands.json:adapterSliceId}");
         }
         if (ReviewedHostArtifacts.CUBISM_5_3_04.equals(artifact)) {
             return manifest(
-                "${record:cubism-5.3.04-editor-file-commands.json:verificationId}",
-                ReviewedHostArtifacts.CUBISM_5_3_04_VERSION, "${record:cubism-5.3.04-editor-file-commands.json:profileId}",
-                ReviewedHostArtifacts.CUBISM_5_3_04.size(), artifact.sha256(),
-                "${record:cubism-5.3.04-editor-file-commands.json:adapterSliceId}"
-            );
+                    "${record:cubism-5.3.04-editor-file-commands.json:verificationId}",
+                    ReviewedHostArtifacts.CUBISM_5_3_04_VERSION,
+                    "${record:cubism-5.3.04-editor-file-commands.json:profileId}",
+                    ReviewedHostArtifacts.CUBISM_5_3_04.size(),
+                    artifact.sha256(),
+                    "${record:cubism-5.3.04-editor-file-commands.json:adapterSliceId}");
         }
         if (ReviewedHostArtifacts.CUBISM_5_3_05.equals(artifact)) {
             return manifest(
-                "${record:cubism-5.3.05-editor-file-commands.json:verificationId}",
-                ReviewedHostArtifacts.CUBISM_5_3_05_VERSION, "${record:cubism-5.3.05-editor-file-commands.json:profileId}",
-                ReviewedHostArtifacts.CUBISM_5_3_05.size(), artifact.sha256(),
-                "${record:cubism-5.3.05-editor-file-commands.json:adapterSliceId}"
-            );
+                    "${record:cubism-5.3.05-editor-file-commands.json:verificationId}",
+                    ReviewedHostArtifacts.CUBISM_5_3_05_VERSION,
+                    "${record:cubism-5.3.05-editor-file-commands.json:profileId}",
+                    ReviewedHostArtifacts.CUBISM_5_3_05.size(),
+                    artifact.sha256(),
+                    "${record:cubism-5.3.05-editor-file-commands.json:adapterSliceId}");
         }
-        throw new IllegalArgumentException(
-            "host artifact is not a reviewed Cubism editor-file-commands artifact");
+        throw new IllegalArgumentException("host artifact is not a reviewed Cubism editor-file-commands artifact");
     }
 
     private static PinnedVerifiedResolverWorkflow.Manifest manifest(
-        String verificationId, String version, String profile,
-        long size, String artifactSha256, String sliceId
-    ) {
+            String verificationId, String version, String profile, long size, String artifactSha256, String sliceId) {
         final java.util.HashSet<String> aliases = new java.util.HashSet<>(REQUIRED_ALIASES);
         aliases.addAll(EXPORT_MOTION_ALIASES);
         aliases.addAll(EXPORT_MEDIA_ALIASES);
@@ -306,10 +313,15 @@ public final class EditorFileCommandsVerificationManifest {
             aliases.addAll(EXPORT_MOTION_V53_RESULT_ALIASES);
         }
         return new PinnedVerifiedResolverWorkflow.Manifest(
-            verificationId, version, profile, size, artifactSha256,
-            sliceId, Set.of(CAPABILITY_ID), Set.copyOf(aliases)
-        );
+                verificationId,
+                version,
+                profile,
+                size,
+                artifactSha256,
+                sliceId,
+                Set.of(CAPABILITY_ID),
+                Set.copyOf(aliases));
     }
 
-    private EditorFileCommandsVerificationManifest() { }
+    private EditorFileCommandsVerificationManifest() {}
 }

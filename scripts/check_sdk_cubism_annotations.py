@@ -34,6 +34,7 @@ Usage:
     check_sdk_cubism_annotations.py [repo-root]
     check_sdk_cubism_annotations.py --update [repo-root]
 """
+
 from __future__ import annotations
 
 import argparse
@@ -143,6 +144,7 @@ class AnnotationCheckError(Exception):
 
 def strip_java(text: str) -> str:
     """Blank comments and literals while preserving offsets."""
+
     def repl(match: re.Match) -> str:
         return "".join("\n" if c == "\n" else " " for c in match.group(0))
 
@@ -264,21 +266,17 @@ class SdkTypeIndex:
             spans = type_spans(stripped)
             relative = path.relative_to(root).as_posix()
             for kind, name, start, end in spans:
-                enclosing = sorted(
-                    (s for s in spans if s[2] < start < s[3]), key=lambda s: s[2]
-                )
+                enclosing = sorted((s for s in spans if s[2] < start < s[3]), key=lambda s: s[2])
                 chain = [s[1] for s in enclosing] + [name]
                 fqn = package + "." + ".".join(chain)
                 head = decl_head(stripped, start)
                 public = bool(re.search(r"\bpublic\b", head))
-                segment = stripped[start:stripped.find("{", start)]
+                segment = stripped[start : stripped.find("{", start)]
                 self.types[fqn] = {
                     "kind": kind,
                     "public": public,
                     "file": relative,
-                    "enclosing": (
-                        package + "." + ".".join(chain[:-1]) if len(chain) > 1 else None
-                    ),
+                    "enclosing": (package + "." + ".".join(chain[:-1]) if len(chain) > 1 else None),
                     "annotated": bool(ANNOTATION.search(head)),
                 }
                 self.supers[fqn] = _super_type_names(segment)
@@ -334,16 +332,12 @@ class SdkTypeIndex:
 def load_baseline(root: Path) -> list[str]:
     path = root / BASELINE
     if not path.is_file():
-        raise AnnotationCheckError(
-            f"{BASELINE}: baseline missing; create it with --update"
-        )
+        raise AnnotationCheckError(f"{BASELINE}: baseline missing; create it with --update")
     document = read_json(path)
     if document.get("format") != BASELINE_FORMAT:
         raise AnnotationCheckError(f"{BASELINE}: unexpected format {document.get('format')!r}")
     entries = document.get("unannotatedTypes")
-    if not isinstance(entries, list) or not all(
-        isinstance(entry, str) for entry in entries
-    ):
+    if not isinstance(entries, list) or not all(isinstance(entry, str) for entry in entries):
         raise AnnotationCheckError(f"{BASELINE}: 'unannotatedTypes' must be a string list")
     if entries != sorted(entries) or len(set(entries)) != len(entries):
         raise AnnotationCheckError(f"{BASELINE}: entries must be unique and sorted")

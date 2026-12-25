@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Unit tests for scripts/check_cubism_version_coverage.py."""
+
 from __future__ import annotations
 
 import hashlib
@@ -24,7 +25,9 @@ def _write_json(path: Path, data: object) -> None:
     path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
 
-def _build_synthetic_jar(target_jar: Path, java_source: str, class_rel_path: str) -> tuple[str, int]:
+def _build_synthetic_jar(
+    target_jar: Path, java_source: str, class_rel_path: str
+) -> tuple[str, int]:
     """Compile a minimal Java class with javac and package it into target_jar."""
     target_jar.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as build_dir:
@@ -147,7 +150,9 @@ def _create_synthetic_repo(
         },
     )
 
-    def _make_family(family: str, versions_spec: str, selectors_in: list[dict], release_map: dict) -> dict:
+    def _make_family(
+        family: str, versions_spec: str, selectors_in: list[dict], release_map: dict
+    ) -> dict:
         key_order = [
             "mappingId",
             "alias",
@@ -351,7 +356,10 @@ class CubismVersionCoverageTests(unittest.TestCase):
                 f"expected record status failure, got: {failures}",
             )
             self.assertTrue(
-                any("selector 'host.target.class' status must be 'VERIFIED_STATIC'" in f for f in failures),
+                any(
+                    "selector 'host.target.class' status must be 'VERIFIED_STATIC'" in f
+                    for f in failures
+                ),
                 f"expected selector status failure, got: {failures}",
             )
 
@@ -395,7 +403,10 @@ class CubismVersionCoverageTests(unittest.TestCase):
                 f"expected stale boundary failure, got: {failures}",
             )
             self.assertTrue(
-                any("stale boundary entry for missing verification-src family 'nonexistent'" in f for f in failures),
+                any(
+                    "stale boundary entry for missing verification-src family 'nonexistent'" in f
+                    for f in failures
+                ),
                 f"expected missing-family boundary failure, got: {failures}",
             )
 
@@ -447,7 +458,9 @@ class CubismVersionCoverageTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             _create_synthetic_repo(root)
-            failures, summary = check_cubism_version_coverage(root, cubism_ref=None, require_jars=True)
+            failures, summary = check_cubism_version_coverage(
+                root, cubism_ref=None, require_jars=True
+            )
             self.assertFalse(summary["jarsVerified"])
             self.assertTrue(
                 any("static JAR verification required" in f for f in failures),
@@ -491,11 +504,17 @@ class CubismVersionCoverageTests(unittest.TestCase):
             )
             self.assertTrue(summary["jarsVerified"])
             self.assertTrue(
-                any("host artifact identity mismatch for 5.0.00/Live2D_Cubism.jar" in f for f in failures),
+                any(
+                    "host artifact identity mismatch for 5.0.00/Live2D_Cubism.jar" in f
+                    for f in failures
+                ),
                 f"expected JAR hash mismatch failure, got: {failures}",
             )
             self.assertTrue(
-                any("failed static JAR verification on 5.1.00/Live2D_Cubism.jar" in f for f in failures),
+                any(
+                    "failed static JAR verification on 5.1.00/Live2D_Cubism.jar" in f
+                    for f in failures
+                ),
                 f"expected static selector failure, got: {failures}",
             )
 

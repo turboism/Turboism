@@ -318,25 +318,35 @@ public final class ProtectedExportWatermark {
         return decodeVotes(votesZero, votesOne);
     }
 
-    /** Embeds the 96-bit authenticated frame into opaque pixels of {@code pngPath} via tiled Blue-LSB parity. */
-    public static TextureEmbedStats embedInPng(final Path pngPath, final byte[] frame) throws IOException {
-        Objects.requireNonNull(pngPath, "pngPath");
+    /**
+     * Embeds the 96-bit authenticated frame in place into opaque pixels of an ARGB pixel buffer
+     * via tiled Blue-LSB parity modulation.
+     *
+     * @param pixels the ARGB pixel array to mutate in place
+     * @param width image width in pixels
+     * @param height image height in pixels
+     * @param frame the 12-byte (96-bit) authenticated watermark frame
+     * @return embedding statistics including covered bits and modified pixel count
+     */
+    public static TextureEmbedStats embedInPixels(
+            final int[] pixels, final int width, final int height, final byte[] frame) {
+        Objects.requireNonNull(pixels, "pixels");
         requireFrame(frame);
-        final BufferedImage source = ImageIO.read(pngPath.toFile());
-        if (source == null || source.getWidth() <= 0 || source.getHeight() <= 0) {
+        if (width <= 0 || height <= 0) {
             return new TextureEmbedStats(0, 0, 0);
         }
-        final int w = source.getWidth();
-        final int h = source.getHeight();
-        final int[] pixels = source.getRGB(0, 0, w, h, null, 0, w);
+        if ((long) width * height > pixels.length) {
+            throw new IllegalArgumentException(
+                    "pixel array length " + pixels.length + " is smaller than " + width + "x" + height);
+        }
         final boolean[] covered = new boolean[FRAME_BITS];
         int eligible = 0;
         int modified = 0;
 
-        for (int y = 0; y < h; y++) {
+        for (int y = 0; y < height; y++) {
             final int tileY = y % TEXTURE_TILE_SIZE;
-            final int row = y * w;
-            for (int x = 0; x < w; x++) {
+            final int row = y * width;
+            for (int x = 0; x < width; x++) {
                 final int argb = pixels[row + x];
                 if (((argb >>> ALPHA_SHIFT) & BYTE_MASK) != OPAQUE_ALPHA) {
                     continue;
@@ -352,14 +362,29 @@ public final class ProtectedExportWatermark {
                 eligible++;
             }
         }
-        if (modified > 0) {
+        return new TextureEmbedStats(eligible, modified, countTrue(covered));
+    }
+
+    /** Embeds the 96-bit authenticated frame into opaque pixels of {@code pngPath} via tiled Blue-LSB parity. */
+    public static TextureEmbedStats embedInPng(final Path pngPath, final byte[] frame) throws IOException {
+        Objects.requireNonNull(pngPath, "pngPath");
+        requireFrame(frame);
+        final BufferedImage source = ImageIO.read(pngPath.toFile());
+        if (source == null || source.getWidth() <= 0 || source.getHeight() <= 0) {
+            return new TextureEmbedStats(0, 0, 0);
+        }
+        final int w = source.getWidth();
+        final int h = source.getHeight();
+        final int[] pixels = source.getRGB(0, 0, w, h, null, 0, w);
+        final TextureEmbedStats stats = embedInPixels(pixels, w, h, frame);
+        if (stats.modifiedPixels() > 0) {
             final BufferedImage out = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
             out.setRGB(0, 0, w, h, pixels, 0, w);
             if (!ImageIO.write(out, PNG_FORMAT, pngPath.toFile())) {
                 throw new IOException("failed to write watermarked png: " + pngPath);
             }
         }
-        return new TextureEmbedStats(eligible, modified, countTrue(covered));
+        return stats;
     }
 
     /** Blindly extracts and authenticates the tiled Blue-LSB texture watermark from {@code pngPath}. */

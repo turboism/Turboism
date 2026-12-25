@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Compare a GitHub Release asset list to reviewed immutable identities."""
+
 from __future__ import annotations
 
 import argparse
@@ -51,7 +52,12 @@ def main(argv=None) -> int:
                 raise ValueError("expected asset map is malformed")
             size = identity.get("size")
             digest = identity.get("sha256")
-            if not isinstance(size, int) or size < 1 or not isinstance(digest, str) or not SHA256.fullmatch(digest):
+            if (
+                not isinstance(size, int)
+                or size < 1
+                or not isinstance(digest, str)
+                or not SHA256.fullmatch(digest)
+            ):
                 raise ValueError(f"expected identity for {name} is invalid")
             actual = remote.get(name)
             if actual is None:
@@ -62,7 +68,9 @@ def main(argv=None) -> int:
             raise ValueError(f"release is missing immutable assets: {missing}")
         if args.missing_output:
             args.missing_output.resolve().parent.mkdir(parents=True, exist_ok=True)
-            args.missing_output.resolve().write_text("".join(f"{name}\n" for name in sorted(missing)), encoding="utf-8")
+            args.missing_output.resolve().write_text(
+                "".join(f"{name}\n" for name in sorted(missing)), encoding="utf-8"
+            )
         return 0
     except (json.JSONDecodeError, OSError, ValueError) as failure:
         print(f"GitHub Release verification failed: {failure}", file=sys.stderr)

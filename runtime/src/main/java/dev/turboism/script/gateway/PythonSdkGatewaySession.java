@@ -912,11 +912,10 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             });
         }
         final int methodId = resolveTargetMethodId(ownerBinaryName, memberName, receiver, args);
-        final boolean readOnly = methodId >= 0 && dispatcher.isReadOnly(methodId);
-        checkReceiverPermissions(receiver, receiverScope, memberName, args.length, readOnly);
         if (methodId >= 0) {
             return invokeWithResolvedReceiver(methodId, receiver, receiverScope, args);
         }
+        checkReceiverPermissions(receiver, receiverScope, memberName, args.length, false);
         if (CLOSE_MEMBER_NAME.equals(memberName) && args.length == 0 && receiver instanceof AutoCloseable closeable) {
             final Callable<Object> closeCall = () -> {
                 closeable.close();
@@ -1155,12 +1154,22 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         return -1;
     }
 
+    private volatile Runnable permissionCheckObserver;
+
+    void setPermissionCheckObserverForTest(final Runnable observer) {
+        this.permissionCheckObserver = observer;
+    }
+
     private HandleCapabilityScope checkReceiverPermissions(
             final Object receiver,
             final HandleCapabilityScope capabilityScope,
             final String memberName,
             final int argCount,
             final boolean readOnly) {
+        final Runnable observer = permissionCheckObserver;
+        if (observer != null) {
+            observer.run();
+        }
         return GatewayPermissionPolicy.checkReceiverPermissions(
                 receiver, capabilityScope, memberName, argCount, readOnly, grantedPermissionIds, narrowed);
     }
@@ -1967,14 +1976,11 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             }
             return out;
         }
-        final List<Class<?>> publicSdkTypes = collectPublicSdkTypes(javaValue.getClass());
-        final String sdkType = publicSdkTypes.isEmpty()
-                ? Object.class.getName()
-                : publicSdkTypes.get(0).getName();
+        final GatewayPermissionPolicy.ClassPermissionMetadata typeMeta =
+                GatewayPermissionPolicy.metadataFor(javaValue.getClass());
+        final String sdkType = typeMeta.primarySdkTypeName();
         final HandleCapabilityScope propagatedScope =
-                (!publicSdkTypes.isEmpty() && !GatewayPermissionPolicy.isTopLevelService(javaValue, publicSdkTypes))
-                        ? activeCapabilityScope.get()
-                        : null;
+                typeMeta.canReceivePropagatedScope() ? activeCapabilityScope.get() : null;
         final long handleId = handles.register(ownerId, javaValue, sdkType, propagatedScope);
         return Map.of("$h", handleId, "$t", sdkType);
     }
@@ -2851,8 +2857,7 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
     }
 
     private static String resolvePublicSdkTypeName(final Class<?> concreteClass) {
-        final List<Class<?>> matches = collectPublicSdkTypes(concreteClass);
-        return matches.isEmpty() ? Object.class.getName() : matches.get(0).getName();
+        return GatewayPermissionPolicy.primarySdkTypeName(concreteClass);
     }
 
     private static boolean isUnavailableSentinel(final Object service) {

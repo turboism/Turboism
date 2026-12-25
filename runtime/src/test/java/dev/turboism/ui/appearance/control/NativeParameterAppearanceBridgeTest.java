@@ -87,6 +87,28 @@ class NativeParameterAppearanceBridgeTest {
     }
 
     @Test
+    void skipsRedundantRebindOnRepeatedRowCallbacks() throws Exception {
+        final PaletteAppearanceCoordinator coordinator = new PaletteAppearanceCoordinator();
+        coordinator.replaceHostGeneration(7);
+        final java.util.concurrent.atomic.AtomicInteger editorQueries = new java.util.concurrent.atomic.AtomicInteger();
+        coordinator.bindParameterEditorSource((row, secondary) -> {
+            editorQueries.incrementAndGet();
+            return null;
+        });
+        final SingleRow parameter = new SingleRow("ParamAngleX", "Angle X");
+        NativeParameterAppearanceBridge.install(selectors(), new ParameterControlAppearanceProvider(7, coordinator));
+
+        javax.swing.SwingUtilities.invokeAndWait(() -> {
+            NativeParameterAppearanceBridge.afterParameterRow(parameter);
+            NativeParameterAppearanceBridge.afterParameterRow(parameter);
+            NativeParameterAppearanceBridge.afterParameterRow(parameter);
+        });
+
+        assertEquals(1, editorQueries.get());
+        assertEquals(1, coordinator.parameterControlBindings().size());
+    }
+
+    @Test
     void reportsOnlySelectedAttachedSourcesAndClearsOnUninstall() throws Exception {
         final PaletteAppearanceCoordinator coordinator = new PaletteAppearanceCoordinator();
         coordinator.replaceHostGeneration(7);

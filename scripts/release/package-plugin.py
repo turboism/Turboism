@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Build one strict Turboism .tplugin from a project-produced plugin JAR."""
+
 from __future__ import annotations
 
 import argparse
@@ -16,7 +17,9 @@ PLUGIN_JAR = "plugin/plugin.jar"
 
 
 def canonical(value: object) -> bytes:
-    return json.dumps(value, ensure_ascii=False, separators=(",", ":"), sort_keys=True).encode("utf-8")
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"), sort_keys=True).encode(
+        "utf-8"
+    )
 
 
 def sha256(data: bytes) -> str:
@@ -25,7 +28,9 @@ def sha256(data: bytes) -> str:
 
 def timestamp() -> str:
     epoch = os.environ.get("SOURCE_DATE_EPOCH")
-    moment = datetime.fromtimestamp(int(epoch), timezone.utc) if epoch else datetime.now(timezone.utc)
+    moment = (
+        datetime.fromtimestamp(int(epoch), timezone.utc) if epoch else datetime.now(timezone.utc)
+    )
     return moment.isoformat(timespec="seconds").replace("+00:00", "Z")
 
 
@@ -44,7 +49,9 @@ def package(plugin_jar: Path, output: Path) -> None:
     descriptor = json.loads(descriptor_bytes)
     manifest = {
         "createdAt": timestamp(),
-        "files": [{"path": PLUGIN_JAR, "role": "PLUGIN_JAR", "sha256": sha256(jar), "size": len(jar)}],
+        "files": [
+            {"path": PLUGIN_JAR, "role": "PLUGIN_JAR", "sha256": sha256(jar), "size": len(jar)}
+        ],
         "format": "turboism.distribution.plugin-package",
         "packageId": descriptor["id"],
         "packageKind": "PLUGIN",

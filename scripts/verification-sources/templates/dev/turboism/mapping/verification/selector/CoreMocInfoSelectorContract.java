@@ -30,12 +30,7 @@ public final class CoreMocInfoSelectorContract {
     public static final String MOC_GET_MOC_VERSION = "cubism.core.moc.get-moc-version";
 
     /** Aliases for profiles that can expose the MOC version read (5.3.02 only). */
-    public static final Set<String> REQUIRED_ALIASES = Set.of(
-        MODEL_GET_MOC,
-        MOC_CLASS,
-        MOC_GET_MOC_VERSION
-    );
+    public static final Set<String> REQUIRED_ALIASES = Set.of(MODEL_GET_MOC, MOC_CLASS, MOC_GET_MOC_VERSION);
 
-    private CoreMocInfoSelectorContract() {
-    }
+    private CoreMocInfoSelectorContract() {}
 }

@@ -2229,4 +2229,160 @@ final class PythonSdkGatewaySessionPermissionTest {
             scope.close();
         }
     }
+
+    @Test
+    void handleOverloadExecutesSinglePermissionCheckOnResolvedAndUnresolvedPaths() throws Exception {
+        final DisposableScope scope = new DisposableScope();
+        try {
+            final RecordingDispatchTable dispatcher = new RecordingDispatchTable();
+            dispatcher.registerMethod(CubismModel.class.getName(), "id", true);
+            dispatcher.registerMethod(MeshEditService.class.getName(), "snapshot", true);
+            dispatcher.rejectMember("close");
+            dispatcher.rejectMember("missingWriteMethod");
+
+            final ObjectHandleRegistry handles = new ObjectHandleRegistry();
+            handles.openBucket(OWNER_ID, scope);
+
+            final MeshEditService meshEdit = stubService(MeshEditService.class);
+            final CubismModel model = stubService(CubismModel.class);
+            final AtomicBoolean closeCalled = new AtomicBoolean(false);
+            final Registration closeableRegistration = () -> closeCalled.set(true);
+
+            final PluginContext callerContext = FakePluginContext.builder()
+                    .disposableScope(scope)
+                    .service(MeshEditService.class, meshEdit)
+                    .permissions(List.of(
+                            perm(PermissionIds.TURBOISM_CUBISM_MODEL_READ),
+                            perm(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE),
+                            perm(PermissionIds.TURBOISM_CUBISM_EDIT)))
+                    .build();
+
+            final PythonSdkGatewaySession session = new PythonSdkGatewaySession(
+                    OWNER_ID,
+                    callerContext,
+                    Set.of(PermissionIds.TURBOISM_CUBISM_MODEL_READ),
+                    handles,
+                    dispatcher,
+                    null,
+                    (cb, ctx, args) -> {},
+                    Duration.ofSeconds(3));
+            final AtomicInteger checkCount = new AtomicInteger();
+            session.setPermissionCheckObserverForTest(checkCount::incrementAndGet);
+
+            final long modelHandle = handles.register(OWNER_ID, model, CubismModel.class.getName());
+            final long meshHandle = handles.register(OWNER_ID, meshEdit, MeshEditService.class.getName());
+            final long registrationHandle =
+                    handles.register(OWNER_ID, closeableRegistration, Registration.class.getName());
+
+            // 1. methodId >= 0 read-only overload: exactly 1 permission check (no duplicate in handleOverload)
+            checkCount.set(0);
+            assertEquals("ok:id", session.handleOverload(CubismModel.class.getName(), "id", modelHandle, List.of()));
+            assertEquals(1, checkCount.get(), "Resolved Cubism handleOverload must execute exactly 1 permission check");
+
+            // 2. methodId >= 0 ServiceGate overload: exactly 1 permission check
+            checkCount.set(0);
+            assertEquals(
+                    "ok:snapshot",
+                    session.handleOverload(MeshEditService.class.getName(), "snapshot", meshHandle, List.of()));
+            assertEquals(
+                    1, checkCount.get(), "Resolved ServiceGate handleOverload must execute exactly 1 permission check");
+
+            // 3. methodId >= 0 denied write overload: exactly 1 permission check and fails closed
+            checkCount.set(0);
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> session.handleOverload(MeshEditService.class.getName(), "addPoints", meshHandle, List.of()));
+            assertEquals(1, checkCount.get(), "Denied resolved handleOverload must execute exactly 1 permission check");
+
+            // 4. methodId < 0 AutoCloseable.close() path: exactly 1 permission check and closes receiver
+            checkCount.set(0);
+            assertNull(session.handleOverload(Registration.class.getName(), "close", registrationHandle, List.of()));
+            assertEquals(
+                    1, checkCount.get(), "Unresolved close() handleOverload must execute exactly 1 permission check");
+            assertTrue(closeCalled.get(), "AutoCloseable.close() must execute on unresolved close overload");
+
+            // 5. methodId < 0 denied unknown method on narrowed session: exactly 1 permission check before
+            // IllegalArgumentException
+            checkCount.set(0);
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> session.handleOverload(
+                            CubismModel.class.getName(), "missingWriteMethod", modelHandle, List.of()));
+            assertEquals(
+                    1, checkCount.get(), "Unresolved denied handleOverload must execute exactly 1 permission check");
+        } finally {
+            scope.close();
+        }
+    }
+
+    @Test
+    void cachedMetadataPreservesImmutableTypesProxyEquivalenceEnumSubclassesAndFailClosedBounds() {
+        final Set<String> noPerms = Set.of();
+        final Set<String> readOnly = Set.of(PermissionIds.TURBOISM_CUBISM_MODEL_READ);
+
+        // 1. collectPublicSdkTypes returns cached immutable list
+        final MeshEditService meshProxy = stubService(MeshEditService.class);
+        final List<Class<?>> first = GatewayPermissionPolicy.collectPublicSdkTypes(meshProxy.getClass());
+        final List<Class<?>> second = GatewayPermissionPolicy.collectPublicSdkTypes(meshProxy.getClass());
+        assertEquals(List.of(MeshEditService.class), first);
+        assertEquals(first, second);
+        assertTrue(first == second, "collectPublicSdkTypes must return the same cached immutable list instance");
+        assertThrows(UnsupportedOperationException.class, () -> first.add(Object.class));
+        assertTrue(GatewayPermissionPolicy.collectPublicSdkTypes(null).isEmpty());
+
+        // 2. Dynamic proxy classes for ServiceGate and Cubism retain identical permission semantics
+        final HandleCapabilityScope meshReadScope =
+                GatewayPermissionPolicy.checkReceiverPermissions(meshProxy, "snapshot", 0, true, readOnly, true);
+        assertNotNull(meshReadScope);
+        assertTrue(meshReadScope.readOnly());
+        assertThrows(
+                CubismPermissionException.class,
+                () -> GatewayPermissionPolicy.checkReceiverPermissions(
+                        meshProxy, "addPoints", 0, false, readOnly, true));
+
+        // 3. SDK value enum is unprivileged read-only, while top-level service Unavailable sentinel enum is NOT
+        final HandleCapabilityScope enumScope = GatewayPermissionPolicy.checkReceiverPermissions(
+                dev.turboism.sdk.event.EventPriority.NORMAL, "name", 0, true, noPerms, true);
+        assertEquals(HandleCapabilityScope.unprivilegedReadOnly(), enumScope);
+
+        final UserFileAccessService unavailableUserFiles = UserFileAccessService.unavailable();
+        assertTrue(unavailableUserFiles instanceof Enum<?>);
+        assertThrows(
+                CubismPermissionException.class,
+                () -> GatewayPermissionPolicy.checkReceiverPermissions(
+                        unavailableUserFiles, "readUtf8", 1, true, noPerms, true));
+        assertNull(GatewayPermissionPolicy.checkReceiverPermissions(
+                unavailableUserFiles, "isAvailable", 0, true, noPerms, true));
+
+        // 4. Non-SDK enum with constant-specific anonymous subclass (getClass().isEnum() == false) fails closed
+        final EnumWithBody constantWithBody = EnumWithBody.SPECIAL;
+        assertFalse(constantWithBody.getClass().isEnum());
+        assertTrue(constantWithBody.getClass().getSuperclass().isEnum());
+        assertThrows(
+                CubismPermissionException.class,
+                () -> GatewayPermissionPolicy.checkReceiverPermissions(
+                        constantWithBody, "label", 0, true, noPerms, true));
+
+        // 5. Synthetic unknown memberName flood on narrowed session fails closed without retaining unknown names
+        final CubismModel model = stubService(CubismModel.class);
+        for (int i = 0; i < 2_000; i++) {
+            final String synthetic = "syntheticUnknownMethod_" + i;
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> GatewayPermissionPolicy.checkReceiverPermissions(
+                            meshProxy, synthetic, 0, false, readOnly, true));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> GatewayPermissionPolicy.checkReceiverPermissions(model, synthetic, 0, false, readOnly, true));
+        }
+    }
+
+    private enum EnumWithBody {
+        SPECIAL {
+            @Override
+            public String toString() {
+                return "special";
+            }
+        }
+    }
 }
