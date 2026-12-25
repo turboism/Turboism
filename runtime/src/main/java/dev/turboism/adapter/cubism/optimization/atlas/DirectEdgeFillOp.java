@@ -35,6 +35,20 @@ public final class DirectEdgeFillOp {
      * @return {@code true} when backed by {@code DataBufferInt}, or {@code false} to use native
      */
     public static boolean tryEdgeFill(final BufferedImage image, final int distance) {
+        return tryEdgeFill(image, distance, true);
+    }
+
+    /**
+     * Executes bit-identical horizontal and vertical edge fill in row-major memory order with
+     * explicit control over intra-image parallel splitting.
+     *
+     * @param image target {@code BufferedImage}
+     * @param distance fill distance threshold
+     * @param allowInternalParallel whether large images may split row/column passes across the common pool
+     * @return {@code true} when backed by {@code DataBufferInt}, or {@code false} to use native
+     */
+    public static boolean tryEdgeFill(
+            final BufferedImage image, final int distance, final boolean allowInternalParallel) {
         if (image == null) {
             return false;
         }
@@ -42,16 +56,35 @@ public final class DirectEdgeFillOp {
         if (!(buffer instanceof DataBufferInt intBuffer)) {
             return false;
         }
-        edgeFillRowMajor(intBuffer.getData(), image.getWidth(), image.getHeight(), distance);
+        edgeFillRowMajor(intBuffer.getData(), image.getWidth(), image.getHeight(), distance, allowInternalParallel);
         return true;
     }
 
     /** Executes horizontal and vertical edge fill directly over raw ARGB {@code int[]} pixels. */
     public static void edgeFillRowMajor(final int[] pixels, final int width, final int height, final int distance) {
+        edgeFillRowMajor(pixels, width, height, distance, true);
+    }
+
+    /**
+     * Executes horizontal and vertical edge fill directly over raw ARGB {@code int[]} pixels with
+     * explicit control over intra-image parallel splitting.
+     *
+     * @param pixels target ARGB pixel array in row-major order
+     * @param width image width in pixels
+     * @param height image height in pixels
+     * @param distance fill distance threshold
+     * @param allowInternalParallel whether large images may split row/column passes across the common pool
+     */
+    public static void edgeFillRowMajor(
+            final int[] pixels,
+            final int width,
+            final int height,
+            final int distance,
+            final boolean allowInternalParallel) {
         if (width <= 0 || height <= 0) {
             return;
         }
-        if ((long) width * height < PARALLEL_PIXEL_THRESHOLD) {
+        if (!allowInternalParallel || (long) width * height < PARALLEL_PIXEL_THRESHOLD) {
             sweepHorizontalRange(pixels, width, 0, height, distance);
             sweepVerticalStrip(pixels, width, height, 0, width, distance);
             return;
