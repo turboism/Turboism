@@ -698,4 +698,252 @@ final class AnimationBakingBridgeTest {
         AnimationBakingBridge.exitBakeSession(second);
         assertEquals(0, AnimationBakingBridge.activeSessionDepth());
     }
+
+    @Test
+    void multiScopeOverflowSupportsScopedInvalidationAndClearBeyondFastPathLimit() {
+        final int totalScopes = 16;
+        final Object[] scopes = new Object[totalScopes];
+        final Object[] tracks = new Object[totalScopes];
+        final Object[] curves = new Object[totalScopes];
+        for (int i = 0; i < totalScopes; i++) {
+            scopes[i] = new Object();
+            tracks[i] = new Object();
+            curves[i] = new Object();
+        }
+        final Object missSentinel = new Object();
+
+        final AnimationBakingBridge.SessionToken token =
+                AnimationBakingBridge.enterBakeSession(scopes[0], AnimationBakingBridge.BakeKind.SCENE_BAKE);
+        try {
+            // Populate more than 8 scopes so entries span both the small fast-path array and the overflow map.
+            for (int i = 0; i < totalScopes; i++) {
+                AnimationBakingBridge.cacheParameterTrack(scopes[i], "Param", i % 4 == 0 ? null : tracks[i]);
+                AnimationBakingBridge.cacheCurveBuilder(scopes[i], "Curve", i % 5 == 0 ? null : curves[i]);
+            }
+
+            for (int i = 0; i < totalScopes; i++) {
+                final Object lookedTrack = AnimationBakingBridge.lookupParameterTrack(scopes[i], "Param", missSentinel);
+                final Object lookedCurve = AnimationBakingBridge.lookupCurveBuilder(scopes[i], "Curve", missSentinel);
+                if (i % 4 == 0) {
+                    assertNull(lookedTrack);
+                } else {
+                    assertSame(tracks[i], lookedTrack);
+                }
+                if (i % 5 == 0) {
+                    assertNull(lookedCurve);
+                } else {
+                    assertSame(curves[i], lookedCurve);
+                }
+            }
+
+            // Invalidate one fast-path scope (index 3) and one overflow scope (index 12).
+            AnimationBakingBridge.invalidateStructuralState(scopes[3]);
+            AnimationBakingBridge.invalidateStructuralState(scopes[12]);
+
+            assertSame(missSentinel, AnimationBakingBridge.lookupParameterTrack(scopes[3], "Param", missSentinel));
+            assertSame(missSentinel, AnimationBakingBridge.lookupCurveBuilder(scopes[3], "Curve", missSentinel));
+            assertSame(missSentinel, AnimationBakingBridge.lookupParameterTrack(scopes[12], "Param", missSentinel));
+            assertSame(missSentinel, AnimationBakingBridge.lookupCurveBuilder(scopes[12], "Curve", missSentinel));
+
+            // All other fast-path and overflow scopes must remain intact.
+            for (int i = 0; i < totalScopes; i++) {
+                if (i == 3 || i == 12) {
+                    continue;
+                }
+                final Object lookedTrack = AnimationBakingBridge.lookupParameterTrack(scopes[i], "Param", missSentinel);
+                final Object lookedCurve = AnimationBakingBridge.lookupCurveBuilder(scopes[i], "Curve", missSentinel);
+                if (i % 4 == 0) {
+                    assertNull(lookedTrack);
+                } else {
+                    assertSame(tracks[i], lookedTrack);
+                }
+                if (i % 5 == 0) {
+                    assertNull(lookedCurve);
+                } else {
+                    assertSame(curves[i], lookedCurve);
+                }
+            }
+
+            // Re-populating an overflow scope after a fast-path slot opened must update its existing entry cleanly.
+            final Object updatedOverflowTrack = new Object();
+            AnimationBakingBridge.cacheParameterTrack(scopes[10], "Param2", updatedOverflowTrack);
+            assertSame(
+                    updatedOverflowTrack,
+                    AnimationBakingBridge.lookupParameterTrack(scopes[10], "Param2", missSentinel));
+            AnimationBakingBridge.invalidateStructuralState(scopes[10]);
+            assertSame(missSentinel, AnimationBakingBridge.lookupParameterTrack(scopes[10], "Param", missSentinel));
+            assertSame(missSentinel, AnimationBakingBridge.lookupParameterTrack(scopes[10], "Param2", missSentinel));
+
+            // Full invalidation clears both fast-path and overflow scopes.
+            AnimationBakingBridge.invalidateStructuralState(null);
+            for (int i = 0; i < totalScopes; i++) {
+                assertSame(missSentinel, AnimationBakingBridge.lookupParameterTrack(scopes[i], "Param", missSentinel));
+                assertSame(missSentinel, AnimationBakingBridge.lookupCurveBuilder(scopes[i], "Curve", missSentinel));
+            }
+        } finally {
+            AnimationBakingBridge.exitBakeSession(token);
+        }
+        assertEquals(0L, AnimationBakingBridge.snapshot().get("bridgeFailures"));
+    }
+
+    @Test
+    void scopeCacheIsolatesDistinctReferencesWithEqualEqualsAndHashCode() {
+        final class EqualScopeKey {
+            private final String id;
+
+            EqualScopeKey(final String id) {
+                this.id = id;
+            }
+
+            @Override
+            public int hashCode() {
+                return id.hashCode();
+            }
+
+            @Override
+            public boolean equals(final Object other) {
+                return other instanceof EqualScopeKey key && id.equals(key.id);
+            }
+        }
+
+        // Create 12 distinct instances with identical equals() and hashCode() to cover both fast-path and overflow.
+        final int count = 12;
+        final EqualScopeKey[] scopes = new EqualScopeKey[count];
+        final Object[] tracks = new Object[count];
+        final Object[] curves = new Object[count];
+        for (int i = 0; i < count; i++) {
+            scopes[i] = new EqualScopeKey("shared-value");
+            tracks[i] = new Object();
+            curves[i] = new Object();
+        }
+        final Object missSentinel = new Object();
+
+        final AnimationBakingBridge.SessionToken token =
+                AnimationBakingBridge.enterBakeSession(scopes[0], AnimationBakingBridge.BakeKind.PHYSICS_TO_ANIMATION);
+        try {
+            for (int i = 0; i < count; i++) {
+                AnimationBakingBridge.cacheParameterTrack(scopes[i], "Param", tracks[i]);
+                AnimationBakingBridge.cacheCurveBuilder(scopes[i], "Curve", curves[i]);
+            }
+
+            for (int i = 0; i < count; i++) {
+                assertSame(tracks[i], AnimationBakingBridge.lookupParameterTrack(scopes[i], "Param", missSentinel));
+                assertSame(curves[i], AnimationBakingBridge.lookupCurveBuilder(scopes[i], "Curve", missSentinel));
+            }
+
+            // A fresh equal-valued instance must not hit any cached scope.
+            final EqualScopeKey unseen = new EqualScopeKey("shared-value");
+            assertSame(missSentinel, AnimationBakingBridge.lookupParameterTrack(unseen, "Param", missSentinel));
+            assertSame(missSentinel, AnimationBakingBridge.lookupCurveBuilder(unseen, "Curve", missSentinel));
+
+            // Invalidating one fast-path and one overflow reference must leave equal-valued siblings untouched.
+            AnimationBakingBridge.invalidateStructuralState(scopes[0]);
+            AnimationBakingBridge.invalidateStructuralState(scopes[10]);
+
+            assertSame(missSentinel, AnimationBakingBridge.lookupParameterTrack(scopes[0], "Param", missSentinel));
+            assertSame(missSentinel, AnimationBakingBridge.lookupCurveBuilder(scopes[0], "Curve", missSentinel));
+            assertSame(missSentinel, AnimationBakingBridge.lookupParameterTrack(scopes[10], "Param", missSentinel));
+            assertSame(missSentinel, AnimationBakingBridge.lookupCurveBuilder(scopes[10], "Curve", missSentinel));
+
+            for (int i = 0; i < count; i++) {
+                if (i == 0 || i == 10) {
+                    continue;
+                }
+                assertSame(tracks[i], AnimationBakingBridge.lookupParameterTrack(scopes[i], "Param", missSentinel));
+                assertSame(curves[i], AnimationBakingBridge.lookupCurveBuilder(scopes[i], "Curve", missSentinel));
+            }
+        } finally {
+            AnimationBakingBridge.exitBakeSession(token);
+        }
+        assertEquals(0L, AnimationBakingBridge.snapshot().get("bridgeFailures"));
+    }
+
+    @Test
+    void concurrentReadWriteAndScopedInvalidationKeepUnaffectedScopesIntact() throws Exception {
+        final Object churnScope = new Object();
+        final Object stableScope = new Object();
+        final Object stableTrack = new Object();
+        final Object stableCurve = new Object();
+        final Object churnTrack = new Object();
+        final Object churnCurve = new Object();
+        final int readerThreads = 4;
+        final int iterations = 2_000;
+
+        final AnimationBakingBridge.SessionToken token =
+                AnimationBakingBridge.enterBakeSession(stableScope, AnimationBakingBridge.BakeKind.SCENE_BAKE);
+        final ExecutorService pool = Executors.newFixedThreadPool(readerThreads + 2);
+        try {
+            AnimationBakingBridge.cacheParameterTrack(stableScope, "StableParam", stableTrack);
+            AnimationBakingBridge.cacheCurveBuilder(stableScope, "StableCurve", stableCurve);
+
+            final CountDownLatch startGate = new CountDownLatch(1);
+            final List<Future<?>> futures = new ArrayList<>();
+
+            // Writer/invalidator thread repeatedly populates and invalidates churnScope and transient overflow scopes.
+            futures.add(pool.submit(() -> {
+                startGate.await();
+                for (int i = 0; i < iterations; i++) {
+                    AnimationBakingBridge.cacheParameterTrack(churnScope, "ChurnParam", churnTrack);
+                    AnimationBakingBridge.cacheCurveBuilder(churnScope, "ChurnCurve", churnCurve);
+                    if (i % 8 == 0) {
+                        final Object transientScope = new Object();
+                        AnimationBakingBridge.cacheParameterTrack(transientScope, "Temp", churnTrack);
+                        AnimationBakingBridge.invalidateStructuralState(transientScope);
+                    }
+                    AnimationBakingBridge.invalidateStructuralState(churnScope);
+                }
+                return null;
+            }));
+
+            // Concurrent churn reader ensures lookups never fail or observe unexpected objects.
+            futures.add(pool.submit(() -> {
+                startGate.await();
+                final Object missSentinel = new Object();
+                for (int i = 0; i < iterations; i++) {
+                    final Object t = AnimationBakingBridge.lookupParameterTrack(churnScope, "ChurnParam", missSentinel);
+                    assertTrue(t == missSentinel || t == churnTrack);
+                    final Object c = AnimationBakingBridge.lookupCurveBuilder(churnScope, "ChurnCurve", missSentinel);
+                    assertTrue(c == missSentinel || c == churnCurve);
+                }
+                return null;
+            }));
+
+            // Stable reader threads assert stableScope always hits its exact cached entries.
+            for (int r = 0; r < readerThreads; r++) {
+                futures.add(pool.submit(() -> {
+                    startGate.await();
+                    final Object missSentinel = new Object();
+                    for (int i = 0; i < iterations; i++) {
+                        assertSame(
+                                stableTrack,
+                                AnimationBakingBridge.lookupParameterTrack(stableScope, "StableParam", missSentinel));
+                        assertSame(
+                                stableCurve,
+                                AnimationBakingBridge.lookupCurveBuilder(stableScope, "StableCurve", missSentinel));
+                    }
+                    return null;
+                }));
+            }
+
+            startGate.countDown();
+            for (final Future<?> future : futures) {
+                future.get(30, TimeUnit.SECONDS);
+            }
+
+            // Final invalidation of churnScope leaves it empty while stableScope remains cached.
+            final Object missSentinel = new Object();
+            AnimationBakingBridge.invalidateStructuralState(churnScope);
+            assertSame(
+                    missSentinel, AnimationBakingBridge.lookupParameterTrack(churnScope, "ChurnParam", missSentinel));
+            assertSame(missSentinel, AnimationBakingBridge.lookupCurveBuilder(churnScope, "ChurnCurve", missSentinel));
+            assertSame(
+                    stableTrack, AnimationBakingBridge.lookupParameterTrack(stableScope, "StableParam", missSentinel));
+            assertSame(stableCurve, AnimationBakingBridge.lookupCurveBuilder(stableScope, "StableCurve", missSentinel));
+        } finally {
+            pool.shutdownNow();
+            AnimationBakingBridge.exitBakeSession(token);
+        }
+
+        assertEquals(0L, AnimationBakingBridge.snapshot().get("bridgeFailures"));
+    }
 }
