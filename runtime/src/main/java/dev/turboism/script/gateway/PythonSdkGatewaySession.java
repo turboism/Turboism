@@ -1,6 +1,5 @@
 package dev.turboism.script.gateway;
 
-import dev.turboism.core.event.PluginEventBus;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.script.shm.SharedMemoryArena;
 import dev.turboism.sdk.config.ConfigRegistrationException;
@@ -880,9 +879,7 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                 }
                 final EventPriority priority = fromWire(args[1], EventPriority.class);
                 final Consumer listener = fromWire(args[2], Consumer.class);
-                final Registration reg = bus instanceof PluginEventBus pluginBus
-                        ? pluginBus.subscribe((Class) rawEventType, priority, listener)
-                        : bus.subscribe((Class) rawEventType, listener);
+                final Registration reg = bus.subscribe((Class) rawEventType, priority, listener);
                 return toWire(reg);
             });
         }

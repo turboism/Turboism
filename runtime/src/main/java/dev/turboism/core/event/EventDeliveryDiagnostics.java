@@ -1,6 +1,7 @@
 package dev.turboism.core.event;
 
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.sdk.event.EventBus;
 import java.time.Duration;
 import java.util.Objects;
 import java.util.Set;
@@ -21,6 +22,8 @@ import java.util.function.Consumer;
  */
 final class EventDeliveryDiagnostics {
 
+    static final int DEFAULT_SLOW_QUARANTINE_THRESHOLD = 3;
+
     private static final String INTERNAL_PLUGIN_ID = "dev.turboism.runtime.internal";
     private static final String NO_EVENT_TYPE = "";
     private static final PluginEventOwnerKey INTERNAL_OWNER =
@@ -28,14 +31,26 @@ final class EventDeliveryDiagnostics {
 
     private final Consumer<RuntimeEventBroker.DeliveryDiagnostic> diagnosticSink;
     private final Duration slowDeliveryThreshold;
+    private final int slowQuarantineThreshold;
     private final Set<OwnerRoute> deniedDeliveries = ConcurrentHashMap.newKeySet();
     private final Set<OwnerRoute> slowDeliveries = ConcurrentHashMap.newKeySet();
 
     EventDeliveryDiagnostics(
             final Consumer<RuntimeEventBroker.DeliveryDiagnostic> diagnosticSink,
             final Duration slowDeliveryThreshold) {
+        this(diagnosticSink, slowDeliveryThreshold, DEFAULT_SLOW_QUARANTINE_THRESHOLD);
+    }
+
+    EventDeliveryDiagnostics(
+            final Consumer<RuntimeEventBroker.DeliveryDiagnostic> diagnosticSink,
+            final Duration slowDeliveryThreshold,
+            final int slowQuarantineThreshold) {
         this.diagnosticSink = Objects.requireNonNull(diagnosticSink, "diagnosticSink");
         this.slowDeliveryThreshold = Objects.requireNonNull(slowDeliveryThreshold, "slowDeliveryThreshold");
+        if (slowQuarantineThreshold < 1) {
+            throw new IllegalArgumentException("slowQuarantineThreshold must be positive");
+        }
+        this.slowQuarantineThreshold = slowQuarantineThreshold;
     }
 
     /** Returns the pseudo-owner that attributes broker-internal failures in diagnostics. */
@@ -89,6 +104,34 @@ final class EventDeliveryDiagnostics {
         }
         if (slowDeliveries.add(new OwnerRoute(owner, eventType))) {
             report(owner, eventType.getName(), RuntimeEventBroker.DeliveryDiagnostic.Code.SUBSCRIBER_SLOW);
+        }
+    }
+
+    /**
+     * Evaluates one completed asynchronous delivery against the slow-delivery threshold.
+     *
+     * <p>Consecutive overruns on a non-critical route increment that route's slow streak and
+     * quarantine it once {@link #slowQuarantineThreshold} is reached, emitting
+     * {@link RuntimeEventBroker.DeliveryDiagnostic.Code#SUBSCRIBER_QUARANTINED}. A timely
+     * completion resets the streak. Critical lifecycle deliveries are never quarantined.
+     */
+    void recordDeliveryDuration(
+            final PluginEventOwnerKey owner,
+            final EventSubscription<? extends EventBus.TurboismEvent> subscription,
+            final Class<?> eventType,
+            final boolean criticalEvent,
+            final long startedNanos) {
+        if (System.nanoTime() - startedNanos < slowDeliveryThreshold.toNanos()) {
+            subscription.resetSlowStreak();
+            return;
+        }
+        if (slowDeliveries.add(new OwnerRoute(owner, eventType))) {
+            report(owner, eventType.getName(), RuntimeEventBroker.DeliveryDiagnostic.Code.SUBSCRIBER_SLOW);
+        }
+        if (!criticalEvent
+                && subscription.incrementSlowStreak() >= slowQuarantineThreshold
+                && subscription.quarantine()) {
+            report(owner, eventType.getName(), RuntimeEventBroker.DeliveryDiagnostic.Code.SUBSCRIBER_QUARANTINED);
         }
     }
 

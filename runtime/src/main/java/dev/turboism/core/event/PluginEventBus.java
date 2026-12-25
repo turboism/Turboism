@@ -4,6 +4,7 @@ import dev.turboism.core.runtime.ContextClassLoaderScope;
 import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.event.EventPriority;
+import dev.turboism.sdk.event.EventThreadAffinity;
 import dev.turboism.sdk.event.PluginCustomEvent;
 import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.plugin.Registration;
@@ -42,28 +43,30 @@ public final class PluginEventBus implements EventBus {
 
     @Override
     public <T extends TurboismEvent> Registration subscribe(final Class<T> type, final Consumer<T> listener) {
-        return subscribe(type, EventPriority.NORMAL, listener);
+        return subscribe(type, EventPriority.NORMAL, EventThreadAffinity.ASYNC, listener);
     }
 
-    /**
-     * Subscribes {@code listener} to events assignable to {@code type} with an explicit
-     * {@link EventPriority}.
-     *
-     * @param type event class or supertype to subscribe to
-     * @param priority dispatch priority for {@code listener}
-     * @param listener event callback invoked when matching events are published
-     * @return registration handle that unsubscribes {@code listener} when closed
-     */
+    @Override
     public <T extends TurboismEvent> Registration subscribe(
             final Class<T> type, final EventPriority priority, final Consumer<T> listener) {
+        return subscribe(type, priority, EventThreadAffinity.ASYNC, listener);
+    }
+
+    @Override
+    public <T extends TurboismEvent> Registration subscribe(
+            final Class<T> type,
+            final EventPriority priority,
+            final EventThreadAffinity threadAffinity,
+            final Consumer<T> listener) {
         permissionChecker.check(PermissionIds.TURBOISM_EVENT_SUBSCRIBE, "event.subscribe");
         EventSubscriptionPermissionCatalog.check(type, permissionChecker);
         final EventPriority effectivePriority = Objects.requireNonNull(priority, "priority");
+        final EventThreadAffinity effectiveAffinity = Objects.requireNonNull(threadAffinity, "threadAffinity");
         final Consumer<T> callback = Objects.requireNonNull(listener, "listener");
         if (pluginClassLoader == null) {
-            return broker.subscribe(owner, type, effectivePriority, callback);
+            return broker.subscribe(owner, type, effectivePriority, effectiveAffinity, callback);
         }
-        return broker.subscribe(owner, type, effectivePriority, event -> {
+        return broker.subscribe(owner, type, effectivePriority, effectiveAffinity, event -> {
             try (ContextClassLoaderScope ignored = ContextClassLoaderScope.bind(pluginClassLoader)) {
                 callback.accept(event);
             }
@@ -88,13 +91,24 @@ public final class PluginEventBus implements EventBus {
             final String eventId,
             final EventPriority priority,
             final Consumer<PluginCustomEvent> listener) {
+        return subscribeCustom(providerId, eventId, priority, EventThreadAffinity.ASYNC, listener);
+    }
+
+    @Override
+    public Registration subscribeCustom(
+            final String providerId,
+            final String eventId,
+            final EventPriority priority,
+            final EventThreadAffinity threadAffinity,
+            final Consumer<PluginCustomEvent> listener) {
         permissionChecker.check(PermissionIds.TURBOISM_EVENT_SUBSCRIBE, "event.subscribe");
         final EventPriority effectivePriority = Objects.requireNonNull(priority, "priority");
+        final EventThreadAffinity effectiveAffinity = Objects.requireNonNull(threadAffinity, "threadAffinity");
         final Consumer<PluginCustomEvent> callback = Objects.requireNonNull(listener, "listener");
         if (pluginClassLoader == null) {
-            return broker.subscribeCustom(owner, providerId, eventId, effectivePriority, callback);
+            return broker.subscribeCustom(owner, providerId, eventId, effectivePriority, effectiveAffinity, callback);
         }
-        return broker.subscribeCustom(owner, providerId, eventId, effectivePriority, event -> {
+        return broker.subscribeCustom(owner, providerId, eventId, effectivePriority, effectiveAffinity, event -> {
             try (ContextClassLoaderScope ignored = ContextClassLoaderScope.bind(pluginClassLoader)) {
                 callback.accept(event);
             }

@@ -34,4 +34,14 @@ public @interface SubscribeEvent {
      * @return the subscriber priority
      */
     EventPriority priority() default EventPriority.NORMAL;
+
+    /**
+     * Declares the thread context used for asynchronous observation deliveries.
+     *
+     * <p>Defaults to {@link EventThreadAffinity#ASYNC}. Synchronous transform and
+     * cancellable event contracts must not declare {@link EventThreadAffinity#UI}.</p>
+     *
+     * @return the subscriber thread affinity
+     */
+    EventThreadAffinity thread() default EventThreadAffinity.ASYNC;
 }

@@ -30,7 +30,9 @@ import dev.turboism.sdk.cubism.event.SelectionChangedEvent;
 import dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent;
 import dev.turboism.sdk.cubism.event.WarpDeformerGridEvent;
 import dev.turboism.sdk.cubism.worktime.ProjectWorkTimeChangedEvent;
+import dev.turboism.sdk.event.CancellableEvent;
 import dev.turboism.sdk.event.EventBus;
+import dev.turboism.sdk.event.EventThreadAffinity;
 import dev.turboism.sdk.performance.PerformanceSampleEvent;
 import dev.turboism.sdk.runtime.CubismLogBatchEvent;
 import dev.turboism.sdk.runtime.PluginLifecycleEvent;
@@ -40,8 +42,77 @@ import dev.turboism.sdk.ui.table.SceneTableSnapshotEvent;
 import java.util.List;
 import java.util.Objects;
 
-/** Runtime authority for event ownership and publication rules. */
+/** Runtime authority for event ownership, lane classification, and publication rules. */
 final class RuntimeEventContractCatalog {
+
+    /** Mailbox delivery lane for asynchronous event observations. */
+    enum DeliveryLane {
+        /** Reserved-capacity lane for low-frequency critical lifecycle events; dequeued first. */
+        CRITICAL,
+        /** Latest-snapshot lane overwriting pending entries by {@code (subscription, concreteType)}. */
+        COALESCED,
+        /** Bounded FIFO lane for ordinary asynchronous events. */
+        NORMAL
+    }
+
+    private static final List<Class<? extends EventBus.TurboismEvent>> CRITICAL_LIFECYCLE_FAMILIES = List.of(
+            ProjectFileLifecycleEvent.class,
+            ProjectDocumentLifecycleEvent.class,
+            EditorStartupEvent.class,
+            EditorExitEvent.class,
+            PluginLifecycleEvent.class,
+            BackupLifecycleEvent.class,
+            BackupCompletedEvent.class);
+
+    private static final List<Class<? extends EventBus.TurboismEvent>> COALESCED_SNAPSHOT_FAMILIES =
+            List.of(SelectionChangedEvent.class, PerformanceSampleEvent.class, SceneTableSnapshotEvent.class);
+
+    private static final List<Class<? extends EventBus.TurboismEvent>> SYNCHRONOUS_CONTRACT_TYPES = List.of(
+            CancellableEvent.class,
+            ParameterValueEvent.Before.class,
+            PartOpacityEvent.Before.class,
+            PartNameEvent.Before.class,
+            DrawableOpacityEvent.Before.class,
+            DrawableVisibilityEvent.Before.class,
+            DrawableLockEvent.Before.class,
+            DrawableGeometryEvent.Before.class,
+            DeformerOpacityEvent.Before.class,
+            DeformerVisibilityEvent.Before.class,
+            DeformerLockEvent.Before.class,
+            WarpDeformerGridEvent.Before.class,
+            RotationDeformerBaseAngleEvent.Before.class,
+            RotationDeformerFormEvent.Before.class,
+            CubismOperationLifecycleEvent.Before.class,
+            ModelUpdateEvent.Before.class);
+
+    private static final ClassValue<DeliveryLane> DELIVERY_LANE_CACHE = new ClassValue<>() {
+        @Override
+        protected DeliveryLane computeValue(final Class<?> eventType) {
+            for (Class<? extends EventBus.TurboismEvent> family : CRITICAL_LIFECYCLE_FAMILIES) {
+                if (family.isAssignableFrom(eventType)) {
+                    return DeliveryLane.CRITICAL;
+                }
+            }
+            for (Class<? extends EventBus.TurboismEvent> family : COALESCED_SNAPSHOT_FAMILIES) {
+                if (family.isAssignableFrom(eventType)) {
+                    return DeliveryLane.COALESCED;
+                }
+            }
+            return DeliveryLane.NORMAL;
+        }
+    };
+
+    private static final ClassValue<Boolean> SYNCHRONOUS_CONTRACT_CACHE = new ClassValue<>() {
+        @Override
+        protected Boolean computeValue(final Class<?> eventType) {
+            for (Class<? extends EventBus.TurboismEvent> contract : SYNCHRONOUS_CONTRACT_TYPES) {
+                if (contract.isAssignableFrom(eventType)) {
+                    return Boolean.TRUE;
+                }
+            }
+            return Boolean.FALSE;
+        }
+    };
 
     private static final List<Class<? extends EventBus.TurboismEvent>> RUNTIME_OWNED_FAMILIES = List.of(
             ParameterValueEvent.class,
@@ -87,6 +158,34 @@ final class RuntimeEventContractCatalog {
         if (RUNTIME_OWNED_FAMILIES.stream().anyMatch(family -> family.isAssignableFrom(eventType))) {
             throw new IllegalArgumentException(
                     "Plugin cannot publish Runtime-owned event contract: " + eventType.getName());
+        }
+    }
+
+    /** Returns the asynchronous mailbox lane assigned to {@code eventType}. */
+    static DeliveryLane deliveryLane(final Class<?> eventType) {
+        return DELIVERY_LANE_CACHE.get(Objects.requireNonNull(eventType, "eventType"));
+    }
+
+    /** Reports whether {@code eventType} belongs to the critical lifecycle lane. */
+    static boolean isCritical(final Class<?> eventType) {
+        return deliveryLane(eventType) == DeliveryLane.CRITICAL;
+    }
+
+    /** Reports whether {@code eventType} is a synchronous transform or cancellable contract. */
+    static boolean isSynchronousContract(final Class<?> eventType) {
+        return SYNCHRONOUS_CONTRACT_CACHE.get(Objects.requireNonNull(eventType, "eventType"));
+    }
+
+    /**
+     * Rejects {@link EventThreadAffinity#UI} on synchronous transform or cancellable contracts,
+     * which must always execute synchronously on the invoking host thread.
+     */
+    static void requireThreadAffinityAllowed(final Class<?> eventType, final EventThreadAffinity threadAffinity) {
+        final Class<?> type = Objects.requireNonNull(eventType, "eventType");
+        final EventThreadAffinity affinity = Objects.requireNonNull(threadAffinity, "threadAffinity");
+        if (affinity == EventThreadAffinity.UI && isSynchronousContract(type)) {
+            throw new IllegalArgumentException(
+                    "EventThreadAffinity.UI is not allowed for synchronous event contract: " + type.getName());
         }
     }
 }
