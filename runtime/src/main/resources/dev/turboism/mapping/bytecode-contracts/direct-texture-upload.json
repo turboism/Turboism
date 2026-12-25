@@ -6,9 +6,9 @@
   "cubismVersion": "5.0-5.3",
   "methods": {
     "uploadFlagged": {
-      "owner": "*",
-      "method": "*",
-      "descriptor": "*",
+      "owner": "com/live2d/graphics3d/shader/A",
+      "method": "a",
+      "descriptor": "(Lcom/live2d/graphics3d/a;Lcom/live2d/graphics/CWritableImage;ZZLjava/lang/String;)I",
       "hostSlots": {
         "this": 0,
         "env": 1,
@@ -21,12 +21,20 @@
         "budget": 2,
         "safetyMargin": 0,
         "names": [ "packedId" ]
+      },
+      "overrides": {
+        "5.0.00..5.1.03": {
+          "owner": "com/live2d/graphics3d/shader/w"
+        },
+        "5.2.00..5.2.03": {
+          "owner": "com/live2d/graphics3d/shader/y"
+        }
       }
     },
     "uploadMipmap": {
-      "owner": "*",
-      "method": "*",
-      "descriptor": "*",
+      "owner": "com/live2d/graphics3d/shader/A",
+      "method": "a",
+      "descriptor": "(Lcom/live2d/graphics3d/a;Lcom/live2d/graphics/CWritableImage;ILjava/lang/String;)Lkotlin/Pair;",
       "hostSlots": {
         "this": 0,
         "env": 1,
@@ -38,6 +46,14 @@
         "budget": 1,
         "safetyMargin": 0,
         "names": [ "outBuf" ]
+      },
+      "overrides": {
+        "5.0.00..5.1.03": {
+          "owner": "com/live2d/graphics3d/shader/w"
+        },
+        "5.2.00..5.2.03": {
+          "owner": "com/live2d/graphics3d/shader/y"
+        }
       }
     }
   },

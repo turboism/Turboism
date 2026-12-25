@@ -46,6 +46,9 @@ import org.objectweb.asm.Opcodes;
  */
 public final class SwingUndoTransformer implements TargetedClassFileTransformer {
 
+    /** Reviewed bytecode contract covering the editor history ingress transformers. */
+    public static final String CONTRACT_ID = "editor-history-ingress";
+
     private static final String BI_CONSUMER_OWNER = "java/util/function/BiConsumer";
     private static final String BI_CONSUMER_ACCEPT = "accept";
     private static final String BI_CONSUMER_DESCRIPTOR = "(Ljava/lang/Object;Ljava/lang/Object;)V";

@@ -13,6 +13,7 @@ import time
 ROOT = Path(__file__).resolve().parents[2]
 PYTHON_SDK_PATTERNS = (
     "test_generate_python_sdk.py",
+    "test_python_event_subscription.py",
     "test_python_worker_sandbox.py",
 )
 PATTERNS = (

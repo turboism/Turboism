@@ -40,9 +40,15 @@ public final class WorkspaceCoordinator implements AutoCloseable {
      * @throws NullPointerException if {@code value} is {@code null}
      */
     public void connect(final WorkspaceHostProvider value) {
+        final WorkspaceHostProvider replaced;
         synchronized (monitor) {
             requireOpen();
-            provider = Objects.requireNonNull(value, "provider");
+            final WorkspaceHostProvider next = Objects.requireNonNull(value, "provider");
+            replaced = provider != next ? provider : null;
+            provider = next;
+        }
+        if (replaced != null) {
+            notifyUnavailable(replaced);
         }
     }
 
@@ -53,8 +59,17 @@ public final class WorkspaceCoordinator implements AutoCloseable {
      * @param value provider to detach
      */
     public void disconnect(final WorkspaceHostProvider value) {
+        final WorkspaceHostProvider detached;
         synchronized (monitor) {
-            if (provider == value) provider = null;
+            if (provider == value) {
+                detached = provider;
+                provider = null;
+            } else {
+                detached = null;
+            }
+        }
+        if (detached != null) {
+            notifyUnavailable(detached);
         }
     }
 
@@ -82,10 +97,15 @@ public final class WorkspaceCoordinator implements AutoCloseable {
                     if (closed) return UNAVAILABLE;
                     final WorkspaceHostProvider active = provider;
                     if (active == null) return UNAVAILABLE;
-                    final WorkspaceStatus status = active.readStatus();
-                    // A read that reentrantly replaces/disconnects the provider must not return
-                    // stale state.
-                    return provider == active && !closed ? status : UNAVAILABLE;
+                    try {
+                        final WorkspaceStatus status = active.readStatus();
+                        // A read that reentrantly replaces/disconnects the provider must not return
+                        // stale state.
+                        return provider == active && !closed ? status : UNAVAILABLE;
+                    } catch (RuntimeException exception) {
+                        notifyUnavailable(active);
+                        return UNAVAILABLE;
+                    }
                 }
             });
         } catch (RuntimeException exception) {
@@ -151,6 +171,7 @@ public final class WorkspaceCoordinator implements AutoCloseable {
                         }
                         return new WorkspaceOperationResult(outcome, status, Optional.empty());
                     } catch (RuntimeException exception) {
+                        notifyUnavailable(active);
                         if (provider != active || closed) {
                             // The operation reentrantly replaced the provider before throwing:
                             // never touch or return state from the stale provider.
@@ -192,9 +213,22 @@ public final class WorkspaceCoordinator implements AutoCloseable {
 
     @Override
     public void close() {
+        final WorkspaceHostProvider detached;
         synchronized (monitor) {
             closed = true;
+            detached = provider;
             provider = null;
+        }
+        if (detached != null) {
+            notifyUnavailable(detached);
+        }
+    }
+
+    private static void notifyUnavailable(final WorkspaceHostProvider target) {
+        try {
+            target.onUnavailable();
+        } catch (RuntimeException ignored) {
+            // Fail closed: withdrawal notifications must not break disconnect/close cleanup.
         }
     }
 

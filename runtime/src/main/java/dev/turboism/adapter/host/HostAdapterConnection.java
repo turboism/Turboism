@@ -73,6 +73,14 @@ interface HostAdapterConnection extends AutoCloseable {
         throw new IllegalStateException("Verified bounding-box overlay resolver is unavailable.");
     }
 
+    /**
+     * Returns all verified resolvers held by this connection whose capabilities may depend on
+     * {@code hook:editor-ui} so lifecycle loss withdraws them immediately.
+     */
+    default List<VerifiedMemberResolver> editorUiResolvers() {
+        return List.of();
+    }
+
     default dev.turboism.ui.workspace.WorkspaceHostProvider workspaceProvider() {
         return null;
     }
