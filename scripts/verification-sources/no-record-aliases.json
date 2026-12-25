@@ -177,6 +177,54 @@
     "alias": "cubism.automesh.container.mesh-editor-popup-dialog.constructor",
     "file": "runtime/src/main/java/dev/turboism/automesh/host/AutoMeshHostProfile.java",
     "reason": "Auto mesh container selectors are verified against the exact reviewed artifact at install time, not by a reviewed record: no editor-model record declares these constructors yet, so the pin keeps the unreviewed surface visible."
+  }, {
+    "alias": "cubism.editor-model.param-ctrl-aim-assessor.class",
+    "file": "runtime/src/main/java/dev/turboism/adapter/cubism/editor/NativeParameterControllerBridge.java",
+    "reason": "Parameter-controller badge, tracking and contact-clamp selectors are addressed through the enforced hasAlias() gate: the bridge reads a target only after the host exposes the member and fails closed otherwise, and the reviewed editor-model records do not carry these Cubism 5.2/5.3 aliases yet, so the pin keeps the unreviewed capability visible until a records lane admits them."
+  }, {
+    "alias": "cubism.editor-model.param-ctrl-aim-assessor.create",
+    "file": "runtime/src/main/java/dev/turboism/adapter/cubism/editor/NativeParameterControllerBridge.java",
+    "reason": "Parameter-controller badge, tracking and contact-clamp selectors are addressed through the enforced hasAlias() gate: the bridge reads a target only after the host exposes the member and fails closed otherwise, and the reviewed editor-model records do not carry these Cubism 5.2/5.3 aliases yet, so the pin keeps the unreviewed capability visible until a records lane admits them."
+  }, {
+    "alias": "cubism.editor-model.param-ctrl-area-position-assessor.class",
+    "file": "runtime/src/main/java/dev/turboism/adapter/cubism/editor/NativeParameterControllerBridge.java",
+    "reason": "Parameter-controller badge, tracking and contact-clamp selectors are addressed through the enforced hasAlias() gate: the bridge reads a target only after the host exposes the member and fails closed otherwise, and the reviewed editor-model records do not carry these Cubism 5.2/5.3 aliases yet, so the pin keeps the unreviewed capability visible until a records lane admits them."
+  }, {
+    "alias": "cubism.editor-model.param-ctrl-area-position-assessor.create",
+    "file": "runtime/src/main/java/dev/turboism/adapter/cubism/editor/NativeParameterControllerBridge.java",
+    "reason": "Parameter-controller badge, tracking and contact-clamp selectors are addressed through the enforced hasAlias() gate: the bridge reads a target only after the host exposes the member and fails closed otherwise, and the reviewed editor-model records do not carry these Cubism 5.2/5.3 aliases yet, so the pin keeps the unreviewed capability visible until a records lane admits them."
+  }, {
+    "alias": "cubism.editor-model.param-ctrl-marker.mark-color",
+    "file": "runtime/src/main/java/dev/turboism/adapter/cubism/editor/NativeParameterControllerBridge.java",
+    "reason": "Parameter-controller badge, tracking and contact-clamp selectors are addressed through the enforced hasAlias() gate: the bridge reads a target only after the host exposes the member and fails closed otherwise, and the reviewed editor-model records do not carry these Cubism 5.2/5.3 aliases yet, so the pin keeps the unreviewed capability visible until a records lane admits them."
+  }, {
+    "alias": "cubism.editor-model.param-ctrl-marker.selection-lock",
+    "file": "runtime/src/main/java/dev/turboism/adapter/cubism/editor/NativeParameterControllerBridge.java",
+    "reason": "Parameter-controller badge, tracking and contact-clamp selectors are addressed through the enforced hasAlias() gate: the bridge reads a target only after the host exposes the member and fails closed otherwise, and the reviewed editor-model records do not carry these Cubism 5.2/5.3 aliases yet, so the pin keeps the unreviewed capability visible until a records lane admits them."
+  }, {
+    "alias": "cubism.editor-model.param-ctrl-marker.set-mark-color",
+    "file": "runtime/src/main/java/dev/turboism/adapter/cubism/editor/NativeParameterControllerBridge.java",
+    "reason": "Parameter-controller badge, tracking and contact-clamp selectors are addressed through the enforced hasAlias() gate: the bridge reads a target only after the host exposes the member and fails closed otherwise, and the reviewed editor-model records do not carry these Cubism 5.2/5.3 aliases yet, so the pin keeps the unreviewed capability visible until a records lane admits them."
+  }, {
+    "alias": "cubism.editor-model.param-ctrl-marker.set-selection-lock",
+    "file": "runtime/src/main/java/dev/turboism/adapter/cubism/editor/NativeParameterControllerBridge.java",
+    "reason": "Parameter-controller badge, tracking and contact-clamp selectors are addressed through the enforced hasAlias() gate: the bridge reads a target only after the host exposes the member and fails closed otherwise, and the reviewed editor-model records do not carry these Cubism 5.2/5.3 aliases yet, so the pin keeps the unreviewed capability visible until a records lane admits them."
+  }, {
+    "alias": "cubism.editor-model.param-ctrl-target-assessor.contact-after-end",
+    "file": "runtime/src/main/java/dev/turboism/adapter/cubism/editor/NativeParameterControllerBridge.java",
+    "reason": "Parameter-controller badge, tracking and contact-clamp selectors are addressed through the enforced hasAlias() gate: the bridge reads a target only after the host exposes the member and fails closed otherwise, and the reviewed editor-model records do not carry these Cubism 5.2/5.3 aliases yet, so the pin keeps the unreviewed capability visible until a records lane admits them."
+  }, {
+    "alias": "cubism.editor-model.param-ctrl-target-assessor.contact-before-start",
+    "file": "runtime/src/main/java/dev/turboism/adapter/cubism/editor/NativeParameterControllerBridge.java",
+    "reason": "Parameter-controller badge, tracking and contact-clamp selectors are addressed through the enforced hasAlias() gate: the bridge reads a target only after the host exposes the member and fails closed otherwise, and the reviewed editor-model records do not carry these Cubism 5.2/5.3 aliases yet, so the pin keeps the unreviewed capability visible until a records lane admits them."
+  }, {
+    "alias": "cubism.editor-model.param-ctrl-target-assessor.set-contact-after-end",
+    "file": "runtime/src/main/java/dev/turboism/adapter/cubism/editor/NativeParameterControllerBridge.java",
+    "reason": "Parameter-controller badge, tracking and contact-clamp selectors are addressed through the enforced hasAlias() gate: the bridge reads a target only after the host exposes the member and fails closed otherwise, and the reviewed editor-model records do not carry these Cubism 5.2/5.3 aliases yet, so the pin keeps the unreviewed capability visible until a records lane admits them."
+  }, {
+    "alias": "cubism.editor-model.param-ctrl-target-assessor.set-contact-before-start",
+    "file": "runtime/src/main/java/dev/turboism/adapter/cubism/editor/NativeParameterControllerBridge.java",
+    "reason": "Parameter-controller badge, tracking and contact-clamp selectors are addressed through the enforced hasAlias() gate: the bridge reads a target only after the host exposes the member and fails closed otherwise, and the reviewed editor-model records do not carry these Cubism 5.2/5.3 aliases yet, so the pin keeps the unreviewed capability visible until a records lane admits them."
   } ],
   "localVocabulary": [ {
     "literal": "cubism.clipmask.write",
