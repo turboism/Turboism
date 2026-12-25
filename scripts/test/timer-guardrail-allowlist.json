@@ -156,11 +156,6 @@
       "max_matches": 1,
       "rationale": "Single-shot deadline wait for retry backoff (nextAttemptNanos) after a failed or rejected reclaim attempt; idle and async readiness waits use un-timed monitor.wait()."
     },
-    "runtime/src/main/java/dev/turboism/performance/RuntimePerformanceEventPublisher.java": {
-      "category": "telemetry-sampling",
-      "max_matches": 1,
-      "rationale": "Rate-limited publication schedule for runtime performance telemetry snapshots."
-    },
     "runtime/src/main/java/dev/turboism/performance/RuntimePerformanceProbeService.java": {
       "category": "telemetry-sampling",
       "max_matches": 2,
