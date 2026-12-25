@@ -754,20 +754,32 @@ final class PermissionCheckedModel implements CubismModel {
     @Override
     public int updateHostConflictPolygons(final java.util.List<dev.turboism.sdk.cubism.id.ArtMeshId> drawableIds) {
         facade.requireModelWrite("model.updateHostConflictPolygons");
-        return delegate.updateHostConflictPolygons(drawableIds);
+        return facade.runSemanticWithOutcome(
+                CubismOperation.UPDATE_DRAWABLE_PROPERTIES,
+                delegate.id().value(),
+                () -> delegate.updateHostConflictPolygons(drawableIds),
+                count -> count != null && count > 0);
     }
 
     @Override
     public int clearHostConflictPolygons(final java.util.List<dev.turboism.sdk.cubism.id.ArtMeshId> drawableIds) {
         facade.requireModelWrite("model.clearHostConflictPolygons");
-        return delegate.clearHostConflictPolygons(drawableIds);
+        return facade.runSemanticWithOutcome(
+                CubismOperation.UPDATE_DRAWABLE_PROPERTIES,
+                delegate.id().value(),
+                () -> delegate.clearHostConflictPolygons(drawableIds),
+                count -> count != null && count > 0);
     }
 
     @Override
     public dev.turboism.sdk.cubism.model.HostConflictPolygonHighlightState setHostConflictPolygonHighlight(
             final boolean enabled, final dev.turboism.sdk.cubism.model.Color color) {
         facade.requireModelWrite("model.setHostConflictPolygonHighlight");
-        return delegate.setHostConflictPolygonHighlight(enabled, color);
+        return facade.runSemanticWithOutcome(
+                CubismOperation.UPDATE_EDITOR_UI_STATE,
+                delegate.id().value(),
+                () -> delegate.setHostConflictPolygonHighlight(enabled, color),
+                Objects::nonNull);
     }
 
     @Override
