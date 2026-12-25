@@ -12,7 +12,6 @@ import dev.turboism.runtime.exec.RuntimeThreads;
 import dev.turboism.runtime.json.RuntimeJson;
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -1104,29 +1103,6 @@ public final class ManagedGraalRuntimeService implements AutoCloseable {
         } catch (IOException | RuntimeException invalid) {
             return false;
         }
-    }
-
-    private static String readBoundedLine(final InputStream input, final int maxBytes) throws IOException {
-        final byte[] buffer = new byte[maxBytes + 1];
-        int count = 0;
-        while (count < buffer.length) {
-            final int value = input.read();
-            if (value < 0 || value == '\n') break;
-            if (value != '\r') buffer[count++] = (byte) value;
-        }
-        if (count > maxBytes) return "";
-        return new String(buffer, 0, count, StandardCharsets.UTF_8);
-    }
-
-    private static String drainBounded(final InputStream input, final int captureBytes) throws IOException {
-        final byte[] buffer = new byte[BUFFER_SIZE];
-        final ByteArrayOutputStream retained = new ByteArrayOutputStream(captureBytes);
-        for (int read; (read = input.read(buffer)) >= 0; ) {
-            if (read == 0) continue;
-            final int remaining = captureBytes - retained.size();
-            if (remaining > 0) retained.write(buffer, 0, Math.min(read, remaining));
-        }
-        return retained.toString(StandardCharsets.UTF_8);
     }
 
     private static void closeQuietly(final InputStream input) {

@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.31
+version: 0.68.32
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 詳細 | 値 |
 |---|---|
-| バージョン | `0.68.31` |
+| バージョン | `0.68.32` |
 | プラグイン ID | `dev.turboism.plugin.mcp` |
 | 公開カタログ | 136 ツール · 23 リソース · 2 テンプレート · 11 プロンプト |
 | Cubism が必要 | はい |
@@ -366,9 +366,13 @@ url = "http://127.0.0.1:43123/mcp"
 
 ## 変更履歴
 
-### 0.68.31
+### 0.68.32
 
 - 専用の有界エグゼキューター上で動作するイベント駆動の MCP Streamable HTTP SSE ストリーム（`GET /mcp`）、Turboism SDK `EventBus` に直接接続された `resources/subscribe` / `resources/unsubscribe`、`Last-Event-ID` リプレイと決定的な `EVENT_GAP`（`409 Conflict`）検出を備えた有界セッションリプレイカーソル、全 7 つの非同期ジョブドメインにおける `notifications/turboism/job_completed` 通知と有界 `awaitTimeoutMs` 待機、および `TurboismMcpBridge` の自動コンパニオン SSE リーダーを追加しました。
+
+### 0.68.31
+
+- BlendShape、Parameter Interpolation、Rotate3D、AutoYure、AutoFace、Parameter Controller の各 MCP ドメインで共通プリミティブと Wave 1 ネイティブ拡張ツール基盤を統合し、`McpParameterInterpolationDomain` のモデル未選択および上限超過エラーを `NO_ACTIVE_MODEL` / `BUDGET_EXCEEDED` に統一しました。
 
 ### 0.68.30
 

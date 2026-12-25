@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.31
+version: 0.68.32
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.31` |
+| 版本 | `0.68.32` |
 | 插件 ID | `dev.turboism.plugin.mcp` |
 | 公开目录 | 136 个工具 · 23 个资源 · 2 个模板 · 11 个提示词 |
 | 需要 Cubism | 是 |
@@ -377,9 +377,13 @@ url = "http://127.0.0.1:43123/mcp"
 
 ## 更新日志
 
-### 0.68.31
+### 0.68.32
 
 - 新增基于独立有界执行器的事件驱动 MCP Streamable HTTP SSE 流（`GET /mcp`）、由 Turboism SDK `EventBus` 直接驱动的 `resources/subscribe` 与 `resources/unsubscribe` 资源订阅、支持 `Last-Event-ID` 重放与确定性 `EVENT_GAP`（`409 Conflict`）检测的有界会话重放游标、覆盖全部七个异步作业域的 `notifications/turboism/job_completed` 通知与有界 `awaitTimeoutMs` 等待，以及 `TurboismMcpBridge` 自动伴随 SSE 读取器。
+
+### 0.68.31
+
+- 统一 BlendShape、Parameter Interpolation、Rotate3D、AutoYure、AutoFace 与 Parameter Controller 等 MCP 工具域的共享基础原语与 Wave 1 原生扩展工具骨架，并对齐 `McpParameterInterpolationDomain` 的错误码映射，使无活动模型和超预算错误分别返回 `NO_ACTIVE_MODEL` 与 `BUDGET_EXCEEDED`。
 
 ### 0.68.30
 

@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.31
+version: 0.68.32
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.31` |
+| Version | `0.68.32` |
 | Plugin ID | `dev.turboism.plugin.mcp` |
 | Public catalog | 136 tools · 23 resources · 2 templates · 11 prompts |
 | Requires Cubism | Yes |
@@ -564,9 +564,13 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 
 ## Changelog
 
-### 0.68.31
+### 0.68.32
 
 - Add event-driven MCP Streamable HTTP SSE streams (`GET /mcp`) on a dedicated bounded executor, `resources/subscribe` and `resources/unsubscribe` backed directly by the Turboism SDK `EventBus`, bounded per-session replay cursors with `Last-Event-ID` replay and deterministic `EVENT_GAP` (`409 Conflict`) detection, direct `notifications/turboism/job_completed` notifications with bounded `awaitTimeoutMs` across all seven async job domains, and an automatic companion SSE reader in `TurboismMcpBridge`.
+
+### 0.68.31
+
+- Consolidate shared MCP domain primitives and Wave 1 native extension tool support across BlendShape, Parameter Interpolation, Rotate3D, AutoYure, AutoFace, and Parameter Controller domains, and align `McpParameterInterpolationDomain` error mapping so missing-model and budget failures report `NO_ACTIVE_MODEL` and `BUDGET_EXCEEDED`.
 
 ### 0.68.30
 

@@ -507,22 +507,25 @@ final class MeshEditRealHostPatchVerificationTest {
         assertEquals(1, EditableMeshRenderOptimizer.pointCacheBuildCountForTest(), version + " cold cache builds");
         assertEquals(2, EditableMeshRenderOptimizer.snapshotDigestCountForTest(), version + " cold setting snapshots");
 
-        // 2. Idle pass: 1 point digest scan, 1 edge digest scan, 0 cache builds, 2 setting snapshots (base + draw).
+        // 2. Idle passes: O(1) epoch fast path performs 0 point digest scans, 0 edge digest scans, 0 cache builds.
         EditableMeshRenderOptimizer.resetScanCountsForTest();
-        assertTrue(
-                EditableMeshRenderOptimizer.isOverlayCacheValid(
-                        entity, displayMesh, baseSetting, drawSetting, highlightEntity),
-                version + " idle overlay cache must be valid");
-        assertTrue(
-                EditableMeshRenderOptimizer.isSelectionCacheValid(
-                        entity, pack, displayMesh, selection, drawSetting, highlightEntity),
-                version + " idle selection cache must be valid");
-        assertEquals(1, EditableMeshRenderOptimizer.pointDigestScanCountForTest(), version + " idle point scans");
-        assertEquals(1, EditableMeshRenderOptimizer.edgeDigestScanCountForTest(), version + " idle edge scans");
+        for (int frame = 0; frame < 3; frame++) {
+            assertTrue(
+                    EditableMeshRenderOptimizer.isOverlayCacheValid(
+                            entity, displayMesh, baseSetting, drawSetting, highlightEntity),
+                    version + " idle overlay cache must be valid on frame " + frame);
+            assertTrue(
+                    EditableMeshRenderOptimizer.isSelectionCacheValid(
+                            entity, pack, displayMesh, selection, drawSetting, highlightEntity),
+                    version + " idle selection cache must be valid on frame " + frame);
+        }
+        assertEquals(0, EditableMeshRenderOptimizer.pointDigestScanCountForTest(), version + " idle point scans");
+        assertEquals(0, EditableMeshRenderOptimizer.edgeDigestScanCountForTest(), version + " idle edge scans");
         assertEquals(0, EditableMeshRenderOptimizer.pointCacheBuildCountForTest(), version + " idle cache builds");
-        assertEquals(2, EditableMeshRenderOptimizer.snapshotDigestCountForTest(), version + " idle setting snapshots");
+        assertEquals(6, EditableMeshRenderOptimizer.snapshotDigestCountForTest(), version + " idle setting snapshots");
 
-        // 3. In-place initByEditableMesh vertex drag without version bump: 1 validation point scan + 1 build scan.
+        // 3. In-place initByEditableMesh vertex drag without version bump: epoch invalidates in O(1), 0 digest scans,
+        // 1 build scan.
         final int posVerBefore = (int) posVersion.invoke(displayMesh);
         final int edgeVerBefore = (int) edgeVersion.invoke(displayMesh);
         canvasPositions[DRAGGED_VERTEX_INDEX * STRIDE_XY] += DRAG_DELTA_X;
@@ -549,12 +552,13 @@ final class MeshEditRealHostPatchVerificationTest {
                         entity, pack, displayMesh, selection, drawSetting, highlightEntity),
                 version + " dragged selection cache must invalidate");
         EditableMeshRenderOptimizer.recordSelectionUpdate(entity, pack, displayMesh, selection, drawSetting);
-        assertEquals(1, EditableMeshRenderOptimizer.pointDigestScanCountForTest(), version + " drag point scans");
+        assertEquals(0, EditableMeshRenderOptimizer.pointDigestScanCountForTest(), version + " drag point scans");
         assertEquals(0, EditableMeshRenderOptimizer.edgeDigestScanCountForTest(), version + " drag edge scans");
         assertEquals(1, EditableMeshRenderOptimizer.pointCacheBuildCountForTest(), version + " drag cache builds");
         assertEquals(2, EditableMeshRenderOptimizer.snapshotDigestCountForTest(), version + " drag setting snapshots");
 
-        // 4. In-place initByEditableMesh edge type edit without version bump: 1 point scan, 1 edge scan, 1 build scan.
+        // 4. In-place initByEditableMesh edge type edit without version bump: epoch invalidates overlay in O(1) while
+        // selection reuses built point digest with 0 extra scans.
         @SuppressWarnings("unchecked")
         final List<Object> sourceEdges =
                 (List<Object>) meshCls.getMethod("getEdges").invoke(sourceMesh);
@@ -577,9 +581,24 @@ final class MeshEditRealHostPatchVerificationTest {
                 EditableMeshRenderOptimizer.isSelectionCacheValid(
                         entity, pack, displayMesh, selection, drawSetting, highlightEntity),
                 version + " selection cache remains valid when only edge type changes");
-        assertEquals(1, EditableMeshRenderOptimizer.pointDigestScanCountForTest(), version + " edge edit point scans");
-        assertEquals(1, EditableMeshRenderOptimizer.edgeDigestScanCountForTest(), version + " edge edit edge scans");
+        assertEquals(0, EditableMeshRenderOptimizer.pointDigestScanCountForTest(), version + " edge edit point scans");
+        assertEquals(0, EditableMeshRenderOptimizer.edgeDigestScanCountForTest(), version + " edge edit edge scans");
         assertEquals(1, EditableMeshRenderOptimizer.pointCacheBuildCountForTest(), version + " edge edit cache builds");
+
+        // 4b. Direct checkExitingTypedEdge promotion on displayMesh without version bump must invalidate overlay.
+        final Method checkTypedEdge = meshCls.getMethod("checkExitingTypedEdge", int.class, int.class, edgeType);
+        final int edgeVerBeforeTyped = (int) edgeVersion.invoke(displayMesh);
+        assertNotNull(checkTypedEdge.invoke(displayMesh, 0, 1, lockedEdge));
+        assertEquals(edgeVerBeforeTyped, (int) edgeVersion.invoke(displayMesh));
+        assertFalse(
+                EditableMeshRenderOptimizer.isOverlayCacheValid(
+                        entity, displayMesh, baseSetting, drawSetting, highlightEntity),
+                version + " checkExitingTypedEdge promotion must invalidate overlay");
+        EditableMeshRenderOptimizer.recordOverlayUpdate(entity, displayMesh, baseSetting, drawSetting);
+        assertTrue(
+                EditableMeshRenderOptimizer.isOverlayCacheValid(
+                        entity, displayMesh, baseSetting, drawSetting, highlightEntity),
+                version + " overlay cache must be valid again after typed-edge rebuild");
 
         // 5. Real CColor mutation must invalidate drawSetting digest via ColorAccess.invokeExact.
         drawSetting.color = cColorCls

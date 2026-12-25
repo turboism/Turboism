@@ -828,6 +828,193 @@ final class MeshEditAccelerationParityTest {
     }
 
     @Test
+    void overlayCacheUsesZeroScanEpochWhenTopologyPatchedAndFallsBackWhenUnpatched() throws Exception {
+        final SyntheticHostLoader host = new SyntheticHostLoader(getClass().getClassLoader());
+        final Class<?> edgeTypeClass = host.defineEdgeType();
+        final Class<?> edgeClass = host.defineMEdge();
+        final Class<?> pointClass = host.defineMPoint();
+        final Class<?> meshClass = host.defineEditableMesh();
+
+        final Object normalType = edgeTypeClass.getField("NORMAL").get(null);
+        final Object autoType = edgeTypeClass.getField("AUTO_TRIANGULATION").get(null);
+        final Constructor<?> pointCtor = pointClass.getConstructor(float.class, float.class, int.class, long.class);
+        final Constructor<?> edgeCtor = edgeClass.getConstructor(int.class, int.class, edgeTypeClass);
+        final Constructor<?> meshCtor = meshClass.getConstructor(List.class, List.class, int.class, int.class);
+
+        final List<Object> points = new java.util.ArrayList<>(List.of(
+                pointCtor.newInstance(0.0f, 0.0f, 0, 1L),
+                pointCtor.newInstance(1.0f, 0.0f, 1, 2L),
+                pointCtor.newInstance(0.0f, 1.0f, 2, 3L)));
+        final List<Object> edges = new java.util.ArrayList<>(List.of(edgeCtor.newInstance(0, 1, normalType)));
+        final Object mesh = meshCtor.newInstance(points, edges, 1, 1);
+
+        final Object entity = new Object();
+        final Object baseSetting = new Object();
+        final Object drawSetting = new Object();
+
+        final boolean previousPatched = MeshEditTopologyPatcher.isEditableMeshPatched();
+        try {
+            // 1. Topology instrumentation active -> O(1) epoch hits perform 0 point/edge digest scans.
+            MeshEditTopologyPatcher.setEditableMeshPatched(true);
+            EditableMeshRenderOptimizer.recordOverlayUpdate(entity, mesh, baseSetting, drawSetting);
+            EditableMeshRenderOptimizer.resetScanCountsForTest();
+            for (int i = 0; i < 5; i++) {
+                assertTrue(
+                        EditableMeshRenderOptimizer.isOverlayCacheValid(entity, mesh, baseSetting, drawSetting, null));
+            }
+            assertEquals(0, EditableMeshRenderOptimizer.pointDigestScanCountForTest());
+            assertEquals(0, EditableMeshRenderOptimizer.edgeDigestScanCountForTest());
+
+            // 2. Topology invalidation events immediately invalidate overlay cache without version bumps.
+            EditableMeshTopologyOptimizer.invalidateMesh(mesh);
+            assertFalse(EditableMeshRenderOptimizer.isOverlayCacheValid(entity, mesh, baseSetting, drawSetting, null));
+            EditableMeshRenderOptimizer.recordOverlayUpdate(entity, mesh, baseSetting, drawSetting);
+            assertTrue(EditableMeshRenderOptimizer.isOverlayCacheValid(entity, mesh, baseSetting, drawSetting, null));
+
+            EditableMeshTopologyOptimizer.onEdgeUpdated(mesh);
+            assertFalse(EditableMeshRenderOptimizer.isOverlayCacheValid(entity, mesh, baseSetting, drawSetting, null));
+            EditableMeshRenderOptimizer.recordOverlayUpdate(entity, mesh, baseSetting, drawSetting);
+            assertTrue(EditableMeshRenderOptimizer.isOverlayCacheValid(entity, mesh, baseSetting, drawSetting, null));
+
+            EditableMeshTopologyOptimizer.onTypedEdgeChecked(mesh, 0);
+            assertFalse(EditableMeshRenderOptimizer.isOverlayCacheValid(entity, mesh, baseSetting, drawSetting, null));
+            EditableMeshRenderOptimizer.recordOverlayUpdate(entity, mesh, baseSetting, drawSetting);
+            assertTrue(EditableMeshRenderOptimizer.isOverlayCacheValid(entity, mesh, baseSetting, drawSetting, null));
+
+            // 3. SHAPE_REJECTED on GEditableMesh2 disables epoch tracking and forces full digest fallback.
+            final ClassWriter malformedMesh = new ClassWriter(0);
+            malformedMesh.visit(
+                    Opcodes.V17,
+                    Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL,
+                    MeshEditTopologyPatcher.G_EDITABLE_MESH_INTERNAL,
+                    null,
+                    "java/lang/Object",
+                    null);
+            malformedMesh.visitEnd();
+            final MeshEditAccelerationTransformer transformer = new MeshEditAccelerationTransformer();
+            assertNull(transformer.transform(
+                    getClass().getClassLoader(),
+                    MeshEditTopologyPatcher.G_EDITABLE_MESH_INTERNAL,
+                    null,
+                    null,
+                    malformedMesh.toByteArray()));
+            assertFalse(MeshEditTopologyPatcher.isEditableMeshPatched());
+
+            EditableMeshRenderOptimizer.resetScanCountsForTest();
+            assertTrue(EditableMeshRenderOptimizer.isOverlayCacheValid(entity, mesh, baseSetting, drawSetting, null));
+            assertEquals(1, EditableMeshRenderOptimizer.pointDigestScanCountForTest());
+            assertEquals(1, EditableMeshRenderOptimizer.edgeDigestScanCountForTest());
+
+            // Silent in-place point mutation without epoch callback must be detected by fallback digest scan.
+            points.set(0, pointCtor.newInstance(9.0f, -4.0f, 0, 1L));
+            assertFalse(EditableMeshRenderOptimizer.isOverlayCacheValid(entity, mesh, baseSetting, drawSetting, null));
+            EditableMeshRenderOptimizer.recordOverlayUpdate(entity, mesh, baseSetting, drawSetting);
+            assertTrue(EditableMeshRenderOptimizer.isOverlayCacheValid(entity, mesh, baseSetting, drawSetting, null));
+
+            // Silent in-place edge mutation without epoch callback must be detected by fallback digest scan.
+            edges.set(0, edgeCtor.newInstance(0, 1, autoType));
+            assertFalse(EditableMeshRenderOptimizer.isOverlayCacheValid(entity, mesh, baseSetting, drawSetting, null));
+        } finally {
+            EditableMeshRenderOptimizer.invalidateRenderState(entity);
+            MeshEditTopologyPatcher.setEditableMeshPatched(previousPatched);
+        }
+    }
+
+    @Test
+    void compiledFieldSnapshotterDetectsAllPrimitivesAndColorsWithoutRetainingReflectFields() throws Throwable {
+        final SyntheticHostLoader host = new SyntheticHostLoader(getClass().getClassLoader());
+        final Class<?> cColorCls = host.defineCColor();
+        final Constructor<?> cColorCtor = cColorCls.getConstructor(float.class, float.class, float.class, float.class);
+        final Field rField = cColorCls.getDeclaredField("r");
+        rField.setAccessible(true);
+
+        final Object color = cColorCtor.newInstance(0.2f, 0.4f, 0.6f, 1.0f);
+        final AllPrimitivesSetting setting = new AllPrimitivesSetting(color);
+        final long baseline = EditableMeshRenderOptimizer.snapshotDigestForTest(setting);
+        assertEquals(baseline, EditableMeshRenderOptimizer.snapshotDigestForTest(setting));
+
+        // Static field mutations must be ignored.
+        AllPrimitivesSetting.staticCounter++;
+        assertEquals(baseline, EditableMeshRenderOptimizer.snapshotDigestForTest(setting));
+
+        // Every non-static primitive field mutation must change the digest.
+        setting.intVal++;
+        final long afterInt = EditableMeshRenderOptimizer.snapshotDigestForTest(setting);
+        assertFalse(baseline == afterInt);
+
+        setting.floatVal += 0.5f;
+        final long afterFloat = EditableMeshRenderOptimizer.snapshotDigestForTest(setting);
+        assertFalse(afterInt == afterFloat);
+
+        setting.boolVal = !setting.boolVal;
+        final long afterBool = EditableMeshRenderOptimizer.snapshotDigestForTest(setting);
+        assertFalse(afterFloat == afterBool);
+
+        setting.longVal += 100L;
+        final long afterLong = EditableMeshRenderOptimizer.snapshotDigestForTest(setting);
+        assertFalse(afterBool == afterLong);
+
+        setting.doubleVal += 1.25;
+        final long afterDouble = EditableMeshRenderOptimizer.snapshotDigestForTest(setting);
+        assertFalse(afterLong == afterDouble);
+
+        setting.shortVal++;
+        final long afterShort = EditableMeshRenderOptimizer.snapshotDigestForTest(setting);
+        assertFalse(afterDouble == afterShort);
+
+        setting.byteVal++;
+        final long afterByte = EditableMeshRenderOptimizer.snapshotDigestForTest(setting);
+        assertFalse(afterShort == afterByte);
+
+        setting.charVal++;
+        final long afterChar = EditableMeshRenderOptimizer.snapshotDigestForTest(setting);
+        assertFalse(afterByte == afterChar);
+
+        // In-place CColor component mutation must change the digest even when object identity is unchanged.
+        rField.setFloat(color, 0.9f);
+        final long afterColorMutation = EditableMeshRenderOptimizer.snapshotDigestForTest(setting);
+        assertFalse(afterChar == afterColorMutation);
+
+        // Also verify a strongly-typed CColor field (FieldKind.CCOLOR fast path) detects in-place component mutation.
+        final Class<?> typedHolderCls = host.defineTypedColorSetting();
+        final Object typedHolder = typedHolderCls.getConstructor(cColorCls).newInstance(color);
+        final long typedBefore = EditableMeshRenderOptimizer.snapshotDigestForTest(typedHolder);
+        assertEquals(typedBefore, EditableMeshRenderOptimizer.snapshotDigestForTest(typedHolder));
+        rField.setFloat(color, 0.15f);
+        final long typedAfter = EditableMeshRenderOptimizer.snapshotDigestForTest(typedHolder);
+        assertFalse(typedBefore == typedAfter);
+
+        // Verify FieldSnapshotter class retains no java.lang.reflect.Field references.
+        for (final Class<?> nested : EditableMeshRenderOptimizer.class.getDeclaredClasses()) {
+            if ("FieldSnapshotter".equals(nested.getSimpleName()) || "FieldSlot".equals(nested.getSimpleName())) {
+                for (final Field f : nested.getDeclaredFields()) {
+                    assertFalse(
+                            f.getType() == Field.class || f.getType() == Field[].class,
+                            "Hot-path snapshotter must not retain java.lang.reflect.Field: " + f);
+                }
+            }
+        }
+    }
+
+    @SuppressWarnings("unused")
+    private static final class AllPrimitivesSetting {
+        static int staticCounter = 1;
+        int intVal = 1;
+        float floatVal = 1.5f;
+        boolean boolVal = true;
+        long longVal = 10L;
+        double doubleVal = 2.5;
+        short shortVal = 3;
+        byte byteVal = 4;
+        char charVal = 'A';
+        Object color;
+
+        AllPrimitivesSetting(final Object color) {
+            this.color = color;
+        }
+    }
+
+    @Test
     void singlePointQueriesDeferGridBuildUntilRepeatedWhileBatchBuildsEagerly() throws Throwable {
         final SyntheticHostLoader host = new SyntheticHostLoader(MeshEditAccelerationParityTest.class.getClassLoader());
         final Class<?> vecCls = host.defineVector2();
@@ -1582,6 +1769,68 @@ final class MeshEditAccelerationParityTest {
             cw.visitEnd();
             final byte[] bytes = cw.toByteArray();
             return defineClass(GEDITABLE_MESH2_INTERNAL.replace('/', '.'), bytes, 0, bytes.length);
+        }
+
+        Class<?> defineCColor() {
+            final String internal = "com/live2d/type/CColor";
+            final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+            cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL, internal, null, "java/lang/Object", null);
+            cw.visitField(Opcodes.ACC_PRIVATE, "r", "F", null, null).visitEnd();
+            cw.visitField(Opcodes.ACC_PRIVATE, "g", "F", null, null).visitEnd();
+            cw.visitField(Opcodes.ACC_PRIVATE, "b", "F", null, null).visitEnd();
+            cw.visitField(Opcodes.ACC_PRIVATE, "a", "F", null, null).visitEnd();
+
+            final MethodVisitor init = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "(FFFF)V", null, null);
+            init.visitCode();
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitVarInsn(Opcodes.FLOAD, 1);
+            init.visitFieldInsn(Opcodes.PUTFIELD, internal, "r", "F");
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitVarInsn(Opcodes.FLOAD, 2);
+            init.visitFieldInsn(Opcodes.PUTFIELD, internal, "g", "F");
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitVarInsn(Opcodes.FLOAD, 3);
+            init.visitFieldInsn(Opcodes.PUTFIELD, internal, "b", "F");
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitVarInsn(Opcodes.FLOAD, 4);
+            init.visitFieldInsn(Opcodes.PUTFIELD, internal, "a", "F");
+            init.visitInsn(Opcodes.RETURN);
+            init.visitMaxs(0, 0);
+            init.visitEnd();
+
+            emitFieldGetter(cw, internal, "getRed", "r", "F", Opcodes.FRETURN);
+            emitFieldGetter(cw, internal, "getGreen", "g", "F", Opcodes.FRETURN);
+            emitFieldGetter(cw, internal, "getBlue", "b", "F", Opcodes.FRETURN);
+            emitFieldGetter(cw, internal, "getAlpha", "a", "F", Opcodes.FRETURN);
+            cw.visitEnd();
+            final byte[] bytes = cw.toByteArray();
+            return defineClass(internal.replace('/', '.'), bytes, 0, bytes.length);
+        }
+
+        Class<?> defineTypedColorSetting() {
+            final String internal = "com/live2d/cubism/view/TypedColorSetting";
+            final String colorDesc = "Lcom/live2d/type/CColor;";
+            final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+            cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL, internal, null, "java/lang/Object", null);
+            cw.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "color", colorDesc, null, null)
+                    .visitEnd();
+
+            final MethodVisitor init = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "(" + colorDesc + ")V", null, null);
+            init.visitCode();
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitVarInsn(Opcodes.ALOAD, 1);
+            init.visitFieldInsn(Opcodes.PUTFIELD, internal, "color", colorDesc);
+            init.visitInsn(Opcodes.RETURN);
+            init.visitMaxs(0, 0);
+            init.visitEnd();
+
+            cw.visitEnd();
+            final byte[] bytes = cw.toByteArray();
+            return defineClass(internal.replace('/', '.'), bytes, 0, bytes.length);
         }
 
         private static void emitFieldGetter(
