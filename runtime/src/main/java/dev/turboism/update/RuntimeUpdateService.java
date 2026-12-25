@@ -802,13 +802,16 @@ public final class RuntimeUpdateService implements CoreUpdateService {
             transportStage = null;
             result = interpretResponseLocked(response, userInitiated);
             snapshot = result;
-            future.complete(result);
             deliveryGeneration = generation;
             if (automatic && preferences.automaticChecksEnabled() && !safeModeLocked()) {
                 scheduleAutomaticLocked(nextAutomaticDelayLocked());
             }
         }
-        deliver(result, deliveryGeneration);
+        try {
+            deliver(result, deliveryGeneration);
+        } finally {
+            future.complete(result);
+        }
     }
 
     private void finishFailure(
@@ -826,13 +829,16 @@ public final class RuntimeUpdateService implements CoreUpdateService {
             transportStage = null;
             report(code);
             result = setSnapshotLocked(unavailableSnapshot(userInitiated));
-            future.complete(result);
             deliveryGeneration = generation;
             if (automatic && preferences.automaticChecksEnabled() && !safeModeLocked()) {
                 scheduleAutomaticLocked(nextAutomaticDelayLocked());
             }
         }
-        deliver(result, deliveryGeneration);
+        try {
+            deliver(result, deliveryGeneration);
+        } finally {
+            future.complete(result);
+        }
     }
 
     private Snapshot interpretResponseLocked(final UpdateTransport.Response response, final boolean userInitiated) {

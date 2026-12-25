@@ -1381,7 +1381,7 @@ final class RuntimeUpdateServiceTest {
         final RuntimeUpdateService service =
                 service(home, scheduler, new MutableSettings(false), transport, Duration.ofDays(1), Duration.ofDays(1));
         service.attachEventBroker(broker);
-        final List<CoreUpdateService.Snapshot> snapshots = new ArrayList<>();
+        final List<CoreUpdateService.Snapshot> snapshots = new java.util.concurrent.CopyOnWriteArrayList<>();
         final java.util.function.Consumer<CoreUpdateService.Snapshot> listener = snapshots::add;
         final var first = service.subscribe(listener);
         final var duplicate = service.subscribe(listener);
