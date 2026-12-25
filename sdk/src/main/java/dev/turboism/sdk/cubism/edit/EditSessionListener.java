@@ -10,7 +10,7 @@ import dev.turboism.sdk.CubismEditor;
  * with {@code Enabled = true}. Sessions without a listener behave as if the notification is
  * disabled.
  */
-@CubismEditor(from = "5.1.00", to = "5.3.99")
+@CubismEditor(from = "5.0.00", to = "5.3.99")
 @FunctionalInterface
 public interface EditSessionListener {
 

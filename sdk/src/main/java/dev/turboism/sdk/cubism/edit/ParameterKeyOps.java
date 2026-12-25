@@ -17,7 +17,7 @@ import java.util.Optional;
  * {@link EditSession} and fail with {@link EditSessionException} subclasses when the session or
  * the operation is unavailable.
  */
-@CubismEditor(from = "5.1.00", to = "5.3.99")
+@CubismEditor(from = "5.0.00", to = "5.3.99")
 public interface ParameterKeyOps {
 
     /**
