@@ -26,6 +26,11 @@ import java.util.Optional;
  * @param includeMotionSyncJson whether native {@code .motionsync3.json} is exported
  * @param includeUserDataJson whether native {@code .userdata3.json} is exported
  * @param includeHitAreas whether {@code HitAreas} entries are populated in {@code .model3.json}
+ * @param textureScale positive power-of-two texture downscale divisor ({@code 1} = 100%, {@code 2} = 50%, up to {@link #MAX_TEXTURE_SCALE})
+ * @param ignorePhysicsFps whether {@code .physics3.json} export ignores model FPS settings
+ * @param includeArtMeshNamesInDisplayInfo whether {@code .cdi3.json} includes ArtMesh display names (defaults to {@code true})
+ * @param includeTrackCursorJson whether {@code .ctc3.json} track-cursor configuration is exported
+ * @param exportType optional target export layout type override (defaults to {@link CubismMocExportType#SDK} when empty)
  */
 @CubismEditor
 public record CubismMocExportSettings(
@@ -43,7 +48,17 @@ public record CubismMocExportSettings(
         boolean includePhysicsJson,
         boolean includeMotionSyncJson,
         boolean includeUserDataJson,
-        boolean includeHitAreas) {
+        boolean includeHitAreas,
+        int textureScale,
+        boolean ignorePhysicsFps,
+        boolean includeArtMeshNamesInDisplayInfo,
+        boolean includeTrackCursorJson,
+        Optional<CubismMocExportType> exportType) {
+    /** Default texture downscale divisor (1 = 100% original resolution). */
+    public static final int DEFAULT_TEXTURE_SCALE = 1;
+    /** Maximum permitted power-of-two texture downscale divisor. */
+    public static final int MAX_TEXTURE_SCALE = 64;
+
     /**
      * Creates export settings with the original MOC3 and texture output using the host's highest format.
      *
@@ -80,7 +95,12 @@ public record CubismMocExportSettings(
                 false,
                 false,
                 false,
-                false);
+                false,
+                DEFAULT_TEXTURE_SCALE,
+                false,
+                true,
+                false,
+                Optional.empty());
     }
 
     /**
@@ -121,7 +141,12 @@ public record CubismMocExportSettings(
                 false,
                 false,
                 false,
-                false);
+                false,
+                DEFAULT_TEXTURE_SCALE,
+                false,
+                true,
+                false,
+                Optional.empty());
     }
 
     /**
@@ -168,7 +193,12 @@ public record CubismMocExportSettings(
                 includePhysicsJson,
                 false,
                 false,
-                false);
+                false,
+                DEFAULT_TEXTURE_SCALE,
+                false,
+                true,
+                false,
+                Optional.empty());
     }
 
     /**
@@ -217,11 +247,76 @@ public record CubismMocExportSettings(
                 includePhysicsJson,
                 includeMotionSyncJson,
                 false,
-                false);
+                false,
+                DEFAULT_TEXTURE_SCALE,
+                false,
+                true,
+                false,
+                Optional.empty());
     }
 
     /**
-     * Validates that origin and scale are finite and {@code pixelsPerUnit} is positive.
+     * Creates export settings with all companion JSON flags and default texture scale, physics FPS,
+     * CDI3 ArtMesh name, track-cursor, and export type options.
+     *
+     * @param originX canvas origin X in pixels
+     * @param originY canvas origin Y in pixels
+     * @param pixelsPerUnit pixels per Cubism unit
+     * @param includeInvisibleParts whether invisible parts are included
+     * @param includeSketchParts whether sketch parts are included
+     * @param includeInvisibleMeshes whether invisible ArtMeshes are included
+     * @param includeInvisibleAliases whether invisible aliases are included
+     * @param extendEdgeColors whether texture edge colors are extended
+     * @param includeArtMeshDisplayInfo whether {@code .cdi3.json} display info is exported
+     * @param targetFormat optional target MOC3 format override
+     * @param includeModelJson whether native {@code .model3.json} is exported
+     * @param includePhysicsJson whether native {@code .physics3.json} is exported
+     * @param includeMotionSyncJson whether native {@code .motionsync3.json} is exported
+     * @param includeUserDataJson whether native {@code .userdata3.json} is exported
+     * @param includeHitAreas whether {@code HitAreas} entries are populated in {@code .model3.json}
+     */
+    public CubismMocExportSettings(
+            final float originX,
+            final float originY,
+            final float pixelsPerUnit,
+            final boolean includeInvisibleParts,
+            final boolean includeSketchParts,
+            final boolean includeInvisibleMeshes,
+            final boolean includeInvisibleAliases,
+            final boolean extendEdgeColors,
+            final boolean includeArtMeshDisplayInfo,
+            final Optional<CubismMocFormat> targetFormat,
+            final boolean includeModelJson,
+            final boolean includePhysicsJson,
+            final boolean includeMotionSyncJson,
+            final boolean includeUserDataJson,
+            final boolean includeHitAreas) {
+        this(
+                originX,
+                originY,
+                pixelsPerUnit,
+                includeInvisibleParts,
+                includeSketchParts,
+                includeInvisibleMeshes,
+                includeInvisibleAliases,
+                extendEdgeColors,
+                includeArtMeshDisplayInfo,
+                targetFormat,
+                includeModelJson,
+                includePhysicsJson,
+                includeMotionSyncJson,
+                includeUserDataJson,
+                includeHitAreas,
+                DEFAULT_TEXTURE_SCALE,
+                false,
+                true,
+                false,
+                Optional.empty());
+    }
+
+    /**
+     * Validates that origin and scale are finite, {@code pixelsPerUnit} is positive, and
+     * {@code textureScale} is a power-of-two divisor within {@code [1, MAX_TEXTURE_SCALE]}.
      *
      * @param originX the origin x
      * @param originY the origin y
@@ -238,14 +333,321 @@ public record CubismMocExportSettings(
      * @param includeMotionSyncJson the include motion sync JSON
      * @param includeUserDataJson the include user data JSON
      * @param includeHitAreas the include hit areas
+     * @param textureScale the texture downscale divisor
+     * @param ignorePhysicsFps whether physics export ignores FPS
+     * @param includeArtMeshNamesInDisplayInfo whether display info includes ArtMesh names
+     * @param includeTrackCursorJson whether track-cursor JSON is exported
+     * @param exportType optional target export type
      */
     public CubismMocExportSettings {
         Objects.requireNonNull(targetFormat, "targetFormat");
+        Objects.requireNonNull(exportType, "exportType");
         if (!Float.isFinite(originX)
                 || !Float.isFinite(originY)
                 || !Float.isFinite(pixelsPerUnit)
                 || pixelsPerUnit <= 0) {
             throw new IllegalArgumentException("Export origin must be finite and pixelsPerUnit positive and finite.");
+        }
+        if (textureScale < 1 || textureScale > MAX_TEXTURE_SCALE || Integer.bitCount(textureScale) != 1) {
+            throw new IllegalArgumentException(
+                    "Export textureScale must be a power of two between 1 and " + MAX_TEXTURE_SCALE + ".");
+        }
+    }
+
+    /**
+     * Returns a copy of these settings with the given texture downscale divisor.
+     *
+     * @param textureScale power-of-two downscale divisor
+     * @return updated export settings
+     */
+    public CubismMocExportSettings withTextureScale(final int textureScale) {
+        return toBuilder().textureScale(textureScale).build();
+    }
+
+    /**
+     * Returns a copy of these settings with the given physics ignore-FPS flag.
+     *
+     * @param ignorePhysicsFps whether physics export ignores model FPS
+     * @return updated export settings
+     */
+    public CubismMocExportSettings withIgnorePhysicsFps(final boolean ignorePhysicsFps) {
+        return toBuilder().ignorePhysicsFps(ignorePhysicsFps).build();
+    }
+
+    /**
+     * Returns a copy of these settings with the given CDI3 ArtMesh name inclusion flag.
+     *
+     * @param includeArtMeshNamesInDisplayInfo whether {@code .cdi3.json} includes ArtMesh names
+     * @return updated export settings
+     */
+    public CubismMocExportSettings withIncludeArtMeshNamesInDisplayInfo(
+            final boolean includeArtMeshNamesInDisplayInfo) {
+        return toBuilder()
+                .includeArtMeshNamesInDisplayInfo(includeArtMeshNamesInDisplayInfo)
+                .build();
+    }
+
+    /**
+     * Returns a copy of these settings with the given track-cursor JSON export flag.
+     *
+     * @param includeTrackCursorJson whether {@code .ctc3.json} is exported
+     * @return updated export settings
+     */
+    public CubismMocExportSettings withIncludeTrackCursorJson(final boolean includeTrackCursorJson) {
+        return toBuilder().includeTrackCursorJson(includeTrackCursorJson).build();
+    }
+
+    /**
+     * Returns a copy of these settings with the given optional target export type.
+     *
+     * @param exportType optional target export type override
+     * @return updated export settings
+     */
+    public CubismMocExportSettings withExportType(final Optional<CubismMocExportType> exportType) {
+        return toBuilder().exportType(exportType).build();
+    }
+
+    /**
+     * Returns a copy of these settings with the given target export type.
+     *
+     * @param exportType target export type
+     * @return updated export settings
+     */
+    public CubismMocExportSettings withExportType(final CubismMocExportType exportType) {
+        return toBuilder()
+                .exportType(Optional.of(Objects.requireNonNull(exportType, "exportType")))
+                .build();
+    }
+
+    /**
+     * Creates a mutable builder initialized from these settings.
+     *
+     * @return builder initialized with this record's values
+     */
+    public Builder toBuilder() {
+        return new Builder(this);
+    }
+
+    /**
+     * Creates a new builder with the required canvas geometry parameters and safe defaults for all flags.
+     *
+     * @param originX canvas origin X in pixels
+     * @param originY canvas origin Y in pixels
+     * @param pixelsPerUnit pixels per Cubism unit (positive and finite)
+     * @return new settings builder
+     */
+    public static Builder builder(final float originX, final float originY, final float pixelsPerUnit) {
+        return new Builder(originX, originY, pixelsPerUnit);
+    }
+
+    /** Fluent builder for {@link CubismMocExportSettings}. */
+    @CubismEditor
+    public static final class Builder {
+        private float originX;
+        private float originY;
+        private float pixelsPerUnit;
+        private boolean includeInvisibleParts;
+        private boolean includeSketchParts;
+        private boolean includeInvisibleMeshes;
+        private boolean includeInvisibleAliases;
+        private boolean extendEdgeColors;
+        private boolean includeArtMeshDisplayInfo;
+        private Optional<CubismMocFormat> targetFormat = Optional.empty();
+        private boolean includeModelJson;
+        private boolean includePhysicsJson;
+        private boolean includeMotionSyncJson;
+        private boolean includeUserDataJson;
+        private boolean includeHitAreas;
+        private int textureScale = DEFAULT_TEXTURE_SCALE;
+        private boolean ignorePhysicsFps;
+        private boolean includeArtMeshNamesInDisplayInfo = true;
+        private boolean includeTrackCursorJson;
+        private Optional<CubismMocExportType> exportType = Optional.empty();
+
+        private Builder(final float originX, final float originY, final float pixelsPerUnit) {
+            this.originX = originX;
+            this.originY = originY;
+            this.pixelsPerUnit = pixelsPerUnit;
+        }
+
+        private Builder(final CubismMocExportSettings source) {
+            this.originX = source.originX;
+            this.originY = source.originY;
+            this.pixelsPerUnit = source.pixelsPerUnit;
+            this.includeInvisibleParts = source.includeInvisibleParts;
+            this.includeSketchParts = source.includeSketchParts;
+            this.includeInvisibleMeshes = source.includeInvisibleMeshes;
+            this.includeInvisibleAliases = source.includeInvisibleAliases;
+            this.extendEdgeColors = source.extendEdgeColors;
+            this.includeArtMeshDisplayInfo = source.includeArtMeshDisplayInfo;
+            this.targetFormat = source.targetFormat;
+            this.includeModelJson = source.includeModelJson;
+            this.includePhysicsJson = source.includePhysicsJson;
+            this.includeMotionSyncJson = source.includeMotionSyncJson;
+            this.includeUserDataJson = source.includeUserDataJson;
+            this.includeHitAreas = source.includeHitAreas;
+            this.textureScale = source.textureScale;
+            this.ignorePhysicsFps = source.ignorePhysicsFps;
+            this.includeArtMeshNamesInDisplayInfo = source.includeArtMeshNamesInDisplayInfo;
+            this.includeTrackCursorJson = source.includeTrackCursorJson;
+            this.exportType = source.exportType;
+        }
+
+        /** Sets {@code originX}. */
+        public Builder originX(final float originX) {
+            this.originX = originX;
+            return this;
+        }
+
+        /** Sets {@code originY}. */
+        public Builder originY(final float originY) {
+            this.originY = originY;
+            return this;
+        }
+
+        /** Sets {@code pixelsPerUnit}. */
+        public Builder pixelsPerUnit(final float pixelsPerUnit) {
+            this.pixelsPerUnit = pixelsPerUnit;
+            return this;
+        }
+
+        /** Sets {@code includeInvisibleParts}. */
+        public Builder includeInvisibleParts(final boolean includeInvisibleParts) {
+            this.includeInvisibleParts = includeInvisibleParts;
+            return this;
+        }
+
+        /** Sets {@code includeSketchParts}. */
+        public Builder includeSketchParts(final boolean includeSketchParts) {
+            this.includeSketchParts = includeSketchParts;
+            return this;
+        }
+
+        /** Sets {@code includeInvisibleMeshes}. */
+        public Builder includeInvisibleMeshes(final boolean includeInvisibleMeshes) {
+            this.includeInvisibleMeshes = includeInvisibleMeshes;
+            return this;
+        }
+
+        /** Sets {@code includeInvisibleAliases}. */
+        public Builder includeInvisibleAliases(final boolean includeInvisibleAliases) {
+            this.includeInvisibleAliases = includeInvisibleAliases;
+            return this;
+        }
+
+        /** Sets {@code extendEdgeColors}. */
+        public Builder extendEdgeColors(final boolean extendEdgeColors) {
+            this.extendEdgeColors = extendEdgeColors;
+            return this;
+        }
+
+        /** Sets {@code includeArtMeshDisplayInfo}. */
+        public Builder includeArtMeshDisplayInfo(final boolean includeArtMeshDisplayInfo) {
+            this.includeArtMeshDisplayInfo = includeArtMeshDisplayInfo;
+            return this;
+        }
+
+        /** Sets {@code targetFormat}. */
+        public Builder targetFormat(final Optional<CubismMocFormat> targetFormat) {
+            this.targetFormat = Objects.requireNonNull(targetFormat, "targetFormat");
+            return this;
+        }
+
+        /** Sets {@code targetFormat} to a concrete format. */
+        public Builder targetFormat(final CubismMocFormat targetFormat) {
+            this.targetFormat = Optional.of(Objects.requireNonNull(targetFormat, "targetFormat"));
+            return this;
+        }
+
+        /** Sets {@code includeModelJson}. */
+        public Builder includeModelJson(final boolean includeModelJson) {
+            this.includeModelJson = includeModelJson;
+            return this;
+        }
+
+        /** Sets {@code includePhysicsJson}. */
+        public Builder includePhysicsJson(final boolean includePhysicsJson) {
+            this.includePhysicsJson = includePhysicsJson;
+            return this;
+        }
+
+        /** Sets {@code includeMotionSyncJson}. */
+        public Builder includeMotionSyncJson(final boolean includeMotionSyncJson) {
+            this.includeMotionSyncJson = includeMotionSyncJson;
+            return this;
+        }
+
+        /** Sets {@code includeUserDataJson}. */
+        public Builder includeUserDataJson(final boolean includeUserDataJson) {
+            this.includeUserDataJson = includeUserDataJson;
+            return this;
+        }
+
+        /** Sets {@code includeHitAreas}. */
+        public Builder includeHitAreas(final boolean includeHitAreas) {
+            this.includeHitAreas = includeHitAreas;
+            return this;
+        }
+
+        /** Sets {@code textureScale}. */
+        public Builder textureScale(final int textureScale) {
+            this.textureScale = textureScale;
+            return this;
+        }
+
+        /** Sets {@code ignorePhysicsFps}. */
+        public Builder ignorePhysicsFps(final boolean ignorePhysicsFps) {
+            this.ignorePhysicsFps = ignorePhysicsFps;
+            return this;
+        }
+
+        /** Sets {@code includeArtMeshNamesInDisplayInfo}. */
+        public Builder includeArtMeshNamesInDisplayInfo(final boolean includeArtMeshNamesInDisplayInfo) {
+            this.includeArtMeshNamesInDisplayInfo = includeArtMeshNamesInDisplayInfo;
+            return this;
+        }
+
+        /** Sets {@code includeTrackCursorJson}. */
+        public Builder includeTrackCursorJson(final boolean includeTrackCursorJson) {
+            this.includeTrackCursorJson = includeTrackCursorJson;
+            return this;
+        }
+
+        /** Sets {@code exportType}. */
+        public Builder exportType(final Optional<CubismMocExportType> exportType) {
+            this.exportType = Objects.requireNonNull(exportType, "exportType");
+            return this;
+        }
+
+        /** Sets {@code exportType} to a concrete type. */
+        public Builder exportType(final CubismMocExportType exportType) {
+            this.exportType = Optional.of(Objects.requireNonNull(exportType, "exportType"));
+            return this;
+        }
+
+        /** Builds and validates the immutable {@link CubismMocExportSettings}. */
+        public CubismMocExportSettings build() {
+            return new CubismMocExportSettings(
+                    originX,
+                    originY,
+                    pixelsPerUnit,
+                    includeInvisibleParts,
+                    includeSketchParts,
+                    includeInvisibleMeshes,
+                    includeInvisibleAliases,
+                    extendEdgeColors,
+                    includeArtMeshDisplayInfo,
+                    targetFormat,
+                    includeModelJson,
+                    includePhysicsJson,
+                    includeMotionSyncJson,
+                    includeUserDataJson,
+                    includeHitAreas,
+                    textureScale,
+                    ignorePhysicsFps,
+                    includeArtMeshNamesInDisplayInfo,
+                    includeTrackCursorJson,
+                    exportType);
         }
     }
 }

@@ -7,6 +7,7 @@ import dev.turboism.mapping.verification.selector.EditorMocExportSelectorContrac
 import dev.turboism.sdk.cubism.model.CubismExportTexture;
 import dev.turboism.sdk.cubism.model.CubismMocExport;
 import dev.turboism.sdk.cubism.model.CubismMocExportSettings;
+import dev.turboism.sdk.cubism.model.CubismMocExportType;
 import dev.turboism.sdk.cubism.model.CubismMocFormat;
 import dev.turboism.sdk.json.Json;
 import java.awt.image.BufferedImage;
@@ -70,12 +71,26 @@ public final class EditorMocExportAccess {
     private static final String MOTION_SYNC_JSON_INSTANCE =
             "cubism.editor-model.official-export.motion-sync-json-instance";
     private static final String MOTION_SYNC_JSON_FORMAT = "cubism.editor-model.official-export.motion-sync-json-format";
-    private static final boolean INCLUDE_ART_MESH_INFO = true;
+    private static final String WRITABLE_IMAGE_CREATE_REDUCED =
+            EditorMocExportSelectorContract.WRITABLE_IMAGE_CREATE_REDUCED_ALIAS;
+    private static final String WRITABLE_IMAGE_FLUSH = EditorMocExportSelectorContract.WRITABLE_IMAGE_FLUSH_ALIAS;
+    private static final String EXPORT_TYPE_SDK = EditorMocExportSelectorContract.EXPORT_TYPE_SDK_ALIAS;
+    private static final String EXPORT_TYPE_NIZIMA = EditorMocExportSelectorContract.EXPORT_TYPE_NIZIMA_ALIAS;
+    private static final String MODEL_VIEWER_SETTING = EditorMocExportSelectorContract.MODEL_VIEWER_SETTING_ALIAS;
+    private static final String TRACK_CURSOR_SETTINGS = EditorMocExportSelectorContract.TRACK_CURSOR_SETTINGS_ALIAS;
+    private static final String TRACK_CURSOR_GUID = EditorMocExportSelectorContract.TRACK_CURSOR_GUID_ALIAS;
+    private static final String TRACK_CURSOR_VALUE = EditorMocExportSelectorContract.TRACK_CURSOR_VALUE_ALIAS;
+    private static final String TRACK_CURSOR_WEIGHT = EditorMocExportSelectorContract.TRACK_CURSOR_WEIGHT_ALIAS;
+    private static final String PARAMETER_SOURCE_SET = EditorMocExportSelectorContract.PARAMETER_SOURCE_SET_ALIAS;
+    private static final String PARAMETER_SOURCE_SET_GET =
+            EditorMocExportSelectorContract.PARAMETER_SOURCE_SET_GET_ALIAS;
+    private static final String PARAMETER_SOURCE_ID = EditorMocExportSelectorContract.PARAMETER_SOURCE_ID_ALIAS;
     private static final boolean PRETTY_PRINT_DISPLAY_INFO = true;
     private static final boolean PRETTY_PRINT_MODEL_JSON = true;
     private static final boolean PRETTY_PRINT_USER_DATA = true;
     private static final String HIT_AREA_TOKEN = "HitArea";
     private static final int MAX_HIT_AREAS = 256;
+    private static final int DEFAULT_TEXTURE_DIR_SIZE = 2048;
     private static final String DEFAULT_MODEL_BASE_NAME = "model";
 
     private final VerifiedMemberResolver resolver;
@@ -128,14 +143,29 @@ public final class EditorMocExportAccess {
             throw new UnsupportedOperationException("Official extendEdgeColors export option is unavailable on Cubism "
                     + resolver.cubismVersion() + ".");
         }
-        if (settings.includeArtMeshDisplayInfo()
-                && !resolver.authorizesFeature(
-                        EditorMocExportSelectorContract.ADAPTER_SLICE_ID,
-                        EditorMocExportSelectorContract.DISPLAY_INFO_CAPABILITY_ID,
-                        EditorMocExportSelectorContract.DISPLAY_INFO_ALIASES)) {
+        if (settings.includeArtMeshDisplayInfo()) {
+            if (!resolver.authorizesFeature(
+                    EditorMocExportSelectorContract.ADAPTER_SLICE_ID,
+                    EditorMocExportSelectorContract.DISPLAY_INFO_CAPABILITY_ID,
+                    EditorMocExportSelectorContract.DISPLAY_INFO_ALIASES)) {
+                throw new UnsupportedOperationException(
+                        "Official ArtMesh display information export is unavailable on Cubism "
+                                + resolver.cubismVersion() + ".");
+            }
+            if (!settings.includeArtMeshNamesInDisplayInfo() && !supportsArtMeshNameToggle()) {
+                throw new UnsupportedOperationException(
+                        "Official includeArtMeshNamesInDisplayInfo=false export option is unavailable on Cubism "
+                                + resolver.cubismVersion() + ".");
+            }
+        }
+        if (settings.textureScale() > 1 && !hasAllAliases(EditorMocExportSelectorContract.TEXTURE_SCALE_ALIASES)) {
             throw new UnsupportedOperationException(
-                    "Official ArtMesh display information export is unavailable on Cubism " + resolver.cubismVersion()
-                            + ".");
+                    "Official textureScale export option is unavailable on Cubism " + resolver.cubismVersion() + ".");
+        }
+        if (settings.exportType().isPresent()
+                && !resolver.hasAlias(exportTypeAlias(settings.exportType().get()))) {
+            throw new UnsupportedOperationException("Official exportType "
+                    + settings.exportType().get() + " is unavailable on Cubism " + resolver.cubismVersion() + ".");
         }
         if (settings.includeModelJson() && !hasAllAliases(EditorMocExportSelectorContract.MODEL_JSON_ALIASES)) {
             throw new UnsupportedOperationException(
@@ -153,6 +183,11 @@ public final class EditorMocExportAccess {
         if (settings.includeUserDataJson() && !hasAllAliases(EditorMocExportSelectorContract.USER_DATA_JSON_ALIASES)) {
             throw new UnsupportedOperationException(
                     "Official .userdata3.json export is unavailable on Cubism " + resolver.cubismVersion() + ".");
+        }
+        if (settings.includeTrackCursorJson()
+                && !hasAllAliases(EditorMocExportSelectorContract.TRACK_CURSOR_JSON_ALIASES)) {
+            throw new UnsupportedOperationException(
+                    "Official .ctc3.json export is unavailable on Cubism " + resolver.cubismVersion() + ".");
         }
         if (settings.includeHitAreas() && !hasAllAliases(EditorMocExportSelectorContract.HIT_AREAS_ALIASES)) {
             throw new UnsupportedOperationException(
@@ -183,6 +218,19 @@ public final class EditorMocExportAccess {
         };
     }
 
+    private static String exportTypeAlias(final CubismMocExportType exportType) {
+        return switch (exportType) {
+            case SDK -> EXPORT_TYPE_SDK;
+            case NIZIMA -> EXPORT_TYPE_NIZIMA;
+        };
+    }
+
+    private boolean supportsArtMeshNameToggle() {
+        final String formatDescriptor =
+                resolver.verifiedSelector(DISPLAY_INFO_FORMAT).descriptor();
+        return formatDescriptor != null && formatDescriptor.contains(";ZZ)");
+    }
+
     private boolean hasAllAliases(final java.util.Set<String> aliases) {
         for (String alias : aliases) {
             if (!resolver.hasAlias(alias)) {
@@ -203,11 +251,13 @@ public final class EditorMocExportAccess {
                         ? resolver.readField(EXPORTED_MODEL, result)
                         : resolver.invoke(EXPORTED_MODEL, result);
         final Object formatter = resolver.construct(DISPLAY_INFO_CREATE);
-        final String formatDescriptor =
-                resolver.verifiedSelector(DISPLAY_INFO_FORMAT).descriptor();
-        final Object value = formatDescriptor != null && formatDescriptor.contains(";ZZ)")
+        final Object value = supportsArtMeshNameToggle()
                 ? resolver.invoke(
-                        DISPLAY_INFO_FORMAT, formatter, exportedModel, INCLUDE_ART_MESH_INFO, PRETTY_PRINT_DISPLAY_INFO)
+                        DISPLAY_INFO_FORMAT,
+                        formatter,
+                        exportedModel,
+                        settings.includeArtMeshNamesInDisplayInfo(),
+                        PRETTY_PRINT_DISPLAY_INFO)
                 : resolver.invoke(DISPLAY_INFO_FORMAT, formatter, exportedModel, PRETTY_PRINT_DISPLAY_INFO);
         if (!(value instanceof String json)) {
             throw new IllegalStateException("Official exporter returned no display information.");
@@ -223,7 +273,7 @@ public final class EditorMocExportAccess {
         if (physicsSet == null) {
             return Optional.empty();
         }
-        final Object verified = resolver.invoke(PHYSICS_VERIFIED_SET, physicsSet, source, false);
+        final Object verified = resolver.invoke(PHYSICS_VERIFIED_SET, physicsSet, source, settings.ignorePhysicsFps());
         if (verified == null) {
             return Optional.empty();
         }
@@ -310,15 +360,84 @@ public final class EditorMocExportAccess {
         return List.copyOf(areas);
     }
 
+    private Optional<String> trackCursorJson(final Object source, final CubismMocExportSettings settings) {
+        if (!settings.includeTrackCursorJson()) {
+            return Optional.empty();
+        }
+        final Object viewerSetting = resolver.invoke(MODEL_VIEWER_SETTING, source);
+        if (viewerSetting == null) {
+            return Optional.empty();
+        }
+        final Object rawSettings = resolver.invoke(TRACK_CURSOR_SETTINGS, viewerSetting);
+        if (!(rawSettings instanceof List<?> cursorSettings) || cursorSettings.isEmpty()) {
+            return Optional.empty();
+        }
+        final Object parameterSourceSet = resolver.invoke(PARAMETER_SOURCE_SET, source);
+        if (parameterSourceSet == null) {
+            return Optional.empty();
+        }
+        final List<Map<String, Object>> entries = new ArrayList<>();
+        for (Object item : cursorSettings) {
+            if (item == null) {
+                continue;
+            }
+            final Object guid = resolver.invoke(TRACK_CURSOR_GUID, item);
+            if (guid == null) {
+                continue;
+            }
+            final Object paramSource = resolver.invoke(PARAMETER_SOURCE_SET_GET, parameterSourceSet, guid);
+            if (paramSource == null) {
+                continue;
+            }
+            final Object paramId = resolver.invoke(PARAMETER_SOURCE_ID, paramSource);
+            if (paramId == null) {
+                continue;
+            }
+            final Object idObj = resolver.invoke(HIT_AREAS_ID_VALUE, paramId);
+            if (!(idObj instanceof String id) || id.isBlank()) {
+                continue;
+            }
+            final Object rawValue = resolver.invoke(TRACK_CURSOR_VALUE, item);
+            if (rawValue == null) {
+                continue;
+            }
+            final String settingName = (rawValue instanceof Enum<?> e) ? e.name() : rawValue.toString();
+            if (settingName == null || settingName.isBlank()) {
+                continue;
+            }
+            final Object rawWeight = resolver.invoke(TRACK_CURSOR_WEIGHT, item);
+            final double weight = (rawWeight instanceof Number n) ? n.doubleValue() : 1.0;
+            if (!Double.isFinite(weight)) {
+                continue;
+            }
+            final Map<String, Object> entry = new LinkedHashMap<>();
+            entry.put("Id", id);
+            entry.put("Setting", settingName);
+            entry.put("Weight", weight);
+            entries.add(Collections.unmodifiableMap(entry));
+        }
+        if (entries.isEmpty()) {
+            return Optional.empty();
+        }
+        final Map<String, Object> root = new LinkedHashMap<>();
+        root.put("ParameterSetting", List.copyOf(entries));
+        final String json = Json.stringify(root);
+        if (json.length() > CubismMocExport.MAX_TRACK_CURSOR_JSON_CHARS) {
+            throw new IllegalStateException("Official exporter returned oversized track cursor JSON.");
+        }
+        return Optional.of(json);
+    }
+
     private Optional<String> modelJson(
             final String identity,
             final Object source,
-            final int textureCount,
+            final List<CubismExportTexture> textures,
             final CubismMocExportSettings settings,
             final Optional<String> displayInfoJson,
             final Optional<String> physicsJson,
             final Optional<String> motionSyncJson,
             final Optional<String> userDataJson,
+            final Optional<String> trackCursorJson,
             final List<Map<String, String>> hitAreas) {
         if (!settings.includeModelJson()) {
             return Optional.empty();
@@ -331,8 +450,17 @@ public final class EditorMocExportAccess {
         if (rawTextures instanceof List<?> textureList) {
             @SuppressWarnings("unchecked")
             final List<String> names = (List<String>) textureList;
-            for (int i = 0; i < textureCount; i++) {
-                names.add(String.format(java.util.Locale.ROOT, "%s.2048/texture_%02d.png", baseName, i));
+            final CubismMocExportType exportType = settings.exportType().orElse(CubismMocExportType.SDK);
+            final int textureDirSize = textures.isEmpty()
+                    ? DEFAULT_TEXTURE_DIR_SIZE
+                    : textures.get(0).width();
+            for (int i = 0; i < textures.size(); i++) {
+                if (exportType == CubismMocExportType.NIZIMA) {
+                    names.add(String.format(java.util.Locale.ROOT, "textures/texture_%02d.png", i));
+                } else {
+                    names.add(String.format(
+                            java.util.Locale.ROOT, "%s.%d/texture_%02d.png", baseName, textureDirSize, i));
+                }
             }
         }
         if (physicsJson.isPresent()) {
@@ -363,11 +491,22 @@ public final class EditorMocExportAccess {
             throw new IllegalStateException("Official exporter returned no model JSON.");
         }
         String json = formatted;
-        if (!hitAreas.isEmpty()) {
+        if (trackCursorJson.isPresent() || !hitAreas.isEmpty()) {
             final Map<String, ?> parsed = Json.parseObject(json);
             final Map<String, Object> enriched = new LinkedHashMap<>();
             parsed.forEach(enriched::put);
-            enriched.put("HitAreas", hitAreas);
+            if (trackCursorJson.isPresent()) {
+                final Map<String, Object> fileRefs = new LinkedHashMap<>();
+                final Object existingFileRefs = enriched.get("FileReferences");
+                if (existingFileRefs instanceof Map<?, ?> refMap) {
+                    refMap.forEach((k, v) -> fileRefs.put(String.valueOf(k), v));
+                }
+                fileRefs.put("TrackCursorInfo", baseName + ".ctc3.json");
+                enriched.put("FileReferences", fileRefs);
+            }
+            if (!hitAreas.isEmpty()) {
+                enriched.put("HitAreas", hitAreas);
+            }
             json = Json.stringify(enriched);
         }
         if (json.length() > CubismMocExport.MAX_MODEL_JSON_CHARS) {
@@ -435,6 +574,14 @@ public final class EditorMocExportAccess {
                         nativeSettings,
                         settings.extendEdgeColors());
             }
+            if (settings.exportType().isPresent()) {
+                final Object nativeExportType = resolver.readStaticField(
+                        exportTypeAlias(settings.exportType().get()));
+                if (nativeExportType == null) {
+                    throw new IllegalStateException(
+                            "Official exporter type " + settings.exportType().get() + " resolved to null.");
+                }
+            }
             final Object exporter = resolver.construct("cubism.editor-model.official-export.exporter-create");
             resolver.invoke("cubism.editor-model.official-export.exporter-settings", exporter, nativeSettings);
             // The native exporter entry supplies its own progress implementation. The official
@@ -492,46 +639,95 @@ public final class EditorMocExportAccess {
             throw new IllegalStateException("Official exporter returned invalid or oversized texture data.");
         }
         final List<CubismExportTexture> textures = new ArrayList<>();
+        final int textureScale = settings.textureScale();
         long pixels = 0;
         for (Object image : images) {
             if (textures.size() >= CubismMocExport.MAX_TEXTURES) {
                 throw new IllegalStateException("Official texture count changed beyond budget.");
             }
-            final int width = dimension(resolver.invoke("cubism.editor-model.image-resource.width", image));
-            final int height = dimension(resolver.invoke("cubism.editor-model.image-resource.height", image));
-            pixels += (long) width * height;
-            if (pixels > CubismMocExport.MAX_TOTAL_TEXTURE_PIXELS) {
-                throw new IllegalStateException("Official texture pixel budget exceeded.");
+            final int sourceWidth = dimension(resolver.invoke("cubism.editor-model.image-resource.width", image));
+            final int sourceHeight = dimension(resolver.invoke("cubism.editor-model.image-resource.height", image));
+            if (textureScale == 1) {
+                pixels += (long) sourceWidth * sourceHeight;
+                if (pixels > CubismMocExport.MAX_TOTAL_TEXTURE_PIXELS) {
+                    throw new IllegalStateException("Official texture pixel budget exceeded.");
+                }
+                final Object nativeImage = resolver.invoke("cubism.editor-model.image-resource.image", image);
+                final Object rawRaster =
+                        resolver.invoke("cubism.editor-model.writable-image.j-buffered-image", nativeImage);
+                if (!(rawRaster instanceof BufferedImage raster)
+                        || raster.getWidth() != sourceWidth
+                        || raster.getHeight() != sourceHeight) {
+                    throw new IllegalStateException("Official texture raster dimensions differ from its resource.");
+                }
+                // Cached export textures are borrowed from CImageResource, unlike an owned
+                // offscreen render. Copy pixels; never flush or modify that native cache.
+                textures.add(new CubismExportTexture(
+                        sourceWidth,
+                        sourceHeight,
+                        raster.getRGB(0, 0, sourceWidth, sourceHeight, null, 0, sourceWidth)));
+            } else {
+                if (sourceWidth < textureScale || sourceHeight < textureScale) {
+                    throw new IllegalStateException("Official texture scale exceeds texture dimensions.");
+                }
+                final int expectedWidth = sourceWidth / textureScale;
+                final int expectedHeight = sourceHeight / textureScale;
+                if (pixels + (long) expectedWidth * expectedHeight > CubismMocExport.MAX_TOTAL_TEXTURE_PIXELS) {
+                    throw new IllegalStateException("Official texture pixel budget exceeded.");
+                }
+                final Object nativeImage = resolver.invoke("cubism.editor-model.image-resource.image", image);
+                final Object reduced = resolver.invoke(WRITABLE_IMAGE_CREATE_REDUCED, nativeImage, textureScale, 0);
+                if (reduced == null) {
+                    throw new IllegalStateException("Official texture downscale returned null.");
+                }
+                try {
+                    final Object rawRaster =
+                            resolver.invoke("cubism.editor-model.writable-image.j-buffered-image", reduced);
+                    if (!(rawRaster instanceof BufferedImage raster)) {
+                        throw new IllegalStateException("Official scaled texture raster is unavailable.");
+                    }
+                    final int width = dimension(raster.getWidth());
+                    final int height = dimension(raster.getHeight());
+                    pixels += (long) width * height;
+                    if (pixels > CubismMocExport.MAX_TOTAL_TEXTURE_PIXELS) {
+                        throw new IllegalStateException("Official texture pixel budget exceeded.");
+                    }
+                    textures.add(
+                            new CubismExportTexture(width, height, raster.getRGB(0, 0, width, height, null, 0, width)));
+                } finally {
+                    if (reduced != nativeImage) {
+                        resolver.invoke(WRITABLE_IMAGE_FLUSH, reduced);
+                    }
+                }
             }
-            final Object nativeImage = resolver.invoke("cubism.editor-model.image-resource.image", image);
-            final Object rawRaster =
-                    resolver.invoke("cubism.editor-model.writable-image.j-buffered-image", nativeImage);
-            if (!(rawRaster instanceof BufferedImage raster)
-                    || raster.getWidth() != width
-                    || raster.getHeight() != height) {
-                throw new IllegalStateException("Official texture raster dimensions differ from its resource.");
-            }
-            // Cached export textures are borrowed from CImageResource, unlike an owned
-            // offscreen render. Copy pixels; never flush or modify that native cache.
-            textures.add(new CubismExportTexture(width, height, raster.getRGB(0, 0, width, height, null, 0, width)));
         }
         final Optional<String> displayInfoJson = displayInfo(result, settings);
         final Optional<String> physicsJson = physicsJson(source, settings);
         final Optional<String> motionSyncJson = motionSyncJson(source, settings);
         final Optional<String> userDataJson = userDataJson(source, settings);
+        final Optional<String> trackCursorJson = trackCursorJson(source, settings);
         final List<Map<String, String>> hitAreas = hitAreas(source, settings);
         final Optional<String> modelJson = modelJson(
                 identity,
                 source,
-                textures.size(),
+                textures,
                 settings,
                 displayInfoJson,
                 physicsJson,
                 motionSyncJson,
                 userDataJson,
+                trackCursorJson,
                 hitAreas);
         return new CubismMocExport(
-                moc, textures, settings, displayInfoJson, modelJson, physicsJson, motionSyncJson, userDataJson);
+                moc,
+                textures,
+                settings,
+                displayInfoJson,
+                modelJson,
+                physicsJson,
+                motionSyncJson,
+                userDataJson,
+                trackCursorJson);
     }
 
     private static int dimension(final Object value) {

@@ -11,7 +11,8 @@ import java.util.Optional;
  * No host objects or filesystem destinations escape through this value. Callers choose how to
  * persist the bytes and encode the texture pixels using their own authorized file access.
  * Optional JSON fields carry the official {@code .cdi3.json}, {@code .model3.json},
- * {@code .physics3.json}, {@code .motionsync3.json}, and {@code .userdata3.json} payloads.
+ * {@code .physics3.json}, {@code .motionsync3.json}, {@code .userdata3.json}, and
+ * {@code .ctc3.json} payloads.
  *
  * @param moc3 owned MOC3 binary payload
  * @param textures owned exported texture pages in MOC texture-index order
@@ -21,6 +22,7 @@ import java.util.Optional;
  * @param physicsJson optional {@code .physics3.json} payload
  * @param motionSyncJson optional {@code .motionsync3.json} payload
  * @param userDataJson optional {@code .userdata3.json} payload
+ * @param trackCursorJson optional {@code .ctc3.json} payload
  */
 @CubismEditor
 public record CubismMocExport(
@@ -31,7 +33,8 @@ public record CubismMocExport(
         Optional<String> modelJson,
         Optional<String> physicsJson,
         Optional<String> motionSyncJson,
-        Optional<String> userDataJson) {
+        Optional<String> userDataJson,
+        Optional<String> trackCursorJson) {
     /** Maximum permitted MOC3 binary payload length in bytes. */
     public static final int MAX_MOC_BYTES = 256 * 1024 * 1024;
     /** Maximum permitted number of exported texture atlas pages. */
@@ -49,6 +52,8 @@ public record CubismMocExport(
     public static final int MAX_MOTION_SYNC_JSON_CHARS = MAX_DISPLAY_INFO_CHARS;
     /** Maximum permitted {@code .userdata3.json} payload length in characters. */
     public static final int MAX_USER_DATA_JSON_CHARS = MAX_DISPLAY_INFO_CHARS;
+    /** Maximum permitted {@code .ctc3.json} payload length in characters. */
+    public static final int MAX_TRACK_CURSOR_JSON_CHARS = MAX_DISPLAY_INFO_CHARS;
 
     private static final int MIN_MOC_HEADER_BYTES = 64;
     private static final byte MOC_MAGIC_0 = 'M';
@@ -69,6 +74,7 @@ public record CubismMocExport(
                 moc3,
                 textures,
                 settings,
+                Optional.empty(),
                 Optional.empty(),
                 Optional.empty(),
                 Optional.empty(),
@@ -97,11 +103,12 @@ public record CubismMocExport(
                 Optional.empty(),
                 Optional.empty(),
                 Optional.empty(),
+                Optional.empty(),
                 Optional.empty());
     }
 
     /**
-     * Creates a result for export settings without MotionSync or UserData JSON.
+     * Creates a result for export settings without MotionSync, UserData, or TrackCursor JSON.
      *
      * @param moc3 owned MOC3 binary payload
      * @param textures owned exported texture pages
@@ -117,11 +124,20 @@ public record CubismMocExport(
             final Optional<String> displayInfoJson,
             final Optional<String> modelJson,
             final Optional<String> physicsJson) {
-        this(moc3, textures, settings, displayInfoJson, modelJson, physicsJson, Optional.empty(), Optional.empty());
+        this(
+                moc3,
+                textures,
+                settings,
+                displayInfoJson,
+                modelJson,
+                physicsJson,
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty());
     }
 
     /**
-     * Creates a result for export settings without UserData JSON.
+     * Creates a result for export settings without UserData or TrackCursor JSON.
      *
      * @param moc3 owned MOC3 binary payload
      * @param textures owned exported texture pages
@@ -139,7 +155,49 @@ public record CubismMocExport(
             final Optional<String> modelJson,
             final Optional<String> physicsJson,
             final Optional<String> motionSyncJson) {
-        this(moc3, textures, settings, displayInfoJson, modelJson, physicsJson, motionSyncJson, Optional.empty());
+        this(
+                moc3,
+                textures,
+                settings,
+                displayInfoJson,
+                modelJson,
+                physicsJson,
+                motionSyncJson,
+                Optional.empty(),
+                Optional.empty());
+    }
+
+    /**
+     * Creates a result for export settings without TrackCursor JSON.
+     *
+     * @param moc3 owned MOC3 binary payload
+     * @param textures owned exported texture pages
+     * @param settings export settings used to produce this result
+     * @param displayInfoJson optional {@code .cdi3.json} payload
+     * @param modelJson optional {@code .model3.json} payload
+     * @param physicsJson optional {@code .physics3.json} payload
+     * @param motionSyncJson optional {@code .motionsync3.json} payload
+     * @param userDataJson optional {@code .userdata3.json} payload
+     */
+    public CubismMocExport(
+            final byte[] moc3,
+            final List<CubismExportTexture> textures,
+            final CubismMocExportSettings settings,
+            final Optional<String> displayInfoJson,
+            final Optional<String> modelJson,
+            final Optional<String> physicsJson,
+            final Optional<String> motionSyncJson,
+            final Optional<String> userDataJson) {
+        this(
+                moc3,
+                textures,
+                settings,
+                displayInfoJson,
+                modelJson,
+                physicsJson,
+                motionSyncJson,
+                userDataJson,
+                Optional.empty());
     }
 
     /**
@@ -153,6 +211,7 @@ public record CubismMocExport(
      * @param physicsJson the physics JSON
      * @param motionSyncJson the motion sync JSON
      * @param userDataJson the user data JSON
+     * @param trackCursorJson the track cursor JSON
      */
     public CubismMocExport {
         Objects.requireNonNull(moc3, "moc3");
@@ -162,6 +221,7 @@ public record CubismMocExport(
         Objects.requireNonNull(physicsJson, "physicsJson");
         Objects.requireNonNull(motionSyncJson, "motionSyncJson");
         Objects.requireNonNull(userDataJson, "userDataJson");
+        Objects.requireNonNull(trackCursorJson, "trackCursorJson");
         if (displayInfoJson.isPresent() != settings.includeArtMeshDisplayInfo()) {
             throw new IllegalArgumentException("Display information must match the export settings.");
         }
@@ -184,6 +244,11 @@ public record CubismMocExport(
                     "UserData JSON must not be present unless requested by export settings.");
         }
         validateJsonPayload(userDataJson, MAX_USER_DATA_JSON_CHARS, "user data JSON");
+        if (!settings.includeTrackCursorJson() && trackCursorJson.isPresent()) {
+            throw new IllegalArgumentException(
+                    "TrackCursor JSON must not be present unless requested by export settings.");
+        }
+        validateJsonPayload(trackCursorJson, MAX_TRACK_CURSOR_JSON_CHARS, "track cursor JSON");
         if (moc3.length < MIN_MOC_HEADER_BYTES
                 || moc3.length > MAX_MOC_BYTES
                 || moc3[0] != MOC_MAGIC_0
@@ -236,7 +301,8 @@ public record CubismMocExport(
                 && modelJson.equals(export.modelJson)
                 && physicsJson.equals(export.physicsJson)
                 && motionSyncJson.equals(export.motionSyncJson)
-                && userDataJson.equals(export.userDataJson);
+                && userDataJson.equals(export.userDataJson)
+                && trackCursorJson.equals(export.trackCursorJson);
     }
 
     @Override
@@ -249,7 +315,8 @@ public record CubismMocExport(
                 modelJson,
                 physicsJson,
                 motionSyncJson,
-                userDataJson);
+                userDataJson,
+                trackCursorJson);
     }
 
     @Override
