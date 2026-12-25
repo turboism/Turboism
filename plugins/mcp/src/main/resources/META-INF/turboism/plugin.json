@@ -51,6 +51,14 @@
     "scope": "application",
     "reason": "Applies optional palette label text-color overrides requested through MCP for parameters, parameter groups, parts, deformers, and ArtMeshes."
   }, {
+    "id": "turboism.event.subscribe",
+    "scope": "application",
+    "reason": "Subscribes to history and project document lifecycle events so open MCP draft sessions are invalidated immediately when the model or active document changes instead of polling."
+  }, {
+    "id": "turboism.cubism.model.observe",
+    "scope": "application",
+    "reason": "Receives history lifecycle events so open MCP draft sessions are invalidated when Undo, Redo, or model edits occur."
+  }, {
     "id": "turboism.cubism.model.read",
     "scope": "application",
     "reason": "Reads active model objects, stored authoring geometry, registered model-image/ArtMesh binding observations and native current-pose model renders requested through MCP. Reads bounded complete texture atlas planning snapshots without native targets or paths. Reads official MOC export bytes and owned atlas pixels and validates exported MOC consistency through admitted Core inspection. Reads bounded parameter folder mixed order, parameter definitions and Combined metadata for conditional organization plans."

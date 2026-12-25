@@ -312,6 +312,8 @@ url = "http://127.0.0.1:43123/mcp"
 
 | 権限 | スコープ | 要求する理由 |
 |---|---|---|
+| `turboism.event.subscribe` | `application` | 履歴およびプロジェクトドキュメントのライフサイクルイベントを購読し、ポーリングせずにモデルまたはアクティブドキュメント変更時に開いている MCP ドラフトセッションを即時無効化します。 |
+| `turboism.cubism.model.observe` | `application` | Undo・Redo やモデル編集時に開いている MCP ドラフトセッションを無効化するため、履歴ライフサイクルイベントを受信します。 |
 | `turboism.cubism.model.read` | `application` | アクティブなモデルオブジェクト、Core メタデータ、統計、テクスチャメタデータを読み取ります。 |
 | `turboism.cubism.parameter.read` | `application` | ツール面でのパラメーター読み取り意図を宣言します。実際のパラメーター読み取りは実行時に上記のモデル読み取り権限によって強制されます。 |
 | `turboism.cubism.project.read` | `application` | アクティブなプロジェクト、ワークスペース、レイアウト、テーマ状態を読み取ります。 |

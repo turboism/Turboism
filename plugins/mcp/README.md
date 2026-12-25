@@ -510,6 +510,8 @@ Prompts accept no arguments. The two diagnostic prompts explicitly prohibit muta
 
 | Permission | Scope | Why it is requested |
 |---|---|---|
+| `turboism.event.subscribe` | `application` | Subscribes to history and project document lifecycle events so open MCP draft sessions are invalidated immediately when the model or active document changes instead of polling. |
+| `turboism.cubism.model.observe` | `application` | Receives history lifecycle events so open MCP draft sessions are invalidated when Undo, Redo, or model edits occur. |
 | `turboism.cubism.model.read` | `application` | Reads active model objects, Core metadata, statistics, and texture metadata. |
 | `turboism.cubism.parameter.read` | `application` | Declares the parameter-read intent for tooling surfaces; parameter reads themselves are enforced at runtime by the model-read permission above. |
 | `turboism.cubism.project.read` | `application` | Reads active project, workspace, layout, and theme state. |
