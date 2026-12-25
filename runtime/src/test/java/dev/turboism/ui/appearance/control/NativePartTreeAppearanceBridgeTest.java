@@ -1,18 +1,82 @@
 package dev.turboism.ui.appearance.control;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.sdk.ui.appearance.UiColor;
 import java.awt.Color;
+import java.io.InputStream;
 import java.util.List;
+import java.util.Objects;
 import javax.swing.JLabel;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 class NativePartTreeAppearanceBridgeTest {
+    private static final int PAINTED_CELLS = 512;
+
     @AfterEach
     void clear() {
         NativePartTreeAppearanceBridge.clearForTesting();
+    }
+
+    @Test
+    void zeroOverridePaintsResolveNoHostMemberAtAll() throws Exception {
+        final PaletteAppearanceCoordinator coordinator = new PaletteAppearanceCoordinator();
+        coordinator.reconcile(scope(7));
+        NativePartTreeAppearanceBridge.install(7, selectors(), new PartTreeControlAppearanceProvider(coordinator));
+        final JLabel label = new JLabel();
+        label.setForeground(Color.BLACK);
+        final Node node = new Node(new PartSource("PartA", List.of()));
+
+        final long lookupsBefore = NativeBridgeMemberCache.memberLookupCount();
+        render(() -> {
+            for (int cell = 0; cell < PAINTED_CELLS; cell++) {
+                NativePartTreeAppearanceBridge.afterRender(label, node);
+            }
+        });
+
+        assertEquals(lookupsBefore, NativeBridgeMemberCache.memberLookupCount());
+        assertEquals(Color.BLACK, label.getForeground());
+    }
+
+    @Test
+    void partRowsAreStyledWithoutReadingTheUnusedChildrenAccessor() throws Exception {
+        final PaletteAppearanceCoordinator coordinator = new PaletteAppearanceCoordinator();
+        final PaletteAppearanceCoordinator.Scope scope = scope(7);
+        coordinator.reconcile(scope);
+        register(coordinator, scope, "PartA", 0x112233);
+        NativePartTreeAppearanceBridge.install(
+                7, hostileSelectors(), new PartTreeControlAppearanceProvider(coordinator));
+        final JLabel label = new JLabel();
+        label.setForeground(Color.BLACK);
+
+        render(() -> NativePartTreeAppearanceBridge.afterRender(label, new Node(new HostileChildrenSource("PartA"))));
+
+        assertEquals(new Color(0x11, 0x22, 0x33), label.getForeground());
+    }
+
+    @Test
+    void lookAlikeNodesFromAForeignClassLoaderAreIgnored() throws Exception {
+        final PaletteAppearanceCoordinator coordinator = new PaletteAppearanceCoordinator();
+        final PaletteAppearanceCoordinator.Scope scope = scope(7);
+        coordinator.reconcile(scope);
+        register(coordinator, scope, "PartA", 0x112233);
+        NativePartTreeAppearanceBridge.install(7, selectors(), new PartTreeControlAppearanceProvider(coordinator));
+        final Class<?> foreignNode =
+                new IsolatedLoader(Node.class.getName(), readClassBytes()).loadClass(Node.class.getName());
+        assertTrue(foreignNode != Node.class);
+        final java.lang.reflect.Constructor<?> constructor = foreignNode.getDeclaredConstructor(Object.class);
+        assertTrue(constructor.trySetAccessible());
+        final Object node = constructor.newInstance(new PartSource("PartA", List.of()));
+        final JLabel label = new JLabel();
+        label.setForeground(Color.BLACK);
+
+        render(() -> NativePartTreeAppearanceBridge.afterRender(label, node));
+        assertEquals(Color.BLACK, label.getForeground());
+
+        render(() -> NativePartTreeAppearanceBridge.afterRender(label, new Node(new PartSource("PartA", List.of()))));
+        assertEquals(new Color(0x11, 0x22, 0x33), label.getForeground());
     }
 
     @Test
@@ -90,6 +154,26 @@ class NativePartTreeAppearanceBridgeTest {
 
     private static PaletteAppearanceCoordinator.Scope scope(final long hostGeneration) {
         return new PaletteAppearanceCoordinator.Scope("content", 1, "model", 1, hostGeneration, 1);
+    }
+
+    private static NativePartTreeAppearanceBridge.Selectors hostileSelectors() {
+        return new NativePartTreeAppearanceBridge.Selectors(
+                Node.class.getName().replace('.', '/'),
+                "source",
+                HostileChildrenSource.class.getName().replace('.', '/'),
+                DeformerSource.class.getName().replace('.', '/'),
+                ArtMeshSource.class.getName().replace('.', '/'),
+                "getId",
+                "getIdString",
+                "getChildren",
+                Node.class.getClassLoader());
+    }
+
+    private static byte[] readClassBytes() throws Exception {
+        try (InputStream stream = NativePartTreeAppearanceBridgeTest.class.getResourceAsStream(
+                "NativePartTreeAppearanceBridgeTest$Node.class")) {
+            return Objects.requireNonNull(stream, "Node class bytes").readAllBytes();
+        }
     }
 
     private static NativePartTreeAppearanceBridge.Selectors selectors() {
@@ -172,6 +256,45 @@ class NativePartTreeAppearanceBridgeTest {
     }
 
     static final class OtherSource {}
+
+    static final class HostileChildrenSource {
+        private final Object id;
+
+        HostileChildrenSource(final String id) {
+            this.id = new Id(id);
+        }
+
+        public Object getId() {
+            return id;
+        }
+
+        public Object getChildren() {
+            throw new IllegalStateException("folder-ness is not consumed by the provider");
+        }
+    }
+
+    /** Defines one copy of a test class outside the host loader, to prove the loader check. */
+    private static final class IsolatedLoader extends ClassLoader {
+        private final String binaryName;
+        private final byte[] bytes;
+
+        private IsolatedLoader(final String binaryName, final byte[] bytes) {
+            super(ClassLoader.getPlatformClassLoader());
+            this.binaryName = Objects.requireNonNull(binaryName, "binaryName");
+            this.bytes = Objects.requireNonNull(bytes, "bytes");
+        }
+
+        @Override
+        protected Class<?> loadClass(final String name, final boolean resolve) throws ClassNotFoundException {
+            if (!name.equals(binaryName)) return super.loadClass(name, resolve);
+            synchronized (this) {
+                Class<?> defined = findLoadedClass(name);
+                if (defined == null) defined = defineClass(name, bytes, 0, bytes.length);
+                if (resolve) resolveClass(defined);
+                return defined;
+            }
+        }
+    }
 
     record Id(String value) {
         public String getIdString() {
