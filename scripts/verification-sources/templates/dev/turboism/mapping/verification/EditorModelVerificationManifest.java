@@ -1206,8 +1206,11 @@ public final class EditorModelVerificationManifest {
                                                                                             EditorAnimationSceneOperationSelectorContract
                                                                                                     .PLAYBACK_REQUIRED_ALIASES,
                                                                                             union(
-                                                                                                    EditorAnimationSceneOperationSelectorContract
-                                                                                                            .SCENE_EDIT_REQUIRED_ALIASES,
+                                                                                                    union(
+                                                                                                            EditorAnimationSceneOperationSelectorContract
+                                                                                                                    .SCENE_EDIT_REQUIRED_ALIASES,
+                                                                                                            EditorAnimationSceneOperationSelectorContract
+                                                                                                                    .LOOP_MOTION_EDIT_ASSIST_EXTENSION_ALIASES),
                                                                                                     EditorAnimationSceneOperationSelectorContract
                                                                                                             .EVAL_REQUIRED_ALIASES))))),
                                                             EditorModelInstanceReadSelectorContract.REQUIRED_ALIASES)),

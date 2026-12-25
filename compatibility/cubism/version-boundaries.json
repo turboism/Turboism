@@ -2708,6 +2708,50 @@
         "version": "5.3.00",
         "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/"
       }
+    },
+    {
+      "id": "dev.turboism.sdk.cubism.model.AnimationScene#loopMotionEditAssist",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03"
+      ],
+      "reason": "CSceneSource.getLoopMotionEditAssist() was introduced in Cubism 5.2.00.",
+      "source": "bytecode audit of cubism-host-artifacts 5.0.00..5.3.05 Live2D_Cubism.jar",
+      "officialSource": {
+        "version": "5.2.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/"
+      }
+    },
+    {
+      "id": "dev.turboism.sdk.cubism.model.AnimationScene#setLoopMotionEditAssist",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03"
+      ],
+      "reason": "CSceneSource.setLoopMotionEditAssist(boolean) was introduced in Cubism 5.2.00.",
+      "source": "bytecode audit of cubism-host-artifacts 5.0.00..5.3.05 Live2D_Cubism.jar",
+      "officialSource": {
+        "version": "5.2.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/"
+      }
     }
   ],
   "knownLimitations": [
