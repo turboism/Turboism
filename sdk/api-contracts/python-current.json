@@ -65440,6 +65440,11 @@
             "SdkEnum"
           ],
           "fields": {
+            "CRASHED": {
+              "annotation": "PluginLifecycleEvent.Outcome",
+              "has_default": false,
+              "order": 3
+            },
             "FAILED": {
               "annotation": "PluginLifecycleEvent.Outcome",
               "has_default": false,
