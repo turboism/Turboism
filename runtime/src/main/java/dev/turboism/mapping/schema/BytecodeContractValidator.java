@@ -1,9 +1,9 @@
 package dev.turboism.mapping.schema;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.turboism.core.schema.AbstractJsonValidator;
 import dev.turboism.core.schema.SchemaValidationError;
+import dev.turboism.runtime.json.RuntimeJson;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
@@ -57,6 +57,11 @@ public final class BytecodeContractValidator extends AbstractJsonValidator {
         this(loadBundledAllowedWildcardKeys());
     }
 
+    /**
+     * Creates a validator with an explicit set of permitted legacy all-wildcard entry keys.
+     *
+     * @param allowedAllWildcardKeys allowed {@code <contractId>#<methodKey>} keys
+     */
     public BytecodeContractValidator(final Set<String> allowedAllWildcardKeys) {
         super("turboism.bytecode.contract", "BYTECODE_CONTRACT", 1, ALLOWED_FIELDS);
         this.allowedAllWildcardKeys =
@@ -76,7 +81,7 @@ public final class BytecodeContractValidator extends AbstractJsonValidator {
                 bundledAllowedWildcardKeys = Set.of();
                 return Set.of();
             }
-            final JsonNode root = new ObjectMapper().readTree(input);
+            final JsonNode root = RuntimeJson.strict().readTree(input);
             final Set<String> keys = new LinkedHashSet<>();
             final JsonNode wildcardOwners = root.get("wildcardOwnerEntries");
             if (wildcardOwners != null && wildcardOwners.isArray()) {
