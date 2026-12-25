@@ -13,7 +13,6 @@ import javax.swing.JPanel;
 import javax.swing.JRootPane;
 import javax.swing.JTable;
 import javax.swing.SwingUtilities;
-import javax.swing.Timer;
 
 /** Runtime-private Scene row drag visuals ported from the validated legacy implementation. */
 final class SceneTableDragSupport {
@@ -54,9 +53,6 @@ final class SceneTableDragSupport {
     }
 
     static final class DragOverlay extends JPanel {
-        private static final float EASING = 0.35f;
-        private static final float SNAP_THRESHOLD = 0.5f;
-        private static final int FRAME_INTERVAL_MILLIS = 16;
         private static final int ROW_CORNER_ARC = 10;
         private static final int GHOST_CORNER_ARC = 12;
         private static final int TARGET_INSET = 3;
@@ -105,14 +101,11 @@ final class SceneTableDragSupport {
         }
 
         private final JTable table;
-        // ast-grep-ignore: no-repeating-swing-timer (smooth drag-and-drop row reorder animation timer)
-        private final Timer timer = new Timer(FRAME_INTERVAL_MILLIS, ignored -> animateStep());
         private BufferedImage ghostImage;
         private boolean active;
         private int sourceRow = -1;
         private int targetRow = -1;
-        private float currentGhostY;
-        private float targetGhostY;
+        private int currentGhostY;
         private int pointerOffsetY;
 
         DragOverlay(final JTable table) {
@@ -149,11 +142,9 @@ final class SceneTableDragSupport {
             targetRow = row;
             pointerOffsetY = Math.max(0, Math.min(pressPoint.y - rowBounds.y, rowBounds.height));
             currentGhostY = overlayBounds.y;
-            targetGhostY = overlayBounds.y;
             active = true;
             setVisible(true);
             table.clearSelection();
-            if (!timer.isRunning()) timer.start();
             repaint();
         }
 
@@ -161,14 +152,17 @@ final class SceneTableDragSupport {
             if (!active) return;
             attach();
             final Point overlayPoint = SwingUtilities.convertPoint(table, point, this);
-            targetGhostY = overlayPoint.y - pointerOffsetY;
+            currentGhostY = overlayPoint.y - pointerOffsetY;
             targetRow = resolveDropRow(table, point);
-            if (!timer.isRunning()) timer.start();
             repaint();
         }
 
         int targetRow() {
             return targetRow;
+        }
+
+        int currentGhostY() {
+            return currentGhostY;
         }
 
         void finish() {
@@ -177,7 +171,6 @@ final class SceneTableDragSupport {
             targetRow = -1;
             ghostImage = null;
             setVisible(false);
-            timer.stop();
             repaint();
         }
 
@@ -186,16 +179,6 @@ final class SceneTableDragSupport {
             if (getParent() != null) {
                 getParent().remove(this);
             }
-        }
-
-        private void animateStep() {
-            if (!active) {
-                timer.stop();
-                return;
-            }
-            currentGhostY += (targetGhostY - currentGhostY) * EASING;
-            if (Math.abs(currentGhostY - targetGhostY) < SNAP_THRESHOLD) currentGhostY = targetGhostY;
-            repaint();
         }
 
         private Rectangle convert(final Rectangle rectangle) {
@@ -243,8 +226,8 @@ final class SceneTableDragSupport {
                             ROW_CORNER_ARC);
                 }
                 final Rectangle ghost = source == null
-                        ? new Rectangle(0, Math.round(currentGhostY), ghostImage.getWidth(), ghostImage.getHeight())
-                        : new Rectangle(source.x, Math.round(currentGhostY), source.width, source.height);
+                        ? new Rectangle(0, currentGhostY, ghostImage.getWidth(), ghostImage.getHeight())
+                        : new Rectangle(source.x, currentGhostY, source.width, source.height);
                 g.setColor(colors.ghostShadow());
                 g.fillRoundRect(
                         ghost.x + SHADOW_OFFSET_X,

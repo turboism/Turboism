@@ -11,11 +11,6 @@
       "max_matches": 1,
       "rationale": "Standalone CLI probe helper waiting for host process lifecycle signals."
     },
-    "bootstrap/src/main/java/dev/turboism/bootstrap/StartupLoadingWindow.java": {
-      "category": "animation",
-      "max_matches": 3,
-      "rationale": "Visual loading spinner repaint loop on the heavyweight AWT splash canvas (covered by StartupLoadingWindowTest)."
-    },
     "bootstrap/src/main/java/dev/turboism/bootstrap/VerifiedPerformanceProbeInstaller.java": {
       "category": "telemetry-sampling",
       "max_matches": 4,
@@ -181,11 +176,6 @@
       "max_matches": 2,
       "rationale": "Single-shot 1.5s copy-button feedback reset timer (covered by CoreLogWindowTest); live log refresh is event-driven."
     },
-    "runtime/src/main/java/dev/turboism/shell/FrameworkUpdatesWindow.java": {
-      "category": "ui-debounce",
-      "max_matches": 2,
-      "rationale": "Single-shot UI status feedback timer in framework updates dialog."
-    },
     "runtime/src/main/java/dev/turboism/task/FixedDelayTaskHandle.java": {
       "category": "runtime-infrastructure",
       "max_matches": 1,
@@ -210,21 +200,6 @@
       "category": "ui-debounce",
       "max_matches": 2,
       "rationale": "Single-shot typing debounce timer for interactive palette tree search input."
-    },
-    "runtime/src/main/java/dev/turboism/ui/table/SceneTableDragSupport.java": {
-      "category": "animation",
-      "max_matches": 2,
-      "rationale": "Smooth drag-and-drop row reorder animation frame timer."
-    },
-    "runtime/src/main/java/dev/turboism/ui/table/SceneTableHostOperations.java": {
-      "category": "host-boundary",
-      "max_matches": 3,
-      "rationale": "One-shot deferred EDT retry for native scene table attach."
-    },
-    "runtime/src/main/java/dev/turboism/ui/toolbar/RightDockPanel.java": {
-      "category": "animation",
-      "max_matches": 2,
-      "rationale": "Smooth panel width collapse/expand animation frame timer."
     },
     "runtime/src/main/java/dev/turboism/update/FrameworkUpdateDownloader.java": {
       "category": "host-boundary",
