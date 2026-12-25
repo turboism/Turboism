@@ -31,6 +31,10 @@ public final class MeshEditAccelerationTransformer implements TargetedClassFileT
             Map.entry(MeshEditTopologyPatcher.EDITABLE_MESH_HELPER_INTERNAL, MeshEditTopologyPatcher::patch),
             Map.entry(MeshEditTopologyPatcher.MESH_HANDLER_INTERNAL, MeshEditTopologyPatcher::patch),
             Map.entry(MeshEditTopologyPatcher.G_EDITABLE_MESH_INTERNAL, MeshEditTopologyPatcher::patch),
+            Map.entry(MeshEditMutationPatcher.ART_MESH_FORM_INTERNAL, MeshEditMutationPatcher::patch),
+            Map.entry(MeshEditMutationPatcher.ART_MESH_SOURCE_INTERNAL, MeshEditMutationPatcher::patch),
+            Map.entry(MeshEditMutationPatcher.MESH_POINT_REF_INTERNAL, MeshEditMutationPatcher::patch),
+            Map.entry(MeshEditMutationPatcher.ART_MESH_INTERNAL, MeshEditMutationPatcher::patch),
             Map.entry(AutoMeshThinningPatcher.THINNING_TARGET_INTERNAL, AutoMeshThinningPatcher::patch),
             Map.entry(AutoMeshContourPatcher.CONTOUR_TARGET_INTERNAL, AutoMeshContourPatcher::patch),
             Map.entry(AutoMeshPolygonMakerPatcher.POLYGON_MAKER_TARGET_INTERNAL, AutoMeshPolygonMakerPatcher::patch),
@@ -153,6 +157,7 @@ public final class MeshEditAccelerationTransformer implements TargetedClassFileT
         if (MeshEditTopologyPatcher.G_EDITABLE_MESH_INTERNAL.equals(className)) {
             MeshEditTopologyPatcher.setEditableMeshPatched(false);
         }
+        MeshEditMutationPatcher.markRejected(className);
         final String safeMessage = message == null ? "" : message;
         outcomes.put(className, Outcome.SHAPE_REJECTED);
         diagnostics.put(className, safeMessage);

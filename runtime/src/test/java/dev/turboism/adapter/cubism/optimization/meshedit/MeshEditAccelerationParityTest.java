@@ -109,6 +109,476 @@ final class MeshEditAccelerationParityTest {
     }
 
     @Test
+    void pointInTriangleManagedArraysUseZeroFingerprintScansAcrossRepeatedQueries() throws Exception {
+        final SyntheticHostLoader host = new SyntheticHostLoader(getClass().getClassLoader());
+        final Class<?> vecClass = host.defineVector2();
+        host.definePointInTriangle(PITD_INTERNAL, "D");
+        host.definePointInTriangle(PIT_INTERNAL, "F");
+        final Constructor<?> vecCtor = vecClass.getConstructor(float.class, float.class);
+
+        final MeshFixture fixture = buildGridMesh(10, 10, STRIDE_XY);
+        PointInTriangleAccelerator.registerManagedPositions(fixture.srcPos);
+        PointInTriangleAccelerator.registerManagedIndices(fixture.indices);
+        final boolean prevHooks = MeshEditMutationPatcher.isArtMeshMutationHooksActive();
+        MeshEditMutationPatcher.setArtMeshMutationHooksActiveForTest(true);
+        try {
+            // Warm up to promote the mesh into the cached TriangleGrid.
+            final Object warmupVec = vecCtor.newInstance(1.25f, 1.75f);
+            for (int i = 0; i < 4; i++) {
+                assertNotNull(PointInTriangleAccelerator.findDouble(
+                        warmupVec, fixture.srcPos, fixture.indices, STRIDE_XY, true));
+            }
+
+            PointInTriangleAccelerator.resetFingerprintScanCountForTest();
+            for (int q = 0; q < 50; q++) {
+                final float qx = (q % 9) + 0.35f;
+                final float qy = ((q / 9) % 9) + 0.65f;
+                final Object vec = vecCtor.newInstance(qx, qy);
+                final Object pitd =
+                        PointInTriangleAccelerator.findDouble(vec, fixture.srcPos, fixture.indices, STRIDE_XY, true);
+                assertNotNull(pitd);
+                assertFalse(pitd == PointInTriangleAccelerator.NULL_SENTINEL);
+                assertBarycentricReconstructs(fixture.srcPos, STRIDE_XY, pitd, qx, qy, true);
+
+                final Object pit =
+                        PointInTriangleAccelerator.findFloat(vec, fixture.srcPos, fixture.indices, STRIDE_XY, false);
+                assertNotNull(pit);
+                assertFalse(pit == PointInTriangleAccelerator.NULL_SENTINEL);
+                assertBarycentricReconstructs(fixture.srcPos, STRIDE_XY, pit, qx, qy, false);
+            }
+            // Outside nearest-weight queries on managed arrays also require 0 fingerprint scans.
+            final Object outside = vecCtor.newInstance(25.0f, -4.5f);
+            assertNotNull(
+                    PointInTriangleAccelerator.findDouble(outside, fixture.srcPos, fixture.indices, STRIDE_XY, false));
+            assertNotNull(
+                    PointInTriangleAccelerator.findFloat(outside, fixture.srcPos, fixture.indices, STRIDE_XY, false));
+
+            assertEquals(
+                    0,
+                    PointInTriangleAccelerator.fingerprintScanCountForTest(),
+                    "Repeated queries on managed arrays with active hooks must perform 0 fingerprint scans");
+        } finally {
+            MeshEditMutationPatcher.setArtMeshMutationHooksActiveForTest(prevHooks);
+        }
+    }
+
+    @Test
+    void pointInTriangleManagedArraysInvalidateImmediatelyOnMutationEvents() throws Exception {
+        final SyntheticHostLoader host = new SyntheticHostLoader(getClass().getClassLoader());
+        final Class<?> vecClass = host.defineVector2();
+        host.definePointInTriangle(PITD_INTERNAL, "D");
+        host.definePointInTriangle(PIT_INTERNAL, "F");
+        final Constructor<?> vecCtor = vecClass.getConstructor(float.class, float.class);
+
+        final MeshFixture fixture = buildGridMesh(GRID_COLS, GRID_ROWS, STRIDE_XY);
+        PointInTriangleAccelerator.registerManagedPositions(fixture.srcPos);
+        PointInTriangleAccelerator.registerManagedIndices(fixture.indices);
+        final boolean prevHooks = MeshEditMutationPatcher.isArtMeshMutationHooksActive();
+        MeshEditMutationPatcher.setArtMeshMutationHooksActiveForTest(true);
+        try {
+            // Promote to cached grid.
+            final Object probe = vecCtor.newInstance(0.25f, 0.25f);
+            for (int i = 0; i < 4; i++) {
+                final Object r =
+                        PointInTriangleAccelerator.findDouble(probe, fixture.srcPos, fixture.indices, STRIDE_XY, true);
+                assertNotNull(r);
+                assertFalse(r == PointInTriangleAccelerator.NULL_SENTINEL);
+            }
+
+            // 1. Shift all vertex positions in place by +50 and emit onPositionsMutated.
+            for (int i = 0; i < fixture.srcPos.length; i += STRIDE_XY) {
+                fixture.srcPos[i] += 50.0f;
+                fixture.srcPos[i + 1] += 50.0f;
+            }
+            PointInTriangleAccelerator.onPositionsMutated(fixture.srcPos);
+
+            // Old coordinate must now miss; shifted coordinate must hit with exact barycentrics.
+            assertSame(
+                    PointInTriangleAccelerator.NULL_SENTINEL,
+                    PointInTriangleAccelerator.findDouble(probe, fixture.srcPos, fixture.indices, STRIDE_XY, true));
+            final Object shiftedProbe = vecCtor.newInstance(50.25f, 50.25f);
+            final Object shiftedHit = PointInTriangleAccelerator.findDouble(
+                    shiftedProbe, fixture.srcPos, fixture.indices, STRIDE_XY, true);
+            assertNotNull(shiftedHit);
+            assertFalse(shiftedHit == PointInTriangleAccelerator.NULL_SENTINEL);
+            assertBarycentricReconstructs(fixture.srcPos, STRIDE_XY, shiftedHit, 50.25f, 50.25f, true);
+
+            // 2. Replace triangle 0's indices in place and emit onIndicesMutated.
+            final int lastTriBase = fixture.indices.length - TRI_STRIDE;
+            fixture.indices[0] = fixture.indices[lastTriBase];
+            fixture.indices[1] = fixture.indices[lastTriBase + 1];
+            fixture.indices[2] = fixture.indices[lastTriBase + 2];
+            PointInTriangleAccelerator.onIndicesMutated(fixture.indices);
+
+            final Object rebuiltHit = PointInTriangleAccelerator.findFloat(
+                    shiftedProbe, fixture.srcPos, fixture.indices, STRIDE_XY, true);
+            // Triangle 0 no longer covers (50.25, 50.25), only triangle 1 (0, 1, 7 -> lower-right vs upper-left).
+            // Verify against brute-force containment.
+            final int expectedTri = referenceFindInclusive(fixture.srcPos, fixture.indices, STRIDE_XY, 50.25f, 50.25f);
+            if (expectedTri < 0) {
+                assertSame(PointInTriangleAccelerator.NULL_SENTINEL, rebuiltHit);
+            } else {
+                assertNotNull(rebuiltHit);
+                assertFalse(rebuiltHit == PointInTriangleAccelerator.NULL_SENTINEL);
+                assertBarycentricReconstructs(fixture.srcPos, STRIDE_XY, rebuiltHit, 50.25f, 50.25f, false);
+            }
+        } finally {
+            MeshEditMutationPatcher.setArtMeshMutationHooksActiveForTest(prevHooks);
+        }
+    }
+
+    @Test
+    void pointInTriangleFallsBackToFullFingerprintWhenUnmanagedOrHooksInactive() throws Exception {
+        final SyntheticHostLoader host = new SyntheticHostLoader(getClass().getClassLoader());
+        final Class<?> vecClass = host.defineVector2();
+        host.definePointInTriangle(PITD_INTERNAL, "D");
+        final Constructor<?> vecCtor = vecClass.getConstructor(float.class, float.class);
+
+        final boolean prevHooks = MeshEditMutationPatcher.isArtMeshMutationHooksActive();
+        try {
+            // Case 1: Unmanaged arrays with hooks active must still scan fingerprint and detect silent in-place edits.
+            MeshEditMutationPatcher.setArtMeshMutationHooksActiveForTest(true);
+            final MeshFixture unmanaged = buildGridMesh(GRID_COLS, GRID_ROWS, STRIDE_XY);
+            final Object probe = vecCtor.newInstance(0.25f, 0.25f);
+            for (int i = 0; i < 4; i++) {
+                assertNotNull(PointInTriangleAccelerator.findDouble(
+                        probe, unmanaged.srcPos, unmanaged.indices, STRIDE_XY, true));
+            }
+            PointInTriangleAccelerator.resetFingerprintScanCountForTest();
+            for (int i = 0; i < unmanaged.srcPos.length; i += STRIDE_XY) {
+                unmanaged.srcPos[i] += 20.0f;
+                unmanaged.srcPos[i + 1] += 20.0f;
+            }
+            assertSame(
+                    PointInTriangleAccelerator.NULL_SENTINEL,
+                    PointInTriangleAccelerator.findDouble(probe, unmanaged.srcPos, unmanaged.indices, STRIDE_XY, true));
+            assertTrue(
+                    PointInTriangleAccelerator.fingerprintScanCountForTest() > 0,
+                    "Unmanaged arrays must fall back to full fingerprint validation");
+
+            // Case 2: Managed arrays when mutation hooks are inactive/rejected must fall back to full fingerprint.
+            MeshEditMutationPatcher.setArtMeshMutationHooksActiveForTest(false);
+            final MeshFixture managedDegraded = buildGridMesh(GRID_COLS, GRID_ROWS, STRIDE_XY);
+            PointInTriangleAccelerator.registerManagedPositions(managedDegraded.srcPos);
+            PointInTriangleAccelerator.registerManagedIndices(managedDegraded.indices);
+            for (int i = 0; i < 4; i++) {
+                assertNotNull(PointInTriangleAccelerator.findDouble(
+                        probe, managedDegraded.srcPos, managedDegraded.indices, STRIDE_XY, true));
+            }
+            PointInTriangleAccelerator.resetFingerprintScanCountForTest();
+            for (int i = 0; i < managedDegraded.srcPos.length; i += STRIDE_XY) {
+                managedDegraded.srcPos[i] += 30.0f;
+                managedDegraded.srcPos[i + 1] += 30.0f;
+            }
+            assertSame(
+                    PointInTriangleAccelerator.NULL_SENTINEL,
+                    PointInTriangleAccelerator.findDouble(
+                            probe, managedDegraded.srcPos, managedDegraded.indices, STRIDE_XY, true));
+            assertTrue(
+                    PointInTriangleAccelerator.fingerprintScanCountForTest() > 0,
+                    "Degraded/inactive hooks must fail closed to full fingerprint validation");
+        } finally {
+            MeshEditMutationPatcher.setArtMeshMutationHooksActiveForTest(prevHooks);
+        }
+    }
+
+    @Test
+    void pointInTriangleNearestWeightGridPruningMatchesBruteForceAcrossEdgeCases() throws Exception {
+        final SyntheticHostLoader host = new SyntheticHostLoader(getClass().getClassLoader());
+        final Class<?> vecClass = host.defineVector2();
+        host.definePointInTriangle(PITD_INTERNAL, "D");
+        host.definePointInTriangle(PIT_INTERNAL, "F");
+        final Constructor<?> vecCtor = vecClass.getConstructor(float.class, float.class);
+
+        // 1. Dense 25x25 grid (1,152 triangles): promote to cached grid, then compare outside/boundary/near queries.
+        final MeshFixture dense = buildGridMesh(25, 25, STRIDE_XY);
+        final Object warmup = vecCtor.newInstance(1.25f, 1.25f);
+        for (int i = 0; i < 4; i++) {
+            assertNotNull(PointInTriangleAccelerator.findDouble(warmup, dense.srcPos, dense.indices, STRIDE_XY, true));
+        }
+
+        final float[][] denseQueries = new float[][] {
+            {-0.01f, 0.5f},
+            {-5.25f, 12.3f},
+            {24.001f, 24.001f},
+            {35.0f, -10.0f},
+            {12.0f, -0.25f},
+            {12.0f, 26.5f},
+            {0.0f, 0.0f},
+            {24.0f, 24.0f},
+            {11.5f, 7.25f}
+        };
+        for (final float[] q : denseQueries) {
+            final Object vec = vecCtor.newInstance(q[0], q[1]);
+            final Object gotDouble =
+                    PointInTriangleAccelerator.findDouble(vec, dense.srcPos, dense.indices, STRIDE_XY, false);
+            assertNearestWeightMatchesReference(dense.srcPos, dense.indices, STRIDE_XY, q[0], q[1], gotDouble, true);
+            final Object gotFloat =
+                    PointInTriangleAccelerator.findFloat(vec, dense.srcPos, dense.indices, STRIDE_XY, false);
+            assertNearestWeightMatchesReference(dense.srcPos, dense.indices, STRIDE_XY, q[0], q[1], gotFloat, false);
+        }
+
+        // 2. Exact symmetric tie across 24+ triangles (promoted to grid): smallest triangle index must win.
+        final float[] tiePos = new float[26 * 2];
+        final int[] tieIdx = new int[26 * 3];
+        // Triangles 0 and 1 are mirror-symmetric around x = 0; query at (0, -1) has identical weight sums.
+        tiePos[0] = -2.0f;
+        tiePos[1] = 0.0f;
+        tiePos[2] = -1.0f;
+        tiePos[3] = 0.0f;
+        tiePos[4] = -1.0f;
+        tiePos[5] = 1.0f;
+        tiePos[6] = 2.0f;
+        tiePos[7] = 0.0f;
+        tiePos[8] = 1.0f;
+        tiePos[9] = 0.0f;
+        tiePos[10] = 1.0f;
+        tiePos[11] = 1.0f;
+        tieIdx[0] = 0;
+        tieIdx[1] = 1;
+        tieIdx[2] = 2;
+        tieIdx[3] = 3;
+        tieIdx[4] = 4;
+        tieIdx[5] = 5;
+        // Include a collinear degenerate triangle at index 2 and 23 distant triangles to exceed grid threshold.
+        tiePos[12] = 0.0f;
+        tiePos[13] = 0.0f;
+        tiePos[14] = 0.5f;
+        tiePos[15] = 0.0f;
+        tiePos[16] = 1.0f;
+        tiePos[17] = 0.0f;
+        tieIdx[6] = 6;
+        tieIdx[7] = 7;
+        tieIdx[8] = 8;
+        for (int t = 3; t < 26; t++) {
+            final int v = 9 + (t - 3) % 15;
+            if (v * 2 + 1 < tiePos.length) {
+                tiePos[v * 2] = 10.0f + (t - 3);
+                tiePos[v * 2 + 1] = 10.0f;
+            }
+            tieIdx[t * 3] = 0;
+            tieIdx[t * 3 + 1] = 1;
+            tieIdx[t * 3 + 2] = 2;
+        }
+        final Object tieQuery = vecCtor.newInstance(0.0f, -1.0f);
+        for (int i = 0; i < 4; i++) {
+            final Object gotDouble = PointInTriangleAccelerator.findDouble(tieQuery, tiePos, tieIdx, STRIDE_XY, false);
+            assertNearestWeightMatchesReference(tiePos, tieIdx, STRIDE_XY, 0.0f, -1.0f, gotDouble, true);
+            assertEquals(0, readIntField(gotDouble.getClass(), gotDouble, "ptIndex1"));
+            final Object gotFloat = PointInTriangleAccelerator.findFloat(tieQuery, tiePos, tieIdx, STRIDE_XY, false);
+            assertNearestWeightMatchesReference(tiePos, tieIdx, STRIDE_XY, 0.0f, -1.0f, gotFloat, false);
+            assertEquals(0, readIntField(gotFloat.getClass(), gotFloat, "ptIndex1"));
+        }
+
+        // 3. Sentinel (-1, -1, -1) triangle in promoted mesh must trigger null fallback (preserving native semantics).
+        final int[] sentinelIdx = dense.indices.clone();
+        sentinelIdx[3] = -1;
+        sentinelIdx[4] = -1;
+        sentinelIdx[5] = -1;
+        final Object outVec = vecCtor.newInstance(-5.0f, -5.0f);
+        for (int i = 0; i < 4; i++) {
+            assertNull(PointInTriangleAccelerator.findDouble(outVec, dense.srcPos, sentinelIdx, STRIDE_XY, false));
+            assertNull(PointInTriangleAccelerator.findFloat(outVec, dense.srcPos, sentinelIdx, STRIDE_XY, false));
+        }
+
+        // 4. Non-finite query coordinates must not crash and must return NULL_SENTINEL / null safely.
+        final Object nanVec = vecCtor.newInstance(Float.NaN, 1.0f);
+        assertSame(
+                PointInTriangleAccelerator.NULL_SENTINEL,
+                PointInTriangleAccelerator.findDouble(nanVec, dense.srcPos, dense.indices, STRIDE_XY, true));
+        assertSame(
+                PointInTriangleAccelerator.NULL_SENTINEL,
+                PointInTriangleAccelerator.findDouble(nanVec, dense.srcPos, dense.indices, STRIDE_XY, false));
+    }
+
+    @Test
+    void pointInTriangleAcceleratorHotPathsContainNoPolymorphicMethodHandleInvoke() throws Exception {
+        final String resource = "/" + PointInTriangleAccelerator.class.getName().replace('.', '/') + ".class";
+        final byte[] classBytes;
+        try (var in = PointInTriangleAccelerator.class.getResourceAsStream(resource)) {
+            assertNotNull(in, "Could not load PointInTriangleAccelerator.class");
+            classBytes = in.readAllBytes();
+        }
+        final List<String> polymorphicCalls = new java.util.ArrayList<>();
+        new org.objectweb.asm.ClassReader(classBytes)
+                .accept(
+                        new org.objectweb.asm.ClassVisitor(Opcodes.ASM9) {
+                            @Override
+                            public MethodVisitor visitMethod(
+                                    final int access,
+                                    final String name,
+                                    final String descriptor,
+                                    final String signature,
+                                    final String[] exceptions) {
+                                return new MethodVisitor(Opcodes.ASM9) {
+                                    @Override
+                                    public void visitMethodInsn(
+                                            final int opcode,
+                                            final String owner,
+                                            final String mName,
+                                            final String mDesc,
+                                            final boolean isInterface) {
+                                        if ("java/lang/invoke/MethodHandle".equals(owner) && "invoke".equals(mName)) {
+                                            polymorphicCalls.add(name + descriptor + " -> " + mName + mDesc);
+                                        }
+                                    }
+                                };
+                            }
+                        },
+                        0);
+        assertTrue(
+                polymorphicCalls.isEmpty(),
+                "PointInTriangleAccelerator must use invokeExact instead of polymorphic invoke: " + polymorphicCalls);
+    }
+
+    private static int referenceFindInclusive(
+            final float[] pos, final int[] indices, final int step, final float qx, final float qy) {
+        final int triCount = indices.length / TRI_STRIDE;
+        for (int t = 0; t < triCount; t++) {
+            final int i0 = indices[t * TRI_STRIDE];
+            final int i1 = indices[t * TRI_STRIDE + 1];
+            final int i2 = indices[t * TRI_STRIDE + 2];
+            if (i0 < 0 || i1 < 0 || i2 < 0) {
+                continue;
+            }
+            if (PointInTriangleAccelerator.isInTriangleInclusive(
+                    qx,
+                    qy,
+                    pos[i0 * step],
+                    pos[i0 * step + 1],
+                    pos[i1 * step],
+                    pos[i1 * step + 1],
+                    pos[i2 * step],
+                    pos[i2 * step + 1])) {
+                return t;
+            }
+        }
+        return -1;
+    }
+
+    private static void assertNearestWeightMatchesReference(
+            final float[] pos,
+            final int[] indices,
+            final int step,
+            final float qx,
+            final float qy,
+            final Object actual,
+            final boolean isDouble)
+            throws Exception {
+        final int inclusive = referenceFindInclusive(pos, indices, step, qx, qy);
+        int expectedTri = inclusive;
+        double expectedW0 = 0.0;
+        double expectedW1 = 0.0;
+        double expectedW2 = 0.0;
+        if (expectedTri >= 0) {
+            final int i0 = indices[expectedTri * TRI_STRIDE];
+            final int i1 = indices[expectedTri * TRI_STRIDE + 1];
+            final int i2 = indices[expectedTri * TRI_STRIDE + 2];
+            if (isDouble) {
+                final double[] w = new double[3];
+                assertTrue(PointInTriangleAccelerator.computeBarycentricDouble(
+                        qx,
+                        qy,
+                        pos[i0 * step],
+                        pos[i0 * step + 1],
+                        pos[i1 * step],
+                        pos[i1 * step + 1],
+                        pos[i2 * step],
+                        pos[i2 * step + 1],
+                        w));
+                expectedW0 = w[0];
+                expectedW1 = w[1];
+                expectedW2 = w[2];
+            } else {
+                final float[] w = new float[3];
+                assertTrue(PointInTriangleAccelerator.computeBarycentricFloat(
+                        qx,
+                        qy,
+                        pos[i0 * step],
+                        pos[i0 * step + 1],
+                        pos[i1 * step],
+                        pos[i1 * step + 1],
+                        pos[i2 * step],
+                        pos[i2 * step + 1],
+                        w));
+                expectedW0 = w[0];
+                expectedW1 = w[1];
+                expectedW2 = w[2];
+            }
+        } else {
+            double minSum = Double.MAX_VALUE;
+            float minSumF = Float.MAX_VALUE;
+            final double[] wd = new double[3];
+            final float[] wf = new float[3];
+            final int triCount = indices.length / TRI_STRIDE;
+            for (int t = 0; t < triCount; t++) {
+                final int i0 = indices[t * TRI_STRIDE];
+                final int i1 = indices[t * TRI_STRIDE + 1];
+                final int i2 = indices[t * TRI_STRIDE + 2];
+                if (isDouble) {
+                    if (!PointInTriangleAccelerator.computeBarycentricDouble(
+                            qx,
+                            qy,
+                            pos[i0 * step],
+                            pos[i0 * step + 1],
+                            pos[i1 * step],
+                            pos[i1 * step + 1],
+                            pos[i2 * step],
+                            pos[i2 * step + 1],
+                            wd)) {
+                        continue;
+                    }
+                    final double sum = Math.abs(wd[0]) + Math.abs(wd[1]) + Math.abs(wd[2]);
+                    if (sum < minSum) {
+                        minSum = sum;
+                        expectedTri = t;
+                        expectedW0 = wd[0];
+                        expectedW1 = wd[1];
+                        expectedW2 = wd[2];
+                    }
+                } else {
+                    if (!PointInTriangleAccelerator.computeBarycentricFloat(
+                            qx,
+                            qy,
+                            pos[i0 * step],
+                            pos[i0 * step + 1],
+                            pos[i1 * step],
+                            pos[i1 * step + 1],
+                            pos[i2 * step],
+                            pos[i2 * step + 1],
+                            wf)) {
+                        continue;
+                    }
+                    final float sum = Math.abs(wf[0]) + Math.abs(wf[1]) + Math.abs(wf[2]);
+                    if (sum < minSumF) {
+                        minSumF = sum;
+                        expectedTri = t;
+                        expectedW0 = wf[0];
+                        expectedW1 = wf[1];
+                        expectedW2 = wf[2];
+                    }
+                }
+            }
+        }
+        assertNotNull(actual);
+        assertFalse(actual == PointInTriangleAccelerator.NULL_SENTINEL);
+        assertTrue(expectedTri >= 0);
+        final Class<?> cls = actual.getClass();
+        assertEquals(indices[expectedTri * TRI_STRIDE], readIntField(cls, actual, "ptIndex1"));
+        assertEquals(indices[expectedTri * TRI_STRIDE + 1], readIntField(cls, actual, "ptIndex2"));
+        assertEquals(indices[expectedTri * TRI_STRIDE + 2], readIntField(cls, actual, "ptIndex3"));
+        if (isDouble) {
+            assertEquals(expectedW0, readDoubleField(cls, actual, "weight1"), 0.0);
+            assertEquals(expectedW1, readDoubleField(cls, actual, "weight2"), 0.0);
+            assertEquals(expectedW2, readDoubleField(cls, actual, "weight3"), 0.0);
+        } else {
+            assertEquals((float) expectedW0, readFloatField(cls, actual, "weight1"), 0.0f);
+            assertEquals((float) expectedW1, readFloatField(cls, actual, "weight2"), 0.0f);
+            assertEquals((float) expectedW2, readFloatField(cls, actual, "weight3"), 0.0f);
+        }
+    }
+
+    @Test
     void tryTransformBatchPreservesAffineAndGridMappingsForStridedCoordinates() {
         final MeshFixture fixture = buildGridMesh(GRID_COLS, GRID_ROWS, STRIDE_XYZW);
         final float[] inputs = new float[] {0.25f, 0.25f, 2.7f, 1.3f, 4.1f, 3.8f};
