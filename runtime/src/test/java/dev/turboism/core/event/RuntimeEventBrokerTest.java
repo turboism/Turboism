@@ -899,6 +899,38 @@ class RuntimeEventBrokerTest {
         public void setValue(final float value) {}
     }
 
+    @Test
+    void subscriptionDemandListenerNotifiesOnSubscribeUnsubscribeAndOwnerCloseOutsideLocks() {
+        final RuntimeScheduler scheduler = scheduler();
+        final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+        final List<String> transitions = new CopyOnWriteArrayList<>();
+        broker.addSubscriptionDemandListener(type -> {
+            if (type.isAssignableFrom(TestEvent.class)) {
+                transitions.add(type.getSimpleName() + ":" + broker.hasObserversFor(TestEvent.class));
+            }
+        });
+
+        final RuntimeEventBroker.Owner first = broker.admit("dev.example.demand-first");
+        final RuntimeEventBroker.Owner second = broker.admit("dev.example.demand-second");
+        first.activate();
+        second.activate();
+
+        final Registration firstRegistration = broker.subscribe(first.key(), TestEvent.class, ignored -> {});
+        final Registration secondRegistration = broker.subscribe(second.key(), TestEvent.class, ignored -> {});
+        firstRegistration.close();
+        firstRegistration.close(); // idempotent close must not re-notify
+        second.beginClosing();
+        secondRegistration.close(); // already removed by beginClosing; must not re-notify
+
+        assertEquals(List.of("TestEvent:true", "TestEvent:true", "TestEvent:true", "TestEvent:false"), transitions);
+        first.beginClosing();
+        assertTrue(first.awaitQuiescence(Duration.ofSeconds(1)));
+        first.close();
+        assertTrue(second.awaitQuiescence(Duration.ofSeconds(1)));
+        second.close();
+        scheduler.shutdown();
+    }
+
     public static final class InitializingAnnotatedSubscriber {
         private final CountDownLatch delivered;
 

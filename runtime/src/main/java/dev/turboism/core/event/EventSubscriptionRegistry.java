@@ -3,6 +3,7 @@ package dev.turboism.core.event;
 import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.event.EventPriority;
 import dev.turboism.sdk.event.PluginCustomEvent;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
@@ -83,20 +84,23 @@ final class EventSubscriptionRegistry {
     }
 
     /** Deactivates and removes one route, dropping its event type when the route was the last. */
-    <T extends EventBus.TurboismEvent> void remove(final Class<T> type, final EventSubscription<T> subscription) {
+    <T extends EventBus.TurboismEvent> boolean remove(final Class<T> type, final EventSubscription<T> subscription) {
         subscription.deactivate();
         synchronized (subscriptionLock) {
             final CopyOnWriteArrayList<EventSubscription<? extends EventBus.TurboismEvent>> eventSubscribers =
                     subscribers.get(type);
             if (eventSubscribers == null) {
-                return;
+                return false;
             }
-            eventSubscribers.remove(subscription);
+            if (!eventSubscribers.remove(subscription)) {
+                return false;
+            }
             exactRoutes.clear();
             dispatchPlans.clear();
             if (eventSubscribers.isEmpty()) {
                 subscribers.remove(type, eventSubscribers);
             }
+            return true;
         }
     }
 
@@ -147,17 +151,25 @@ final class EventSubscriptionRegistry {
         }
     }
 
-    /** Deactivates and removes every route owned by one generation. */
-    void removeOwner(final PluginEventOwnerKey owner) {
+    /**
+     * Deactivates and removes every route owned by one generation.
+     *
+     * @return distinct typed event classes whose routes lost at least one subscription
+     */
+    List<Class<? extends EventBus.TurboismEvent>> removeOwner(final PluginEventOwnerKey owner) {
+        final List<Class<? extends EventBus.TurboismEvent>> affectedTypes = new ArrayList<>();
         synchronized (subscriptionLock) {
             subscribers.forEach((type, route) -> {
-                route.removeIf(subscription -> {
+                final boolean removed = route.removeIf(subscription -> {
                     if (!subscription.owner().equals(owner)) {
                         return false;
                     }
                     subscription.deactivate();
                     return true;
                 });
+                if (removed) {
+                    affectedTypes.add(type);
+                }
                 if (route.isEmpty()) {
                     subscribers.remove(type, route);
                 }
@@ -178,6 +190,7 @@ final class EventSubscriptionRegistry {
             dispatchPlans.clear();
             customRoutes.clear();
         }
+        return List.copyOf(affectedTypes);
     }
 
     /** Returns the topic routes registered for one custom envelope event topic. */

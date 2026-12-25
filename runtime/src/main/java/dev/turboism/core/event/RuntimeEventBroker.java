@@ -105,11 +105,12 @@ public final class RuntimeEventBroker {
     }
 
     /**
-     * Registers a runtime-internal demand listener notified after each subscription is added.
-     * Listeners receive the subscribed (possibly root/supertype) event type and decide whether
-     * the subscription creates observation demand — for example the selection observer parks
-     * itself while no subscription can receive its event. Listener failures are diagnosed as
-     * subscriber failures and never abort registration.
+     * Registers a runtime-internal demand listener notified after each typed subscription is
+     * added, closed, or removed by owner teardown. Listeners receive the subscribed (possibly
+     * root/supertype) event type and decide whether observation demand changed — for example
+     * publishers park themselves while no subscription can receive their event. Notifications run
+     * outside broker locks; listener failures are diagnosed as subscriber failures and never abort
+     * registration or teardown.
      */
     public void addSubscriptionDemandListener(final Consumer<Class<?>> listener) {
         subscriptionDemandListeners.add(Objects.requireNonNull(listener, "listener"));
@@ -269,7 +270,11 @@ public final class RuntimeEventBroker {
             replayRetained(subscription);
         }
         notifySubscriptionDemand(type);
-        return () -> registry.remove(type, subscription);
+        return () -> {
+            if (registry.remove(type, subscription)) {
+                notifySubscriptionDemand(type);
+            }
+        };
     }
 
     private void notifySubscriptionDemand(final Class<?> subscribedType) {
@@ -603,7 +608,10 @@ public final class RuntimeEventBroker {
 
     private void beginClosing(final PluginEventOwnerKey owner) {
         if (generations.beginClosing(owner)) {
-            registry.removeOwner(owner);
+            final List<Class<? extends EventBus.TurboismEvent>> affectedTypes = registry.removeOwner(owner);
+            for (Class<? extends EventBus.TurboismEvent> type : affectedTypes) {
+                notifySubscriptionDemand(type);
+            }
         }
     }
 

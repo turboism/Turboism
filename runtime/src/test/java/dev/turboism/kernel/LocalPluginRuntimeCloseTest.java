@@ -25,6 +25,7 @@ import dev.turboism.sdk.config.ConfigKey;
 import dev.turboism.sdk.config.ConfigSchema;
 import dev.turboism.sdk.config.PluginConfigException;
 import dev.turboism.sdk.config.PluginConfigRegistry;
+import dev.turboism.sdk.performance.PerformanceSampleEvent;
 import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.plugin.DisposableScope;
 import dev.turboism.sdk.plugin.GuardedServiceFixture;
@@ -76,15 +77,18 @@ class LocalPluginRuntimeCloseTest {
 
     @Test
     void sharedPerformanceCloseFailureDoesNotSkipHostLaneAndCanBeRetried() throws Exception {
+        final AtomicBoolean installed = new AtomicBoolean();
         final AtomicBoolean allowRestore = new AtomicBoolean();
         final AtomicInteger restoreAttempts = new AtomicInteger();
         final PerformanceFpsHook hook = new PerformanceFpsHook() {
             @Override
-            public void install() {}
+            public void install() {
+                installed.set(true);
+            }
 
             @Override
             public boolean isInstalled() {
-                return !allowRestore.get();
+                return installed.get();
             }
 
             @Override
@@ -96,6 +100,7 @@ class LocalPluginRuntimeCloseTest {
             public void close() {
                 restoreAttempts.incrementAndGet();
                 if (!allowRestore.get()) throw new IllegalStateException("injected restoration failure");
+                installed.set(false);
             }
         };
         PerformanceFpsHookRegistry.publish(hook);
@@ -104,6 +109,15 @@ class LocalPluginRuntimeCloseTest {
         try (KernelLog log = new KernelLog(temporary.resolve("failure-cleanup.log"))) {
             final LocalPluginRuntime runtime = new LocalPluginRuntime(temporary, scheduler, hostSession, log);
             try {
+                assertFalse(
+                        hook.isInstalled(),
+                        "FPS hook must stay unmounted until a PerformanceSampleEvent subscriber exists");
+                final KernelPluginServicesFactory servicesFactory = servicesFactory(runtime);
+                final dev.turboism.core.event.RuntimeEventBroker.Owner observer =
+                        servicesFactory.admitEventOwner("dev.example.perf-observer");
+                observer.activate();
+                servicesFactory.eventBroker().subscribe(observer.key(), PerformanceSampleEvent.class, ignored -> {});
+                assertTrue(hook.isInstalled(), "subscribing to PerformanceSampleEvent must mount the FPS hook");
                 final SharedAsyncHostReadLane lane = hostReadLane(runtime);
                 assertThrows(IllegalStateException.class, runtime::close);
                 assertTrue(lane.isClosed(), "earlier shared-service failure must not skip the final host read lane");
@@ -691,16 +705,19 @@ class LocalPluginRuntimeCloseTest {
         ((List<Object>) field.get(runtime)).add(value);
     }
 
-    private static dev.turboism.core.event.RuntimeEventBroker.Owner activeEventOwner(
-            final LocalPluginRuntime runtime, final String pluginId) throws Exception {
+    private static KernelPluginServicesFactory servicesFactory(final LocalPluginRuntime runtime) throws Exception {
         final Field contextFactoryField = LocalPluginRuntime.class.getDeclaredField("contextFactory");
         contextFactoryField.setAccessible(true);
         final Object contextFactory = contextFactoryField.get(runtime);
         final Field servicesFactoryField = KernelPluginContextFactory.class.getDeclaredField("servicesFactory");
         servicesFactoryField.setAccessible(true);
-        final KernelPluginServicesFactory servicesFactory =
-                (KernelPluginServicesFactory) servicesFactoryField.get(contextFactory);
-        final dev.turboism.core.event.RuntimeEventBroker.Owner owner = servicesFactory.admitEventOwner(pluginId);
+        return (KernelPluginServicesFactory) servicesFactoryField.get(contextFactory);
+    }
+
+    private static dev.turboism.core.event.RuntimeEventBroker.Owner activeEventOwner(
+            final LocalPluginRuntime runtime, final String pluginId) throws Exception {
+        final dev.turboism.core.event.RuntimeEventBroker.Owner owner =
+                servicesFactory(runtime).admitEventOwner(pluginId);
         owner.activate();
         return owner;
     }

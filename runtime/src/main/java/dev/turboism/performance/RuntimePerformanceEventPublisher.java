@@ -2,8 +2,6 @@ package dev.turboism.performance;
 
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.RuntimeScheduler;
-import dev.turboism.core.runtime.RuntimeTimerHandle;
-import dev.turboism.core.runtime.RuntimeTimerSubmission;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.sdk.performance.PerformanceProbeService;
 import dev.turboism.sdk.performance.PerformanceSampleEvent;
@@ -11,20 +9,31 @@ import dev.turboism.sdk.performance.PerformanceSnapshot;
 import dev.turboism.sdk.plugin.Registration;
 import java.time.Duration;
 import java.util.Objects;
+import java.util.function.LongSupplier;
 
-/** Session-owned latest-only bridge from performance sampling to the event broker. */
+/**
+ * Session-owned demand-gated bridge from performance sampling to the event broker.
+ *
+ * <p>Underlying sampling is started only while the broker has at least one active observer for
+ * {@link PerformanceSampleEvent}, and stopped as soon as the last observer unsubscribes or its
+ * owner begins closing. Incoming snapshots are published directly or coalesced within the
+ * configured publication window without any self-rescheduling timer.</p>
+ */
 public final class RuntimePerformanceEventPublisher implements AutoCloseable {
 
-    public static final Duration DEFAULT_SAMPLE_INTERVAL = Duration.ofMillis(250);
+    public static final Duration DEFAULT_SAMPLE_INTERVAL = Duration.ofSeconds(1);
     public static final Duration DEFAULT_PUBLICATION_INTERVAL = Duration.ofSeconds(1);
 
+    private final PerformanceProbeService source;
     private final RuntimeEventBroker eventBroker;
-    private final RuntimeScheduler scheduler;
-    private final Duration publicationInterval;
+    private final Duration sampleInterval;
+    private final long publicationIntervalNanos;
+    private final LongSupplier nanoTime;
     private final Object lifecycle = new Object();
-    private final Registration sampling;
-    private RuntimeTimerHandle publicationTimer;
-    private PerformanceSnapshot latest;
+    private Registration sampling;
+    private boolean starting;
+    private boolean hasPublished;
+    private long lastPublishedNanos;
     private long coalescedSamples;
     private boolean closed;
 
@@ -41,44 +50,109 @@ public final class RuntimePerformanceEventPublisher implements AutoCloseable {
             final RuntimeScheduler scheduler,
             final Duration sampleInterval,
             final Duration publicationInterval) {
-        this.eventBroker = Objects.requireNonNull(eventBroker, "eventBroker");
-        this.scheduler = Objects.requireNonNull(scheduler, "scheduler");
-        this.publicationInterval = requirePositive(publicationInterval, "publicationInterval");
-        this.sampling = Objects.requireNonNull(source, "source")
-                .sample(requirePositive(sampleInterval, "sampleInterval"), this::offer);
+        this(source, eventBroker, scheduler, sampleInterval, publicationInterval, System::nanoTime);
     }
 
-    void offer(final PerformanceSnapshot snapshot) {
-        synchronized (lifecycle) {
-            if (closed) {
-                return;
-            }
-            if (latest != null) {
-                coalescedSamples++;
-            }
-            latest = Objects.requireNonNull(snapshot, "snapshot");
-            if (publicationTimer == null) {
-                final RuntimeTimerSubmission submission = scheduler.schedule(publicationInterval, this::publishLatest);
-                if (submission.accepted()) {
-                    publicationTimer = submission.handle();
-                } else {
-                    latest = null;
-                    coalescedSamples = 0L;
-                }
-            }
+    RuntimePerformanceEventPublisher(
+            final PerformanceProbeService source,
+            final RuntimeEventBroker eventBroker,
+            final RuntimeScheduler scheduler,
+            final Duration sampleInterval,
+            final Duration publicationInterval,
+            final LongSupplier nanoTime) {
+        this.source = Objects.requireNonNull(source, "source");
+        this.eventBroker = Objects.requireNonNull(eventBroker, "eventBroker");
+        Objects.requireNonNull(scheduler, "scheduler");
+        this.sampleInterval = requirePositive(sampleInterval, "sampleInterval");
+        this.publicationIntervalNanos = toPositiveNanos(requirePositive(publicationInterval, "publicationInterval"));
+        this.nanoTime = Objects.requireNonNull(nanoTime, "nanoTime");
+        this.eventBroker.addSubscriptionDemandListener(this::onSubscriptionDemand);
+        reconcileDemand();
+    }
+
+    private void onSubscriptionDemand(final Class<?> subscribedType) {
+        if (subscribedType.isAssignableFrom(PerformanceSampleEvent.class)) {
+            reconcileDemand();
         }
     }
 
-    private void publishLatest() {
+    private void reconcileDemand() {
+        while (true) {
+            final Registration toClose;
+            final boolean shouldStart;
+            synchronized (lifecycle) {
+                if (closed) {
+                    toClose = sampling;
+                    sampling = null;
+                    resetPublicationWindowLocked();
+                    shouldStart = false;
+                } else if (eventBroker.hasObserversFor(PerformanceSampleEvent.class)) {
+                    if (sampling != null || starting) {
+                        return;
+                    }
+                    starting = true;
+                    shouldStart = true;
+                    toClose = null;
+                } else {
+                    if (sampling == null) {
+                        return;
+                    }
+                    toClose = sampling;
+                    sampling = null;
+                    resetPublicationWindowLocked();
+                    shouldStart = false;
+                }
+            }
+            if (toClose != null) {
+                toClose.close();
+                continue;
+            }
+            if (shouldStart) {
+                final Registration created;
+                try {
+                    created = source.sample(sampleInterval, this::offer);
+                } catch (RuntimeException | Error failure) {
+                    synchronized (lifecycle) {
+                        starting = false;
+                    }
+                    throw failure;
+                }
+                final Registration orphan;
+                synchronized (lifecycle) {
+                    starting = false;
+                    if (closed || !eventBroker.hasObserversFor(PerformanceSampleEvent.class)) {
+                        orphan = created;
+                        resetPublicationWindowLocked();
+                    } else {
+                        sampling = created;
+                        orphan = null;
+                    }
+                }
+                if (orphan != null) {
+                    orphan.close();
+                }
+                continue;
+            }
+            return;
+        }
+    }
+
+    void offer(final PerformanceSnapshot snapshot) {
+        final PerformanceSnapshot value = Objects.requireNonNull(snapshot, "snapshot");
         final PerformanceSampleEvent event;
         synchronized (lifecycle) {
-            publicationTimer = null;
-            if (closed || latest == null) {
+            if (closed || (sampling == null && !starting)) {
                 return;
             }
-            event = new PerformanceSampleEvent(latest, coalescedSamples);
-            latest = null;
+            final long nowNanos = nanoTime.getAsLong();
+            if (hasPublished && nowNanos - lastPublishedNanos < publicationIntervalNanos) {
+                coalescedSamples++;
+                return;
+            }
+            event = new PerformanceSampleEvent(value, coalescedSamples);
             coalescedSamples = 0L;
+            lastPublishedNanos = nowNanos;
+            hasPublished = true;
         }
         try {
             eventBroker.publishRuntime(event);
@@ -90,21 +164,25 @@ public final class RuntimePerformanceEventPublisher implements AutoCloseable {
 
     @Override
     public void close() {
-        final RuntimeTimerHandle timer;
+        final Registration activeSampling;
         synchronized (lifecycle) {
             if (closed) {
                 return;
             }
             closed = true;
-            timer = publicationTimer;
-            publicationTimer = null;
-            latest = null;
-            coalescedSamples = 0L;
+            activeSampling = sampling;
+            sampling = null;
+            resetPublicationWindowLocked();
         }
-        if (timer != null) {
-            timer.cancel();
+        if (activeSampling != null) {
+            activeSampling.close();
         }
-        sampling.close();
+    }
+
+    private void resetPublicationWindowLocked() {
+        coalescedSamples = 0L;
+        lastPublishedNanos = 0L;
+        hasPublished = false;
     }
 
     private static Duration requirePositive(final Duration value, final String name) {
@@ -113,5 +191,13 @@ public final class RuntimePerformanceEventPublisher implements AutoCloseable {
             throw new IllegalArgumentException(name + " must be positive");
         }
         return duration;
+    }
+
+    private static long toPositiveNanos(final Duration value) {
+        try {
+            return value.toNanos();
+        } catch (ArithmeticException overflow) {
+            throw new IllegalArgumentException("publicationInterval exceeds the supported nanosecond range", overflow);
+        }
     }
 }
