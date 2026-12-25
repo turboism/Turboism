@@ -645,4 +645,59 @@ class SkippedFrameUploadElisionBridgeTest {
         temporaryContext.getClass().getField("current").set(null, host.context);
         return new WeakReference<>(temporaryContext, queue);
     }
+
+    @Test
+    void frameEndObserveZeroErrorShortCircuitsContextQueriesWhenNoPendingUploads() throws Exception {
+        try (var host = new Host()) {
+            // Establish and confirm a baseline so hasObservedLifecycle == true and pendingUploadCount == 0.
+            host.establish();
+            host.resetCounters(host.gl, host.context, host.wrapper);
+
+            for (int i = 0; i < 5; i++) {
+                SkippedFrameUploadElisionBridge.observeError(host.gl, 0);
+            }
+
+            assertEquals(0, host.getContextCalls(host.gl), "zero-pending observeError(0) must not call GL.getContext");
+            assertEquals(
+                    0, host.currentContextCalls(), "zero-pending observeError(0) must not call GLContext.getCurrent");
+            assertEquals(
+                    0,
+                    host.createdChecks(host.context),
+                    "zero-pending observeError(0) must not call GLContext.isCreated");
+            assertEquals(
+                    0,
+                    host.sharedChecks(host.context),
+                    "zero-pending observeError(0) must not call GLContext.isShared");
+            assertEquals(
+                    0,
+                    host.handleCalls(host.context),
+                    "zero-pending observeError(0) must not call GLContext.getHandle");
+
+            // Confirmed baseline remains valid and elides.
+            assertTrue(host.consult());
+
+            // Non-zero error must bypass the zero-pending fast path and invalidate immediately.
+            SkippedFrameUploadElisionBridge.observeError(host.gl, 1282);
+            assertFalse(
+                    host.consult(), "non-zero error with pendingUploadCount == 0 must invalidate confirmed baseline");
+
+            // After staging a new upload, observeError(0) confirms it and restores the zero-pending fast path.
+            host.returned();
+            host.resetCounters(host.gl, host.context, host.wrapper);
+            SkippedFrameUploadElisionBridge.observeError(host.gl, 0);
+            assertEquals(1, host.getContextCalls(host.gl), "pending upload must validate context on observeError(0)");
+            assertEquals(1, host.currentContextCalls());
+            assertEquals(1, host.createdChecks(host.context));
+            assertEquals(1, host.handleCalls(host.context));
+
+            // Subsequent observeError(0) with no new pending uploads short-circuits again.
+            host.resetCounters(host.gl, host.context, host.wrapper);
+            SkippedFrameUploadElisionBridge.observeError(host.gl, 0);
+            assertEquals(0, host.getContextCalls(host.gl));
+            assertEquals(0, host.currentContextCalls());
+            assertEquals(0, host.createdChecks(host.context));
+            assertEquals(0, host.handleCalls(host.context));
+            assertTrue(host.consult());
+        }
+    }
 }

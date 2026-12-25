@@ -74,24 +74,33 @@ final class CanvasMoveGesture {
         return access != null;
     }
 
-    void attach() {
-        if (access != null) {
-            try {
-                final Toolkit active = Toolkit.getDefaultToolkit();
-                active.addAWTEventListener(listener, AWTEvent.MOUSE_EVENT_MASK);
-                toolkit = active;
-            } catch (SecurityException ignored) {
-                // History still decodes coordinate snapshots when the host denies input observation.
-            }
+    synchronized void attach() {
+        if (access == null || toolkit != null) {
+            return;
+        }
+        try {
+            final Toolkit active = Toolkit.getDefaultToolkit();
+            active.addAWTEventListener(listener, AWTEvent.MOUSE_EVENT_MASK);
+            toolkit = active;
+        } catch (SecurityException ignored) {
+            // History still decodes coordinate snapshots when the host denies input observation.
         }
     }
 
-    void close() {
+    synchronized void detach() {
         if (toolkit != null) {
             toolkit.removeAWTEventListener(listener);
             toolkit = null;
         }
         gesture = null;
+    }
+
+    synchronized boolean isAttached() {
+        return toolkit != null;
+    }
+
+    void close() {
+        detach();
     }
 
     /** Reads the active handle before Cubism commits the Undo entry during mouse release. */

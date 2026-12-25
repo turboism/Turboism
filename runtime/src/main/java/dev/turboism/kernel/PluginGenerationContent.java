@@ -120,14 +120,18 @@ final class PluginGenerationContent implements AdmittedGeneration.Content<LocalP
             profileMark("classloader");
 
             shared.scope = new DisposableScope();
+            final PythonPluginBridge pythonBridge;
+            final TurboismPlugin pythonEntrypoint;
             final List<EventSubscriberDescriptor> eventSubscribers;
             if (candidate.isPythonPlugin()) {
-                entrypoints.add(PythonPluginBridge.create(
-                        contextFactory.pythonHost(), descriptor, candidate.pythonPlugin(), shared.scope));
-                eventSubscribers = List.of();
+                pythonBridge = new PythonPluginBridge(
+                        contextFactory.pythonHost(), descriptor, candidate.pythonPlugin(), shared.scope);
+                pythonEntrypoint = pythonBridge.asProxy();
+                entrypoints.add(pythonEntrypoint);
             } else {
+                pythonBridge = null;
+                pythonEntrypoint = null;
                 entrypoints.addAll(instantiateAll(descriptor, classLoader));
-                eventSubscribers = new GeneratedSubscriberCatalogLoader().inspect(entrypoints, classLoader);
             }
             runtime.setEntrypoints(entrypoints);
             runtime.transitionTo(PluginLifecycleState.CONSTRUCTED);
@@ -137,6 +141,14 @@ final class PluginGenerationContent implements AdmittedGeneration.Content<LocalP
                     contextFactory.create(descriptor, classLoader, shared.scope, () -> !shared.guard.isFenced());
             shared.eventOwner = contextBundle.eventOwner();
             lifecycleEvents.phaseStarted(id(), admittedGeneration(), PluginLifecycleEvent.Phase.LOAD);
+            final dev.turboism.sdk.plugin.PluginContext guardedContext = shared.guard.wrap(contextBundle.context());
+            if (pythonBridge != null) {
+                lease.checkpoint();
+                pythonBridge.loadAndDiscover(guardedContext);
+                eventSubscribers = pythonBridge.discoveredEventSubscribers(pythonEntrypoint, classLoader);
+            } else {
+                eventSubscribers = new GeneratedSubscriberCatalogLoader().inspect(entrypoints, classLoader);
+            }
             if (!eventSubscribers.isEmpty()) {
                 requireEventSubscribePermission(descriptor);
                 EventSubscriptionPermissionCatalog.requireDeclared(descriptor, eventSubscribers);
@@ -148,7 +160,6 @@ final class PluginGenerationContent implements AdmittedGeneration.Content<LocalP
                     "Localization active locale="
                             + contextBundle.localization().locale().toLanguageTag()
                             + " catalogs=" + descriptor.i18n().locales());
-            final dev.turboism.sdk.plugin.PluginContext guardedContext = shared.guard.wrap(contextBundle.context());
             contextBundle.eventOwner().beginInitializing();
             profileMark("context");
 

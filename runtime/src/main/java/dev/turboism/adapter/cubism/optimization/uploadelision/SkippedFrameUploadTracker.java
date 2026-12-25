@@ -90,7 +90,13 @@ final class SkippedFrameUploadTracker {
     private final Compare compare;
     private final long maxSnapshotBytes;
     private Entry[] entries;
+    private int[] pendingSlots;
+    private int pendingCount;
+    private int[] retainedRefSlots;
+    private int retainedRefCount;
+    private int clearGeneration = 1;
     private Entry candidate;
+    private int candidateSlot = -1;
     // Preserve context-change accounting without pinning the host GL object.
     private java.lang.ref.WeakReference<Object> currentGl = new java.lang.ref.WeakReference<>(null);
     private int contextGeneration;
@@ -122,9 +128,9 @@ final class SkippedFrameUploadTracker {
 
     private static final class Entry {
         Object buffer, snapshot;
-        int contextGeneration, name, position, limit;
+        int clearGeneration, contextGeneration, name, position, limit;
         long size, snapshotSize;
-        boolean occupied, uploaded, confirmed;
+        boolean occupied, uploaded, confirmed, inPending, inRetainedRefs;
     }
 
     SkippedFrameUploadTracker() {
@@ -139,6 +145,12 @@ final class SkippedFrameUploadTracker {
         this.compare = compare;
         this.maxSnapshotBytes = maxSnapshotBytes;
         entries = newTable(INITIAL_SLOTS);
+        pendingSlots = new int[INITIAL_SLOTS];
+        retainedRefSlots = new int[INITIAL_SLOTS];
+    }
+
+    private boolean isOccupied(final Entry entry) {
+        return entry.clearGeneration == clearGeneration;
     }
 
     private static Entry[] newTable(final int slots) {
@@ -163,6 +175,7 @@ final class SkippedFrameUploadTracker {
             final boolean armed,
             final Kind kind) {
         candidate = null;
+        candidateSlot = -1;
         calls++;
         if (kind != null) kindCalls[kind.ordinal()]++;
         try {
@@ -205,7 +218,7 @@ final class SkippedFrameUploadTracker {
                 }
             }
             final Entry entry = entries[slot];
-            final boolean matched = entry.occupied
+            final boolean matched = isOccupied(entry)
                     && entry.confirmed
                     && entry.contextGeneration == contextGeneration
                     && entry.name == name;
@@ -226,8 +239,8 @@ final class SkippedFrameUploadTracker {
                 reason = null;
                 elide = contentEqual(entry, (Buffer) buffer);
                 if (!elide) {
-                    refreshSnapshot(entry, (Buffer) buffer, size);
-                    record(entry, name, size, retained(buffer), position, limit);
+                    refreshSnapshot(slot, entry, (Buffer) buffer, size);
+                    record(slot, entry, name, size, retained(buffer), position, limit);
                     passed++;
                     if (kind != null) kindPassed[kind.ordinal()]++;
                     passReasons[PassReason.CONTENT.ordinal()]++;
@@ -247,9 +260,9 @@ final class SkippedFrameUploadTracker {
                 return true;
             }
             if (compare == Compare.CONTENT) {
-                refreshSnapshot(entry, (Buffer) buffer, size);
+                refreshSnapshot(slot, entry, (Buffer) buffer, size);
             }
-            record(entry, name, size, retained(buffer), position, limit);
+            record(slot, entry, name, size, retained(buffer), position, limit);
             passed++;
             if (kind != null) kindPassed[kind.ordinal()]++;
             passReasons[reason.ordinal()]++;
@@ -271,6 +284,11 @@ final class SkippedFrameUploadTracker {
         return candidate != null;
     }
 
+    /** Returns the number of staged uploads awaiting a real GL error check. */
+    int pendingUploadCount() {
+        return pendingCount;
+    }
+
     /** Clears once on transition from a skipped run to an active/disarmed frame. */
     void markNonSkippedClear() {
         if (!clearedForRun) {
@@ -287,15 +305,24 @@ final class SkippedFrameUploadTracker {
     /** Normal native return only stages a candidate; it does not prove GL success. */
     void uploadReturned(final Object gl) {
         final Entry pending = candidate;
+        final int slot = candidateSlot;
         candidate = null;
+        candidateSlot = -1;
         if (pending == null) return; // No snapshot/table slot: native upload remains untracked.
-        if (pending.occupied
+        if (isOccupied(pending)
+                && slot >= 0
+                && slot < entries.length
+                && entries[slot] == pending
                 && pending.contextGeneration == contextGeneration
                 && gl != null
                 && gl == currentGl.get()
                 && observedThread == Thread.currentThread()) {
             pending.uploaded = true;
             hasUploadedPending = true;
+            if (!pending.inPending) {
+                pending.inPending = true;
+                pendingSlots[pendingCount++] = slot;
+            }
         } else {
             clearAll(ClearKind.EXCEPTION);
         }
@@ -307,12 +334,16 @@ final class SkippedFrameUploadTracker {
             clearAll(ClearKind.EXCEPTION);
             return;
         }
-        if (!hasUploadedPending || gl == null || gl != currentGl.get()) return;
-        for (final Entry entry : entries) {
-            if (entry.occupied && entry.contextGeneration == contextGeneration && entry.uploaded) {
+        if (!hasUploadedPending || pendingCount == 0 || gl == null || gl != currentGl.get()) return;
+        for (int i = 0; i < pendingCount; i++) {
+            final Entry entry = entries[pendingSlots[i]];
+            entry.inPending = false;
+            if (isOccupied(entry) && entry.contextGeneration == contextGeneration && entry.uploaded) {
                 entry.confirmed = true;
+                entry.uploaded = false;
             }
         }
+        pendingCount = 0;
         hasUploadedPending = false;
     }
 
@@ -341,7 +372,15 @@ final class SkippedFrameUploadTracker {
         return compare == Compare.CONTENT ? null : buffer;
     }
 
+    private void trackRetainedRef(final int slot, final Entry entry) {
+        if (!entry.inRetainedRefs) {
+            entry.inRetainedRefs = true;
+            retainedRefSlots[retainedRefCount++] = slot;
+        }
+    }
+
     private void record(
+            final int slot,
             final Entry entry,
             final int name,
             final long size,
@@ -351,14 +390,20 @@ final class SkippedFrameUploadTracker {
         entry.confirmed = false;
         entry.uploaded = false;
         candidate = entry;
+        candidateSlot = slot;
         entry.contextGeneration = contextGeneration;
         entry.name = name;
         entry.size = size;
         entry.buffer = buffer;
         entry.position = position;
         entry.limit = limit;
-        if (!entry.occupied) {
+        if (buffer != null) {
+            trackRetainedRef(slot, entry);
+        }
+        if (!isOccupied(entry)) {
+            entry.clearGeneration = clearGeneration;
             entry.occupied = true;
+            entry.inPending = false;
             occupied++;
             if (occupied > peakOccupied) peakOccupied = occupied;
         }
@@ -478,17 +523,18 @@ final class SkippedFrameUploadTracker {
      * for later raw-bit comparisons, reusing the existing snapshot buffer when
      * its element type and capacity fit the incoming payload.
      */
-    private void refreshSnapshot(final Entry entry, final Buffer buffer, final long size) {
+    private void refreshSnapshot(final int slot, final Entry entry, final Buffer buffer, final long size) {
+        final long previousSize = isOccupied(entry) ? entry.snapshotSize : 0L;
         // An older snapshot must never be confirmed as the newly uploaded payload.
-        if (snapshotBytes - entry.snapshotSize + size > maxSnapshotBytes) {
+        if (snapshotBytes - previousSize + size > maxSnapshotBytes) {
             snapshotBudgetSkips++;
-            snapshotBytes -= entry.snapshotSize;
+            snapshotBytes -= previousSize;
             entry.snapshot = null;
             entry.snapshotSize = 0;
             return;
         }
         final int remaining = buffer.remaining();
-        final Object existing = entry.snapshot;
+        final Object existing = isOccupied(entry) ? entry.snapshot : null;
         final Buffer copy;
         if (buffer instanceof ByteBuffer b) {
             final ByteBuffer dst = existing instanceof ByteBuffer prev && prev.capacity() >= remaining
@@ -547,22 +593,23 @@ final class SkippedFrameUploadTracker {
             dst.limit(remaining);
             copy = dst;
         } else {
-            snapshotBytes -= entry.snapshotSize;
+            snapshotBytes -= previousSize;
             entry.snapshot = null;
             entry.snapshotSize = 0;
             return;
         }
-        snapshotBytes += size - entry.snapshotSize;
+        snapshotBytes += size - previousSize;
         if (snapshotBytes > snapshotBytesPeak) snapshotBytesPeak = snapshotBytes;
         entry.snapshot = copy;
         entry.snapshotSize = size;
+        trackRetainedRef(slot, entry);
     }
 
     private int locate(final int name) {
         int slot = mix(currentGlHash ^ name) & (entries.length - 1);
         for (int probe = 0; probe < PROBES; probe++, slot = (slot + 1) & (entries.length - 1)) {
             final Entry entry = entries[slot];
-            if (!entry.occupied || (entry.contextGeneration == contextGeneration && entry.name == name)) return slot;
+            if (!isOccupied(entry) || (entry.contextGeneration == contextGeneration && entry.name == name)) return slot;
         }
         return -1;
     }
@@ -574,12 +621,18 @@ final class SkippedFrameUploadTracker {
      */
     private int growAndLocate(final int name) {
         while (entries.length < MAX_SLOTS) {
-            final Entry[] bigger = newTable(Math.min(entries.length * 2, MAX_SLOTS));
+            final int newCapacity = Math.min(entries.length * 2, MAX_SLOTS);
+            final Entry[] bigger = newTable(newCapacity);
+            final int[] newPending = new int[newCapacity];
+            final int[] newRetained = new int[newCapacity];
+            int newPendingCount = 0;
+            int newRetainedCount = 0;
             for (final Entry entry : entries) {
-                if (!entry.occupied) continue;
-                int slot = mix(currentGlHash ^ entry.name) & (bigger.length - 1);
-                while (bigger[slot].occupied) slot = (slot + 1) & (bigger.length - 1);
+                if (!isOccupied(entry)) continue;
+                int slot = mix(currentGlHash ^ entry.name) & (newCapacity - 1);
+                while (bigger[slot].clearGeneration == clearGeneration) slot = (slot + 1) & (newCapacity - 1);
                 final Entry moved = bigger[slot];
+                moved.clearGeneration = clearGeneration;
                 moved.contextGeneration = entry.contextGeneration;
                 moved.name = entry.name;
                 moved.size = entry.size;
@@ -591,8 +644,21 @@ final class SkippedFrameUploadTracker {
                 moved.uploaded = entry.uploaded;
                 moved.confirmed = entry.confirmed;
                 moved.occupied = true;
+                if (moved.uploaded && !moved.confirmed) {
+                    moved.inPending = true;
+                    newPending[newPendingCount++] = slot;
+                }
+                if (moved.buffer != null || moved.snapshot != null) {
+                    moved.inRetainedRefs = true;
+                    newRetained[newRetainedCount++] = slot;
+                }
             }
             entries = bigger;
+            pendingSlots = newPending;
+            pendingCount = newPendingCount;
+            hasUploadedPending = newPendingCount > 0;
+            retainedRefSlots = newRetained;
+            retainedRefCount = newRetainedCount;
             grows++;
             final int slot = locate(name);
             if (slot >= 0) return slot;
@@ -608,17 +674,40 @@ final class SkippedFrameUploadTracker {
         return mixed;
     }
 
-    private void clearAll(final ClearKind kind) {
-        candidate = null;
-        hasUploadedPending = false;
+    private void resetAllSlots() {
         for (final Entry entry : entries) {
+            entry.clearGeneration = 0;
             entry.occupied = false;
             entry.uploaded = false;
             entry.confirmed = false;
+            entry.inPending = false;
+            entry.inRetainedRefs = false;
             entry.contextGeneration = 0;
             entry.buffer = null;
             entry.snapshot = null;
             entry.snapshotSize = 0;
+        }
+        retainedRefCount = 0;
+    }
+
+    private void clearAll(final ClearKind kind) {
+        candidate = null;
+        candidateSlot = -1;
+        hasUploadedPending = false;
+        pendingCount = 0;
+        if (++clearGeneration == 0) {
+            clearGeneration = 1;
+            resetAllSlots();
+        } else if (retainedRefCount > 0) {
+            for (int i = 0; i < retainedRefCount; i++) {
+                final Entry entry = entries[retainedRefSlots[i]];
+                entry.buffer = null;
+                entry.snapshot = null;
+                entry.snapshotSize = 0;
+                entry.occupied = false;
+                entry.inRetainedRefs = false;
+            }
+            retainedRefCount = 0;
         }
         snapshotBytes = 0;
         occupied = 0L;

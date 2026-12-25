@@ -115,6 +115,7 @@ public final class SkippedFrameUploadElisionBridge implements AutoCloseable {
     private volatile WeakReference<Thread> validatedThread = NO_THREAD_REF;
     private volatile boolean inSkippedRun;
     private volatile boolean pendingCandidate;
+    private volatile int pendingUploadCount;
     private WeakReference<Object> knownSharedContext;
     private long knownSharedHandle;
     private WeakHashMap<Object, Long> knownSharedContexts;
@@ -210,6 +211,10 @@ public final class SkippedFrameUploadElisionBridge implements AutoCloseable {
         }
     }
 
+    private void syncPendingUploadCountLocked() {
+        pendingUploadCount = tracker.pendingUploadCount();
+    }
+
     private void lifecycleNotify() {
         synchronized (trackerLock) {
             lifecycleNotifyLocked();
@@ -219,6 +224,7 @@ public final class SkippedFrameUploadElisionBridge implements AutoCloseable {
     private void lifecycleNotifyLocked() {
         tracker.clearedExternally(ClearKind.LIFECYCLE);
         clearObservedContextLocked();
+        syncPendingUploadCountLocked();
     }
 
     private void clearObservedContextLocked() {
@@ -242,6 +248,7 @@ public final class SkippedFrameUploadElisionBridge implements AutoCloseable {
         pendingCandidate = false;
         clearValidatedContextLocked();
         tracker.observerFailed();
+        syncPendingUploadCountLocked();
     }
 
     private void clearObservedLifecycleIfActive() {
@@ -382,6 +389,7 @@ public final class SkippedFrameUploadElisionBridge implements AutoCloseable {
             if (hasValidatedEpochMatch(gl, epoch, currentThread)) {
                 pendingCandidate = false;
                 tracker.uploadReturned(gl);
+                syncPendingUploadCountLocked();
                 return;
             }
         }
@@ -399,6 +407,7 @@ public final class SkippedFrameUploadElisionBridge implements AutoCloseable {
                         && observedGl.get() == gl
                         && confirmValidContextLocked(gl, context, handle, epoch, currentThread)) {
                     tracker.uploadReturned(gl);
+                    syncPendingUploadCountLocked();
                 } else {
                     clearObservedLifecycleLocked();
                 }
@@ -420,10 +429,11 @@ public final class SkippedFrameUploadElisionBridge implements AutoCloseable {
                 synchronized (trackerLock) {
                     tracker.checkedError(gl, error);
                     clearObservedContextLocked();
+                    syncPendingUploadCountLocked();
                 }
                 return;
             }
-            if (!active.get() || !hasObservedLifecycle) {
+            if (!active.get() || !hasObservedLifecycle || pendingUploadCount == 0) {
                 return;
             }
             final Object context = queryActiveContext(gl);
@@ -435,6 +445,7 @@ public final class SkippedFrameUploadElisionBridge implements AutoCloseable {
             synchronized (trackerLock) {
                 if (active.get() && observedGl.get() == gl && confirmValidContextLocked(gl, context, handle)) {
                     tracker.checkedError(gl, error);
+                    syncPendingUploadCountLocked();
                 }
             }
         } catch (Throwable failure) {
@@ -449,6 +460,7 @@ public final class SkippedFrameUploadElisionBridge implements AutoCloseable {
         synchronized (trackerLock) {
             tracker.clearedExternally(ClearKind.EXCEPTION);
             clearObservedContextLocked();
+            syncPendingUploadCountLocked();
         }
     }
 
@@ -531,6 +543,7 @@ public final class SkippedFrameUploadElisionBridge implements AutoCloseable {
                     pendingCandidate = false;
                     clearValidatedContextLocked();
                     tracker.markNonSkippedClear();
+                    syncPendingUploadCountLocked();
                 }
             }
         }
@@ -594,6 +607,7 @@ public final class SkippedFrameUploadElisionBridge implements AutoCloseable {
                 pendingCandidate = false;
                 clearValidatedContextLocked();
                 tracker.markNonSkippedClear();
+                syncPendingUploadCountLocked();
             }
             tracker.recordFastGatePass();
             return false;
@@ -623,6 +637,7 @@ public final class SkippedFrameUploadElisionBridge implements AutoCloseable {
         inSkippedRun = true;
         final boolean elided = tracker.consider(gl, name, size, buffer, position, limit, true, true, metadata.kind());
         pendingCandidate = tracker.hasPendingCandidate();
+        syncPendingUploadCountLocked();
         return elided;
     }
 

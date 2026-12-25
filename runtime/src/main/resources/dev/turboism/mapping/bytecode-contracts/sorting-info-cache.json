@@ -6,8 +6,8 @@
   "cubismVersion": "5.3.02",
   "methods": {
     "default": {
-      "owner": "*",
-      "method": "*",
+      "owner": "com/live2d/graphics3d/component/a/b",
+      "method": "a",
       "descriptor": "(Lcom/live2d/graphics3d/GCamera;)V",
       "scratchSlots": {
         "budget": 0,

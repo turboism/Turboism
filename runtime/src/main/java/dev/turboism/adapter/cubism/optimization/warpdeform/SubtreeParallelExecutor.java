@@ -317,11 +317,22 @@ final class SubtreeParallelExecutor implements AutoCloseable {
     }
 
     private void runDagAndMeshFrame(final int workerIndex, final int initialDef, final DispatchSlot slot) {
-        if (slot.deformerTask != null) {
-            runDagPhase(workerIndex, initialDef, slot);
+        final ThreadLocal<Boolean> marker = slot.meshThreadMarker;
+        final boolean alreadyMarked = marker != null && marker.get() != null;
+        if (marker != null && !alreadyMarked) {
+            marker.set(Boolean.TRUE);
         }
-        if (slot.firstFailure.get() == null && slot.meshCount > 0 && slot.meshTask != null) {
-            runMeshPhase(slot);
+        try {
+            if (slot.deformerTask != null) {
+                runDagPhase(workerIndex, initialDef, slot);
+            }
+            if (slot.firstFailure.get() == null && slot.meshCount > 0 && slot.meshTask != null) {
+                runMeshPhase(slot);
+            }
+        } finally {
+            if (marker != null && !alreadyMarked) {
+                marker.remove();
+            }
         }
     }
 

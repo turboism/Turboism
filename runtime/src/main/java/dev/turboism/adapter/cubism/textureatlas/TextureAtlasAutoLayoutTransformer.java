@@ -19,6 +19,10 @@ import org.objectweb.asm.Opcodes;
 
 /** Routes one exact native automatic-layout entry through a loader-neutral Predicate receiver ingress. */
 public final class TextureAtlasAutoLayoutTransformer implements TargetedClassFileTransformer {
+
+    /** Reviewed bytecode contract covering the Texture Atlas ingress transformers. */
+    public static final String CONTRACT_ID = "texture-atlas-ingress";
+
     static final String SCALE_LOCK_VETO_KEY = "dev.turboism.texture-atlas.scale-lock.veto";
 
     private final String ownerInternalName;

@@ -6,9 +6,30 @@
   "cubismVersion": "5.3.02",
   "methods": {
     "default": {
-      "owner": "*",
-      "method": "*",
-      "descriptor": "*",
+      "owner": "com/live2d/cubism/doc/model/deformer/warp/o",
+      "method": "a",
+      "descriptor": "([F[FIII[FIIZ)V",
+      "hostSlots": {
+        "out": 4
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "simpleGridGet01Ex": {
+      "owner": "com/live2d/cubism/doc/model/deformer/warp/bezier/CSimpleGrid",
+      "method": "get01_ex",
+      "descriptor": "(FFLcom/live2d/graphics3d/type/GVector2;[F)[F",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "borderGrid": {
+      "owner": "com/live2d/cubism/doc/model/deformer/warp/grid/a",
+      "method": "a",
+      "descriptor": "(FFLcom/live2d/graphics3d/type/GVector2;[F)[F",
       "hostSlots": {
         "out": 4
       },

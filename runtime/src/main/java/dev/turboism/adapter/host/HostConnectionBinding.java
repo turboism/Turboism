@@ -55,6 +55,7 @@ final class HostConnectionBinding {
     private dev.turboism.adapter.cubism.editor.history.EditorHistorySnapshotProvider historySnapshotProvider;
     private dev.turboism.adapter.cubism.editor.history.SwingUndoIngress activeSwingUndoIngress;
     private VerifiedMemberResolver activeSwingHistoryResolver;
+    private List<dev.turboism.sdk.plugin.Registration> editorUiWithdrawalBindings = List.of();
 
     /**
      * @param coordinators the session-owned coordinators every connection binds into
@@ -112,10 +113,39 @@ final class HostConnectionBinding {
                 .clipboardEvents()
                 .connect(candidate.editorCommands().available());
         coordinators.editorUiLifecycle().connected(editorUiGeneration);
+        bindEditorUiResolverWithdrawals(candidate);
         bindParameterSurfaces(candidate);
         bindControlAppearance(candidate);
         bindPhysicsAuthoring(candidate);
         bindExpressionPose(candidate);
+    }
+
+    private void bindEditorUiResolverWithdrawals(final HostAdapterConnection candidate) {
+        unbindEditorUiResolverWithdrawals();
+        final List<VerifiedMemberResolver> resolvers = candidate.editorUiResolvers();
+        if (resolvers.isEmpty()) {
+            return;
+        }
+        final List<dev.turboism.sdk.plugin.Registration> registrations = new ArrayList<>(resolvers.size());
+        for (VerifiedMemberResolver resolver : resolvers) {
+            if (resolver != null) {
+                registrations.add(coordinators.editorUiLifecycle().bindResolver(resolver));
+            }
+        }
+        synchronized (monitor) {
+            editorUiWithdrawalBindings = List.copyOf(registrations);
+        }
+    }
+
+    private void unbindEditorUiResolverWithdrawals() {
+        final List<dev.turboism.sdk.plugin.Registration> previous;
+        synchronized (monitor) {
+            previous = editorUiWithdrawalBindings;
+            editorUiWithdrawalBindings = List.of();
+        }
+        for (dev.turboism.sdk.plugin.Registration registration : previous) {
+            registration.close();
+        }
     }
 
     private void bindExpressionPose(final HostAdapterConnection candidate) {
@@ -268,6 +298,7 @@ final class HostConnectionBinding {
         if (workspaceProvider != null) {
             coordinators.workspaceCoordinator().disconnect(workspaceProvider);
         }
+        unbindEditorUiResolverWithdrawals();
 
         HostSessionCoordinators.Outcome outcome = detached.combine(coordinators.detachHostBindings());
         final EditorUiProviderInstaller.Installation ownedProviders;
@@ -512,7 +543,7 @@ final class HostConnectionBinding {
         synchronized (monitor) {
             this.historySnapshotProvider = provider;
         }
-        coordinators.nativeEditIngress().setStandaloneManagerObserver(provider::recordStandaloneNativeObservation);
+        coordinators.nativeEditIngress().setStandaloneManagerObserver(provider::observeStandaloneNative);
     }
 
     Optional<VerifiedMemberResolver> optionalSwingHistoryResolver() {

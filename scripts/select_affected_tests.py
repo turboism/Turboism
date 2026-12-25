@@ -53,6 +53,7 @@ PYTHON_SDK_EXACT_PATHS = frozenset(
         "scripts/generate_python_sdk.py",
         "scripts/test/run_host_tooling_selftest.py",
         "scripts/test/test_generate_python_sdk.py",
+        "scripts/test/test_python_event_subscription.py",
         "scripts/test/test_python_worker_sandbox.py",
         "sdk/api-contracts/python-current.json",
     }

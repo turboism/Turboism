@@ -94,10 +94,12 @@ public final class NativeUndoIngressObserver implements AutoCloseable {
     private final Runnable onNotification;
     private final AtomicBoolean pending = new AtomicBoolean();
     private final AtomicBoolean closed = new AtomicBoolean();
+    private final AtomicBoolean baselineResyncPending = new AtomicBoolean();
     private final LongAdder notifications = new LongAdder();
     private final LongAdder emitted = new LongAdder();
     private final LongAdder callbackFailures = new LongAdder();
     private final LongAdder rejectedWhileClosed = new LongAdder();
+    private volatile boolean demandEnabled = true;
 
     private Object listener;
     private int lastSize;
@@ -146,12 +148,58 @@ public final class NativeUndoIngressObserver implements AutoCloseable {
         this.manager = Objects.requireNonNull(manager, "manager");
         this.sink = Objects.requireNonNull(sink, "sink");
         this.onNotification = Objects.requireNonNull(onNotification, "onNotification");
+        captureBaseline();
+    }
+
+    /**
+     * Enables or disables notification delivery and classification demand.
+     *
+     * <p>When disabled, the native listener stays attached so
+     * {@link ExtendedInterpolationSetupBridge#invalidateNativeEditIntent()} still runs on every
+     * undo-state change, while {@code onNotification} and {@link #drain()} are skipped. When
+     * transitioning from disabled back to enabled, a baseline resynchronization is marked pending
+     * until {@link #syncBaseline()} runs on the host event thread.</p>
+     *
+     * @param enabled {@code true} when at least one observer requires undo classification
+     */
+    public void setDemandEnabled(final boolean enabled) {
+        if (!enabled) {
+            demandEnabled = false;
+            pending.set(false);
+            baselineResyncPending.set(false);
+            return;
+        }
+        if (!demandEnabled) {
+            baselineResyncPending.set(true);
+            pending.set(false);
+            demandEnabled = true;
+        }
+    }
+
+    /** {@return whether notification delivery and classification demand is currently enabled} */
+    public boolean isDemandEnabled() {
+        return demandEnabled;
+    }
+
+    /**
+     * Resynchronizes the cached undo-stack baseline ({@code lastSize}, {@code lastPosition},
+     * {@code lastTip}, and {@code redoTarget}) against the live manager on the host event thread.
+     */
+    public void syncBaseline() {
+        if (closed.get()) return;
+        baselineResyncPending.set(false);
+        pending.set(false);
+        captureBaseline();
+    }
+
+    private void captureBaseline() {
         final Object entries = this.resolver.invoke("cubism.editor-history.manager.entries", this.manager);
         final Object index = this.resolver.invoke("cubism.editor-history.manager.position", this.manager);
         if (entries instanceof List<?> values
                 && index instanceof Number number
                 && number.intValue() >= 0
                 && number.intValue() <= values.size()) {
+            this.baselineUnknown = false;
             record(values, values.size(), number.intValue());
         } else {
             // Without a baseline the first observed change cannot be classified; record it only.
@@ -187,7 +235,12 @@ public final class NativeUndoIngressObserver implements AutoCloseable {
      * @return the number of emitted {@link Event}s, {@code 0} when nothing changed
      */
     public int drain() {
-        if (closed.get()) return 0;
+        if (closed.get() || !demandEnabled) return 0;
+        if (baselineResyncPending.compareAndSet(true, false)) {
+            pending.set(false);
+            captureBaseline();
+            return 0;
+        }
         int count = 0;
         for (int round = 0; round < MAX_DRAIN_ROUNDS; round++) {
             if (!pending.compareAndSet(true, false)) break;
@@ -253,10 +306,13 @@ public final class NativeUndoIngressObserver implements AutoCloseable {
                 rejectedWhileClosed.increment();
                 return;
             }
-            notifications.increment();
             // Undo and redo can restore parent deformers, Parts, or hierarchy state that
             // updateInterpolatedForms(false) misses; invalidate the incremental setup window.
             ExtendedInterpolationSetupBridge.invalidateNativeEditIntent();
+            if (!demandEnabled) {
+                return;
+            }
+            notifications.increment();
             pending.set(true);
             onNotification.run();
         } catch (Throwable failure) {

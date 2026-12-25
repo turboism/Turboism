@@ -891,12 +891,18 @@ class WarpDeformEditAccelerationTest {
                 assertNotNull(transformer.failure());
                 assertFalse(
                         transformer.topologyHooksReady(), target.version() + " failed transformer must not be ready");
+                assertFalse(
+                        transformer.deformerHooksReady(),
+                        target.version() + " failed transformer deformer hooks must not be ready");
 
                 final WarpDeformEditTransformer cleanTransformer =
                         new WarpDeformEditTransformer(transformLoader, jar, refs, target);
                 assertFalse(
                         cleanTransformer.topologyHooksReady(),
                         target.version() + " topology hooks must not be ready before weaving");
+                assertFalse(
+                        cleanTransformer.deformerHooksReady(),
+                        target.version() + " deformer hooks must not be ready before weaving");
                 for (final String internalName : target.targetClasses()) {
                     final byte[] rewritten = cleanTransformer.transform(
                             null, transformLoader, internalName, null, validDomain, refs.get(internalName));
@@ -918,6 +924,9 @@ class WarpDeformEditAccelerationTest {
                 assertTrue(
                         cleanTransformer.topologyHooksReady(),
                         target.version() + " topology hooks must be ready after weaving all targets");
+                assertTrue(
+                        cleanTransformer.deformerHooksReady(),
+                        target.version() + " deformer hooks must be ready after weaving all targets");
             }
 
             try (RewrittenHostClassLoader rewrittenLoader =
