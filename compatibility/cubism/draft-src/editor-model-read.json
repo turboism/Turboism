@@ -13032,6 +13032,36 @@
         "versions": "5.0.00-5.3.05",
         "template": 16
       }
+    ],
+    "cubism.editor-history.semantic.lambda-undo.target-data": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.param-ctrl-element.element": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.param-ctrl-element.get-guid": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-model.mv-param-ctrl-group.head-guid": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-history.semantic.add-remove.marker-attr.item": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 6
+      }
     ]
   },
   "envelopes": [

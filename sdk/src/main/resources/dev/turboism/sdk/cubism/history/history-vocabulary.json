@@ -19,7 +19,7 @@
   }, {
     "type": "ALIAS",
     "category": "CORE",
-    "operations": [ "SET" ],
+    "operations": [ "SET", "ADD", "REMOVE" ],
     "i18nKey": "history.target.alias"
   }, {
     "type": "SCENE",
@@ -628,6 +628,11 @@
     "operations": [ "SET" ],
     "i18nKey": "history.property.alpha-composition"
   }, {
+    "name": "clippingMasks",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.clipping-masks"
+  }, {
     "name": "closed",
     "category": "CORE",
     "operations": [ "SET" ],
@@ -787,6 +792,11 @@
     "category": "CORE",
     "operations": [ "SET" ],
     "i18nKey": "history.property.use-offscreen"
+  }, {
+    "name": "userData",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.user-data"
   }, {
     "name": "widthCoefficient",
     "category": "CORE",

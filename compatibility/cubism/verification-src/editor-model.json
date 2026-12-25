@@ -80993,6 +80993,196 @@
           "id": "cubism.mapping.v5_0_00.editor_model.method.motion_sync_resampler_resample"
         }
       ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-history.semantic.lambda-undo.target-data",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/undo/LambdaUndo",
+        "memberName": "getTargetData",
+        "descriptor": "()Ljava/lang/Object;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_history_semantic.method.lambda_undo_target_data"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_history_semantic.method.lambda_undo_target_data"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_history_semantic.method.lambda_undo_target_data"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-history.semantic.param-ctrl-element.element",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlGroup/ParamCtrlGroupSet$Undo_AddOrRemoveElement",
+        "memberName": "element",
+        "descriptor": "Lcom/live2d/core/ICopyable;",
+        "requiredAccessFlags": 2,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_history_semantic.field.param_ctrl_element_element"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_history_semantic.field.param_ctrl_element_element"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_history_semantic.field.param_ctrl_element_element"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-history.semantic.param-ctrl-element.get-guid",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlGroup/ParamCtrlGroupSet$Undo_AddOrRemoveElement",
+        "memberName": "getGuid",
+        "descriptor": "(Lcom/live2d/core/ICopyable;)Lcom/live2d/type/Guid;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_history_semantic.method.param_ctrl_element_get_guid"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_history_semantic.method.param_ctrl_element_get_guid"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_history_semantic.method.param_ctrl_element_get_guid"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.mv-param-ctrl-group.head-guid",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/effect/CMv_ParamCtrlGroup",
+        "memberName": "headParamCtrlGuid",
+        "descriptor": "Lcom/live2d/type/ParamCtrlMarkerGuid;",
+        "requiredAccessFlags": 2,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.field.mv_param_ctrl_group_head_guid"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.field.mv_param_ctrl_group_head_guid"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.field.mv_param_ctrl_group_head_guid"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-history.semantic.add-remove.marker-attr.item",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/effect/CMvEffect_ParamCtrlGroups$UndoMarkerAttr",
+        "memberName": "targetAttr",
+        "descriptor": "Lcom/live2d/cubism/doc/animation/movie/effect/attr/ICMvAttr;",
+        "requiredAccessFlags": 18,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_history_semantic.field.add_remove_marker_attr_item"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_history_semantic.field.add_remove_marker_attr_item"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_history_semantic.field.add_remove_marker_attr_item"
+        }
+      ]
     }
   ],
   "selectorOrder": [
@@ -82671,7 +82861,8 @@
         1501,
         1507,
         2126,
-        2127
+        2127,
+        2128
       ]
     },
     {
@@ -84351,7 +84542,8 @@
         1501,
         1507,
         2126,
-        2127
+        2127,
+        2128
       ]
     },
     {
@@ -86032,7 +86224,8 @@
         1499,
         1500,
         1501,
-        1507
+        1507,
+        2128
       ]
     },
     {
@@ -87713,7 +87906,8 @@
         1499,
         1500,
         1501,
-        1506
+        1506,
+        2128
       ]
     },
     {
@@ -89487,7 +89681,8 @@
         2122,
         2123,
         2124,
-        2125
+        2125,
+        2128
       ]
     },
     {
@@ -91263,7 +91458,8 @@
         2122,
         2123,
         2124,
-        2125
+        2125,
+        2128
       ]
     },
     {
@@ -93039,7 +93235,8 @@
         2122,
         2123,
         2124,
-        2125
+        2125,
+        2128
       ]
     },
     {
@@ -94907,7 +95104,12 @@
         2122,
         2123,
         2124,
-        2125
+        2125,
+        2128,
+        2129,
+        2130,
+        2131,
+        2132
       ]
     },
     {
@@ -96775,7 +96977,12 @@
         2122,
         2123,
         2124,
-        2125
+        2125,
+        2128,
+        2129,
+        2130,
+        2131,
+        2132
       ]
     },
     {
@@ -98724,7 +98931,12 @@
         2122,
         2123,
         2124,
-        2125
+        2125,
+        2128,
+        2129,
+        2130,
+        2131,
+        2132
       ]
     },
     {
@@ -100681,7 +100893,12 @@
         2122,
         2123,
         2124,
-        2125
+        2125,
+        2128,
+        2129,
+        2130,
+        2131,
+        2132
       ]
     },
     {
@@ -102638,7 +102855,12 @@
         2122,
         2123,
         2124,
-        2125
+        2125,
+        2128,
+        2129,
+        2130,
+        2131,
+        2132
       ]
     },
     {
@@ -104595,7 +104817,12 @@
         2122,
         2123,
         2124,
-        2125
+        2125,
+        2128,
+        2129,
+        2130,
+        2131,
+        2132
       ]
     },
     {
@@ -106552,7 +106779,12 @@
         2122,
         2123,
         2124,
-        2125
+        2125,
+        2128,
+        2129,
+        2130,
+        2131,
+        2132
       ]
     }
   ],
