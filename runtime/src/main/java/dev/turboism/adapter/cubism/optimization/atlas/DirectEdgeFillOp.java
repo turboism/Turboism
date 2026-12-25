@@ -4,6 +4,7 @@ import java.awt.image.BufferedImage;
 import java.awt.image.DataBuffer;
 import java.awt.image.DataBufferInt;
 import java.util.Arrays;
+import java.util.concurrent.ForkJoinTask;
 import java.util.stream.IntStream;
 
 /**
@@ -22,6 +23,7 @@ public final class DirectEdgeFillOp {
     private static final int FALLBACK_GREY = 0x0080_8080;
     private static final int NO_COLOR = -1;
     private static final long PARALLEL_PIXEL_THRESHOLD = 65_536L;
+    private static final int MAX_SURPLUS_FOR_INNER_PARALLEL = 1;
     private static final int ROW_CHUNK_SIZE = 64;
     private static final int COL_STRIP_WIDTH = 512;
 
@@ -35,6 +37,19 @@ public final class DirectEdgeFillOp {
      * @return {@code true} when backed by {@code DataBufferInt}, or {@code false} to use native
      */
     public static boolean tryEdgeFill(final BufferedImage image, final int distance) {
+        return tryEdgeFill(image, distance, true);
+    }
+
+    /**
+     * Executes bit-identical horizontal and vertical edge fill in row-major memory order with
+     * configurable inner parallelism.
+     *
+     * @param image target {@code BufferedImage}
+     * @param distance fill distance threshold
+     * @param allowParallel whether large buffers may split row/column sweeps across the common pool
+     * @return {@code true} when backed by {@code DataBufferInt}, or {@code false} to use native
+     */
+    public static boolean tryEdgeFill(final BufferedImage image, final int distance, final boolean allowParallel) {
         if (image == null) {
             return false;
         }
@@ -42,16 +57,34 @@ public final class DirectEdgeFillOp {
         if (!(buffer instanceof DataBufferInt intBuffer)) {
             return false;
         }
-        edgeFillRowMajor(intBuffer.getData(), image.getWidth(), image.getHeight(), distance);
+        edgeFillRowMajor(intBuffer.getData(), image.getWidth(), image.getHeight(), distance, allowParallel);
         return true;
     }
 
     /** Executes horizontal and vertical edge fill directly over raw ARGB {@code int[]} pixels. */
     public static void edgeFillRowMajor(final int[] pixels, final int width, final int height, final int distance) {
+        edgeFillRowMajor(pixels, width, height, distance, true);
+    }
+
+    /**
+     * Executes horizontal and vertical edge fill directly over raw ARGB {@code int[]} pixels with
+     * configurable inner parallelism.
+     *
+     * @param pixels raw ARGB pixel array
+     * @param width image width in pixels
+     * @param height image height in pixels
+     * @param distance fill distance threshold
+     * @param allowParallel whether large buffers may split row/column sweeps across the common pool
+     */
+    public static void edgeFillRowMajor(
+            final int[] pixels, final int width, final int height, final int distance, final boolean allowParallel) {
         if (width <= 0 || height <= 0) {
             return;
         }
-        if ((long) width * height < PARALLEL_PIXEL_THRESHOLD) {
+        if (!allowParallel
+                || (long) width * height < PARALLEL_PIXEL_THRESHOLD
+                || (ForkJoinTask.inForkJoinPool()
+                        && ForkJoinTask.getSurplusQueuedTaskCount() > MAX_SURPLUS_FOR_INNER_PARALLEL)) {
             sweepHorizontalRange(pixels, width, 0, height, distance);
             sweepVerticalStrip(pixels, width, height, 0, width, distance);
             return;

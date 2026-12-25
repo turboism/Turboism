@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.atlas.image;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
+import dev.turboism.adapter.cubism.optimization.atlas.AtlasTilePageCompositor;
 import dev.turboism.adapter.cubism.optimization.atlas.DirectArgbTileBlitter;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -180,8 +181,11 @@ public final class AtlasTileBboxDelegate {
 
             // Src-side work happens identically regardless of clipping — the
             // original copies + expands + builds the mask unconditionally.
+            // Skip duplicate edgeFill only when the compositor already prefilled this exact src.
             host.rasterCopy(src, s7, 0); // raw raster copy
-            host.edgeFill(s7, 3); // scanline edge fill, a<=3 threshold
+            if (!AtlasTilePageCompositor.isSourcePrefilled(src)) {
+                host.edgeFill(s7, 3); // scanline edge fill, a<=3 threshold
+            }
 
             final byte[] b11 = host.byteRaster(s8);
             final int[] i12 = host.intRaster(s7);
