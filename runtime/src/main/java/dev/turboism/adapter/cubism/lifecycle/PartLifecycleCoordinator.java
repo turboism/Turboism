@@ -7,6 +7,7 @@ import dev.turboism.sdk.cubism.event.PartNameEvent;
 import dev.turboism.sdk.cubism.event.PartOpacityEvent;
 import dev.turboism.sdk.cubism.hook.PartHooks;
 import dev.turboism.sdk.cubism.model.Part;
+import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.plugin.PluginDescriptor;
 import dev.turboism.sdk.plugin.PluginLogger;
 import java.util.List;
@@ -151,7 +152,7 @@ public final class PartLifecycleCoordinator implements AutoCloseable {
             final Part part, final float requestedOpacity, final Consumer<Float> nativeOperation) {
         float effectiveOpacity = requestedOpacity;
         final RuntimeEventBroker broker = registrations.eventBroker();
-        if (broker != null) {
+        if (observed(broker, PartOpacityEvent.Before.class)) {
             final Part detached = DetachedPart.capture(part, part.name(), part.getOpacity());
             final RuntimeEventBroker.TransformResult<Float> result = broker.publishRuntimeCancellableTransform(
                     PartOpacityEvent.Before.class,
@@ -176,7 +177,7 @@ public final class PartLifecycleCoordinator implements AutoCloseable {
                 return;
             }
             effectiveOpacity = result.value();
-        } else {
+        } else if (broker == null) {
             for (LifecycleRegistrationSupport.Registration<PluginHooks> registration : registrations.registrations()) {
                 final PluginHooks plugin = registration.plugin();
                 if (!plugin.interceptAllowed()) continue;
@@ -196,7 +197,14 @@ public final class PartLifecycleCoordinator implements AutoCloseable {
         if (!Float.isFinite(effectiveOpacity)) {
             throw new IllegalArgumentException("Part opacity must be finite.");
         }
-        final float oldOpacity = part.getOpacity();
+        final boolean legacy = broker == null;
+        final boolean hasOn = observed(broker, PartOpacityEvent.On.class);
+        final boolean hasAfter = observed(broker, PartOpacityEvent.After.class);
+        if (!legacy && !hasOn && !hasAfter) {
+            nativeOperation.accept(effectiveOpacity);
+            return;
+        }
+        final float oldOpacity = legacy || hasOn ? part.getOpacity() : 0.0F;
         nativeOperation.accept(effectiveOpacity);
         final float finalOpacity = part.getOpacity();
         publishCompletion(part, oldOpacity, finalOpacity);
@@ -206,7 +214,7 @@ public final class PartLifecycleCoordinator implements AutoCloseable {
     private void setNameGuarded(final Part part, final String requestedName, final Consumer<String> nativeOperation) {
         String effectiveName = requireName(requestedName);
         final RuntimeEventBroker broker = registrations.eventBroker();
-        if (broker != null) {
+        if (observed(broker, PartNameEvent.Before.class)) {
             final Part detached = DetachedPart.capture(part, part.name(), part.getOpacity());
             final RuntimeEventBroker.TransformResult<String> result = broker.publishRuntimeCancellableTransform(
                     PartNameEvent.Before.class,
@@ -232,7 +240,7 @@ public final class PartLifecycleCoordinator implements AutoCloseable {
                 return;
             }
             effectiveName = result.value();
-        } else {
+        } else if (broker == null) {
             for (LifecycleRegistrationSupport.Registration<PluginHooks> registration : registrations.registrations()) {
                 final PluginHooks plugin = registration.plugin();
                 if (!plugin.interceptAllowed()) continue;
@@ -246,7 +254,14 @@ public final class PartLifecycleCoordinator implements AutoCloseable {
                 }
             }
         }
-        final String oldName = part.name();
+        final boolean legacy = broker == null;
+        final boolean hasOn = observed(broker, PartNameEvent.On.class);
+        final boolean hasAfter = observed(broker, PartNameEvent.After.class);
+        if (!legacy && !hasOn && !hasAfter) {
+            nativeOperation.accept(effectiveName);
+            return;
+        }
+        final String oldName = legacy || hasOn ? part.name() : "";
         nativeOperation.accept(effectiveName);
         final String finalName = part.name();
         publishNameCompletion(part, oldName, finalName);
@@ -257,11 +272,18 @@ public final class PartLifecycleCoordinator implements AutoCloseable {
         final boolean changed = Float.compare(oldOpacity, finalOpacity) != 0;
         final RuntimeEventBroker broker = registrations.eventBroker();
         if (broker != null) {
+            final boolean hasOn = changed && observed(broker, PartOpacityEvent.On.class);
+            final boolean hasAfter = observed(broker, PartOpacityEvent.After.class);
+            if (!hasOn && !hasAfter) {
+                return;
+            }
             final Part detached = DetachedPart.capture(part, part.name(), finalOpacity);
-            if (changed) {
+            if (hasOn) {
                 broker.publishRuntime(new PartOpacityEvent.On(detached, oldOpacity, finalOpacity));
             }
-            broker.publishRuntime(new PartOpacityEvent.After(detached, finalOpacity));
+            if (hasAfter) {
+                broker.publishRuntime(new PartOpacityEvent.After(detached, finalOpacity));
+            }
             return;
         }
         for (LifecycleRegistrationSupport.Registration<PluginHooks> registration : registrations.registrations()) {
@@ -294,11 +316,18 @@ public final class PartLifecycleCoordinator implements AutoCloseable {
         final boolean changed = !oldName.equals(finalName);
         final RuntimeEventBroker broker = registrations.eventBroker();
         if (broker != null) {
+            final boolean hasOn = changed && observed(broker, PartNameEvent.On.class);
+            final boolean hasAfter = observed(broker, PartNameEvent.After.class);
+            if (!hasOn && !hasAfter) {
+                return;
+            }
             final Part detached = DetachedPart.capture(part, finalName, part.getOpacity());
-            if (changed) {
+            if (hasOn) {
                 broker.publishRuntime(new PartNameEvent.On(detached, oldName, finalName));
             }
-            broker.publishRuntime(new PartNameEvent.After(detached, finalName));
+            if (hasAfter) {
+                broker.publishRuntime(new PartNameEvent.After(detached, finalName));
+            }
             return;
         }
         for (LifecycleRegistrationSupport.Registration<PluginHooks> registration : registrations.registrations()) {
@@ -332,10 +361,12 @@ public final class PartLifecycleCoordinator implements AutoCloseable {
         final boolean changed = Float.compare(oldOpacity, finalOpacity) != 0;
         final RuntimeEventBroker broker = registrations.eventBroker();
         if (broker != null) {
-            if (changed) {
+            if (changed && observed(broker, PartOpacityEvent.On.class)) {
                 broker.publishRuntime(new PartOpacityEvent.On(detached, oldOpacity, finalOpacity));
             }
-            broker.publishRuntime(new PartOpacityEvent.After(detached, finalOpacity));
+            if (observed(broker, PartOpacityEvent.After.class)) {
+                broker.publishRuntime(new PartOpacityEvent.After(detached, finalOpacity));
+            }
             return;
         }
         for (LifecycleRegistrationSupport.Registration<PluginHooks> registration : registrations.registrations()) {
@@ -369,10 +400,12 @@ public final class PartLifecycleCoordinator implements AutoCloseable {
         final boolean changed = !Objects.equals(oldName, finalName);
         final RuntimeEventBroker broker = registrations.eventBroker();
         if (broker != null) {
-            if (changed) {
+            if (changed && observed(broker, PartNameEvent.On.class)) {
                 broker.publishRuntime(new PartNameEvent.On(detached, oldName, finalName));
             }
-            broker.publishRuntime(new PartNameEvent.After(detached, finalName));
+            if (observed(broker, PartNameEvent.After.class)) {
+                broker.publishRuntime(new PartNameEvent.After(detached, finalName));
+            }
             return;
         }
         for (LifecycleRegistrationSupport.Registration<PluginHooks> registration : registrations.registrations()) {
@@ -408,6 +441,16 @@ public final class PartLifecycleCoordinator implements AutoCloseable {
     @Override
     public void close() {
         registrations.close();
+    }
+
+    /**
+     * True when the attached broker holds at least one active subscriber for one lifecycle event.
+     * The probe reads the registry's cached dispatch plan, so a coordinator can gate snapshot
+     * capture and event publication on it without paying for either when nobody is listening.
+     */
+    private static boolean observed(
+            final RuntimeEventBroker broker, final Class<? extends EventBus.TurboismEvent> eventType) {
+        return broker != null && broker.hasObserversFor(eventType);
     }
 
     private static String requireName(final String value) {
