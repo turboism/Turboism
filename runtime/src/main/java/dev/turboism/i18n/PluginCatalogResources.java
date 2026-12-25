@@ -36,7 +36,7 @@ final class PluginCatalogResources {
                     resources.add(Files.readAllBytes(resource));
                 }
             } else if (Files.isRegularFile(root)) {
-                try (JarFile jar = new JarFile(root.toFile())) {
+                try (JarFile jar = new JarFile(root.toFile(), false)) {
                     final JarEntry entry = jar.getJarEntry(resourcePath);
                     if (entry != null && !entry.isDirectory()) {
                         try (var stream = jar.getInputStream(entry)) {

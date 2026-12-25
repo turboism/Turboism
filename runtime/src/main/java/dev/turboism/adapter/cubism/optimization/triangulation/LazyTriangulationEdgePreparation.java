@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.optimization.triangulation;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.ArtifactJarSession;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.io.InputStream;
@@ -87,8 +88,10 @@ final class LazyTriangulationEdgePreparation {
         require(Files.isRegularFile(kotlinPath), "unreviewed complete Kotlin JAR");
         String mathName = mathSingleton(cubismVersion);
         byte[] output;
-        try (ZipFile host = new ZipFile(hostPath.toFile());
-                ZipFile kotlin = new ZipFile(kotlinPath.toFile())) {
+        try (ArtifactJarSession.JarHandle hostHandle = ArtifactJarSession.openJar(hostPath);
+                ArtifactJarSession.JarHandle kotlinHandle = ArtifactJarSession.openJar(kotlinPath)) {
+            ZipFile host = hostHandle.jar();
+            ZipFile kotlin = kotlinHandle.jar();
             Map<String, byte[]> metadata = new HashMap<>();
             output = LazyTriangulationEdgePatcher.patch(
                     baseline, name -> metadata.computeIfAbsent(name, key -> definition(host, kotlin, key)));

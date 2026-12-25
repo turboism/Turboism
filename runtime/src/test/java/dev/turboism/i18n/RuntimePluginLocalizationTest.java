@@ -262,6 +262,17 @@ class RuntimePluginLocalizationTest {
         };
     }
 
+    @Test
+    void readLocalThrowsIoExceptionForCorruptPluginJar() throws Exception {
+        final Path corrupt = tempDir.resolve("corrupt-catalog.jar");
+        Files.writeString(corrupt, "not a jar archive", StandardCharsets.UTF_8);
+        try (URLClassLoader loader = new URLClassLoader(
+                new URL[] {corrupt.toUri().toURL()}, getClass().getClassLoader())) {
+            org.junit.jupiter.api.Assertions.assertThrows(
+                    IOException.class, () -> PluginCatalogResources.readLocal(loader, path(null)));
+        }
+    }
+
     private URLClassLoader pluginLoader(final String name, final Map<String, byte[]> resources) throws IOException {
         final Path jar = pluginJar(name, resources);
         return new URLClassLoader(

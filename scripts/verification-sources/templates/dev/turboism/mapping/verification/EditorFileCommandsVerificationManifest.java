@@ -67,6 +67,17 @@ public final class EditorFileCommandsVerificationManifest {
     /** Verified result-wrapper selector aliases used by native {@code .motion3.json} export on Cubism 5.3.00+. */
     public static final Set<String> EXPORT_MOTION_V53_RESULT_ALIASES =
             Set.of("cubism.editor-command.file.motion.result-success", "cubism.editor-command.file.motion.result-json");
+    /** Verified selector aliases required for native {@code .motion3.json} import across all reviewed versions. */
+    public static final Set<String> IMPORT_MOTION_COMMON_ALIASES = Set.of(
+            "cubism.editor-command.file.motion.importer-instance",
+            "cubism.editor-command.file.motion.import-json",
+            "cubism.editor-command.file.motion.import-result-duration",
+            "cubism.editor-command.file.motion.import-result-bezier-restricted");
+    /** Verified callback selector aliases used by native {@code .motion3.json} import on Cubism 5.3.04+. */
+    public static final Set<String> IMPORT_MOTION_V5304_ALIASES = Set.of(
+            "cubism.editor-command.file.motion.import-callback",
+            "cubism.editor-command.file.motion.import-callback-version",
+            "cubism.editor-command.file.motion.import-callback-error");
     /** Verified selector aliases required for non-modal scene media export (video, animated GIF, PNG sequence). */
     public static final Set<String> EXPORT_MEDIA_ALIASES = Set.of(
             "cubism.editor-command.file.media.app-ctrl-instance",
@@ -313,6 +324,7 @@ public final class EditorFileCommandsVerificationManifest {
             String verificationId, String version, String profile, long size, String artifactSha256, String sliceId) {
         final java.util.HashSet<String> aliases = new java.util.HashSet<>(REQUIRED_ALIASES);
         aliases.addAll(EXPORT_MOTION_ALIASES);
+        aliases.addAll(IMPORT_MOTION_COMMON_ALIASES);
         aliases.addAll(EXPORT_MEDIA_ALIASES);
         aliases.addAll(EXPORT_MEDIA_AUDIO_ALIASES);
         aliases.addAll(CREATE_SCENE_FROM_SOUNDS_ALIASES);
@@ -325,6 +337,9 @@ public final class EditorFileCommandsVerificationManifest {
         }
         if (version.compareTo("5.3.00") >= 0) {
             aliases.addAll(EXPORT_MOTION_V53_RESULT_ALIASES);
+        }
+        if (version.compareTo("5.3.04") >= 0) {
+            aliases.addAll(IMPORT_MOTION_V5304_ALIASES);
         }
         return new PinnedVerifiedResolverWorkflow.Manifest(
                 verificationId,

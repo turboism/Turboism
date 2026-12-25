@@ -5,6 +5,7 @@ import dev.turboism.adapter.cubism.optimization.ModuleClassFileTransformer;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
 import dev.turboism.core.reflect.CodeSources;
+import dev.turboism.mapping.verification.ArtifactJarSession;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.io.IOException;
@@ -99,7 +100,8 @@ public final class TextureAtlasTriangleSetTransformer
         if (OWNER.equals(className)) {
             return transformTriangleList(bytes);
         }
-        try (ZipFile hostJar = new ZipFile(hostArtifact.toFile())) {
+        try (ArtifactJarSession.JarHandle hostHandle = ArtifactJarSession.openJar(hostArtifact)) {
+            final ZipFile hostJar = hostHandle.jar();
             return patchAngleGuard(bytes, cubismVersion, internalName -> readJarEntry(hostJar, internalName));
         } catch (IOException | RuntimeException unsupported) {
             return null;

@@ -256,6 +256,7 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.documents.export_as_template` | Export the active model as a `.cmo3` template through an authorized WRITE grant. |
 | `turboism.documents.export_embedded_model` | Export embedded MOC3 model artifacts through a bundle-scoped WRITE grant with typed export options. |
 | `turboism.documents.export_motion` | Export `.motion3.json` motion files through an authorized WRITE grant with typed export options. |
+| `turboism.documents.import_motion` | Import `.motion3.json` or legacy `.mtn` motion files onto a Live2D model track through an authorized READ grant with typed import options. |
 | `turboism.documents.export_physics_settings` | Export `.physics3.json` settings through an authorized WRITE grant. |
 | `turboism.documents.apply_modeling_template` | Apply a `.cmo3` modeling template through an authorized READ grant. |
 | `turboism.documents.replace_model` | Replace a model reference in an animation track through an authorized READ grant. |

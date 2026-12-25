@@ -20,6 +20,7 @@ import dev.turboism.sdk.cubism.command.EditorFileCommand;
 import dev.turboism.sdk.cubism.command.EditorModelTrackSelectionOptions;
 import dev.turboism.sdk.cubism.command.EditorModelTrackTarget;
 import dev.turboism.sdk.cubism.command.EditorMotionExportOptions;
+import dev.turboism.sdk.cubism.command.EditorMotionImportOptions;
 import dev.turboism.sdk.cubism.command.EditorOverwritePolicy;
 import dev.turboism.sdk.cubism.command.EditorVideoExportOptions;
 import dev.turboism.sdk.cubism.model.CubismMocExportSettings;
@@ -209,6 +210,47 @@ class VerifiedEditorFileCommandOperationsTest {
                         .status());
         assertTrue(Files.readString(legacyMotionFile).contains("legacy-motion"));
 
+        // Import motion across all 3 version stages: 5.0.00-5.2.03, 5.3.00-5.3.03, and 5.3.04-5.3.05
+        String validMotionJson = """
+                {
+                  "Version": 3,
+                  "Meta": { "Duration": 1.5, "Fps": 30.0, "AreBeziersRestricted": true },
+                  "Curves": []
+                }
+                """;
+        Path importJson = tempDir.resolve("valid.motion3.json");
+        Files.writeString(importJson, validMotionJson);
+
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                host.ops("5.0.00")
+                        .execute(resolved(EditorFileCommand.IMPORT_MOTION, importJson))
+                        .status());
+        assertEquals(importJson.toFile(), FakeHost.FakeLegacyMotionImporter.INSTANCE.lastFile);
+        assertTrue(FakeHost.FakeLegacyMotionImporter.INSTANCE.lastOverwrite);
+
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                host.ops("5.3.02")
+                        .execute(resolved(
+                                EditorFileCommand.IMPORT_MOTION,
+                                importJson,
+                                Optional.of(new EditorMotionImportOptions(
+                                        EditorModelTrackTarget.first(),
+                                        false,
+                                        0.001d,
+                                        EditorMotionImportOptions.VersionMismatchPolicy.REJECT))))
+                        .status());
+        assertEquals(importJson.toFile(), FakeHost.FakeV5300MotionImporter.INSTANCE.lastFile);
+        assertFalse(FakeHost.FakeV5300MotionImporter.INSTANCE.lastOverwrite);
+
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                ops.execute(resolved(EditorFileCommand.IMPORT_MOTION, importJson))
+                        .status());
+        assertEquals(importJson.toFile(), FakeHost.FakeV5304MotionImporter.INSTANCE.lastFile);
+        assertTrue(FakeHost.FakeV5304MotionImporter.INSTANCE.lastOverwrite);
+
         Path can3File = tempDir.resolve("other.can3");
         Files.writeString(can3File, "can3");
         assertEquals(
@@ -232,6 +274,103 @@ class VerifiedEditorFileCommandOperationsTest {
                         .status());
         assertEquals(newRes.toFile(), host.fileResource.srcFile);
         assertEquals(1, host.fileResource.reloadCount);
+    }
+
+    @Test
+    void importMotionHandlesCallbackProxyVersionMismatchErrorsMtnNormalizationAndPreflight() throws Exception {
+        FakeHost host = new FakeHost();
+        host.app.viewContext = host.sceneDoc;
+        VerifiedTypedEditorCommandOperations v5305Ops = host.ops("5.3.05");
+        VerifiedTypedEditorCommandOperations v5302Ops = host.ops("5.3.02");
+
+        // 5.3.04+ callback proxy rejects out-of-range Version when policy is REJECT
+        Path badVersionJson = tempDir.resolve("bad-version.motion3.json");
+        Files.writeString(badVersionJson, "{\"Version\": 99, \"Meta\": {\"Duration\": 1.0}, \"Curves\": []}");
+        FakeHost.FakeV5304MotionImporter.INSTANCE.simulateVersionMismatch = true;
+        FakeHost.FakeV5304MotionImporter.INSTANCE.simulateParseError = false;
+        assertEquals(
+                EditorCommandResult.Status.FAILED,
+                v5305Ops.execute(resolved(
+                                EditorFileCommand.IMPORT_MOTION,
+                                badVersionJson,
+                                Optional.of(new EditorMotionImportOptions(
+                                        EditorModelTrackTarget.first(),
+                                        true,
+                                        0.001d,
+                                        EditorMotionImportOptions.VersionMismatchPolicy.REJECT))))
+                        .status());
+        assertFalse(FakeHost.FakeV5304MotionImporter.INSTANCE.lastVersionCallbackAllowed);
+
+        // 5.3.04+ callback proxy allows out-of-range Version when policy is ALLOW
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                v5305Ops.execute(resolved(
+                                EditorFileCommand.IMPORT_MOTION,
+                                badVersionJson,
+                                Optional.of(new EditorMotionImportOptions(
+                                        EditorModelTrackTarget.first(),
+                                        true,
+                                        0.001d,
+                                        EditorMotionImportOptions.VersionMismatchPolicy.ALLOW))))
+                        .status());
+        assertTrue(FakeHost.FakeV5304MotionImporter.INSTANCE.lastVersionCallbackAllowed);
+        FakeHost.FakeV5304MotionImporter.INSTANCE.simulateVersionMismatch = false;
+
+        // 5.3.04+ callback proxy intercepts parse errors without dialogs
+        FakeHost.FakeV5304MotionImporter.INSTANCE.simulateParseError = true;
+        assertEquals(
+                EditorCommandResult.Status.FAILED,
+                v5305Ops.execute(resolved(EditorFileCommand.IMPORT_MOTION, badVersionJson))
+                        .status());
+        FakeHost.FakeV5304MotionImporter.INSTANCE.simulateParseError = false;
+
+        // Pre-5.3.04 preflight rejects out-of-range Version when policy is REJECT
+        FakeHost.FakeV5300MotionImporter.INSTANCE.lastFile = null;
+        assertEquals(
+                EditorCommandResult.Status.FAILED,
+                v5302Ops.execute(resolved(EditorFileCommand.IMPORT_MOTION, badVersionJson))
+                        .status());
+        assertNull(FakeHost.FakeV5300MotionImporter.INSTANCE.lastFile);
+
+        // Legacy .mtn normalization creates temp .motion3.json, passes valid JSON to host, and cleans up temp file
+        Path mtnFile = tempDir.resolve("wave.mtn");
+        Files.writeString(mtnFile, "$fps=30\n$fadein=500\nPARAM_ANGLE_X=0,10,20,30\n");
+        FakeHost.FakeV5304MotionImporter.INSTANCE.lastReadContent = null;
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                v5305Ops.execute(resolved(EditorFileCommand.IMPORT_MOTION, mtnFile))
+                        .status());
+        assertTrue(FakeHost.FakeV5304MotionImporter.INSTANCE.lastReadContent.contains("\"Version\": 3"));
+        assertTrue(FakeHost.FakeV5304MotionImporter.INSTANCE.lastReadContent.contains("\"PARAM_ANGLE_X\""));
+        assertFalse(
+                FakeHost.FakeV5304MotionImporter.INSTANCE.lastFile.exists(),
+                "normalized temp .motion3.json file must be deleted in finally block");
+
+        // Malformed JSON and excessive nesting rejected before touching host
+        Path brokenJson = tempDir.resolve("broken.motion3.json");
+        Files.writeString(brokenJson, "{ invalid");
+        FakeHost.FakeV5304MotionImporter.INSTANCE.lastFile = null;
+        assertEquals(
+                EditorCommandResult.Status.FAILED,
+                v5305Ops.execute(resolved(EditorFileCommand.IMPORT_MOTION, brokenJson))
+                        .status());
+        assertNull(FakeHost.FakeV5304MotionImporter.INSTANCE.lastFile);
+
+        Path deepJson = tempDir.resolve("deep.motion3.json");
+        Files.writeString(deepJson, "{".repeat(70) + "}".repeat(70));
+        assertEquals(
+                EditorCommandResult.Status.FAILED,
+                v5305Ops.execute(resolved(EditorFileCommand.IMPORT_MOTION, deepJson))
+                        .status());
+        assertNull(FakeHost.FakeV5304MotionImporter.INSTANCE.lastFile);
+
+        // Unsupported extension rejected
+        Path wrongExt = tempDir.resolve("motion.txt");
+        Files.writeString(wrongExt, "hello");
+        assertEquals(
+                EditorCommandResult.Status.REJECTED,
+                v5305Ops.execute(resolved(EditorFileCommand.IMPORT_MOTION, wrongExt))
+                        .status());
     }
 
     @Test
@@ -1199,6 +1338,13 @@ class VerifiedEditorFileCommandOperationsTest {
         return new ResolvedEditorFileCommand(cmd, file, EditorOverwritePolicy.REPLACE_EXISTING);
     }
 
+    private static ResolvedEditorFileCommand resolved(
+            final EditorFileCommand cmd,
+            final Path file,
+            final java.util.Optional<dev.turboism.sdk.cubism.command.EditorFileCommandOptions> options) {
+        return new ResolvedEditorFileCommand(cmd, file, EditorOverwritePolicy.REPLACE_EXISTING, false, options);
+    }
+
     private static ResolvedEditorFileCommand resolvedBundle(final EditorFileCommand cmd, final Path file) {
         return new ResolvedEditorFileCommand(cmd, file, EditorOverwritePolicy.REPLACE_EXISTING, true);
     }
@@ -1562,6 +1708,77 @@ class VerifiedEditorFileCommandOperationsTest {
                                 + EditorTestFixtures.type(FakeModelTrack.class)
                                 + "ZIIIIIZZZ)Ljava/lang/String;"));
             }
+            if (version.compareTo("5.3.04") >= 0) {
+                s.add(StaticSelector.field(
+                        VerifiedEditorFileCommandOperations.MOTION_IMPORTER_INSTANCE,
+                        EditorTestFixtures.internal(FakeV5304MotionImporter.class),
+                        "INSTANCE",
+                        EditorTestFixtures.type(FakeV5304MotionImporter.class),
+                        25));
+                s.add(EditorTestFixtures.method(
+                        VerifiedEditorFileCommandOperations.MOTION_IMPORT_JSON,
+                        FakeV5304MotionImporter.class,
+                        "importMotion",
+                        "("
+                                + EditorTestFixtures.type(FakeModelTrack.class)
+                                + "Ljava/io/File;Z"
+                                + EditorTestFixtures.type(FakeMotionImportCallback.class)
+                                + ")"
+                                + EditorTestFixtures.type(FakeMotionImportResult.class)));
+                s.add(StaticSelector.classSelector(
+                        VerifiedEditorFileCommandOperations.MOTION_IMPORT_CALLBACK,
+                        EditorTestFixtures.internal(FakeMotionImportCallback.class)));
+                s.add(EditorTestFixtures.method(
+                        VerifiedEditorFileCommandOperations.MOTION_IMPORT_CALLBACK_VERSION,
+                        FakeMotionImportCallback.class,
+                        "onVersionMismatch",
+                        "(Ljava/lang/String;ILjava/lang/Object;)Z"));
+                s.add(EditorTestFixtures.method(
+                        VerifiedEditorFileCommandOperations.MOTION_IMPORT_CALLBACK_ERROR,
+                        FakeMotionImportCallback.class,
+                        "onParseError",
+                        "(Ljava/lang/String;)V"));
+            } else if (version.compareTo("5.3.00") >= 0) {
+                s.add(StaticSelector.field(
+                        VerifiedEditorFileCommandOperations.MOTION_IMPORTER_INSTANCE,
+                        EditorTestFixtures.internal(FakeV5300MotionImporter.class),
+                        "INSTANCE",
+                        EditorTestFixtures.type(FakeV5300MotionImporter.class),
+                        25));
+                s.add(EditorTestFixtures.method(
+                        VerifiedEditorFileCommandOperations.MOTION_IMPORT_JSON,
+                        FakeV5300MotionImporter.class,
+                        "importMotion",
+                        "("
+                                + EditorTestFixtures.type(FakeModelTrack.class)
+                                + "Ljava/io/File;Z)"
+                                + EditorTestFixtures.type(FakeMotionImportResult.class)));
+            } else {
+                s.add(StaticSelector.field(
+                        VerifiedEditorFileCommandOperations.MOTION_IMPORTER_INSTANCE,
+                        EditorTestFixtures.internal(FakeLegacyMotionImporter.class),
+                        "INSTANCE",
+                        EditorTestFixtures.type(FakeLegacyMotionImporter.class),
+                        25));
+                s.add(EditorTestFixtures.method(
+                        VerifiedEditorFileCommandOperations.MOTION_IMPORT_JSON,
+                        FakeLegacyMotionImporter.class,
+                        "importMotion",
+                        "("
+                                + EditorTestFixtures.type(FakeModelTrack.class)
+                                + "Ljava/io/File;Z)"
+                                + EditorTestFixtures.type(FakeMotionImportResult.class)));
+            }
+            s.add(EditorTestFixtures.method(
+                    VerifiedEditorFileCommandOperations.MOTION_IMPORT_RESULT_DURATION,
+                    FakeMotionImportResult.class,
+                    "duration",
+                    "()D"));
+            s.add(EditorTestFixtures.method(
+                    VerifiedEditorFileCommandOperations.MOTION_IMPORT_RESULT_BEZIER_RESTRICTED,
+                    FakeMotionImportResult.class,
+                    "bezierRestricted",
+                    "()Z"));
             return s;
         }
 
@@ -2074,6 +2291,87 @@ class VerifiedEditorFileCommandOperationsTest {
             public Object export(File target, TemplateMeta meta, FakeModelSource source) {
                 this.lastTarget = target;
                 return new Object();
+            }
+        }
+
+        public interface FakeMotionImportCallback {
+            boolean onVersionMismatch(String fileName, int version, Object supportedRange);
+
+            void onParseError(String fileName);
+        }
+
+        public static final class FakeMotionImportResult {
+            private final double duration;
+            private final boolean bezierRestricted;
+
+            public FakeMotionImportResult(double duration, boolean bezierRestricted) {
+                this.duration = duration;
+                this.bezierRestricted = bezierRestricted;
+            }
+
+            public double duration() {
+                return duration;
+            }
+
+            public boolean bezierRestricted() {
+                return bezierRestricted;
+            }
+        }
+
+        public static final class FakeLegacyMotionImporter {
+            public static final FakeLegacyMotionImporter INSTANCE = new FakeLegacyMotionImporter();
+            File lastFile;
+            boolean lastOverwrite;
+
+            public FakeMotionImportResult importMotion(FakeModelTrack track, File file, boolean overwrite) {
+                this.lastFile = file;
+                this.lastOverwrite = overwrite;
+                return new FakeMotionImportResult(1.5d, true);
+            }
+        }
+
+        public static final class FakeV5300MotionImporter {
+            public static final FakeV5300MotionImporter INSTANCE = new FakeV5300MotionImporter();
+            File lastFile;
+            boolean lastOverwrite;
+
+            public FakeMotionImportResult importMotion(FakeModelTrack track, File file, boolean overwrite) {
+                this.lastFile = file;
+                this.lastOverwrite = overwrite;
+                return new FakeMotionImportResult(1.5d, true);
+            }
+        }
+
+        public static final class FakeV5304MotionImporter {
+            public static final FakeV5304MotionImporter INSTANCE = new FakeV5304MotionImporter();
+            File lastFile;
+            boolean lastOverwrite;
+            String lastReadContent;
+            boolean simulateVersionMismatch;
+            boolean simulateParseError;
+            boolean lastVersionCallbackAllowed;
+
+            public FakeMotionImportResult importMotion(
+                    FakeModelTrack track, File file, boolean overwrite, FakeMotionImportCallback callback) {
+                this.lastFile = file;
+                this.lastOverwrite = overwrite;
+                try {
+                    this.lastReadContent = Files.readString(file.toPath(), StandardCharsets.UTF_8);
+                } catch (IOException ignored) {
+                    this.lastReadContent = null;
+                }
+                if (simulateParseError) {
+                    callback.onParseError(file.getName());
+                    return null;
+                }
+                if (simulateVersionMismatch) {
+                    boolean allowed = callback.onVersionMismatch(file.getName(), 99, "3..3");
+                    this.lastVersionCallbackAllowed = allowed;
+                    if (!allowed) {
+                        return null;
+                    }
+                }
+                return new FakeMotionImportResult(1.5d, true);
             }
         }
 

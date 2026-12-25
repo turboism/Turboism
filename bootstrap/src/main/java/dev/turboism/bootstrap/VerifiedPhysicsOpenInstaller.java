@@ -2,6 +2,7 @@ package dev.turboism.bootstrap;
 
 import dev.turboism.adapter.cubism.optimization.physicsopen.PhysicsOpenTarget;
 import dev.turboism.adapter.cubism.optimization.physicsopen.PhysicsOpenTransformer;
+import dev.turboism.mapping.verification.ArtifactJarSession;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import java.io.IOException;
 import java.io.InputStream;
@@ -64,7 +65,8 @@ final class VerifiedPhysicsOpenInstaller implements AutoCloseable {
      */
     static byte[] readHostClass(final Path artifact, final String internalName) throws IOException {
         final String entryName = internalName + CLASS_EXTENSION;
-        try (JarFile jar = new JarFile(artifact.toFile())) {
+        try (ArtifactJarSession.JarHandle handle = ArtifactJarSession.openJar(artifact)) {
+            final JarFile jar = handle.jar();
             final JarEntry entry = jar.getJarEntry(entryName);
             if (entry == null) {
                 throw new IllegalStateException("reviewed physics-open host class is absent: " + entryName);

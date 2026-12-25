@@ -4,6 +4,7 @@ import dev.turboism.adapter.cubism.editor.EditorMocExportAccess;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
+import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorMocExportSelectorContract;
 import dev.turboism.sdk.cubism.command.EditorAnimatedGifExportOptions;
@@ -12,9 +13,11 @@ import dev.turboism.sdk.cubism.command.EditorEmbeddedModelExportOptions;
 import dev.turboism.sdk.cubism.command.EditorModelTrackSelectionOptions;
 import dev.turboism.sdk.cubism.command.EditorModelTrackTarget;
 import dev.turboism.sdk.cubism.command.EditorMotionExportOptions;
+import dev.turboism.sdk.cubism.command.EditorMotionImportOptions;
 import dev.turboism.sdk.cubism.command.EditorParameterizedCommand;
 import dev.turboism.sdk.cubism.command.EditorPngSequenceExportOptions;
 import dev.turboism.sdk.cubism.command.EditorVideoExportOptions;
+import dev.turboism.sdk.cubism.command.MtnMotionNormalizer;
 import dev.turboism.sdk.cubism.model.CubismExportTexture;
 import dev.turboism.sdk.cubism.model.CubismMocExport;
 import dev.turboism.sdk.cubism.model.CubismMocExportSettings;
@@ -22,6 +25,7 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
+import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -93,6 +97,18 @@ final class VerifiedEditorFileCommandOperations {
     static final String MOTION_EXPORT_JSON = "cubism.editor-command.file.motion.export-json";
     static final String MOTION_RESULT_SUCCESS = "cubism.editor-command.file.motion.result-success";
     static final String MOTION_RESULT_JSON = "cubism.editor-command.file.motion.result-json";
+    static final String MOTION_IMPORTER_INSTANCE = "cubism.editor-command.file.motion.importer-instance";
+    static final String MOTION_IMPORT_JSON = "cubism.editor-command.file.motion.import-json";
+    static final String MOTION_IMPORT_RESULT_DURATION = "cubism.editor-command.file.motion.import-result-duration";
+    static final String MOTION_IMPORT_RESULT_BEZIER_RESTRICTED =
+            "cubism.editor-command.file.motion.import-result-bezier-restricted";
+    static final String MOTION_IMPORT_CALLBACK = "cubism.editor-command.file.motion.import-callback";
+    static final String MOTION_IMPORT_CALLBACK_VERSION = "cubism.editor-command.file.motion.import-callback-version";
+    static final String MOTION_IMPORT_CALLBACK_ERROR = "cubism.editor-command.file.motion.import-callback-error";
+
+    private static final long MAX_MOTION_IMPORT_BYTES = MtnMotionNormalizer.MAX_MTN_BYTES;
+    private static final int MAX_MOTION_JSON_DEPTH = 64;
+    private static final int SUPPORTED_MOTION3_VERSION = 3;
 
     static final String MEDIA_APP_CTRL_INSTANCE = "cubism.editor-command.file.media.app-ctrl-instance";
     static final String MEDIA_SCENE_WIDTH = "cubism.editor-command.file.media.scene-width";
@@ -652,6 +668,306 @@ final class VerifiedEditorFileCommandOperations {
         }
         if (json == null || json.isBlank()) return failed(command);
         return writeUtf8(command, json);
+    }
+
+    EditorCommandResult importMotion(final ResolvedEditorFileCommand command) {
+        if (!admit(command)) return rejected(command);
+        final boolean hasCallbackImporter =
+                hasAll(MOTION_IMPORT_CALLBACK, MOTION_IMPORT_CALLBACK_VERSION, MOTION_IMPORT_CALLBACK_ERROR);
+        if (!hasAll(
+                appInstanceAlias,
+                VerifiedTypedEditorCommandOperations.Aliases.CANVAS_CURRENT_VIEW_CONTEXT,
+                VerifiedTypedEditorCommandOperations.Aliases.FILE_SCENE_DOCUMENT,
+                SCENE_ANIMATION,
+                ANIMATION_CURRENT_SCENE,
+                SCENE_ALL_TRACKS,
+                TRACK_LIVE2D_MODEL,
+                MOTION_IMPORTER_INSTANCE,
+                MOTION_IMPORT_JSON,
+                MOTION_IMPORT_RESULT_DURATION,
+                MOTION_IMPORT_RESULT_BEZIER_RESTRICTED)) {
+            return unavailable(command);
+        }
+        final Path sourcePath = command.file();
+        if (sourcePath == null || !Files.isRegularFile(sourcePath)) {
+            return rejected(command);
+        }
+        final Path fileName = sourcePath.getFileName();
+        final String lowerFileName = fileName == null ? "" : fileName.toString().toLowerCase(Locale.ROOT);
+        final boolean isMtn = lowerFileName.endsWith(".mtn");
+        final boolean isJson = lowerFileName.endsWith(".json");
+        if (!isMtn && !isJson) {
+            return rejected(command);
+        }
+        final long fileSize;
+        try {
+            fileSize = Files.size(sourcePath);
+        } catch (IOException failure) {
+            return failed(command);
+        }
+        if (fileSize <= 0L || fileSize > MAX_MOTION_IMPORT_BYTES) {
+            return rejected(command);
+        }
+
+        final Object sceneDoc = activeSceneDocument();
+        if (sceneDoc == null) return invalidState(command);
+        final EditorMotionImportOptions importOptions =
+                command.options().orElse(null) instanceof EditorMotionImportOptions explicit
+                        ? explicit
+                        : EditorMotionImportOptions.defaults();
+        final Object modelTrack = resolveLive2DModelTrack(importOptions.targetTrack());
+        if (modelTrack == null) return invalidState(command);
+
+        Path tempMotionFile = null;
+        try {
+            final File hostInputFile;
+            if (isMtn) {
+                final String mtnText = Files.readString(sourcePath, StandardCharsets.UTF_8);
+                final MtnMotionNormalizer.NormalizedMotion normalized =
+                        MtnMotionNormalizer.normalize(mtnText, importOptions.mtnSimplificationThreshold());
+                tempMotionFile = Files.createTempFile("turboism-mtn-import-", ".motion3.json");
+                Files.writeString(tempMotionFile, normalized.motion3Json(), StandardCharsets.UTF_8);
+                hostInputFile = tempMotionFile.toFile();
+            } else {
+                final String jsonText = Files.readString(sourcePath, StandardCharsets.UTF_8);
+                final MotionJsonPreflight preflight = preflightMotionJson(jsonText);
+                if (!preflight.validSyntax()) {
+                    return failed(command);
+                }
+                if (!hasCallbackImporter
+                        && importOptions.versionMismatchPolicy()
+                                == EditorMotionImportOptions.VersionMismatchPolicy.REJECT
+                        && (!preflight.hasIntegerVersion() || preflight.version() != SUPPORTED_MOTION3_VERSION)) {
+                    return failed(command);
+                }
+                hostInputFile = sourcePath.toFile();
+            }
+            if (hostInputFile == null) {
+                return failed(command);
+            }
+
+            final Object importer = resolver.readStaticField(MOTION_IMPORTER_INSTANCE);
+            if (importer == null) {
+                return failed(command);
+            }
+            final Object rawResult;
+            if (hasCallbackImporter) {
+                final MotionImportCallbackState callbackState = new MotionImportCallbackState(
+                        importOptions.versionMismatchPolicy() == EditorMotionImportOptions.VersionMismatchPolicy.ALLOW);
+                final Object callbackProxy = createMotionImportCallbackProxy(callbackState);
+                rawResult = resolver.invoke(
+                        MOTION_IMPORT_JSON,
+                        importer,
+                        modelTrack,
+                        hostInputFile,
+                        importOptions.overwriteExistingKeyframes(),
+                        callbackProxy);
+                if (callbackState.parseFailed || callbackState.versionRejected) {
+                    return failed(command);
+                }
+            } else {
+                rawResult = resolver.invoke(
+                        MOTION_IMPORT_JSON,
+                        importer,
+                        modelTrack,
+                        hostInputFile,
+                        importOptions.overwriteExistingKeyframes());
+            }
+            if (rawResult == null) {
+                return failed(command);
+            }
+            final Object rawDuration = resolver.invoke(MOTION_IMPORT_RESULT_DURATION, rawResult);
+            if (!(rawDuration instanceof Number duration) || !Double.isFinite(duration.doubleValue())) {
+                return failed(command);
+            }
+            return executed(command);
+        } catch (IllegalArgumentException | IOException failure) {
+            return failed(command);
+        } finally {
+            if (tempMotionFile != null) {
+                try {
+                    Files.deleteIfExists(tempMotionFile);
+                } catch (IOException ignored) {
+                    // Best-effort deterministic cleanup of normalized temporary motion file.
+                }
+            }
+        }
+    }
+
+    private Object createMotionImportCallbackProxy(final MotionImportCallbackState state) {
+        final StaticSelector callbackSelector = resolver.verifiedSelector(MOTION_IMPORT_CALLBACK);
+        final StaticSelector versionSelector = resolver.verifiedSelector(MOTION_IMPORT_CALLBACK_VERSION);
+        final StaticSelector errorSelector = resolver.verifiedSelector(MOTION_IMPORT_CALLBACK_ERROR);
+        final ClassLoader hostLoader = resolver.hostClassLoader();
+        final Class<?> callbackInterface;
+        try {
+            callbackInterface =
+                    hostLoader.loadClass(callbackSelector.ownerInternalName().replace('/', '.'));
+        } catch (ClassNotFoundException failure) {
+            throw new IllegalStateException("Verified motion import callback interface could not be loaded", failure);
+        }
+        final String versionMethodName = versionSelector.memberName();
+        final String errorMethodName = errorSelector.memberName();
+        return Proxy.newProxyInstance(hostLoader, new Class<?>[] {callbackInterface}, (proxy, method, args) -> {
+            if (method.getDeclaringClass() == Object.class) {
+                return switch (method.getName()) {
+                    case "toString" -> "TurboismMotionImportCallbackProxy";
+                    case "hashCode" -> System.identityHashCode(proxy);
+                    case "equals" -> proxy == (args == null || args.length == 0 ? null : args[0]);
+                    default -> null;
+                };
+            }
+            final int argCount = args == null ? 0 : args.length;
+            if (method.getName().equals(versionMethodName) && argCount == 3) {
+                state.versionMismatchObserved = true;
+                if (!state.allowVersionMismatch) {
+                    state.versionRejected = true;
+                    return Boolean.FALSE;
+                }
+                return Boolean.TRUE;
+            }
+            if (method.getName().equals(errorMethodName) && argCount == 1) {
+                state.parseFailed = true;
+                return null;
+            }
+            return null;
+        });
+    }
+
+    private static MotionJsonPreflight preflightMotionJson(final String text) {
+        if (text == null || text.isBlank()) {
+            return MotionJsonPreflight.invalid();
+        }
+        final int length = text.length();
+        int depth = 0;
+        boolean inString = false;
+        boolean escaped = false;
+        boolean sawObjectStart = false;
+        for (int i = 0; i < length; i++) {
+            final char c = text.charAt(i);
+            if (inString) {
+                if (escaped) {
+                    escaped = false;
+                } else if (c == '\\') {
+                    escaped = true;
+                } else if (c == '"') {
+                    inString = false;
+                }
+                continue;
+            }
+            switch (c) {
+                case '"' -> inString = true;
+                case '{', '[' -> {
+                    if (depth == 0) {
+                        if (c != '{' || sawObjectStart) {
+                            return MotionJsonPreflight.invalid();
+                        }
+                        sawObjectStart = true;
+                    }
+                    depth++;
+                    if (depth > MAX_MOTION_JSON_DEPTH) {
+                        return MotionJsonPreflight.invalid();
+                    }
+                }
+                case '}', ']' -> {
+                    depth--;
+                    if (depth < 0) {
+                        return MotionJsonPreflight.invalid();
+                    }
+                }
+                default -> {
+                    if (depth == 0 && !Character.isWhitespace(c)) {
+                        return MotionJsonPreflight.invalid();
+                    }
+                }
+            }
+        }
+        if (inString || depth != 0 || !sawObjectStart) {
+            return MotionJsonPreflight.invalid();
+        }
+        final Integer version = extractTopLevelIntField(text, "Version");
+        return version == null ? new MotionJsonPreflight(true, false, 0) : new MotionJsonPreflight(true, true, version);
+    }
+
+    private static Integer extractTopLevelIntField(final String json, final String fieldName) {
+        final int length = json.length();
+        int depth = 0;
+        boolean inString = false;
+        boolean escaped = false;
+        int stringStart = -1;
+        for (int i = 0; i < length; i++) {
+            final char c = json.charAt(i);
+            if (inString) {
+                if (escaped) {
+                    escaped = false;
+                } else if (c == '\\') {
+                    escaped = true;
+                } else if (c == '"') {
+                    inString = false;
+                    if (depth == 1 && stringStart >= 0) {
+                        final String candidate = json.substring(stringStart, i);
+                        if (fieldName.equals(candidate)) {
+                            int j = i + 1;
+                            while (j < length && Character.isWhitespace(json.charAt(j))) {
+                                j++;
+                            }
+                            if (j < length && json.charAt(j) == ':') {
+                                j++;
+                                while (j < length && Character.isWhitespace(json.charAt(j))) {
+                                    j++;
+                                }
+                                final int numStart = j;
+                                if (j < length && (json.charAt(j) == '-' || json.charAt(j) == '+')) {
+                                    j++;
+                                }
+                                while (j < length && Character.isDigit(json.charAt(j))) {
+                                    j++;
+                                }
+                                if (j > numStart) {
+                                    final char after = j < length ? json.charAt(j) : '}';
+                                    if (after == ',' || after == '}' || Character.isWhitespace(after)) {
+                                        try {
+                                            return Integer.parseInt(json.substring(numStart, j));
+                                        } catch (NumberFormatException ignored) {
+                                            return null;
+                                        }
+                                    }
+                                }
+                                return null;
+                            }
+                        }
+                    }
+                    stringStart = -1;
+                }
+                continue;
+            }
+            if (c == '"') {
+                inString = true;
+                stringStart = i + 1;
+            } else if (c == '{' || c == '[') {
+                depth++;
+            } else if (c == '}' || c == ']') {
+                depth--;
+            }
+        }
+        return null;
+    }
+
+    private static final class MotionImportCallbackState {
+        final boolean allowVersionMismatch;
+        boolean versionMismatchObserved;
+        boolean versionRejected;
+        boolean parseFailed;
+
+        MotionImportCallbackState(final boolean allowVersionMismatch) {
+            this.allowVersionMismatch = allowVersionMismatch;
+        }
+    }
+
+    private record MotionJsonPreflight(boolean validSyntax, boolean hasIntegerVersion, int version) {
+        static MotionJsonPreflight invalid() {
+            return new MotionJsonPreflight(false, false, 0);
+        }
     }
 
     EditorCommandResult exportPhysicsSettings(final ResolvedEditorFileCommand command) {
