@@ -506,9 +506,11 @@ final class HostConnectionBinding {
 
     void bindHistorySnapshotProvider(
             final dev.turboism.adapter.cubism.editor.history.EditorHistorySnapshotProvider provider) {
+        Objects.requireNonNull(provider, "provider");
         synchronized (monitor) {
-            this.historySnapshotProvider = Objects.requireNonNull(provider, "provider");
+            this.historySnapshotProvider = provider;
         }
+        coordinators.nativeEditIngress().setStandaloneManagerObserver(provider::recordStandaloneNativeObservation);
     }
 
     Optional<VerifiedMemberResolver> optionalSwingHistoryResolver() {

@@ -67,11 +67,17 @@ final class SwingUndoDecoderRegistryTest {
                 .orElseThrow();
         final Map<String, String> domainIndex = SwingUndoDomainClassifier.domainIndex(resolver);
 
-        // Collect all concrete UndoableEdit class selectors (81 edit subclasses + 1 UndoManager = 82 concrete classes)
+        // Collect all concrete UndoableEdit class selectors (81 edit subclasses + non-edit host classes)
+        final Set<String> nonEditClassAliases = Set.of(
+                EditorSwingHistorySliceLoader.MANAGER_CLASS_ALIAS,
+                EditorSwingHistorySliceLoader.MANAGER_INTERFACE_CLASS_ALIAS,
+                EditorSwingHistorySliceLoader.ALT_MANAGER_CLASS_ALIAS,
+                EditorSwingHistorySliceLoader.TABLE_CLASS_ALIAS,
+                EditorSwingHistorySliceLoader.TABLE_CELL_EDITOR_CLASS_ALIAS,
+                EditorSwingHistorySliceLoader.BASE_EDIT_CLASS_ALIAS);
         final Set<String> concreteEditOwners = resolver.verifiedSelectors().stream()
                 .filter(s -> s.kind() == StaticSelector.Kind.CLASS)
-                .filter(s -> !EditorSwingHistorySliceLoader.MANAGER_CLASS_ALIAS.equals(s.alias()))
-                .filter(s -> !EditorSwingHistorySliceLoader.BASE_EDIT_CLASS_ALIAS.equals(s.alias()))
+                .filter(s -> !nonEditClassAliases.contains(s.alias()))
                 .map(StaticSelector::ownerInternalName)
                 .collect(Collectors.toSet());
 
