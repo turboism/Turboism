@@ -3613,6 +3613,7 @@ public final class EditorModelVerificationManifest {
         values.addAll(EditorTextureSelectorContract.REGISTER_BIND_REQUIRED_ALIASES);
         values.addAll(EditorTextureSelectorContract.DECODE_ORACLE_ALIASES);
         values.addAll(EditorTextureSelectorContract.TEXTURE_INPUT_OBSERVE_ALIASES);
+        values.addAll(EditorTextureSelectorContract.REBIND_REQUIRED_ALIASES);
         values.addAll(EditorSourceTriangulationSelectorContract.NEW_ALIASES);
         values.addAll(EditorRenderPixelsSelectorContract.NEW_ALIASES);
         values.addAll(EditorMocExportSelectorContract.NEW_ALIASES);
@@ -3670,6 +3671,7 @@ public final class EditorModelVerificationManifest {
         values.addAll(EditorTextureSelectorContract.REGISTER_BIND_REQUIRED_ALIASES);
         values.addAll(EditorTextureSelectorContract.DECODE_ORACLE_ALIASES);
         values.addAll(EditorTextureSelectorContract.TEXTURE_INPUT_OBSERVE_ALIASES);
+        values.addAll(EditorTextureSelectorContract.REBIND_REQUIRED_ALIASES);
         values.addAll(EditorSourceTriangulationSelectorContract.NEW_ALIASES);
         values.addAll(EditorRenderPixelsSelectorContract.NEW_ALIASES);
         values.addAll(EditorMocExportSelectorContract.NEW_ALIASES);
@@ -4080,7 +4082,9 @@ public final class EditorModelVerificationManifest {
                                     EditorTextureSelectorContract.DECODE_ORACLE_ALIASES),
                             union(
                                     union(
-                                            EditorTextureSelectorContract.TEXTURE_INPUT_OBSERVE_ALIASES,
+                                            union(
+                                                    EditorTextureSelectorContract.TEXTURE_INPUT_OBSERVE_ALIASES,
+                                                    EditorTextureSelectorContract.REBIND_REQUIRED_ALIASES),
                                             EditorSourceTriangulationSelectorContract.NEW_ALIASES),
                                     union(
                                             union(
