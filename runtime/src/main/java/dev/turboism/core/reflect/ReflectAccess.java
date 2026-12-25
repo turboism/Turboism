@@ -4,7 +4,10 @@ import java.lang.reflect.AccessibleObject;
 import java.lang.reflect.Field;
 import java.lang.reflect.InaccessibleObjectException;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 
 /**
  * Single entry point for locating and opening host members that are not public.
@@ -42,7 +45,146 @@ public final class ReflectAccess {
 
     private static final Class<?>[] NO_PARAMETER_TYPES = new Class<?>[0];
 
+    private static final ClassValue<List<Class<?>>> HIERARCHY = new ClassValue<>() {
+        @Override
+        protected List<Class<?>> computeValue(final Class<?> type) {
+            final List<Class<?>> chain = new ArrayList<>();
+            for (Class<?> current = type;
+                    current != null && current != Object.class;
+                    current = current.getSuperclass()) {
+                chain.add(current);
+            }
+            return List.copyOf(chain);
+        }
+    };
+
+    private static final ClassValue<List<Field>> DECLARED_FIELDS_UP = new ClassValue<>() {
+        @Override
+        protected List<Field> computeValue(final Class<?> type) {
+            final List<Field> fields = new ArrayList<>();
+            for (final Class<?> current : HIERARCHY.get(type)) {
+                fields.addAll(Arrays.asList(current.getDeclaredFields()));
+            }
+            return List.copyOf(fields);
+        }
+    };
+
+    private static final ClassValue<List<Method>> DECLARED_METHODS_UP = new ClassValue<>() {
+        @Override
+        protected List<Method> computeValue(final Class<?> type) {
+            final List<Method> methods = new ArrayList<>();
+            for (Class<?> current = type; current != null; current = current.getSuperclass()) {
+                methods.addAll(Arrays.asList(current.getDeclaredMethods()));
+            }
+            return List.copyOf(methods);
+        }
+    };
+
     private ReflectAccess() {}
+
+    /**
+     * Returns the class hierarchy starting at {@code type} and walking superclasses, excluding
+     * {@link Object}.
+     *
+     * <p>The result is cached per class via {@link ClassValue} so unloaded classloaders are never
+     * retained.</p>
+     *
+     * @param type the starting class; {@code null} or {@link Object} yields an empty list
+     * @return immutable list of classes from {@code type} up to (excluding) {@link Object}
+     */
+    public static List<Class<?>> classHierarchy(final Class<?> type) {
+        if (type == null || type == Object.class) {
+            return List.of();
+        }
+        return HIERARCHY.get(type);
+    }
+
+    /**
+     * Returns all declared fields across {@code type} and its superclasses (excluding {@link Object}).
+     *
+     * <p>Fields are returned in subclass-first order and are not opened by this method.</p>
+     *
+     * @param type the starting class; {@code null} yields an empty list
+     * @return immutable list of declared fields across the class hierarchy
+     */
+    public static List<Field> declaredFieldsUp(final Class<?> type) {
+        if (type == null || type == Object.class) {
+            return List.of();
+        }
+        return DECLARED_FIELDS_UP.get(type);
+    }
+
+    /**
+     * Returns all declared fields across at most {@code maxDepth} classes starting from {@code type}
+     * and walking superclasses (excluding {@link Object}).
+     *
+     * @param type the starting class; {@code null} yields an empty list
+     * @param maxDepth maximum number of classes in the hierarchy to inspect
+     * @return immutable list of declared fields within the depth bound
+     */
+    public static List<Field> declaredFieldsUp(final Class<?> type, final int maxDepth) {
+        if (type == null || type == Object.class || maxDepth <= 0) {
+            return List.of();
+        }
+        final List<Class<?>> chain = HIERARCHY.get(type);
+        if (maxDepth >= chain.size()) {
+            return DECLARED_FIELDS_UP.get(type);
+        }
+        final List<Field> fields = new ArrayList<>();
+        for (int i = 0; i < maxDepth; i++) {
+            fields.addAll(Arrays.asList(chain.get(i).getDeclaredFields()));
+        }
+        return List.copyOf(fields);
+    }
+
+    /**
+     * Returns all declared methods across {@code type} and its superclasses (including {@link Object}).
+     *
+     * <p>Methods are returned in subclass-first order and are not opened by this method.</p>
+     *
+     * @param type the starting class; {@code null} yields an empty list
+     * @return immutable list of declared methods across the class hierarchy
+     */
+    public static List<Method> declaredMethodsUp(final Class<?> type) {
+        if (type == null) {
+            return List.of();
+        }
+        return DECLARED_METHODS_UP.get(type);
+    }
+
+    /**
+     * Finds a public method with the exact signature declared on a public class or interface in
+     * {@code type}'s hierarchy, suitable for unreflection via {@link java.lang.invoke.MethodHandles#publicLookup()}
+     * without requiring {@link #open(AccessibleObject)}.
+     *
+     * @param type the starting class or interface; {@code null} yields {@code null}
+     * @param name the method name; {@code null} yields {@code null}
+     * @param parameterTypes exact parameter types; {@code null} is treated as no parameters
+     * @return a public method declared on a public type, or {@code null} if none exists
+     */
+    public static Method findPublicMethod(final Class<?> type, final String name, final Class<?>... parameterTypes) {
+        if (type == null || name == null) {
+            return null;
+        }
+        final Class<?>[] parameters = parameterTypes == null ? NO_PARAMETER_TYPES : parameterTypes;
+        if (Modifier.isPublic(type.getModifiers())) {
+            try {
+                final Method method = MethodHandleCache.method(type, name, parameters);
+                if (Modifier.isPublic(method.getDeclaringClass().getModifiers())) {
+                    return method;
+                }
+            } catch (NoSuchMethodException ignored) {
+                return null;
+            }
+        }
+        for (final Class<?> iface : type.getInterfaces()) {
+            final Method candidate = findPublicMethod(iface, name, parameters);
+            if (candidate != null) {
+                return candidate;
+            }
+        }
+        return findPublicMethod(type.getSuperclass(), name, parameters);
+    }
 
     /**
      * Makes {@code member} accessible and returns it.

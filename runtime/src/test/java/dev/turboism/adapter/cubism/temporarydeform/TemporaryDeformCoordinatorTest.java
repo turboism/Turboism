@@ -105,6 +105,34 @@ class TemporaryDeformCoordinatorTest {
     }
 
     @Test
+    void repaintCanvasFallsBackToCompletePackUpdateProjectAcrossRepeatedFrames() {
+        final AtomicInteger projectUpdates = new AtomicInteger();
+        final class FakePack {
+            @SuppressWarnings("unused")
+            public void updateProject() {
+                projectUpdates.incrementAndGet();
+            }
+        }
+        final FakePack pack = new FakePack();
+        final class FakeModelingView {
+            @SuppressWarnings("unused")
+            public FakePack getCompletePack() {
+                return pack;
+            }
+        }
+        final FakeModelingView view = new FakeModelingView();
+        final TemporaryDeformCoordinator coordinator = new TemporaryDeformCoordinator();
+        try {
+            coordinator.repaintCanvas(view, null);
+            coordinator.repaintCanvas(view, null);
+            coordinator.repaintCanvas(view, null);
+            assertEquals(3, projectUpdates.get());
+        } finally {
+            coordinator.close();
+        }
+    }
+
+    @Test
     void toolDetailDropdownReconciliationSuppressesSpuriousNativeSelectionEvents() throws Exception {
         final Path resolvedJar =
                 TemporaryDeformNativeTransformerTest.resolveFirstAvailableCubismJar("5.3.03", "5.3.02");

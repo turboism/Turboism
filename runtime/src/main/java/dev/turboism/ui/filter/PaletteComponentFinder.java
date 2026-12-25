@@ -271,31 +271,25 @@ final class PaletteComponentFinder {
                 return tree;
             }
         }
-        Class<?> type = table.getClass();
-        int depth = 0;
-        while (type != null && depth < 4) {
-            for (Field field : type.getDeclaredFields()) {
-                if (java.lang.reflect.Modifier.isStatic(field.getModifiers())) {
-                    continue;
-                }
-                try {
-                    ReflectAccess.open(field);
-                    final Object value = field.get(table);
-                    if (value instanceof JTree tree) {
-                        return tree;
-                    }
-                    if (value instanceof JComponent component) {
-                        final JTree nested = findTreeInComponent(component);
-                        if (nested != null) {
-                            return nested;
-                        }
-                    }
-                } catch (ReflectiveOperationException | LinkageError ignored) {
-                    // Try the next field.
-                }
+        for (Field field : ReflectAccess.declaredFieldsUp(table.getClass(), 4)) {
+            if (java.lang.reflect.Modifier.isStatic(field.getModifiers())) {
+                continue;
             }
-            type = type.getSuperclass();
-            depth++;
+            try {
+                ReflectAccess.open(field);
+                final Object value = field.get(table);
+                if (value instanceof JTree tree) {
+                    return tree;
+                }
+                if (value instanceof JComponent component) {
+                    final JTree nested = findTreeInComponent(component);
+                    if (nested != null) {
+                        return nested;
+                    }
+                }
+            } catch (ReflectiveOperationException | LinkageError ignored) {
+                // Try the next field.
+            }
         }
         return null;
     }

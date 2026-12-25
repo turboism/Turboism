@@ -107,6 +107,153 @@ class NativeTemporaryDeformMultiTargetTest {
         assertEquals(new ModelObjectId("Warp_1"), warp.targetId());
     }
 
+    @Test
+    void rotationDeformerFallsBackToOriginVectorWhenScalarOriginMethodsAreAbsent() throws Exception {
+        final MinimalSource source = new MinimalSource("Rot_Fallback");
+        final OriginVectorForm form = new OriginVectorForm(4.0F, 6.0F, 10.0F, 1.0F);
+        final InterpolatedRotationDeformer deformer = new InterpolatedRotationDeformer(source, form);
+        final NoUpdateModel model = new NoUpdateModel();
+
+        final NativeRotationDeformerTargetAdapter adapter = new NativeRotationDeformerTargetAdapter(
+                deformer, model, 2, NativeTemporaryDeformMultiTargetTest.class.getClassLoader());
+
+        assertEquals(new Point2(4.0F, 6.0F), adapter.origin());
+        adapter.snapshotStrokeBaseline();
+        adapter.applyTransformDelta(new Point2(3.0F, -1.0F), 15.0F, 2.0F);
+        assertEquals(new Point2(7.0F, 5.0F), adapter.origin());
+        assertEquals(25.0F, adapter.angleDegrees(), 1e-5F);
+        assertEquals(2.0F, adapter.scale(), 1e-5F);
+
+        // Second drag frame reuses cached negative Optional.empty() for missing setOriginX/model.update/setUpdatedFlag.
+        adapter.applyTransformDelta(new Point2(-2.0F, 4.0F), -5.0F, 0.5F);
+        assertEquals(new Point2(2.0F, 10.0F), adapter.origin());
+        assertEquals(5.0F, adapter.angleDegrees(), 1e-5F);
+        assertEquals(0.5F, adapter.scale(), 1e-5F);
+        adapter.clearStrokeBaseline();
+    }
+
+    @Test
+    void artMeshTargetHandlesMissingModelUpdateAndSourceFlagAcrossRepeatedFrames() throws Exception {
+        final MinimalSource source = new MinimalSource("ArtMesh_Minimal");
+        final List<FakePointRef> refs = List.of(new FakePointRef(1.0F, 2.0F), new FakePointRef(3.0F, 4.0F));
+        final MinimalArtMesh mesh = new MinimalArtMesh(source, refs);
+        final NoUpdateModel model = new NoUpdateModel();
+
+        final NativeArtMeshTargetAdapter adapter = new NativeArtMeshTargetAdapter(
+                mesh, model, 2, NativeTemporaryDeformMultiTargetTest.class.getClassLoader());
+
+        assertEquals(List.of(new Point2(1.0F, 2.0F), new Point2(3.0F, 4.0F)), adapter.vertices());
+        assertEquals(List.of(new Point2(1.0F, 2.0F), new Point2(3.0F, 4.0F)), adapter.vertices());
+    }
+
+    public static final class MinimalSource {
+        private final String id;
+
+        MinimalSource(final String id) {
+            this.id = id;
+        }
+
+        public String getId() {
+            return id;
+        }
+    }
+
+    public static final class NoUpdateModel {}
+
+    public static final class MutableOriginVec {
+        private float x;
+        private float y;
+
+        MutableOriginVec(final float x, final float y) {
+            this.x = x;
+            this.y = y;
+        }
+
+        public float getX() {
+            return x;
+        }
+
+        public float getY() {
+            return y;
+        }
+
+        public void setX(final float x) {
+            this.x = x;
+        }
+
+        public void setY(final float y) {
+            this.y = y;
+        }
+    }
+
+    public static final class OriginVectorForm {
+        private final MutableOriginVec origin;
+        private float angle;
+        private float scale;
+
+        OriginVectorForm(final float x, final float y, final float angle, final float scale) {
+            this.origin = new MutableOriginVec(x, y);
+            this.angle = angle;
+            this.scale = scale;
+        }
+
+        public MutableOriginVec getOrigin() {
+            return origin;
+        }
+
+        public float getAngle() {
+            return angle;
+        }
+
+        public void setAngle(final float angle) {
+            this.angle = angle;
+        }
+
+        public float getScale() {
+            return scale;
+        }
+
+        public void setScale(final float scale) {
+            this.scale = scale;
+        }
+    }
+
+    public static final class InterpolatedRotationDeformer {
+        private final MinimalSource source;
+        private final OriginVectorForm form;
+
+        InterpolatedRotationDeformer(final MinimalSource source, final OriginVectorForm form) {
+            this.source = source;
+            this.form = form;
+        }
+
+        public MinimalSource getSource() {
+            return source;
+        }
+
+        public OriginVectorForm getInterpolatedForm() {
+            return form;
+        }
+    }
+
+    public static final class MinimalArtMesh {
+        private final MinimalSource source;
+        private final List<FakePointRef> refs;
+
+        MinimalArtMesh(final MinimalSource source, final List<FakePointRef> refs) {
+            this.source = source;
+            this.refs = refs;
+        }
+
+        public MinimalSource getSource() {
+            return source;
+        }
+
+        public List<FakePointRef> getAllPointRefEx() {
+            return refs;
+        }
+    }
+
     public static final class FakeSource {
         private final String id;
         final AtomicInteger updatedFlags = new AtomicInteger();

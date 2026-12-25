@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.interpolation;
 
+import dev.turboism.core.reflect.ReflectAccess;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
@@ -74,7 +75,7 @@ final class LocalFormState {
             default -> throw new IllegalArgumentException("form");
         };
         var fields = new ArrayList<java.lang.reflect.Field>();
-        for (Class<?> c = form; c != Object.class; c = c.getSuperclass()) {
+        for (final Class<?> c : ReflectAccess.classHierarchy(form)) {
             Set<String> expected = FIELDS.get(c.getSimpleName());
             if (expected == null) throw new IllegalArgumentException("unknown superclass");
             var found = new java.util.HashSet<String>();

@@ -193,7 +193,7 @@ final class NativeMeshMirrorCounterpartOps {
 
     private static Constructor<?> edgeConstructor(final Class<?> sourceType, final Object edgeType) {
         final Class<?> edgeClass = edgeType == null ? null : edgeType.getClass().getEnclosingClass();
-        for (Class<?> current = sourceType; current != null; current = current.getSuperclass()) {
+        for (final Class<?> current : ReflectAccess.classHierarchy(sourceType)) {
             if (edgeClass != null && current == edgeClass) break;
             final Constructor<?> constructor = threeArgumentEdgeConstructor(current);
             if (constructor != null) return constructor;

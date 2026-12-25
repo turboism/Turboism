@@ -2,6 +2,8 @@ package dev.turboism.adapter.cubism.temporarydeform;
 
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
+import dev.turboism.core.reflect.HostClassCache;
+import dev.turboism.core.reflect.ReflectHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformOption;
@@ -11,13 +13,14 @@ import java.awt.Container;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
-import java.lang.reflect.Field;
+import java.lang.invoke.MethodHandle;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.WeakHashMap;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
@@ -78,17 +81,18 @@ final class NativeTemporaryDeformToolDetailAdapter {
             if (comboBox == null) {
                 return;
             }
-            final Field onSelectedField = findField(comboBox.getClass(), ON_SELECTED_FIELD);
-            onSelectedField.setAccessible(true);
-            final Object originalFunc = onSelectedField.get(comboBox);
+            final Object originalFunc = ReflectHandles.invoke1(
+                    ReflectHandles.fieldGetter(comboBox.getClass(), ON_SELECTED_FIELD), comboBox);
             if (originalFunc == null) {
                 return;
             }
             final ClassLoader loader = comboBox.getClass().getClassLoader();
-            final Class<?> fn1Class = Class.forName(FUNCTION1_CLASS, false, loader);
-            final Object unitInstance = readStaticField(KOTLIN_UNIT_CLASS, KOTLIN_UNIT_INSTANCE, loader);
-            final Method invokeMethod = fn1Class.getMethod("invoke", Object.class);
-            final Method setOnSelected = comboBox.getClass().getMethod("setOnSelected", fn1Class);
+            final HostClassCache classes = new HostClassCache(loader);
+            final Class<?> fn1Class = classes.load(FUNCTION1_CLASS);
+            final Object unitInstance = ReflectHandles.invoke0(
+                    ReflectHandles.staticFieldGetter(classes.load(KOTLIN_UNIT_CLASS, true), KOTLIN_UNIT_INSTANCE));
+            final MethodHandle invokeMethod = ReflectHandles.method(fn1Class, "invoke", Object.class);
+            final MethodHandle setOnSelected = ReflectHandles.method(comboBox.getClass(), "setOnSelected", fn1Class);
 
             final Object wrapper = Proxy.newProxyInstance(loader, new Class<?>[] {fn1Class}, (proxy, method, args) -> {
                 if ("invoke".equals(method.getName()) && args != null && args.length == 1) {
@@ -101,12 +105,13 @@ final class NativeTemporaryDeformToolDetailAdapter {
                         return unitInstance;
                     }
                     onBeforeNativeSelected.run();
-                    return invokeMethod.invoke(originalFunc, selected);
+                    return ReflectHandles.invoke2(invokeMethod, originalFunc, selected);
                 }
                 return handleObjectMethod(proxy, method, args);
             });
-            setOnSelected.invoke(comboBox, wrapper);
+            ReflectHandles.invoke2(setOnSelected, comboBox, wrapper);
             state.comboBox = comboBox;
+            state.classes = classes;
             state.originalOnSelectedFunc = originalFunc;
             state.comboHooked = true;
         } catch (Throwable failure) {
@@ -174,13 +179,12 @@ final class NativeTemporaryDeformToolDetailAdapter {
             try {
                 if (state.comboBox != null) {
                     reconcileDropdown(state, List.of(), null);
-                    if (state.originalOnSelectedFunc != null) {
-                        final ClassLoader loader = state.comboBox.getClass().getClassLoader();
-                        final Class<?> fn1Class = Class.forName(FUNCTION1_CLASS, false, loader);
-                        state.comboBox
-                                .getClass()
-                                .getMethod("setOnSelected", fn1Class)
-                                .invoke(state.comboBox, state.originalOnSelectedFunc);
+                    if (state.originalOnSelectedFunc != null && state.classes != null) {
+                        final Class<?> fn1Class = state.classes.load(FUNCTION1_CLASS);
+                        ReflectHandles.invoke2(
+                                ReflectHandles.method(state.comboBox.getClass(), "setOnSelected", fn1Class),
+                                state.comboBox,
+                                state.originalOnSelectedFunc);
                     }
                 }
                 removeOptionsPanel(panel, state);
@@ -204,18 +208,21 @@ final class NativeTemporaryDeformToolDetailAdapter {
         }
         final boolean prevReconciling = state.reconciling;
         state.reconciling = true;
-        final Field suppressField = tryFindField(comboBox.getClass(), SUPPRESS_SELECTION_FIELD);
+        final Class<?> comboClass = comboBox.getClass();
+        final Optional<MethodHandle> suppressGetter =
+                ReflectHandles.optionalFieldGetter(comboClass, SUPPRESS_SELECTION_FIELD);
+        final Optional<MethodHandle> suppressSetter =
+                ReflectHandles.optionalFieldSetter(comboClass, SUPPRESS_SELECTION_FIELD);
         boolean prevSuppress = false;
         boolean suppressApplied = false;
         try {
             // Mute CComboBox2 action firing while model elements are updated or removed.
-            if (suppressField != null) {
-                suppressField.setAccessible(true);
-                prevSuppress = suppressField.getBoolean(comboBox);
-                suppressField.setBoolean(comboBox, true);
+            if (suppressGetter.isPresent() && suppressSetter.isPresent()) {
+                prevSuppress = Boolean.TRUE.equals(ReflectHandles.invoke1(suppressGetter.get(), comboBox));
+                ReflectHandles.invoke2(suppressSetter.get(), comboBox, true);
                 suppressApplied = true;
             }
-            final Object rawModel = comboBox.getClass().getMethod("getModel").invoke(comboBox);
+            final Object rawModel = ReflectHandles.invoke1(ReflectHandles.method(comboClass, "getModel"), comboBox);
             if (!(rawModel instanceof MutableComboBoxModel<?> model)) {
                 return;
             }
@@ -242,11 +249,13 @@ final class NativeTemporaryDeformToolDetailAdapter {
             }
             if (selectedItem != null) {
                 // Passing false keeps suppressFiringSelectionEvent true inside CComboBox2.setSelectedItem.
-                comboBox.getClass()
-                        .getMethod("setSelectedItem", Object.class, boolean.class)
-                        .invoke(comboBox, selectedItem, false);
+                ReflectHandles.invoke(
+                        ReflectHandles.method(comboClass, "setSelectedItem", Object.class, boolean.class),
+                        comboBox,
+                        selectedItem,
+                        false);
             }
-            comboBox.getClass().getMethod("updatePopupWidth").invoke(comboBox);
+            ReflectHandles.invoke1(ReflectHandles.method(comboClass, "updatePopupWidth"), comboBox);
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             RuntimeDiagnostics.warn(
@@ -256,8 +265,8 @@ final class NativeTemporaryDeformToolDetailAdapter {
         } finally {
             if (suppressApplied) {
                 try {
-                    suppressField.setBoolean(comboBox, prevSuppress);
-                } catch (IllegalAccessException ignored) {
+                    ReflectHandles.invoke2(suppressSetter.get(), comboBox, prevSuppress);
+                } catch (ReflectiveOperationException ignored) {
                 }
             }
             state.reconciling = prevReconciling;
@@ -306,7 +315,10 @@ final class NativeTemporaryDeformToolDetailAdapter {
         try {
             final Object warpSplitBox = readField(panel, WARP_SPLIT_BOX_FIELD);
             if (warpSplitBox != null) {
-                warpSplitBox.getClass().getMethod("setVisible", boolean.class).invoke(warpSplitBox, false);
+                ReflectHandles.invoke2(
+                        ReflectHandles.method(warpSplitBox.getClass(), "setVisible", boolean.class),
+                        warpSplitBox,
+                        false);
             }
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
@@ -437,7 +449,7 @@ final class NativeTemporaryDeformToolDetailAdapter {
             if (vbox == null) {
                 return null;
             }
-            final Object jc = vbox.getClass().getMethod("getJComponent").invoke(vbox);
+            final Object jc = ReflectHandles.invoke1(ReflectHandles.method(vbox.getClass(), "getJComponent"), vbox);
             return jc instanceof Container container ? container : null;
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
@@ -452,7 +464,7 @@ final class NativeTemporaryDeformToolDetailAdapter {
                 return -1;
             }
             final Object unbindSwing =
-                    unbindBtn.getClass().getMethod("getJButton").invoke(unbindBtn);
+                    ReflectHandles.invoke1(ReflectHandles.method(unbindBtn.getClass(), "getJButton"), unbindBtn);
             if (!(unbindSwing instanceof Component unbindComp)) {
                 return -1;
             }
@@ -485,27 +497,24 @@ final class NativeTemporaryDeformToolDetailAdapter {
         if (inspectorObject == null) {
             return null;
         }
-        final Object childrenObj = inspectorObject
-                .getClass()
-                .getMethod("getChildPropertyAndInspectors")
-                .invoke(inspectorObject);
+        final Object childrenObj = ReflectHandles.invoke1(
+                ReflectHandles.method(inspectorObject.getClass(), "getChildPropertyAndInspectors"), inspectorObject);
         if (!(childrenObj instanceof Iterable<?> iterable)) {
             return null;
         }
         for (final Object pair : iterable) {
-            for (final Field field : pair.getClass().getDeclaredFields()) {
-                field.setAccessible(true);
-                final Object candidate = field.get(pair);
+            for (final MethodHandle getter : ReflectHandles.declaredInstanceFieldGetters(pair.getClass())) {
+                final Object candidate = ReflectHandles.invoke1(getter, pair);
                 if (candidate == null) {
                     continue;
                 }
                 if (COMBO_BOX_CLASS.equals(candidate.getClass().getName())) {
                     return candidate;
                 }
-                final Field enumCombo = tryFindField(candidate.getClass(), ENUM_COMBO_FIELD);
-                if (enumCombo != null) {
-                    enumCombo.setAccessible(true);
-                    final Object combo = enumCombo.get(candidate);
+                final Optional<MethodHandle> enumCombo =
+                        ReflectHandles.optionalFieldGetter(candidate.getClass(), ENUM_COMBO_FIELD);
+                if (enumCombo.isPresent()) {
+                    final Object combo = ReflectHandles.invoke1(enumCombo.get(), candidate);
                     if (combo != null && COMBO_BOX_CLASS.equals(combo.getClass().getName())) {
                         return combo;
                     }
@@ -516,36 +525,7 @@ final class NativeTemporaryDeformToolDetailAdapter {
     }
 
     private static Object readField(final Object target, final String name) throws ReflectiveOperationException {
-        final Field field = findField(target.getClass(), name);
-        field.setAccessible(true);
-        return field.get(target);
-    }
-
-    private static Object readStaticField(final String className, final String fieldName, final ClassLoader loader)
-            throws ReflectiveOperationException {
-        final Class<?> type = Class.forName(className, true, loader);
-        final Field field = type.getField(fieldName);
-        return field.get(null);
-    }
-
-    private static Field findField(final Class<?> type, final String name) throws NoSuchFieldException {
-        final Field found = tryFindField(type, name);
-        if (found == null) {
-            throw new NoSuchFieldException(type.getName() + "." + name);
-        }
-        return found;
-    }
-
-    private static Field tryFindField(final Class<?> type, final String name) {
-        Class<?> current = type;
-        while (current != null) {
-            try {
-                return current.getDeclaredField(name);
-            } catch (NoSuchFieldException ignored) {
-                current = current.getSuperclass();
-            }
-        }
-        return null;
+        return ReflectHandles.invoke1(ReflectHandles.fieldGetter(target.getClass(), name), target);
     }
 
     private static Object handleObjectMethod(final Object proxy, final Method method, final Object[] args) {
@@ -561,6 +541,7 @@ final class NativeTemporaryDeformToolDetailAdapter {
         private boolean comboHooked;
         private boolean reconciling;
         private Object comboBox;
+        private HostClassCache classes;
         private Object originalOnSelectedFunc;
         private JPanel optionsPanel;
     }

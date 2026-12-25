@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.optimization.inspector;
 import dev.turboism.adapter.cubism.optimization.ExternalMutationVersion;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.MethodHandleCache;
+import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
@@ -244,18 +245,16 @@ public final class InspectorPropertyBypassBridge implements AutoCloseable {
         private static Target resolveTarget(final Class<?> setterType) throws ReflectiveOperationException {
             final MethodHandle direct = drawableGetter(setterType);
             if (direct != null) return new Target(List.of(direct));
-            for (Class<?> type = setterType; type != null && type != Object.class; type = type.getSuperclass()) {
-                for (final Field field : type.getDeclaredFields()) {
-                    if (Modifier.isStatic(field.getModifiers())) continue;
-                    final MethodHandle inner = drawableGetter(field.getType());
-                    if (inner == null) continue;
-                    final MethodHandle outer = HostHandles.getter(
-                            field.getDeclaringClass(),
-                            field.getName(),
-                            field.getType().descriptorString(),
-                            REFERENCE);
-                    return new Target(List.of(outer, inner));
-                }
+            for (final Field field : ReflectAccess.declaredFieldsUp(setterType)) {
+                if (Modifier.isStatic(field.getModifiers())) continue;
+                final MethodHandle inner = drawableGetter(field.getType());
+                if (inner == null) continue;
+                final MethodHandle outer = HostHandles.getter(
+                        field.getDeclaringClass(),
+                        field.getName(),
+                        field.getType().descriptorString(),
+                        REFERENCE);
+                return new Target(List.of(outer, inner));
             }
             throw new NoSuchFieldException(setterType.getName() + " has no drawable wrapper");
         }

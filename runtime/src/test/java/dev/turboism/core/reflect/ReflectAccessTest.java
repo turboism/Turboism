@@ -1,10 +1,12 @@
 package dev.turboism.core.reflect;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.InaccessibleObjectException;
@@ -195,5 +197,34 @@ class ReflectAccessTest {
         assertNull(ReflectAccess.tryInvokeZeroArg(awkward, "explode"));
         // Host method the runtime may not open.
         assertNull(ReflectAccess.tryInvokeZeroArg("host text", "isLatin1"));
+    }
+
+    @Test
+    void classHierarchyAndMemberWalksTraverseSuperclassesWithoutObject() {
+        assertEquals(java.util.List.of(Derived.class, Base.class), ReflectAccess.classHierarchy(Derived.class));
+        assertTrue(ReflectAccess.classHierarchy(Object.class).isEmpty());
+        assertTrue(ReflectAccess.classHierarchy(null).isEmpty());
+
+        final java.util.List<String> allFields = ReflectAccess.declaredFieldsUp(Derived.class).stream()
+                .map(Field::getName)
+                .toList();
+        assertTrue(allFields.contains("own"));
+        assertTrue(allFields.contains("inherited"));
+
+        final java.util.List<String> shallowFields = ReflectAccess.declaredFieldsUp(Derived.class, 1).stream()
+                .map(Field::getName)
+                .toList();
+        assertTrue(shallowFields.contains("own"));
+        assertFalse(shallowFields.contains("inherited"));
+        assertTrue(ReflectAccess.declaredFieldsUp(Derived.class, 0).isEmpty());
+
+        final java.util.List<String> allMethods = ReflectAccess.declaredMethodsUp(Derived.class).stream()
+                .map(Method::getName)
+                .toList();
+        assertTrue(allMethods.contains("ownMethod"));
+        assertTrue(allMethods.contains("inheritedMethod"));
+
+        assertNotNull(ReflectAccess.findPublicMethod(String.class, "length"));
+        assertNull(ReflectAccess.findPublicMethod(Derived.class, "ownMethod"));
     }
 }

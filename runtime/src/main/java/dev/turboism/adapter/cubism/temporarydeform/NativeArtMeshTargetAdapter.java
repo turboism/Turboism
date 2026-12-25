@@ -2,17 +2,19 @@ package dev.turboism.adapter.cubism.temporarydeform;
 
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
+import dev.turboism.core.reflect.HostClassCache;
+import dev.turboism.core.reflect.ReflectHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.model.Point2;
 import dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformContext;
-import java.lang.reflect.Constructor;
-import java.lang.reflect.Method;
+import java.lang.invoke.MethodHandle;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Native-backed {@link TemporaryDeformContext.ArtMeshTarget} wrapping one selected
@@ -35,7 +37,7 @@ final class NativeArtMeshTargetAdapter implements TemporaryDeformContext.ArtMesh
     private final Object model;
     private final ArtMeshId artMeshId;
     private final int editLevel;
-    private final ClassLoader hostLoader;
+    private final HostClassCache classes;
 
     private Object actionContext;
     private List<Point2> strokeVertexBaseline;
@@ -43,12 +45,24 @@ final class NativeArtMeshTargetAdapter implements TemporaryDeformContext.ArtMesh
     NativeArtMeshTargetAdapter(
             final Object artMesh, final Object model, final int editLevel, final ClassLoader hostLoader)
             throws ReflectiveOperationException {
+        this(artMesh, model, editLevel, hostLoader, new HostClassCache(hostLoader));
+    }
+
+    NativeArtMeshTargetAdapter(
+            final Object artMesh,
+            final Object model,
+            final int editLevel,
+            final ClassLoader hostLoader,
+            final HostClassCache classes)
+            throws ReflectiveOperationException {
         this.artMesh = Objects.requireNonNull(artMesh, "artMesh");
         this.model = Objects.requireNonNull(model, "model");
         this.editLevel = editLevel;
-        this.hostLoader = Objects.requireNonNull(hostLoader, "hostLoader");
-        this.source = artMesh.getClass().getMethod("getSource").invoke(artMesh);
-        final Object rawId = this.source.getClass().getMethod("getId").invoke(this.source);
+        Objects.requireNonNull(hostLoader, "hostLoader");
+        this.classes = Objects.requireNonNull(classes, "classes");
+        this.source = ReflectHandles.invoke1(ReflectHandles.method(artMesh.getClass(), "getSource"), artMesh);
+        final Object rawId =
+                ReflectHandles.invoke1(ReflectHandles.method(this.source.getClass(), "getId"), this.source);
         this.artMeshId = new ArtMeshId(String.valueOf(rawId));
     }
 
@@ -116,9 +130,9 @@ final class NativeArtMeshTargetAdapter implements TemporaryDeformContext.ArtMesh
             if (refs == null || refs.size() != baseline.size()) {
                 return;
             }
-            final Class<?> vecClass = Class.forName(GVECTOR2_CLASS, false, hostLoader);
-            final Constructor<?> vecCtor = vecClass.getConstructor(float.class, float.class);
-            Method moveCanvasMethod = null;
+            final Class<?> vecClass = classes.load(GVECTOR2_CLASS);
+            final MethodHandle vecCtor = ReflectHandles.constructor(vecClass, float.class, float.class);
+            MethodHandle moveCanvasMethod = null;
             for (final Map.Entry<Integer, Point2> entry : deltaByVertexIndex.entrySet()) {
                 final int index = entry.getKey();
                 if (index < 0 || index >= refs.size()) {
@@ -128,10 +142,12 @@ final class NativeArtMeshTargetAdapter implements TemporaryDeformContext.ArtMesh
                 final Point2 delta = entry.getValue();
                 final Object ref = refs.get(index);
                 if (moveCanvasMethod == null) {
-                    moveCanvasMethod = ref.getClass().getMethod(HOST_MOVE_CANVAS_METHOD, vecClass, float.class);
+                    moveCanvasMethod =
+                            ReflectHandles.method(ref.getClass(), HOST_MOVE_CANVAS_METHOD, vecClass, float.class);
                 }
-                final Object targetVec = vecCtor.newInstance(base.x() + delta.x(), base.y() + delta.y());
-                moveCanvasMethod.invoke(ref, targetVec, FULL_WEIGHT);
+                final Object targetVec =
+                        ReflectHandles.invokeFloat2(vecCtor, base.x() + delta.x(), base.y() + delta.y());
+                ReflectHandles.invokeObjectFloat(moveCanvasMethod, ref, targetVec, FULL_WEIGHT);
             }
             propagateModelChanges();
             notifySourceUpdated();
@@ -146,12 +162,12 @@ final class NativeArtMeshTargetAdapter implements TemporaryDeformContext.ArtMesh
             return List.of();
         }
         final List<Point2> result = new ArrayList<>(refs.size());
-        Method canvasPosMethod = null;
+        MethodHandle canvasPosMethod = null;
         for (final Object ref : refs) {
             if (canvasPosMethod == null) {
-                canvasPosMethod = ref.getClass().getMethod(HOST_CANVAS_POS_METHOD);
+                canvasPosMethod = ReflectHandles.method(ref.getClass(), HOST_CANVAS_POS_METHOD);
             }
-            final Object vec = canvasPosMethod.invoke(ref);
+            final Object vec = ReflectHandles.invoke1(canvasPosMethod, ref);
             result.add(new Point2(readVecX(vec), readVecY(vec)));
         }
         return result;
@@ -159,59 +175,71 @@ final class NativeArtMeshTargetAdapter implements TemporaryDeformContext.ArtMesh
 
     private List<?> resolveEditablePointRefExList() throws ReflectiveOperationException {
         if (actionContext != null) {
-            try {
-                final Object guid = source.getClass().getMethod("getGuid").invoke(source);
+            final Optional<MethodHandle> getGuid = ReflectHandles.optionalMethod(source.getClass(), "getGuid");
+            final Optional<Class<?>> guidClass = classes.optionalLoad(GUID_CLASS, false);
+            if (getGuid.isPresent() && guidClass.isPresent()) {
+                final Object guid = ReflectHandles.invoke1(getGuid.get(), source);
                 if (guid != null) {
-                    final Class<?> guidClass = Class.forName(GUID_CLASS, false, hostLoader);
-                    final Object editableForm = actionContext
-                            .getClass()
-                            .getMethod(HOST_EDITABLE_FORM, guidClass, boolean.class)
-                            .invoke(actionContext, guid, false);
-                    if (editableForm != null) {
-                        final Method getAllPointRefEx = resolveGetAllPointRefEx(editableForm.getClass());
-                        final List<?> editableRefs = (List<?>) getAllPointRefEx.invoke(editableForm, model);
-                        if (editableRefs != null) {
-                            return editableRefs;
+                    final Optional<MethodHandle> editableFormMethod = ReflectHandles.optionalMethod(
+                            actionContext.getClass(), HOST_EDITABLE_FORM, guidClass.get(), boolean.class);
+                    if (editableFormMethod.isPresent()) {
+                        final Object editableForm =
+                                ReflectHandles.invoke(editableFormMethod.get(), actionContext, guid, false);
+                        if (editableForm != null) {
+                            final Optional<MethodHandle> getAllPointRefEx =
+                                    resolveGetAllPointRefEx(editableForm.getClass());
+                            if (getAllPointRefEx.isPresent()) {
+                                final List<?> editableRefs =
+                                        (List<?>) ReflectHandles.invoke2(getAllPointRefEx.get(), editableForm, model);
+                                if (editableRefs != null) {
+                                    return editableRefs;
+                                }
+                            }
                         }
                     }
                 }
-            } catch (NoSuchMethodException | ClassNotFoundException ignored) {
-                // Fall back to ArtMesh point refs when test stubs omit host keyform helpers.
             }
         }
-        return (List<?>) artMesh.getClass().getMethod("getAllPointRefEx").invoke(artMesh);
+        return (List<?>) ReflectHandles.invoke1(ReflectHandles.method(artMesh.getClass(), "getAllPointRefEx"), artMesh);
     }
 
-    private Method resolveGetAllPointRefEx(final Class<?> formClass) throws NoSuchMethodException {
-        try {
-            final Class<?> transformInterface = Class.forName(TRANSFORM_INTERFACE, false, hostLoader);
-            return formClass.getMethod("getAllPointRefEx", transformInterface);
-        } catch (ClassNotFoundException | NoSuchMethodException fallback) {
-            return formClass.getMethod("getAllPointRefEx", model.getClass());
+    private Optional<MethodHandle> resolveGetAllPointRefEx(final Class<?> formClass) {
+        final Optional<Class<?>> transformInterface = classes.optionalLoad(TRANSFORM_INTERFACE, false);
+        if (transformInterface.isPresent()) {
+            final Optional<MethodHandle> byInterface =
+                    ReflectHandles.optionalMethod(formClass, "getAllPointRefEx", transformInterface.get());
+            if (byInterface.isPresent()) {
+                return byInterface;
+            }
         }
+        return ReflectHandles.optionalMethod(formClass, "getAllPointRefEx", model.getClass());
     }
 
     private void propagateModelChanges() throws ReflectiveOperationException {
-        try {
-            model.getClass().getMethod("update").invoke(model);
-        } catch (NoSuchMethodException ignored) {
-            // Live Cubism updates calculated forms via CECompletePack.updateParameter(false).
+        final Optional<MethodHandle> update = ReflectHandles.optionalMethod(model.getClass(), "update");
+        if (update.isPresent()) {
+            ReflectHandles.invoke1(update.get(), model);
         }
     }
 
     private void notifySourceUpdated() {
+        final Optional<MethodHandle> setUpdatedFlag =
+                ReflectHandles.optionalMethod(source.getClass(), SET_UPDATED_FLAG_METHOD);
+        if (setUpdatedFlag.isEmpty()) {
+            return;
+        }
         try {
-            source.getClass().getMethod(SET_UPDATED_FLAG_METHOD).invoke(source);
+            ReflectHandles.invoke1(setUpdatedFlag.get(), source);
         } catch (ReflectiveOperationException ignored) {
             // Not all host stubs declare setUpdatedFlag on CArtMeshSource.
         }
     }
 
     private static float readVecX(final Object vec) throws ReflectiveOperationException {
-        return ((Number) vec.getClass().getMethod("getX").invoke(vec)).floatValue();
+        return ((Number) ReflectHandles.invoke1(ReflectHandles.method(vec.getClass(), "getX"), vec)).floatValue();
     }
 
     private static float readVecY(final Object vec) throws ReflectiveOperationException {
-        return ((Number) vec.getClass().getMethod("getY").invoke(vec)).floatValue();
+        return ((Number) ReflectHandles.invoke1(ReflectHandles.method(vec.getClass(), "getY"), vec)).floatValue();
     }
 }
