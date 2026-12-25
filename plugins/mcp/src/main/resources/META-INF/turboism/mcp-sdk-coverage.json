@@ -13942,6 +13942,56 @@
     "supportedVersions": [ "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Projected by the exact-version Cubism 5.1+ ArtPath read domain."
   }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.ArtPath#bindPointToArtMesh(ILdev/turboism/sdk/cubism/id/ArtMeshId;Ldev/turboism/sdk/cubism/model/TriangleSurfacePoint;)V",
+    "classification": "MCP_WRITE_UNDOABLE",
+    "endpoint": "turboism.art_paths.write",
+    "operation": "bind_point",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Binds an ArtPath control point to an ArtMesh triangle surface point through native CArtPathPointToArtMeshExtensionHandler Undo."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.ArtPath#pointBinding(I)Ljava/util/Optional;",
+    "classification": "MCP_READ",
+    "endpoint": "turboism.art_paths.read",
+    "operation": "point_bindings",
+    "effect": "READ",
+    "transactionEligible": true,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Reads a single ArtPath control-point-to-ArtMesh surface binding by point index without modifying UI selection."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.ArtPath#pointBindings()Ljava/util/List;",
+    "classification": "MCP_READ",
+    "endpoint": "turboism.art_paths.read",
+    "operation": "point_bindings",
+    "effect": "READ",
+    "transactionEligible": true,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Reads all ArtPath control-point-to-ArtMesh surface bindings without modifying UI selection."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.ArtPath#unbindAllPoints()V",
+    "classification": "MCP_WRITE_UNDOABLE",
+    "endpoint": "turboism.art_paths.write",
+    "operation": "unbind_all_points",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Clears all ArtPath control-point-to-ArtMesh surface bindings through native CArtPathPointToArtMeshExtensionHandler Undo."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.ArtPath#unbindPoint(I)V",
+    "classification": "MCP_WRITE_UNDOABLE",
+    "endpoint": "turboism.art_paths.write",
+    "operation": "unbind_point",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Unbinds a single ArtPath control point from its bound ArtMesh through native CArtPathPointToArtMeshExtensionHandler Undo."
+  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.ArtPathKeyform#setMultiplyColor(Ldev/turboism/sdk/cubism/model/Color;)V",
     "classification": "EXCLUDED_WITH_REASON",
     "endpoint": "",
