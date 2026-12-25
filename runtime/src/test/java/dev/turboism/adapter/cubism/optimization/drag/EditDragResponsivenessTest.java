@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.optimization.ExternalMutationVersion;
 import java.awt.AWTEvent;
 import java.awt.Component;
 import java.awt.Cursor;
@@ -80,7 +81,8 @@ final class EditDragResponsivenessTest {
             EditDragResponsivenessBridge.CURSOR_PROPERTY,
             EditDragResponsivenessBridge.PRE_RENDER_DRAG_PROPERTY,
             EditDragResponsivenessBridge.REPAINT_ELIDE_PROPERTY,
-            EditDragResponsivenessBridge.STATS_PROPERTY
+            EditDragResponsivenessBridge.STATS_PROPERTY,
+            ExternalMutationVersion.PROPERTY
         }) {
             assertNull(System.getProperties().get(key), key);
         }
@@ -728,6 +730,276 @@ final class EditDragResponsivenessTest {
         }
     }
 
+    @Test
+    void deformerSelectorO1FastPathSkipsDeformerScanAndHandlesEditSignalsAndBaselineRearm() throws Exception {
+        bridge.close();
+        final SyntheticSelectorHost hostEdit = new SyntheticSelectorHost(true, true, true);
+        final DeformerSelectorAccelerator accelerator = DeformerSelectorAccelerator.tryCreate(hostEdit);
+        try (EditDragResponsivenessBridge editBridge =
+                new EditDragResponsivenessBridge(host, () -> queue, nowNanos::get, () -> true, accelerator)) {
+            editBridge.install(true);
+            assertTrue(System.getProperties().get(ExternalMutationVersion.PROPERTY) != null);
+
+            final Object modelSrc = hostEdit.newModelSource();
+            final Object part = hostEdit.newPartSource("HeadPart", "PART_HEAD");
+            final Object alpha = hostEdit.newDeformer("G_A", "ROOT", "Alpha", "D_A", part);
+            final Object beta = hostEdit.newDeformer("G_B", "G_A", "Beta", "D_B", part);
+            final List<Object> deformers = new ArrayList<>(List.of(alpha, beta));
+            final Object factory = hostEdit.newFactory(modelSrc, deformers, "G_A", true, true, false);
+            final Object editMode = hostEdit.editModeOf(factory);
+            final Object undoMgr = hostEdit.undoManagerOf(factory);
+
+            // Initial build populates cache and arms clean O(1) baseline.
+            assertTrue(editBridge.shouldDeferDeformerSelector(factory));
+            assertTrue(accelerator.hasEditStateHandles());
+            assertEquals(1, hostEdit.setModelCalls(factory));
+            assertEquals(2, hostEdit.deformerGetGuidCalls());
+
+            // Steady-state hit: O(1) fast path performs zero deformer reflection calls.
+            hostEdit.resetDeformerGetGuidCalls();
+            assertTrue(editBridge.shouldDeferDeformerSelector(factory));
+            assertEquals(0, hostEdit.deformerGetGuidCalls());
+            assertEquals(1, hostEdit.setModelCalls(factory));
+            assertEquals(1L, editBridge.snapshot().get("deformerSelectorSkipped"));
+
+            // Selection-only change and lock toggle still hit O(1) with zero deformer reflection calls.
+            hostEdit.setSelectedTarget(factory, "G_B");
+            hostEdit.setInspectorFlags(factory, true, true, true);
+            hostEdit.setLockActive(true);
+            assertTrue(editBridge.shouldDeferDeformerSelector(factory));
+            assertEquals(0, hostEdit.deformerGetGuidCalls());
+            assertEquals(1, hostEdit.setModelCalls(factory));
+            assertEquals("  Beta", hostEdit.selectedLabel(factory));
+            assertFalse(hostEdit.combo(factory).isEnabled());
+            hostEdit.setLockActive(false);
+
+            // Unrelated edit (e.g. mesh vertex drag) bumps timestamp/undo without changing deformers:
+            // triggers one full matches() scan, stays SKIPPED (no setModel), and rearms baseline in-place.
+            hostEdit.setLastModifiedTimeMs(editMode, 100L);
+            hostEdit.pushUndo(undoMgr);
+            assertTrue(editBridge.shouldDeferDeformerSelector(factory));
+            assertEquals(2, hostEdit.deformerGetGuidCalls());
+            assertEquals(1, hostEdit.setModelCalls(factory));
+
+            hostEdit.resetDeformerGetGuidCalls();
+            assertTrue(editBridge.shouldDeferDeformerSelector(factory));
+            assertEquals(0, hostEdit.deformerGetGuidCalls());
+            assertEquals(1, hostEdit.setModelCalls(factory));
+
+            // Undo cursor change triggers fallback and catches deformer rename.
+            hostEdit.renameDeformer(alpha, "AlphaUndone");
+            hostEdit.setUndoPos(undoMgr, 0);
+            assertTrue(editBridge.shouldDeferDeformerSelector(factory));
+            assertTrue(hostEdit.deformerGetGuidCalls() > 0);
+            assertEquals(2, hostEdit.setModelCalls(factory));
+            assertEquals(" AlphaUndone", hostEdit.comboLabels(factory).get(1));
+
+            // Linked undo manager change triggers fallback cleanly.
+            final Object linkedUndo = hostEdit.newUndoManager();
+            hostEdit.setLinkedUndoManager(editMode, linkedUndo);
+            hostEdit.resetDeformerGetGuidCalls();
+            assertTrue(editBridge.shouldDeferDeformerSelector(factory));
+            assertEquals(2, hostEdit.deformerGetGuidCalls());
+            assertEquals(2, hostEdit.setModelCalls(factory));
+
+            hostEdit.resetDeformerGetGuidCalls();
+            assertTrue(editBridge.shouldDeferDeformerSelector(factory));
+            assertEquals(0, hostEdit.deformerGetGuidCalls());
+
+            hostEdit.pushUndo(linkedUndo);
+            assertTrue(editBridge.shouldDeferDeformerSelector(factory));
+            assertEquals(2, hostEdit.deformerGetGuidCalls());
+            assertEquals(2, hostEdit.setModelCalls(factory));
+
+            // Active edit transaction (editing == true) must bypass O(1) and must not arm a clean baseline.
+            hostEdit.setEditing(editMode, true);
+            hostEdit.resetDeformerGetGuidCalls();
+            assertTrue(editBridge.shouldDeferDeformerSelector(factory));
+            assertEquals(2, hostEdit.deformerGetGuidCalls());
+            assertEquals(2, hostEdit.setModelCalls(factory));
+
+            // Even if editing returns to false without moving timestamp/undo, next call verifies once then rearms.
+            hostEdit.setEditing(editMode, false);
+            hostEdit.renameDeformer(beta, "BetaEdited");
+            hostEdit.resetDeformerGetGuidCalls();
+            assertTrue(editBridge.shouldDeferDeformerSelector(factory));
+            assertTrue(hostEdit.deformerGetGuidCalls() > 0);
+            assertEquals(3, hostEdit.setModelCalls(factory));
+            assertEquals("  BetaEdited", hostEdit.comboLabels(factory).get(2));
+
+            // Non-null currentUndo also bypasses O(1) and does not arm baseline.
+            hostEdit.setCurrentUndo(editMode, hostEdit.newGroupUndo());
+            hostEdit.resetDeformerGetGuidCalls();
+            assertTrue(editBridge.shouldDeferDeformerSelector(factory));
+            assertEquals(2, hostEdit.deformerGetGuidCalls());
+            assertEquals(3, hostEdit.setModelCalls(factory));
+            hostEdit.setCurrentUndo(editMode, null);
+            hostEdit.resetDeformerGetGuidCalls();
+            assertTrue(editBridge.shouldDeferDeformerSelector(factory));
+            assertEquals(2, hostEdit.deformerGetGuidCalls());
+            hostEdit.resetDeformerGetGuidCalls();
+            assertTrue(editBridge.shouldDeferDeformerSelector(factory));
+            assertEquals(0, hostEdit.deformerGetGuidCalls());
+
+            // ExternalMutationVersion.bump() forces full verification even without undo/timestamp changes.
+            hostEdit.renameDeformer(alpha, "AlphaExternal");
+            ExternalMutationVersion.bump();
+            assertTrue(editBridge.shouldDeferDeformerSelector(factory));
+            assertTrue(hostEdit.deformerGetGuidCalls() > 0);
+            assertEquals(4, hostEdit.setModelCalls(factory));
+            assertEquals(" AlphaExternal", hostEdit.comboLabels(factory).get(1));
+
+            // Deformer palette update (non-drag) advances deformerPaletteEpoch and forces verification.
+            hostEdit.renameDeformer(alpha, "AlphaPalette");
+            assertFalse(editBridge.shouldDeferDeformerPalette(new Object(), 0));
+            hostEdit.resetDeformerGetGuidCalls();
+            assertTrue(editBridge.shouldDeferDeformerSelector(factory));
+            assertTrue(hostEdit.deformerGetGuidCalls() > 0);
+            assertEquals(5, hostEdit.setModelCalls(factory));
+            assertEquals(" AlphaPalette", hostEdit.comboLabels(factory).get(1));
+
+            // Deferred deformer palette flush on canvas release also advances deformerPaletteEpoch.
+            final Object canvasListener = new Object();
+            host.canvasListener = canvasListener;
+            editBridge.onMousePressed(canvasListener, new Object());
+            assertTrue(editBridge.shouldDeferDeformerPalette(new Object(), 2));
+            editBridge.onMouseReleasedBegin(canvasListener, new Object());
+            editBridge.onMouseReleasedEnd(canvasListener, new Object());
+            hostEdit.resetDeformerGetGuidCalls();
+            assertTrue(editBridge.shouldDeferDeformerSelector(factory));
+            assertEquals(2, hostEdit.deformerGetGuidCalls());
+            assertEquals(5, hostEdit.setModelCalls(factory));
+
+            // Subsequent steady-state call returns immediately to O(1).
+            hostEdit.resetDeformerGetGuidCalls();
+            assertTrue(editBridge.shouldDeferDeformerSelector(factory));
+            assertEquals(0, hostEdit.deformerGetGuidCalls());
+        }
+        assertNull(System.getProperties().get(ExternalMutationVersion.PROPERTY));
+    }
+
+    @Test
+    void deformerSelectorSkipsParentPartReadsWhenShowPartNameIsFalseAndDegradesWithoutEditState() throws Exception {
+        bridge.close();
+        // 1. showPartName == false executes zero sourceGetParent calls on both rebuild and fallback matches().
+        final SyntheticSelectorHost hostEdit = new SyntheticSelectorHost(true, true, true);
+        try (EditDragResponsivenessBridge editBridge = new EditDragResponsivenessBridge(
+                host, () -> queue, nowNanos::get, () -> true, DeformerSelectorAccelerator.tryCreate(hostEdit))) {
+            editBridge.install(true);
+            final Object modelSrc = hostEdit.newModelSource();
+            final Object part = hostEdit.newPartSource("BodyPart", "P_BODY");
+            final Object alpha = hostEdit.newDeformer("G_A", "ROOT", "Alpha", "D_A", part);
+            final Object beta = hostEdit.newDeformer("G_B", "G_A", "Beta", "D_B", part);
+            final Object factory = hostEdit.newFactory(modelSrc, List.of(alpha, beta), "G_A", true, true, false);
+
+            hostEdit.setShowPartName(false);
+            hostEdit.resetSourceGetParentCalls();
+            assertTrue(editBridge.shouldDeferDeformerSelector(factory));
+            assertEquals(0, hostEdit.sourceGetParentCalls());
+            assertEquals(List.of("[Root]", " Alpha", "  Beta"), hostEdit.comboLabels(factory));
+
+            // Force fallback matches() while showPartName is still false -> still zero sourceGetParent calls.
+            ExternalMutationVersion.bump();
+            hostEdit.resetSourceGetParentCalls();
+            assertTrue(editBridge.shouldDeferDeformerSelector(factory));
+            assertEquals(0, hostEdit.sourceGetParentCalls());
+            assertEquals(1, hostEdit.setModelCalls(factory));
+
+            // Enabling showPartName immediately rebuilds and reads parent part metadata.
+            hostEdit.setShowPartName(true);
+            hostEdit.resetSourceGetParentCalls();
+            assertTrue(editBridge.shouldDeferDeformerSelector(factory));
+            assertTrue(hostEdit.sourceGetParentCalls() > 0);
+            assertEquals(2, hostEdit.setModelCalls(factory));
+            assertEquals(List.of("[Root]", " Alpha  [BodyPart]", "  Beta  [BodyPart]"), hostEdit.comboLabels(factory));
+
+            // Disabling showPartName again rebuilds without calling sourceGetParent.
+            hostEdit.setShowPartName(false);
+            hostEdit.resetSourceGetParentCalls();
+            assertTrue(editBridge.shouldDeferDeformerSelector(factory));
+            assertEquals(0, hostEdit.sourceGetParentCalls());
+            assertEquals(3, hostEdit.setModelCalls(factory));
+            assertEquals(List.of("[Root]", " Alpha", "  Beta"), hostEdit.comboLabels(factory));
+        }
+
+        // 2. Host loader without edit-state classes degrades cleanly to matches() scanning.
+        final SyntheticSelectorHost minimalHost = new SyntheticSelectorHost(false, false, false);
+        final DeformerSelectorAccelerator degraded = DeformerSelectorAccelerator.tryCreate(minimalHost);
+        try (EditDragResponsivenessBridge minimalBridge =
+                new EditDragResponsivenessBridge(host, () -> queue, nowNanos::get, () -> true, degraded)) {
+            minimalBridge.install(true);
+            final Object modelSrc = minimalHost.newModelSource();
+            final Object alpha = minimalHost.newDeformer("G_A", "ROOT", "Alpha", "D_A", null);
+            final Object factory = minimalHost.newFactory(modelSrc, List.of(alpha), "G_A", true, true, false);
+
+            assertTrue(minimalBridge.shouldDeferDeformerSelector(factory));
+            assertTrue(degraded.isBound());
+            assertFalse(degraded.hasEditStateHandles());
+
+            minimalHost.resetDeformerGetGuidCalls();
+            assertTrue(minimalBridge.shouldDeferDeformerSelector(factory));
+            assertEquals(1, minimalHost.deformerGetGuidCalls());
+            assertEquals(1, minimalHost.setModelCalls(factory));
+
+            minimalHost.renameDeformer(alpha, "AlphaDegraded");
+            assertTrue(minimalBridge.shouldDeferDeformerSelector(factory));
+            assertEquals(2, minimalHost.setModelCalls(factory));
+            assertEquals(" AlphaDegraded", minimalHost.comboLabels(factory).get(1));
+        }
+    }
+
+    @Test
+    void deformerSelectorWeaklyReferencesDocumentAndEditStateObjects() throws Exception {
+        bridge.close();
+        final SyntheticSelectorHost hostEdit = new SyntheticSelectorHost(true, true, true);
+        final DeformerSelectorAccelerator accelerator = DeformerSelectorAccelerator.tryCreate(hostEdit);
+        try (EditDragResponsivenessBridge editBridge =
+                new EditDragResponsivenessBridge(host, () -> queue, nowNanos::get, () -> true, accelerator)) {
+            editBridge.install(true);
+            final ClosedEditStateProbe probe = populateAndCloseEditStateModel(hostEdit, editBridge);
+            assertTrue(
+                    awaitGc(() -> probe.docRef().refersTo(null)),
+                    "Expected closed CModelingDocument to be garbage-collectible");
+            assertTrue(
+                    awaitGc(() -> probe.editModeRef().refersTo(null)),
+                    "Expected closed ACEditMode to be garbage-collectible");
+            assertTrue(
+                    awaitGc(() -> probe.undoMgrRef().refersTo(null)),
+                    "Expected closed CUndoManager to be garbage-collectible");
+            assertTrue(
+                    awaitGc(() -> probe.topUndoRef().refersTo(null)),
+                    "Expected closed GroupUndo to be garbage-collectible");
+            assertTrue(editBridge.shouldDeferDeformerSelector(probe.factory()));
+            assertEquals(0, accelerator.cachedFactoryCount());
+        }
+    }
+
+    private record ClosedEditStateProbe(
+            Object factory,
+            WeakReference<Object> docRef,
+            WeakReference<Object> editModeRef,
+            WeakReference<Object> undoMgrRef,
+            WeakReference<Object> topUndoRef) {}
+
+    private static ClosedEditStateProbe populateAndCloseEditStateModel(
+            final SyntheticSelectorHost hostEdit, final EditDragResponsivenessBridge editBridge) throws Exception {
+        final Object modelSrc = hostEdit.newModelSource();
+        final Object def = hostEdit.newDeformer("G_W", "ROOT", "WeakDef", "D_W", null);
+        final Object factory = hostEdit.newFactory(modelSrc, new ArrayList<>(List.of(def)), "G_W", true, true, false);
+        final Object doc = hostEdit.documentOf(factory);
+        final Object editMode = hostEdit.editModeOf(factory);
+        final Object undoMgr = hostEdit.undoManagerOf(factory);
+        final Object topUndo = hostEdit.pushUndo(undoMgr);
+        assertTrue(editBridge.shouldDeferDeformerSelector(factory));
+
+        final WeakReference<Object> docRef = new WeakReference<>(doc);
+        final WeakReference<Object> editModeRef = new WeakReference<>(editMode);
+        final WeakReference<Object> undoMgrRef = new WeakReference<>(undoMgr);
+        final WeakReference<Object> topUndoRef = new WeakReference<>(topUndo);
+        hostEdit.clearForModelClose(factory);
+        return new ClosedEditStateProbe(factory, docRef, editModeRef, undoMgrRef, topUndoRef);
+    }
+
     private record ClosedModelProbe(
             Object factory, WeakReference<Object> modelSourceRef, WeakReference<Object> deformerSourceRef) {}
 
@@ -899,6 +1171,10 @@ final class EditDragResponsivenessTest {
         private static final String DEF_INT = "com/live2d/cubism/doc/model/deformer/ACDeformer";
         private static final String MODEL_INT = "com/live2d/cubism/doc/model/CModel";
         private static final String DOC_INT = "com/live2d/cubism/doc/modeling/CModelingDocument";
+        private static final String EDIT_MODE_INT = "com/live2d/cubism/doc/ACEditMode";
+        private static final String EDIT_MODE_BASE_INT = "com/live2d/cubism/doc/modeling/CModelingEditMode_Base";
+        private static final String UNDO_MGR_INT = "com/live2d/undo/CUndoManager";
+        private static final String GROUP_UNDO_INT = "com/live2d/undo/GroupUndo";
         private static final String WRAP_INT =
                 "com/live2d/cubism/view/palette/inspector/editPalette/ParameterControllable_wrapperForInspector";
         private static final String SELECTABLE_INT = WRAP_INT + "$DeformerSelectable";
@@ -916,13 +1192,23 @@ final class EditDragResponsivenessTest {
         private final Map<String, Object> guids = new HashMap<>();
         private final boolean hasAppSetting;
         private final boolean hasAnimLock;
+        private final boolean hasEditState;
 
         SyntheticSelectorHost(final boolean hasAppSetting, final boolean hasAnimLock) throws Exception {
+            this(hasAppSetting, hasAnimLock, false);
+        }
+
+        SyntheticSelectorHost(final boolean hasAppSetting, final boolean hasAnimLock, final boolean hasEditState)
+                throws Exception {
             super(EditDragResponsivenessTest.class.getClassLoader());
             this.hasAppSetting = hasAppSetting;
             this.hasAnimLock = hasAnimLock;
+            this.hasEditState = hasEditState;
             emitIdHierarchy();
             emitGuidTypes();
+            if (hasEditState) {
+                emitEditStateTypes();
+            }
             emitModelTypes();
             emitUiTypes();
             if (hasAppSetting) {
@@ -1193,6 +1479,81 @@ final class EditDragResponsivenessTest {
             return cCombo.getClass().getField("setEnabledCalls").getInt(cCombo);
         }
 
+        int deformerGetGuidCalls() throws Exception {
+            return load(DEF_INT).getField("getGuidCalls").getInt(null);
+        }
+
+        void resetDeformerGetGuidCalls() throws Exception {
+            load(DEF_INT).getField("getGuidCalls").setInt(null, 0);
+        }
+
+        int sourceGetParentCalls() throws Exception {
+            return load(CTRL_SRC_INT).getField("getParentCalls").getInt(null);
+        }
+
+        void resetSourceGetParentCalls() throws Exception {
+            load(CTRL_SRC_INT).getField("getParentCalls").setInt(null, 0);
+        }
+
+        Object documentOf(final Object factory) throws Exception {
+            final List<?> values =
+                    (List<?>) factory.getClass().getField("values").get(factory);
+            final Object wrap = values.get(0).getClass().getField("wrap").get(values.get(0));
+            return wrap.getClass().getField("doc").get(wrap);
+        }
+
+        Object editModeOf(final Object factory) throws Exception {
+            final Object doc = documentOf(factory);
+            return doc.getClass().getField("currentEditMode").get(doc);
+        }
+
+        Object undoManagerOf(final Object factory) throws Exception {
+            final Object editMode = editModeOf(factory);
+            return editMode.getClass().getField("undoManager").get(editMode);
+        }
+
+        Object newUndoManager() throws Exception {
+            return load(UNDO_MGR_INT).getConstructor().newInstance();
+        }
+
+        Object newGroupUndo() throws Exception {
+            return load(GROUP_UNDO_INT).getConstructor().newInstance();
+        }
+
+        void setEditing(final Object editMode, final boolean editing) throws Exception {
+            editMode.getClass().getField("editing").setBoolean(editMode, editing);
+        }
+
+        void setCurrentUndo(final Object editMode, final Object groupUndo) throws Exception {
+            editMode.getClass().getField("currentUndo").set(editMode, groupUndo);
+        }
+
+        void setLastModifiedTimeMs(final Object editMode, final long ms) throws Exception {
+            editMode.getClass().getField("lastModifiedTimeMs").setLong(editMode, ms);
+        }
+
+        void setLinkedUndoManager(final Object editMode, final Object linkedUndoManager) throws Exception {
+            editMode.getClass().getField("linkedUndoManager").set(editMode, linkedUndoManager);
+        }
+
+        @SuppressWarnings("unchecked")
+        Object pushUndo(final Object undoManager) throws Exception {
+            final List<Object> undoList =
+                    (List<Object>) undoManager.getClass().getField("undoList").get(undoManager);
+            final int pos = undoManager.getClass().getField("currentPos").getInt(undoManager);
+            while (undoList.size() > pos) {
+                undoList.remove(undoList.size() - 1);
+            }
+            final Object entry = newGroupUndo();
+            undoList.add(entry);
+            undoManager.getClass().getField("currentPos").setInt(undoManager, undoList.size());
+            return entry;
+        }
+
+        void setUndoPos(final Object undoManager, final int pos) throws Exception {
+            undoManager.getClass().getField("currentPos").setInt(undoManager, pos);
+        }
+
         List<String> comboLabels(final Object factory) throws Exception {
             final JComboBox<?> jc = combo(factory);
             final List<String> labels = new ArrayList<>(jc.getItemCount());
@@ -1335,12 +1696,62 @@ final class EditDragResponsivenessTest {
             define(GUID_INT, g);
         }
 
+        private void emitEditStateTypes() {
+            final ClassWriter gu = newWriter(GROUP_UNDO_INT, "java/lang/Object");
+            emitDefaultCtor(gu, "java/lang/Object");
+            define(GROUP_UNDO_INT, gu);
+
+            final ClassWriter um = newWriter(UNDO_MGR_INT, "java/lang/Object");
+            um.visitField(Opcodes.ACC_PUBLIC, "currentPos", "I", null, null).visitEnd();
+            um.visitField(Opcodes.ACC_PUBLIC, "undoList", "Ljava/util/List;", null, null)
+                    .visitEnd();
+            emitListInitCtor(um, UNDO_MGR_INT, "undoList");
+            emitIntGetter(um, UNDO_MGR_INT, "getCurrentPos", "currentPos");
+            emitFieldGetter(um, UNDO_MGR_INT, "getUndoList", "()Ljava/util/List;", "undoList");
+            define(UNDO_MGR_INT, um);
+
+            final ClassWriter em = newWriter(EDIT_MODE_INT, "java/lang/Object");
+            em.visitField(Opcodes.ACC_PUBLIC, "editing", "Z", null, null).visitEnd();
+            em.visitField(Opcodes.ACC_PUBLIC, "currentUndo", "L" + GROUP_UNDO_INT + ";", null, null)
+                    .visitEnd();
+            em.visitField(Opcodes.ACC_PUBLIC, "lastModifiedTimeMs", "J", null, null)
+                    .visitEnd();
+            em.visitField(Opcodes.ACC_PUBLIC, "undoManager", "L" + UNDO_MGR_INT + ";", null, null)
+                    .visitEnd();
+            em.visitField(Opcodes.ACC_PUBLIC, "linkedUndoManager", "L" + UNDO_MGR_INT + ";", null, null)
+                    .visitEnd();
+            final MethodVisitor emc = em.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+            emc.visitCode();
+            emc.visitVarInsn(Opcodes.ALOAD, 0);
+            emc.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+            emc.visitVarInsn(Opcodes.ALOAD, 0);
+            emc.visitTypeInsn(Opcodes.NEW, UNDO_MGR_INT);
+            emc.visitInsn(Opcodes.DUP);
+            emc.visitMethodInsn(Opcodes.INVOKESPECIAL, UNDO_MGR_INT, "<init>", "()V", false);
+            emc.visitFieldInsn(Opcodes.PUTFIELD, EDIT_MODE_INT, "undoManager", "L" + UNDO_MGR_INT + ";");
+            emc.visitInsn(Opcodes.RETURN);
+            emc.visitMaxs(0, 0);
+            emc.visitEnd();
+            emitBooleanGetter(em, EDIT_MODE_INT, "isEditing", "editing");
+            emitFieldGetter(em, EDIT_MODE_INT, "getCurrentUndo", "()L" + GROUP_UNDO_INT + ";", "currentUndo");
+            emitLongGetter(em, EDIT_MODE_INT, "getLastModifiedTimeMs", "lastModifiedTimeMs");
+            emitFieldGetter(em, EDIT_MODE_INT, "getUndoManager", "()L" + UNDO_MGR_INT + ";", "undoManager");
+            emitFieldGetter(em, EDIT_MODE_INT, "getLinkedUndoManager", "()L" + UNDO_MGR_INT + ";", "linkedUndoManager");
+            define(EDIT_MODE_INT, em);
+
+            final ClassWriter emb = newWriter(EDIT_MODE_BASE_INT, EDIT_MODE_INT);
+            emitDefaultCtor(emb, EDIT_MODE_INT);
+            define(EDIT_MODE_BASE_INT, emb);
+        }
+
         private void emitModelTypes() {
             final ClassWriter ms = newWriter(MODEL_SRC_INT, "java/lang/Object");
             emitDefaultCtor(ms, "java/lang/Object");
             define(MODEL_SRC_INT, ms);
 
             final ClassWriter cs = newWriter(CTRL_SRC_INT, "java/lang/Object");
+            cs.visitField(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "getParentCalls", "I", null, null)
+                    .visitEnd();
             cs.visitField(Opcodes.ACC_PUBLIC, "localName", "Ljava/lang/String;", null, null)
                     .visitEnd();
             cs.visitField(Opcodes.ACC_PUBLIC, "id", "L" + CTRL_ID_INT + ";", null, null)
@@ -1352,7 +1763,8 @@ final class EditDragResponsivenessTest {
             emitDefaultCtor(cs, "java/lang/Object");
             emitFieldGetter(cs, CTRL_SRC_INT, "getLocalName", "()Ljava/lang/String;", "localName");
             emitFieldGetter(cs, CTRL_SRC_INT, "getId", "()L" + CTRL_ID_INT + ";", "id");
-            emitFieldGetter(cs, CTRL_SRC_INT, "getParent", "()L" + PART_SRC_INT + ";", "parent");
+            emitCountingFieldGetter(
+                    cs, CTRL_SRC_INT, "getParent", "()L" + PART_SRC_INT + ";", "parent", "getParentCalls");
             emitFieldGetter(cs, CTRL_SRC_INT, "getTargetDeformerGuid", "()L" + GUID_INT + ";", "targetDeformerGuid");
             define(CTRL_SRC_INT, cs);
 
@@ -1375,6 +1787,8 @@ final class EditDragResponsivenessTest {
             define(CTRL_INT, c);
 
             final ClassWriter d = newWriter(DEF_INT, CTRL_INT);
+            d.visitField(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "getGuidCalls", "I", null, null)
+                    .visitEnd();
             d.visitField(Opcodes.ACC_PUBLIC, "guid", "L" + GUID_INT + ";", null, null)
                     .visitEnd();
             d.visitField(Opcodes.ACC_PUBLIC, "targetDeformerGuid", "L" + GUID_INT + ";", null, null)
@@ -1382,7 +1796,7 @@ final class EditDragResponsivenessTest {
             d.visitField(Opcodes.ACC_PUBLIC, "defSource", "L" + DEF_SRC_INT + ";", null, null)
                     .visitEnd();
             emitDefaultCtor(d, CTRL_INT);
-            emitFieldGetter(d, DEF_INT, "getGuid", "()L" + GUID_INT + ";", "guid");
+            emitCountingFieldGetter(d, DEF_INT, "getGuid", "()L" + GUID_INT + ";", "guid", "getGuidCalls");
             emitFieldGetter(d, DEF_INT, "getTargetDeformerGuid", "()L" + GUID_INT + ";", "targetDeformerGuid");
             emitFieldGetter(d, DEF_INT, "getSource", "()L" + DEF_SRC_INT + ";", "defSource");
             define(DEF_INT, d);
@@ -1397,7 +1811,26 @@ final class EditDragResponsivenessTest {
             final ClassWriter doc = newWriter(DOC_INT, "java/lang/Object");
             doc.visitField(Opcodes.ACC_PUBLIC, "modelSource", "L" + MODEL_SRC_INT + ";", null, null)
                     .visitEnd();
-            emitDefaultCtor(doc, "java/lang/Object");
+            if (hasEditState) {
+                doc.visitField(Opcodes.ACC_PUBLIC, "currentEditMode", "L" + EDIT_MODE_BASE_INT + ";", null, null)
+                        .visitEnd();
+                final MethodVisitor docCtor = doc.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+                docCtor.visitCode();
+                docCtor.visitVarInsn(Opcodes.ALOAD, 0);
+                docCtor.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+                docCtor.visitVarInsn(Opcodes.ALOAD, 0);
+                docCtor.visitTypeInsn(Opcodes.NEW, EDIT_MODE_BASE_INT);
+                docCtor.visitInsn(Opcodes.DUP);
+                docCtor.visitMethodInsn(Opcodes.INVOKESPECIAL, EDIT_MODE_BASE_INT, "<init>", "()V", false);
+                docCtor.visitFieldInsn(Opcodes.PUTFIELD, DOC_INT, "currentEditMode", "L" + EDIT_MODE_BASE_INT + ";");
+                docCtor.visitInsn(Opcodes.RETURN);
+                docCtor.visitMaxs(0, 0);
+                docCtor.visitEnd();
+                emitFieldGetter(
+                        doc, DOC_INT, "getCurrentEditMode", "()L" + EDIT_MODE_BASE_INT + ";", "currentEditMode");
+            } else {
+                emitDefaultCtor(doc, "java/lang/Object");
+            }
             emitFieldGetter(doc, DOC_INT, "getModelSource", "()L" + MODEL_SRC_INT + ";", "modelSource");
             define(DOC_INT, doc);
 
@@ -1868,6 +2301,48 @@ final class EditDragResponsivenessTest {
             mv.visitVarInsn(Opcodes.ALOAD, 0);
             mv.visitFieldInsn(Opcodes.GETFIELD, owner, field, "Z");
             mv.visitInsn(Opcodes.IRETURN);
+            mv.visitMaxs(0, 0);
+            mv.visitEnd();
+        }
+
+        private static void emitIntGetter(
+                final ClassWriter cw, final String owner, final String method, final String field) {
+            final MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC, method, "()I", null, null);
+            mv.visitCode();
+            mv.visitVarInsn(Opcodes.ALOAD, 0);
+            mv.visitFieldInsn(Opcodes.GETFIELD, owner, field, "I");
+            mv.visitInsn(Opcodes.IRETURN);
+            mv.visitMaxs(0, 0);
+            mv.visitEnd();
+        }
+
+        private static void emitLongGetter(
+                final ClassWriter cw, final String owner, final String method, final String field) {
+            final MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC, method, "()J", null, null);
+            mv.visitCode();
+            mv.visitVarInsn(Opcodes.ALOAD, 0);
+            mv.visitFieldInsn(Opcodes.GETFIELD, owner, field, "J");
+            mv.visitInsn(Opcodes.LRETURN);
+            mv.visitMaxs(0, 0);
+            mv.visitEnd();
+        }
+
+        private static void emitCountingFieldGetter(
+                final ClassWriter cw,
+                final String owner,
+                final String method,
+                final String desc,
+                final String field,
+                final String counterField) {
+            final MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC, method, desc, null, null);
+            mv.visitCode();
+            mv.visitFieldInsn(Opcodes.GETSTATIC, owner, counterField, "I");
+            mv.visitInsn(Opcodes.ICONST_1);
+            mv.visitInsn(Opcodes.IADD);
+            mv.visitFieldInsn(Opcodes.PUTSTATIC, owner, counterField, "I");
+            mv.visitVarInsn(Opcodes.ALOAD, 0);
+            mv.visitFieldInsn(Opcodes.GETFIELD, owner, field, desc.substring(2));
+            mv.visitInsn(Opcodes.ARETURN);
             mv.visitMaxs(0, 0);
             mv.visitEnd();
         }

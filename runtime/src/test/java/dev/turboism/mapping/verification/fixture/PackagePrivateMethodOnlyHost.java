@@ -16,4 +16,8 @@ public final class PackagePrivateMethodOnlyHost {
     private String privateLookup(final String key) {
         return "private:" + key;
     }
+
+    protected final String protectedLookup(final String key) {
+        return "protected:" + key;
+    }
 }
