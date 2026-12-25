@@ -355,6 +355,53 @@ public final class ReviewedResourceTable {
         return value(name, classes.keySet().iterator().next(), id);
     }
 
+    /**
+     * Resolves a canonical {@code host-class-catalog.json} symbol for one reviewed Cubism version.
+     *
+     * @param symbolId catalog symbol alias without leading {@code @}
+     * @param version reviewed Cubism Editor version
+     * @return resolved internal class name, or empty if the symbol is absent/{@code null} in {@code version}
+     * @throws IllegalStateException if {@code symbolId} is unknown in the catalog
+     */
+    static Optional<String> catalogClass(final String symbolId, final String version) {
+        Objects.requireNonNull(symbolId, "symbolId");
+        Objects.requireNonNull(version, "version");
+        if (symbolId.isBlank()) {
+            throw new IllegalStateException("blank host class catalog symbol id");
+        }
+        final Map<String, Map<String, String>> catalog = hostClassCatalog(reviewedVersionsInOrder());
+        final Map<String, String> byVersion = catalog.get(symbolId);
+        if (byVersion == null) {
+            throw new IllegalStateException("unknown host class catalog symbol '@" + symbolId + "'");
+        }
+        return Optional.ofNullable(byVersion.get(version));
+    }
+
+    /**
+     * Resolves an optional named value from a {@code target-classes/*.json} table for one version.
+     *
+     * @param name target-class table base name (without path or {@code .json})
+     * @param version reviewed Cubism Editor version
+     * @param id value key inside the table's {@code values} block
+     * @return resolved value, or empty if the version or key is absent/{@code null}
+     * @throws IllegalStateException if the table resource is missing or malformed
+     */
+    static Optional<String> optionalValue(final String name, final String version, final String id) {
+        Objects.requireNonNull(name, "name");
+        Objects.requireNonNull(version, "version");
+        Objects.requireNonNull(id, "id");
+        final Map<String, String> byId = table(name).values().get(version);
+        if (byId == null) {
+            return Optional.empty();
+        }
+        return Optional.ofNullable(byId.get(id));
+    }
+
+    /** Returns reviewed Cubism versions in canonical oldest-first order. */
+    static List<String> reviewedVersions() {
+        return List.copyOf(reviewedVersionsInOrder());
+    }
+
     private static Table table(final String name) {
         Objects.requireNonNull(name, "name");
         final Table cached = CACHE.get(name);
