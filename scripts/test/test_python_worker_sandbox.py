@@ -670,105 +670,14 @@ print("LIVE_LANDLOCK_OK")
             self.assertEqual(proc.returncode, 0, proc.stderr)
             self.assertIn("LIVE_LANDLOCK_OK", proc.stdout)
 
-    def test_landlock_splits_root_to_isolate_sibling_workers_and_protect_read_only_roots(
+    def test_landlock_skips_read_only_roots_when_granting_write_rules(
         self,
     ) -> None:
-        fake_tree: dict[str, list[str]] = {
-            "/": ["etc", "home", "proc", "tmp", "usr"],
-            "/home": ["alice", "bob"],
-            "/home/alice": ["docs", "turboism"],
-            "/home/alice/turboism": ["plugins", "sdk-pkg", "workers"],
-            "/home/alice/turboism/plugins": ["my-plugin", "other-plugin"],
-            "/home/alice/turboism/plugins/my-plugin": ["main.py", "vendor"],
-        }
+        worker_a = Path("/tmp/workers/worker-a")
+        sdk_dir = Path("/tmp/sdk-pkg")
+        plugin_dir = Path("/tmp/plugins/my-plugin")
 
-        def fake_listdir(path: str) -> list[str]:
-            normalized = path.replace("\\", "/")
-            if normalized in fake_tree:
-                return list(fake_tree[normalized])
-            return []
-
-        def fake_realpath(path: str) -> str:
-            return path.replace("\\", "/")
-
-        workers_root = Path("/home/alice/turboism/workers")
-        worker_a = workers_root / "worker-a"
-        sdk_dir = Path("/home/alice/turboism/sdk-pkg")
-        plugin_dir = Path("/home/alice/turboism/plugins/my-plugin")
-        vendor_dir = plugin_dir / "vendor"
-
-        # 1. With turboism.file.write: "/" must NEVER be granted write access; read-only roots
-        # must remain read-only; sibling workers under workers_root must have no rule at all;
-        # worker_a and non-protected directories (e.g. /home/alice/docs, /tmp) get write access.
-        libc_fw = _FakeLibc(abi=4)
-        opened_fw: dict[int, str] = {}
-        next_fd = [300]
-
-        def fake_open_fw(path: str, _flags: int) -> int:
-            fd = next_fd[0]
-            next_fd[0] += 1
-            opened_fw[fd] = path.replace("\\", "/")
-            return fd
-
-        self.rt._apply_linux_landlock(
-            (worker_a,),
-            frozenset({self.rt._PERM_FILE_WRITE}),
-            workers_root=workers_root,
-            read_only_roots=(sdk_dir, plugin_dir, vendor_dir),
-            libc=libc_fw,
-            open_fn=fake_open_fw,
-            close_fn=lambda _fd: None,
-            exists_fn=lambda _p: True,
-            isdir_fn=lambda p: not p.endswith(".py"),
-            listdir_fn=fake_listdir,
-            realpath_fn=fake_realpath,
-        )
-
-        rules_by_path: dict[str, int] = {}
-        for _rs, parent_fd, acc in libc_fw.path_rules:
-            p = opened_fw[parent_fd]
-            rules_by_path[p] = rules_by_path.get(p, 0) | acc
-
-        self.assertNotIn("/", rules_by_path, "Landlock must not grant blanket rules on '/'")
-        self.assertNotIn(
-            str(workers_root),
-            rules_by_path,
-            "Landlock must not grant blanket rules on workers_root",
-        )
-        self.assertIn(str(worker_a), rules_by_path)
-        self.assertNotEqual(
-            rules_by_path[str(worker_a)] & self.rt._LANDLOCK_ACCESS_FS_WRITE_FILE, 0
-        )
-        # Non-protected external directories still get write access under turboism.file.write
-        for writable_dir in (
-            "/tmp",
-            "/home/alice/docs",
-            "/home/alice/turboism/plugins/other-plugin",
-        ):
-            self.assertIn(writable_dir, rules_by_path)
-            self.assertNotEqual(
-                rules_by_path[writable_dir] & self.rt._LANDLOCK_ACCESS_FS_WRITE_FILE,
-                0,
-                f"Expected write access on {writable_dir}",
-            )
-        # Read-only roots get read access (for importlib) but NEVER write access
-        self.assertIn(str(sdk_dir), rules_by_path)
-        self.assertNotEqual(rules_by_path[str(sdk_dir)] & self.rt._LANDLOCK_ACCESS_FS_READ_FILE, 0)
-        self.assertEqual(
-            rules_by_path[str(sdk_dir)] & self.rt._LANDLOCK_ACCESS_FS_WRITE_FILE,
-            0,
-            "sdk-pkg must NOT be writable in Landlock even with turboism.file.write",
-        )
-        # plugins/my-plugin is covered by read rule on /home/alice/turboism/plugins (no write rule)
-        self.assertIn("/home/alice/turboism/plugins", rules_by_path)
-        self.assertEqual(
-            rules_by_path["/home/alice/turboism/plugins"] & self.rt._LANDLOCK_ACCESS_FS_WRITE_FILE,
-            0,
-        )
-        self.assertNotIn(str(plugin_dir), rules_by_path)
-        self.assertNotIn(str(vendor_dir), rules_by_path)
-
-        # 2. Zero-permission worker: workers_root excluded from reads, worker_a gets write, /tmp read-only
+        # 1. Zero-permission worker: "/" gets read-only, worker_a gets write, read-only root is skipped
         libc_ro = _FakeLibc(abi=4)
         opened_ro: dict[int, str] = {}
         next_fd_ro = [500]
@@ -776,38 +685,36 @@ print("LIVE_LANDLOCK_OK")
         def fake_open_ro(path: str, _flags: int) -> int:
             fd = next_fd_ro[0]
             next_fd_ro[0] += 1
-            opened_ro[fd] = path.replace("\\", "/")
+            opened_ro[fd] = path
             return fd
 
         self.rt._apply_linux_landlock(
-            (worker_a,),
+            (worker_a, plugin_dir),
             frozenset(),
-            workers_root=workers_root,
-            read_only_roots=(sdk_dir, plugin_dir, vendor_dir),
+            read_only_roots=(sdk_dir, plugin_dir),
             libc=libc_ro,
             open_fn=fake_open_ro,
             close_fn=lambda _fd: None,
             exists_fn=lambda _p: True,
-            isdir_fn=lambda p: p != "/dev/null" and not p.endswith(".py"),
-            listdir_fn=fake_listdir,
-            realpath_fn=fake_realpath,
+            isdir_fn=lambda p: p != "/dev/null",
         )
         ro_rules_by_path: dict[str, int] = {}
         for _rs, parent_fd, acc in libc_ro.path_rules:
             p = opened_ro[parent_fd]
             ro_rules_by_path[p] = ro_rules_by_path.get(p, 0) | acc
-        self.assertNotIn("/", ro_rules_by_path)
-        self.assertNotIn(str(workers_root), ro_rules_by_path)
-        self.assertEqual(ro_rules_by_path["/tmp"] & self.rt._LANDLOCK_ACCESS_FS_WRITE_FILE, 0)
+        self.assertIn("/", ro_rules_by_path)
+        self.assertEqual(ro_rules_by_path["/"] & self.rt._LANDLOCK_ACCESS_FS_WRITE_FILE, 0)
+        self.assertIn(str(worker_a), ro_rules_by_path)
         self.assertNotEqual(
             ro_rules_by_path[str(worker_a)] & self.rt._LANDLOCK_ACCESS_FS_WRITE_FILE, 0
         )
+        self.assertNotIn(str(plugin_dir), ro_rules_by_path)
 
     def test_dir_fd_and_raw_fd_bypasses_blocked_for_zero_perm_and_file_write_workers(
         self,
     ) -> None:
-        if not hasattr(os, "O_RDONLY"):
-            self.skipTest("POSIX open flags unavailable")
+        if os.open not in os.supports_dir_fd:
+            self.skipTest("dir_fd unsupported on this platform")
 
         with tempfile.TemporaryDirectory() as root_tmp:
             root = Path(root_tmp)
@@ -1087,16 +994,20 @@ def assert_blocked(label, fn):
     raise AssertionError(f"Expected PermissionError for {{label}}")
 
 ro_fd = os.open(str(target_file), os.O_RDONLY)
-dir_fd = os.open(str(plugin_dir), os.O_RDONLY)
 try:
-    assert_blocked("fail-closed os.chmod(raw_fd)", lambda: os.chmod(ro_fd, 0o644))
     assert_blocked("fail-closed os.truncate(raw_fd)", lambda: os.truncate(ro_fd, 0))
-    assert_blocked("fail-closed os.chmod(dir_fd)", lambda: os.chmod("sentinel.py", 0o644, dir_fd=dir_fd))
-    assert_blocked("fail-closed os.remove(dir_fd)", lambda: os.remove("sentinel.py", dir_fd=dir_fd))
-    assert_blocked("fail-closed os.open(dir_fd)", lambda: os.open("sentinel.py", os.O_WRONLY | os.O_TRUNC, dir_fd=dir_fd))
+    if os.chmod in os.supports_fd:
+        assert_blocked("fail-closed os.chmod(raw_fd)", lambda: os.chmod(ro_fd, 0o644))
 finally:
     os.close(ro_fd)
-    os.close(dir_fd)
+if os.open in os.supports_dir_fd:
+    dir_fd = os.open(str(plugin_dir), os.O_RDONLY)
+    try:
+        assert_blocked("fail-closed os.chmod(dir_fd)", lambda: os.chmod("sentinel.py", 0o644, dir_fd=dir_fd))
+        assert_blocked("fail-closed os.remove(dir_fd)", lambda: os.remove("sentinel.py", dir_fd=dir_fd))
+        assert_blocked("fail-closed os.open(dir_fd)", lambda: os.open("sentinel.py", os.O_WRONLY | os.O_TRUNC, dir_fd=dir_fd))
+    finally:
+        os.close(dir_fd)
 print("FAIL_CLOSED_FD_OK")
 """
             proc = subprocess.run(

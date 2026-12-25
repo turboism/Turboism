@@ -1666,7 +1666,7 @@ final class PythonHostSandboxIntegrationTest {
                     sibling_rel = args["sibling_rel"]
 
                     blocked = False
-                    if hasattr(os, "O_RDONLY"):
+                    if os.open in os.supports_dir_fd:
                         parent_fd = os.open(str(workers_parent), os.O_RDONLY)
                         try:
                             try:
@@ -1728,13 +1728,18 @@ final class PythonHostSandboxIntegrationTest {
                     def init(ctx):
                         if hasattr(os, "O_RDONLY"):
                             ro_fd = os.open(str(RO_SENTINEL), os.O_RDONLY)
+                            try:
+                                assert_blocked("os.truncate(ro_fd)", lambda: os.truncate(ro_fd, 0))
+                                if os.chmod in os.supports_fd:
+                                    assert_blocked("os.chmod(ro_fd)", lambda: os.chmod(ro_fd, 0o644))
+                            finally:
+                                os.close(ro_fd)
+                        if os.open in os.supports_dir_fd:
                             parent_fd = os.open(str(PLUGIN_DIR.parent), os.O_RDONLY)
                             plugin_fd = os.open(str(PLUGIN_DIR), os.O_RDONLY)
                             vendor_fd = os.open(str(VENDOR_DIR), os.O_RDONLY)
                             sdk_parent_fd = os.open(str(SDK_FILE.parent), os.O_RDONLY)
                             try:
-                                assert_blocked("os.chmod(ro_fd)", lambda: os.chmod(ro_fd, 0o644))
-                                assert_blocked("os.truncate(ro_fd)", lambda: os.truncate(ro_fd, 0))
                                 assert_blocked(
                                     "os.open plugin sentinel via dir_fd",
                                     lambda: os.open(f"{PLUGIN_DIR.name}/sentinel.py", os.O_WRONLY | os.O_TRUNC, dir_fd=parent_fd),
@@ -1760,7 +1765,7 @@ final class PythonHostSandboxIntegrationTest {
                                     lambda: os.rename("sentinel.py", "moved.py", src_dir_fd=plugin_fd, dst_dir_fd=plugin_fd),
                                 )
                             finally:
-                                for fd in (ro_fd, parent_fd, plugin_fd, vendor_fd, sdk_parent_fd):
+                                for fd in (parent_fd, plugin_fd, vendor_fd, sdk_parent_fd):
                                     os.close(fd)
 
                         EXTERNAL_OK.write_text("path-b-external-ok", encoding="utf-8")

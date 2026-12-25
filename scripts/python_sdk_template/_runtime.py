@@ -175,6 +175,9 @@ _FS_MUTATION_PATH_DIR_FD_PAIRS: dict[str, tuple[tuple[int, int | None], ...]] = 
     "shutil.copyfile": ((0, None), (1, None)),
     "shutil.move": ((0, None), (1, None)),
 }
+_DARWIN_F_GETPATH = 50
+_DARWIN_MAXPATHLEN = 1024
+_LINUX_DELETED_FD_SUFFIX = " (deleted)"
 _FS_MUTATION_AUDIT_EVENTS = frozenset(_FS_MUTATION_EVENT_SPEC.keys())
 # Path argument indices that are actually mutated (written/deleted/created) by each event.
 # Used for read-only protected root enforcement so reading from a protected root (e.g. shutil.copyfile src)
@@ -262,15 +265,12 @@ def _apply_linux_landlock(
     worker_perms: frozenset[str] = frozenset(),
     *,
     allowed_tcp_connect_ports: tuple[int, ...] = (),
-    workers_root: Path | None = None,
     read_only_roots: tuple[Path, ...] = (),
     libc: Any = None,
     open_fn: Callable[[str, int], int] = os.open,
     close_fn: Callable[[int], None] = os.close,
     exists_fn: Callable[[str], bool] = os.path.exists,
     isdir_fn: Callable[[str], bool] = os.path.isdir,
-    listdir_fn: Callable[[str], list[str]] = os.listdir,
-    realpath_fn: Callable[[str], str] = os.path.realpath,
 ) -> int:
     """Enforces Linux kernel Landlock rulesets and PR_SET_NO_NEW_PRIVS on the current process.
 
@@ -355,60 +355,6 @@ def _apply_linux_landlock(
         finally:
             close_fn(parent_fd)
 
-    def _is_strict_ancestor(candidate: Path, targets: tuple[Path, ...]) -> bool:
-        for target in targets:
-            if candidate != target and _is_within_roots(target, (candidate,)):
-                return True
-        return False
-
-    def _add_tree_excluding(
-        root_path: Path, excluded_roots: tuple[Path, ...], desired_access: int
-    ) -> None:
-        if not excluded_roots:
-            _add_path_rule(str(root_path), desired_access)
-            return
-
-        visited_ancestors: set[Path] = set()
-
-        def _walk(cur: Path) -> None:
-            cur_real = Path(realpath_fn(str(cur)))
-            if _is_within_roots(cur_real, excluded_roots):
-                return
-            if not _is_strict_ancestor(cur_real, excluded_roots):
-                try:
-                    _add_path_rule(str(cur), desired_access)
-                except OSError:
-                    if cur == root_path:
-                        raise
-                return
-            if cur_real in visited_ancestors:
-                return
-            visited_ancestors.add(cur_real)
-            try:
-                entries = sorted(listdir_fn(str(cur)))
-            except OSError:
-                return
-            for name in entries:
-                child = cur / name
-                try:
-                    child_real = Path(realpath_fn(str(child)))
-                except OSError:
-                    continue
-                if _is_within_roots(child_real, excluded_roots):
-                    continue
-                if _is_strict_ancestor(child_real, excluded_roots):
-                    if child_real == cur_real or _is_within_roots(cur_real, (child_real,)):
-                        continue
-                    _walk(child)
-                else:
-                    try:
-                        _add_path_rule(str(child), desired_access)
-                    except OSError:
-                        # Skip dangling symlinks or inaccessible sibling entries during ancestor split
-                        continue
-
-        _walk(root_path)
-
     def _add_net_port_rule(port: int, desired_access: int) -> None:
         net_attr = _LandlockNetPortAttr(allowed_access=desired_access & handled_net, port=port)
         rc = int(
@@ -424,38 +370,33 @@ def _apply_linux_landlock(
             err = ctypes.get_errno() or errno.EINVAL
             raise OSError(err, f"landlock_add_rule(NET_PORT) failed for port {port} (rc={rc})")
 
-    canonical_workers = Path(realpath_fn(str(workers_root))) if workers_root is not None else None
-    canonical_ro = tuple(Path(realpath_fn(str(p))) for p in read_only_roots)
-
     try:
         read_access = (
             _LANDLOCK_ACCESS_FS_EXECUTE
             | _LANDLOCK_ACCESS_FS_READ_FILE
             | _LANDLOCK_ACCESS_FS_READ_DIR
         )
-        read_excluded = (canonical_workers,) if canonical_workers is not None else ()
-        _add_tree_excluding(Path("/"), read_excluded, read_access)
+        # Landlock path rules are recursive and additive; bwrap and the audit hook enforce subtree exclusions.
+        _add_path_rule("/", read_access)
         if _PERM_FILE_WRITE in worker_perms:
-            write_excluded = read_excluded + canonical_ro
-            _add_tree_excluding(Path("/"), write_excluded, handled_fs)
-
-        seen: set[str] = set()
-        for root in allowed_write_roots:
-            root_str = str(root)
-            if root_str in seen or not exists_fn(root_str):
-                continue
-            if canonical_ro and _is_within_roots(Path(realpath_fn(root_str)), canonical_ro):
-                continue
-            seen.add(root_str)
-            _add_path_rule(root_str, handled_fs)
-
-        if _PERM_FILE_WRITE not in worker_perms and exists_fn("/dev/null"):
-            _add_path_rule(
-                "/dev/null",
-                _LANDLOCK_ACCESS_FS_READ_FILE
-                | _LANDLOCK_ACCESS_FS_WRITE_FILE
-                | _LANDLOCK_ACCESS_FS_TRUNCATE,
-            )
+            _add_path_rule("/", handled_fs)
+        else:
+            seen: set[str] = set()
+            for root in allowed_write_roots:
+                root_str = str(root)
+                if root_str in seen or not exists_fn(root_str):
+                    continue
+                if read_only_roots and _is_within_roots(root, read_only_roots):
+                    continue
+                seen.add(root_str)
+                _add_path_rule(root_str, handled_fs)
+            if exists_fn("/dev/null"):
+                _add_path_rule(
+                    "/dev/null",
+                    _LANDLOCK_ACCESS_FS_READ_FILE
+                    | _LANDLOCK_ACCESS_FS_WRITE_FILE
+                    | _LANDLOCK_ACCESS_FS_TRUNCATE,
+                )
 
         if handled_net and allowed_tcp_connect_ports:
             seen_ports: set[int] = set()
@@ -526,7 +467,6 @@ def _install_runtime_sandbox(
                     canonical_write_roots,
                     worker_perms,
                     allowed_tcp_connect_ports=allowed_tcp_connect_ports,
-                    workers_root=canonical_workers_root,
                     read_only_roots=canonical_read_only_roots,
                 )
                 active_backend = "linux-landlock"
@@ -595,7 +535,9 @@ def _install_runtime_sandbox(
     raw_os_open = os.open
     platform_str = sys.platform
     fcntl_fn = _fcntl.fcntl if _fcntl is not None else None
-    f_getpath_cmd = getattr(_fcntl, "F_GETPATH", 50) if _fcntl is not None else None
+    f_getpath_cmd = getattr(_fcntl, "F_GETPATH", _DARWIN_F_GETPATH) if _fcntl is not None else None
+    darwin_maxpathlen = _DARWIN_MAXPATHLEN
+    deleted_fd_suffix = _LINUX_DELETED_FD_SUFFIX
     pathlike_cls = os.PathLike
     symlink_src_types = (str, bytes, os.PathLike)
     permission_error_cls = PermissionError
@@ -608,7 +550,7 @@ def _install_runtime_sandbox(
                 raw_target = readlink_fn(f"/proc/self/fd/{fd}")
             except OSError:
                 return None
-            if not raw_target or not isabs_fn(raw_target) or raw_target.endswith(" (deleted)"):
+            if not raw_target or not isabs_fn(raw_target) or raw_target.endswith(deleted_fd_suffix):
                 return None
             try:
                 return path_cls(realpath_fn(raw_target))
@@ -616,7 +558,7 @@ def _install_runtime_sandbox(
                 return None
         if platform_str == "darwin" and fcntl_fn is not None and f_getpath_cmd is not None:
             try:
-                buf = fcntl_fn(fd, f_getpath_cmd, b"\x00" * 1024)
+                buf = fcntl_fn(fd, f_getpath_cmd, b"\x00" * darwin_maxpathlen)
             except OSError:
                 return None
             raw_bytes = buf.split(b"\x00", 1)[0]

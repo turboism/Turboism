@@ -22,6 +22,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 /**
@@ -72,6 +74,9 @@ final class PythonWorkerSandbox {
     private static final Path MACOS_SANDBOX_EXEC = Path.of("/usr/bin/sandbox-exec");
     private static final Path LINUX_LANDLOCK_LSM_LIST = Path.of("/sys/kernel/security/lsm");
     private static final Path LINUX_KERNEL_OSRELEASE = Path.of("/proc/sys/kernel/osrelease");
+    private static final String BWRAP_BINARY_NAME = "bwrap";
+    private static final long BWRAP_PROBE_TIMEOUT_SECONDS = 3L;
+    private static final Map<Path, Boolean> BWRAP_USABILITY_CACHE = new ConcurrentHashMap<>();
 
     enum OsFamily {
         MACOS,
@@ -362,7 +367,7 @@ final class PythonWorkerSandbox {
                         failClosed,
                         isLinuxLandlockListed(),
                         isLinuxLandlockNetworkSupported(),
-                        findExecutableOnPath("bwrap"),
+                        findUsableBwrap(),
                         diagnostics);
             case WINDOWS -> prepareWindows(baseCommand, env, workspace, failClosed, diagnostics);
             case OTHER ->
@@ -873,6 +878,45 @@ final class PythonWorkerSandbox {
             return major > minMajor || (major == minMajor && minor >= minMinor);
         } catch (NumberFormatException ignored) {
             return false;
+        }
+    }
+
+    private static Optional<Path> findUsableBwrap() {
+        final Optional<Path> candidate = findExecutableOnPath(BWRAP_BINARY_NAME);
+        if (candidate.isEmpty()) {
+            return Optional.empty();
+        }
+        final Path executable = candidate.get();
+        final boolean usable = BWRAP_USABILITY_CACHE.computeIfAbsent(executable, PythonWorkerSandbox::probeBwrapUsable);
+        return usable ? Optional.of(executable) : Optional.empty();
+    }
+
+    /** Probes whether bubblewrap can create unprivileged mount namespaces on this host. */
+    private static boolean probeBwrapUsable(final Path bwrapExecutable) {
+        Process process = null;
+        try {
+            process = new ProcessBuilder(bwrapExecutable.toString(), "--ro-bind", "/", "/", "--", "true")
+                    .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                    .redirectError(ProcessBuilder.Redirect.DISCARD)
+                    .start();
+            final boolean finished = process.waitFor(BWRAP_PROBE_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+            if (!finished) {
+                process.destroyForcibly();
+                return false;
+            }
+            return process.exitValue() == 0;
+        } catch (IOException | RuntimeException ignored) {
+            return false;
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            if (process != null) {
+                process.destroyForcibly();
+            }
+            return false;
+        } finally {
+            if (process != null && process.isAlive()) {
+                process.destroyForcibly();
+            }
         }
     }
 
