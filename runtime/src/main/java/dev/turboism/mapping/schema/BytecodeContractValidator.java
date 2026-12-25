@@ -1,9 +1,9 @@
 package dev.turboism.mapping.schema;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.turboism.core.schema.AbstractJsonValidator;
 import dev.turboism.core.schema.SchemaValidationError;
+import dev.turboism.runtime.json.RuntimeJson;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
@@ -48,7 +48,6 @@ public final class BytecodeContractValidator extends AbstractJsonValidator {
     private static final String TARGET_TABLE_REF_PREFIX = "@targetTable:";
     private static final String RANGE_SEPARATOR = "..";
     private static final String BASELINE_RESOURCE = "dev/turboism/mapping/bytecode-contract-coverage-baseline.json";
-    private static final ObjectMapper BASELINE_MAPPER = new ObjectMapper();
     private static volatile Set<String> cachedDefaultFullWildcardBaseline;
 
     private final Set<String> allowedFullWildcardEntries;
@@ -57,6 +56,11 @@ public final class BytecodeContractValidator extends AbstractJsonValidator {
         this(defaultFullWildcardBaseline());
     }
 
+    /**
+     * Creates a validator with an explicit set of transitional full-wildcard contract entries.
+     *
+     * @param allowedFullWildcardEntries allowed {@code contractId#methodKey} entries
+     */
     public BytecodeContractValidator(final Set<String> allowedFullWildcardEntries) {
         super("turboism.bytecode.contract", "BYTECODE_CONTRACT", 1, ALLOWED_FIELDS);
         this.allowedFullWildcardEntries =
@@ -76,7 +80,7 @@ public final class BytecodeContractValidator extends AbstractJsonValidator {
                 throw new IllegalStateException(
                         "bytecode contract coverage baseline resource not found: " + BASELINE_RESOURCE);
             }
-            final JsonNode root = BASELINE_MAPPER.readTree(input);
+            final JsonNode root = RuntimeJson.strict().readTree(input);
             final JsonNode fullWildcard = root.path("wildcardContractMethods").path("fullWildcard");
             final Set<String> entries = new LinkedHashSet<>();
             if (fullWildcard.isArray()) {
