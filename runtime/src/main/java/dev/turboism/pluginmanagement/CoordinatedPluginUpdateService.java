@@ -689,17 +689,39 @@ public class CoordinatedPluginUpdateService {
     /**
      * Checks pre-commit conflicts, verifies dual compatibility of actual descriptors against certified target API,
      * serializes commit under the root lock, and atomically commits the batch to pending.json.
+     *
+     * <p>Automatic updates reject downgrades by default. Callers performing an explicitly user-confirmed
+     * rollback must use {@link #commitStagedBatch(List, PluginVersion, List, boolean)} with
+     * {@code allowDowngrade == true}.
      */
     public CommitResult commitStagedBatch(
             final List<PreparedPluginJar> preparedBatch,
             final PluginVersion certifiedTargetApi,
             final List<CorePluginManagement.PluginInfo> installedPlugins) {
+        return commitStagedBatch(preparedBatch, certifiedTargetApi, installedPlugins, false);
+    }
+
+    /**
+     * Checks pre-commit conflicts, verifies dual compatibility of actual descriptors against certified target API,
+     * serializes commit under the root lock, and atomically commits the batch to pending.json.
+     *
+     * @param preparedBatch staged plugin packages to commit
+     * @param certifiedTargetApi target framework API version
+     * @param installedPlugins currently installed plugins snapshot
+     * @param allowDowngrade {@code true} only for an explicitly user-confirmed rollback; {@code false} rejects downgrades
+     * @return commit result describing success or conflict reason
+     */
+    public CommitResult commitStagedBatch(
+            final List<PreparedPluginJar> preparedBatch,
+            final PluginVersion certifiedTargetApi,
+            final List<CorePluginManagement.PluginInfo> installedPlugins,
+            final boolean allowDowngrade) {
         Objects.requireNonNull(certifiedTargetApi, "certifiedTargetApi");
         Objects.requireNonNull(installedPlugins, "installedPlugins");
 
         synchronized (PluginUpdateGate.rootLock(home)) {
             try {
-                return validateAndCommit(preparedBatch, certifiedTargetApi, installedPlugins);
+                return validateAndCommit(preparedBatch, certifiedTargetApi, installedPlugins, allowDowngrade);
             } catch (RuntimeException invalid) {
                 return CommitResult.conflict("Plugin state could not be verified: " + invalid.getMessage());
             }
@@ -709,7 +731,8 @@ public class CoordinatedPluginUpdateService {
     private CommitResult validateAndCommit(
             final List<PreparedPluginJar> preparedBatch,
             final PluginVersion certifiedTargetApi,
-            final List<CorePluginManagement.PluginInfo> installedPlugins) {
+            final List<CorePluginManagement.PluginInfo> installedPlugins,
+            final boolean allowDowngrade) {
         final List<PendingPluginOperations.Operation> pendingSnapshot = pending.operations();
         final Set<String> uninstalledIds = new HashSet<>();
         // 1. Re-verify all prepared batch items for dual API compatibility against certifiedTargetApi
@@ -806,7 +829,7 @@ public class CoordinatedPluginUpdateService {
             try {
                 final PluginVersion targetVer =
                         PluginVersion.parse(prep.descriptor().version());
-                if (currentVer != null && targetVer.compareTo(currentVer) < 0) {
+                if (!allowDowngrade && currentVer != null && targetVer.compareTo(currentVer) < 0) {
                     return CommitResult.conflict(
                             "Cannot downgrade plugin '" + id + "' from " + currentVer + " to " + targetVer);
                 }

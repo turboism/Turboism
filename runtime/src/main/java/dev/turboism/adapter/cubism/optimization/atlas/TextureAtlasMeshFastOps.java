@@ -5,6 +5,8 @@ import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
+import java.lang.invoke.WrongMethodTypeException;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -68,8 +70,9 @@ public final class TextureAtlasMeshFastOps {
 
     private TextureAtlasMeshFastOps() {}
 
-    /** Contour extraction output paired with flat point coordinates for worker reuse. */
-    record OutlineSnapshot(List<int[]> contours, float[] positionsXY) {}
+    /** Contour extraction output paired with point coordinates, point list, and fixed edges for worker reuse. */
+    record OutlineSnapshot(
+            List<int[]> contours, float[] positionsXY, List<?> points, int[] fixedEdgeU, int[] fixedEdgeV) {}
 
     /**
      * Replaces {@code editableMesh.b.b(GEditableMesh2)} with a two-pass linear incidence scan.
@@ -123,8 +126,8 @@ public final class TextureAtlasMeshFastOps {
         try {
             for (int e = 0; e < edgeCount; e++) {
                 final Object edge = boundaryEdges.get(e);
-                edgeU[e] = (int) host.edgeIndex1().invoke(edge);
-                edgeV[e] = (int) host.edgeIndex2().invoke(edge);
+                edgeU[e] = (int) host.edgeIndex1().invokeExact(edge);
+                edgeV[e] = (int) host.edgeIndex2().invokeExact(edge);
             }
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
@@ -177,7 +180,7 @@ public final class TextureAtlasMeshFastOps {
         if (hostOpt.isEmpty()) return false;
         final MeshHost host = hostOpt.get();
         try {
-            host.clearAutoTriangulation().invoke(mesh);
+            host.clearAutoTriangulation().invokeExact(mesh);
             final int[] uniquePairs = deduplicateTriangleEdges(triangles);
             final int triEdgeCallCount = triangles.length * TRIANGLE_VERTEX_COUNT;
             mergeAutoEdgePairs(host, mesh, uniquePairs, triEdgeCallCount);
@@ -196,9 +199,9 @@ public final class TextureAtlasMeshFastOps {
         if (hostOpt.isEmpty()) return false;
         final MeshHost host = hostOpt.get();
         try {
-            host.clearAutoTriangulation().invoke(mesh);
+            host.clearAutoTriangulation().invokeExact(mesh);
             mergeAutoEdgePairs(host, mesh, uniqueEdgePairs, triEdgeCallCount);
-            host.setCachedIndices().invoke(mesh, cachedIndices);
+            host.setCachedIndices().invokeExact(mesh, cachedIndices);
             return true;
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
@@ -268,26 +271,27 @@ public final class TextureAtlasMeshFastOps {
 
     private static OutlineSnapshot extractOutlines(
             final MeshHost host, final Object mesh, final boolean includePositions) throws Throwable {
-        final List<?> points = (List<?>) host.points().invoke(mesh);
-        final List<?> allEdges = (List<?>) host.edges().invoke(mesh);
+        final List<?> points = (List<?>) host.points().invokeExact(mesh);
+        final List<?> allEdges = (List<?>) host.edges().invokeExact(mesh);
         final int vertexCount = points.size();
         final float[] positionsXY = new float[vertexCount * VERTEX_STRIDE_XY];
         for (int i = 0; i < vertexCount; i++) {
             final Object pt = points.get(i);
             final int base = i * VERTEX_STRIDE_XY;
-            positionsXY[base] = (float) host.pointX().invoke(pt);
-            positionsXY[base + 1] = (float) host.pointY().invoke(pt);
+            positionsXY[base] = (float) host.pointX().invokeExact(pt);
+            positionsXY[base + 1] = (float) host.pointY().invokeExact(pt);
         }
 
         final int allEdgeCount = allEdges.size();
         int[] edgeU = new int[allEdgeCount];
         int[] edgeV = new int[allEdgeCount];
         int edgeCount = 0;
+        final Object autoType = host.autoTriangulation();
         for (int i = 0; i < allEdgeCount; i++) {
             final Object edge = allEdges.get(i);
-            if (host.edgeType().invoke(edge) != host.autoTriangulation()) {
-                edgeU[edgeCount] = (int) host.edgeIndex1().invoke(edge);
-                edgeV[edgeCount] = (int) host.edgeIndex2().invoke(edge);
+            if (host.edgeType().invokeExact(edge) != autoType) {
+                edgeU[edgeCount] = (int) host.edgeIndex1().invokeExact(edge);
+                edgeV[edgeCount] = (int) host.edgeIndex2().invokeExact(edge);
                 edgeCount++;
             }
         }
@@ -297,7 +301,9 @@ public final class TextureAtlasMeshFastOps {
         }
 
         final List<int[]> contours = extractOutlinesCore(vertexCount, positionsXY, edgeU, edgeV, host.cwPatchFlag());
-        return new OutlineSnapshot(contours, includePositions ? positionsXY : null);
+        return includePositions
+                ? new OutlineSnapshot(contours, positionsXY, points, edgeU, edgeV)
+                : new OutlineSnapshot(contours, null, null, null, null);
     }
 
     static List<int[]> extractOutlinesCore(
@@ -450,8 +456,8 @@ public final class TextureAtlasMeshFastOps {
 
         for (int i = 0; i < existingCount; i++) {
             final Object existing = edges.get(i);
-            final int u = (int) host.edgeIndex1().invoke(existing);
-            final int v = (int) host.edgeIndex2().invoke(existing);
+            final int u = (int) host.edgeIndex1().invokeExact(existing);
+            final int v = (int) host.edgeIndex2().invokeExact(existing);
             final long key = packEdgeKey(u, v);
             int slot = hashSlot(key, mask);
             while (keys[slot] != EMPTY_EDGE_KEY && keys[slot] != key) {
@@ -476,15 +482,15 @@ public final class TextureAtlasMeshFastOps {
             if (keys[slot] == key) {
                 final int idx = indices[slot];
                 final Object existing = edges.get(idx);
-                final Object type = host.edgeType().invoke(existing);
-                if (type != autoType && (byte) host.edgePriority().invoke(type) < autoPriority) {
-                    final int e1 = (int) host.edgeIndex1().invoke(existing);
-                    final int e2 = (int) host.edgeIndex2().invoke(existing);
-                    edges.set(idx, host.newEdge().invoke(e1, e2, autoType));
+                final Object type = host.edgeType().invokeExact(existing);
+                if (type != autoType && (byte) host.edgePriority().invokeExact(type) < autoPriority) {
+                    final int e1 = (int) host.edgeIndex1().invokeExact(existing);
+                    final int e2 = (int) host.edgeIndex2().invokeExact(existing);
+                    edges.set(idx, host.newEdge().invokeExact(e1, e2, autoType));
                 }
             } else {
                 final int newIdx = edges.size();
-                edges.add(host.newEdge().invoke(u, v, autoType));
+                edges.add(host.newEdge().invokeExact(u, v, autoType));
                 keys[slot] = key;
                 indices[slot] = newIdx;
             }
@@ -599,32 +605,45 @@ public final class TextureAtlasMeshFastOps {
                 final Method priorityMethod = edgeTypeClass.getMethod(EDGE_PRIORITY_METHOD);
                 final byte autoPriority = (byte) priorityMethod.invoke(autoType);
                 final Constructor<?> edgeCtor = edgeClass.getConstructor(int.class, int.class, edgeTypeClass);
+                final MethodType objToList = MethodType.methodType(List.class, Object.class);
+                final MethodType objToVoid = MethodType.methodType(void.class, Object.class);
+                final MethodType objToFloat = MethodType.methodType(float.class, Object.class);
+                final MethodType objToInt = MethodType.methodType(int.class, Object.class);
                 return Optional.of(new MeshHost(
-                        lookup.unreflect(meshClass.getMethod(POINTS_METHOD)),
-                        lookup.unreflect(meshClass.getMethod(EDGES_METHOD)),
-                        lookup.unreflect(meshClass.getMethod(CLEAR_AUTO_METHOD)),
-                        lookup.unreflect(meshClass.getMethod(SET_CACHED_INDICES_METHOD, int[].class)),
-                        lookup.unreflect(pointClass.getMethod(POINT_X_METHOD)),
-                        lookup.unreflect(pointClass.getMethod(POINT_Y_METHOD)),
-                        lookup.unreflect(edgeClass.getMethod(EDGE_INDEX1_METHOD)),
-                        lookup.unreflect(edgeClass.getMethod(EDGE_INDEX2_METHOD)),
-                        lookup.unreflect(edgeClass.getMethod(EDGE_TYPE_METHOD)),
-                        lookup.unreflect(priorityMethod),
-                        lookup.unreflectConstructor(edgeCtor),
-                        lookup.unreflect(companionClass.getMethod(CW_PATCH_METHOD)),
+                        lookup.unreflect(meshClass.getMethod(POINTS_METHOD)).asType(objToList),
+                        lookup.unreflect(meshClass.getMethod(EDGES_METHOD)).asType(objToList),
+                        lookup.unreflect(meshClass.getMethod(CLEAR_AUTO_METHOD)).asType(objToVoid),
+                        lookup.unreflect(meshClass.getMethod(SET_CACHED_INDICES_METHOD, int[].class))
+                                .asType(MethodType.methodType(void.class, Object.class, int[].class)),
+                        lookup.unreflect(pointClass.getMethod(POINT_X_METHOD)).asType(objToFloat),
+                        lookup.unreflect(pointClass.getMethod(POINT_Y_METHOD)).asType(objToFloat),
+                        lookup.unreflect(edgeClass.getMethod(EDGE_INDEX1_METHOD))
+                                .asType(objToInt),
+                        lookup.unreflect(edgeClass.getMethod(EDGE_INDEX2_METHOD))
+                                .asType(objToInt),
+                        lookup.unreflect(edgeClass.getMethod(EDGE_TYPE_METHOD))
+                                .asType(MethodType.methodType(Object.class, Object.class)),
+                        lookup.unreflect(priorityMethod).asType(MethodType.methodType(byte.class, Object.class)),
+                        lookup.unreflectConstructor(edgeCtor)
+                                .asType(MethodType.methodType(Object.class, int.class, int.class, Object.class)),
+                        lookup.unreflect(companionClass.getMethod(CW_PATCH_METHOD))
+                                .asType(MethodType.methodType(boolean.class, Object.class)),
                         edgesField,
                         edgeVersionField,
                         companion,
                         autoType,
                         autoPriority));
-            } catch (ReflectiveOperationException | LinkageError | SecurityException failure) {
+            } catch (ReflectiveOperationException
+                    | LinkageError
+                    | SecurityException
+                    | WrongMethodTypeException failure) {
                 return Optional.empty();
             }
         }
 
         boolean cwPatchFlag() {
             try {
-                return (boolean) cwPatchMethod.invoke(companion);
+                return (boolean) cwPatchMethod.invokeExact(companion);
             } catch (Throwable failure) {
                 FatalErrors.rethrowIfFatal(failure);
                 throw FatalErrors.propagate(failure);

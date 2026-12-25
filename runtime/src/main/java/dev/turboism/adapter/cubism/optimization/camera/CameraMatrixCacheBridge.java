@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.optimization.camera;
 
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.core.reflect.HostHandles;
+import dev.turboism.core.reflect.MethodHandleCache;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -481,14 +482,11 @@ public final class CameraMatrixCacheBridge implements AutoCloseable {
     }
 
     private static Field findDeclaredField(final Class<?> owner, final String name) {
-        for (Class<?> current = owner; current != null; current = current.getSuperclass()) {
-            try {
-                return current.getDeclaredField(name);
-            } catch (final NoSuchFieldException ignored) {
-                // Continue walking superclasses for inherited static-matrix field.
-            }
+        try {
+            return MethodHandleCache.declaredFieldUp(owner, name);
+        } catch (final NoSuchFieldException ignored) {
+            return null;
         }
-        return null;
     }
 
     private static void emitAccessorConstructor(final ClassWriter writer, final String owner) {

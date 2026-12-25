@@ -194,6 +194,8 @@ class IncrementalUpdateBridgeTest {
         }
         w.visitField(ACC_PUBLIC, "source", "L" + M + "CModelSource;", null, null)
                 .visitEnd();
+        w.visitField(ACC_PUBLIC, "getAllDeformersCalls", "I", null, null).visitEnd();
+        w.visitField(ACC_PUBLIC, "getDeformerCalls", "I", null, null).visitEnd();
         MethodVisitor m = w.visitMethod(ACC_PUBLIC, "<init>", "()V", null, null);
         m.visitCode();
         m.visitVarInsn(ALOAD, 0);
@@ -212,10 +214,18 @@ class IncrementalUpdateBridgeTest {
             String ret = g[1].substring(g[1].indexOf(')') + 1);
             m = w.visitMethod(ACC_PUBLIC | ACC_FINAL, g[0], g[1], null, null);
             m.visitCode();
+            if ("getAllDeformers".equals(g[0])) {
+                m.visitVarInsn(ALOAD, 0);
+                m.visitVarInsn(ALOAD, 0);
+                m.visitFieldInsn(GETFIELD, name, "getAllDeformersCalls", "I");
+                m.visitInsn(ICONST_1);
+                m.visitInsn(IADD);
+                m.visitFieldInsn(PUTFIELD, name, "getAllDeformersCalls", "I");
+            }
             m.visitVarInsn(ALOAD, 0);
             m.visitFieldInsn(GETFIELD, name, g[2], ret);
             m.visitInsn(ARETURN);
-            m.visitMaxs(2, 3);
+            m.visitMaxs(3, 3);
             m.visitEnd();
         }
         m = w.visitMethod(
@@ -225,6 +235,12 @@ class IncrementalUpdateBridgeTest {
                 null,
                 null);
         m.visitCode();
+        m.visitVarInsn(ALOAD, 0);
+        m.visitVarInsn(ALOAD, 0);
+        m.visitFieldInsn(GETFIELD, name, "getDeformerCalls", "I");
+        m.visitInsn(ICONST_1);
+        m.visitInsn(IADD);
+        m.visitFieldInsn(PUTFIELD, name, "getDeformerCalls", "I");
         m.visitVarInsn(ALOAD, 0);
         m.visitFieldInsn(GETFIELD, name, "guidMap", "Ljava/util/Map;");
         m.visitVarInsn(ALOAD, 1);
@@ -253,6 +269,9 @@ class IncrementalUpdateBridgeTest {
                 .visitEnd();
         w.visitField(ACC_PUBLIC, "transform", "Lcom/live2d/doc/selection/d;", null, null)
                 .visitEnd();
+        w.visitField(ACC_PUBLIC | ACC_STATIC, "dirtyChecks", "I", null, null).visitEnd();
+        w.visitField(ACC_PUBLIC | ACC_STATIC, "targetGuidChecks", "I", null, null)
+                .visitEnd();
         MethodVisitor m = w.visitMethod(ACC_PUBLIC, "<init>", "()V", null, null);
         m.visitCode();
         m.visitVarInsn(ALOAD, 0);
@@ -271,6 +290,17 @@ class IncrementalUpdateBridgeTest {
             String ret = g[1].substring(g[1].indexOf(')') + 1);
             m = w.visitMethod(ACC_PUBLIC | ACC_FINAL, g[0], g[1], null, null);
             m.visitCode();
+            if ("getDirtyDeformedForm".equals(g[0])) {
+                m.visitFieldInsn(GETSTATIC, name, "dirtyChecks", "I");
+                m.visitInsn(ICONST_1);
+                m.visitInsn(IADD);
+                m.visitFieldInsn(PUTSTATIC, name, "dirtyChecks", "I");
+            } else if ("getTargetDeformerGuid".equals(g[0])) {
+                m.visitFieldInsn(GETSTATIC, name, "targetGuidChecks", "I");
+                m.visitInsn(ICONST_1);
+                m.visitInsn(IADD);
+                m.visitFieldInsn(PUTSTATIC, name, "targetGuidChecks", "I");
+            }
             m.visitVarInsn(ALOAD, 0);
             m.visitFieldInsn(GETFIELD, name, g[2], ret);
             m.visitInsn(ret.equals("Z") ? IRETURN : ARETURN);
@@ -636,6 +666,8 @@ class IncrementalUpdateBridgeTest {
         System.clearProperty(IncrementalUpdateBridge.AFFECTER_PROPERTY);
         System.clearProperty(IncrementalUpdateBridge.PROBE_PROPERTY);
         System.clearProperty(IncrementalUpdateBridge.RESULT_PROPERTY);
+        IncrementalUpdateBridge.setConfiguredDefault(false);
+        IncrementalUpdateBridge.setAffecterConfiguredDefault(true);
     }
 
     @Test
@@ -822,7 +854,7 @@ class IncrementalUpdateBridgeTest {
     }
 
     @Test
-    void artPathPresenceForcesDeform() throws Exception {
+    void artPathPresenceStillAllowsUnaffectedArtMeshSkipping() throws Exception {
         Loader loader = host();
         World world = new World(loader);
         set(world.model, "paths", List.of(new Object()));
@@ -832,8 +864,11 @@ class IncrementalUpdateBridgeTest {
             begin().accept(world.epoch());
             end().accept(world.epoch());
             begin().accept(world.epoch());
-            deform().apply(new Object[] {world.meshForm, world.child, world.deformedOut, world.mesh});
-            assertEquals(1, (int) field(loader.of(N + "doc/model/drawable/artMesh/CArtMeshForm"), "transformCalls"));
+            assertTrue((boolean) field(loader.of(N + "view/ay"), "e"));
+            Object out = deform().apply(new Object[] {world.meshForm, world.child, world.deformedOut, world.mesh});
+            assertSame(world.deformedOut, out);
+            assertEquals(0, (int) field(loader.of(N + "doc/model/drawable/artMesh/CArtMeshForm"), "transformCalls"));
+            assertEquals(1L, bridge.snapshot().get("meshSkipped"));
         } finally {
             bridge.close();
         }
@@ -1033,29 +1068,26 @@ class IncrementalUpdateBridgeTest {
 
     @Test
     void unsupportedInputsMustDisableInterpolationAndDeformerReuseNotJustMeshReuse() throws Exception {
-        for (String input : List.of("paths", "affecters")) {
-            Loader loader = host();
-            World world = new World(loader);
-            System.setProperty(IncrementalUpdateBridge.ENABLE_PROPERTY, "true");
-            try (IncrementalUpdateBridge bridge = installed(loader)) {
-                begin().accept(world.epoch());
-                end().accept(world.epoch());
-                set(world.model, input, List.of(new Object()));
-                begin().accept(world.epoch());
-                assertFalse((boolean) field(loader.of(N + "view/ay"), "e"), input);
-                mark().accept(world.parent, world.model);
-                mark().accept(world.child, world.model);
-                assertTrue((boolean) field(world.parent, "dirty"), input);
-                assertTrue((boolean) field(world.child, "dirty"), input);
-                deform().apply(new Object[] {world.meshForm, world.child, world.deformedOut, world.mesh});
-                assertEquals(
-                        1, (int) field(loader.of(N + "doc/model/drawable/artMesh/CArtMeshForm"), "transformCalls"));
-            }
+        Loader loader = host();
+        World world = new World(loader);
+        System.setProperty(IncrementalUpdateBridge.ENABLE_PROPERTY, "true");
+        try (IncrementalUpdateBridge bridge = installed(loader)) {
+            begin().accept(world.epoch());
+            end().accept(world.epoch());
+            set(world.model, "affecters", List.of(new Object()));
+            begin().accept(world.epoch());
+            assertFalse((boolean) field(loader.of(N + "view/ay"), "e"), "unknown affecter");
+            mark().accept(world.parent, world.model);
+            mark().accept(world.child, world.model);
+            assertTrue((boolean) field(world.parent, "dirty"), "unknown affecter");
+            assertTrue((boolean) field(world.child, "dirty"), "unknown affecter");
+            deform().apply(new Object[] {world.meshForm, world.child, world.deformedOut, world.mesh});
+            assertEquals(1, (int) field(loader.of(N + "doc/model/drawable/artMesh/CArtMeshForm"), "transformCalls"));
         }
     }
 
     @Test
-    void glueAffecterModelsReuseOnlyBehindExplicitOptIn() throws Exception {
+    void glueAffecterModelsReuseByDefaultAndRespectExplicitOptOut() throws Exception {
         Loader loader = host();
         World world = new World(loader);
         set(world.model, "affecters", List.of(make(loader, N + "doc/model/affecter/glue/CGlue")));
@@ -1063,12 +1095,7 @@ class IncrementalUpdateBridgeTest {
         try (IncrementalUpdateBridge bridge = installed(loader)) {
             begin().accept(world.epoch());
             end().accept(world.epoch());
-            // Opt-in absent: a completed baseline must not be reused for affecter models.
-            begin().accept(world.epoch());
-            assertFalse((boolean) field(loader.of(N + "view/ay"), "e"));
-            end().accept(world.epoch());
-
-            System.setProperty(IncrementalUpdateBridge.AFFECTER_PROPERTY, "true");
+            // Verified CGlue-only models are admitted by default once incremental update is enabled.
             begin().accept(world.epoch());
             assertTrue((boolean) field(loader.of(N + "view/ay"), "e"));
             mark().accept(world.parent, world.model);
@@ -1078,24 +1105,35 @@ class IncrementalUpdateBridgeTest {
                     world.deformedOut,
                     deform().apply(new Object[] {world.meshForm, world.child, world.deformedOut, world.mesh}));
             end().accept(world.epoch());
+
+            // Explicit opt-out still forces full native update.
+            System.setProperty(IncrementalUpdateBridge.AFFECTER_PROPERTY, "false");
+            begin().accept(world.epoch());
+            assertFalse((boolean) field(loader.of(N + "view/ay"), "e"));
+            end().accept(world.epoch());
         }
     }
 
     @Test
-    void savedAffecterPreferenceAdmitsGlueWithoutAProperty() throws Exception {
+    void savedAffecterPreferenceCanDisableAndReenableGlueWithoutAProperty() throws Exception {
         Loader loader = host();
         World world = new World(loader);
         set(world.model, "affecters", List.of(make(loader, N + "doc/model/affecter/glue/CGlue")));
         System.setProperty(IncrementalUpdateBridge.ENABLE_PROPERTY, "true");
-        IncrementalUpdateBridge.setAffecterConfiguredDefault(true);
+        IncrementalUpdateBridge.setAffecterConfiguredDefault(false);
         try (IncrementalUpdateBridge bridge = installed(loader)) {
             begin().accept(world.epoch());
             end().accept(world.epoch());
             begin().accept(world.epoch());
+            assertFalse((boolean) field(loader.of(N + "view/ay"), "e"));
+            end().accept(world.epoch());
+
+            IncrementalUpdateBridge.setAffecterConfiguredDefault(true);
+            begin().accept(world.epoch());
             assertTrue((boolean) field(loader.of(N + "view/ay"), "e"));
             end().accept(world.epoch());
         } finally {
-            IncrementalUpdateBridge.setAffecterConfiguredDefault(false);
+            IncrementalUpdateBridge.setAffecterConfiguredDefault(true);
         }
     }
 
@@ -1835,7 +1873,249 @@ class IncrementalUpdateBridgeTest {
             }
         } finally {
             IncrementalUpdateBridge.setConfiguredDefault(false);
-            IncrementalUpdateBridge.setAffecterConfiguredDefault(false);
+            IncrementalUpdateBridge.setAffecterConfiguredDefault(true);
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void topologyCacheReusedAcrossStaticFramesAndInvalidatedOnVersionOrLifecycleChange() throws Exception {
+        Loader loader = host();
+        World world = new World(loader);
+        System.setProperty(IncrementalUpdateBridge.ENABLE_PROPERTY, "true");
+        try (IncrementalUpdateBridge bridge = installed(loader)) {
+            // Frame 1: initial full baseline (topology not needed yet).
+            begin().accept(world.epoch());
+            mark().accept(world.parent, world.model);
+            mark().accept(world.child, world.model);
+            set(world.parent, "dirty", false);
+            set(world.child, "dirty", false);
+            end().accept(world.epoch());
+
+            // Frames 2..6: static topology — topology must be built exactly once across all 5 frames.
+            for (int frame = 0; frame < 5; frame++) {
+                begin().accept(world.epoch());
+                form().accept(world.parentForm);
+                mark().accept(world.parent, world.model);
+                mark().accept(world.child, world.model);
+                assertTrue((boolean) field(world.parent, "dirty"));
+                assertTrue((boolean) field(world.child, "dirty"));
+                set(world.parent, "dirty", false);
+                set(world.child, "dirty", false);
+                end().accept(world.epoch());
+            }
+            assertEquals(1, (int) field(world.model, "getAllDeformersCalls"), "static frames build topology once");
+            assertEquals(1L, bridge.snapshot().get("topologyBuilds"));
+
+            // 1) Document timestamp change invalidates topology cache and rebuilds once on next incremental frame.
+            set(world.doc, "lastModified", 8L);
+            begin().accept(world.epoch());
+            end().accept(world.epoch());
+            begin().accept(world.epoch());
+            mark().accept(world.child, world.model);
+            end().accept(world.epoch());
+            assertEquals(2, (int) field(world.model, "getAllDeformersCalls"), "documentModified invalidates cache");
+            assertEquals(2L, bridge.snapshot().get("topologyBuilds"));
+
+            // 2) External mutation version bump invalidates topology cache.
+            ExternalMutationVersion.bump();
+            begin().accept(world.epoch());
+            end().accept(world.epoch());
+            begin().accept(world.epoch());
+            mark().accept(world.child, world.model);
+            end().accept(world.epoch());
+            assertEquals(
+                    3, (int) field(world.model, "getAllDeformersCalls"), "externalMutationVersion invalidates cache");
+
+            // 3) sourceReinitialized invalidates topology cache.
+            ((Consumer<Object>) props().get(IncrementalUpdateBridge.REINIT_PROPERTY)).accept(world.parent);
+            begin().accept(world.epoch());
+            end().accept(world.epoch());
+            begin().accept(world.epoch());
+            mark().accept(world.child, world.model);
+            end().accept(world.epoch());
+            assertEquals(4, (int) field(world.model, "getAllDeformersCalls"), "sourceReinitialized invalidates cache");
+
+            // 4) Explicit invalidate() invalidates topology cache.
+            bridge.invalidate();
+            begin().accept(world.epoch());
+            end().accept(world.epoch());
+            begin().accept(world.epoch());
+            mark().accept(world.child, world.model);
+            end().accept(world.epoch());
+            assertEquals(5, (int) field(world.model, "getAllDeformersCalls"), "invalidate() invalidates cache");
+        }
+    }
+
+    @Test
+    void deepDeformerTreeMemoizesCleanAncestorsToAmortizedLinearCost() throws Exception {
+        Loader loader = host();
+        World world = new World(loader);
+        String M = N + "doc/model/";
+        // Build a 520-deformer tree with depth 16 (32 chains of depth 16 + 8 extra roots = 520 deformers).
+        final int chains = 32;
+        final int depth = 16;
+        List<Object> allDeformers = new ArrayList<>(chains * depth + 8);
+        Map<Object, Object> guidMap = new HashMap<>();
+        List<Object> forms = new ArrayList<>(chains * depth + 8);
+        List<List<Object>> chainLists = new ArrayList<>(chains);
+        for (int c = 0; c < chains; c++) {
+            List<Object> chain = new ArrayList<>(depth);
+            Object parentGuid = null;
+            for (int d = 0; d < depth; d++) {
+                Object def = make(loader, M + "deformer/ACDeformer");
+                Object form = make(loader, M + "deformer/warp/CWarpDeformerForm");
+                Object guid = make(loader, "com/live2d/type/CDeformerGuid");
+                set(def, "iform", form);
+                set(def, "guid", guid);
+                set(def, "tguid", parentGuid);
+                set(def, "transform", make(loader, "com/live2d/doc/selection/d"));
+                allDeformers.add(def);
+                forms.add(form);
+                guidMap.put(guid, def);
+                chain.add(def);
+                parentGuid = guid;
+            }
+            chainLists.add(chain);
+        }
+        set(world.model, "deformers", allDeformers);
+        set(world.model, "guidMap", guidMap);
+
+        System.setProperty(IncrementalUpdateBridge.ENABLE_PROPERTY, "true");
+        try (IncrementalUpdateBridge bridge = installed(loader)) {
+            // Frame 1: full baseline.
+            begin().accept(world.epoch());
+            end().accept(world.epoch());
+
+            // Frame 2: warms topology cache.
+            begin().accept(world.epoch());
+            for (Object def : allDeformers) {
+                mark().accept(def, world.model);
+            }
+            end().accept(world.epoch());
+            assertEquals(1, (int) field(world.model, "getAllDeformersCalls"));
+
+            // Reset counters and run Frame 3 in bottom-up order with all deformers clean
+            // (worst case without memoization: 32 * 16 * 17 / 2 = 4352 dirtyChecks).
+            Class<?> deformerClass = loader.of(M + "deformer/ACDeformer");
+            set(deformerClass, "dirtyChecks", 0);
+            set(deformerClass, "targetGuidChecks", 0);
+            set(world.model, "getDeformerCalls", 0);
+            begin().accept(world.epoch());
+            for (int i = allDeformers.size() - 1; i >= 0; i--) {
+                mark().accept(allDeformers.get(i), world.model);
+            }
+            end().accept(world.epoch());
+            assertEquals(
+                    allDeformers.size(),
+                    (int) field(deformerClass, "dirtyChecks"),
+                    "clean bottom-up frame must check each deformer exactly once via cleanDeformers memoization");
+            assertEquals(1, (int) field(world.model, "getAllDeformersCalls"), "zero topology rebuilds on frame 3");
+            assertEquals(0, (int) field(world.model, "getDeformerCalls"), "cached parent index avoids getDeformer");
+            assertEquals(0, (int) field(deformerClass, "targetGuidChecks"), "cached parent index avoids targetGuid");
+
+            // Frame 4: drag a single parameter affecting chain 0 at depth 4 (marks 12 deformers dirty, 500 clean).
+            set(deformerClass, "dirtyChecks", 0);
+            set(deformerClass, "targetGuidChecks", 0);
+            set(world.model, "getDeformerCalls", 0);
+            Object dirtyRoot = chainLists.get(0).get(4);
+            Object dirtyForm = field(dirtyRoot, "iform");
+            begin().accept(world.epoch());
+            form().accept(dirtyForm);
+            for (int i = allDeformers.size() - 1; i >= 0; i--) {
+                mark().accept(allDeformers.get(i), world.model);
+            }
+            end().accept(world.epoch());
+
+            // Verify exact dirty propagation on chain 0.
+            for (int d = 0; d < depth; d++) {
+                boolean expectedDirty = d >= 4;
+                assertEquals(expectedDirty, (boolean) field(chainLists.get(0).get(d), "dirty"), "chain 0 depth " + d);
+            }
+            for (int c = 1; c < chains; c++) {
+                for (int d = 0; d < depth; d++) {
+                    assertFalse((boolean) field(chainLists.get(c).get(d), "dirty"), "clean chain " + c + " depth " + d);
+                }
+            }
+
+            // Verify zero topology rebuilds, zero getDeformer / getTargetDeformerGuid MH calls, and O(D) clean checks.
+            assertEquals(1, (int) field(world.model, "getAllDeformersCalls"), "zero topology rebuilds on frame 4");
+            assertEquals(0, (int) field(world.model, "getDeformerCalls"), "cached parent index avoids getDeformer");
+            assertEquals(0, (int) field(deformerClass, "targetGuidChecks"), "cached parent index avoids targetGuid");
+            int dirtyChecks = (int) field(deformerClass, "dirtyChecks");
+            assertTrue(
+                    dirtyChecks <= allDeformers.size() + (depth * depth) / 2,
+                    "expected amortized O(D) dirtyChecks <= "
+                            + (allDeformers.size() + (depth * depth) / 2)
+                            + ", got "
+                            + dirtyChecks);
+        }
+    }
+
+    @Test
+    void artPathAndGlueModelEntersIncrementalUpdateWithZeroProbeMismatch() throws Exception {
+        Loader loader = host();
+        World world = new World(loader);
+        String M = N + "doc/model/";
+
+        // Populate ArtPath drawable with real CArtPathForm points so DrawableFormDigest hashes it.
+        Object pathForm = make(loader, M + "drawable/artPath/CArtPathForm");
+        Object points = make(loader, "com/live2d/type/CArrayList");
+        Object pathPoint = make(loader, M + "drawable/artPath/CArtPathPoint");
+        Object curvePoint = make(loader, "com/live2d/graphics/splineCurve/CSplineCurvePoint");
+        Object v1 = make(loader, "com/live2d/graphics3d/type/GVector2");
+        set(v1, "x", 3.5f);
+        set(v1, "y", 4.5f);
+        set(curvePoint, "p", v1);
+        set(curvePoint, "s", v1);
+        set(curvePoint, "e", v1);
+        set(pathPoint, "curve", curvePoint);
+        set(pathPoint, "width", 2.0f);
+        set(pathPoint, "opacity", 1.0f);
+        @SuppressWarnings("unchecked")
+        List<Object> pointList = (List<Object>) points;
+        pointList.add(pathPoint);
+        set(pathForm, "points", points);
+
+        Object pathDrawable = make(loader, M + "drawable/ACDrawable");
+        set(pathDrawable, "form", pathForm);
+        set(pathDrawable, "order", 10);
+
+        Object meshDrawable = make(loader, M + "drawable/ACDrawable");
+        set(meshDrawable, "form", world.meshForm);
+        set(meshDrawable, "order", 20);
+
+        set(world.model, "paths", List.of(pathDrawable));
+        set(world.model, "affecters", List.of(make(loader, M + "affecter/glue/CGlue")));
+        set(world.model, "drawables", List.of(pathDrawable, meshDrawable));
+
+        System.setProperty(IncrementalUpdateBridge.ENABLE_PROPERTY, "true");
+        System.setProperty(IncrementalUpdateBridge.PROBE_PROPERTY, "true");
+        try (IncrementalUpdateBridge bridge = installed(loader)) {
+            // Epoch 1: forced full baseline.
+            begin().accept(world.epoch());
+            assertFalse((boolean) field(loader.of(N + "view/ay"), "e"));
+            end().accept(world.epoch());
+
+            // Epoch 2: incremental (narrowed) even with both ArtPath and CGlue present.
+            begin().accept(world.epoch());
+            assertTrue((boolean) field(loader.of(N + "view/ay"), "e"));
+            mark().accept(world.parent, world.model);
+            mark().accept(world.child, world.model);
+            assertSame(
+                    world.deformedOut,
+                    deform().apply(new Object[] {world.meshForm, world.child, world.deformedOut, world.mesh}));
+            end().accept(world.epoch());
+
+            // Epoch 3: forced full probe comparison against epoch 2.
+            begin().accept(world.epoch());
+            assertFalse((boolean) field(loader.of(N + "view/ay"), "e"));
+            end().accept(world.epoch());
+
+            Map<String, Long> stats = bridge.snapshot();
+            assertEquals(1L, stats.get("meshSkipped"));
+            assertEquals(1L, stats.get("probePairs"));
+            assertEquals(0L, stats.get("probeMismatch"));
         }
     }
 }
