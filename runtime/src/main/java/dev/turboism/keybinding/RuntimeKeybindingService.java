@@ -1,14 +1,10 @@
 package dev.turboism.keybinding;
 
-import com.fasterxml.jackson.core.JsonFactory;
-import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.StreamReadFeature;
-import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.SerializationFeature;
 import dev.turboism.core.action.RuntimeActionRegistry;
 import dev.turboism.internal.core.KeybindingService;
+import dev.turboism.runtime.json.RuntimeJson;
 import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.ui.action.RuntimeEditorUiActionRouter;
@@ -63,13 +59,8 @@ import javax.swing.text.JTextComponent;
 public final class RuntimeKeybindingService implements KeybindingService, AutoCloseable {
 
     private static final int PROFILE_VERSION = 1;
-    private static final ObjectMapper PROFILE_WRITER =
-            new ObjectMapper(new JsonFactory()).enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS);
-    private static final ObjectMapper PROFILE_READER = new ObjectMapper(JsonFactory.builder()
-                    .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
-                    .build())
-            .enable(JsonParser.Feature.AUTO_CLOSE_SOURCE)
-            .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
+    private static final ObjectMapper PROFILE_WRITER = RuntimeJson.canonical();
+    private static final ObjectMapper PROFILE_READER = RuntimeJson.strict();
 
     private final KeybindingStore store;
     private final KeybindingTable table = new KeybindingTable();
