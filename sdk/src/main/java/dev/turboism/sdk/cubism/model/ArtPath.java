@@ -154,6 +154,16 @@ public interface ArtPath {
     }
 
     /**
+     * Returns this ArtPath's line alignment, or empty when unavailable.
+     *
+     * @return line alignment, or empty when unavailable
+     */
+    @CubismEditor(from = "5.0.00")
+    default Optional<ArtPathLineAlignment> lineAlignment() {
+        throw unavailable("ArtPath line alignment");
+    }
+
+    /**
      * Returns the clipping-mask ArtMesh IDs currently applied to this ArtPath.
      *
      * @return immutable list of clipping-mask ArtMesh IDs
@@ -338,6 +348,16 @@ public interface ArtPath {
      */
     default void setClosed(final boolean closed) {
         throw unavailable("ArtPath closed-state editing");
+    }
+
+    /**
+     * Sets this ArtPath's line alignment inside the native Undo envelope.
+     *
+     * @param alignment new line alignment
+     */
+    @CubismEditor(from = "5.0.00")
+    default void setLineAlignment(final ArtPathLineAlignment alignment) {
+        throw unavailable("ArtPath line alignment editing");
     }
 
     /**

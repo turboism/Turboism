@@ -270,7 +270,11 @@ public enum CubismOperation {
     /** Updates a custom ArtPath brush preset in the model brush catalog. */
     UPDATE_ART_PATH_BRUSH("cubism.model.art-path.brush.update"),
     /** Deletes an unused custom ArtPath brush preset from the model brush catalog. */
-    DELETE_ART_PATH_BRUSH("cubism.model.art-path.brush.delete");
+    DELETE_ART_PATH_BRUSH("cubism.model.art-path.brush.delete"),
+    /** Changes ArtPath stroke alignment relative to the spline curve. */
+    SET_ART_PATH_LINE_ALIGNMENT("cubism.model.art-path.set-line-alignment"),
+    /** Updates the Editor's ArtPath default brush setting. */
+    SET_ART_PATH_DEFAULT_BRUSH_SETTING("cubism.model.art-path.set-default-brush-setting");
 
     private final String id;
 

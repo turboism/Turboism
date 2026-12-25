@@ -1875,6 +1875,39 @@ final class PermissionCheckedModel implements CubismModel {
             }
 
             @Override
+            public dev.turboism.sdk.cubism.model.ArtPathDefaultBrushSetting defaultBrushSetting() {
+                facade.requireModelRead("model.artPaths.defaultBrushSetting");
+                return values.defaultBrushSetting();
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.model.ArtPathDefaultBrushSetting setDefaultBrushSetting(
+                    final dev.turboism.sdk.cubism.model.ArtPathDefaultBrushSetting setting) {
+                facade.requireModelWrite("model.artPaths.setDefaultBrushSetting");
+                final dev.turboism.sdk.cubism.model.ArtPathDefaultBrushSetting target =
+                        Objects.requireNonNull(setting, "setting");
+                return facade.runSemanticWithOutcome(
+                        CubismOperation.SET_ART_PATH_DEFAULT_BRUSH_SETTING,
+                        "default-brush",
+                        () -> values.setDefaultBrushSetting(target),
+                        Objects::nonNull);
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.model.ArtPathLineInfoPickResult pickLineInfo(
+                    final dev.turboism.sdk.cubism.id.ArtMeshId artMeshId,
+                    final dev.turboism.sdk.cubism.model.Point2 startPoint,
+                    final dev.turboism.sdk.cubism.model.Point2 endPoint,
+                    final dev.turboism.sdk.cubism.model.ArtPathLineInfoPickParam param) {
+                facade.requireModelRead("model.artPaths.pickLineInfo");
+                return values.pickLineInfo(
+                        Objects.requireNonNull(artMeshId, "artMeshId"),
+                        Objects.requireNonNull(startPoint, "startPoint"),
+                        Objects.requireNonNull(endPoint, "endPoint"),
+                        Objects.requireNonNull(param, "param"));
+            }
+
+            @Override
             public java.util.Optional<String> providerVersion() {
                 facade.requireModelRead("model.artPaths.providerVersion");
                 return values.providerVersion();

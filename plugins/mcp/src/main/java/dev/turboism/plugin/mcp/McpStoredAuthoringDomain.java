@@ -48,7 +48,6 @@ final class McpStoredAuthoringDomain {
     McpToolCatalog tools() {
         var registrations = new ArrayList<McpRegisteredTool>();
         var versions50 = ReviewedVersions.since("5.0.00").stream().sorted().toList();
-        var versions51 = ReviewedVersions.since("5.1.00").stream().sorted().toList();
         for (String kind : List.of("art_mesh", "art_path", "warp_deformer", "rotation_deformer", "glue")) {
             String name =
                     switch (kind) {
@@ -58,7 +57,7 @@ final class McpStoredAuthoringDomain {
                         case "rotation_deformer" -> ROTATIONS_READ;
                         default -> GLUES_READ;
                     };
-            List<String> versions = "art_path".equals(kind) ? versions51 : versions50;
+            List<String> versions = versions50;
             registrations.add(McpRegisteredTool.typed(
                     definition(name, kind),
                     McpOperationEffect.READ,

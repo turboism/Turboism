@@ -1,6 +1,7 @@
 package dev.turboism.sdk.cubism.model;
 
 import dev.turboism.sdk.CubismEditor;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -16,6 +17,7 @@ import java.util.Optional;
  * @param textureUvData optional UV slicing settings ({@code TextureUvData})
  * @param fixWidthData optional fixed-width settings ({@code FixWidthData})
  * @param textureInput optional bound texture resource summary ({@code CArtPathBrush_TextureInput})
+ * @param spriteData optional sprite-stamp brush settings ({@code SpriteData})
  */
 @CubismEditor(from = "5.0.00")
 public record ArtPathBrushPreset(
@@ -26,7 +28,41 @@ public record ArtPathBrushPreset(
         float widthCoefficient,
         Optional<TextureUvData> textureUvData,
         Optional<FixWidthData> fixWidthData,
-        Optional<TextureInput> textureInput) {
+        Optional<TextureInput> textureInput,
+        Optional<SpriteData> spriteData) {
+
+    /**
+     * Compatibility constructor for callers that omit sprite-stamp brush settings.
+     *
+     * @param guid non-blank native {@code CArtPathBrushGuid} string
+     * @param name non-blank Editor display name
+     * @param id optional native {@code CArtPathBrushId} string
+     * @param drawingCurveType optional native {@code CArtPathDrawingCurveType} enum name
+     * @param widthCoefficient non-negative stroke width coefficient
+     * @param textureUvData optional UV slicing settings
+     * @param fixWidthData optional fixed-width settings
+     * @param textureInput optional bound texture input summary
+     */
+    public ArtPathBrushPreset(
+            final String guid,
+            final String name,
+            final Optional<String> id,
+            final Optional<String> drawingCurveType,
+            final float widthCoefficient,
+            final Optional<TextureUvData> textureUvData,
+            final Optional<FixWidthData> fixWidthData,
+            final Optional<TextureInput> textureInput) {
+        this(
+                guid,
+                name,
+                id,
+                drawingCurveType,
+                widthCoefficient,
+                textureUvData,
+                fixWidthData,
+                textureInput,
+                Optional.empty());
+    }
 
     /**
      * Compatibility constructor for callers that only populate the basic five brush metadata fields.
@@ -43,7 +79,16 @@ public record ArtPathBrushPreset(
             final Optional<String> id,
             final Optional<String> drawingCurveType,
             final float widthCoefficient) {
-        this(guid, name, id, drawingCurveType, widthCoefficient, Optional.empty(), Optional.empty(), Optional.empty());
+        this(
+                guid,
+                name,
+                id,
+                drawingCurveType,
+                widthCoefficient,
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty());
     }
 
     /**
@@ -57,6 +102,7 @@ public record ArtPathBrushPreset(
      * @param textureUvData optional UV slicing settings
      * @param fixWidthData optional fixed-width settings
      * @param textureInput optional bound texture input summary
+     * @param spriteData optional sprite-stamp brush settings
      */
     public ArtPathBrushPreset {
         guid = requireNonBlank(guid, "guid");
@@ -70,6 +116,7 @@ public record ArtPathBrushPreset(
         Objects.requireNonNull(textureUvData, "textureUvData");
         Objects.requireNonNull(fixWidthData, "fixWidthData");
         Objects.requireNonNull(textureInput, "textureInput");
+        Objects.requireNonNull(spriteData, "spriteData");
     }
 
     /**
@@ -172,6 +219,46 @@ public record ArtPathBrushPreset(
                         "kind must be " + KIND_MODEL_IMAGE + " or " + KIND_TEXTURE_ATLAS_REGION + ": " + kind);
             }
             resourceGuid = requireNonBlank(resourceGuid, "resourceGuid");
+        }
+    }
+
+    /**
+     * Sprite-stamp settings for one ArtPath brush ({@code SpriteData}).
+     *
+     * @param density finite non-negative stamp density
+     * @param atlasSizeInfo immutable integer array representing atlas grid dimensions
+     * @param atlasUvInfo immutable float array representing atlas UV regions
+     * @param useTextureMagnification finite texture magnification multiplier
+     */
+    @CubismEditor(from = "5.0.00")
+    public record SpriteData(
+            float density, List<Integer> atlasSizeInfo, List<Float> atlasUvInfo, float useTextureMagnification) {
+
+        /**
+         * Validates and defensively copies sprite brush fields.
+         *
+         * @param density finite non-negative stamp density
+         * @param atlasSizeInfo atlas grid dimensions
+         * @param atlasUvInfo atlas UV coordinates
+         * @param useTextureMagnification finite texture magnification multiplier
+         */
+        public SpriteData {
+            ModelContracts.requireFinite(density, "density");
+            if (density < 0.0f) {
+                throw new IllegalArgumentException("density must be non-negative: " + density);
+            }
+            atlasSizeInfo = List.copyOf(Objects.requireNonNull(atlasSizeInfo, "atlasSizeInfo"));
+            atlasSizeInfo.forEach(value -> Objects.requireNonNull(value, "atlasSizeInfo element"));
+            atlasUvInfo = List.copyOf(Objects.requireNonNull(atlasUvInfo, "atlasUvInfo"));
+            for (int index = 0; index < atlasUvInfo.size(); index++) {
+                final Float value = Objects.requireNonNull(atlasUvInfo.get(index), "atlasUvInfo element");
+                ModelContracts.requireFinite(value, "atlasUvInfo[" + index + "]");
+            }
+            ModelContracts.requireFinite(useTextureMagnification, "useTextureMagnification");
+            if (useTextureMagnification < 0.0f) {
+                throw new IllegalArgumentException(
+                        "useTextureMagnification must be non-negative: " + useTextureMagnification);
+            }
         }
     }
 

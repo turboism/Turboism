@@ -21,7 +21,7 @@ import java.util.Optional;
 import java.util.Set;
 import javax.swing.SwingUtilities;
 
-/** Read-only decoder for stored Cubism 5.1+ ArtPath authoring snapshots. Caller must validate on the Editor thread. */
+/** Read-only decoder for stored Cubism 5.0+ ArtPath authoring snapshots. Caller must validate on the Editor thread. */
 final class EditorArtPathAuthoringReadAccess {
     private static final String ALIAS_RED = "cubism.editor-model.float-color.red";
     private static final String ALIAS_GREEN = "cubism.editor-model.float-color.green";

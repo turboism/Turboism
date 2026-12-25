@@ -7,9 +7,13 @@ import dev.turboism.sdk.cubism.model.ArtPath;
 import dev.turboism.sdk.cubism.model.ArtPathAuthoringSnapshot;
 import dev.turboism.sdk.cubism.model.ArtPathBrushPreset;
 import dev.turboism.sdk.cubism.model.ArtPathBrushSpec;
+import dev.turboism.sdk.cubism.model.ArtPathDefaultBrushSetting;
 import dev.turboism.sdk.cubism.model.ArtPathGeometry;
 import dev.turboism.sdk.cubism.model.ArtPathKeyform;
 import dev.turboism.sdk.cubism.model.ArtPathKeyformValues;
+import dev.turboism.sdk.cubism.model.ArtPathLineAlignment;
+import dev.turboism.sdk.cubism.model.ArtPathLineInfoPickParam;
+import dev.turboism.sdk.cubism.model.ArtPathLineInfoPickResult;
 import dev.turboism.sdk.cubism.model.ArtPathPoint;
 import dev.turboism.sdk.cubism.model.ArtPaths;
 import dev.turboism.sdk.cubism.model.BlendMode;
@@ -21,6 +25,7 @@ import dev.turboism.sdk.cubism.model.OrdinaryKeyformWriteSupport;
 import dev.turboism.sdk.cubism.model.ParameterBinding;
 import dev.turboism.sdk.cubism.model.Part;
 import dev.turboism.sdk.cubism.model.PartId;
+import dev.turboism.sdk.cubism.model.Point2;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -85,6 +90,25 @@ final class SessionArtPaths implements ArtPaths {
     @Override
     public void removeBrush(final String brushGuid) {
         host.guardedVoid(generation, () -> delegate.removeBrush(brushGuid));
+    }
+
+    @Override
+    public ArtPathDefaultBrushSetting defaultBrushSetting() {
+        return host.guarded(generation, delegate::defaultBrushSetting);
+    }
+
+    @Override
+    public ArtPathDefaultBrushSetting setDefaultBrushSetting(final ArtPathDefaultBrushSetting setting) {
+        return host.guarded(generation, () -> delegate.setDefaultBrushSetting(setting));
+    }
+
+    @Override
+    public ArtPathLineInfoPickResult pickLineInfo(
+            final ArtMeshId artMeshId,
+            final Point2 startPoint,
+            final Point2 endPoint,
+            final ArtPathLineInfoPickParam param) {
+        return host.guarded(generation, () -> delegate.pickLineInfo(artMeshId, startPoint, endPoint, param));
     }
 
     @Override
@@ -185,6 +209,11 @@ final class SessionArtPath implements ArtPath {
     }
 
     @Override
+    public Optional<ArtPathLineAlignment> lineAlignment() {
+        return host.guarded(generation, delegate::lineAlignment);
+    }
+
+    @Override
     public List<ArtMeshId> clippingMaskIds() {
         return host.guarded(generation, delegate::clippingMaskIds);
     }
@@ -282,6 +311,11 @@ final class SessionArtPath implements ArtPath {
     @Override
     public void setClosed(final boolean closed) {
         host.guardedVoid(generation, () -> delegate.setClosed(closed));
+    }
+
+    @Override
+    public void setLineAlignment(final ArtPathLineAlignment alignment) {
+        host.guardedVoid(generation, () -> delegate.setLineAlignment(alignment));
     }
 
     @Override

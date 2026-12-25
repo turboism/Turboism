@@ -110,7 +110,8 @@ final class McpSdkCoverageGuardTest {
                                         "delete",
                                         "create_brush",
                                         "update_brush",
-                                        "delete_brush")),
+                                        "delete_brush",
+                                        "set_default_brush")),
                         Map.entry(
                                 McpGlueDomain.GLUES_WRITE,
                                 Set.of(

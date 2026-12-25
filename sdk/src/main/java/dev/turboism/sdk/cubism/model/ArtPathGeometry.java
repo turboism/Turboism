@@ -12,10 +12,15 @@ import java.util.Optional;
  * @param closed whether the curve is closed
  * @param brushGuid optional brush GUID to assign
  * @param curveType optional curve algorithm name
+ * @param lineAlignment optional stroke alignment relative to the curve
  */
 @CubismEditor(from = "5.0.00")
 public record ArtPathGeometry(
-        List<ArtPathPoint> controlPoints, boolean closed, Optional<String> brushGuid, Optional<String> curveType) {
+        List<ArtPathPoint> controlPoints,
+        boolean closed,
+        Optional<String> brushGuid,
+        Optional<String> curveType,
+        Optional<ArtPathLineAlignment> lineAlignment) {
 
     /**
      * Validates and defensively copies the ArtPath geometry fields.
@@ -24,6 +29,7 @@ public record ArtPathGeometry(
      * @param closed whether the curve is closed
      * @param brushGuid optional brush GUID to assign
      * @param curveType optional curve algorithm name
+     * @param lineAlignment optional stroke alignment relative to the curve
      */
     public ArtPathGeometry {
         controlPoints = copyPoints(controlPoints);
@@ -32,6 +38,23 @@ public record ArtPathGeometry(
         }
         brushGuid = normalizeOptional(brushGuid, "brushGuid");
         curveType = normalizeOptional(curveType, "curveType");
+        Objects.requireNonNull(lineAlignment, "lineAlignment");
+    }
+
+    /**
+     * Compatibility constructor without an explicit line alignment.
+     *
+     * @param controlPoints non-empty ordered list of control points
+     * @param closed whether the curve is closed
+     * @param brushGuid optional brush GUID to assign
+     * @param curveType optional curve algorithm name
+     */
+    public ArtPathGeometry(
+            final List<ArtPathPoint> controlPoints,
+            final boolean closed,
+            final Optional<String> brushGuid,
+            final Optional<String> curveType) {
+        this(controlPoints, closed, brushGuid, curveType, Optional.empty());
     }
 
     /**

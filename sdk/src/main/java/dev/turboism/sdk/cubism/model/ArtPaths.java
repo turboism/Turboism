@@ -1,6 +1,7 @@
 package dev.turboism.sdk.cubism.model;
 
 import dev.turboism.sdk.CubismEditor;
+import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.ArtPathId;
 import java.util.List;
 import java.util.NoSuchElementException;
@@ -130,6 +131,52 @@ public interface ArtPaths {
     @CubismEditor(from = "5.0.00")
     default void removeBrush(final String brushGuid) {
         throw new UnsupportedOperationException("ArtPath custom brush deletion is unavailable.");
+    }
+
+    /**
+     * Reads the Editor's active ArtPath default brush setting ({@code CArtPathDefaultBrushSetting}).
+     *
+     * @return immutable snapshot of the active default brush setting
+     * @throws UnsupportedOperationException when default brush setting access is unavailable on this host
+     */
+    @CubismEditor(from = "5.0.00")
+    default ArtPathDefaultBrushSetting defaultBrushSetting() {
+        throw new UnsupportedOperationException("ArtPath default brush setting read is unavailable.");
+    }
+
+    /**
+     * Updates the Editor's active ArtPath default brush setting ({@code CArtPathDefaultBrushSetting})
+     * inside the native Undo envelope.
+     *
+     * @param setting replacement default brush setting
+     * @return updated default brush setting read back from the host
+     * @throws UnsupportedOperationException when default brush setting updates are unavailable on this host
+     */
+    @CubismEditor(from = "5.0.00")
+    default ArtPathDefaultBrushSetting setDefaultBrushSetting(final ArtPathDefaultBrushSetting setting) {
+        throw new UnsupportedOperationException("ArtPath default brush setting write is unavailable.");
+    }
+
+    /**
+     * Performs headless read-only line-width and line-center sampling against an ArtMesh texture
+     * using {@code ArtMeshHandler} and {@code LineInfoPickParam}.
+     *
+     * @param artMeshId target ArtMesh identifier
+     * @param startPoint start coordinate of the sampling segment
+     * @param endPoint end coordinate of the sampling segment
+     * @param param line-info picking parameters
+     * @return sampled line width and line center coordinates
+     * @throws NoSuchElementException when the target ArtMesh is absent
+     * @throws IllegalStateException when no active modeling view context is available
+     * @throws UnsupportedOperationException when headless line-info picking is unavailable on this host
+     */
+    @CubismEditor(from = "5.0.00")
+    default ArtPathLineInfoPickResult pickLineInfo(
+            final ArtMeshId artMeshId,
+            final Point2 startPoint,
+            final Point2 endPoint,
+            final ArtPathLineInfoPickParam param) {
+        throw new UnsupportedOperationException("ArtPath headless line-info picking is unavailable.");
     }
 
     /**
