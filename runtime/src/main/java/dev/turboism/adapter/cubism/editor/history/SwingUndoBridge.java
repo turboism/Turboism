@@ -28,6 +28,7 @@ public final class SwingUndoBridge {
     static final String OP_REDO = "redo";
     static final String OP_UNDO_OR_REDO = "undoOrRedo";
     static final String OP_DISCARD_ALL_EDITS = "discardAllEdits";
+    static final String OP_END_GROUP = "endGroup";
 
     /** Bound on queued events; reaching it drops the newest event and increments overflow. */
     static final int MAX_PENDING = 128;
@@ -45,7 +46,9 @@ public final class SwingUndoBridge {
         /** An undo-or-redo toggle was executed via {@code UndoManager.undoOrRedo()}. */
         UNDO_OR_REDO,
         /** All edits were cleared via {@code UndoManager.discardAllEdits()}. */
-        DISCARD_ALL_EDITS
+        DISCARD_ALL_EDITS,
+        /** A compound edit group transaction was committed via the verified end-group method. */
+        END_GROUP
     }
 
     /**
@@ -213,6 +216,7 @@ public final class SwingUndoBridge {
             case OP_REDO -> Operation.REDO;
             case OP_UNDO_OR_REDO -> Operation.UNDO_OR_REDO;
             case OP_DISCARD_ALL_EDITS -> Operation.DISCARD_ALL_EDITS;
+            case OP_END_GROUP -> Operation.END_GROUP;
             case OP_ADD_EDIT -> Operation.ADD_EDIT;
             default -> null;
         };

@@ -32752,6 +32752,14 @@
                 "return_annotation": "AnimationCurveType"
               }
             ],
+            "default_part_curve_type": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "AnimationCurveType"
+              }
+            ],
             "duration_frames": [
               {
                 "is_async": false,
@@ -32760,12 +32768,44 @@
                 "return_annotation": "int"
               }
             ],
+            "export_motion_file": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "fix_aspect": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
             "frames_per_second": [
               {
                 "is_async": false,
                 "kind": "method",
                 "params": [],
                 "return_annotation": "float"
+              }
+            ],
+            "freeze_mode": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "freeze_pos": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "int"
               }
             ],
             "guid": [
@@ -32784,7 +32824,23 @@
                 "return_annotation": "int"
               }
             ],
+            "lock_marker": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
             "loop_motion": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "loop_motion_edit_assist": [
               {
                 "is_async": false,
                 "kind": "method",
@@ -32912,6 +32968,21 @@
                 "return_annotation": "None"
               }
             ],
+            "set_default_part_curve_type": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "AnimationCurveType",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "curve_type"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
             "set_duration_frames": [
               {
                 "is_async": false,
@@ -32922,6 +32993,36 @@
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "duration_frames"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_export_motion_file": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "export_motion_file"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_fix_aspect": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "fix_aspect"
                   }
                 ],
                 "return_annotation": "None"
@@ -32942,6 +33043,36 @@
                 "return_annotation": "None"
               }
             ],
+            "set_freeze_mode": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "freeze_mode"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_freeze_pos": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "freeze_pos"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
             "set_height": [
               {
                 "is_async": false,
@@ -32957,6 +33088,21 @@
                 "return_annotation": "None"
               }
             ],
+            "set_lock_marker": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "lock_marker"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
             "set_loop_motion": [
               {
                 "is_async": false,
@@ -32967,6 +33113,21 @@
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "loop_motion"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_loop_motion_edit_assist": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "loop_motion_edit_assist"
                   }
                 ],
                 "return_annotation": "None"
@@ -33338,6 +33499,14 @@
                 "return_annotation": "str"
               }
             ],
+            "internal_offset": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "int"
+              }
+            ],
             "keyframe_frames": [
               {
                 "is_async": false,
@@ -33413,6 +33582,14 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "str"
+              }
+            ],
+            "origin_point": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "Point2"
               }
             ],
             "remove_child": [
@@ -33513,6 +33690,21 @@
                 "return_annotation": "None"
               }
             ],
+            "set_internal_offset": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "internal_offset"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
             "set_lip_sync_effect": [
               {
                 "is_async": false,
@@ -33558,6 +33750,21 @@
                 "return_annotation": "None"
               }
             ],
+            "set_origin_point": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "Point2",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "origin_point"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
             "set_parameter_keyframes": [
               {
                 "is_async": false,
@@ -33589,6 +33796,21 @@
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "repeat"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_solo_switch": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "solo_switch"
                   }
                 ],
                 "return_annotation": "None"
@@ -33643,6 +33865,22 @@
                   }
                 ],
                 "return_annotation": "None"
+              }
+            ],
+            "solo_or_visible": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "solo_switch": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
               }
             ],
             "start_frame": [
@@ -57534,6 +57772,36 @@
                 "return_annotation": "list[str]"
               }
             ],
+            "apply_from_deform_path": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "SkinningService.DeformPathSkinningRequest",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "request"
+                  }
+                ],
+                "return_annotation": "SkinningService.DeformPathSkinningResult"
+              }
+            ],
+            "apply_multi": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "SkinningService.MultiApplyRequest",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "request"
+                  }
+                ],
+                "return_annotation": "SkinningService.MultiApplyResult"
+              }
+            ],
             "inspect": [
               {
                 "is_async": false,
@@ -57576,6 +57844,93 @@
           "is_dataclass": true,
           "methods": {}
         },
+        "SkinningService.CurveExtensionElement": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "control_point": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2
+            },
+            "rotation_deformer_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "t_on_curve": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "SkinningService.DeformPathSkinningRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "additional_art_mesh_ids": {
+              "annotation": "list[str]",
+              "has_default": true,
+              "order": 3
+            },
+            "art_mesh_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "curve_id": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 1
+            },
+            "edit_level": {
+              "annotation": "int | None",
+              "has_default": true,
+              "order": 2
+            },
+            "options": {
+              "annotation": "SkinningService.SkinningOptions",
+              "has_default": true,
+              "order": 4
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "SkinningService.DeformPathSkinningResult": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "art_mesh_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "created_glue_ids": {
+              "annotation": "list[str]",
+              "has_default": true,
+              "order": 2
+            },
+            "created_rotation_deformer_ids": {
+              "annotation": "list[str]",
+              "has_default": true,
+              "order": 1
+            },
+            "curve_extension": {
+              "annotation": "SkinningService.RotationCurveExtension | None",
+              "has_default": true,
+              "order": 3
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
         "SkinningService.Inspection": {
           "bases": [
             "SdkRecord"
@@ -57600,6 +57955,73 @@
               "annotation": "list[list[str]]",
               "has_default": true,
               "order": 2
+            },
+            "rotation_curve_extensions": {
+              "annotation": "list[SkinningService.RotationCurveExtension]",
+              "has_default": true,
+              "order": 4
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "SkinningService.MultiApplyRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "art_mesh_ids": {
+              "annotation": "list[str]",
+              "has_default": true,
+              "order": 0
+            },
+            "options": {
+              "annotation": "SkinningService.SkinningOptions",
+              "has_default": true,
+              "order": 2
+            },
+            "rotation_deformer_ids": {
+              "annotation": "list[str]",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "SkinningService.MultiApplyResult": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "all_created_glue_ids": {
+              "annotation": "list[str]",
+              "has_default": true,
+              "order": 1
+            },
+            "created_glue_ids_by_art_mesh": {
+              "annotation": "dict[str, list[str]]",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "SkinningService.RotationCurveExtension": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "elements": {
+              "annotation": "list[SkinningService.CurveExtensionElement]",
+              "has_default": true,
+              "order": 1
+            },
+            "root_rotation_deformer_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
             }
           },
           "is_dataclass": true,
@@ -57657,7 +58079,25 @@
         "ApplyRequest": {
           "annotation": null
         },
+        "CurveExtensionElement": {
+          "annotation": null
+        },
+        "DeformPathSkinningRequest": {
+          "annotation": null
+        },
+        "DeformPathSkinningResult": {
+          "annotation": null
+        },
         "Inspection": {
+          "annotation": null
+        },
+        "MultiApplyRequest": {
+          "annotation": null
+        },
+        "MultiApplyResult": {
+          "annotation": null
+        },
+        "RotationCurveExtension": {
           "annotation": null
         },
         "SkinningOptions": {
@@ -57669,7 +58109,13 @@
       },
       "exports": [
         "ApplyRequest",
+        "CurveExtensionElement",
+        "DeformPathSkinningRequest",
+        "DeformPathSkinningResult",
         "Inspection",
+        "MultiApplyRequest",
+        "MultiApplyResult",
+        "RotationCurveExtension",
         "SdkEnum",
         "SdkException",
         "SdkObject",

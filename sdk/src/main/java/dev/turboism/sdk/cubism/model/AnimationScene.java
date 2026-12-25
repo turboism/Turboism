@@ -180,6 +180,181 @@ public interface AnimationScene {
     }
 
     /**
+     * The curve type the host applies to freshly created part opacity keyframes
+     * on this scene.
+     *
+     * @return the default part curve type
+     * @throws UnsupportedOperationException when scene part curve defaults lack
+     *         exact verified host evidence
+     */
+    default AnimationCurveType defaultPartCurveType() {
+        throw new UnsupportedOperationException(
+                "Animation scene part curve defaults are unavailable without exact verified host evidence.");
+    }
+
+    /**
+     * Sets the curve type the host applies to freshly created part opacity
+     * keyframes on this scene, in one host undo step.
+     *
+     * @param curveType non-null default part curve type
+     * @throws NullPointerException when {@code curveType} is {@code null}
+     * @throws UnsupportedOperationException when scene part curve defaults lack
+     *         exact verified host evidence
+     */
+    default void setDefaultPartCurveType(final AnimationCurveType curveType) {
+        java.util.Objects.requireNonNull(curveType, "curveType");
+        throw new UnsupportedOperationException(
+                "Animation scene part curve defaults are unavailable without exact verified host evidence.");
+    }
+
+    /**
+     * Whether timeline markers on this scene are locked against accidental edits.
+     *
+     * @return {@code true} if scene markers are locked
+     * @throws UnsupportedOperationException when scene marker lock controls lack
+     *         exact verified host evidence
+     */
+    default boolean lockMarker() {
+        throw new UnsupportedOperationException(
+                "Animation scene marker lock controls are unavailable without exact verified host evidence.");
+    }
+
+    /**
+     * Sets whether timeline markers on this scene are locked in one host undo step.
+     *
+     * @param lockMarker {@code true} to lock scene markers
+     * @throws UnsupportedOperationException when scene marker lock controls lack
+     *         exact verified host evidence
+     */
+    default void setLockMarker(final boolean lockMarker) {
+        throw new UnsupportedOperationException(
+                "Animation scene marker lock controls are unavailable without exact verified host evidence.");
+    }
+
+    /**
+     * Whether frame freeze mode is active on this scene.
+     *
+     * @return {@code true} if freeze mode is enabled
+     * @throws UnsupportedOperationException when scene freeze controls lack
+     *         exact verified host evidence
+     */
+    default boolean freezeMode() {
+        throw new UnsupportedOperationException(
+                "Animation scene freeze controls are unavailable without exact verified host evidence.");
+    }
+
+    /**
+     * Sets whether frame freeze mode is active on this scene in one host undo step.
+     *
+     * @param freezeMode {@code true} to enable freeze mode
+     * @throws UnsupportedOperationException when scene freeze controls lack
+     *         exact verified host evidence
+     */
+    default void setFreezeMode(final boolean freezeMode) {
+        throw new UnsupportedOperationException(
+                "Animation scene freeze controls are unavailable without exact verified host evidence.");
+    }
+
+    /**
+     * Frame index held when freeze mode is active on this scene.
+     *
+     * @return the freeze frame position
+     * @throws UnsupportedOperationException when scene freeze controls lack
+     *         exact verified host evidence
+     */
+    default int freezePos() {
+        throw new UnsupportedOperationException(
+                "Animation scene freeze controls are unavailable without exact verified host evidence.");
+    }
+
+    /**
+     * Sets the frame index held when freeze mode is active on this scene in one host undo step.
+     *
+     * @param freezePos freeze frame position
+     * @throws UnsupportedOperationException when scene freeze controls lack
+     *         exact verified host evidence
+     */
+    default void setFreezePos(final int freezePos) {
+        throw new UnsupportedOperationException(
+                "Animation scene freeze controls are unavailable without exact verified host evidence.");
+    }
+
+    /**
+     * Whether the scene's canvas aspect ratio is locked when resizing width or height.
+     *
+     * @return {@code true} if canvas aspect ratio is locked
+     * @throws UnsupportedOperationException when scene aspect lock controls lack
+     *         exact verified host evidence
+     */
+    default boolean fixAspect() {
+        throw new UnsupportedOperationException(
+                "Animation scene aspect lock controls are unavailable without exact verified host evidence.");
+    }
+
+    /**
+     * Sets whether the scene's canvas aspect ratio is locked in one host undo step.
+     *
+     * @param fixAspect {@code true} to lock canvas aspect ratio
+     * @throws UnsupportedOperationException when scene aspect lock controls lack
+     *         exact verified host evidence
+     */
+    default void setFixAspect(final boolean fixAspect) {
+        throw new UnsupportedOperationException(
+                "Animation scene aspect lock controls are unavailable without exact verified host evidence.");
+    }
+
+    /**
+     * Whether this scene is included when exporting motion files ({@code .motion3.json}).
+     *
+     * @return {@code true} if motion export is enabled for this scene
+     * @throws UnsupportedOperationException when scene export controls lack
+     *         exact verified host evidence
+     */
+    default boolean exportMotionFile() {
+        throw new UnsupportedOperationException(
+                "Animation scene motion export controls are unavailable without exact verified host evidence.");
+    }
+
+    /**
+     * Sets whether this scene is included when exporting motion files in one host undo step.
+     *
+     * @param exportMotionFile {@code true} to enable motion file export for this scene
+     * @throws UnsupportedOperationException when scene export controls lack
+     *         exact verified host evidence
+     */
+    default void setExportMotionFile(final boolean exportMotionFile) {
+        throw new UnsupportedOperationException(
+                "Animation scene motion export controls are unavailable without exact verified host evidence.");
+    }
+
+    /**
+     * Whether loop-motion edit assist is enabled on this scene (Cubism Editor 5.2.00+).
+     *
+     * @return {@code true} if loop-motion edit assist is enabled
+     * @throws UnsupportedOperationException when the host version or capability contract does not
+     *         support loop-motion edit assist
+     */
+    @CubismEditor(from = "5.2.00")
+    default boolean loopMotionEditAssist() {
+        throw new UnsupportedOperationException(
+                "Animation scene loop motion edit assist requires Cubism Editor 5.2.00 or later.");
+    }
+
+    /**
+     * Sets whether loop-motion edit assist is enabled on this scene in one host undo step
+     * (Cubism Editor 5.2.00+).
+     *
+     * @param loopMotionEditAssist {@code true} to enable loop-motion edit assist
+     * @throws UnsupportedOperationException when the host version or capability contract does not
+     *         support loop-motion edit assist
+     */
+    @CubismEditor(from = "5.2.00")
+    default void setLoopMotionEditAssist(final boolean loopMotionEditAssist) {
+        throw new UnsupportedOperationException(
+                "Animation scene loop motion edit assist requires Cubism Editor 5.2.00 or later.");
+    }
+
+    /**
      * Renames this scene in one host undo step.
      *
      * @throws IllegalArgumentException when the name is blank

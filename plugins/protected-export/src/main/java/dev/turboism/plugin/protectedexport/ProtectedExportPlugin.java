@@ -18,8 +18,19 @@ import dev.turboism.sdk.storage.PluginStorage;
 import dev.turboism.sdk.storage.StoragePath;
 import dev.turboism.sdk.storage.StorageReadResult;
 import dev.turboism.sdk.storage.StorageRoot;
+import dev.turboism.sdk.task.PluginTaskKind;
+import dev.turboism.sdk.task.PluginTaskPriority;
+import dev.turboism.sdk.task.PluginTaskRequest;
+import dev.turboism.sdk.task.PluginTaskScheduler;
+import dev.turboism.sdk.task.TaskHandle;
+import dev.turboism.sdk.task.TaskId;
+import dev.turboism.sdk.task.TaskOutcome;
+import dev.turboism.sdk.task.TaskOutcomeStatus;
+import dev.turboism.sdk.task.TaskRejectionReason;
+import dev.turboism.sdk.task.TaskSubmission;
 import dev.turboism.sdk.ui.DialogRequest;
 import dev.turboism.sdk.ui.UiHostCapabilityService;
+import dev.turboism.sdk.ui.UiScheduler;
 import dev.turboism.sdk.ui.UserFileAccessService;
 import dev.turboism.sdk.ui.UserFileHandle;
 import dev.turboism.sdk.ui.UserFileLifetime;
@@ -30,7 +41,10 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.concurrent.TimeUnit;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Registers the default-off protected-export option, the deterministic planner, the hardening
@@ -49,17 +63,18 @@ public final class ProtectedExportPlugin implements TurboismPlugin {
     static final String INSPECT_WATERMARK_ACTION_ID = "protected-export.inspect-watermark";
 
     private static final int MAX_INSPECT_BYTES = 128 * 1024 * 1024;
-    private static final long LEDGER_READ_TIMEOUT_MILLIS = 1_500L;
     private static final double PERCENT_SCALE = 100.0;
     private static final int INSPECT_MENU_ORDER = 160;
     private static final String TURBOISM_MENU_PREFIX = "Turboism/";
     private static final String INSPECT_REQUEST_ID = "protected-export.inspect-watermark.file";
     private static final String INSPECT_DIALOG_ID = "protected-export.inspect-watermark.result";
+    private static final String INSPECT_TASK_ID_PREFIX = "protected-export.inspect-watermark.";
     private static final List<String> INSPECT_EXTENSIONS = List.of("moc3", "png", "zip");
     private static final String CHANNEL_MOC3 = "moc3";
     private static final StoragePath LEDGER_STORAGE_PATH =
             new StoragePath(StorageRoot.DATA, ProtectedExportWatermarkInspector.LEDGER_FILE_NAME);
 
+    private final AtomicLong inspectTaskSequence = new AtomicLong();
     private volatile PluginContext context;
     private volatile Registration registration;
     private volatile Registration settingsRegistration;
@@ -104,7 +119,7 @@ public final class ProtectedExportPlugin implements TurboismPlugin {
             registration = candidate;
             enabled = true;
             registerHardeningSettings(activeContext);
-            registerInspectAction(activeContext);
+            registerInspectAction(activeContext, callbackToken);
         } catch (RuntimeException unavailable) {
             registrationToken = null;
             registration = null;
@@ -171,7 +186,7 @@ public final class ProtectedExportPlugin implements TurboismPlugin {
         }
     }
 
-    private void registerInspectAction(final PluginContext activeContext) {
+    private void registerInspectAction(final PluginContext activeContext, final Object callbackToken) {
         try {
             final ActionRegistry actions = activeContext.actions();
             final PluginLocalization localization = activeContext.localization();
@@ -182,7 +197,9 @@ public final class ProtectedExportPlugin implements TurboismPlugin {
             inspectActionRegistration = actions.register(
                     INSPECT_WATERMARK_ACTION_ID,
                     ActionRegistry.Action.of(
-                            INSPECT_WATERMARK_ACTION_ID, label, ignored -> launchWatermarkInspection(activeContext)));
+                            INSPECT_WATERMARK_ACTION_ID,
+                            label,
+                            ignored -> launchWatermarkInspection(activeContext, callbackToken)));
             final MenuRegistry menus = activeContext.menus();
             if (menus != null) {
                 inspectMenuRegistration = menus.contribute(MenuRegistry.MenuContribution.of(
@@ -193,7 +210,10 @@ public final class ProtectedExportPlugin implements TurboismPlugin {
         }
     }
 
-    private void launchWatermarkInspection(final PluginContext activeContext) {
+    private void launchWatermarkInspection(final PluginContext activeContext, final Object callbackToken) {
+        if (!isInspectionActive(callbackToken)) {
+            return;
+        }
         final PluginLocalization localization = activeContext.localization();
         final UserFileAccessService userFiles = activeContext.userFiles();
         final UiHostCapabilityService ui =
@@ -205,7 +225,8 @@ public final class ProtectedExportPlugin implements TurboismPlugin {
         final UserFileRequest request = new UserFileRequest(
                 INSPECT_REQUEST_ID, title, INSPECT_EXTENSIONS, UserFileMode.READ, UserFileLifetime.ONE_OPERATION);
         userFiles.request(request).whenComplete((grant, requestFailure) -> {
-            if (requestFailure != null
+            if (!isInspectionActive(callbackToken)
+                    || requestFailure != null
                     || grant == null
                     || grant.status() != UserFileRequestStatus.GRANTED
                     || grant.handle().isEmpty()) {
@@ -213,60 +234,254 @@ public final class ProtectedExportPlugin implements TurboismPlugin {
             }
             final UserFileHandle handle = grant.handle().orElseThrow();
             userFiles.readBytesBounded(handle, MAX_INSPECT_BYTES).whenComplete((readResult, readFailure) -> {
+                if (!isInspectionActive(callbackToken)) {
+                    return;
+                }
                 if (readFailure != null
                         || readResult == null
                         || readResult.value().isEmpty()) {
-                    openResultDialog(ui, title, localization.text("inspect.watermark.read-failed"));
+                    showResultOnUiThread(
+                            activeContext,
+                            callbackToken,
+                            ui,
+                            title,
+                            localization.text("inspect.watermark.read-failed"));
                     return;
                 }
-                final byte[] data = readResult.value().orElseThrow();
-                final ProtectedExportSettings currentSettings = settings;
-                final String configuredPayload = currentSettings == null ? "" : currentSettings.readWatermarkPayload();
-                final String configuredSecret = currentSettings == null ? "" : currentSettings.readWatermarkSecret();
-                final String body;
-                if (ProtectedExportWatermarkInspector.isZipArchive(data)) {
-                    final ProtectedExportWatermarkInspector.ArchiveInspection archive =
-                            ProtectedExportWatermarkInspector.inspectZipArchive(data);
-                    final List<ProtectedExportWatermarkInspector.LedgerMatch> ledgerMatches = archive.detected()
-                            ? readLedgerMatches(
-                                    activeContext, archive.primaryMatch().tagHex())
-                            : List.of();
-                    body = formatArchiveInspectionReport(
-                            localization, archive, configuredPayload, configuredSecret, ledgerMatches);
-                } else {
-                    final ProtectedExportWatermarkInspector.Inspection inspection =
-                            ProtectedExportWatermarkInspector.inspectBytes(data);
-                    final List<ProtectedExportWatermarkInspector.LedgerMatch> ledgerMatches =
-                            inspection.detected() ? readLedgerMatches(activeContext, inspection.tagHex()) : List.of();
-                    body = formatInspectionReport(
-                            localization, inspection, configuredPayload, configuredSecret, ledgerMatches);
-                }
-                openResultDialog(ui, title, body);
+                inspectReadBytesAsync(
+                        activeContext,
+                        callbackToken,
+                        localization,
+                        ui,
+                        title,
+                        readResult.value().orElseThrow());
             });
         });
     }
 
-    private static List<ProtectedExportWatermarkInspector.LedgerMatch> readLedgerMatches(
+    private void inspectReadBytesAsync(
+            final PluginContext activeContext,
+            final Object callbackToken,
+            final PluginLocalization localization,
+            final UiHostCapabilityService ui,
+            final String title,
+            final byte[] data) {
+        final PluginTaskScheduler tasks = activeContext.tasks();
+        if (tasks == null || !tasks.isAvailable()) {
+            warnSafely(activeContext, "Protected export watermark inspection task scheduler is unavailable.");
+            showResultOnUiThread(
+                    activeContext, callbackToken, ui, title, localization.text("inspect.watermark.read-failed"));
+            return;
+        }
+        final AtomicReference<ParsedWatermark> parsedRef = new AtomicReference<>();
+        final TaskId taskId = new TaskId(INSPECT_TASK_ID_PREFIX + inspectTaskSequence.incrementAndGet());
+        final TaskSubmission submission;
+        try {
+            submission = tasks.submit(new PluginTaskRequest(
+                    taskId, PluginTaskKind.LONG_RUNNING, PluginTaskPriority.NORMAL, token -> {
+                        token.checkCanceled();
+                        if (!isInspectionActive(callbackToken)) {
+                            return;
+                        }
+                        final ParsedWatermark parsed = ProtectedExportWatermarkInspector.isZipArchive(data)
+                                ? new ParsedWatermark(ProtectedExportWatermarkInspector.inspectZipArchive(data), null)
+                                : new ParsedWatermark(null, ProtectedExportWatermarkInspector.inspectBytes(data));
+                        token.checkCanceled();
+                        parsedRef.set(parsed);
+                    }));
+        } catch (RuntimeException failure) {
+            warnSafely(
+                    activeContext, "Protected export watermark inspection scheduling failed: " + failure.getMessage());
+            showResultOnUiThread(
+                    activeContext, callbackToken, ui, title, localization.text("inspect.watermark.read-failed"));
+            return;
+        }
+        if (submission == null || !submission.accepted()) {
+            final TaskRejectionReason reason =
+                    submission == null ? null : submission.rejectionReason().orElse(null);
+            if (reason == TaskRejectionReason.PLUGIN_INACTIVE || !isInspectionActive(callbackToken)) {
+                return;
+            }
+            warnSafely(
+                    activeContext,
+                    "Protected export watermark inspection task rejected: "
+                            + (reason == null ? "UNKNOWN" : reason.name()));
+            showResultOnUiThread(
+                    activeContext, callbackToken, ui, title, localization.text("inspect.watermark.read-failed"));
+            return;
+        }
+        final TaskHandle handle = submission.handle();
+        if (!isInspectionActive(callbackToken)) {
+            handle.cancel();
+            return;
+        }
+        final ProtectedExportSettings currentSettings = settings;
+        final CompletableFuture<String> payloadFuture = currentSettings == null
+                ? CompletableFuture.completedFuture("")
+                : currentSettings.readWatermarkPayloadAsync();
+        final CompletableFuture<String> secretFuture = currentSettings == null
+                ? CompletableFuture.completedFuture("")
+                : currentSettings.readWatermarkSecretAsync();
+        final CompletionStage<TaskOutcome> taskCompletion = handle.completion();
+        if (taskCompletion == null) {
+            warnSafely(activeContext, "Protected export watermark inspection task returned no completion stage.");
+            showResultOnUiThread(
+                    activeContext, callbackToken, ui, title, localization.text("inspect.watermark.read-failed"));
+            return;
+        }
+        taskCompletion
+                .toCompletableFuture()
+                .thenCompose(outcome -> resolveInspectionReportAsync(
+                        activeContext,
+                        callbackToken,
+                        localization,
+                        outcome,
+                        parsedRef.get(),
+                        payloadFuture,
+                        secretFuture))
+                .whenComplete((body, failure) -> {
+                    if (!isInspectionActive(callbackToken)) {
+                        return;
+                    }
+                    if (failure != null) {
+                        warnSafely(
+                                activeContext, "Protected export watermark inspection failed: " + failure.getMessage());
+                        showResultOnUiThread(
+                                activeContext,
+                                callbackToken,
+                                ui,
+                                title,
+                                localization.text("inspect.watermark.read-failed"));
+                        return;
+                    }
+                    if (body != null) {
+                        showResultOnUiThread(activeContext, callbackToken, ui, title, body);
+                    }
+                });
+    }
+
+    private CompletableFuture<String> resolveInspectionReportAsync(
+            final PluginContext activeContext,
+            final Object callbackToken,
+            final PluginLocalization localization,
+            final TaskOutcome outcome,
+            final ParsedWatermark parsed,
+            final CompletableFuture<String> payloadFuture,
+            final CompletableFuture<String> secretFuture) {
+        if (!isInspectionActive(callbackToken)) {
+            return CompletableFuture.completedFuture(null);
+        }
+        if (outcome == null || outcome.status() != TaskOutcomeStatus.SUCCEEDED) {
+            if (outcome != null && outcome.status() == TaskOutcomeStatus.CANCELED) {
+                return CompletableFuture.completedFuture(null);
+            }
+            warnSafely(
+                    activeContext,
+                    "Protected export watermark inspection task did not succeed: "
+                            + (outcome == null
+                                    ? "NULL_OUTCOME"
+                                    : outcome.status().name()));
+            return CompletableFuture.completedFuture(localization.text("inspect.watermark.read-failed"));
+        }
+        if (parsed == null) {
+            return CompletableFuture.completedFuture(null);
+        }
+        final CompletableFuture<List<ProtectedExportWatermarkInspector.LedgerMatch>> ledgerFuture = parsed.detected()
+                ? readLedgerMatchesAsync(activeContext, parsed.primaryTagHex())
+                : CompletableFuture.completedFuture(List.of());
+        return CompletableFuture.allOf(payloadFuture, secretFuture, ledgerFuture)
+                .thenApply(ignored -> {
+                    if (!isInspectionActive(callbackToken)) {
+                        return null;
+                    }
+                    final String configuredPayload = payloadFuture.join();
+                    final String configuredSecret = secretFuture.join();
+                    final List<ProtectedExportWatermarkInspector.LedgerMatch> ledgerMatches = ledgerFuture.join();
+                    if (parsed.isArchive()) {
+                        return formatArchiveInspectionReport(
+                                localization, parsed.archive(), configuredPayload, configuredSecret, ledgerMatches);
+                    }
+                    return formatInspectionReport(
+                            localization, parsed.single(), configuredPayload, configuredSecret, ledgerMatches);
+                });
+    }
+
+    private static CompletableFuture<List<ProtectedExportWatermarkInspector.LedgerMatch>> readLedgerMatchesAsync(
             final PluginContext activeContext, final String tagHex) {
         final PluginStorage storage = activeContext.storage();
-        if (storage == null) {
-            return List.of();
+        if (storage == null || !storage.isAvailable()) {
+            return CompletableFuture.completedFuture(List.of());
         }
         try {
-            final StorageReadResult<String> result = storage.readUtf8(
-                            LEDGER_STORAGE_PATH, ProtectedExportWatermarkInspector.MAX_LEDGER_BYTES)
-                    .toCompletableFuture()
-                    .get(LEDGER_READ_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS);
-            if (result == null || result.value().isEmpty()) {
-                return List.of();
+            final CompletionStage<StorageReadResult<String>> stage =
+                    storage.readUtf8(LEDGER_STORAGE_PATH, ProtectedExportWatermarkInspector.MAX_LEDGER_BYTES);
+            if (stage == null) {
+                return CompletableFuture.completedFuture(List.of());
             }
-            return ProtectedExportWatermarkInspector.parseLedgerMatches(
-                    result.value().orElseThrow(), tagHex);
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-            return List.of();
-        } catch (Exception ignored) {
-            return List.of();
+            return stage.toCompletableFuture().handle((result, failure) -> {
+                if (failure != null || result == null || result.value().isEmpty()) {
+                    return List.of();
+                }
+                try {
+                    return ProtectedExportWatermarkInspector.parseLedgerMatches(
+                            result.value().orElseThrow(), tagHex);
+                } catch (RuntimeException ignored) {
+                    return List.of();
+                }
+            });
+        } catch (RuntimeException ignored) {
+            return CompletableFuture.completedFuture(List.of());
+        }
+    }
+
+    private boolean isInspectionActive(final Object callbackToken) {
+        return enabled && registrationToken == callbackToken;
+    }
+
+    private void showResultOnUiThread(
+            final PluginContext activeContext,
+            final Object callbackToken,
+            final UiHostCapabilityService ui,
+            final String title,
+            final String body) {
+        if (!isInspectionActive(callbackToken)) {
+            return;
+        }
+        final Runnable openDialog = () -> {
+            if (!isInspectionActive(callbackToken)) {
+                return;
+            }
+            openResultDialog(ui, title, body);
+        };
+        final UiScheduler uiScheduler = activeContext.uiScheduler();
+        if (uiScheduler == null) {
+            openDialog.run();
+            return;
+        }
+        try {
+            uiScheduler.runOnUiThread(openDialog);
+        } catch (RuntimeException ignored) {
+            // Host UI scheduler teardown or fencing must not surface an unhandled async failure.
+        }
+    }
+
+    private record ParsedWatermark(
+            ProtectedExportWatermarkInspector.ArchiveInspection archive,
+            ProtectedExportWatermarkInspector.Inspection single) {
+
+        boolean isArchive() {
+            return archive != null;
+        }
+
+        boolean detected() {
+            return isArchive() ? archive.detected() : single != null && single.detected();
+        }
+
+        String primaryTagHex() {
+            if (!detected()) {
+                return "";
+            }
+            return isArchive() ? archive.primaryMatch().tagHex() : single.tagHex();
         }
     }
 
