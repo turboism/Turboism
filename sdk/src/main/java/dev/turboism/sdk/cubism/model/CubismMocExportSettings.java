@@ -493,139 +493,253 @@ public record CubismMocExportSettings(
             this.exportType = source.exportType;
         }
 
-        /** Sets {@code originX}. */
+        /**
+         * Sets {@code originX}.
+         *
+         * @param originX value to assign
+         * @return this builder
+         */
         public Builder originX(final float originX) {
             this.originX = originX;
             return this;
         }
 
-        /** Sets {@code originY}. */
+        /**
+         * Sets {@code originY}.
+         *
+         * @param originY value to assign
+         * @return this builder
+         */
         public Builder originY(final float originY) {
             this.originY = originY;
             return this;
         }
 
-        /** Sets {@code pixelsPerUnit}. */
+        /**
+         * Sets {@code pixelsPerUnit}.
+         *
+         * @param pixelsPerUnit value to assign
+         * @return this builder
+         */
         public Builder pixelsPerUnit(final float pixelsPerUnit) {
             this.pixelsPerUnit = pixelsPerUnit;
             return this;
         }
 
-        /** Sets {@code includeInvisibleParts}. */
+        /**
+         * Sets {@code includeInvisibleParts}.
+         *
+         * @param includeInvisibleParts value to assign
+         * @return this builder
+         */
         public Builder includeInvisibleParts(final boolean includeInvisibleParts) {
             this.includeInvisibleParts = includeInvisibleParts;
             return this;
         }
 
-        /** Sets {@code includeSketchParts}. */
+        /**
+         * Sets {@code includeSketchParts}.
+         *
+         * @param includeSketchParts value to assign
+         * @return this builder
+         */
         public Builder includeSketchParts(final boolean includeSketchParts) {
             this.includeSketchParts = includeSketchParts;
             return this;
         }
 
-        /** Sets {@code includeInvisibleMeshes}. */
+        /**
+         * Sets {@code includeInvisibleMeshes}.
+         *
+         * @param includeInvisibleMeshes value to assign
+         * @return this builder
+         */
         public Builder includeInvisibleMeshes(final boolean includeInvisibleMeshes) {
             this.includeInvisibleMeshes = includeInvisibleMeshes;
             return this;
         }
 
-        /** Sets {@code includeInvisibleAliases}. */
+        /**
+         * Sets {@code includeInvisibleAliases}.
+         *
+         * @param includeInvisibleAliases value to assign
+         * @return this builder
+         */
         public Builder includeInvisibleAliases(final boolean includeInvisibleAliases) {
             this.includeInvisibleAliases = includeInvisibleAliases;
             return this;
         }
 
-        /** Sets {@code extendEdgeColors}. */
+        /**
+         * Sets {@code extendEdgeColors}.
+         *
+         * @param extendEdgeColors value to assign
+         * @return this builder
+         */
         public Builder extendEdgeColors(final boolean extendEdgeColors) {
             this.extendEdgeColors = extendEdgeColors;
             return this;
         }
 
-        /** Sets {@code includeArtMeshDisplayInfo}. */
+        /**
+         * Sets {@code includeArtMeshDisplayInfo}.
+         *
+         * @param includeArtMeshDisplayInfo value to assign
+         * @return this builder
+         */
         public Builder includeArtMeshDisplayInfo(final boolean includeArtMeshDisplayInfo) {
             this.includeArtMeshDisplayInfo = includeArtMeshDisplayInfo;
             return this;
         }
 
-        /** Sets {@code targetFormat}. */
+        /**
+         * Sets {@code targetFormat}.
+         *
+         * @param targetFormat value to assign
+         * @return this builder
+         */
         public Builder targetFormat(final Optional<CubismMocFormat> targetFormat) {
             this.targetFormat = Objects.requireNonNull(targetFormat, "targetFormat");
             return this;
         }
 
-        /** Sets {@code targetFormat} to a concrete format. */
+        /**
+         * Sets {@code targetFormat} to a concrete format.
+         *
+         * @param targetFormat value to assign
+         * @return this builder
+         */
         public Builder targetFormat(final CubismMocFormat targetFormat) {
             this.targetFormat = Optional.of(Objects.requireNonNull(targetFormat, "targetFormat"));
             return this;
         }
 
-        /** Sets {@code includeModelJson}. */
+        /**
+         * Sets {@code includeModelJson}.
+         *
+         * @param includeModelJson value to assign
+         * @return this builder
+         */
         public Builder includeModelJson(final boolean includeModelJson) {
             this.includeModelJson = includeModelJson;
             return this;
         }
 
-        /** Sets {@code includePhysicsJson}. */
+        /**
+         * Sets {@code includePhysicsJson}.
+         *
+         * @param includePhysicsJson value to assign
+         * @return this builder
+         */
         public Builder includePhysicsJson(final boolean includePhysicsJson) {
             this.includePhysicsJson = includePhysicsJson;
             return this;
         }
 
-        /** Sets {@code includeMotionSyncJson}. */
+        /**
+         * Sets {@code includeMotionSyncJson}.
+         *
+         * @param includeMotionSyncJson value to assign
+         * @return this builder
+         */
         public Builder includeMotionSyncJson(final boolean includeMotionSyncJson) {
             this.includeMotionSyncJson = includeMotionSyncJson;
             return this;
         }
 
-        /** Sets {@code includeUserDataJson}. */
+        /**
+         * Sets {@code includeUserDataJson}.
+         *
+         * @param includeUserDataJson value to assign
+         * @return this builder
+         */
         public Builder includeUserDataJson(final boolean includeUserDataJson) {
             this.includeUserDataJson = includeUserDataJson;
             return this;
         }
 
-        /** Sets {@code includeHitAreas}. */
+        /**
+         * Sets {@code includeHitAreas}.
+         *
+         * @param includeHitAreas value to assign
+         * @return this builder
+         */
         public Builder includeHitAreas(final boolean includeHitAreas) {
             this.includeHitAreas = includeHitAreas;
             return this;
         }
 
-        /** Sets {@code textureScale}. */
+        /**
+         * Sets {@code textureScale}.
+         *
+         * @param textureScale value to assign
+         * @return this builder
+         */
         public Builder textureScale(final int textureScale) {
             this.textureScale = textureScale;
             return this;
         }
 
-        /** Sets {@code ignorePhysicsFps}. */
+        /**
+         * Sets {@code ignorePhysicsFps}.
+         *
+         * @param ignorePhysicsFps value to assign
+         * @return this builder
+         */
         public Builder ignorePhysicsFps(final boolean ignorePhysicsFps) {
             this.ignorePhysicsFps = ignorePhysicsFps;
             return this;
         }
 
-        /** Sets {@code includeArtMeshNamesInDisplayInfo}. */
+        /**
+         * Sets {@code includeArtMeshNamesInDisplayInfo}.
+         *
+         * @param includeArtMeshNamesInDisplayInfo value to assign
+         * @return this builder
+         */
         public Builder includeArtMeshNamesInDisplayInfo(final boolean includeArtMeshNamesInDisplayInfo) {
             this.includeArtMeshNamesInDisplayInfo = includeArtMeshNamesInDisplayInfo;
             return this;
         }
 
-        /** Sets {@code includeTrackCursorJson}. */
+        /**
+         * Sets {@code includeTrackCursorJson}.
+         *
+         * @param includeTrackCursorJson value to assign
+         * @return this builder
+         */
         public Builder includeTrackCursorJson(final boolean includeTrackCursorJson) {
             this.includeTrackCursorJson = includeTrackCursorJson;
             return this;
         }
 
-        /** Sets {@code exportType}. */
+        /**
+         * Sets {@code exportType}.
+         *
+         * @param exportType value to assign
+         * @return this builder
+         */
         public Builder exportType(final Optional<CubismMocExportType> exportType) {
             this.exportType = Objects.requireNonNull(exportType, "exportType");
             return this;
         }
 
-        /** Sets {@code exportType} to a concrete type. */
+        /**
+         * Sets {@code exportType} to a concrete type.
+         *
+         * @param exportType value to assign
+         * @return this builder
+         */
         public Builder exportType(final CubismMocExportType exportType) {
             this.exportType = Optional.of(Objects.requireNonNull(exportType, "exportType"));
             return this;
         }
 
-        /** Builds and validates the immutable {@link CubismMocExportSettings}. */
+        /**
+         * Builds and validates the immutable {@link CubismMocExportSettings}.
+         *
+         * @return validated export settings
+         */
         public CubismMocExportSettings build() {
             return new CubismMocExportSettings(
                     originX,
