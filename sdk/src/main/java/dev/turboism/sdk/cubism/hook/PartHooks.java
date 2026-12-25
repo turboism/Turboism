@@ -3,7 +3,13 @@ package dev.turboism.sdk.cubism.hook;
 import dev.turboism.sdk.CubismEditor;
 import dev.turboism.sdk.cubism.model.Part;
 
-/** Override-based lifecycle hooks for Cubism parts. */
+/**
+ * Override-based lifecycle hooks for Cubism parts.
+ *
+ * @deprecated Subscribe to {@link dev.turboism.sdk.cubism.event.PartNameEvent} and
+ *     {@link dev.turboism.sdk.cubism.event.PartOpacityEvent} via {@code EventBus} instead.
+ */
+@Deprecated(since = "0.70.20", forRemoval = false)
 @CubismEditor
 public interface PartHooks {
 

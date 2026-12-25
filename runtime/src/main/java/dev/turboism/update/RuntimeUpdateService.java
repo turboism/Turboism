@@ -1,11 +1,15 @@
 package dev.turboism.update;
 
+import dev.turboism.core.event.PluginEventOwnerKey;
+import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.core.runtime.RuntimeTimerHandle;
 import dev.turboism.core.runtime.RuntimeTimerSubmission;
 import dev.turboism.internal.core.CoreFrameworkUpdates;
 import dev.turboism.internal.core.CoreUpdateService;
 import dev.turboism.runtime.exec.RuntimeThreads;
+import dev.turboism.sdk.event.EventBus;
+import dev.turboism.sdk.event.EventPriority;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.runtime.RuntimeSettingsService;
 import java.nio.file.Path;
@@ -20,7 +24,6 @@ import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -52,8 +55,15 @@ public final class RuntimeUpdateService implements CoreUpdateService {
     private final Consumer<String> diagnostic;
     private final ExecutorService executor;
     private final InstalledBuild installed;
+    private static final String INTERNAL_OWNER_ID = "turboism.runtime.update-service";
     private final Object lock = new Object();
-    private final CopyOnWriteArrayList<Consumer<Snapshot>> listeners = new CopyOnWriteArrayList<>();
+    private final List<ListenerBinding> listenerBindings = new ArrayList<>();
+    private RuntimeEventBroker eventBroker = RuntimeEventBroker.synchronousOnly();
+    private PluginEventOwnerKey internalOwner = eventBroker.pluginOwner(INTERNAL_OWNER_ID);
+
+    private record SnapshotEvent(Snapshot snapshot) implements EventBus.TurboismEvent {}
+
+    private record ListenerBinding(Consumer<Snapshot> listener, Registration registration) {}
 
     private UpdateTransport transport;
     private UpdateDiscoveryParser parser;
@@ -561,19 +571,95 @@ public final class RuntimeUpdateService implements CoreUpdateService {
         return PreferenceSaveResult.success();
     }
 
+    /**
+     * Attaches the session event broker used to dispatch update snapshot notifications.
+     * Existing subscriptions are migrated cleanly onto {@code broker}.
+     *
+     * @param broker session event broker
+     */
+    public void attachEventBroker(final RuntimeEventBroker broker) {
+        final RuntimeEventBroker target = Objects.requireNonNull(broker, "broker");
+        final List<Registration> previousRegistrations = new ArrayList<>();
+        synchronized (lock) {
+            if (closed || eventBroker == target) return;
+            final PluginEventOwnerKey owner = target.pluginOwner(INTERNAL_OWNER_ID);
+            eventBroker = target;
+            internalOwner = owner;
+            final List<ListenerBinding> existing = List.copyOf(listenerBindings);
+            listenerBindings.clear();
+            for (ListenerBinding binding : existing) {
+                previousRegistrations.add(binding.registration());
+                listenerBindings.add(bindListenerLocked(binding.listener()));
+            }
+        }
+        for (Registration previous : previousRegistrations) {
+            previous.close();
+        }
+    }
+
     @Override
     public Registration subscribe(final Consumer<Snapshot> listener) {
-        Objects.requireNonNull(listener, "listener");
-        listeners.addIfAbsent(listener);
+        final Consumer<Snapshot> target = Objects.requireNonNull(listener, "listener");
+        final ListenerBinding binding;
+        synchronized (lock) {
+            if (closed) {
+                return () -> {};
+            }
+            for (ListenerBinding existing : listenerBindings) {
+                if (existing.listener().equals(target)) {
+                    final AtomicBoolean removed = new AtomicBoolean();
+                    return () -> {
+                        if (removed.compareAndSet(false, true)) {
+                            removeListener(target);
+                        }
+                    };
+                }
+            }
+            binding = bindListenerLocked(target);
+            listenerBindings.add(binding);
+        }
         final AtomicBoolean removed = new AtomicBoolean();
         return () -> {
-            if (removed.compareAndSet(false, true)) listeners.remove(listener);
+            if (removed.compareAndSet(false, true)) {
+                removeListener(target);
+            }
         };
+    }
+
+    private ListenerBinding bindListenerLocked(final Consumer<Snapshot> listener) {
+        final Registration registration =
+                eventBroker.subscribeInternal(internalOwner, SnapshotEvent.class, EventPriority.NORMAL, event -> {
+                    try {
+                        listener.accept(event.snapshot());
+                    } catch (RuntimeException failure) {
+                        report("UPDATE_LISTENER_FAILED");
+                    }
+                });
+        return new ListenerBinding(listener, registration);
+    }
+
+    private void removeListener(final Consumer<Snapshot> listener) {
+        Registration toClose = null;
+        synchronized (lock) {
+            final java.util.Iterator<ListenerBinding> iterator = listenerBindings.iterator();
+            while (iterator.hasNext()) {
+                final ListenerBinding binding = iterator.next();
+                if (binding.listener().equals(listener)) {
+                    iterator.remove();
+                    toClose = binding.registration();
+                    break;
+                }
+            }
+        }
+        if (toClose != null) {
+            toClose.close();
+        }
     }
 
     @Override
     public void close() {
         CompletableFuture<Snapshot> pending = null;
+        final List<Registration> toClose = new ArrayList<>();
         synchronized (lock) {
             if (closed) return;
             closed = true;
@@ -588,7 +674,15 @@ public final class RuntimeUpdateService implements CoreUpdateService {
                 pending.complete(closedSnapshot());
             }
             snapshot = closedSnapshot();
-            listeners.clear();
+            for (ListenerBinding binding : listenerBindings) {
+                toClose.add(binding.registration());
+            }
+            listenerBindings.clear();
+            eventBroker = null;
+            internalOwner = null;
+        }
+        for (Registration registration : toClose) {
+            registration.close();
         }
         try {
             frameworkUpdates.close();
@@ -708,13 +802,16 @@ public final class RuntimeUpdateService implements CoreUpdateService {
             transportStage = null;
             result = interpretResponseLocked(response, userInitiated);
             snapshot = result;
-            future.complete(result);
             deliveryGeneration = generation;
             if (automatic && preferences.automaticChecksEnabled() && !safeModeLocked()) {
                 scheduleAutomaticLocked(nextAutomaticDelayLocked());
             }
         }
-        deliver(result, deliveryGeneration);
+        try {
+            deliver(result, deliveryGeneration);
+        } finally {
+            future.complete(result);
+        }
     }
 
     private void finishFailure(
@@ -732,13 +829,16 @@ public final class RuntimeUpdateService implements CoreUpdateService {
             transportStage = null;
             report(code);
             result = setSnapshotLocked(unavailableSnapshot(userInitiated));
-            future.complete(result);
             deliveryGeneration = generation;
             if (automatic && preferences.automaticChecksEnabled() && !safeModeLocked()) {
                 scheduleAutomaticLocked(nextAutomaticDelayLocked());
             }
         }
-        deliver(result, deliveryGeneration);
+        try {
+            deliver(result, deliveryGeneration);
+        } finally {
+            future.complete(result);
+        }
     }
 
     private Snapshot interpretResponseLocked(final UpdateTransport.Response response, final boolean userInitiated) {
@@ -992,17 +1092,13 @@ public final class RuntimeUpdateService implements CoreUpdateService {
 
     private void deliver(final Snapshot value, final long expectedGeneration) {
         if (value == null || expectedGeneration < 0) return;
-        final List<Consumer<Snapshot>> recipients;
+        final RuntimeEventBroker broker;
         synchronized (lock) {
             if (closed || generation != expectedGeneration) return;
-            recipients = new ArrayList<>(listeners);
+            broker = eventBroker;
         }
-        for (Consumer<Snapshot> listener : recipients) {
-            try {
-                listener.accept(value);
-            } catch (RuntimeException failure) {
-                report("UPDATE_LISTENER_FAILED");
-            }
+        if (broker != null) {
+            broker.publishRuntimeSync(new SnapshotEvent(value));
         }
     }
 

@@ -1,7 +1,13 @@
 package dev.turboism.adapter.cubism.mirror;
 
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
+import dev.turboism.core.event.PluginEventOwnerKey;
+import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.sdk.cubism.ProjectContentKind;
+import dev.turboism.sdk.cubism.ProjectFileOperationResult;
+import dev.turboism.sdk.cubism.ProjectFileOperationType;
+import dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent;
 import dev.turboism.sdk.cubism.mirror.DuplicateMirroredRequest;
 import dev.turboism.sdk.cubism.mirror.DuplicateMirroredResult;
 import dev.turboism.sdk.cubism.mirror.MirrorAxisSpec;
@@ -16,6 +22,7 @@ import dev.turboism.sdk.cubism.mirror.MirrorRelationListener;
 import dev.turboism.sdk.cubism.mirror.MirrorRelationTarget;
 import dev.turboism.sdk.cubism.mirror.MirrorSyncResult;
 import dev.turboism.sdk.cubism.mirror.TopologyCheckResult;
+import dev.turboism.sdk.event.EventPriority;
 import dev.turboism.sdk.plugin.Registration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -38,6 +45,53 @@ public final class MirrorRelationCoordinator implements AutoCloseable {
     private final Map<String, Long> lastConflictNotifyMs = new ConcurrentHashMap<>();
     private final AtomicReference<NativeBinding> nativeBinding = new AtomicReference<>();
     private final AtomicReference<EditorAuthoringWriter> authoringWriter = new AtomicReference<>();
+    private final AtomicReference<Registration> projectFileSubscription = new AtomicReference<>();
+    private final AtomicBoolean closed = new AtomicBoolean();
+    private volatile RuntimeEventBroker eventBroker;
+
+    /**
+     * Attaches to the session event broker so closed models purge their mirror relations and
+     * cached baselines synchronously and mirror events are published on the unified EventBus.
+     *
+     * @param broker session event broker to attach, never {@code null}
+     */
+    public void attachEventBroker(final RuntimeEventBroker broker) {
+        final RuntimeEventBroker value = Objects.requireNonNull(broker, "broker");
+        final Registration previous;
+        synchronized (this) {
+            if (eventBroker != null && eventBroker != value && !eventBroker.isSynchronousOnly()) {
+                throw new IllegalStateException("Mirror relation coordinator already belongs to another broker.");
+            }
+            if (eventBroker == value && projectFileSubscription.get() != null) {
+                return;
+            }
+            eventBroker = value;
+            if (closed.get()) {
+                return;
+            }
+            final PluginEventOwnerKey owner = value.pluginOwner("turboism.runtime.mirror-relations");
+            final Registration next = value.subscribeInternal(
+                    owner, ProjectFileLifecycleEvent.After.class, EventPriority.HIGHEST, this::onProjectFileAfter);
+            if (closed.get()) {
+                next.close();
+                return;
+            }
+            previous = projectFileSubscription.getAndSet(next);
+        }
+        if (previous != null) {
+            previous.close();
+        }
+    }
+
+    private void onProjectFileAfter(final ProjectFileLifecycleEvent.After event) {
+        final ProjectFileOperationResult result = event.result();
+        if (!result.succeeded() || result.request().operation() != ProjectFileOperationType.CLOSE) {
+            return;
+        }
+        result.content()
+                .filter(content -> content.kind() == ProjectContentKind.MODEL)
+                .ifPresent(content -> removeModel(content.contentId()));
+    }
 
     private record OwnedRelation(
             String pluginId, MirrorRelationDefinition definition, MirrorRelationListener listener) {}
@@ -288,6 +342,7 @@ public final class MirrorRelationCoordinator implements AutoCloseable {
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
         }
+        publishEvent(event);
     }
 
     /** Notifies the owning relation listener that a relation's health status changed. */
@@ -299,6 +354,19 @@ public final class MirrorRelationCoordinator implements AutoCloseable {
         }
         try {
             owned.listener().onHealthChanged(event);
+        } catch (final Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+        }
+        publishEvent(event);
+    }
+
+    private void publishEvent(final dev.turboism.sdk.event.TurboismEvent event) {
+        final RuntimeEventBroker broker = eventBroker;
+        if (broker == null) {
+            return;
+        }
+        try {
+            broker.publishRuntime(event);
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
         }
@@ -333,6 +401,11 @@ public final class MirrorRelationCoordinator implements AutoCloseable {
 
     @Override
     public void close() {
+        closed.set(true);
+        final Registration subscription = projectFileSubscription.getAndSet(null);
+        if (subscription != null) {
+            subscription.close();
+        }
         nativeBinding.set(null);
         relationsByModel.clear();
         lastConflictNotifyMs.clear();

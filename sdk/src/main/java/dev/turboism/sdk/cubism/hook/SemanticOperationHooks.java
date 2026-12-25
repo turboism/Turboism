@@ -11,7 +11,11 @@ import dev.turboism.sdk.cubism.event.CubismOperationEvent;
  * surface. {@code on} runs only when the runtime confirms the operation's semantic
  * fact; for state mutations, confirmation requires an actual change. {@code after}
  * runs after every normal completion.</p>
+ *
+ * @deprecated Subscribe to {@link dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent}
+ *     via {@code EventBus} instead.
  */
+@Deprecated(since = "0.70.20", forRemoval = false)
 @CubismEditor
 public interface SemanticOperationHooks {
 

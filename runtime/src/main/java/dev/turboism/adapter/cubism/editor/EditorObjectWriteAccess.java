@@ -297,6 +297,76 @@ final class EditorObjectWriteAccess {
         return generated[0];
     }
 
+    void setArtMeshSmoothing(
+            final Object modelSource,
+            final ObjectRef value,
+            final dev.turboism.sdk.cubism.model.ArtMeshSmoothingSettings settings) {
+        if (!EditorHostThread.isCurrent()) {
+            EditorHostThread.dispatch("Cubism set ArtMesh smoothing", () -> {
+                setArtMeshSmoothing(modelSource, value, settings);
+                return null;
+            });
+            return;
+        }
+        Objects.requireNonNull(settings, "settings");
+        requireWriteAuthorized(Kind.ART_MESH);
+        write(
+                Kind.ART_MESH,
+                modelSource,
+                value.source(),
+                "Set ArtMesh smoothing",
+                () -> dev.turboism.adapter.cubism.mesh.NativeArtMeshExtensionOps.writeSmoothing(
+                        resolver, value.source(), settings),
+                () -> settings.equals(dev.turboism.adapter.cubism.mesh.NativeArtMeshExtensionOps.readSmoothing(
+                        resolver, value.source())));
+    }
+
+    void setArtMeshMeshLocked(final Object modelSource, final ObjectRef value, final boolean locked) {
+        if (!EditorHostThread.isCurrent()) {
+            EditorHostThread.dispatch("Cubism set ArtMesh mesh lock", () -> {
+                setArtMeshMeshLocked(modelSource, value, locked);
+                return null;
+            });
+            return;
+        }
+        requireWriteAuthorized(Kind.ART_MESH);
+        write(
+                Kind.ART_MESH,
+                modelSource,
+                value.source(),
+                "Set ArtMesh mesh lock",
+                () -> dev.turboism.adapter.cubism.mesh.NativeArtMeshExtensionOps.writeMeshLocked(
+                        resolver, value.source(), locked),
+                () -> locked
+                        == dev.turboism.adapter.cubism.mesh.NativeArtMeshExtensionOps.readMeshLocked(
+                                resolver, value.source()));
+    }
+
+    void setArtMeshStoredAutoMeshOptions(
+            final Object modelSource,
+            final ObjectRef value,
+            final dev.turboism.sdk.cubism.model.NativeAutoMeshOptions options) {
+        if (!EditorHostThread.isCurrent()) {
+            EditorHostThread.dispatch("Cubism set ArtMesh stored auto-mesh options", () -> {
+                setArtMeshStoredAutoMeshOptions(modelSource, value, options);
+                return null;
+            });
+            return;
+        }
+        Objects.requireNonNull(options, "options");
+        requireWriteAuthorized(Kind.ART_MESH);
+        write(
+                Kind.ART_MESH,
+                modelSource,
+                value.source(),
+                "Set ArtMesh stored auto-mesh options",
+                () -> dev.turboism.adapter.cubism.mesh.NativeArtMeshExtensionOps.writeStoredAutoMeshOptions(
+                        resolver, value.source(), options),
+                () -> options.equals(
+                        dev.turboism.adapter.cubism.mesh.NativeArtMeshExtensionOps.readStoredAutoMeshOptions(
+                                resolver, value.source())));
+    }
+
     void resizeArtMeshWithScale(
             final Object modelSource,
             final ObjectRef value,

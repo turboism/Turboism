@@ -19,6 +19,8 @@ import dev.turboism.sdk.plugin.TurboismPlugin;
  * required.</p>
  */
 @CubismEditor
+// ast-grep-ignore: core-no-class-suppress-warnings (extends-clause deprecation cannot be narrowed)
+@SuppressWarnings("deprecation") // Retains legacy *Hooks superinterfaces for plugin compatibility
 public interface CubismPlugin
         extends TurboismPlugin,
                 ParameterHooks,

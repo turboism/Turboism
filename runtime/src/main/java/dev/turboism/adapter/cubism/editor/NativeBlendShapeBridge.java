@@ -70,8 +70,31 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
     private static final String ART_MESH_SOURCE_KEYFORMS = "cubism.editor-model.art-mesh-source.keyforms";
     private static final String WARP_SOURCE_KEYFORMS = "cubism.editor-model.warp-source.keyforms";
     private static final String ROTATION_SOURCE_KEYFORMS = "cubism.editor-model.rotation-source.keyforms";
-    private static final String ART_MESH_SOURCE_GUID = "cubism.editor-model.art-mesh-source.guid";
-    private static final String DEFORMER_SOURCE_GUID = "cubism.editor-model.deformer-source.guid";
+    private static final String GLUE_SOURCE_KEYFORMS = "cubism.editor-model.glue-source.keyforms";
+    private static final String GLUE_FORM_INTENSITY = "cubism.editor-model.glue-form.intensity";
+    private static final String GLUE_FORM_SET_INTENSITY = "cubism.editor-model.glue-form.set-intensity";
+    private static final String PART_SOURCE_KEYFORMS = "cubism.editor-model.part-source.keyforms";
+    private static final String PART_FORM_DRAW_ORDER = "cubism.editor-model.part-form.draw-order";
+    private static final String PART_FORM_SET_DRAW_ORDER = "cubism.editor-model.part-form.set-draw-order";
+    private static final String PART_FORM_OPACITY = "cubism.editor-model.part-form.opacity";
+    private static final String PART_FORM_SET_OPACITY = "cubism.editor-model.part-form.set-opacity";
+    private static final String PART_FORM_MULTIPLY_COLOR = "cubism.editor-model.part-form.multiply-color";
+    private static final String PART_FORM_SCREEN_COLOR = "cubism.editor-model.part-form.screen-color";
+    private static final String ALIAS_SOURCE_KEYFORMS = "cubism.editor-model.alias-source.keyforms";
+    private static final String ALIAS_FORM_OPACITY = "cubism.editor-model.alias-form.opacity";
+    private static final String ALIAS_FORM_SET_OPACITY = "cubism.editor-model.alias-form.set-opacity";
+    private static final String ALIAS_FORM_DRAW_ORDER = "cubism.editor-model.alias-form.draw-order";
+    private static final String ALIAS_FORM_SET_DRAW_ORDER = "cubism.editor-model.alias-form.set-draw-order";
+    private static final String ALIAS_FORM_MULTIPLY_COLOR = "cubism.editor-model.alias-form.multiply-color";
+    private static final String ALIAS_FORM_SCREEN_COLOR = "cubism.editor-model.alias-form.screen-color";
+    private static final String PARAMETER_CONTROLLABLE_SOURCE_GUID =
+            "cubism.editor-model.parameter-controllable-source.guid";
+    private static final String MORPH_TARGET_EDIT_BASE_MAP = "cubism.editor-model.morph-target.edit-base-parameter-map";
+    private static final String EDIT_BASE_MAP_CURRENT_ENTRIES =
+            "cubism.editor-model.morph-target-edit-base-map.current-entries";
+    private static final String EDIT_BASE_MAP_SETUP = "cubism.editor-model.morph-target-edit-base-map.setup";
+    private static final String EDIT_BASE_MAP_SETUP_EXE = "cubism.editor-model.morph-target-edit-base-map.setup-exe";
+    private static final String EDIT_BASE_MAP_CLEAR = "cubism.editor-model.morph-target-edit-base-map.clear";
 
     private static final String LABEL = "Edit blend shapes";
     private static final String OPERATION = "cubism.object.blend-shapes";
@@ -642,6 +665,9 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
     @Override
     public void write(float key, Geometry geometry) {
         Objects.requireNonNull(geometry);
+        if (isAttributeOnlyTarget()) {
+            throw unavailable("Geometry writes are not supported on attribute-only target: " + target.type());
+        }
         EditorHostThread.dispatch(LABEL, () -> {
             admitDomain();
             validateNonDefaultKey(key);
@@ -674,6 +700,11 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
     @Override
     public void writeOpacity(float key, float opacity) {
         if (!Float.isFinite(opacity) || opacity < ZERO || opacity > MAX_OPACITY) throw invalid();
+        String opacityGetter = opacityReadAlias();
+        String opacitySetter = opacityWriteAlias();
+        if (opacityGetter == null || opacitySetter == null) {
+            throw unavailable("Opacity is not supported on target " + target.type() + " in this Cubism Editor version");
+        }
         EditorHostThread.dispatch(LABEL, () -> {
             admitDomain();
             validateNonDefaultKey(key);
@@ -687,8 +718,6 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
             String targetGuid = selected.formGuid();
             Object targetForm = beforeRead.nativeFormsByGuid().get(targetGuid);
             if (targetForm == null) throw new NoSuchElementException();
-            String opacityGetter = opacityReadAlias();
-            String opacitySetter = opacityWriteAlias();
             float currentOpacity = number(call(opacityGetter, targetForm));
             if (Float.compare(currentOpacity, opacity) == 0) return null;
             write(
@@ -711,6 +740,9 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
             current.run();
             EditorArtMeshMorphState.requireAuthorized(resolver);
             String opacityGetter = opacityReadAlias();
+            if (opacityGetter == null) {
+                return Map.of();
+            }
             var result = new LinkedHashMap<String, Float>();
             for (Object form : list(call(formsAlias(), source))) {
                 String guid = text(call(FORM_GUID, call(SEMANTIC_FORM_GUID, form)));
@@ -725,8 +757,11 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
 
     @Override
     public void writeDrawOrder(float key, int drawOrder) {
-        if (target.type() != ParameterBindingTargetType.ART_MESH) {
-            throw unavailable("Draw order is only supported on ArtMesh targets: " + target.id());
+        String drawOrderGetter = drawOrderReadAlias();
+        String drawOrderSetter = drawOrderWriteAlias();
+        if (drawOrderGetter == null || drawOrderSetter == null) {
+            throw unavailable(
+                    "Draw order is not supported on target " + target.type() + " in this Cubism Editor version");
         }
         if (drawOrder < MIN_DRAW_ORDER || drawOrder > MAX_DRAW_ORDER) {
             throw invalid("BlendShape draw order must be between 0 and 1000: " + drawOrder);
@@ -744,16 +779,16 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
             String targetGuid = selected.formGuid();
             Object targetForm = beforeRead.nativeFormsByGuid().get(targetGuid);
             if (targetForm == null) throw new NoSuchElementException();
-            int currentOrder = intValue(call(DRAWABLE_FORM_DRAW_ORDER, targetForm));
+            int currentOrder = intValue(call(drawOrderGetter, targetForm));
             if (currentOrder == drawOrder) return null;
             write(
                     beforeRead,
-                    () -> call(DRAWABLE_FORM_SET_DRAW_ORDER, targetForm, drawOrder),
+                    () -> call(drawOrderSetter, targetForm, drawOrder),
                     () -> {
-                        int updated = intValue(call(DRAWABLE_FORM_DRAW_ORDER, targetForm));
+                        int updated = intValue(call(drawOrderGetter, targetForm));
                         return updated == drawOrder && hasExpectedStructure(before, targetForm, targetGuid);
                     },
-                    () -> intValue(call(DRAWABLE_FORM_DRAW_ORDER, nativeForm(targetGuid))) == currentOrder
+                    () -> intValue(call(drawOrderGetter, nativeForm(targetGuid))) == currentOrder
                             && readMetadataWithoutLimits().snapshot().equals(before));
             return null;
         });
@@ -761,16 +796,17 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
 
     @Override
     public Map<String, Integer> formDrawOrders() {
-        if (target.type() != ParameterBindingTargetType.ART_MESH) {
-            return Map.of();
-        }
         return EditorHostThread.dispatch(LABEL, () -> {
             current.run();
             EditorArtMeshMorphState.requireAuthorized(resolver);
+            String drawOrderGetter = drawOrderReadAlias();
+            if (drawOrderGetter == null) {
+                return Map.of();
+            }
             var result = new LinkedHashMap<String, Integer>();
             for (Object form : list(call(formsAlias(), source))) {
                 String guid = text(call(FORM_GUID, call(SEMANTIC_FORM_GUID, form)));
-                Object raw = call(DRAWABLE_FORM_DRAW_ORDER, form);
+                Object raw = call(drawOrderGetter, form);
                 if (raw instanceof Integer order) {
                     result.put(guid, order);
                 }
@@ -781,7 +817,12 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
 
     @Override
     public void writeMultiplyColor(float key, Color color) {
-        writeColor(key, Objects.requireNonNull(color, "color"), multiplyColorAlias());
+        String alias = multiplyColorAlias();
+        if (alias == null) {
+            throw unavailable(
+                    "Multiply color is not supported on target " + target.type() + " in this Cubism Editor version");
+        }
+        writeColor(key, Objects.requireNonNull(color, "color"), alias);
     }
 
     @Override
@@ -791,12 +832,270 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
 
     @Override
     public void writeScreenColor(float key, Color color) {
-        writeColor(key, Objects.requireNonNull(color, "color"), screenColorAlias());
+        String alias = screenColorAlias();
+        if (alias == null) {
+            throw unavailable(
+                    "Screen color is not supported on target " + target.type() + " in this Cubism Editor version");
+        }
+        writeColor(key, Objects.requireNonNull(color, "color"), alias);
     }
 
     @Override
     public Map<String, Color> formScreenColors() {
         return readFormColors(screenColorAlias());
+    }
+
+    @Override
+    public void writeGlueIntensity(float key, float intensity) {
+        if (target.type() != ParameterBindingTargetType.GLUE) {
+            throw unavailable("Glue intensity is only supported on Glue targets: " + target.id());
+        }
+        if (!Float.isFinite(intensity) || intensity < ZERO || intensity > MAX_OPACITY) {
+            throw invalid("BlendShape glue intensity must be within [0, 1]: " + intensity);
+        }
+        EditorHostThread.dispatch(LABEL, () -> {
+            admitDomain();
+            validateNonDefaultKey(key);
+            MetadataRead beforeRead = readMetadataWithoutLimits();
+            MetadataSnapshot before = beforeRead.snapshot();
+            String paramGuid = parameterGuid();
+            KeyMeta selected = before.keys().stream()
+                    .filter(k -> k.parameterGuid().equals(paramGuid) && k.value() == key)
+                    .findFirst()
+                    .orElseThrow(NoSuchElementException::new);
+            String targetGuid = selected.formGuid();
+            Object targetForm = beforeRead.nativeFormsByGuid().get(targetGuid);
+            if (targetForm == null) throw new NoSuchElementException();
+            float currentIntensity = number(call(GLUE_FORM_INTENSITY, targetForm));
+            if (Float.compare(currentIntensity, intensity) == 0) return null;
+            write(
+                    beforeRead,
+                    () -> call(GLUE_FORM_SET_INTENSITY, targetForm, intensity),
+                    () -> {
+                        float updated = number(call(GLUE_FORM_INTENSITY, targetForm));
+                        return Math.abs(updated - intensity) <= OPACITY_TOLERANCE
+                                && hasExpectedStructure(before, targetForm, targetGuid);
+                    },
+                    () -> Float.compare(number(call(GLUE_FORM_INTENSITY, nativeForm(targetGuid))), currentIntensity)
+                                    == 0
+                            && readMetadataWithoutLimits().snapshot().equals(before));
+            return null;
+        });
+    }
+
+    @Override
+    public Map<String, Float> formGlueIntensities() {
+        if (target.type() != ParameterBindingTargetType.GLUE) {
+            return Map.of();
+        }
+        return EditorHostThread.dispatch(LABEL, () -> {
+            current.run();
+            EditorArtMeshMorphState.requireAuthorized(resolver);
+            var result = new LinkedHashMap<String, Float>();
+            for (Object form : list(call(formsAlias(), source))) {
+                String guid = text(call(FORM_GUID, call(SEMANTIC_FORM_GUID, form)));
+                Object raw = call(GLUE_FORM_INTENSITY, form);
+                if (raw instanceof Number n && Float.isFinite(n.floatValue())) {
+                    result.put(guid, n.floatValue());
+                }
+            }
+            return Collections.unmodifiableMap(result);
+        });
+    }
+
+    @Override
+    public Map<ParameterId, Float> editBaseParameters(float key) {
+        return EditorHostThread.dispatch(LABEL, () -> {
+            current.run();
+            EditorArtMeshMorphState.requireAuthorized(resolver);
+            validateNonDefaultKey(key);
+            MetadataRead meta = readMetadataWithoutLimits();
+            String paramGuid = parameterGuid();
+            KeyMeta selected = meta.snapshot().keys().stream()
+                    .filter(k -> k.parameterGuid().equals(paramGuid) && k.value() == key)
+                    .findFirst()
+                    .orElseThrow(NoSuchElementException::new);
+            Object nativeTarget = nativeMorphTarget(meta.nativeTargetSet(), paramGuid, selected.formGuid(), key);
+            Object baseMap = call(MORPH_TARGET_EDIT_BASE_MAP, nativeTarget);
+            if (baseMap == null) {
+                return Map.of();
+            }
+            return readEditBaseParameters(baseMap, new ParameterIndex());
+        });
+    }
+
+    @Override
+    public void captureEditBaseParameters(float key) {
+        EditorHostThread.dispatch(LABEL, () -> {
+            admitDomain();
+            validateNonDefaultKey(key);
+            var parameterIndex = new ParameterIndex();
+            MetadataRead beforeRead = readMetadataWithoutLimits();
+            MetadataSnapshot before = beforeRead.snapshot();
+            String paramGuid = parameterGuid();
+            KeyMeta selected = before.keys().stream()
+                    .filter(k -> k.parameterGuid().equals(paramGuid) && k.value() == key)
+                    .findFirst()
+                    .orElseThrow(NoSuchElementException::new);
+            String targetGuid = selected.formGuid();
+            Object nativeTarget = nativeMorphTarget(beforeRead.nativeTargetSet(), paramGuid, targetGuid, key);
+            Object baseMap = call(MORPH_TARGET_EDIT_BASE_MAP, nativeTarget);
+            if (baseMap == null) {
+                throw unavailable("Morph target editBaseParameterMap is unavailable");
+            }
+            Map<ParameterId, Float> beforeMap = readEditBaseParameters(baseMap, parameterIndex);
+            write(
+                    beforeRead,
+                    () -> {
+                        Object currentTarget = nativeMorphTarget(call(TARGET_SET, source), paramGuid, targetGuid, key);
+                        Object currentBaseMap = call(MORPH_TARGET_EDIT_BASE_MAP, currentTarget);
+                        if (currentBaseMap == null) {
+                            throw unavailable("Morph target editBaseParameterMap is unavailable");
+                        }
+                        call(EDIT_BASE_MAP_SETUP, currentBaseMap, source, call(PARAMETERS, model));
+                    },
+                    () -> {
+                        Object currentTarget = nativeMorphTarget(call(TARGET_SET, source), paramGuid, targetGuid, key);
+                        return call(MORPH_TARGET_EDIT_BASE_MAP, currentTarget) != null
+                                && hasExpectedStructure(before, nativeForm(targetGuid), targetGuid);
+                    },
+                    () -> {
+                        Object currentTarget = nativeMorphTarget(call(TARGET_SET, source), paramGuid, targetGuid, key);
+                        Object currentBaseMap = call(MORPH_TARGET_EDIT_BASE_MAP, currentTarget);
+                        Map<ParameterId, Float> restoredMap = currentBaseMap == null
+                                ? Map.of()
+                                : readEditBaseParameters(currentBaseMap, parameterIndex);
+                        return editBaseMapsEqual(restoredMap, beforeMap)
+                                && readMetadataWithoutLimits().snapshot().equals(before);
+                    });
+            return null;
+        });
+    }
+
+    @Override
+    public void writeEditBaseParameters(float key, Map<ParameterId, Float> baseParameters) {
+        Objects.requireNonNull(baseParameters, "baseParameters");
+        var desired = new LinkedHashMap<ParameterId, Float>(baseParameters.size());
+        for (Map.Entry<ParameterId, Float> entry : baseParameters.entrySet()) {
+            ParameterId pid = Objects.requireNonNull(entry.getKey(), "baseParameters key");
+            Float val = Objects.requireNonNull(entry.getValue(), "baseParameters value");
+            if (!Float.isFinite(val)) {
+                throw invalid("Edit base parameter value must be finite for " + pid.value());
+            }
+            desired.put(pid, val);
+        }
+        EditorHostThread.dispatch(LABEL, () -> {
+            admitDomain();
+            validateNonDefaultKey(key);
+            var parameterIndex = new ParameterIndex();
+            MetadataRead beforeRead = readMetadataWithoutLimits();
+            MetadataSnapshot before = beforeRead.snapshot();
+            String paramGuid = parameterGuid();
+            KeyMeta selected = before.keys().stream()
+                    .filter(k -> k.parameterGuid().equals(paramGuid) && k.value() == key)
+                    .findFirst()
+                    .orElseThrow(NoSuchElementException::new);
+            String targetGuid = selected.formGuid();
+            Object nativeTarget = nativeMorphTarget(beforeRead.nativeTargetSet(), paramGuid, targetGuid, key);
+            Object baseMap = call(MORPH_TARGET_EDIT_BASE_MAP, nativeTarget);
+            if (baseMap == null) {
+                throw unavailable("Morph target editBaseParameterMap is unavailable");
+            }
+            var nativeEntries = new ArrayList<Object>(desired.size());
+            for (Map.Entry<ParameterId, Float> entry : desired.entrySet()) {
+                Object paramSource = parameterIndex.source(entry.getKey());
+                float val = entry.getValue();
+                if (val < number(call(MINIMUM, paramSource)) || val > number(call(MAXIMUM, paramSource))) {
+                    throw invalid("Edit base parameter value " + val + " outside range for "
+                            + entry.getKey().value());
+                }
+                nativeEntries.add(createPair(baseMap, call(PARAMETER_GUID, paramSource), Float.valueOf(val)));
+            }
+            Map<ParameterId, Float> beforeMap = readEditBaseParameters(baseMap, parameterIndex);
+            if (editBaseMapsEqual(beforeMap, desired)) return null;
+            write(
+                    beforeRead,
+                    () -> {
+                        Object currentTarget = nativeMorphTarget(call(TARGET_SET, source), paramGuid, targetGuid, key);
+                        Object currentBaseMap = call(MORPH_TARGET_EDIT_BASE_MAP, currentTarget);
+                        if (currentBaseMap == null) {
+                            throw unavailable("Morph target editBaseParameterMap is unavailable");
+                        }
+                        if (nativeEntries.isEmpty()) {
+                            call(EDIT_BASE_MAP_CLEAR, currentBaseMap);
+                        } else {
+                            call(EDIT_BASE_MAP_SETUP_EXE, currentBaseMap, nativeEntries);
+                        }
+                    },
+                    () -> {
+                        Object currentTarget = nativeMorphTarget(call(TARGET_SET, source), paramGuid, targetGuid, key);
+                        Object currentBaseMap = call(MORPH_TARGET_EDIT_BASE_MAP, currentTarget);
+                        Map<ParameterId, Float> actual = currentBaseMap == null
+                                ? Map.of()
+                                : readEditBaseParameters(currentBaseMap, parameterIndex);
+                        return editBaseMapsClose(actual, desired)
+                                && hasExpectedStructure(before, nativeForm(targetGuid), targetGuid);
+                    },
+                    () -> {
+                        Object currentTarget = nativeMorphTarget(call(TARGET_SET, source), paramGuid, targetGuid, key);
+                        Object currentBaseMap = call(MORPH_TARGET_EDIT_BASE_MAP, currentTarget);
+                        Map<ParameterId, Float> restoredMap = currentBaseMap == null
+                                ? Map.of()
+                                : readEditBaseParameters(currentBaseMap, parameterIndex);
+                        return editBaseMapsEqual(restoredMap, beforeMap)
+                                && readMetadataWithoutLimits().snapshot().equals(before);
+                    });
+            return null;
+        });
+    }
+
+    @Override
+    public void clearEditBaseParameters(float key) {
+        EditorHostThread.dispatch(LABEL, () -> {
+            admitDomain();
+            validateNonDefaultKey(key);
+            var parameterIndex = new ParameterIndex();
+            MetadataRead beforeRead = readMetadataWithoutLimits();
+            MetadataSnapshot before = beforeRead.snapshot();
+            String paramGuid = parameterGuid();
+            KeyMeta selected = before.keys().stream()
+                    .filter(k -> k.parameterGuid().equals(paramGuid) && k.value() == key)
+                    .findFirst()
+                    .orElseThrow(NoSuchElementException::new);
+            String targetGuid = selected.formGuid();
+            Object nativeTarget = nativeMorphTarget(beforeRead.nativeTargetSet(), paramGuid, targetGuid, key);
+            Object baseMap = call(MORPH_TARGET_EDIT_BASE_MAP, nativeTarget);
+            if (baseMap == null) return null;
+            Map<ParameterId, Float> beforeMap = readEditBaseParameters(baseMap, parameterIndex);
+            if (beforeMap.isEmpty()) return null;
+            write(
+                    beforeRead,
+                    () -> {
+                        Object currentTarget = nativeMorphTarget(call(TARGET_SET, source), paramGuid, targetGuid, key);
+                        Object currentBaseMap = call(MORPH_TARGET_EDIT_BASE_MAP, currentTarget);
+                        if (currentBaseMap != null) {
+                            call(EDIT_BASE_MAP_CLEAR, currentBaseMap);
+                        }
+                    },
+                    () -> {
+                        Object currentTarget = nativeMorphTarget(call(TARGET_SET, source), paramGuid, targetGuid, key);
+                        Object currentBaseMap = call(MORPH_TARGET_EDIT_BASE_MAP, currentTarget);
+                        Map<ParameterId, Float> actual = currentBaseMap == null
+                                ? Map.of()
+                                : readEditBaseParameters(currentBaseMap, parameterIndex);
+                        return actual.isEmpty() && hasExpectedStructure(before, nativeForm(targetGuid), targetGuid);
+                    },
+                    () -> {
+                        Object currentTarget = nativeMorphTarget(call(TARGET_SET, source), paramGuid, targetGuid, key);
+                        Object currentBaseMap = call(MORPH_TARGET_EDIT_BASE_MAP, currentTarget);
+                        Map<ParameterId, Float> restoredMap = currentBaseMap == null
+                                ? Map.of()
+                                : readEditBaseParameters(currentBaseMap, parameterIndex);
+                        return editBaseMapsEqual(restoredMap, beforeMap)
+                                && readMetadataWithoutLimits().snapshot().equals(before);
+                    });
+            return null;
+        });
     }
 
     private void writeColor(float key, Color color, String colorAlias) {
@@ -844,6 +1143,9 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
         return EditorHostThread.dispatch(LABEL, () -> {
             current.run();
             EditorArtMeshMorphState.requireAuthorized(resolver);
+            if (colorAlias == null) {
+                return Map.of();
+            }
             var result = new LinkedHashMap<String, Color>();
             for (Object form : list(call(formsAlias(), source))) {
                 String guid = text(call(FORM_GUID, call(SEMANTIC_FORM_GUID, form)));
@@ -1056,6 +1358,9 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
     }
 
     private Geometry readGeometry(Object nativeForm) {
+        if (isAttributeOnlyTarget()) {
+            return Geometry.attributeOnly();
+        }
         if (target.type() == ParameterBindingTargetType.ROTATION_DEFORMER) {
             return new Geometry(
                     List.of(),
@@ -1195,45 +1500,172 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
         return Geometry.artPath(normalized);
     }
 
+    private Map<ParameterId, Float> readEditBaseParameters(Object baseMap, ParameterIndex parameterIndex) {
+        Object rawEntries = call(EDIT_BASE_MAP_CURRENT_ENTRIES, baseMap);
+        if (rawEntries == null) {
+            return Map.of();
+        }
+        if (!(rawEntries instanceof Iterable<?> entries)) {
+            throw unavailable("Unexpected editBaseParameterMap entries type: "
+                    + rawEntries.getClass().getName());
+        }
+        var result = new LinkedHashMap<ParameterId, Float>();
+        for (Object entry : entries) {
+            Object guidObj;
+            Object valueObj;
+            if (entry instanceof Map.Entry<?, ?> mapEntry) {
+                guidObj = mapEntry.getKey();
+                valueObj = mapEntry.getValue();
+            } else {
+                guidObj = readPairComponent(entry, "getFirst");
+                valueObj = readPairComponent(entry, "getSecond");
+            }
+            if (guidObj == null) {
+                continue;
+            }
+            ParameterId id = parameterIndex.findId(guidObj);
+            if (id != null && valueObj instanceof Number n && Float.isFinite(n.floatValue())) {
+                result.put(id, n.floatValue());
+            }
+        }
+        return Collections.unmodifiableMap(result);
+    }
+
+    private static Object readPairComponent(Object entry, String getter) {
+        try {
+            return MethodHandleCache.method(entry.getClass(), getter).invoke(entry);
+        } catch (IllegalAccessException | NoSuchMethodException failure) {
+            throw new UnsupportedOperationException(UNAVAILABLE, failure);
+        } catch (InvocationTargetException failure) {
+            if (failure.getCause() instanceof RuntimeException runtime) throw runtime;
+            throw new IllegalStateException(NATIVE_FAILURE, failure.getCause());
+        }
+    }
+
+    private static Object createPair(Object baseMap, Object first, Float second) {
+        try {
+            Class<?> pairClass =
+                    Class.forName("kotlin.Pair", false, baseMap.getClass().getClassLoader());
+            return pairClass.getConstructor(Object.class, Object.class).newInstance(first, second);
+        } catch (ClassNotFoundException ignored) {
+            return Map.entry(first, second);
+        } catch (ReflectiveOperationException failure) {
+            throw new UnsupportedOperationException(UNAVAILABLE, failure);
+        }
+    }
+
+    private static boolean editBaseMapsEqual(Map<ParameterId, Float> a, Map<ParameterId, Float> b) {
+        if (a.size() != b.size()) return false;
+        for (Map.Entry<ParameterId, Float> entry : a.entrySet()) {
+            Float other = b.get(entry.getKey());
+            if (other == null || Float.compare(entry.getValue(), other) != 0) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean editBaseMapsClose(Map<ParameterId, Float> a, Map<ParameterId, Float> b) {
+        if (a.size() != b.size()) return false;
+        for (Map.Entry<ParameterId, Float> entry : a.entrySet()) {
+            Float other = b.get(entry.getKey());
+            if (other == null || Math.abs(entry.getValue() - other) > OPACITY_TOLERANCE) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private boolean isAttributeOnlyTarget() {
+        return switch (target.type()) {
+            case GLUE, PART, ALIAS -> true;
+            case ART_MESH, ART_PATH, WARP_DEFORMER, ROTATION_DEFORMER -> false;
+        };
+    }
+
     private String formsAlias() {
         return switch (target.type()) {
             case ART_MESH -> ART_MESH_SOURCE_KEYFORMS;
             case ART_PATH -> ART_PATH_SOURCE_KEYFORMS;
             case WARP_DEFORMER -> WARP_SOURCE_KEYFORMS;
             case ROTATION_DEFORMER -> ROTATION_SOURCE_KEYFORMS;
-            case GLUE, PART, ALIAS ->
-                throw new UnsupportedOperationException(
-                        "BlendShape operations do not support target type: " + target.type());
+            case GLUE -> GLUE_SOURCE_KEYFORMS;
+            case PART -> PART_SOURCE_KEYFORMS;
+            case ALIAS -> requireAlias(ALIAS_SOURCE_KEYFORMS, "Alias BlendShape targets require Cubism Editor 5.3.00+");
         };
     }
 
-    private boolean isDrawableTarget() {
-        return target.type() == ParameterBindingTargetType.ART_MESH
-                || target.type() == ParameterBindingTargetType.ART_PATH;
+    private String requireAlias(String alias, String detail) {
+        if (!resolver.hasAlias(alias)) {
+            throw unavailable(detail);
+        }
+        return alias;
+    }
+
+    private String optionalAlias(String alias) {
+        return resolver.hasAlias(alias) ? alias : null;
     }
 
     private String sourceGuidAlias() {
-        return isDrawableTarget() ? ART_MESH_SOURCE_GUID : DEFORMER_SOURCE_GUID;
+        return PARAMETER_CONTROLLABLE_SOURCE_GUID;
     }
 
     private String opacityReadAlias() {
-        return isDrawableTarget() ? DRAWABLE_FORM_OPACITY : DEFORMER_FORM_OPACITY;
+        return switch (target.type()) {
+            case ART_MESH, ART_PATH -> DRAWABLE_FORM_OPACITY;
+            case WARP_DEFORMER, ROTATION_DEFORMER -> DEFORMER_FORM_OPACITY;
+            case PART -> optionalAlias(PART_FORM_OPACITY);
+            case ALIAS -> optionalAlias(ALIAS_FORM_OPACITY);
+            case GLUE -> null;
+        };
     }
 
     private String opacityWriteAlias() {
-        return isDrawableTarget() ? DRAWABLE_FORM_SET_OPACITY : DEFORMER_FORM_SET_OPACITY;
+        return switch (target.type()) {
+            case ART_MESH, ART_PATH -> DRAWABLE_FORM_SET_OPACITY;
+            case WARP_DEFORMER, ROTATION_DEFORMER -> DEFORMER_FORM_SET_OPACITY;
+            case PART -> optionalAlias(PART_FORM_SET_OPACITY);
+            case ALIAS -> optionalAlias(ALIAS_FORM_SET_OPACITY);
+            case GLUE -> null;
+        };
+    }
+
+    private String drawOrderReadAlias() {
+        return switch (target.type()) {
+            case ART_MESH, ART_PATH -> DRAWABLE_FORM_DRAW_ORDER;
+            case PART -> PART_FORM_DRAW_ORDER;
+            case ALIAS -> optionalAlias(ALIAS_FORM_DRAW_ORDER);
+            case WARP_DEFORMER, ROTATION_DEFORMER, GLUE -> null;
+        };
+    }
+
+    private String drawOrderWriteAlias() {
+        return switch (target.type()) {
+            case ART_MESH, ART_PATH -> DRAWABLE_FORM_SET_DRAW_ORDER;
+            case PART -> PART_FORM_SET_DRAW_ORDER;
+            case ALIAS -> optionalAlias(ALIAS_FORM_SET_DRAW_ORDER);
+            case WARP_DEFORMER, ROTATION_DEFORMER, GLUE -> null;
+        };
     }
 
     private String multiplyColorAlias() {
-        return target.type() == ParameterBindingTargetType.ART_MESH
-                ? DRAWABLE_FORM_MULTIPLY_COLOR
-                : DEFORMER_FORM_MULTIPLY_COLOR;
+        return switch (target.type()) {
+            case ART_MESH, ART_PATH -> DRAWABLE_FORM_MULTIPLY_COLOR;
+            case WARP_DEFORMER, ROTATION_DEFORMER -> DEFORMER_FORM_MULTIPLY_COLOR;
+            case PART -> optionalAlias(PART_FORM_MULTIPLY_COLOR);
+            case ALIAS -> optionalAlias(ALIAS_FORM_MULTIPLY_COLOR);
+            case GLUE -> null;
+        };
     }
 
     private String screenColorAlias() {
-        return target.type() == ParameterBindingTargetType.ART_MESH
-                ? DRAWABLE_FORM_SCREEN_COLOR
-                : DEFORMER_FORM_SCREEN_COLOR;
+        return switch (target.type()) {
+            case ART_MESH, ART_PATH -> DRAWABLE_FORM_SCREEN_COLOR;
+            case WARP_DEFORMER, ROTATION_DEFORMER -> DEFORMER_FORM_SCREEN_COLOR;
+            case PART -> optionalAlias(PART_FORM_SCREEN_COLOR);
+            case ALIAS -> optionalAlias(ALIAS_FORM_SCREEN_COLOR);
+            case GLUE -> null;
+        };
     }
 
     private static int intValue(Object raw) {
@@ -1338,6 +1770,11 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
             ParameterId id = idByGuid.get(guid);
             if (id == null) throw new NoSuchElementException();
             return id;
+        }
+
+        ParameterId findId(Object guid) {
+            ensureLoaded();
+            return idByGuid.get(guid);
         }
 
         Object source(ParameterId id) {

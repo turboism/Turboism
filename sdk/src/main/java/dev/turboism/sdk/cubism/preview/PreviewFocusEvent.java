@@ -1,6 +1,7 @@
 package dev.turboism.sdk.cubism.preview;
 
 import dev.turboism.sdk.CubismEditor;
+import dev.turboism.sdk.event.TurboismEvent;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -15,7 +16,7 @@ import java.util.Optional;
  * @param source the focused preview source when {@link Kind#FOCUSED}, empty when {@link Kind#CLEARED}
  */
 @CubismEditor(from = "5.0.00")
-public record PreviewFocusEvent(Kind kind, Optional<PreviewFrameSource> source) {
+public record PreviewFocusEvent(Kind kind, Optional<PreviewFrameSource> source) implements TurboismEvent {
 
     /** Focus and lifecycle transition kind for a preview surface. */
     public enum Kind {

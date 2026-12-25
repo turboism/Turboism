@@ -58,6 +58,7 @@ import java.util.function.Consumer;
  * contract; the provider replays a bounded disk-cache snapshot shortly after startup, which
  * arrives after this subscriber is installed.</p>
  */
+@SuppressWarnings("deprecation") // Retains legacy ModelFileHooks compatibility until migrated to EventBus
 public final class RecentProjectBoardPlugin implements TurboismPlugin, ModelFileHooks {
 
     static final String PANEL_ID = "recent-project-board.viewport";

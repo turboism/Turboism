@@ -75,8 +75,9 @@ public interface BlendShapeOperations {
     }
 
     /**
-     * Replaces one existing nonzero ArtMesh target's stored draw order in {@code 0..1000} in the active transaction.
-     * Deformer targets reject this operation with {@link UnsupportedOperationException}.
+     * Replaces one existing nonzero target's stored draw order in {@code 0..1000} in the active transaction.
+     * Targets without draw order (such as deformers and glue) reject this operation with
+     * {@link UnsupportedOperationException}.
      *
      * @param key the existing nonzero key value
      * @param drawOrder the draw order in {@code 0..1000}
@@ -86,7 +87,7 @@ public interface BlendShapeOperations {
     }
 
     /**
-     * Returns stored ArtMesh form draw orders keyed by native form GUID when exposed by the host.
+     * Returns stored form draw orders keyed by native form GUID when exposed by the host.
      *
      * @return stored draw orders keyed by native form GUID
      */
@@ -130,6 +131,73 @@ public interface BlendShapeOperations {
      */
     default Map<String, Color> formScreenColors() {
         return Map.of();
+    }
+
+    /**
+     * Replaces one existing nonzero Glue target's stored intensity in {@code [0, 1]} in the active transaction.
+     * Non-Glue targets reject this operation with {@link UnsupportedOperationException}.
+     *
+     * @param key the existing nonzero key value
+     * @param intensity the glue intensity in {@code [0, 1]}
+     */
+    @CubismEditor(from = "5.0.00")
+    default void writeGlueIntensity(float key, float intensity) {
+        throw new UnsupportedOperationException("Blend-shape glue intensity editing is unavailable.");
+    }
+
+    /**
+     * Returns stored Glue form intensities keyed by native form GUID when exposed by the host.
+     *
+     * @return stored glue intensities keyed by native form GUID
+     */
+    @CubismEditor(from = "5.0.00")
+    default Map<String, Float> formGlueIntensities() {
+        return Map.of();
+    }
+
+    /**
+     * Reads the stored edit base parameter map for one existing nonzero morph target key.
+     *
+     * @param key the existing nonzero key value
+     * @return stored edit base parameter values keyed by parameter ID
+     */
+    @CubismEditor(from = "5.0.00")
+    default Map<ParameterId, Float> editBaseParameters(float key) {
+        throw new UnsupportedOperationException("Blend-shape edit base parameter reading is unavailable.");
+    }
+
+    /**
+     * Captures the current model pose into the edit base parameter map for one existing nonzero morph target key
+     * inside the active authoring transaction.
+     *
+     * @param key the existing nonzero key value
+     */
+    @CubismEditor(from = "5.0.00")
+    default void captureEditBaseParameters(float key) {
+        throw new UnsupportedOperationException("Blend-shape edit base parameter capture is unavailable.");
+    }
+
+    /**
+     * Replaces the edit base parameter map for one existing nonzero morph target key with the given parameter
+     * values inside the active authoring transaction.
+     *
+     * @param key the existing nonzero key value
+     * @param values parameter values to store as the edit base pose
+     */
+    @CubismEditor(from = "5.0.00")
+    default void writeEditBaseParameters(float key, Map<ParameterId, Float> values) {
+        throw new UnsupportedOperationException("Blend-shape edit base parameter writing is unavailable.");
+    }
+
+    /**
+     * Clears the edit base parameter map for one existing nonzero morph target key inside the active authoring
+     * transaction.
+     *
+     * @param key the existing nonzero key value
+     */
+    @CubismEditor(from = "5.0.00")
+    default void clearEditBaseParameters(float key) {
+        throw new UnsupportedOperationException("Blend-shape edit base parameter clearing is unavailable.");
     }
 
     /**
@@ -204,6 +272,7 @@ public interface BlendShapeOperations {
     record Geometry(List<Point2> positions, RotationDeformerForm rotation, List<ArtPathPoint> artPathPoints) {
         private static final String EXACTLY_ONE_GEOMETRY_FAMILY_IS_REQUIRED =
                 "Exactly one geometry family is required.";
+        private static final Geometry ATTRIBUTE_ONLY = new Geometry(List.of(), null, List.of());
 
         /**
          * Creates a point-position or rotation geometry without ArtPath-specific point attributes.
@@ -213,6 +282,27 @@ public interface BlendShapeOperations {
          */
         public Geometry(final List<Point2> positions, final RotationDeformerForm rotation) {
             this(positions, rotation, List.of());
+        }
+
+        /**
+         * Returns an attribute-only geometry sentinel for targets without vertex or rotation geometry
+         * (such as Glue, Part, and Alias keyforms).
+         *
+         * @return an empty attribute-only geometry payload
+         */
+        @CubismEditor(from = "5.0.00")
+        public static Geometry attributeOnly() {
+            return ATTRIBUTE_ONLY;
+        }
+
+        /**
+         * Returns {@code true} when this geometry carries no vertex, rotation, or ArtPath point payload.
+         *
+         * @return {@code true} for attribute-only targets
+         */
+        @CubismEditor(from = "5.0.00")
+        public boolean isAttributeOnly() {
+            return positions.isEmpty() && rotation == null && artPathPoints.isEmpty();
         }
 
         /**
@@ -234,7 +324,7 @@ public interface BlendShapeOperations {
          * Validates and defensively copies the stored geometry payload.
          *
          * @param positions vertex or control-point positions
-         * @param rotation rotation deformer form values, or {@code null} for point-based geometries
+         * @param rotation rotation deformer form values, or {@code null} for point-based or attribute-only geometries
          * @param artPathPoints full ArtPath control points, or empty
          */
         public Geometry {
@@ -252,7 +342,7 @@ public interface BlendShapeOperations {
                 positions = derived;
             } else {
                 positions = List.copyOf(Objects.requireNonNull(positions, "positions"));
-                if (positions.isEmpty() == (rotation == null)) {
+                if (!positions.isEmpty() && rotation != null) {
                     throw new IllegalArgumentException(EXACTLY_ONE_GEOMETRY_FAMILY_IS_REQUIRED);
                 }
             }

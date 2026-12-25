@@ -6,7 +6,7 @@
   "cubismVersion": "5.0-5.3",
   "methods": {
     "groupListPanelInit": {
-      "owner": "com/live2d/cubism/doc/modeling/ui/viewer/physics/ViewerPhysics_GroupList$GroupListPanel",
+      "owner": "@targetTable:physics-editor#panelOwner",
       "method": "<init>",
       "descriptor": "(Lcom/live2d/cubism/doc/modeling/ui/viewer/physics/ViewerPhysics_GroupList;)V",
       "scratchSlots": {
@@ -15,7 +15,7 @@
       }
     },
     "previewPanelInit": {
-      "owner": "com/live2d/cubism/doc/modeling/ui/viewer/ViewerUI_Panel$DirectModelDrawingPanel",
+      "owner": "@targetTable:physics-editor#previewOwner",
       "method": "<init>",
       "descriptor": "(Lcom/live2d/cubism/doc/modeling/ui/viewer/ViewerUI_Panel;)V",
       "scratchSlots": {
@@ -24,7 +24,7 @@
       }
     },
     "parameterPanelInit": {
-      "owner": "com/live2d/cubism/view/palette/timeline/insidePanel/attribute/a/c",
+      "owner": "@targetTable:physics-editor#parameterPanelOwner",
       "method": "<init>",
       "descriptor": "(Lcom/live2d/cubism/view/palette/timeline/insidePanel/attribute/a/a;)V",
       "scratchSlots": {

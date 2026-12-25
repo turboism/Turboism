@@ -522,14 +522,7 @@ public final class NativeExpressionPoseBridge {
     }
 
     private NativeOwWindowController.LiveOwSession requireLoadedProject() {
-        final NativeOwWindowController.LiveOwSession session = sessionSupplier.get();
-        if (session == null || !session.isOpenWindow()) {
-            throw new IllegalStateException(ERR_VIEWER_CLOSED);
-        }
-        if (session.project() == null) {
-            throw new IllegalStateException(ERR_NO_PROJECT);
-        }
-        return session;
+        return OwViewerSessionKernel.requireLoadedProjectSession(sessionSupplier, ERR_VIEWER_CLOSED, ERR_NO_PROJECT);
     }
 
     private List<Object> resolveExpressions(final Object project) {

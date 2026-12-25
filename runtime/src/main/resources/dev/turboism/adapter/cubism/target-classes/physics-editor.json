@@ -15,6 +15,7 @@
       "checkpointMethod": "b",
       "commitMethod": "n",
       "rollbackMethod": "d",
+      "previewOwner": "com/live2d/cubism/doc/modeling/ui/viewer/ViewerUI_Panel$DirectModelDrawingPanel",
       "parameterPanelOwner": "com/live2d/cubism/view/palette/timeline/insidePanel/attribute/a/c"
     }
   }

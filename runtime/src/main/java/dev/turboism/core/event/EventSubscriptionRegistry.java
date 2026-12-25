@@ -262,11 +262,12 @@ final class EventSubscriptionRegistry {
         }
     }
 
-    /** Returns every route owned by one generation, in registration order. */
+    /** Returns every route owned by one generation, in deterministic subscription order. */
     List<EventSubscription<? extends EventBus.TurboismEvent>> routesOf(final PluginEventOwnerKey owner) {
         return subscribers.values().stream()
                 .flatMap(List::stream)
                 .filter(subscription -> subscription.owner().equals(owner))
+                .sorted(SUBSCRIPTION_ORDER)
                 .toList();
     }
 

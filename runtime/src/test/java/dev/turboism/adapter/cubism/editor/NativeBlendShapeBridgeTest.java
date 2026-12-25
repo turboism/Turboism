@@ -4,15 +4,20 @@ import static dev.turboism.sdk.cubism.transaction.AuthoringTransactionOutcome.CO
 import static org.junit.jupiter.api.Assertions.*;
 
 import dev.turboism.sdk.cubism.id.ArtMeshId;
+import dev.turboism.sdk.cubism.id.ArtPathId;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ParameterId;
+import dev.turboism.sdk.cubism.model.AliasId;
 import dev.turboism.sdk.cubism.model.BlendShapeOperations;
 import dev.turboism.sdk.cubism.model.Color;
+import dev.turboism.sdk.cubism.model.GlueId;
 import dev.turboism.sdk.cubism.model.ParameterBindingTarget;
 import dev.turboism.sdk.cubism.model.ParameterBindingTargetType;
+import dev.turboism.sdk.cubism.model.PartId;
 import dev.turboism.sdk.cubism.model.Point2;
 import dev.turboism.sdk.cubism.model.RotationDeformerForm;
 import java.util.List;
+import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.function.Consumer;
 import javax.swing.SwingUtilities;
@@ -619,6 +624,244 @@ class NativeBlendShapeBridgeTest {
         });
     }
 
+    @Test
+    void artPathDispatchesDrawOrderAndColorsToDrawableFormNotDeformerForm() throws Exception {
+        edt(ParameterBindingTargetType.ART_PATH, f -> {
+            final var bridge = bridge(f, ParameterBindingTargetType.ART_PATH, "m");
+            assertEquals(
+                    COMMITTED, f.transaction(() -> bridge.bind(List.of(0f, 1f))).outcome());
+            final String keyGuid = bridge.snapshot().keys().get(0).form().formGuid();
+
+            assertEquals(500, bridge.formDrawOrders().get(keyGuid));
+            final Color tint = new Color(0.6f, 0.4f, 0.2f, 1f);
+            final Color glow = new Color(0.15f, 0.25f, 0.35f, 1f);
+            assertEquals(
+                    COMMITTED,
+                    f.transaction(() -> bridge.writeDrawOrder(1f, 650)).outcome());
+            assertEquals(
+                    COMMITTED,
+                    f.transaction(() -> bridge.writeMultiplyColor(1f, tint)).outcome());
+            assertEquals(
+                    COMMITTED,
+                    f.transaction(() -> bridge.writeScreenColor(1f, glow)).outcome());
+
+            assertEquals(650, bridge.formDrawOrders().get(keyGuid));
+            assertEquals(tint, bridge.formMultiplyColors().get(keyGuid));
+            assertEquals(glow, bridge.formScreenColors().get(keyGuid));
+
+            f.undo();
+            f.undo();
+            f.undo();
+            assertEquals(500, bridge.formDrawOrders().get(keyGuid));
+            assertEquals(new Color(1, 1, 1, 1), bridge.formMultiplyColors().get(keyGuid));
+            assertEquals(new Color(0, 0, 0, 1), bridge.formScreenColors().get(keyGuid));
+        });
+    }
+
+    @Test
+    void glueSupportsIntensityAndRejectsGeometryOpacityDrawOrderAndColors() throws Exception {
+        edt(ParameterBindingTargetType.GLUE, f -> {
+            final var bridge = bridge(f, ParameterBindingTargetType.GLUE, "m");
+            assertEquals(
+                    COMMITTED, f.transaction(() -> bridge.bind(List.of(0f, 1f))).outcome());
+            final var snap = bridge.snapshot();
+            assertTrue(snap.base().geometry().isAttributeOnly());
+            final String keyGuid = snap.keys().get(0).form().formGuid();
+
+            assertTrue(bridge.formOpacities().isEmpty());
+            assertTrue(bridge.formDrawOrders().isEmpty());
+            assertTrue(bridge.formMultiplyColors().isEmpty());
+            assertTrue(bridge.formScreenColors().isEmpty());
+            assertEquals(0.5f, bridge.formGlueIntensities().get(keyGuid));
+
+            assertThrows(
+                    UnsupportedOperationException.class,
+                    () -> bridge.write(1f, BlendShapeOperations.Geometry.attributeOnly()));
+            assertThrows(UnsupportedOperationException.class, () -> bridge.writeOpacity(1f, 0.5f));
+            assertThrows(UnsupportedOperationException.class, () -> bridge.writeDrawOrder(1f, 500));
+            assertThrows(
+                    UnsupportedOperationException.class, () -> bridge.writeMultiplyColor(1f, new Color(1, 1, 1, 1)));
+            assertThrows(UnsupportedOperationException.class, () -> bridge.writeScreenColor(1f, new Color(0, 0, 0, 1)));
+            assertThrows(IllegalArgumentException.class, () -> bridge.writeGlueIntensity(1f, -0.1f));
+            assertThrows(IllegalArgumentException.class, () -> bridge.writeGlueIntensity(1f, 1.1f));
+
+            assertEquals(
+                    COMMITTED,
+                    f.transaction(() -> bridge.writeGlueIntensity(1f, 0.85f)).outcome());
+            assertEquals(0.85f, bridge.formGlueIntensities().get(keyGuid));
+
+            f.undo();
+            assertEquals(0.5f, bridge.formGlueIntensities().get(keyGuid));
+            f.redo();
+            assertEquals(0.85f, bridge.formGlueIntensities().get(keyGuid));
+        });
+    }
+
+    @Test
+    void partSupportsDrawOrderOn50Through52AndRejectsExtendedAttributes() throws Exception {
+        edtCustom(f -> f.part(false), f -> {
+            final var bridge = bridge(f, ParameterBindingTargetType.PART, "m");
+            assertEquals(
+                    COMMITTED, f.transaction(() -> bridge.bind(List.of(0f, 1f))).outcome());
+            final var snap = bridge.snapshot();
+            assertTrue(snap.base().geometry().isAttributeOnly());
+            final String keyGuid = snap.keys().get(0).form().formGuid();
+
+            assertEquals(500, bridge.formDrawOrders().get(keyGuid));
+            assertTrue(bridge.formOpacities().isEmpty());
+            assertTrue(bridge.formMultiplyColors().isEmpty());
+            assertTrue(bridge.formScreenColors().isEmpty());
+
+            assertEquals(
+                    COMMITTED,
+                    f.transaction(() -> bridge.writeDrawOrder(1f, 720)).outcome());
+            assertEquals(720, bridge.formDrawOrders().get(keyGuid));
+            f.undo();
+            assertEquals(500, bridge.formDrawOrders().get(keyGuid));
+
+            assertThrows(UnsupportedOperationException.class, () -> bridge.writeOpacity(1f, 0.5f));
+            assertThrows(
+                    UnsupportedOperationException.class,
+                    () -> bridge.writeMultiplyColor(1f, new Color(0.5f, 0.5f, 0.5f, 1f)));
+            assertThrows(
+                    UnsupportedOperationException.class,
+                    () -> bridge.writeScreenColor(1f, new Color(0.1f, 0.1f, 0.1f, 1f)));
+        });
+    }
+
+    @Test
+    void partSupportsDrawOrderOpacityAndColorsOn53Plus() throws Exception {
+        edtCustom(f -> f.part(true), f -> {
+            final var bridge = bridge(f, ParameterBindingTargetType.PART, "m");
+            assertEquals(
+                    COMMITTED, f.transaction(() -> bridge.bind(List.of(0f, 1f))).outcome());
+            final String keyGuid = bridge.snapshot().keys().get(0).form().formGuid();
+
+            final Color tint = new Color(0.7f, 0.6f, 0.5f, 1f);
+            final Color glow = new Color(0.1f, 0.2f, 0.3f, 1f);
+            assertEquals(
+                    COMMITTED,
+                    f.transaction(() -> bridge.writeDrawOrder(1f, 600)).outcome());
+            assertEquals(
+                    COMMITTED,
+                    f.transaction(() -> bridge.writeOpacity(1f, 0.4f)).outcome());
+            assertEquals(
+                    COMMITTED,
+                    f.transaction(() -> bridge.writeMultiplyColor(1f, tint)).outcome());
+            assertEquals(
+                    COMMITTED,
+                    f.transaction(() -> bridge.writeScreenColor(1f, glow)).outcome());
+
+            assertEquals(600, bridge.formDrawOrders().get(keyGuid));
+            assertEquals(0.4f, bridge.formOpacities().get(keyGuid));
+            assertEquals(tint, bridge.formMultiplyColors().get(keyGuid));
+            assertEquals(glow, bridge.formScreenColors().get(keyGuid));
+
+            f.undo();
+            f.undo();
+            f.undo();
+            assertEquals(1f, bridge.formOpacities().get(keyGuid));
+            assertEquals(new Color(1, 1, 1, 1), bridge.formMultiplyColors().get(keyGuid));
+        });
+    }
+
+    @Test
+    void aliasSupportsAttributesOn53PlusAndFailsClosedOn50Through52() throws Exception {
+        edtCustom(f -> f.alias(false), f -> {
+            final var bridge = bridge(f, ParameterBindingTargetType.ALIAS, "m");
+            assertThrows(UnsupportedOperationException.class, bridge::snapshot);
+            assertThrows(UnsupportedOperationException.class, () -> bridge.bind(List.of(0f, 1f)));
+            assertThrows(UnsupportedOperationException.class, () -> bridge.writeOpacity(1f, 0.5f));
+            assertThrows(UnsupportedOperationException.class, () -> bridge.writeDrawOrder(1f, 500));
+        });
+
+        edtCustom(f -> f.alias(true), f -> {
+            final var bridge = bridge(f, ParameterBindingTargetType.ALIAS, "m");
+            assertEquals(
+                    COMMITTED, f.transaction(() -> bridge.bind(List.of(0f, 1f))).outcome());
+            final var snap = bridge.snapshot();
+            assertTrue(snap.base().geometry().isAttributeOnly());
+            final String keyGuid = snap.keys().get(0).form().formGuid();
+
+            assertEquals(
+                    COMMITTED,
+                    f.transaction(() -> bridge.writeOpacity(1f, 0.75f)).outcome());
+            assertEquals(
+                    COMMITTED,
+                    f.transaction(() -> bridge.writeDrawOrder(1f, 880)).outcome());
+            assertEquals(0.75f, bridge.formOpacities().get(keyGuid));
+            assertEquals(880, bridge.formDrawOrders().get(keyGuid));
+
+            f.undo();
+            assertEquals(500, bridge.formDrawOrders().get(keyGuid));
+        });
+    }
+
+    @Test
+    void editBaseParametersReadCaptureWriteClearAndUndoRedo() throws Exception {
+        edt(ParameterBindingTargetType.ART_MESH, f -> {
+            final var bridge = bridge(f, ParameterBindingTargetType.ART_MESH, "m");
+            assertEquals(
+                    COMMITTED, f.transaction(() -> bridge.bind(List.of(0f, 1f))).outcome());
+
+            // Initially empty
+            assertTrue(bridge.editBaseParameters(1f).isEmpty());
+
+            // Set ordinary parameter values and capture
+            final var paramX = f.model.parameters.stream()
+                    .filter(p -> !p.morph)
+                    .findFirst()
+                    .orElseThrow();
+            final ParameterId paramXId = new ParameterId(paramX.id().value());
+            paramX.value = 0.5f;
+
+            assertEquals(
+                    COMMITTED,
+                    f.transaction(() -> bridge.captureEditBaseParameters(1f)).outcome());
+            assertNotNull(f.lastChangeEditBaseUndo);
+            assertEquals(0.5f, bridge.editBaseParameters(1f).get(paramXId));
+
+            // Undo/Redo capture
+            f.undo();
+            assertTrue(bridge.editBaseParameters(1f).isEmpty());
+            f.redo();
+            assertEquals(0.5f, bridge.editBaseParameters(1f).get(paramXId));
+
+            // Explicit write via setup_exe
+            assertEquals(
+                    COMMITTED,
+                    f.transaction(() -> bridge.writeEditBaseParameters(1f, Map.of(paramXId, -0.25f)))
+                            .outcome());
+            assertEquals(Map.of(paramXId, -0.25f), bridge.editBaseParameters(1f));
+
+            // Validation rejects non-finite, out-of-range, and unknown parameters
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> bridge.writeEditBaseParameters(1f, Map.of(paramXId, Float.NaN)));
+            assertThrows(
+                    IllegalArgumentException.class, () -> bridge.writeEditBaseParameters(1f, Map.of(paramXId, 999f)));
+            assertThrows(
+                    NoSuchElementException.class,
+                    () -> bridge.writeEditBaseParameters(1f, Map.of(new ParameterId("ParamMissing"), 0f)));
+
+            // Undo/Redo write
+            f.undo();
+            assertEquals(0.5f, bridge.editBaseParameters(1f).get(paramXId));
+            f.redo();
+            assertEquals(Map.of(paramXId, -0.25f), bridge.editBaseParameters(1f));
+
+            // Clear and Undo/Redo clear
+            assertEquals(
+                    COMMITTED,
+                    f.transaction(() -> bridge.clearEditBaseParameters(1f)).outcome());
+            assertTrue(bridge.editBaseParameters(1f).isEmpty());
+            f.undo();
+            assertEquals(Map.of(paramXId, -0.25f), bridge.editBaseParameters(1f));
+            f.redo();
+            assertTrue(bridge.editBaseParameters(1f).isEmpty());
+        });
+    }
+
     private static NativeBlendShapeBridge bridge(
             final EditorArtMeshMorphFixture f, final ParameterBindingTargetType type, final String param) {
         final var parameter = f.model.parameters.stream()
@@ -628,9 +871,12 @@ class NativeBlendShapeBridgeTest {
         final ParameterBindingTarget target =
                 switch (type) {
                     case ART_MESH -> ParameterBindingTarget.artMesh(new ArtMeshId("mesh"));
+                    case ART_PATH -> ParameterBindingTarget.artPath(new ArtPathId("path"));
                     case WARP_DEFORMER -> ParameterBindingTarget.warpDeformer(new DeformerId("warp"));
                     case ROTATION_DEFORMER -> ParameterBindingTarget.rotationDeformer(new DeformerId("rot"));
-                    default -> throw new AssertionError(type);
+                    case GLUE -> ParameterBindingTarget.glue(new GlueId("glue"));
+                    case PART -> ParameterBindingTarget.part(new PartId("part"));
+                    case ALIAS -> ParameterBindingTarget.alias(new AliasId("alias"));
                 };
         return new NativeBlendShapeBridge(
                 f.resolver,
@@ -648,15 +894,33 @@ class NativeBlendShapeBridgeTest {
 
     private static void edt(final ParameterBindingTargetType type, final Consumer<EditorArtMeshMorphFixture> test)
             throws Exception {
+        edtCustom(
+                fixture -> {
+                    if (type == ParameterBindingTargetType.WARP_DEFORMER) {
+                        fixture.neutralWarp();
+                    } else if (type == ParameterBindingTargetType.ROTATION_DEFORMER) {
+                        fixture.rotationDeformer(false);
+                    } else if (type == ParameterBindingTargetType.ART_PATH) {
+                        fixture.artPath();
+                    } else if (type == ParameterBindingTargetType.GLUE) {
+                        fixture.glue();
+                    } else if (type == ParameterBindingTargetType.PART) {
+                        fixture.part(true);
+                    } else if (type == ParameterBindingTargetType.ALIAS) {
+                        fixture.alias(true);
+                    }
+                },
+                test);
+    }
+
+    private static void edtCustom(
+            final Consumer<EditorArtMeshMorphFixture> setup, final Consumer<EditorArtMeshMorphFixture> test)
+            throws Exception {
         final Throwable[] failure = new Throwable[1];
         SwingUtilities.invokeAndWait(() -> {
             try {
                 final var fixture = new EditorArtMeshMorphFixture();
-                if (type == ParameterBindingTargetType.WARP_DEFORMER) {
-                    fixture.neutralWarp();
-                } else if (type == ParameterBindingTargetType.ROTATION_DEFORMER) {
-                    fixture.rotationDeformer(false);
-                }
+                setup.accept(fixture);
                 test.accept(fixture);
             } catch (Throwable t) {
                 failure[0] = t;

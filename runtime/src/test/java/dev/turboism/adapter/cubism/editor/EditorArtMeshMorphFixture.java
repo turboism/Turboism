@@ -56,7 +56,14 @@ public final class EditorArtMeshMorphFixture implements EditorAuthoringTransacti
     boolean forceNativeNull;
     boolean warpMode;
     boolean rotationMode;
+    boolean artPathMode;
+    boolean glueMode;
+    boolean partMode;
+    boolean partExtended53;
+    boolean aliasMode;
+    boolean aliasSupported53;
     boolean weightConstraintsMode;
+    Undo lastChangeEditBaseUndo;
     int instanceUpdates, repaints;
     int positionsReads, formGuidReads, formsReads, parametersReads;
     Runnable afterMutation = () -> {};
@@ -115,6 +122,28 @@ public final class EditorArtMeshMorphFixture implements EditorAuthoringTransacti
         }
         source.deformer = new Object();
         resolver = resolver("5.3.02", null, null);
+    }
+
+    void artPath() {
+        artPathMode = true;
+        resolver = resolver("5.3.02", null, null);
+    }
+
+    void glue() {
+        glueMode = true;
+        resolver = resolver("5.3.02", null, null);
+    }
+
+    void part(final boolean extended53) {
+        partMode = true;
+        partExtended53 = extended53;
+        resolver = resolver(extended53 ? "5.3.02" : "5.2.03", null, null);
+    }
+
+    void alias(final boolean supported53) {
+        aliasMode = true;
+        aliasSupported53 = supported53;
+        resolver = resolver(supported53 ? "5.3.02" : "5.2.03", null, null);
     }
 
     EditorRotationMorphState rotationState() {
@@ -268,6 +297,7 @@ public final class EditorArtMeshMorphFixture implements EditorAuthoringTransacti
         add.accept(method(M + "form-guid.value", Guid.class, "value"));
         add.accept(method(M + "id.value", Guid.class, "value"));
         final String[][] sourceMethods = {
+            {"parameter-controllable-source.guid", "guid"},
             {"art-mesh-source.guid", "guid"},
             {"art-mesh-source.positions", "positions"},
             {"art-mesh-source.uvs", "uvs"},
@@ -353,6 +383,12 @@ public final class EditorArtMeshMorphFixture implements EditorAuthoringTransacti
         add.accept(method(M + "morph-target.keyform-guid", Target.class, "formGuid"));
         add.accept(method(M + "morph-target.key-value", Target.class, "value"));
         add.accept(method(M + "morph-target.owner", Target.class, "owner"));
+        add.accept(method(M + "morph-target.edit-base-parameter-map", Target.class, "editBaseMap"));
+        add.accept(method(M + "morph-target-edit-base-map.current-entries", EditBaseMap.class, "currentEntries"));
+        add.accept(
+                method(M + "morph-target-edit-base-map.setup", EditBaseMap.class, "setup", Source.class, Model.class));
+        add.accept(method(M + "morph-target-edit-base-map.setup-exe", EditBaseMap.class, "setupExe", Iterable.class));
+        add.accept(method(M + "morph-target-edit-base-map.clear", EditBaseMap.class, "clear"));
         add.accept(method(M + "native-list.immutable", NativeList.class, "immutable"));
         add.accept(StaticSelector.classSelector(M + "extended-interpolation.class", name(Extended.class)));
         add.accept(StaticSelector.field(
@@ -454,6 +490,42 @@ public final class EditorArtMeshMorphFixture implements EditorAuthoringTransacti
             for (String alias :
                     dev.turboism.mapping.verification.selector.EditorObjectWriteSelectorContract
                             .ROTATION_REQUIRED_ALIASES) s.putIfAbsent(alias, method(alias, Unused.class, "fail"));
+        }
+        if (artPathMode) {
+            add.accept(method(M + "art-path-source.keyforms", Source.class, "forms"));
+            add.accept(method(M + "art-path-form.positions", NativeForm.class, "artPathPoints"));
+            add.accept(method(M + "art-path-point.curve-position", ArtPathPointFixture.class, "curvePosition"));
+            add.accept(method(M + "spline-curve-point.point", CurvePositionFixture.class, "point"));
+            add.accept(method(
+                    M + "spline-curve-point.set-point", CurvePositionFixture.class, "setPoint", VectorFixture.class));
+            add.accept(method(M + "vector.x", VectorFixture.class, "x"));
+            add.accept(method(M + "vector.y", VectorFixture.class, "y"));
+            add.accept(constructor("vector.create", VectorFixture.class, Float.class, Float.class));
+        }
+        if (glueMode) {
+            add.accept(method(M + "glue-source.keyforms", Source.class, "forms"));
+            add.accept(method(M + "glue-form.intensity", NativeForm.class, "intensity"));
+            add.accept(method(M + "glue-form.set-intensity", NativeForm.class, "setIntensity", float.class));
+        }
+        if (partMode) {
+            add.accept(method(M + "part-source.keyforms", Source.class, "forms"));
+            add.accept(method(M + "part-form.draw-order", NativeForm.class, "order"));
+            add.accept(method(M + "part-form.set-draw-order", NativeForm.class, "setOrder", int.class));
+            if (partExtended53) {
+                add.accept(method(M + "part-form.opacity", NativeForm.class, "opacity"));
+                add.accept(method(M + "part-form.set-opacity", NativeForm.class, "setOpacity", float.class));
+                add.accept(method(M + "part-form.multiply-color", NativeForm.class, "multiply"));
+                add.accept(method(M + "part-form.screen-color", NativeForm.class, "screen"));
+            }
+        }
+        if (aliasMode && aliasSupported53) {
+            add.accept(method(M + "alias-source.keyforms", Source.class, "forms"));
+            add.accept(method(M + "alias-form.opacity", NativeForm.class, "opacity"));
+            add.accept(method(M + "alias-form.set-opacity", NativeForm.class, "setOpacity", float.class));
+            add.accept(method(M + "alias-form.draw-order", NativeForm.class, "order"));
+            add.accept(method(M + "alias-form.set-draw-order", NativeForm.class, "setOrder", int.class));
+            add.accept(method(M + "alias-form.multiply-color", NativeForm.class, "multiply"));
+            add.accept(method(M + "alias-form.screen-color", NativeForm.class, "screen"));
         }
         final var legacy = new HashSet<>(EditorObjectReadSelectorContract.REQUIRED_ALIASES);
         legacy.addAll(EditorHistoryReadSelectorContract.REQUIRED_ALIASES);
@@ -780,6 +852,7 @@ public final class EditorArtMeshMorphFixture implements EditorAuthoringTransacti
         float[] positions;
         int order = 500;
         float opacity = 1;
+        float intensity = 0.5f;
         float angle = 0f, originX = 0f, originY = 0f, scale = 1f;
         boolean reflectX = false, reflectY = false;
         Color multiply = new Color(1, 1, 1, 1), screen = new Color(0, 0, 0, 1);
@@ -797,6 +870,7 @@ public final class EditorArtMeshMorphFixture implements EditorAuthoringTransacti
             final var f = new NativeForm(source, guid.value(), positions);
             f.order = order;
             f.opacity = opacity;
+            f.intensity = intensity;
             f.angle = angle;
             f.originX = originX;
             f.originY = originY;
@@ -815,6 +889,7 @@ public final class EditorArtMeshMorphFixture implements EditorAuthoringTransacti
             positions = f.positions.clone();
             order = f.order;
             opacity = f.opacity;
+            intensity = f.intensity;
             angle = f.angle;
             originX = f.originX;
             originY = f.originY;
@@ -852,6 +927,27 @@ public final class EditorArtMeshMorphFixture implements EditorAuthoringTransacti
 
         public float opacity() {
             return opacity;
+        }
+
+        public float intensity() {
+            return intensity;
+        }
+
+        public void setIntensity(final float value) {
+            edt();
+            final var f = CURRENT.get();
+            intensity = value;
+            f.mutations++;
+            f.writeLog.add("intensity:" + guid.value());
+            f.afterMutation.run();
+        }
+
+        public List<ArtPathPointFixture> artPathPoints() {
+            final var list = new ArrayList<ArtPathPointFixture>(positions.length / 2);
+            for (int i = 0; i < positions.length; i += 2) {
+                list.add(new ArtPathPointFixture(this, i));
+            }
+            return list;
         }
 
         public Color multiply() {
@@ -973,17 +1069,157 @@ public final class EditorArtMeshMorphFixture implements EditorAuthoringTransacti
         }
     }
 
+    public static final class ArtPathPointFixture {
+        final NativeForm form;
+        final int offset;
+
+        ArtPathPointFixture(final NativeForm form, final int offset) {
+            this.form = form;
+            this.offset = offset;
+        }
+
+        public CurvePositionFixture curvePosition() {
+            return new CurvePositionFixture(form, offset);
+        }
+    }
+
+    public static final class CurvePositionFixture {
+        final NativeForm form;
+        final int offset;
+
+        CurvePositionFixture(final NativeForm form, final int offset) {
+            this.form = form;
+            this.offset = offset;
+        }
+
+        public VectorFixture point() {
+            return new VectorFixture(form.positions[offset], form.positions[offset + 1]);
+        }
+
+        public void setPoint(final VectorFixture vec) {
+            edt();
+            form.positions[offset] = vec.x;
+            form.positions[offset + 1] = vec.y;
+            final var f = CURRENT.get();
+            f.mutations++;
+            f.afterMutation.run();
+        }
+    }
+
+    public static final class VectorFixture {
+        final float x;
+        final float y;
+
+        public VectorFixture(final Float x, final Float y) {
+            this.x = x;
+            this.y = y;
+        }
+
+        public float x() {
+            return x;
+        }
+
+        public float y() {
+            return y;
+        }
+    }
+
+    public static final class EditBaseMap {
+        final LinkedHashMap<Guid, Float> entries = new LinkedHashMap<>();
+
+        public Iterable<Map.Entry<Guid, Float>> currentEntries() {
+            return List.copyOf(entries.entrySet());
+        }
+
+        public Undo setup(final Source source, final Model model) {
+            edt();
+            final var f = CURRENT.get();
+            final var oldEntries = new LinkedHashMap<>(entries);
+            final var nextEntries = new LinkedHashMap<Guid, Float>();
+            for (Definition p : model.parameters) {
+                if (!p.morph) {
+                    nextEntries.put(p.guid(), p.value());
+                }
+            }
+            entries.clear();
+            entries.putAll(nextEntries);
+            f.mutations++;
+            f.afterMutation.run();
+            final Undo changeUndo = new Undo() {
+                @Override
+                public void undo() {
+                    entries.clear();
+                    entries.putAll(oldEntries);
+                }
+
+                @Override
+                public void redo() {
+                    entries.clear();
+                    entries.putAll(nextEntries);
+                }
+            };
+            f.lastChangeEditBaseUndo = changeUndo;
+            return changeUndo;
+        }
+
+        public void setupExe(final Iterable<?> rawEntries) {
+            edt();
+            final var f = CURRENT.get();
+            entries.clear();
+            for (Object item : rawEntries) {
+                if (item instanceof Map.Entry<?, ?> e) {
+                    entries.put((Guid) e.getKey(), ((Number) e.getValue()).floatValue());
+                } else {
+                    try {
+                        Object k = item.getClass().getMethod("getFirst").invoke(item);
+                        Object v = item.getClass().getMethod("getSecond").invoke(item);
+                        entries.put((Guid) k, ((Number) v).floatValue());
+                    } catch (ReflectiveOperationException ex) {
+                        throw new RuntimeException(ex);
+                    }
+                }
+            }
+            f.mutations++;
+            f.afterMutation.run();
+        }
+
+        public void clear() {
+            edt();
+            final var f = CURRENT.get();
+            entries.clear();
+            f.mutations++;
+            f.afterMutation.run();
+        }
+
+        EditBaseMap copy() {
+            final var clone = new EditBaseMap();
+            clone.entries.putAll(entries);
+            return clone;
+        }
+    }
+
     public static final class Target {
         final Source owner;
         Guid parameterGuid;
         final Guid formGuid;
         Float value;
+        final EditBaseMap editBaseMap;
 
         public Target(final Source owner, final Guid parameterGuid, final Guid formGuid, final Float value) {
+            this(owner, parameterGuid, formGuid, value, new EditBaseMap());
+        }
+
+        Target(
+                final Source owner,
+                final Guid parameterGuid,
+                final Guid formGuid,
+                final Float value,
+                final EditBaseMap editBaseMap) {
             this.owner = owner;
             this.parameterGuid = parameterGuid;
             this.formGuid = formGuid;
             this.value = value;
+            this.editBaseMap = editBaseMap;
         }
 
         public Source owner() {
@@ -1002,8 +1238,12 @@ public final class EditorArtMeshMorphFixture implements EditorAuthoringTransacti
             return value;
         }
 
+        public EditBaseMap editBaseMap() {
+            return editBaseMap;
+        }
+
         Target copy() {
-            return new Target(owner, parameterGuid, formGuid, value);
+            return new Target(owner, parameterGuid, formGuid, value, editBaseMap.copy());
         }
 
         @Override
