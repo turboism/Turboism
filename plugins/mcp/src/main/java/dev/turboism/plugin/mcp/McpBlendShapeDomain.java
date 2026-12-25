@@ -29,6 +29,8 @@ final class McpBlendShapeDomain {
     private static final String ACTION_UNBIND = "unbind";
     private static final String ACTION_MOVE_KEY = "move_key";
     private static final String ACTION_BAKE_EXTENDED_INTERPOLATION = "bake_extended_interpolation";
+    private static final String ACTION_CAPTURE_EDIT_BASE_PARAMETERS = "capture_edit_base_parameters";
+    private static final String ACTION_CLEAR_EDIT_BASE_PARAMETERS = "clear_edit_base_parameters";
 
     private final CubismFacade cubism;
     private final McpExecutionBridge execution;
@@ -46,6 +48,8 @@ final class McpBlendShapeDomain {
     McpToolCatalog tools() {
         final List<String> versions =
                 ReviewedVersions.since("5.0.00").stream().sorted().toList();
+        final List<String> versions53 =
+                ReviewedVersions.since("5.3.00").stream().sorted().toList();
         return McpToolCatalog.of(List.of(
                 McpRegisteredTool.typed(
                         McpBlendShapeSchemas.readDefinition(),
@@ -55,13 +59,28 @@ final class McpBlendShapeDomain {
                         McpVersionSupport.exact(
                                 "cubism.editor-model.objects.read",
                                 versions,
-                                List.of(McpVersionSupport.OperationSupport.available(
-                                        "blend_shape_read",
-                                        McpOperationEffect.READ,
-                                        true,
-                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
-                                        versions,
-                                        "Reads bound BlendShape targets, opacities, and base geometry."))),
+                                List.of(
+                                        McpVersionSupport.OperationSupport.available(
+                                                "blend_shape_read",
+                                                McpOperationEffect.READ,
+                                                true,
+                                                McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                                versions,
+                                                "Reads bound BlendShape targets (ArtMesh, ArtPath, WarpDeformer, RotationDeformer, Glue, Part drawOrder), attributes, edit-base parameter snapshots, and base geometry."),
+                                        McpVersionSupport.OperationSupport.available(
+                                                "blend_shape_part_extended_read",
+                                                McpOperationEffect.READ,
+                                                true,
+                                                McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                                versions53,
+                                                "Reads Part BlendShape opacity, multiplyColor, and screenColor on Cubism Editor 5.3.00+."),
+                                        McpVersionSupport.OperationSupport.available(
+                                                "blend_shape_alias_read",
+                                                McpOperationEffect.READ,
+                                                true,
+                                                McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                                versions53,
+                                                "Reads Alias BlendShape targets and attributes on Cubism Editor 5.3.00+."))),
                         execution,
                         this::read),
                 McpRegisteredTool.typed(
@@ -79,7 +98,21 @@ final class McpBlendShapeDomain {
                                                 false,
                                                 McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
                                                 versions,
-                                                "Batch binds and writes BlendShape geometry, transforms, opacity, and weight limits in one Undo transaction."))),
+                                                "Batch binds and writes BlendShape geometry, transforms, opacity, drawOrder, Glue intensity, colors, edit-base parameter snapshots, and weight limits in one Undo transaction."),
+                                        McpVersionSupport.OperationSupport.available(
+                                                "blend_shape_part_extended_operations",
+                                                McpOperationEffect.TRANSACTION_CONTROL,
+                                                false,
+                                                McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
+                                                versions53,
+                                                "Writes Part BlendShape opacity, multiplyColor, and screenColor on Cubism Editor 5.3.00+."),
+                                        McpVersionSupport.OperationSupport.available(
+                                                "blend_shape_alias_operations",
+                                                McpOperationEffect.TRANSACTION_CONTROL,
+                                                false,
+                                                McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
+                                                versions53,
+                                                "Binds and writes Alias BlendShape targets and attributes on Cubism Editor 5.3.00+."))),
                         execution,
                         this::apply)));
     }
@@ -160,8 +193,13 @@ final class McpBlendShapeDomain {
         }
         final String action = McpDomainSupport.text(op.get("action"), 32);
         return switch (action) {
-            case ACTION_UPSERT, ACTION_DELETE_KEY, ACTION_UNBIND, ACTION_MOVE_KEY, ACTION_BAKE_EXTENDED_INTERPOLATION ->
-                action;
+            case ACTION_UPSERT,
+                    ACTION_DELETE_KEY,
+                    ACTION_UNBIND,
+                    ACTION_MOVE_KEY,
+                    ACTION_BAKE_EXTENDED_INTERPOLATION,
+                    ACTION_CAPTURE_EDIT_BASE_PARAMETERS,
+                    ACTION_CLEAR_EDIT_BASE_PARAMETERS -> action;
             default -> throw new IllegalArgumentException("Unsupported BlendShape action: " + action);
         };
     }
@@ -200,6 +238,20 @@ final class McpBlendShapeDomain {
         }
         if (ACTION_BAKE_EXTENDED_INTERPOLATION.equals(action)) {
             blend.bakeExtendedInterpolation();
+            return;
+        }
+        if (ACTION_CAPTURE_EDIT_BASE_PARAMETERS.equals(action)) {
+            if (!op.containsKey("key")) {
+                throw new IllegalArgumentException("capture_edit_base_parameters requires key");
+            }
+            blend.captureEditBaseParameters(McpBlendShapeValues.number(op.get("key")));
+            return;
+        }
+        if (ACTION_CLEAR_EDIT_BASE_PARAMETERS.equals(action)) {
+            if (!op.containsKey("key")) {
+                throw new IllegalArgumentException("clear_edit_base_parameters requires key");
+            }
+            blend.clearEditBaseParameters(McpBlendShapeValues.number(op.get("key")));
             return;
         }
 
@@ -258,11 +310,22 @@ final class McpBlendShapeDomain {
             if (op.containsKey("drawOrder")) {
                 blend.writeDrawOrder(targetKey, McpBlendShapeValues.drawOrder(op.get("drawOrder")));
             }
+            if (op.containsKey("intensity")) {
+                final float intensity = McpBlendShapeValues.number(op.get("intensity"));
+                if (intensity < ZERO || intensity > MAX_OPACITY) {
+                    throw new IllegalArgumentException("intensity must be within [0, 1]");
+                }
+                blend.writeGlueIntensity(targetKey, intensity);
+            }
             if (op.containsKey("multiplyColor")) {
                 blend.writeMultiplyColor(targetKey, McpBlendShapeValues.color(op.get("multiplyColor")));
             }
             if (op.containsKey("screenColor")) {
                 blend.writeScreenColor(targetKey, McpBlendShapeValues.color(op.get("screenColor")));
+            }
+            if (op.containsKey("editBaseParameters")) {
+                blend.writeEditBaseParameters(
+                        targetKey, McpBlendShapeValues.editBaseParameters(op.get("editBaseParameters")));
             }
         }
         if (op.containsKey("weightLimits")) {
@@ -273,18 +336,23 @@ final class McpBlendShapeDomain {
     private static Optional<Geometry> resolveGeometry(
             final Map<String, Object> op, final Snapshot snapshot, final String paramGuid, final float targetKey) {
         final Geometry baseGeom = snapshot.base().geometry();
-        if (op.containsKey("geometry")) {
+        final boolean hasGeometry = op.containsKey("geometry");
+        final boolean hasTransform = op.get("transform") instanceof Map<?, ?>;
+        final boolean hasPartial = op.containsKey("pointOverrides") || op.containsKey("pointDeltas");
+        if (!hasGeometry && !hasTransform && !hasPartial) {
+            return Optional.empty();
+        }
+        if (baseGeom.isAttributeOnly()) {
+            throw new UnsupportedOperationException(
+                    "Geometry, transform, and point edits are not supported on attribute-only BlendShape targets");
+        }
+        if (hasGeometry) {
             final String mode =
                     op.containsKey("valueMode") ? McpDomainSupport.text(op.get("valueMode"), 16) : MODE_DELTA;
             if (!MODE_DELTA.equals(mode) && !MODE_TARGET.equals(mode)) {
                 throw new IllegalArgumentException("valueMode must be DELTA or TARGET");
             }
             return Optional.of(McpBlendShapeValues.geometry(op.get("geometry"), baseGeom, MODE_DELTA.equals(mode)));
-        }
-        final boolean hasTransform = op.get("transform") instanceof Map<?, ?>;
-        final boolean hasPartial = op.containsKey("pointOverrides") || op.containsKey("pointDeltas");
-        if (!hasTransform && !hasPartial) {
-            return Optional.empty();
         }
         if (baseGeom.rotation() != null) {
             throw new IllegalArgumentException(
@@ -317,10 +385,11 @@ final class McpBlendShapeDomain {
                 model.parameterBindings(blendParams.get(0).id()).blendShapes(target);
         final Snapshot shared = firstOps.snapshot();
         final Map<String, Float> opacities = safeOpacities(firstOps);
-        final Map<String, Integer> drawOrders =
-                target.type() == ParameterBindingTargetType.ART_MESH ? safeDrawOrders(firstOps) : Map.of();
+        final Map<String, Integer> drawOrders = safeDrawOrders(firstOps);
+        final Map<String, Float> intensities = safeGlueIntensities(firstOps);
         final Map<String, Color> multiplyColors = safeMultiplyColors(firstOps);
         final Map<String, Color> screenColors = safeScreenColors(firstOps);
+        final boolean attributeOnly = shared.base().geometry().isAttributeOnly();
         final Map<String, List<Key>> keysByParamGuid = new LinkedHashMap<>();
         for (Key key : shared.keys()) {
             keysByParamGuid
@@ -331,9 +400,16 @@ final class McpBlendShapeDomain {
         final String baseGuid = shared.base().formGuid();
         final LinkedHashMap<String, Object> baseMap = new LinkedHashMap<>();
         baseMap.put("formGuid", baseGuid);
-        baseMap.put("opacity", opacities.getOrDefault(baseGuid, MAX_OPACITY));
+        if (opacities.containsKey(baseGuid)) {
+            baseMap.put("opacity", opacities.get(baseGuid));
+        } else if (!attributeOnly) {
+            baseMap.put("opacity", MAX_OPACITY);
+        }
         if (drawOrders.containsKey(baseGuid)) {
             baseMap.put("drawOrder", drawOrders.get(baseGuid));
+        }
+        if (intensities.containsKey(baseGuid)) {
+            baseMap.put("intensity", intensities.get(baseGuid));
         }
         if (multiplyColors.containsKey(baseGuid)) {
             baseMap.put("multiplyColor", McpBlendShapeValues.color(multiplyColors.get(baseGuid)));
@@ -341,7 +417,7 @@ final class McpBlendShapeDomain {
         if (screenColors.containsKey(baseGuid)) {
             baseMap.put("screenColor", McpBlendShapeValues.color(screenColors.get(baseGuid)));
         }
-        if (includeGeometry) {
+        if (includeGeometry && !attributeOnly) {
             baseMap.put("geometry", McpBlendShapeValues.form(shared.base()).get("geometry"));
         }
 
@@ -372,9 +448,16 @@ final class McpBlendShapeDomain {
                 final LinkedHashMap<String, Object> entry = new LinkedHashMap<>();
                 entry.put("key", k.value());
                 entry.put("formGuid", formGuid);
-                entry.put("opacity", opacities.getOrDefault(formGuid, MAX_OPACITY));
+                if (opacities.containsKey(formGuid)) {
+                    entry.put("opacity", opacities.get(formGuid));
+                } else if (!attributeOnly) {
+                    entry.put("opacity", MAX_OPACITY);
+                }
                 if (drawOrders.containsKey(formGuid)) {
                     entry.put("drawOrder", drawOrders.get(formGuid));
+                }
+                if (intensities.containsKey(formGuid)) {
+                    entry.put("intensity", intensities.get(formGuid));
                 }
                 if (multiplyColors.containsKey(formGuid)) {
                     entry.put("multiplyColor", McpBlendShapeValues.color(multiplyColors.get(formGuid)));
@@ -382,8 +465,12 @@ final class McpBlendShapeDomain {
                 if (screenColors.containsKey(formGuid)) {
                     entry.put("screenColor", McpBlendShapeValues.color(screenColors.get(formGuid)));
                 }
-                if (includeGeometry) {
+                if (includeGeometry && !k.form().geometry().isAttributeOnly()) {
                     entry.put("geometry", McpBlendShapeValues.form(k.form()).get("geometry"));
+                }
+                final Map<ParameterId, Float> editBase = safeEditBaseParameters(paramOps, k.value());
+                if (!editBase.isEmpty()) {
+                    entry.put("editBaseParameters", McpBlendShapeValues.editBaseParameters(editBase));
                 }
                 keyRows.add(entry);
             }
@@ -444,6 +531,22 @@ final class McpBlendShapeDomain {
     private static Map<String, Color> safeMultiplyColors(final BlendShapeOperations ops) {
         try {
             return ops.formMultiplyColors();
+        } catch (RuntimeException ignored) {
+            return Map.of();
+        }
+    }
+
+    private static Map<String, Float> safeGlueIntensities(final BlendShapeOperations ops) {
+        try {
+            return ops.formGlueIntensities();
+        } catch (RuntimeException ignored) {
+            return Map.of();
+        }
+    }
+
+    private static Map<ParameterId, Float> safeEditBaseParameters(final BlendShapeOperations ops, final float key) {
+        try {
+            return ops.editBaseParameters(key);
         } catch (RuntimeException ignored) {
             return Map.of();
         }

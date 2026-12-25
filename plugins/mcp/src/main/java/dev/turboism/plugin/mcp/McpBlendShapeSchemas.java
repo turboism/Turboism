@@ -16,7 +16,11 @@ final class McpBlendShapeSchemas {
     private static final String ART_PATH = "art_path";
     private static final String WARP_DEFORMER = "warp_deformer";
     private static final String ROTATION_DEFORMER = "rotation_deformer";
-    private static final List<String> KINDS = List.of(ART_MESH, ART_PATH, WARP_DEFORMER, ROTATION_DEFORMER);
+    private static final String GLUE = "glue";
+    private static final String PART = "part";
+    private static final String ALIAS = "alias";
+    private static final List<String> KINDS =
+            List.of(ART_MESH, ART_PATH, WARP_DEFORMER, ROTATION_DEFORMER, GLUE, PART, ALIAS);
 
     private McpBlendShapeSchemas() {}
 
@@ -41,25 +45,31 @@ final class McpBlendShapeSchemas {
                         entry("weight", numberSchema())),
                 List.of("key", "weight"));
         final Map<String, Object> color = colorSchema();
+        final Map<String, Object> editBaseParamOut = object(
+                properties(entry("parameterId", stringSchema()), entry("value", numberSchema())),
+                List.of("parameterId", "value"));
         final Map<String, Object> baseOut = object(
                 properties(
                         entry("formGuid", stringSchema()),
                         entry("opacity", numberSchema()),
                         entry("drawOrder", nonNegativeInteger()),
+                        entry("intensity", numberSchema()),
                         entry("multiplyColor", color),
                         entry("screenColor", color),
                         entry("geometry", geometry())),
-                List.of("formGuid", "opacity"));
+                List.of("formGuid"));
         final Map<String, Object> keyRowOut = object(
                 properties(
                         entry("key", numberSchema()),
                         entry("formGuid", stringSchema()),
                         entry("opacity", numberSchema()),
                         entry("drawOrder", nonNegativeInteger()),
+                        entry("intensity", numberSchema()),
                         entry("multiplyColor", color),
                         entry("screenColor", color),
-                        entry("geometry", geometry())),
-                List.of("key", "formGuid", "opacity"));
+                        entry("geometry", geometry()),
+                        entry("editBaseParameters", array(editBaseParamOut))),
+                List.of("key", "formGuid"));
         final Map<String, Object> paramRowOut = object(
                 properties(
                         entry("parameterId", stringSchema()),
@@ -112,7 +122,7 @@ final class McpBlendShapeSchemas {
                 entry("title", "Read blend shapes"),
                 entry(
                         "description",
-                        "Reads bound BlendShape parameters, key forms, opacities, draw orders, multiply/screen colors, weight limits, and base geometry on one or up to 32 objects. Returns only bound parameters by default (set includeUnbound=true to list all BlendShape parameters; set includeGeometry=false for a compact summary)."),
+                        "Reads bound BlendShape parameters, key forms, opacities, draw orders, Glue intensities, multiply/screen colors, edit-base parameter snapshots, weight limits, and base geometry on one or up to 32 objects (ArtMesh, ArtPath, WarpDeformer, RotationDeformer, Glue, Part, and Cubism 5.3+ Alias). Returns only bound parameters by default (set includeUnbound=true to list all BlendShape parameters; set includeGeometry=false for a compact summary)."),
                 entry("inputSchema", input),
                 entry("outputSchema", output),
                 entry(
@@ -148,6 +158,9 @@ final class McpBlendShapeSchemas {
                         entry("weight", Map.of("type", "number", "minimum", MINIMUM_WEIGHT, "maximum", MINIMUM_ITEMS))),
                 List.of("parameterId", "key", "weight"));
         final Map<String, Object> color = colorSchema();
+        final Map<String, Object> editBaseParam = object(
+                properties(entry("parameterId", id()), entry("value", numberSchema())),
+                List.of("parameterId", "value"));
         final Map<String, Object> op = object(
                 properties(
                         entry("kind", enumSchema(KINDS)),
@@ -156,7 +169,13 @@ final class McpBlendShapeSchemas {
                         entry(
                                 "action",
                                 enumSchema(List.of(
-                                        "upsert", "delete_key", "unbind", "move_key", "bake_extended_interpolation"))),
+                                        "upsert",
+                                        "delete_key",
+                                        "unbind",
+                                        "move_key",
+                                        "bake_extended_interpolation",
+                                        "capture_edit_base_parameters",
+                                        "clear_edit_base_parameters"))),
                         entry("keys", array(numberSchema(), POINT_COMPONENTS, McpBlendShapeValues.MAX_KEYS)),
                         entry("key", numberSchema()),
                         entry("fromKey", numberSchema()),
@@ -176,8 +195,10 @@ final class McpBlendShapeSchemas {
                                         McpBlendShapeValues.MIN_DRAW_ORDER,
                                         "maximum",
                                         McpBlendShapeValues.MAX_DRAW_ORDER)),
+                        entry("intensity", Map.of("type", "number", "minimum", 0, "maximum", 1)),
                         entry("multiplyColor", color),
                         entry("screenColor", color),
+                        entry("editBaseParameters", boundedArray(editBaseParam, McpBlendShapeDomain.MAX_PARAMETERS)),
                         entry("weightLimits", boundedArray(weightLimit, McpBlendShapeValues.MAX_KEYS))),
                 List.of("kind", "objectId", "parameterId"));
         final Map<String, Object> input = object(
@@ -204,7 +225,7 @@ final class McpBlendShapeSchemas {
                 entry("title", "Batch bind and author blend shapes"),
                 entry(
                         "description",
-                        "Binds, moves, deletes, unbinds, bakes extended interpolation, and authors up to 128 BlendShape operations across ArtMeshes, ArtPaths, WarpDeformers, and RotationDeformers in one Undo transaction. Supports action 'upsert' (default), 'delete_key', 'unbind', 'move_key' (fromKey -> toKey), and 'bake_extended_interpolation'. Auto-binds batch keys on upsert, and supports full geometry (DELTA or TARGET), geometric transform, partial pointDeltas/pointOverrides, opacity (0..1), ArtMesh drawOrder (0..1000), multiplyColor/screenColor, and weightLimits."),
+                        "Binds, moves, deletes, unbinds, bakes extended interpolation, manages edit-base parameter snapshots, and authors up to 128 BlendShape operations across ArtMeshes, ArtPaths, WarpDeformers, RotationDeformers, Glues, Parts, and Cubism 5.3+ Aliases in one Undo transaction. Supports action 'upsert' (default), 'delete_key', 'unbind', 'move_key' (fromKey -> toKey), 'bake_extended_interpolation', 'capture_edit_base_parameters', and 'clear_edit_base_parameters'. Auto-binds batch keys on upsert, and supports full geometry (DELTA or TARGET), geometric transform, partial pointDeltas/pointOverrides, opacity (0..1), drawOrder (0..1000), Glue intensity (0..1), multiplyColor/screenColor, editBaseParameters, and weightLimits."),
                 entry("inputSchema", input),
                 entry("outputSchema", output),
                 entry(
