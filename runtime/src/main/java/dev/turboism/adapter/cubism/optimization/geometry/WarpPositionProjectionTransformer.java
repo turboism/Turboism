@@ -1,12 +1,12 @@
 package dev.turboism.adapter.cubism.optimization.geometry;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
+import dev.turboism.adapter.cubism.optimization.ComposedShapeHooks;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
-import dev.turboism.adapter.cubism.optimization.interpolation.MeshInterpolationTransformer;
 import java.lang.instrument.ClassFileTransformer;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
@@ -36,8 +36,9 @@ public final class WarpPositionProjectionTransformer implements ClassFileTransfo
     private static final String FORM = "com/live2d/cubism/doc/model/ACForm";
     private final ClassLoader loader;
     private final Path artifact;
+    private final byte[] reference;
     private final List<String> shape;
-    private final List<String> composedShape;
+    private volatile List<String> composedShape;
     private volatile String failure;
     private volatile int matches;
 
@@ -45,17 +46,29 @@ public final class WarpPositionProjectionTransformer implements ClassFileTransfo
     public WarpPositionProjectionTransformer(ClassLoader loader, Path artifact, byte[] reference) {
         this.loader = loader;
         this.artifact = artifact == null ? null : artifact.toAbsolutePath().normalize();
+        this.reference = reference;
         shape = ReviewedMethodShape.resolveExpected(CONTRACT_ID, "default", reference, TARGET, METHOD, DESCRIPTOR);
         if (shape == null) throw new IllegalArgumentException("reviewed position consumer absent");
-        List<String> derived = null;
-        if (MeshInterpolationTransformer.OWNER.equals(TARGET)) {
-            try {
-                derived = MeshInterpolationTransformer.composedShape(reference);
-            } catch (RuntimeException ignored) {
-                derived = null;
+        composedShape = resolveComposedShape(reference);
+    }
+
+    private static List<String> resolveComposedShape(final byte[] reference) {
+        try {
+            return ComposedShapeHooks.composedMeshInterpolationShape(reference);
+        } catch (RuntimeException ignored) {
+            return null;
+        }
+    }
+
+    private List<String> composedShape() {
+        List<String> cached = composedShape;
+        if (cached == null) {
+            cached = resolveComposedShape(reference);
+            if (cached != null) {
+                composedShape = cached;
             }
         }
-        composedShape = derived;
+        return cached;
     }
 
     @Override
@@ -71,9 +84,12 @@ public final class WarpPositionProjectionTransformer implements ClassFileTransfo
             if (artifact != null && !HostCodeSource.matchesArtifact(domain, artifact)) return null;
             List<String> observed =
                     ReviewedMethodShape.readObserved(CONTRACT_ID, "default", bytes, TARGET, METHOD, DESCRIPTOR);
-            if (!shape.equals(observed) && (composedShape == null || !composedShape.equals(observed))) {
-                failure = "native position consumer differs from reviewed method";
-                return null;
+            if (!shape.equals(observed)) {
+                final List<String> composed = composedShape();
+                if (composed == null || !composed.equals(observed)) {
+                    failure = "native position consumer differs from reviewed method";
+                    return null;
+                }
             }
             ClassReader reader = AdapterBytecode.newClassReader(bytes);
             int[] locals = {0}, calls = {0};

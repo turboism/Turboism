@@ -1,7 +1,8 @@
 package dev.turboism.adapter.cubism.optimization.uploadelision;
 
+import dev.turboism.adapter.cubism.optimization.GlFrameLifecycleSignals;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
-import dev.turboism.adapter.cubism.optimization.modelupdate.ModelUpdateSkipBridge;
+import dev.turboism.adapter.cubism.optimization.OptimizationPropertyKeys;
 import dev.turboism.adapter.cubism.optimization.uploadelision.SkippedFrameUploadTracker.ClearKind;
 import dev.turboism.adapter.cubism.optimization.uploadelision.SkippedFrameUploadTracker.Compare;
 import dev.turboism.adapter.cubism.optimization.uploadelision.SkippedFrameUploadTracker.Kind;
@@ -25,7 +26,7 @@ import java.util.function.Supplier;
 /**
  * Loader-neutral bridge for the skipped-frame upload elision experiment.
  *
- * <p>Like {@link ModelUpdateSkipBridge}, the injected host bytecode consults JDK
+ * <p>Like the model-update-skip bridge, the injected host bytecode consults JDK
  * functional-interface values stored in {@link System#getProperties()}, so no
  * Turboism class is referenced by the rewritten wrappers. The predicate slot
  * receives {@code (wrapper, gl)}; the wrapper's name-holder, payload buffer and
@@ -41,13 +42,13 @@ public final class SkippedFrameUploadElisionBridge implements AutoCloseable {
     /** Slot for the {@code Consumer<Boolean>} arm/disarm control. */
     public static final String GATE_PROPERTY = "turboism.upload-elision.gate";
     /** Slot for the {@code Runnable} buffer-lifecycle clear notification. */
-    public static final String LIFECYCLE_PROPERTY = "turboism.upload-elision.lifecycle";
+    public static final String LIFECYCLE_PROPERTY = OptimizationPropertyKeys.UPLOAD_ELISION_LIFECYCLE_PROPERTY;
     /** Slot for the {@code Runnable} upload-exception notification. */
     public static final String FAILURE_PROPERTY = "turboism.upload-elision.failure";
     /** Slot for a normal native-upload return; success still requires a real error check. */
     public static final String RETURN_PROPERTY = "turboism.upload-elision.return";
     /** Slot observing an existing real GL error result, never issuing a query. */
-    public static final String ERROR_PROPERTY = "turboism.upload-elision.error";
+    public static final String ERROR_PROPERTY = OptimizationPropertyKeys.UPLOAD_ELISION_ERROR_PROPERTY;
     /** Payload-free statistics slot. */
     public static final String STATS_PROPERTY = "turboism.upload-elision.stats";
     /**
@@ -122,7 +123,7 @@ public final class SkippedFrameUploadElisionBridge implements AutoCloseable {
     private final Supplier<Map<String, Long>> statistics = this::snapshot;
     private volatile boolean armed;
     /**
-     * Cached {@link ModelUpdateSkipBridge#SKIPPED_FRAME_PROPERTY} slot. The slot is one
+     * Cached {@link OptimizationPropertyKeys#MODEL_UPDATE_SKIPPED_FRAME_PROPERTY} slot. The slot is one
      * {@link AtomicBoolean} published once per model-update-skip installation, and this bridge is
      * only admitted alongside that hook, so the per-upload system-properties lookup is resolved
      * once. A missing slot is re-resolved until the publisher appears.
@@ -266,24 +267,12 @@ public final class SkippedFrameUploadElisionBridge implements AutoCloseable {
 
     /** Invalidates at render boundaries: no content is carried across unproven context generations. */
     public static void invalidateUploads() {
-        try {
-            Object slot = System.getProperties().get(LIFECYCLE_PROPERTY);
-            if (slot instanceof Runnable callback) callback.run();
-        } catch (Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
-        }
+        GlFrameLifecycleSignals.invalidateUploads();
     }
 
     /** Called only for real host error results, including the real deferred frame-end query. */
-    @SuppressWarnings("unchecked")
     public static void observeError(Object gl, int error) {
-        try {
-            Object slot = System.getProperties().get(ERROR_PROPERTY);
-            if (slot instanceof BiConsumer<?, ?> callback) ((BiConsumer<Object, Integer>) callback).accept(gl, error);
-        } catch (Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
-            invalidateUploads();
-        }
+        GlFrameLifecycleSignals.observeUploadError(gl, error);
     }
 
     private Object queryActiveContext(final Object gl) throws Throwable {
@@ -436,7 +425,8 @@ public final class SkippedFrameUploadElisionBridge implements AutoCloseable {
         try {
             final AtomicBoolean flag = skippedFrameSlot;
             if (flag != null) return flag.get();
-            final Object slot = System.getProperties().get(ModelUpdateSkipBridge.SKIPPED_FRAME_PROPERTY);
+            final Object slot =
+                    System.getProperties().get(OptimizationPropertyKeys.MODEL_UPDATE_SKIPPED_FRAME_PROPERTY);
             if (!(slot instanceof AtomicBoolean published)) return false;
             skippedFrameSlot = published;
             return published.get();

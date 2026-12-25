@@ -4,10 +4,6 @@ import dev.turboism.adapter.cubism.optimization.BytecodePatchRouter;
 import dev.turboism.adapter.cubism.optimization.BytecodePatchRouter.PatchStep;
 import dev.turboism.adapter.cubism.optimization.ModuleClassFileTransformer;
 import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
-import dev.turboism.adapter.cubism.optimization.save.BufferedRandomAccessPatcher;
-import dev.turboism.adapter.cubism.optimization.save.PrimitiveArraySerializerPatcher;
-import dev.turboism.adapter.cubism.optimization.save.StreamingXmlArchivePatcher;
-import dev.turboism.adapter.cubism.optimization.save.UtImagePngPatcher;
 import java.security.ProtectionDomain;
 import java.util.LinkedHashSet;
 import java.util.Set;
@@ -43,16 +39,6 @@ public final class RuntimeExportAccelerationTransformer
             .exact(
                     ArchiveWriterPatcher.TARGET,
                     (internalName, loader, classfileBuffer) -> ArchiveWriterPatcher.patch(loader, classfileBuffer))
-            .exact(BufferedRandomAccessPatcher.TARGET, BufferedRandomAccessPatcher::tryPatch)
-            .exact(UtImagePngPatcher.TARGET, UtImagePngPatcher::tryPatch)
-            .exact(
-                    AtlasParallelPatcher.TARGET,
-                    (internalName, loader, classfileBuffer) ->
-                            AtlasParallelPatcher.patch(internalName, classfileBuffer))
-            .exact(
-                    AtlasParallelPatcher.TEXTURE_MANAGER_TARGET,
-                    (internalName, loader, classfileBuffer) ->
-                            AtlasParallelPatcher.patch(internalName, classfileBuffer))
             .exact(
                     PngExportPatcher.TARGET,
                     (internalName, loader, classfileBuffer) -> PngExportPatcher.patch(classfileBuffer),
@@ -84,18 +70,15 @@ public final class RuntimeExportAccelerationTransformer
             .exact(
                     ExportCloneBypassPatcher.UU_SERIALIZE_TARGET,
                     (internalName, loader, classfileBuffer) ->
-                            ExportCloneBypassPatcher.patch(internalName, classfileBuffer),
-                    StreamingXmlArchivePatcher::tryPatch)
+                            ExportCloneBypassPatcher.patch(internalName, classfileBuffer))
             .exact(
                     ExportCloneBypassPatcher.FLOAT_ARRAY_SERIALIZER_TARGET,
                     (internalName, loader, classfileBuffer) ->
-                            ExportCloneBypassPatcher.patch(internalName, classfileBuffer),
-                    PrimitiveArraySerializerPatcher::tryPatch)
+                            ExportCloneBypassPatcher.patch(internalName, classfileBuffer))
             .exact(
                     ExportCloneBypassPatcher.INT_ARRAY_SERIALIZER_TARGET,
                     (internalName, loader, classfileBuffer) ->
-                            ExportCloneBypassPatcher.patch(internalName, classfileBuffer),
-                    PrimitiveArraySerializerPatcher::tryPatch)
+                            ExportCloneBypassPatcher.patch(internalName, classfileBuffer))
             .exact(
                     ExportCloneBypassPatcher.DOUBLE_ARRAY_SERIALIZER_TARGET,
                     (internalName, loader, classfileBuffer) ->

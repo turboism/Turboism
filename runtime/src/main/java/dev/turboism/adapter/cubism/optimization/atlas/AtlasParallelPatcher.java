@@ -1,10 +1,9 @@
-package dev.turboism.adapter.cubism.optimization.export;
+package dev.turboism.adapter.cubism.optimization.atlas;
 
 import static org.objectweb.asm.Opcodes.*;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
-import dev.turboism.adapter.cubism.optimization.atlas.AtlasDirectCompositingPatcher;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;

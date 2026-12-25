@@ -1,11 +1,11 @@
 package dev.turboism.adapter.cubism.optimization.drag;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
+import dev.turboism.adapter.cubism.optimization.ComposedShapeHooks;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
-import dev.turboism.adapter.cubism.optimization.inputpath.InputPathElisionTransformer;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.lang.instrument.ClassFileTransformer;
@@ -61,7 +61,8 @@ public final class EditDragResponsivenessTransformer implements ClassFileTransfo
     private final List<String> mouseDraggedShape;
     private final List<String> mouseReleasedShape;
     private final List<String> cursorOfficialShape;
-    private final List<String> cursorComposedShape;
+    private final byte[] widgetReference;
+    private volatile List<String> cursorComposedShape;
     private final List<String> widgetRepaintShape;
     private final List<String> inspectorCtrlShape;
     private final List<String> inspectorPanelShape;
@@ -124,7 +125,8 @@ public final class EditDragResponsivenessTransformer implements ClassFileTransfo
                 EditDragResponsivenessTarget.WIDGET_OWNER,
                 EditDragResponsivenessTarget.SET_CURSOR_METHOD,
                 EditDragResponsivenessTarget.SET_CURSOR_DESCRIPTOR);
-        this.cursorComposedShape = InputPathElisionTransformer.composedCursorShape(widgetRef);
+        this.widgetReference = widgetRef;
+        this.cursorComposedShape = ComposedShapeHooks.composedInputPathCursorShape(widgetRef);
         this.widgetRepaintShape = requireShape(
                 "widgetRepaint",
                 widgetRef,
@@ -407,7 +409,14 @@ public final class EditDragResponsivenessTransformer implements ClassFileTransfo
                 EditDragResponsivenessTarget.SET_CURSOR_METHOD,
                 EditDragResponsivenessTarget.SET_CURSOR_DESCRIPTOR);
         final boolean official = cursorOfficialShape.equals(observed);
-        final boolean composed = cursorComposedShape != null && cursorComposedShape.equals(observed);
+        List<String> composedShape = cursorComposedShape;
+        if (!official && composedShape == null) {
+            composedShape = ComposedShapeHooks.composedInputPathCursorShape(widgetReference);
+            if (composedShape != null) {
+                cursorComposedShape = composedShape;
+            }
+        }
+        final boolean composed = composedShape != null && composedShape.equals(observed);
         final boolean repaintValid = matchesShape(
                 "widgetRepaint",
                 bytes,

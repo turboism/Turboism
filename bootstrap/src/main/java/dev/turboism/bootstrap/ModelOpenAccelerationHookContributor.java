@@ -1,6 +1,8 @@
 package dev.turboism.bootstrap;
 
+import dev.turboism.adapter.cubism.optimization.CompositeTargetedClassFileTransformer;
 import dev.turboism.adapter.cubism.optimization.modelopen.ModelOpenAccelerationTransformer;
+import dev.turboism.adapter.cubism.optimization.psd.PsdOptimizationTransformer;
 import dev.turboism.config.optimization.OptimizationCatalog;
 import java.lang.instrument.ClassFileTransformer;
 
@@ -16,6 +18,7 @@ final class ModelOpenAccelerationHookContributor extends AbstractAccelerationHoo
 
     @Override
     protected ClassFileTransformer createTransformer() {
-        return new ModelOpenAccelerationTransformer();
+        return CompositeTargetedClassFileTransformer.of(
+                new ModelOpenAccelerationTransformer(), new PsdOptimizationTransformer());
     }
 }

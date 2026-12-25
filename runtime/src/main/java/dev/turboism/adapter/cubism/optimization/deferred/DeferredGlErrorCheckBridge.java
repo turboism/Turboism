@@ -1,9 +1,8 @@
 package dev.turboism.adapter.cubism.optimization.deferred;
 
-import dev.turboism.adapter.cubism.optimization.shader.NativeShaderUniformBridge;
-import dev.turboism.adapter.cubism.optimization.uniform.DeferredGlErrorReporter;
-import dev.turboism.adapter.cubism.optimization.uniform.UniformLocationHookBridge;
-import dev.turboism.adapter.cubism.optimization.uploadelision.SkippedFrameUploadElisionBridge;
+import dev.turboism.adapter.cubism.optimization.DeferredGlErrorReporter;
+import dev.turboism.adapter.cubism.optimization.GlFrameLifecycleSignals;
+import dev.turboism.adapter.cubism.optimization.OptimizationPropertyKeys;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -18,11 +17,11 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
 /**
- * Owns standalone deferred GL error lifecycle slots when {@link UniformLocationHookBridge} is absent.
+ * Owns standalone deferred GL error lifecycle slots when the uniform-location bridge is absent.
  *
  * <p>Deferring per-draw {@code glGetError()} checks inside {@code SGFramework/g.render3d} eliminates
  * synchronous driver flushes even when {@code uploadElision} disables {@code uniformLocationCache}.
- * Frame-end real error results feed {@link SkippedFrameUploadElisionBridge#observeError} so upload
+ * Frame-end real error results feed {@link GlFrameLifecycleSignals#observeUploadError} so upload
  * elision stays synchronized with real GPU state.</p>
  */
 public final class DeferredGlErrorCheckBridge implements AutoCloseable {
@@ -34,7 +33,7 @@ public final class DeferredGlErrorCheckBridge implements AutoCloseable {
     private final MethodHandle currentContext;
     private final MethodHandle contextCreated;
     private final MethodHandle contextHandle;
-    private final UniformLocationHookBridge.DeferredAccessors deferredAccessors;
+    private final DeferredGlErrorReporter.DeferredAccessors deferredAccessors;
     private final Class<?> supportedGlType;
     private final AtomicReference<Object[]> deferredActive = new AtomicReference<>();
     private final Map<Thread, Throwable> deferredReports = Collections.synchronizedMap(new WeakHashMap<>());
@@ -79,7 +78,7 @@ public final class DeferredGlErrorCheckBridge implements AutoCloseable {
     /** Creates a bridge from pre-bound handles for deterministic unit tests. */
     DeferredGlErrorCheckBridge(
             final DeferredGlErrorReporter.FrameContextAccessors frameAccessors,
-            final UniformLocationHookBridge.DeferredAccessors deferredAccessors,
+            final DeferredGlErrorReporter.DeferredAccessors deferredAccessors,
             final Class<?> supportedGlType) {
         this(frameAccessors, null, deferredAccessors, supportedGlType);
     }
@@ -87,7 +86,7 @@ public final class DeferredGlErrorCheckBridge implements AutoCloseable {
     private DeferredGlErrorCheckBridge(
             final DeferredGlErrorReporter.FrameContextAccessors frameAccessors,
             final MethodHandle contextHandle,
-            final UniformLocationHookBridge.DeferredAccessors deferredAccessors,
+            final DeferredGlErrorReporter.DeferredAccessors deferredAccessors,
             final Class<?> supportedGlType) {
         Objects.requireNonNull(frameAccessors, "frameAccessors");
         this.frameToGl = frameAccessors.frameToGl();
@@ -100,35 +99,36 @@ public final class DeferredGlErrorCheckBridge implements AutoCloseable {
         try {
             final MethodHandles.Lookup lookup = MethodHandles.lookup();
             callbacks.put(
-                    UniformLocationHookBridge.BEGIN_PROPERTY,
+                    OptimizationPropertyKeys.GL_FRAME_BEGIN_PROPERTY,
                     lookup.findVirtual(getClass(), "begin", MethodType.methodType(long.class, Object.class))
                             .bindTo(this));
             callbacks.put(
-                    UniformLocationHookBridge.END_PROPERTY,
+                    OptimizationPropertyKeys.GL_FRAME_END_PROPERTY,
                     lookup.findVirtual(getClass(), "end", MethodType.methodType(void.class, long.class))
                             .bindTo(this));
             callbacks.put(
-                    UniformLocationHookBridge.DEFER_QUERY_PROPERTY,
+                    OptimizationPropertyKeys.GL_DEFER_QUERY_PROPERTY,
                     lookup.findVirtual(
                                     getClass(),
                                     "deferQuery",
                                     MethodType.methodType(int.class, Object.class, String.class, boolean.class))
                             .bindTo(this));
             callbacks.put(
-                    UniformLocationHookBridge.DEFER_REPORT_PROPERTY,
+                    OptimizationPropertyKeys.GL_DEFER_REPORT_PROPERTY,
                     lookup.findVirtual(getClass(), "consumeReport", MethodType.methodType(Object.class))
                             .bindTo(this));
-            callbacks.put(UniformLocationHookBridge.DEFER_ACTIVE_PROPERTY, deferredActive);
-            callbacks.put(UniformLocationHookBridge.STATS_PROPERTY, (Supplier<Map<String, Long>>) this::statistics);
+            callbacks.put(OptimizationPropertyKeys.GL_DEFER_ACTIVE_PROPERTY, deferredActive);
+            callbacks.put(
+                    OptimizationPropertyKeys.GL_UNIFORM_STATS_PROPERTY, (Supplier<Map<String, Long>>) this::statistics);
         } catch (ReflectiveOperationException impossible) {
             throw new IllegalStateException("deferred error callback signatures unavailable", impossible);
         }
     }
 
-    private static UniformLocationHookBridge.DeferredAccessors requireDeferredAccessors(final ClassLoader loader)
+    private static DeferredGlErrorReporter.DeferredAccessors requireDeferredAccessors(final ClassLoader loader)
             throws ReflectiveOperationException {
-        final UniformLocationHookBridge.DeferredAccessors resolved =
-                UniformLocationHookBridge.DeferredAccessors.resolve(loader);
+        final DeferredGlErrorReporter.DeferredAccessors resolved =
+                DeferredGlErrorReporter.DeferredAccessors.resolve(loader);
         if (resolved == null) {
             throw new ReflectiveOperationException("deferred error check report path absent");
         }
@@ -187,17 +187,17 @@ public final class DeferredGlErrorCheckBridge implements AutoCloseable {
             frames++;
             if (!contextValid) {
                 rejectedFrames++;
-                SkippedFrameUploadElisionBridge.invalidateUploads();
-                NativeShaderUniformBridge.endFrame();
+                GlFrameLifecycleSignals.invalidateUploads();
+                GlFrameLifecycleSignals.endShaderFrame();
             } else if (contextHandle != null) {
                 final long handle = (long) contextHandle.invokeExact(context);
                 if (handle != 0L) {
-                    NativeShaderUniformBridge.beginFrame(gl, context, handle);
+                    GlFrameLifecycleSignals.beginShaderFrame(gl, context, handle);
                 } else {
-                    NativeShaderUniformBridge.endFrame();
+                    GlFrameLifecycleSignals.endShaderFrame();
                 }
             } else {
-                NativeShaderUniformBridge.endFrame();
+                GlFrameLifecycleSignals.endShaderFrame();
             }
             token = opened;
             frameOwner = Thread.currentThread();
@@ -223,17 +223,17 @@ public final class DeferredGlErrorCheckBridge implements AutoCloseable {
         if (frameOwner != Thread.currentThread() || scope == 0L || scope != token) {
             return;
         }
-        NativeShaderUniformBridge.endFrame();
+        GlFrameLifecycleSignals.endShaderFrame();
         deferredActive.set(null);
         if (deferredQueries > 0) {
             try {
                 final int observed = (int) deferredAccessors.glGetError().invokeExact(frameGl);
                 deferredFrames++;
-                SkippedFrameUploadElisionBridge.observeError(frameGl, observed);
+                GlFrameLifecycleSignals.observeUploadError(frameGl, observed);
                 if (observed != 0) {
                     glErrors++;
                     deferredErrors++;
-                    NativeShaderUniformBridge.invalidateAll();
+                    GlFrameLifecycleSignals.invalidateAllShaders();
                     final Throwable report = DeferredGlErrorReporter.buildReport(
                             deferredAccessors, observed, deferredContext, deferredThrowSite);
                     if (report != null) {
@@ -264,7 +264,7 @@ public final class DeferredGlErrorCheckBridge implements AutoCloseable {
      * @param gl JOGL {@code GL} instance observed at the shader checkpoint
      * @param context diagnostic label provided to {@code shader/A.a}
      * @param throwing whether the checkpoint requested throwing on nonzero error
-     * @return {@code 0} when deferred, or {@link UniformLocationHookBridge#DEFERRED_FALLBACK}
+     * @return {@code 0} when deferred, or {@link OptimizationPropertyKeys#GL_DEFERRED_FALLBACK}
      */
     public synchronized int deferQuery(final Object gl, final String context, final boolean throwing) {
         if (!installed
@@ -275,7 +275,7 @@ public final class DeferredGlErrorCheckBridge implements AutoCloseable {
                 || gl != frameGl
                 || token == 0L) {
             deferredFallbacks++;
-            return UniformLocationHookBridge.DEFERRED_FALLBACK;
+            return OptimizationPropertyKeys.GL_DEFERRED_FALLBACK;
         }
         deferredChecks++;
         deferredQueries++;
@@ -324,8 +324,8 @@ public final class DeferredGlErrorCheckBridge implements AutoCloseable {
 
     private void retire() {
         deferredActive.set(null);
-        SkippedFrameUploadElisionBridge.invalidateUploads();
-        NativeShaderUniformBridge.invalidateAll();
+        GlFrameLifecycleSignals.invalidateUploads();
+        GlFrameLifecycleSignals.invalidateAllShaders();
         frameContextValid = false;
         retired = true;
         failures++;
@@ -333,9 +333,9 @@ public final class DeferredGlErrorCheckBridge implements AutoCloseable {
 
     @Override
     public synchronized void close() {
-        NativeShaderUniformBridge.endFrame();
+        GlFrameLifecycleSignals.endShaderFrame();
         deferredActive.set(null);
-        SkippedFrameUploadElisionBridge.invalidateUploads();
+        GlFrameLifecycleSignals.invalidateUploads();
         closed = true;
         installed = false;
         frameContextValid = false;

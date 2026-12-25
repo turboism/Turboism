@@ -39,12 +39,20 @@ def write_buildsrc(root: Path) -> None:
         shutil.copy2(source, boundary / source.name)
 
 
-def write_project(project: Path, source: str = "", extra_src_dirs: tuple[str, ...] = ()) -> None:
+def write_project(
+    project: Path,
+    source: str = "",
+    extra_src_dirs: tuple[str, ...] = (),
+    extra_deps: tuple[str, ...] = (),
+) -> None:
     project.mkdir(parents=True, exist_ok=True)
     extra_block = ""
     if extra_src_dirs:
         lines = "\n".join(f'    java.srcDir("{src_dir}")' for src_dir in extra_src_dirs)
-        extra_block = f"\nsourceSets.main {{\n{lines}\n}}\n"
+        extra_block += f"\nsourceSets.main {{\n{lines}\n}}\n"
+    if extra_deps:
+        dep_lines = "\n".join(f"    {dep}" for dep in extra_deps)
+        extra_block += f"\ndependencies {{\n{dep_lines}\n}}\n"
     (project / "build.gradle.kts").write_text(
         "plugins {\n    `java-library`\n}\n" + extra_block,
         encoding="utf-8",
@@ -72,19 +80,34 @@ def write_fixture_build(
     resource_source: str,
     runtime_sources: tuple[tuple[str, str], ...] = (),
     shared_plugin_sources: tuple[tuple[str, str], ...] = (),
+    bootstrap_deps: tuple[str, ...] = (
+        'implementation(project(":runtime"))',
+        'implementation(project(":sdk"))',
+        'implementation(project(":core-contract"))',
+    ),
+    event_processor_deps: tuple[str, ...] = ('implementation(project(":sdk"))',),
+    policy_transform: tuple[str, str] | None = None,
 ) -> None:
     policy = root / "gradle/module-boundaries.gradle.kts"
     policy.parent.mkdir()
-    policy.write_bytes(BOUNDARY_SCRIPT.read_bytes())
+    policy_bytes = BOUNDARY_SCRIPT.read_bytes()
+    if policy_transform is not None:
+        old_text, new_text = policy_transform
+        text = policy_bytes.decode("utf-8")
+        if old_text not in text:
+            raise AssertionError(f"policy_transform target not found: {old_text!r}")
+        policy_bytes = text.replace(old_text, new_text, 1).encode("utf-8")
+    policy.write_bytes(policy_bytes)
     write_buildsrc(root)
     (root / "settings.gradle.kts").write_text(
         'rootProject.name = "boundary-fixture"\n'
-        'include(":sdk", ":runtime", ":core-contract", ":persistence-core", '
-        '":compatibility-policy", ":plugins:fixture")\n'
-        # The kernel and admission-policy gates read the consolidated ``core/`` layout, so the
-        # fixture projects have to live there too instead of at the top level.
+        'include(":bootstrap", ":sdk", ":runtime", ":core-contract", ":persistence-core", '
+        '":compatibility-policy", ":event-processor", ":plugins:fixture")\n'
+        # The kernel, admission-policy, and event-processor gates read the consolidated ``core/``
+        # layout, so the fixture projects have to live there too instead of at the top level.
         'project(":persistence-core").projectDir = file("core/persistence")\n'
-        'project(":compatibility-policy").projectDir = file("core/compatibility-policy")\n',
+        'project(":compatibility-policy").projectDir = file("core/compatibility-policy")\n'
+        'project(":event-processor").projectDir = file("core/event-processor")\n',
         encoding="utf-8",
     )
     (root / "build.gradle.kts").write_text(
@@ -95,6 +118,8 @@ def write_fixture_build(
     write_project(root / "sdk")
     write_project(root / "runtime")
     write_project(root / "core-contract")
+    write_project(root / "bootstrap", extra_deps=bootstrap_deps)
+    write_project(root / "core/event-processor", extra_deps=event_processor_deps)
     # The kernel and admission-policy gates need a minimal, contract-clean tree to pass, and the
     # script depends on their classes, so both are compiled by every fixture.
     write_project(
@@ -131,11 +156,27 @@ def run_gradle(
     resource_source: str = "",
     runtime_sources: tuple[tuple[str, str], ...] = (),
     shared_plugin_sources: tuple[tuple[str, str], ...] = (),
+    bootstrap_deps: tuple[str, ...] = (
+        'implementation(project(":runtime"))',
+        'implementation(project(":sdk"))',
+        'implementation(project(":core-contract"))',
+    ),
+    event_processor_deps: tuple[str, ...] = ('implementation(project(":sdk"))',),
+    policy_transform: tuple[str, str] | None = None,
 ) -> None:
     """Run one fixture build; ``expected`` empty means the boundary task must pass."""
     with tempfile.TemporaryDirectory(prefix=f"turboism-boundary-{name}-") as directory:
         root = Path(directory)
-        write_fixture_build(root, plugin_source, resource_source, runtime_sources, shared_plugin_sources)
+        write_fixture_build(
+            root,
+            plugin_source,
+            resource_source,
+            runtime_sources,
+            shared_plugin_sources,
+            bootstrap_deps=bootstrap_deps,
+            event_processor_deps=event_processor_deps,
+            policy_transform=policy_transform,
+        )
         result = subprocess.run(
             [str(GRADLEW), "-p", str(root), "--offline", "--no-daemon", "checkModuleBoundaries", "--console=plain"],
             cwd=ROOT,
@@ -523,6 +564,49 @@ def main() -> None:
             ),
             expected="Runtime sub-package violation in runtime/.../adapter/cubism/optimization/camera/Fixture.java",
         ),
+        lambda: run_gradle(
+            "optimization-root-subpackage-import",
+            "class Fixture {}\n",
+            runtime_sources=(
+                (
+                    "adapter/cubism/optimization/RootLeak.java",
+                    "package dev.turboism.adapter.cubism.optimization;\n\n"
+                    "import dev.turboism.adapter.cubism.optimization.camera.CameraHelper;\n\n"
+                    "final class RootLeak {}\n",
+                ),
+            ),
+            expected="Runtime sub-package violation in runtime/.../adapter/cubism/optimization/RootLeak.java",
+        ),
+        # Module dependency gates for :bootstrap and :event-processor.
+        lambda: run_gradle(
+            "bootstrap-plugin-dependency-rejected",
+            "class Fixture {}\n",
+            bootstrap_deps=(
+                'implementation(project(":runtime"))',
+                'implementation(project(":sdk"))',
+                'implementation(project(":core-contract"))',
+                'implementation(project(":plugins:fixture"))',
+            ),
+            expected="Bootstrap :bootstrap may not depend on project component :plugins:fixture from implementation",
+        ),
+        lambda: run_gradle(
+            "event-processor-runtime-dependency-rejected",
+            "class Fixture {}\n",
+            event_processor_deps=(
+                'implementation(project(":sdk"))',
+                'implementation(project(":runtime"))',
+            ),
+            expected="Event-processor :event-processor may not depend on project component :runtime from implementation",
+        ),
+        lambda: run_gradle(
+            "event-processor-core-contract-dependency-rejected",
+            "class Fixture {}\n",
+            event_processor_deps=(
+                'implementation(project(":sdk"))',
+                'implementation(project(":core-contract"))',
+            ),
+            expected="Event-processor :event-processor may not depend on project component :core-contract from implementation",
+        ),
         # Stale waiver ratchet: removing a waived import without deleting the waiver must fail.
         lambda: run_gradle(
             "runtime-subpackage-stale-waiver",
@@ -533,6 +617,10 @@ def main() -> None:
                     "package dev.turboism.adapter.cubism.mesh;\n\n"
                     "final class MeshToolCoordinator {}\n",
                 ),
+            ),
+            policy_transform=(
+                "private val runtimeSubPackageWaivers: Map<String, Set<String>> =\n    mapOf(",
+                'private val runtimeSubPackageWaivers: Map<String, Set<String>> =\n    mapOf(\n        "adapter/cubism/mesh/MeshToolCoordinator.java" to setOf("ui/mesh/"),',
             ),
             expected="Stale runtimeSubPackageWaivers entry for runtime/.../adapter/cubism/mesh/MeshToolCoordinator.java -> ui/mesh/",
         ),
@@ -611,9 +699,9 @@ def main() -> None:
             expected="Forbidden fully-qualified reference 'dev.turboism.core.mesh.MeshOps.apply'",
         ),
         # Positive cases: excluded source prefixes, allowed target prefixes, shared root
-        # optimization imports, and active waivers must all pass cleanly.
+        # optimization imports, and valid :bootstrap / :event-processor boundaries must pass cleanly.
         lambda: run_gradle(
-            "runtime-subpackage-allowed-and-waived-ok",
+            "runtime-subpackage-allowed-ok",
             "class Fixture {}\n",
             runtime_sources=(
                 (
@@ -642,6 +730,12 @@ def main() -> None:
                     "final class Fixture {}\n",
                 ),
                 (
+                    "adapter/cubism/optimization/SharedRoot.java",
+                    "package dev.turboism.adapter.cubism.optimization;\n\n"
+                    "import dev.turboism.adapter.cubism.optimization.BytecodePatchRouter;\n\n"
+                    "final class SharedRoot {}\n",
+                ),
+                (
                     "adapter/cubism/optimization/camera/Fixture.java",
                     "package dev.turboism.adapter.cubism.optimization.camera;\n\n"
                     "import dev.turboism.adapter.cubism.optimization.BytecodePatchRouter;\n"
@@ -651,7 +745,7 @@ def main() -> None:
                 (
                     "adapter/cubism/mesh/MeshToolCoordinator.java",
                     "package dev.turboism.adapter.cubism.mesh;\n\n"
-                    "import dev.turboism.ui.mesh.MeshToolToolbarCoordinator;\n\n"
+                    "import dev.turboism.ui.contribution.MeshToolToolbarCoordinator;\n\n"
                     "final class MeshToolCoordinator {}\n",
                 ),
             ),

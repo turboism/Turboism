@@ -8,7 +8,7 @@ import dev.turboism.sdk.cubism.mesh.SelectionMode;
 import dev.turboism.sdk.cubism.mesh.VertexSelection;
 import dev.turboism.sdk.cubism.model.Drawable;
 import dev.turboism.sdk.plugin.Registration;
-import dev.turboism.ui.mesh.MeshToolToolbarCoordinator;
+import dev.turboism.ui.contribution.MeshToolToolbarCoordinator;
 import java.util.ArrayDeque;
 import java.util.Comparator;
 import java.util.HashMap;

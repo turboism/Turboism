@@ -2,7 +2,6 @@ package dev.turboism.adapter.cubism.optimization.modelopen;
 
 import dev.turboism.adapter.cubism.optimization.BytecodePatchRouter;
 import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
-import dev.turboism.adapter.cubism.optimization.psd.PsdOptimizationTransformer;
 import java.security.ProtectionDomain;
 import java.util.LinkedHashSet;
 import java.util.Set;
@@ -16,10 +15,9 @@ import java.util.Set;
  * deserialization, buffered archive reading, and zero-copy archive reads across Cubism
  * {@code 5.0.00} through {@code 5.3.05}.</p>
  *
- * <p>The dispatch lives in one {@link BytecodePatchRouter} declaration. The declaration states the
- * three facts the former branch chain hid: an exact class name owns its patcher chain, a candidate
- * patcher releases the class when its shape gate declines, and the PSD family is the tail that
- * accepts every remaining class.</p>
+ * <p>The dispatch lives in one {@link BytecodePatchRouter} declaration. The declaration states
+ * how exact class names own their patcher chains and how candidate patchers release classes when
+ * their shape gates decline.</p>
  */
 public final class ModelOpenAccelerationTransformer implements TargetedClassFileTransformer {
 
@@ -58,8 +56,6 @@ public final class ModelOpenAccelerationTransformer implements TargetedClassFile
             .candidate(ParameterPaletteCoalescePatcher::isSupportedTarget, ParameterPaletteCoalescePatcher::tryPatch)
             .candidate(DeserializeGcElisionPatcher::isCandidateTarget, DeserializeGcElisionPatcher::tryPatch)
             .claim(SaxBuilderFastPatcher::isCandidateTarget, SaxBuilderFastPatcher::tryPatch)
-            .otherwise((internalName, loader, classfileBuffer) ->
-                    PsdOptimizationTransformer.tryTransform(loader, internalName, classfileBuffer))
             .build();
 
     private static final Set<String> TARGET_INTERNAL_NAMES = buildTargetInternalNames();
@@ -71,7 +67,6 @@ public final class ModelOpenAccelerationTransformer implements TargetedClassFile
         names.add(ExtendedInterpolationParallelPatcher.EXT_INTERP_EXTENSION);
         names.add(ParameterPaletteCoalescePatcher.UPDATE_MANAGER);
         names.add(ParameterPaletteCoalescePatcher.DOC_LOAD_CONTROLLER);
-        names.addAll(PsdOptimizationTransformer.ALL_TARGETS);
         return Set.copyOf(names);
     }
 

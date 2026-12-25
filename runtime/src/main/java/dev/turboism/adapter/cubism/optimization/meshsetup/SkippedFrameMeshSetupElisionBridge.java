@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.meshsetup;
 
-import dev.turboism.adapter.cubism.optimization.modelupdate.ModelUpdateSkipBridge;
+import dev.turboism.adapter.cubism.optimization.OptimizationPropertyKeys;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
@@ -370,7 +370,8 @@ public final class SkippedFrameMeshSetupElisionBridge implements AutoCloseable {
         try {
             final AtomicBoolean flag = skippedFrameSlot;
             if (flag != null) return flag.get();
-            final Object slot = System.getProperties().get(ModelUpdateSkipBridge.SKIPPED_FRAME_PROPERTY);
+            final Object slot =
+                    System.getProperties().get(OptimizationPropertyKeys.MODEL_UPDATE_SKIPPED_FRAME_PROPERTY);
             if (!(slot instanceof AtomicBoolean published)) return false;
             skippedFrameSlot = published;
             return published.get();
@@ -384,7 +385,8 @@ public final class SkippedFrameMeshSetupElisionBridge implements AutoCloseable {
         try {
             final AtomicLong counter = skippedFrameEpochSlot;
             if (counter != null) return counter.get();
-            final Object slot = System.getProperties().get(ModelUpdateSkipBridge.SKIPPED_FRAME_EPOCH_PROPERTY);
+            final Object slot =
+                    System.getProperties().get(OptimizationPropertyKeys.MODEL_UPDATE_SKIPPED_FRAME_EPOCH_PROPERTY);
             if (!(slot instanceof AtomicLong published)) return 0L;
             skippedFrameEpochSlot = published;
             return published.get();

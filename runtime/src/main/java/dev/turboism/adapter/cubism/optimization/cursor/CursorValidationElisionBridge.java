@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.cursor;
 
-import dev.turboism.adapter.cubism.optimization.drag.EditDragResponsivenessBridge;
+import dev.turboism.adapter.cubism.optimization.CanvasDragState;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.awt.AWTEvent;
 import java.awt.Component;
@@ -83,7 +83,7 @@ public final class CursorValidationElisionBridge implements AutoCloseable {
 
     /** Creates the production cursor validation bridge backed by active-drag tracking. */
     public CursorValidationElisionBridge() {
-        this(EditDragResponsivenessBridge::isAnyCanvasDragging, false);
+        this(CanvasDragState::isAnyCanvasDragging, false);
     }
 
     CursorValidationElisionBridge(final BooleanSupplier dragActiveSupplier, final boolean assumeListenerForTest) {

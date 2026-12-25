@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.optimization.DeferredGlErrorReporter;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
@@ -177,7 +178,7 @@ class UniformLocationHookBridgeTest {
     private UniformLocationHookBridge deferredBridge(boolean coverage) throws Exception {
         MethodHandles.Lookup lookup = MethodHandles.publicLookup();
         MethodHandles.Lookup own = MethodHandles.lookup();
-        var deferred = new UniformLocationHookBridge.DeferredAccessors(
+        var deferred = new DeferredGlErrorReporter.DeferredAccessors(
                 lookup.findVirtual(GL.class, "glGetError", MethodType.methodType(int.class))
                         .asType(MethodType.methodType(int.class, Object.class)),
                 Logger.a,

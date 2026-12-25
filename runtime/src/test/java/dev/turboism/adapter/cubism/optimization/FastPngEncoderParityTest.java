@@ -1,4 +1,4 @@
-package dev.turboism.adapter.cubism.optimization.image;
+package dev.turboism.adapter.cubism.optimization;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;

@@ -514,8 +514,7 @@ public final class AtlasDirectCompositingPatcher {
 
     private static final class TextureUpdateScan extends ClassVisitor {
         private static final String PAGE_LAMBDA = OptimizationHostNames.PAGE_LAMBDA;
-        private static final String LEGACY_PARALLELIZER =
-                "dev/turboism/adapter/cubism/optimization/export/AtlasRebuildParallelizer";
+        private static final String LEGACY_PARALLELIZER = Type.getInternalName(AtlasRebuildParallelizer.class);
         private boolean hasAtlasListField;
         private boolean hasRunMethod;
         private boolean callsPageLambda;

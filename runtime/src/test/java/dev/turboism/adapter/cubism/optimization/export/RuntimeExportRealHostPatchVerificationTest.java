@@ -6,6 +6,10 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.optimization.CompositeTargetedClassFileTransformer;
+import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
+import dev.turboism.adapter.cubism.optimization.atlas.AtlasParallelTransformer;
+import dev.turboism.adapter.cubism.optimization.save.SaveAccelerationTransformer;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.reflect.Constructor;
@@ -90,7 +94,10 @@ final class RuntimeExportRealHostPatchVerificationTest {
                 releaseJars.size() == EXPECTED_TOTAL_JARS,
                 "Expected 21 local Cubism host JARs, found " + releaseJars.size());
 
-        final RuntimeExportAccelerationTransformer transformer = new RuntimeExportAccelerationTransformer();
+        final TargetedClassFileTransformer transformer = CompositeTargetedClassFileTransformer.of(
+                new RuntimeExportAccelerationTransformer(),
+                new SaveAccelerationTransformer(),
+                new AtlasParallelTransformer());
         final List<String> manifestLines = new ArrayList<>();
 
         for (final Map.Entry<String, Path> release : releaseJars.entrySet()) {

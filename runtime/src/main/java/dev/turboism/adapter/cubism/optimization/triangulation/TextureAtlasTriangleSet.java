@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.triangulation;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
-import dev.turboism.adapter.cubism.optimization.atlas.TextureAtlasLoading;
+import dev.turboism.adapter.cubism.optimization.TextureAtlasInitializationScope;
 import dev.turboism.core.reflect.CodeSources;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.HostArtifactDigest;
@@ -76,7 +76,7 @@ public final class TextureAtlasTriangleSet extends LinkedHashSet<Object> {
 
     /** Uses the reviewed collection only for triangle lists created while opening the atlas. */
     public static LinkedHashSet<Object> forAtlas(final LinkedHashSet<Object> original, final Class<?> owner) {
-        if (!TextureAtlasLoading.isInitializing()) return original;
+        if (!TextureAtlasInitializationScope.isInitializing()) return original;
         return HASHES.get(owner)
                 .<LinkedHashSet<Object>>map(TextureAtlasTriangleSet::new)
                 .orElse(original);

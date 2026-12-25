@@ -8,7 +8,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.optimization.atlas.cache.AtlasCacheReuseTransformer;
 import dev.turboism.adapter.cubism.optimization.atlas.image.AtlasTileBboxTransformer;
-import dev.turboism.adapter.cubism.optimization.export.RuntimeExportAccelerationTransformer;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URL;
@@ -65,7 +64,7 @@ final class AtlasDirectCompositingHostVerificationTest {
         final AtlasCacheReuseTransformer reuseTransformer = new AtlasCacheReuseTransformer();
         final AtlasTileBboxTransformer bboxTransformer = new AtlasTileBboxTransformer();
         final TextureAtlasLoadingTransformer loadingTransformer = new TextureAtlasLoadingTransformer(true);
-        final RuntimeExportAccelerationTransformer exportTransformer = new RuntimeExportAccelerationTransformer();
+        final AtlasParallelTransformer exportTransformer = new AtlasParallelTransformer();
 
         for (final Map.Entry<String, Path> entry : releaseJars.entrySet()) {
             final String version = entry.getKey();

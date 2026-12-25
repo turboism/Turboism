@@ -3,7 +3,7 @@ package dev.turboism.adapter.cubism.optimization.triangulation;
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
-import dev.turboism.adapter.cubism.optimization.atlas.TextureAtlasLoading;
+import dev.turboism.adapter.cubism.optimization.TextureAtlasInitializationScope;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -23,7 +23,7 @@ final class TriangulationAngleGuardPatcher implements Opcodes {
             "dev/turboism/adapter/cubism/optimization/triangulation/LazyTriangulationEdgeBridge";
     private static final String HELPER =
             "dev/turboism/adapter/cubism/optimization/triangulation/TriangulationAngleGuard";
-    private static final String ATLAS_BRIDGE = Type.getInternalName(TextureAtlasLoading.class);
+    private static final String ATLAS_BRIDGE = Type.getInternalName(TextureAtlasInitializationScope.class);
     private static final String ATLAS_ACTIVE = "isInitializing";
     private static final String BOOLEAN_METHOD = "()Z";
 

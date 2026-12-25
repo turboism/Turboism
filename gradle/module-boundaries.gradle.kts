@@ -374,6 +374,19 @@ private val runtimeSubPackageRules: List<RuntimeSubPackageRule> =
             setOf("adapter/cubism/", "adapter/jdk/"),
             "adapter.bytecode must stay a leaf package without importing adapter.cubism or adapter.jdk",
         ),
+        RuntimeSubPackageRule(
+            sourcePrefix = "adapter/cubism/optimization/",
+            forbiddenPrefixes =
+                runtimeClassifiedOptimizationSubPackages
+                    .map { "adapter/cubism/optimization/$it/" }
+                    .toSet(),
+            message =
+                "shared optimization root must stay a one-way leaf without importing optimization sub-packages",
+            excludedSourcePrefixes =
+                runtimeClassifiedOptimizationSubPackages
+                    .map { "adapter/cubism/optimization/$it/" }
+                    .toSet(),
+        ),
     ) + runtimeOptimizationSubPackageRules
 
 /**
@@ -384,80 +397,9 @@ private val runtimeSubPackageRules: List<RuntimeSubPackageRule> =
  */
 private val runtimeSubPackageWaivers: Map<String, Set<String>> =
     mapOf(
-        // Tracked debt until MeshToolToolbarCoordinator moves from ui/mesh/ to ui/contribution/.
-        "adapter/cubism/mesh/MeshToolCoordinator.java" to setOf("ui/mesh/"),
-        // Non-regressing baseline for existing cross-sibling edges inside
-        // adapter/cubism/optimization/.
-        "adapter/cubism/optimization/animation/AnimationAccelerationTarget.java" to
-            setOf("adapter/cubism/optimization/drag/"),
-        "adapter/cubism/optimization/cursor/CursorValidationElisionBridge.java" to
-            setOf("adapter/cubism/optimization/drag/"),
-        "adapter/cubism/optimization/deferred/DeferredGlErrorCheckBridge.java" to
-            setOf(
-                "adapter/cubism/optimization/shader/",
-                "adapter/cubism/optimization/uniform/",
-                "adapter/cubism/optimization/uploadelision/",
-            ),
-        "adapter/cubism/optimization/deferred/DeferredGlErrorCheckTarget.java" to
-            setOf("adapter/cubism/optimization/uniform/"),
-        "adapter/cubism/optimization/deferred/DeferredGlErrorCheckTransformer.java" to
-            setOf("adapter/cubism/optimization/uniform/"),
-        "adapter/cubism/optimization/drag/EditDragResponsivenessTransformer.java" to
-            setOf("adapter/cubism/optimization/inputpath/"),
-        "adapter/cubism/optimization/export/AtlasParallelPatcher.java" to
-            setOf("adapter/cubism/optimization/atlas/"),
-        "adapter/cubism/optimization/export/AtlasRebuildParallelizer.java" to
-            setOf("adapter/cubism/optimization/atlas/"),
-        "adapter/cubism/optimization/export/ExportCloneBypassPatcher.java" to
-            setOf("adapter/cubism/optimization/image/"),
-        "adapter/cubism/optimization/export/FastPngExporter.java" to
-            setOf(
-                "adapter/cubism/optimization/image/",
-                "adapter/cubism/optimization/save/",
-            ),
-        "adapter/cubism/optimization/export/RuntimeExportAccelerationTransformer.java" to
-            setOf("adapter/cubism/optimization/save/"),
-        "adapter/cubism/optimization/geometry/WarpPositionProjectionTransformer.java" to
-            setOf("adapter/cubism/optimization/interpolation/"),
-        "adapter/cubism/optimization/memory/PartsPaletteHelper.java" to
-            setOf("adapter/cubism/optimization/readback/"),
-        "adapter/cubism/optimization/meshsetup/SkippedFrameMeshSetupElisionBridge.java" to
-            setOf("adapter/cubism/optimization/modelupdate/"),
-        "adapter/cubism/optimization/modelopen/FloatArrayDeserializerBridge.java" to
-            setOf("adapter/cubism/optimization/export/"),
-        "adapter/cubism/optimization/modelopen/IntArrayDeserializerBridge.java" to
-            setOf("adapter/cubism/optimization/export/"),
-        "adapter/cubism/optimization/modelopen/ModelOpenAccelerationTransformer.java" to
-            setOf("adapter/cubism/optimization/psd/"),
-        "adapter/cubism/optimization/modelopen/StreamingXmlDeserializeBridge.java" to
-            setOf("adapter/cubism/optimization/export/"),
-        "adapter/cubism/optimization/physics/PhysicsAccelerationTarget.java" to
-            setOf("adapter/cubism/optimization/drag/"),
-        "adapter/cubism/optimization/physicsopen/PhysicsOpenTarget.java" to
-            setOf("adapter/cubism/optimization/drag/"),
-        "adapter/cubism/optimization/physicsviewer/PhysicsViewerTarget.java" to
-            setOf("adapter/cubism/optimization/drag/"),
-        "adapter/cubism/optimization/psd/PsdImageOps.java" to
-            setOf("adapter/cubism/optimization/export/"),
-        "adapter/cubism/optimization/readback/AsyncReadbackBridge.java" to
-            setOf("adapter/cubism/optimization/drag/"),
-        "adapter/cubism/optimization/save/ImageSaveFastPngSupport.java" to
-            setOf("adapter/cubism/optimization/image/"),
-        "adapter/cubism/optimization/sorting/SortingInfoCacheTransformer.java" to
-            setOf("adapter/cubism/optimization/modelupdate/"),
-        "adapter/cubism/optimization/triangulation/ExactVictimTriangleSet.java" to
-            setOf("adapter/cubism/optimization/atlas/"),
-        "adapter/cubism/optimization/triangulation/TextureAtlasTriangleSet.java" to
-            setOf("adapter/cubism/optimization/atlas/"),
-        "adapter/cubism/optimization/triangulation/TriangulationAngleGuardPatcher.java" to
-            setOf("adapter/cubism/optimization/atlas/"),
-        "adapter/cubism/optimization/uniform/UniformLocationHookBridge.java" to
-            setOf(
-                "adapter/cubism/optimization/shader/",
-                "adapter/cubism/optimization/uploadelision/",
-            ),
-        "adapter/cubism/optimization/uploadelision/SkippedFrameUploadElisionBridge.java" to
-            setOf("adapter/cubism/optimization/modelupdate/"),
+        // Empty on purpose: all 31 sub-package waivers (ui/mesh and cross-sibling
+        // adapter/cubism/optimization/* edges) have been cleared. Keep it empty — a new waiver
+        // needs a documented reason and its own removal plan.
     )
 
 private fun checkModuleBoundaries(project: Project) {
@@ -534,6 +476,38 @@ private fun checkProjectDependencies(subproject: Project, state: BoundaryState) 
                 config,
                 subproject,
                 setOf(":compatibility-policy", ":sdk"),
+                state,
+            )
+        }
+        subproject.path == ":event-processor" -> {
+            // The compile-time event annotation processor reads frozen SDK annotations only;
+            // it must never reach into :runtime, :core-contract, or external libraries.
+            checkDeclaredBoundaryDependencies(
+                subproject,
+                setOf(":sdk"),
+                "Event-processor",
+                state,
+            )
+            checkResolvedBoundaryComponents(
+                config,
+                subproject,
+                setOf(":event-processor", ":sdk"),
+                state,
+            )
+        }
+        subproject.path == ":bootstrap" -> {
+            // Agent composition links only :runtime, :sdk, and :core-contract; plugins and
+            // unreviewed external libraries stay outside the bootstrap compile boundary.
+            checkDeclaredBoundaryDependencies(
+                subproject,
+                setOf(":runtime", ":sdk", ":core-contract"),
+                "Bootstrap",
+                state,
+            )
+            checkResolvedBoundaryComponents(
+                config,
+                subproject,
+                setOf(":bootstrap", ":runtime", ":sdk", ":core-contract"),
                 state,
             )
         }

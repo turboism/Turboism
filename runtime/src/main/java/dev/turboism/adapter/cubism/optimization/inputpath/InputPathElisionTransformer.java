@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.inputpath;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
+import dev.turboism.adapter.cubism.optimization.ComposedShapeHooks;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
@@ -45,6 +46,10 @@ import org.objectweb.asm.Opcodes;
 public final class InputPathElisionTransformer implements ClassFileTransformer {
 
     private static final String CONTRACT_ID = "input-path-elision";
+
+    static {
+        ComposedShapeHooks.registerInputPathCursorShapeProvider(InputPathElisionTransformer::composedCursorShape);
+    }
 
     /** Opt-in system property; the experiment is off by default. */
     public static final String ENABLE_PROPERTY = "turboism.validation.inputPathElision";

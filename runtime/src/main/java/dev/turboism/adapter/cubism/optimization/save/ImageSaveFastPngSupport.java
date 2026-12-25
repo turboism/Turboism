@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.save;
 
-import dev.turboism.adapter.cubism.optimization.image.FastPngEncoder;
+import dev.turboism.adapter.cubism.optimization.FastPngEncoder;
+import dev.turboism.adapter.cubism.optimization.PreparedPngChannel;
 import java.awt.image.BufferedImage;
 import java.io.BufferedOutputStream;
 import java.io.File;
@@ -25,7 +26,6 @@ public final class ImageSaveFastPngSupport {
 
     private static final String PNG_FORMAT = "png";
     private static final int FILE_BUFFER_BYTES = 64 * 1024;
-    private static volatile PreparedPngConsumer preparedPngConsumer;
 
     /** Consumes an already encoded PNG payload prepared by the export pipeline. */
     @FunctionalInterface
@@ -48,7 +48,7 @@ public final class ImageSaveFastPngSupport {
      * @param consumer consumer callback, or {@code null} to clear registration
      */
     public static void registerPreparedPngConsumer(final PreparedPngConsumer consumer) {
-        preparedPngConsumer = consumer;
+        PreparedPngChannel.register(consumer == null ? null : consumer::tryConsume);
     }
 
     /**
@@ -66,8 +66,7 @@ public final class ImageSaveFastPngSupport {
         }
         try {
             if (output instanceof OutputStream out) {
-                final PreparedPngConsumer consumer = preparedPngConsumer;
-                if (consumer != null && consumer.tryConsume(out)) {
+                if (PreparedPngChannel.tryConsume(out)) {
                     out.flush();
                     return RESULT_WRITTEN;
                 }

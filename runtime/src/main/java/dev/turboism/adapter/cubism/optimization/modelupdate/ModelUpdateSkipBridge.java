@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.optimization.modelupdate;
 import dev.turboism.adapter.cubism.lifecycle.ProjectFileLifecycleCoordinator;
 import dev.turboism.adapter.cubism.optimization.ExternalMutationVersion;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationPropertyKeys;
 import dev.turboism.adapter.cubism.optimization.modelupdate.ModelUpdateSkipTarget.Dep;
 import dev.turboism.adapter.cubism.optimization.modelupdate.UnchangedFramePredicate.Decision;
 import dev.turboism.adapter.cubism.optimization.modelupdate.UnchangedFramePredicate.Frame;
@@ -57,14 +58,15 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
      * it at render time; it is set {@code false} at every predicate entry and
      * only set {@code true} on the real skip path (never in probe mode).
      */
-    public static final String SKIPPED_FRAME_PROPERTY = "turboism.model-update-skip.frame-skipped";
+    public static final String SKIPPED_FRAME_PROPERTY = OptimizationPropertyKeys.MODEL_UPDATE_SKIPPED_FRAME_PROPERTY;
     /**
      * Slot for a monotonic {@link AtomicLong} incremented immediately before
      * {@link #SKIPPED_FRAME_PROPERTY} becomes {@code true} on each real skipped
      * frame. Render-time hooks use it to cache per-frame validation across meshes
      * in the same render pass.
      */
-    public static final String SKIPPED_FRAME_EPOCH_PROPERTY = "turboism.model-update-skip.frame-skipped-epoch";
+    public static final String SKIPPED_FRAME_EPOCH_PROPERTY =
+            OptimizationPropertyKeys.MODEL_UPDATE_SKIPPED_FRAME_EPOCH_PROPERTY;
     /**
      * Slot for an {@link java.util.concurrent.atomic.AtomicLong} incremented by host live-preview
      * hooks (such as {@code CColorChooser}) that mutate model forms without updating the document

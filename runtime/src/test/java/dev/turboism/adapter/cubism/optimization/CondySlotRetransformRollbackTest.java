@@ -32,7 +32,6 @@ import static org.objectweb.asm.Opcodes.V1_8;
 import dev.turboism.adapter.cubism.optimization.deferred.DeferredGlErrorCheckBridge;
 import dev.turboism.adapter.cubism.optimization.deferred.DeferredGlErrorCheckTarget;
 import dev.turboism.adapter.cubism.optimization.deferred.DeferredGlErrorCheckTransformer;
-import dev.turboism.adapter.cubism.optimization.uniform.DeferredGlErrorReporter;
 import dev.turboism.adapter.cubism.optimization.uniform.UniformLocationHookBridge;
 import dev.turboism.adapter.cubism.optimization.uniform.UniformLocationLifecycleTransformer;
 import dev.turboism.mapping.verification.HostArtifactDigest;
@@ -140,8 +139,8 @@ final class CondySlotRetransformRollbackTest {
                             lookup.findVirtual(contextType, "isCreated", MethodType.methodType(boolean.class))
                                     .asType(MethodType.methodType(boolean.class, Object.class)));
             final Object logger = loggerType.getField("a").get(null);
-            final UniformLocationHookBridge.DeferredAccessors deferredAccessors =
-                    new UniformLocationHookBridge.DeferredAccessors(
+            final DeferredGlErrorReporter.DeferredAccessors deferredAccessors =
+                    new DeferredGlErrorReporter.DeferredAccessors(
                             lookup.findVirtual(glType, "glGetError", MethodType.methodType(int.class))
                                     .asType(MethodType.methodType(int.class, Object.class)),
                             logger,
@@ -451,12 +450,12 @@ final class CondySlotRetransformRollbackTest {
 
     private static DeferredGlErrorCheckBridge newBridgeInstance(
             final DeferredGlErrorReporter.FrameContextAccessors frameAccessors,
-            final UniformLocationHookBridge.DeferredAccessors deferredAccessors,
+            final DeferredGlErrorReporter.DeferredAccessors deferredAccessors,
             final Class<?> supportedGlType)
             throws Exception {
         final var ctor = DeferredGlErrorCheckBridge.class.getDeclaredConstructor(
                 DeferredGlErrorReporter.FrameContextAccessors.class,
-                UniformLocationHookBridge.DeferredAccessors.class,
+                DeferredGlErrorReporter.DeferredAccessors.class,
                 Class.class);
         ctor.setAccessible(true);
         return ctor.newInstance(frameAccessors, deferredAccessors, supportedGlType);

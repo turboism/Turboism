@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.interpolation;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
+import dev.turboism.adapter.cubism.optimization.ComposedShapeHooks;
 import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.BytecodeContractTable;
@@ -16,6 +17,11 @@ import org.objectweb.asm.*;
 public final class MeshInterpolationTransformer implements TargetedClassFileTransformer {
 
     static final String CONTRACT_ID = "mesh-interpolation";
+
+    static {
+        ComposedShapeHooks.registerMeshInterpolationShapeProvider(MeshInterpolationTransformer::composedShape);
+    }
+
     public static final String OWNER = NativeMeshInterpolationBridge.EXTENSION.replace('.', '/');
     private static final java.util.Map<String, java.util.List<String>> REVIEWED_CLASSES =
             dev.turboism.adapter.cubism.optimization.TargetClassTable.load("mesh-interpolation");

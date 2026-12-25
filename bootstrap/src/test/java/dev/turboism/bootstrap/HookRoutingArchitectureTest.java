@@ -5,10 +5,13 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
+import dev.turboism.adapter.cubism.optimization.atlas.AtlasParallelTransformer;
 import dev.turboism.adapter.cubism.optimization.atlas.TextureAtlasLoadingTransformer;
 import dev.turboism.adapter.cubism.optimization.export.RuntimeExportAccelerationTransformer;
 import dev.turboism.adapter.cubism.optimization.meshedit.MeshEditAccelerationTransformer;
 import dev.turboism.adapter.cubism.optimization.modelopen.ModelOpenAccelerationTransformer;
+import dev.turboism.adapter.cubism.optimization.psd.PsdOptimizationTransformer;
+import dev.turboism.adapter.cubism.optimization.save.SaveAccelerationTransformer;
 import dev.turboism.adapter.cubism.optimization.triangulation.TextureAtlasTriangleSetTransformer;
 import dev.turboism.adapter.cubism.optimization.triangulation.TriangulationSpatialIndexTransformer;
 import dev.turboism.adapter.cubism.partstree.PartsTreeCustomObjectHostProfile;
@@ -76,7 +79,10 @@ class HookRoutingArchitectureTest {
 
         final List<TargetedClassFileTransformer> loadTimeTransformers = List.of(
                 new ModelOpenAccelerationTransformer(),
+                new PsdOptimizationTransformer(),
                 new RuntimeExportAccelerationTransformer(),
+                new SaveAccelerationTransformer(),
+                new AtlasParallelTransformer(),
                 new MeshEditAccelerationTransformer(),
                 new TextureAtlasLoadingTransformer(true),
                 new TextureAtlasLoadingTransformer(false),
@@ -185,7 +191,10 @@ class HookRoutingArchitectureTest {
 
         final List<TargetedClassFileTransformer> transformers = List.of(
                 new ModelOpenAccelerationTransformer(),
+                new PsdOptimizationTransformer(),
                 new RuntimeExportAccelerationTransformer(),
+                new SaveAccelerationTransformer(),
+                new AtlasParallelTransformer(),
                 new MeshEditAccelerationTransformer(),
                 new TextureAtlasLoadingTransformer(true),
                 new TextureAtlasTriangleSetTransformer(true),

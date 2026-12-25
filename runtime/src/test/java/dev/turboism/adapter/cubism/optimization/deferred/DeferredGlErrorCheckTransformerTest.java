@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.optimization.DeferredGlErrorReporter;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.uniform.UniformLocationHookBridge;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
@@ -338,14 +339,14 @@ class DeferredGlErrorCheckTransformerTest {
 
             Object context = new Object();
             var frameAccessors =
-                    new dev.turboism.adapter.cubism.optimization.uniform.DeferredGlErrorReporter.FrameContextAccessors(
+                    new dev.turboism.adapter.cubism.optimization.DeferredGlErrorReporter.FrameContextAccessors(
                             MethodHandles.dropArguments(MethodHandles.constant(Object.class, gl), 0, Object.class),
                             MethodHandles.dropArguments(MethodHandles.constant(Object.class, context), 0, Object.class),
                             MethodHandles.constant(Object.class, context),
                             MethodHandles.dropArguments(MethodHandles.constant(boolean.class, false), 0, Object.class),
                             MethodHandles.dropArguments(MethodHandles.constant(boolean.class, true), 0, Object.class));
             var logged = new java.util.ArrayList<String>();
-            var deferredAccessors = new UniformLocationHookBridge.DeferredAccessors(
+            var deferredAccessors = new DeferredGlErrorReporter.DeferredAccessors(
                     MethodHandles.lookup()
                             .findVirtual(glType, "glGetError", MethodType.methodType(int.class))
                             .asType(MethodType.methodType(int.class, Object.class)),
@@ -668,13 +669,13 @@ class DeferredGlErrorCheckTransformerTest {
             final Object altGl = new Object();
 
             final var frameAccessors =
-                    new dev.turboism.adapter.cubism.optimization.uniform.DeferredGlErrorReporter.FrameContextAccessors(
+                    new dev.turboism.adapter.cubism.optimization.DeferredGlErrorReporter.FrameContextAccessors(
                             MethodHandles.identity(Object.class),
                             MethodHandles.dropArguments(MethodHandles.constant(Object.class, ctx), 0, Object.class),
                             MethodHandles.constant(Object.class, ctx),
                             MethodHandles.dropArguments(MethodHandles.constant(boolean.class, false), 0, Object.class),
                             MethodHandles.dropArguments(MethodHandles.constant(boolean.class, true), 0, Object.class));
-            final var deferredAccessors = new UniformLocationHookBridge.DeferredAccessors(
+            final var deferredAccessors = new DeferredGlErrorReporter.DeferredAccessors(
                     MethodHandles.dropArguments(
                             MethodHandles.lookup()
                                     .findVirtual(
@@ -784,13 +785,13 @@ class DeferredGlErrorCheckTransformerTest {
             final var nextError = new java.util.concurrent.atomic.AtomicInteger(1282);
             final var logged = new java.util.ArrayList<Object>();
             final var frameAccessors =
-                    new dev.turboism.adapter.cubism.optimization.uniform.DeferredGlErrorReporter.FrameContextAccessors(
+                    new dev.turboism.adapter.cubism.optimization.DeferredGlErrorReporter.FrameContextAccessors(
                             MethodHandles.dropArguments(MethodHandles.constant(Object.class, host.gl), 0, Object.class),
                             MethodHandles.dropArguments(MethodHandles.constant(Object.class, ctx), 0, Object.class),
                             MethodHandles.constant(Object.class, ctx),
                             MethodHandles.dropArguments(MethodHandles.constant(boolean.class, false), 0, Object.class),
                             MethodHandles.dropArguments(MethodHandles.constant(boolean.class, true), 0, Object.class));
-            final var deferredAccessors = new UniformLocationHookBridge.DeferredAccessors(
+            final var deferredAccessors = new DeferredGlErrorReporter.DeferredAccessors(
                     MethodHandles.dropArguments(
                             MethodHandles.lookup()
                                     .findVirtual(
@@ -1001,14 +1002,14 @@ class DeferredGlErrorCheckTransformerTest {
 
             final Object context = new Object();
             final var frameAccessors =
-                    new dev.turboism.adapter.cubism.optimization.uniform.DeferredGlErrorReporter.FrameContextAccessors(
+                    new dev.turboism.adapter.cubism.optimization.DeferredGlErrorReporter.FrameContextAccessors(
                             MethodHandles.dropArguments(MethodHandles.constant(Object.class, gl), 0, Object.class),
                             MethodHandles.dropArguments(MethodHandles.constant(Object.class, context), 0, Object.class),
                             MethodHandles.constant(Object.class, context),
                             MethodHandles.dropArguments(MethodHandles.constant(boolean.class, false), 0, Object.class),
                             MethodHandles.dropArguments(MethodHandles.constant(boolean.class, true), 0, Object.class));
             final var logged = new java.util.ArrayList<String>();
-            final var deferredAccessors = new UniformLocationHookBridge.DeferredAccessors(
+            final var deferredAccessors = new DeferredGlErrorReporter.DeferredAccessors(
                     MethodHandles.lookup()
                             .findVirtual(glType, "glGetError", MethodType.methodType(int.class))
                             .asType(MethodType.methodType(int.class, Object.class)),

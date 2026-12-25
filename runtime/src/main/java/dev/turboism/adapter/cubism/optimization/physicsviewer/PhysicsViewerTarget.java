@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.physicsviewer;
 
+import dev.turboism.adapter.cubism.optimization.OptimizationPropertyKeys;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
-import dev.turboism.adapter.cubism.optimization.drag.EditDragResponsivenessTarget;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.util.ArrayList;
@@ -53,7 +53,7 @@ public record PhysicsViewerTarget(
         List<String> targetClasses) {
 
     /** Shared startup toggle property gating edit-mode acceleration hooks. */
-    public static final String ENABLE_PROPERTY = EditDragResponsivenessTarget.ENABLE_PROPERTY;
+    public static final String ENABLE_PROPERTY = OptimizationPropertyKeys.EDIT_DRAG_ENABLE_PROPERTY;
 
     /** Explicit validation override property for isolated physics-viewer tests. */
     public static final String VALIDATION_PROPERTY = "turboism.validation.physicsViewer";

@@ -1,9 +1,9 @@
-package dev.turboism.adapter.cubism.optimization.uniform;
+package dev.turboism.adapter.cubism.optimization;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.util.Objects;
 
@@ -43,6 +43,59 @@ public final class DeferredGlErrorReporter {
     private static final String UNMAPPED_ERROR_PREFIX = "Not impl : ";
 
     private DeferredGlErrorReporter() {}
+
+    /**
+     * Extra handles the deferred error-check path needs: the real {@code GL.glGetError} for
+     * frame-end queries, the host error logger, and the host {@code GLException(String)}
+     * constructor.
+     */
+    public record DeferredAccessors(
+            MethodHandle glGetError, Object logger, MethodHandle log, MethodHandle exceptionNew) {
+
+        /**
+         * Resolves the deferred-report host handles without initializing the Editor; returns
+         * {@code null} when any required shape is absent.
+         *
+         * @param loader the host loader attested by the verified installer
+         * @return the bound accessors, or null when the host shape is absent
+         */
+        public static DeferredAccessors resolve(final ClassLoader loader) {
+            try {
+                final Class<?> gl = Class.forName("com.jogamp.opengl.GL", false, loader);
+                final Class<?> logClass = Class.forName(OptimizationHostNames.LOG_CLASS, false, loader);
+                final Class<?> exception = Class.forName("com.jogamp.opengl.GLException", false, loader);
+                final MethodHandles.Lookup lookup = MethodHandles.publicLookup();
+                return new DeferredAccessors(
+                        lookup.findVirtual(gl, "glGetError", MethodType.methodType(int.class))
+                                .asType(MethodType.methodType(int.class, Object.class)),
+                        lookup.findStaticGetter(logClass, OptimizationHostNames.LOG_FIELD_A2, logClass)
+                                .invoke(),
+                        lookup.findStatic(
+                                        logClass,
+                                        OptimizationHostNames.LOOKUP_MEMBER_B,
+                                        MethodType.methodType(
+                                                void.class,
+                                                logClass,
+                                                Object.class,
+                                                boolean.class,
+                                                String.class,
+                                                int.class,
+                                                Object.class))
+                                .asType(MethodType.methodType(
+                                        void.class,
+                                        Object.class,
+                                        Object.class,
+                                        boolean.class,
+                                        String.class,
+                                        int.class,
+                                        Object.class)),
+                        lookup.findConstructor(exception, MethodType.methodType(void.class, String.class)));
+            } catch (Throwable absent) {
+                FatalErrors.rethrowIfFatal(absent);
+                return null;
+            }
+        }
+    }
 
     /**
      * Holds JOGL frame and GL-context accessors bound through {@link HostHandles}.
@@ -139,10 +192,7 @@ public final class DeferredGlErrorReporter {
      * @return throwable to arm for frame return, or {@code null}
      */
     public static Throwable buildReport(
-            final UniformLocationHookBridge.DeferredAccessors accessors,
-            final int error,
-            final String context,
-            final boolean throwSite) {
+            final DeferredAccessors accessors, final int error, final String context, final boolean throwSite) {
         if (error == 0) {
             return null;
         }
@@ -176,8 +226,7 @@ public final class DeferredGlErrorReporter {
      * @param message formatted error message
      * @return host exception instance when reachable, otherwise {@link IllegalStateException}
      */
-    public static Throwable newException(
-            final UniformLocationHookBridge.DeferredAccessors accessors, final String message) {
+    public static Throwable newException(final DeferredAccessors accessors, final String message) {
         try {
             if (accessors != null) {
                 // invoke handles constructors whose concrete type is host GLException rather than Throwable.

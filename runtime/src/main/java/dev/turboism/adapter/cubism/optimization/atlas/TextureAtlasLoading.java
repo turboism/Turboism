@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.atlas;
 
+import dev.turboism.adapter.cubism.optimization.TextureAtlasInitializationScope;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import java.awt.Dialog;
 import java.awt.EventQueue;
@@ -62,10 +63,12 @@ public final class TextureAtlasLoading {
         final Progress progress = open();
         final Session session = new Session(progress);
         ACTIVE.set(session);
+        TextureAtlasInitializationScope.enter();
         try {
             initialize.invoke(model);
             session.previews.awaitAll();
         } finally {
+            TextureAtlasInitializationScope.exit();
             ACTIVE.remove();
             try {
                 try {
@@ -81,7 +84,7 @@ public final class TextureAtlasLoading {
 
     /** Limits scoped mesh optimizations to atlas initialization and its detached solvers. */
     public static boolean isInitializing() {
-        return ACTIVE.get() != null || TextureAtlasParallelMeshes.onWorker();
+        return TextureAtlasInitializationScope.isInitializing();
     }
 
     /**

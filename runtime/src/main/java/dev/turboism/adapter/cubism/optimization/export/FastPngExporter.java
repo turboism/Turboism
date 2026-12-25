@@ -1,8 +1,11 @@
 package dev.turboism.adapter.cubism.optimization.export;
 
+import dev.turboism.adapter.cubism.optimization.DownscaleFastOp;
+import dev.turboism.adapter.cubism.optimization.EdgeCleanFastOp;
+import dev.turboism.adapter.cubism.optimization.FastPngEncoder;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
-import dev.turboism.adapter.cubism.optimization.image.FastPngEncoder;
-import dev.turboism.adapter.cubism.optimization.save.ImageSaveFastPngSupport;
+import dev.turboism.adapter.cubism.optimization.PreparedPngChannel;
+import dev.turboism.adapter.cubism.optimization.RuntimeExportScope;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import java.awt.image.BufferedImage;
@@ -61,7 +64,7 @@ public final class FastPngExporter {
     private static volatile WritableHandles cachedWritable;
 
     static {
-        ImageSaveFastPngSupport.registerPreparedPngConsumer(FastPngExporter::tryConsumePreparedPng);
+        PreparedPngChannel.register(FastPngExporter::tryConsumePreparedPng);
     }
 
     private FastPngExporter() {}

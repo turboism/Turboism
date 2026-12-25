@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.drag;
 
+import dev.turboism.adapter.cubism.optimization.CanvasDragState;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.awt.AWTEvent;
@@ -85,6 +86,11 @@ public final class EditDragResponsivenessBridge implements AutoCloseable {
 
     private static final int DEFORMER_SYNC_BIT = 2;
     private static final int DEFORMER_SKIP_EXPAND_BIT = 1;
+
+    static {
+        CanvasDragState.registerSupplier(EditDragResponsivenessBridge::isAnyCanvasDragging);
+    }
+
     private static final int FLUSH_IMMEDIATE_DELAY_MS = 0;
     private static final long DRAG_TIMEOUT_NANOS = 30_000_000_000L;
     private static final long TRACKED_AWT_MASK = AWTEvent.WINDOW_EVENT_MASK | AWTEvent.MOUSE_EVENT_MASK;

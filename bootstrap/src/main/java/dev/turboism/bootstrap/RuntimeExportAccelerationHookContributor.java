@@ -1,6 +1,9 @@
 package dev.turboism.bootstrap;
 
+import dev.turboism.adapter.cubism.optimization.CompositeTargetedClassFileTransformer;
+import dev.turboism.adapter.cubism.optimization.atlas.AtlasParallelTransformer;
 import dev.turboism.adapter.cubism.optimization.export.RuntimeExportAccelerationTransformer;
+import dev.turboism.adapter.cubism.optimization.save.SaveAccelerationTransformer;
 import dev.turboism.config.optimization.OptimizationCatalog;
 import java.lang.instrument.ClassFileTransformer;
 
@@ -16,6 +19,9 @@ final class RuntimeExportAccelerationHookContributor extends AbstractAcceleratio
 
     @Override
     protected ClassFileTransformer createTransformer() {
-        return new RuntimeExportAccelerationTransformer();
+        return CompositeTargetedClassFileTransformer.of(
+                new RuntimeExportAccelerationTransformer(),
+                new SaveAccelerationTransformer(),
+                new AtlasParallelTransformer());
     }
 }

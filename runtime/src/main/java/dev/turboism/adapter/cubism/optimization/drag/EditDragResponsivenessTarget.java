@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.drag;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationPropertyKeys;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
@@ -20,7 +21,7 @@ import java.util.Optional;
 public record EditDragResponsivenessTarget(HostArtifactDigest digest, String version, List<String> targetClasses) {
 
     /** Shared preference property gating edit-mode acceleration features. */
-    public static final String ENABLE_PROPERTY = "turboism.optimization.warpDeformEditAcceleration";
+    public static final String ENABLE_PROPERTY = OptimizationPropertyKeys.EDIT_DRAG_ENABLE_PROPERTY;
 
     /** Explicit validation override property isolated from the persisted launcher preference. */
     public static final String VALIDATION_PROPERTY = "turboism.validation.editDragResponsiveness";

@@ -1,12 +1,12 @@
 package dev.turboism.bootstrap;
 
+import dev.turboism.adapter.cubism.optimization.DeferredGlErrorReporter;
 import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.deferred.DeferredGlErrorCheckBridge;
 import dev.turboism.adapter.cubism.optimization.deferred.DeferredGlErrorCheckTarget;
 import dev.turboism.adapter.cubism.optimization.deferred.DeferredGlErrorCheckTransformer;
 import dev.turboism.adapter.cubism.optimization.glerror.GlGetErrorElisionTransformer;
-import dev.turboism.adapter.cubism.optimization.uniform.UniformLocationHookBridge;
 import dev.turboism.adapter.cubism.optimization.uniform.UniformLocationLifecycleTransformer;
 import dev.turboism.config.RuntimeStartupConfig;
 import dev.turboism.mapping.verification.HostArtifactDigest;
@@ -161,7 +161,7 @@ final class VerifiedDeferredGlErrorCheckInstaller implements AutoCloseable {
         }
         // The frame-end report needs the host logger and GLException shape the
         // bridge binds lazily; refuse admission up front when they are absent.
-        if (UniformLocationHookBridge.DeferredAccessors.resolve(source.loader()) == null) {
+        if (DeferredGlErrorReporter.DeferredAccessors.resolve(source.loader()) == null) {
             throw new IllegalStateException("deferred error check report path absent");
         }
         final byte[] errorReference = source.referenceBytes(errorType);

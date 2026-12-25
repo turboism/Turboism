@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.atlas;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.TextureAtlasInitializationScope;
 import dev.turboism.core.reflect.CodeSources;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.HostArtifactDigest;
@@ -170,6 +171,7 @@ public final class TextureAtlasParallelMeshes implements AutoCloseable {
         final int permitCost = Math.min(pointCount, MAX_IN_FLIGHT_POINTS);
         inFlightBudget.acquire(permitCost);
         WORKER.set(Boolean.TRUE);
+        TextureAtlasInitializationScope.enter();
         Object solver = null;
         try {
             if (!expectedRevision.equals(admitted.revision(mesh))) {
@@ -207,6 +209,7 @@ public final class TextureAtlasParallelMeshes implements AutoCloseable {
             throw FatalErrors.propagate(failure);
         } finally {
             solver = null;
+            TextureAtlasInitializationScope.exit();
             WORKER.remove();
             inFlightBudget.release(permitCost);
         }

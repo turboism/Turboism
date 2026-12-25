@@ -1,8 +1,8 @@
 package dev.turboism.adapter.cubism.optimization.uniform;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
-import dev.turboism.adapter.cubism.optimization.shader.NativeShaderUniformBridge;
-import dev.turboism.adapter.cubism.optimization.uploadelision.SkippedFrameUploadElisionBridge;
+import dev.turboism.adapter.cubism.optimization.DeferredGlErrorReporter;
+import dev.turboism.adapter.cubism.optimization.GlFrameLifecycleSignals;
+import dev.turboism.adapter.cubism.optimization.OptimizationPropertyKeys;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
@@ -33,9 +33,9 @@ public final class UniformLocationHookBridge implements AutoCloseable {
     /** Diagnostic mode retaining native queries and comparing cached results. */
     public static final String SHADOW_PROPERTY = "turboism.uniform-location.shadow";
     /** Typed {@code (Object)long} render-scope entry callback. */
-    public static final String BEGIN_PROPERTY = "turboism.uniform-location.begin";
+    public static final String BEGIN_PROPERTY = OptimizationPropertyKeys.GL_FRAME_BEGIN_PROPERTY;
     /** Typed {@code (long)void} render-scope completion callback. */
-    public static final String END_PROPERTY = "turboism.uniform-location.end";
+    public static final String END_PROPERTY = OptimizationPropertyKeys.GL_FRAME_END_PROPERTY;
     /** Typed {@code (Object,int)void} native error result callback. */
     public static final String ERROR_PROPERTY = "turboism.uniform-location.error";
     /** Synthetic validation result; cannot confirm uploads or pending uniform locations. */
@@ -55,93 +55,33 @@ public final class UniformLocationHookBridge implements AutoCloseable {
      * real inline {@code glGetError} — the native call then runs exactly once
      * and its own exception propagates unchanged.
      */
-    public static final String DEFER_QUERY_PROPERTY = "turboism.deferred-error.query";
+    public static final String DEFER_QUERY_PROPERTY = OptimizationPropertyKeys.GL_DEFER_QUERY_PROPERTY;
     /**
      * Return value telling the emitted checkpoint to run the real
      * {@code glGetError} inline. {@code glGetError} never produces a negative
      * value, so {@link Integer#MIN_VALUE} cannot collide with a real result.
      */
-    public static final int DEFERRED_FALLBACK = Integer.MIN_VALUE;
+    public static final int DEFERRED_FALLBACK = OptimizationPropertyKeys.GL_DEFERRED_FALLBACK;
     /**
      * Typed {@code ()Object} frame-exit report consult: returns the throwable the
      * frame-end deferred check armed (host-equivalent error reporting), or null.
      */
-    public static final String DEFER_REPORT_PROPERTY = "turboism.deferred-error.report";
+    public static final String DEFER_REPORT_PROPERTY = OptimizationPropertyKeys.GL_DEFER_REPORT_PROPERTY;
     /**
      * Published {@link AtomicReference} holding {@code {ownerThread, frameGl, throwArmed}} to guard the inline fast
      * path.
      */
-    public static final String DEFER_ACTIVE_PROPERTY = "turboism.deferred-error.active";
+    public static final String DEFER_ACTIVE_PROPERTY = OptimizationPropertyKeys.GL_DEFER_ACTIVE_PROPERTY;
     /** Loader-neutral supplier of scalar diagnostics. */
-    public static final String STATS_PROPERTY = "turboism.uniform-location.stats";
+    public static final String STATS_PROPERTY = OptimizationPropertyKeys.GL_UNIFORM_STATS_PROPERTY;
 
     /** {@code GL.getContext()} and {@code static GLContext.getCurrent()} both answer {@code GLContext}. */
     private static final String GL_CONTEXT_DESCRIPTOR = "()Lcom/jogamp/opengl/GLContext;";
 
-    /**
-     * Extra handles the deferred error-check path needs: the real
-     * {@code GL.glGetError} for frame-end queries, the host
-     * error logger and the host {@code GLException(String)} constructor so the
-     * frame-end report reproduces {@code shader/A.a(GL,String,Z)}'s semantics —
-     * known codes log through {@code util/log/a.b} and throw only when any
-     * deferred checkpoint in the frame passed {@code z=true}; unmapped codes arm
-     * {@code IllegalStateException("Not impl : " + code)} exactly like the
-     * host's default branch. {@code null} keeps deferred checkpoints inert:
-     * {@link #deferQuery} returns {@link #DEFERRED_FALLBACK} for the emitted
-     * real inline query.
-     */
-    public record DeferredAccessors(
-            MethodHandle glGetError, Object logger, MethodHandle log, MethodHandle exceptionNew) {
-        /**
-         * Resolves the deferred-report host handles without initializing the
-         * Editor; {@code null} when any required shape is absent, which keeps
-         * deferred checkpoints in fail-closed pass-through.
-         *
-         * @param loader the host loader attested by the verified installer
-         * @return the bound accessors, or null when the host shape is absent
-         */
-        public static DeferredAccessors resolve(final ClassLoader loader) {
-            try {
-                final Class<?> gl = Class.forName("com.jogamp.opengl.GL", false, loader);
-                final Class<?> logClass = Class.forName(OptimizationHostNames.LOG_CLASS, false, loader);
-                final Class<?> exception = Class.forName("com.jogamp.opengl.GLException", false, loader);
-                final MethodHandles.Lookup lookup = MethodHandles.publicLookup();
-                return new DeferredAccessors(
-                        lookup.findVirtual(gl, "glGetError", MethodType.methodType(int.class))
-                                .asType(MethodType.methodType(int.class, Object.class)),
-                        lookup.findStaticGetter(logClass, OptimizationHostNames.LOG_FIELD_A2, logClass)
-                                .invoke(),
-                        lookup.findStatic(
-                                        logClass,
-                                        OptimizationHostNames.LOOKUP_MEMBER_B,
-                                        MethodType.methodType(
-                                                void.class,
-                                                logClass,
-                                                Object.class,
-                                                boolean.class,
-                                                String.class,
-                                                int.class,
-                                                Object.class))
-                                .asType(MethodType.methodType(
-                                        void.class,
-                                        Object.class,
-                                        Object.class,
-                                        boolean.class,
-                                        String.class,
-                                        int.class,
-                                        Object.class)),
-                        lookup.findConstructor(exception, MethodType.methodType(void.class, String.class)));
-            } catch (Throwable absent) {
-                FatalErrors.rethrowIfFatal(absent);
-                return null;
-            }
-        }
-    }
-
     private final FrameUniformLocationCache cache = new FrameUniformLocationCache(4096);
     private final MethodHandle frameToGl, glToContext, currentContext, contextShared, contextCreated;
     private final MethodHandle contextHandle;
-    private final DeferredAccessors deferredAccessors;
+    private final DeferredGlErrorReporter.DeferredAccessors deferredAccessors;
     private final AtomicReference<Object[]> deferredActive = new AtomicReference<>();
     private final Map<Thread, Throwable> deferredReports = Collections.synchronizedMap(new WeakHashMap<>());
     private final Map<String, Object> callbacks = new LinkedHashMap<>();
@@ -191,7 +131,7 @@ public final class UniformLocationHookBridge implements AutoCloseable {
         this(
                 accessors(loader),
                 DeferredGlErrorReporter.resolveContextHandle(loader),
-                DeferredAccessors.resolve(loader));
+                DeferredGlErrorReporter.DeferredAccessors.resolve(loader));
         supportedGlType = Class.forName("jogamp.opengl.gl4.GL4bcImpl", false, loader);
     }
 
@@ -199,7 +139,8 @@ public final class UniformLocationHookBridge implements AutoCloseable {
         this(accessors, null, null);
     }
 
-    private UniformLocationHookBridge(MethodHandle[] accessors, MethodHandle handle, DeferredAccessors deferred) {
+    private UniformLocationHookBridge(
+            MethodHandle[] accessors, MethodHandle handle, DeferredGlErrorReporter.DeferredAccessors deferred) {
         this(accessors[0], accessors[1], accessors[2], accessors[3], accessors[4], handle, deferred);
     }
 
@@ -214,7 +155,7 @@ public final class UniformLocationHookBridge implements AutoCloseable {
             MethodHandle current,
             MethodHandle shared,
             MethodHandle created,
-            DeferredAccessors deferred) {
+            DeferredGlErrorReporter.DeferredAccessors deferred) {
         this(frame, context, current, shared, created, null, deferred);
     }
 
@@ -225,7 +166,7 @@ public final class UniformLocationHookBridge implements AutoCloseable {
             MethodHandle shared,
             MethodHandle created,
             MethodHandle handle,
-            DeferredAccessors deferred) {
+            DeferredGlErrorReporter.DeferredAccessors deferred) {
         frameToGl = Objects.requireNonNull(frame, "frame");
         glToContext = Objects.requireNonNull(context, "context");
         currentContext = Objects.requireNonNull(current, "current");
@@ -401,7 +342,7 @@ public final class UniformLocationHookBridge implements AutoCloseable {
         if (!installed || closed || retired || token != 0L) {
             return 0L;
         }
-        SkippedFrameUploadElisionBridge.invalidateUploads();
+        GlFrameLifecycleSignals.invalidateUploads();
         deferredActive.set(null);
         // A report armed by an aborted frame must not be consumed by a later
         // render3d return on the same thread; any new scope entry disarms it.
@@ -425,12 +366,12 @@ public final class UniformLocationHookBridge implements AutoCloseable {
             if (contextValid && contextHandle != null) {
                 final long handle = (long) contextHandle.invokeExact(context);
                 if (handle != 0L) {
-                    NativeShaderUniformBridge.beginFrame(gl, context, handle);
+                    GlFrameLifecycleSignals.beginShaderFrame(gl, context, handle);
                 } else {
-                    NativeShaderUniformBridge.endFrame();
+                    GlFrameLifecycleSignals.endShaderFrame();
                 }
             } else {
-                NativeShaderUniformBridge.endFrame();
+                GlFrameLifecycleSignals.endShaderFrame();
             }
             if (!supported) rejectedFrames++;
             if (shared) sharedFrames++;
@@ -454,7 +395,7 @@ public final class UniformLocationHookBridge implements AutoCloseable {
     /** Releases only the matching render token and its retained host references. */
     public synchronized void end(long scope) {
         if (frameOwner != Thread.currentThread() || scope == 0L || scope != token) return;
-        NativeShaderUniformBridge.endFrame();
+        GlFrameLifecycleSignals.endShaderFrame();
         deferredActive.set(null);
         // Deferred error checking: the frame's checkpoints skipped their native
         // queries, so this frame boundary performs the one real glGetError the
@@ -468,7 +409,7 @@ public final class UniformLocationHookBridge implements AutoCloseable {
             try {
                 int observed = (int) deferredAccessors.glGetError().invokeExact(frameGl);
                 deferredFrames++;
-                SkippedFrameUploadElisionBridge.observeError(frameGl, observed);
+                GlFrameLifecycleSignals.observeUploadError(frameGl, observed);
                 if (observed == 0) {
                     deferredClean = true;
                 } else {
@@ -490,7 +431,7 @@ public final class UniformLocationHookBridge implements AutoCloseable {
             deferredContext = null;
             deferredThrowSite = false;
         }
-        SkippedFrameUploadElisionBridge.invalidateUploads();
+        GlFrameLifecycleSignals.invalidateUploads();
         cache.end(scope, deferredClean && canRetainDeferredResults());
         completedFrames++;
         frameOwner = null;
@@ -580,7 +521,7 @@ public final class UniformLocationHookBridge implements AutoCloseable {
         if (error != 0) {
             deferredActive.set(null);
             frameContextValid = false;
-            NativeShaderUniformBridge.endFrame();
+            GlFrameLifecycleSignals.endShaderFrame();
         }
         if (error != 0
                 || (!deferredMode
@@ -590,7 +531,7 @@ public final class UniformLocationHookBridge implements AutoCloseable {
                         && frameContextValid
                         && frameOwner == Thread.currentThread()
                         && frameGl == gl)) {
-            SkippedFrameUploadElisionBridge.observeError(gl, error);
+            GlFrameLifecycleSignals.observeUploadError(gl, error);
         }
         // A real out-of-frame error must also discard deferred carry-over.
         if (error != 0 && frameOwner == null) {
@@ -620,7 +561,7 @@ public final class UniformLocationHookBridge implements AutoCloseable {
     }
     /** A removed validation query supplies no evidence of GPU success. */
     public synchronized void syntheticError(Object gl, int error) {
-        SkippedFrameUploadElisionBridge.invalidateUploads();
+        GlFrameLifecycleSignals.invalidateUploads();
         if (error != 0) error(gl, error);
     }
     /**
@@ -698,8 +639,8 @@ public final class UniformLocationHookBridge implements AutoCloseable {
     /** Conservatively retires the current frame on any covered program mutation. */
     public synchronized void invalidate() {
         deferredActive.set(null);
-        SkippedFrameUploadElisionBridge.invalidateUploads();
-        NativeShaderUniformBridge.invalidateAll();
+        GlFrameLifecycleSignals.invalidateUploads();
+        GlFrameLifecycleSignals.invalidateAllShaders();
         cache.invalidate();
         frameSupported = false;
         frameContextValid = false;
@@ -710,8 +651,8 @@ public final class UniformLocationHookBridge implements AutoCloseable {
     /** Permanently disables reuse after a failed lifecycle transform or callback. */
     public synchronized void retire() {
         deferredActive.set(null);
-        SkippedFrameUploadElisionBridge.invalidateUploads();
-        NativeShaderUniformBridge.invalidateAll();
+        GlFrameLifecycleSignals.invalidateUploads();
+        GlFrameLifecycleSignals.invalidateAllShaders();
         cache.invalidate();
         frameSupported = false;
         frameContextValid = false;
@@ -750,9 +691,9 @@ public final class UniformLocationHookBridge implements AutoCloseable {
 
     @Override
     public synchronized void close() {
-        NativeShaderUniformBridge.endFrame();
+        GlFrameLifecycleSignals.endShaderFrame();
         deferredActive.set(null);
-        SkippedFrameUploadElisionBridge.invalidateUploads();
+        GlFrameLifecycleSignals.invalidateUploads();
         closed = true;
         installed = false;
         configuredDefault = false;

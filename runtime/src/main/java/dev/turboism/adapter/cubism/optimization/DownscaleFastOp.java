@@ -1,4 +1,4 @@
-package dev.turboism.adapter.cubism.optimization.export;
+package dev.turboism.adapter.cubism.optimization;
 
 import java.util.Arrays;
 import java.util.stream.IntStream;

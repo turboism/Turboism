@@ -7,8 +7,10 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.optimization.CompositeTargetedClassFileTransformer;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
+import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
 import dev.turboism.adapter.cubism.optimization.psd.PsdOptimizationTransformer;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
@@ -104,7 +106,8 @@ final class ModelOpenRealHostPatchVerificationTest {
                 jars.size() == EXPECTED_TOTAL_JARS,
                 "All 21 Cubism JARs (5.0.00-5.3.05) must exist locally; found " + jars.size());
 
-        final ModelOpenAccelerationTransformer transformer = new ModelOpenAccelerationTransformer();
+        final TargetedClassFileTransformer transformer = CompositeTargetedClassFileTransformer.of(
+                new ModelOpenAccelerationTransformer(), new PsdOptimizationTransformer());
         final Path manifestList = tempDir.resolve("patched-targets.txt");
         final List<String> manifestLines = new ArrayList<>();
 
@@ -209,7 +212,8 @@ final class ModelOpenRealHostPatchVerificationTest {
         Assumptions.assumeTrue(!jars.isEmpty(), "Host Cubism JAR absent");
         final Path jarPath = jars.get(jars.size() - 1);
 
-        final ModelOpenAccelerationTransformer transformer = new ModelOpenAccelerationTransformer();
+        final TargetedClassFileTransformer transformer = CompositeTargetedClassFileTransformer.of(
+                new ModelOpenAccelerationTransformer(), new PsdOptimizationTransformer());
         try (JarFile jar = new JarFile(jarPath.toFile(), false)) {
             for (final String internalName : List.of(
                     ImageDecodePatcher.IMAGE_RESOURCE,
@@ -465,8 +469,8 @@ final class ModelOpenRealHostPatchVerificationTest {
     }
 
     private static String findPsdLayerTarget(
-            final JarFile jar, final ClassLoader loader, final ModelOpenAccelerationTransformer transformer)
-            throws IOException {
+            final JarFile jar, final ClassLoader loader, final TargetedClassFileTransformer transformer)
+            throws Exception {
         for (final String candidate :
                 List.of(PsdOptimizationTransformer.LAYER_MODERN, PsdOptimizationTransformer.LAYER_LEGACY)) {
             final JarEntry entry = jar.getJarEntry(candidate + CLASS_SUFFIX);
@@ -483,8 +487,8 @@ final class ModelOpenRealHostPatchVerificationTest {
     }
 
     private static List<String> findParameterPaletteTargets(
-            final JarFile jar, final ClassLoader loader, final ModelOpenAccelerationTransformer transformer)
-            throws IOException {
+            final JarFile jar, final ClassLoader loader, final TargetedClassFileTransformer transformer)
+            throws Exception {
         final List<String> found = new ArrayList<>();
         final var entries = jar.entries();
         while (entries.hasMoreElements()) {
@@ -568,7 +572,8 @@ final class ModelOpenRealHostPatchVerificationTest {
     }
 
     private static void verifyImplHCoexistenceBothOrders(
-            final ClassLoader loader, final ModelOpenAccelerationTransformer transformer, final byte[] originalH) {
+            final ClassLoader loader, final TargetedClassFileTransformer transformer, final byte[] originalH)
+            throws Exception {
         final byte[] withSaveFirst = addSyntheticCreateElementHook(originalH);
         final byte[] bothOrderA = transformer.transform(
                 loader, IntArrayDeserializerPatcher.TARGET_INTERNAL_NAME, null, null, withSaveFirst);

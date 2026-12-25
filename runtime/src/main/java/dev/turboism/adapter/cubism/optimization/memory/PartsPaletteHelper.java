@@ -1,8 +1,8 @@
 package dev.turboism.adapter.cubism.optimization.memory;
 
+import dev.turboism.adapter.cubism.optimization.AsyncReadbackState;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
-import dev.turboism.adapter.cubism.optimization.readback.AsyncReadbackBridge;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.awt.event.MouseListener;
@@ -59,7 +59,7 @@ final class PartsPaletteHelper {
     /** The parameter setter requests its own canvas paint before the deferred Parts update. */
     record ParameterRefresh(Class<?> packType, String callback) {
         boolean coversCanvas() {
-            if (callback == null || !SwingUtilities.isEventDispatchThread() || AsyncReadbackBridge.isActive()) {
+            if (callback == null || !SwingUtilities.isEventDispatchThread() || AsyncReadbackState.isActive()) {
                 return false;
             }
             return CALLERS.walk(frames -> {

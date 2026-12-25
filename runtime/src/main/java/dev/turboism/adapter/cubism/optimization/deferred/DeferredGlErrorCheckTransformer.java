@@ -3,9 +3,9 @@ package dev.turboism.adapter.cubism.optimization.deferred;
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
+import dev.turboism.adapter.cubism.optimization.OptimizationPropertyKeys;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
-import dev.turboism.adapter.cubism.optimization.uniform.UniformLocationHookBridge;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.lang.instrument.ClassFileTransformer;
 import java.nio.file.Path;
@@ -422,7 +422,7 @@ public final class DeferredGlErrorCheckTransformer implements ClassFileTransform
                 super.visitInsn(Opcodes.LCONST_0);
                 super.visitVarInsn(Opcodes.LSTORE, deferredLocal);
                 guardedCallback(
-                        UniformLocationHookBridge.BEGIN_PROPERTY,
+                        OptimizationPropertyKeys.GL_FRAME_BEGIN_PROPERTY,
                         BEGIN_DESCRIPTOR,
                         () -> super.visitVarInsn(Opcodes.ALOAD, FRAME_SCOPE_ARG_LOCAL),
                         () -> super.visitVarInsn(Opcodes.LSTORE, deferredLocal),
@@ -441,7 +441,7 @@ public final class DeferredGlErrorCheckTransformer implements ClassFileTransform
             // Stack: [gl]. Park it so the callback arguments order (mh, gl, ctx, z).
             super.visitVarInsn(Opcodes.ASTORE, deferredLocal);
             final Label popFastReturn = new Label(), popSlowPath = new Label(), slowPath = new Label();
-            SlotBridgeEmitter.emitGetSlot(this, UniformLocationHookBridge.DEFER_ACTIVE_PROPERTY);
+            SlotBridgeEmitter.emitGetSlot(this, OptimizationPropertyKeys.GL_DEFER_ACTIVE_PROPERTY);
             super.visitInsn(Opcodes.DUP);
             super.visitTypeInsn(Opcodes.INSTANCEOF, ATOMIC_REFERENCE_OWNER);
             super.visitJumpInsn(Opcodes.IFEQ, popSlowPath);
@@ -493,7 +493,7 @@ public final class DeferredGlErrorCheckTransformer implements ClassFileTransform
                     done = new Label();
             super.visitTryCatchBlock(start, end, failure, "java/lang/Throwable");
             super.visitLabel(start);
-            SlotBridgeEmitter.emitGetSlot(this, UniformLocationHookBridge.DEFER_QUERY_PROPERTY);
+            SlotBridgeEmitter.emitGetSlot(this, OptimizationPropertyKeys.GL_DEFER_QUERY_PROPERTY);
             this.visitInsn(Opcodes.DUP);
             this.visitTypeInsn(Opcodes.INSTANCEOF, METHOD_HANDLE_OWNER);
             super.visitJumpInsn(Opcodes.IFEQ, miss);
@@ -514,7 +514,7 @@ public final class DeferredGlErrorCheckTransformer implements ClassFileTransform
             // inline call sits outside the guarded region, so its own
             // exception propagates exactly like the original site's.
             super.visitInsn(Opcodes.DUP);
-            super.visitLdcInsn(UniformLocationHookBridge.DEFERRED_FALLBACK);
+            super.visitLdcInsn(OptimizationPropertyKeys.GL_DEFERRED_FALLBACK);
             super.visitJumpInsn(Opcodes.IF_ICMPNE, deferred);
             super.visitInsn(Opcodes.POP);
             realQuery();
@@ -574,7 +574,7 @@ public final class DeferredGlErrorCheckTransformer implements ClassFileTransform
 
         private void endScope() {
             guardedCallback(
-                    UniformLocationHookBridge.END_PROPERTY,
+                    OptimizationPropertyKeys.GL_FRAME_END_PROPERTY,
                     END_DESCRIPTOR,
                     () -> super.visitVarInsn(Opcodes.LLOAD, deferredLocal),
                     () -> {},
@@ -590,7 +590,7 @@ public final class DeferredGlErrorCheckTransformer implements ClassFileTransform
          */
         private void emitSuppressedReport(final int exceptionLocal) {
             guardedCallback(
-                    UniformLocationHookBridge.DEFER_REPORT_PROPERTY,
+                    OptimizationPropertyKeys.GL_DEFER_REPORT_PROPERTY,
                     "()Ljava/lang/Object;",
                     () -> {},
                     () -> {
@@ -627,7 +627,7 @@ public final class DeferredGlErrorCheckTransformer implements ClassFileTransform
         private void emitReport() {
             final Label have = new Label(), empty = new Label();
             guardedCallback(
-                    UniformLocationHookBridge.DEFER_REPORT_PROPERTY,
+                    OptimizationPropertyKeys.GL_DEFER_REPORT_PROPERTY,
                     "()Ljava/lang/Object;",
                     () -> {},
                     () -> {},

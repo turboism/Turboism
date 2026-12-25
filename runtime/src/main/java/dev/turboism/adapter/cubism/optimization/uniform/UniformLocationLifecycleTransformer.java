@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.uniform;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
+import dev.turboism.adapter.cubism.optimization.GlLifecycleTargets;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
@@ -39,13 +40,13 @@ public final class UniformLocationLifecycleTransformer implements ClassFileTrans
     }
 
     /** Reviewed target-class table that owns the per-generation owner names. */
-    private static final String TARGET_TABLE_NAME = "uniform-location-lifecycle";
+    private static final String TARGET_TABLE_NAME = GlLifecycleTargets.TARGET_TABLE_NAME;
 
     /** Table value id naming the render-scope owner for a reviewed generation. */
-    private static final String FRAME_OWNER_ID = "frameOwner";
+    private static final String FRAME_OWNER_ID = GlLifecycleTargets.FRAME_OWNER_ID;
 
     /** Table value id naming the shader error-query owner for a reviewed generation. */
-    private static final String ERROR_OWNER_ID = "errorOwner";
+    private static final String ERROR_OWNER_ID = GlLifecycleTargets.ERROR_OWNER_ID;
 
     /** The fixed, individually attested class and method families. */
     public enum Role {
@@ -120,9 +121,7 @@ public final class UniformLocationLifecycleTransformer implements ClassFileTrans
             if (!supportedEditorVersion(editorVersion)) {
                 throw new IllegalArgumentException("unreviewed uniform lifecycle Editor");
             }
-            return bundledOwner != null
-                    ? bundledOwner
-                    : TargetClassTable.value(TARGET_TABLE_NAME, editorVersion, ownerId);
+            return bundledOwner != null ? bundledOwner : GlLifecycleTargets.ownerForVersion(editorVersion, ownerId);
         }
         /** Returns the fixed target method descriptors. */
         public Map<String, String> methods() {
@@ -195,8 +194,7 @@ public final class UniformLocationLifecycleTransformer implements ClassFileTrans
 
     /** Returns whether a declared Editor version has a reviewed lifecycle mapping. */
     public static boolean supportedEditorVersion(String editorVersion) {
-        return editorVersion != null
-                && ReviewedHostArtifacts.reviewedCubismVersions().contains(editorVersion);
+        return GlLifecycleTargets.supportedEditorVersion(editorVersion);
     }
 
     /**

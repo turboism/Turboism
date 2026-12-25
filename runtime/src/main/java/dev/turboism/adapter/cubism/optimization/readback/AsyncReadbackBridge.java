@@ -1,7 +1,8 @@
 package dev.turboism.adapter.cubism.optimization.readback;
 
+import dev.turboism.adapter.cubism.optimization.AsyncReadbackState;
+import dev.turboism.adapter.cubism.optimization.CanvasDragState;
 import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
-import dev.turboism.adapter.cubism.optimization.drag.EditDragResponsivenessBridge;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.awt.EventQueue;
 import java.awt.GraphicsEnvironment;
@@ -19,7 +20,6 @@ import java.nio.IntBuffer;
 import java.nio.ShortBuffer;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.LongAdder;
 import java.util.function.BooleanSupplier;
 
@@ -111,7 +111,6 @@ public final class AsyncReadbackBridge {
         WindowEvent.WINDOW_ICONIFIED
     };
 
-    private static final AtomicBoolean active = new AtomicBoolean();
     private static final LongAdder calls = new LongAdder();
     private static final LongAdder asyncReads = new LongAdder();
     private static final LongAdder syncReads = new LongAdder();
@@ -123,8 +122,7 @@ public final class AsyncReadbackBridge {
     private static final LongAdder mismatched = new LongAdder();
     private static final LongAdder dragBypassed = new LongAdder();
 
-    private static volatile BooleanSupplier activeCanvasDragSupplier =
-            EditDragResponsivenessBridge::isAnyCanvasDragging;
+    private static volatile BooleanSupplier activeCanvasDragSupplier = CanvasDragState::isAnyCanvasDragging;
     private static volatile BooleanSupplier continuationEventSupplier =
             AsyncReadbackBridge::systemHasQueuedContinuationEvent;
     private static final WeakIdentityMap<Object, State> states = new WeakIdentityMap<>();
@@ -133,11 +131,11 @@ public final class AsyncReadbackBridge {
 
     /** An active pipeline can need a second paint to present the latest parameter value. */
     public static boolean isActive() {
-        return active.get();
+        return AsyncReadbackState.isActive();
     }
 
     static void setActiveCanvasDragSupplierForTest(final BooleanSupplier supplier) {
-        activeCanvasDragSupplier = supplier == null ? EditDragResponsivenessBridge::isAnyCanvasDragging : supplier;
+        activeCanvasDragSupplier = supplier == null ? CanvasDragState::isAnyCanvasDragging : supplier;
     }
 
     static void setContinuationEventSupplierForTest(final BooleanSupplier supplier) {
@@ -179,7 +177,7 @@ public final class AsyncReadbackBridge {
             final int type,
             final Buffer destination) {
         calls.increment();
-        if (!active.get()) {
+        if (!AsyncReadbackState.isActive()) {
             nativeRead(gl, x, y, width, height, format, type, destination);
             return;
         }
@@ -600,14 +598,14 @@ public final class AsyncReadbackBridge {
     /** Arms the pipelined path; the installer calls this only after the rewrite was admitted. */
     public static void install() {
         resetCounters();
-        active.set(true);
+        AsyncReadbackState.setActive(true);
         System.getProperties()
                 .put(STATS_PROPERTY, (java.util.function.Supplier<Map<String, Long>>) AsyncReadbackBridge::snapshot);
     }
 
     /** Disarms the pipelined path and forgets the GL buffer names. */
     public static void uninstall() {
-        active.set(false);
+        AsyncReadbackState.setActive(false);
         resetCounters();
         System.getProperties().remove(STATS_PROPERTY);
         states.clear();
@@ -629,7 +627,7 @@ public final class AsyncReadbackBridge {
     /** Work counters for diagnostics; no host object is retained. */
     public static Map<String, Long> snapshot() {
         final Map<String, Long> values = new LinkedHashMap<>();
-        values.put("active", active.get() ? 1L : 0L);
+        values.put("active", AsyncReadbackState.isActive() ? 1L : 0L);
         values.put("calls", calls.sum());
         values.put("asyncReads", asyncReads.sum());
         values.put("syncReads", syncReads.sum());

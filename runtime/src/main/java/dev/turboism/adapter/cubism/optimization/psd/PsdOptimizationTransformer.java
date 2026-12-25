@@ -1,6 +1,8 @@
 package dev.turboism.adapter.cubism.optimization.psd;
 
+import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
 import dev.turboism.core.runtime.work.FatalErrors;
+import java.security.ProtectionDomain;
 import java.util.List;
 import java.util.Set;
 
@@ -8,7 +10,7 @@ import java.util.Set;
  * Coordinates bytecode transformations accelerating PSD decoding, layer preparation, and image
  * analysis across Cubism {@code 5.0.00} through {@code 5.3.05}.
  */
-public final class PsdOptimizationTransformer {
+public final class PsdOptimizationTransformer implements TargetedClassFileTransformer {
 
     /** Host PackBits RLE codec internal class name. */
     public static final String RLE_DECODER = PsdRlePatcher.TARGET_INTERNAL_NAME;
@@ -57,7 +59,26 @@ public final class PsdOptimizationTransformer {
             EDGE_FILTER,
             STEP003_BLUR);
 
-    private PsdOptimizationTransformer() {}
+    /** Constructs the PSD optimization transformer for agent registration. */
+    public PsdOptimizationTransformer() {}
+
+    @Override
+    public Set<String> targetInternalNames() {
+        return ALL_TARGETS;
+    }
+
+    @Override
+    public byte[] transform(
+            final ClassLoader loader,
+            final String className,
+            final Class<?> classBeingRedefined,
+            final ProtectionDomain protectionDomain,
+            final byte[] classfileBuffer) {
+        if (classBeingRedefined != null) {
+            return null;
+        }
+        return tryTransform(loader, className, classfileBuffer);
+    }
 
     /**
      * Transforms a candidate PSD or image-analysis host class during agent class loading.

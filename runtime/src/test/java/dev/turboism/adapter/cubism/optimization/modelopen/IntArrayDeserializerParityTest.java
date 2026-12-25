@@ -16,7 +16,7 @@ import static org.objectweb.asm.Opcodes.INVOKESPECIAL;
 import static org.objectweb.asm.Opcodes.RETURN;
 import static org.objectweb.asm.Opcodes.V17;
 
-import dev.turboism.adapter.cubism.optimization.export.RuntimeExportScope;
+import dev.turboism.adapter.cubism.optimization.RuntimeExportScope;
 import java.util.List;
 import java.util.Random;
 import java.util.concurrent.atomic.AtomicBoolean;
