@@ -42,6 +42,8 @@ final class HistoryPanelViewport {
             for (Component row : rows.getComponents()) {
                 if (row instanceof InlineLabelCheckBox label) {
                     label.emphasizeObjectNames();
+                } else if (row instanceof InlineLabelText label) {
+                    label.emphasizeObjectNames();
                 } else if (row instanceof JCheckBox checkbox) {
                     final Font font = checkbox.getFont();
                     final int style =

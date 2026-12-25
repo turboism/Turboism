@@ -325,4 +325,37 @@ class PanelViewContractTest {
         assertThrows(IllegalArgumentException.class, () -> PanelView.padded(PanelView.text("Title"), -1, 0, 0, 0));
         assertThrows(NullPointerException.class, () -> PanelView.padded(null, 0, 0, 0, 0));
     }
+
+    @Test
+    void preservesLegacyTextConstructorsAndSupportsInlineLabels() {
+        final PanelView.Text oneArg = new PanelView.Text("Ready");
+        final PanelView.Text twoArg = new PanelView.Text("Ready", true);
+        final PanelView.Text threeArg = new PanelView.Text("Ready", true, true);
+        final PanelView.Text fourArg = new PanelView.Text("Ready", false, true, 1.25f);
+        assertNull(oneArg.inlineLabel());
+        assertNull(twoArg.inlineLabel());
+        assertNull(threeArg.inlineLabel());
+        assertNull(fourArg.inlineLabel());
+
+        final UiInlineLabel label = UiInlineLabel.of(
+                UiInlineLabel.iconRun(new UiIconRef(CubismIcon.ART_MESH), "Artmesh icon"),
+                UiInlineLabel.textRun(" FaceMesh Set opacity"));
+        final PanelView.Text inline = PanelView.text(label);
+        final PanelView.Text inlineGrayed = PanelView.text(label, true);
+        final PanelView.Text canonical = new PanelView.Text(label.fallbackText(), true, false, 1.0f, label);
+
+        assertSame(label, inline.inlineLabel());
+        assertEquals(label.fallbackText(), inline.value());
+        assertFalse(inline.grayed());
+        assertFalse(inline.centered());
+        assertEquals(1.0f, inline.fontScale());
+        assertSame(label, inlineGrayed.inlineLabel());
+        assertTrue(inlineGrayed.grayed());
+        assertEquals(canonical, inlineGrayed);
+
+        assertThrows(
+                IllegalArgumentException.class, () -> new PanelView.Text("contradictory", false, false, 1.0f, label));
+        assertThrows(NullPointerException.class, () -> new PanelView.Text((UiInlineLabel) null));
+        assertThrows(NullPointerException.class, () -> PanelView.text((UiInlineLabel) null, true));
+    }
 }

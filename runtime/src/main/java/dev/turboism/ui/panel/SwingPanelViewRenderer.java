@@ -203,6 +203,17 @@ public final class SwingPanelViewRenderer {
                 }
             }
             retained = true;
+        } else if (previous instanceof PanelView.Text old
+                && view instanceof PanelView.Text next
+                && old.inlineLabel() != null
+                && old.inlineLabel().equals(next.inlineLabel())
+                && old.centered() == next.centered()
+                && Float.compare(old.fontScale(), next.fontScale()) == 0
+                && current instanceof InlineLabelText inline) {
+            if (old.grayed() != next.grayed()) {
+                inline.setGrayed(next.grayed());
+            }
+            retained = true;
         } else if (previous instanceof PanelView.IconButton old
                 && view instanceof PanelView.IconButton next
                 && old.id().equals(next.id())
@@ -276,6 +287,8 @@ public final class SwingPanelViewRenderer {
     private static void refreshInlineLabelPresentation(final Component component) {
         if (component instanceof InlineLabelCheckBox checkbox) {
             checkbox.refreshPresentation();
+        } else if (component instanceof InlineLabelText text) {
+            text.refreshPresentation();
         }
         if (component instanceof Container container) {
             for (Component child : container.getComponents()) {
@@ -331,6 +344,10 @@ public final class SwingPanelViewRenderer {
             return component;
         }
         if (view instanceof PanelView.Text text) {
+            if (text.inlineLabel() != null) {
+                return new InlineLabelText(
+                        text.inlineLabel(), text.grayed(), text.centered(), text.fontScale(), iconResolver);
+            }
             // JLabel with HTML so long values wrap; centered variant aligns
             // the text in the middle of its region (e.g. the panel header).
             final String escaped = htmlEscape(text.value());

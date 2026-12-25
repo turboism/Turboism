@@ -72199,6 +72199,38 @@
                 "kind": "staticmethod",
                 "params": [
                   {
+                    "annotation": "UiInlineLabel",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "inline_label"
+                  }
+                ],
+                "return_annotation": "PanelView.Text"
+              },
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "UiInlineLabel",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "inline_label"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "grayed"
+                  }
+                ],
+                "return_annotation": "PanelView.Text"
+              },
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
                     "annotation": "str",
                     "has_default": false,
                     "kind": "pos_or_kw",
@@ -73074,6 +73106,11 @@
               "annotation": "bool",
               "has_default": true,
               "order": 1
+            },
+            "inline_label": {
+              "annotation": "UiInlineLabel",
+              "has_default": true,
+              "order": 4
             },
             "value": {
               "annotation": "str",
