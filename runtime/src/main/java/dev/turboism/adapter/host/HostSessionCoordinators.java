@@ -218,6 +218,13 @@ final class HostSessionCoordinators {
                                     .releaseRetainedState();
                         }
                     }));
+            staticCacheSubscriptions.add(target.subscribeInternal(
+                    cacheOwner, ProjectFileLifecycleEvent.After.class, EventPriority.HIGHEST, event -> {
+                        if (isSuccessfulModelClose(event)) {
+                            dev.turboism.adapter.cubism.optimization.modelopen.DirectTextureUploadBridge
+                                    .releaseRetainedState();
+                        }
+                    }));
 
             final Registration previousSelectionBinding = parameterRowSelectionBrokerBinding;
             parameterRowSelectionBrokerBinding =

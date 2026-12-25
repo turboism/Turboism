@@ -43,10 +43,12 @@ public final class ParameterPaletteCoalesceBridge {
     }
 
     /**
-     * Marks completion of document loading, releases transient fallback texture memory, and posts a
-     * single EDT flush for queued Parameter Palette updates when the outermost load completes.
+     * Marks completion of document loading, releases idle pooled direct buffers and transient
+     * fallback texture memory, and posts a single EDT flush for queued Parameter Palette updates
+     * when the outermost load completes.
      */
     public static void endDocumentLoad() {
+        DirectTextureUploadBridge.clearDirectBufferPool();
         DirectTextureUploadBridge.clearTransientFallbackBuffer();
         synchronized (LOCK) {
             final int remainingDepth = ACTIVE_LOAD_DEPTH.updateAndGet(depth -> depth > 0 ? depth - 1 : 0);

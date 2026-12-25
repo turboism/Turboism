@@ -5,6 +5,7 @@ import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.event.EventPriority;
 import dev.turboism.sdk.event.EventSubscriberHandler;
 import dev.turboism.sdk.event.EventSubscriberRegistrar;
+import dev.turboism.sdk.event.EventThreadAffinity;
 import dev.turboism.sdk.event.GeneratedSubscriberCatalog;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
@@ -165,7 +166,20 @@ public final class GeneratedSubscriberCatalogLoader {
                 final int methodOrdinal,
                 final String canonicalSignature,
                 final EventSubscriberHandler<T> handler) {
+            register(eventType, priority, EventThreadAffinity.ASYNC, methodOrdinal, canonicalSignature, handler);
+        }
+
+        @Override
+        public <T extends EventBus.TurboismEvent> void register(
+                final Class<T> eventType,
+                final EventPriority priority,
+                final EventThreadAffinity threadAffinity,
+                final int methodOrdinal,
+                final String canonicalSignature,
+                final EventSubscriberHandler<T> handler) {
             final Class<T> type = Objects.requireNonNull(eventType, "eventType");
+            final EventThreadAffinity affinity = Objects.requireNonNull(threadAffinity, "threadAffinity");
+            RuntimeEventContractCatalog.requireThreadAffinityAllowed(type, affinity);
             if (type.getClassLoader() != entrypoint.getClass().getClassLoader()
                     && type.getClassLoader() != EventBus.class.getClassLoader()
                     && !contractLoaders.contains(type.getClassLoader())) {
@@ -179,6 +193,7 @@ public final class GeneratedSubscriberCatalogLoader {
                     entrypoint,
                     type,
                     Objects.requireNonNull(priority, "priority"),
+                    affinity,
                     entrypointOrdinal,
                     methodOrdinal,
                     requireText(canonicalSignature, "canonicalSignature"),

@@ -2,6 +2,7 @@ package dev.turboism.adapter.host;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
@@ -432,6 +433,117 @@ class HostSessionTest {
             assertEquals(2L, bridge.spriteBuilds(), "next render after MODEL close must rebuild cleanly");
             assertEquals(3L, bridge.spriteHits());
         } finally {
+            session.close();
+        }
+    }
+
+    @Test
+    void modelContentCloseEvictsDirectTextureUploadBridgeOnlyOnSuccessfulModelClose() throws Exception {
+        final HostSession session = new HostSession(() -> Optional.empty());
+        dev.turboism.adapter.cubism.optimization.modelopen.DirectTextureUploadBridge.releaseRetainedState();
+        try {
+            final java.awt.image.BufferedImage pooledImg =
+                    new java.awt.image.BufferedImage(32, 32, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+            final java.awt.image.BufferedImage cachedImg =
+                    new java.awt.image.BufferedImage(32, 32, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+            final int requiredBytes = 32 * 32 * 4;
+
+            // Populate DIRECT_BUFFER_POOL and PREPACK_CACHE.
+            dev.turboism.adapter.cubism.optimization.modelopen.DirectTextureUploadBridge.offerPrepackedRgba(
+                    pooledImg, 32, 32, false);
+            dev.turboism.adapter.cubism.optimization.modelopen.DirectTextureUploadBridge.clearPrepackedCache();
+            dev.turboism.adapter.cubism.optimization.modelopen.DirectTextureUploadBridge.offerPrepackedRgba(
+                    cachedImg, 32, 32, false);
+            // Re-seed pool with a second buffer so both pool and prepack cache are non-empty.
+            final java.awt.image.BufferedImage pooledImg2 =
+                    new java.awt.image.BufferedImage(32, 32, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+            dev.turboism.adapter.cubism.optimization.modelopen.DirectTextureUploadBridge.offerPrepackedRgba(
+                    pooledImg2, 32, 32, false);
+            dev.turboism.adapter.cubism.optimization.modelopen.DirectTextureUploadBridge.clearPrepackedCache();
+            dev.turboism.adapter.cubism.optimization.modelopen.DirectTextureUploadBridge.offerPrepackedRgba(
+                    cachedImg, 32, 32, false);
+
+            assertEquals(
+                    requiredBytes,
+                    dev.turboism.adapter.cubism.optimization.modelopen.DirectTextureUploadParityTest
+                            .prepackedCacheBytesForTest());
+            assertEquals(
+                    1,
+                    dev.turboism.adapter.cubism.optimization.modelopen.DirectTextureUploadParityTest
+                            .pooledBufferCountForTest());
+
+            // Non-MODEL close must not evict DirectTextureUploadBridge state.
+            final ProjectFileOperation closeAnimation = new ProjectFileOperation(
+                    ProjectContentKind.ANIMATION,
+                    ProjectFileOperationType.CLOSE,
+                    Optional.of("animation-a"),
+                    "Scene",
+                    Optional.empty());
+            final ProjectContentSnapshot animationContent = new ProjectContentSnapshot(
+                    "animation-a", "Scene", ProjectContentKind.ANIMATION, Optional.empty(), List.of(), List.of());
+            session.projectFileLifecycle()
+                    .complete(session.projectFileLifecycle().begin(closeAnimation), animationContent, true, null);
+            session.projectFileLifecycle().awaitIdle();
+
+            assertEquals(
+                    requiredBytes,
+                    dev.turboism.adapter.cubism.optimization.modelopen.DirectTextureUploadParityTest
+                            .prepackedCacheBytesForTest(),
+                    "ANIMATION close must not clear PREPACK_CACHE");
+            assertEquals(
+                    1,
+                    dev.turboism.adapter.cubism.optimization.modelopen.DirectTextureUploadParityTest
+                            .pooledBufferCountForTest(),
+                    "ANIMATION close must not clear DIRECT_BUFFER_POOL");
+
+            // Failed MODEL close must not evict DirectTextureUploadBridge state.
+            final ProjectFileOperation closeModel = new ProjectFileOperation(
+                    ProjectContentKind.MODEL,
+                    ProjectFileOperationType.CLOSE,
+                    Optional.of("content-a"),
+                    "Model A",
+                    Optional.empty());
+            final ProjectContentSnapshot modelContent = new ProjectContentSnapshot(
+                    "content-a", "Model A", ProjectContentKind.MODEL, Optional.empty(), List.of(), List.of());
+            session.projectFileLifecycle()
+                    .complete(session.projectFileLifecycle().begin(closeModel), modelContent, false, null);
+            session.projectFileLifecycle().awaitIdle();
+
+            assertEquals(
+                    requiredBytes,
+                    dev.turboism.adapter.cubism.optimization.modelopen.DirectTextureUploadParityTest
+                            .prepackedCacheBytesForTest(),
+                    "failed MODEL close must not clear PREPACK_CACHE");
+            assertEquals(
+                    1,
+                    dev.turboism.adapter.cubism.optimization.modelopen.DirectTextureUploadParityTest
+                            .pooledBufferCountForTest(),
+                    "failed MODEL close must not clear DIRECT_BUFFER_POOL");
+
+            // Successful MODEL close releases PREPACK_CACHE, DIRECT_BUFFER_POOL, and transientFallbackBuffer.
+            session.projectFileLifecycle()
+                    .complete(session.projectFileLifecycle().begin(closeModel), modelContent, true, null);
+            session.projectFileLifecycle().awaitIdle();
+
+            assertEquals(
+                    0L,
+                    dev.turboism.adapter.cubism.optimization.modelopen.DirectTextureUploadParityTest
+                            .prepackedCacheBytesForTest(),
+                    "successful MODEL close must clear PREPACK_CACHE");
+            assertEquals(
+                    0,
+                    dev.turboism.adapter.cubism.optimization.modelopen.DirectTextureUploadParityTest
+                            .pooledBufferCountForTest(),
+                    "successful MODEL close must clear DIRECT_BUFFER_POOL without recycling evicted buffers");
+            assertFalse(
+                    dev.turboism.adapter.cubism.optimization.modelopen.DirectTextureUploadParityTest
+                            .hasTransientFallbackBufferForTest(),
+                    "successful MODEL close must clear transientFallbackBuffer");
+            assertNull(
+                    dev.turboism.adapter.cubism.optimization.modelopen.DirectTextureUploadBridge
+                            .tryConsumePrepackedRgba(cachedImg, 32, 32, false));
+        } finally {
+            dev.turboism.adapter.cubism.optimization.modelopen.DirectTextureUploadBridge.releaseRetainedState();
             session.close();
         }
     }
