@@ -37123,6 +37123,36 @@
                 "return_annotation": "None"
               }
             ],
+            "capture_edit_base_parameters": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "key"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "clear_edit_base_parameters": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "key"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
             "delete_key": [
               {
                 "is_async": false,
@@ -37138,12 +37168,35 @@
                 "return_annotation": "None"
               }
             ],
+            "edit_base_parameters": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "key"
+                  }
+                ],
+                "return_annotation": "dict[_sdk_cubism_id.ParameterId, float]"
+              }
+            ],
             "form_draw_orders": [
               {
                 "is_async": false,
                 "kind": "method",
                 "params": [],
                 "return_annotation": "dict[str, int]"
+              }
+            ],
+            "form_glue_intensities": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "dict[str, float]"
               }
             ],
             "form_multiply_colors": [
@@ -37303,6 +37356,48 @@
                 "return_annotation": "None"
               }
             ],
+            "write_edit_base_parameters": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "key"
+                  },
+                  {
+                    "annotation": "dict[_sdk_cubism_id.ParameterId, float]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "values"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "write_glue_intensity": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "key"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "intensity"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
             "write_multiply_color": [
               {
                 "is_async": false,
@@ -37423,6 +37518,22 @@
                   }
                 ],
                 "return_annotation": "BlendShapeOperations.Geometry"
+              }
+            ],
+            "attribute_only": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "BlendShapeOperations.Geometry"
+              }
+            ],
+            "is_attribute_only": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
               }
             ]
           }

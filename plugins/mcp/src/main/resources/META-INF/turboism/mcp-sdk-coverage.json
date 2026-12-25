@@ -6272,6 +6272,26 @@
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Exposed via turboism.authoring.blend_shapes.apply inside a grouped authoring transaction."
   }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.BlendShapeOperations#captureEditBaseParameters(F)V",
+    "classification": "MCP_TRANSACTION_CONTROL",
+    "endpoint": "turboism.authoring.blend_shapes.apply",
+    "operation": "blend_shape_operations",
+    "effect": "TRANSACTION_CONTROL",
+    "transactionEligible": false,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Exposed via turboism.authoring.blend_shapes.apply (action capture_edit_base_parameters) inside a grouped authoring transaction."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.BlendShapeOperations#clearEditBaseParameters(F)V",
+    "classification": "MCP_TRANSACTION_CONTROL",
+    "endpoint": "turboism.authoring.blend_shapes.apply",
+    "operation": "blend_shape_operations",
+    "effect": "TRANSACTION_CONTROL",
+    "transactionEligible": false,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Exposed via turboism.authoring.blend_shapes.apply (action clear_edit_base_parameters) inside a grouped authoring transaction."
+  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.BlendShapeOperations#deleteKey(F)V",
     "classification": "MCP_TRANSACTION_CONTROL",
     "endpoint": "turboism.authoring.blend_shapes.apply",
@@ -6282,6 +6302,16 @@
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Exposed via turboism.authoring.blend_shapes.apply inside a grouped authoring transaction."
   }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.BlendShapeOperations#editBaseParameters(F)Ljava/util/Map;",
+    "classification": "MCP_READ",
+    "endpoint": "turboism.authoring.blend_shapes.read",
+    "operation": "blend_shape_read",
+    "effect": "READ",
+    "transactionEligible": true,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Exposed via turboism.authoring.blend_shapes.read per BlendShape keyform."
+  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.BlendShapeOperations#formDrawOrders()Ljava/util/Map;",
     "classification": "MCP_TRANSACTION_CONTROL",
     "endpoint": "turboism.authoring.blend_shapes.apply",
@@ -6291,6 +6321,16 @@
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Exposed via turboism.authoring.blend_shapes.apply inside a grouped authoring transaction."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.BlendShapeOperations#formGlueIntensities()Ljava/util/Map;",
+    "classification": "MCP_READ",
+    "endpoint": "turboism.authoring.blend_shapes.read",
+    "operation": "blend_shape_read",
+    "effect": "READ",
+    "transactionEligible": true,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Exposed via turboism.authoring.blend_shapes.read for Glue BlendShape targets."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.BlendShapeOperations#formMultiplyColors()Ljava/util/Map;",
     "classification": "MCP_TRANSACTION_CONTROL",
@@ -6421,6 +6461,26 @@
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Exposed via turboism.authoring.blend_shapes.apply inside a grouped authoring transaction."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.BlendShapeOperations#writeEditBaseParameters(FLjava/util/Map;)V",
+    "classification": "MCP_TRANSACTION_CONTROL",
+    "endpoint": "turboism.authoring.blend_shapes.apply",
+    "operation": "blend_shape_operations",
+    "effect": "TRANSACTION_CONTROL",
+    "transactionEligible": false,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Exposed via turboism.authoring.blend_shapes.apply (editBaseParameters) inside a grouped authoring transaction."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.BlendShapeOperations#writeGlueIntensity(FF)V",
+    "classification": "MCP_TRANSACTION_CONTROL",
+    "endpoint": "turboism.authoring.blend_shapes.apply",
+    "operation": "blend_shape_operations",
+    "effect": "TRANSACTION_CONTROL",
+    "transactionEligible": false,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Exposed via turboism.authoring.blend_shapes.apply (intensity) for Glue targets inside a grouped authoring transaction."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.BlendShapeOperations#writeMultiplyColor(FLdev/turboism/sdk/cubism/model/Color;)V",
     "classification": "MCP_TRANSACTION_CONTROL",

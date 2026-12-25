@@ -180,8 +180,7 @@ final class EditorObjectBindingReadAccess {
                 if (!resolver.hasAlias("cubism.editor-model.part-source.keyforms")
                         || !resolver.hasAlias("cubism.editor-model.model-source.parts")
                         || !resolver.hasAlias("cubism.editor-model.part-source.class")) {
-                    throw new UnsupportedOperationException(
-                            "Part parameter bindings require Cubism 5.3+ verified host evidence.");
+                    throw new UnsupportedOperationException("Part parameter bindings require verified host evidence.");
                 }
                 for (Object partSource : list(
                         resolver.invoke("cubism.editor-model.model-source.parts", source), "Editor Part sources")) {

@@ -12471,7 +12471,7 @@
     ],
     "cubism.editor-model.part-form.set-draw-order": [
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.0.00-5.3.05",
         "template": 6
       }
     ],
@@ -13127,6 +13127,36 @@
       {
         "versions": "5.0.00-5.3.05",
         "template": 2
+      }
+    ],
+    "cubism.editor-model.morph-target.edit-base-parameter-map": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 60
+      }
+    ],
+    "cubism.editor-model.morph-target-edit-base-map.current-entries": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 60
+      }
+    ],
+    "cubism.editor-model.morph-target-edit-base-map.setup": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 60
+      }
+    ],
+    "cubism.editor-model.morph-target-edit-base-map.setup-exe": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 60
+      }
+    ],
+    "cubism.editor-model.morph-target-edit-base-map.clear": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 60
       }
     ]
   },

@@ -20,7 +20,7 @@ final class McpBlendShapeValues {
             X = "originX",
             Y = "originY",
             SCALE = "scale";
-    static final String PARAMETER = "parameterId", KEY = "key", WEIGHT = "weight";
+    static final String PARAMETER = "parameterId", KEY = "key", WEIGHT = "weight", VALUE = "value";
     static final String RED = "red", GREEN = "green", BLUE = "blue", ALPHA = "alpha";
     static final int MIN_DRAW_ORDER = 0, MAX_DRAW_ORDER = 1000;
     private static final String INVALID = "Invalid blend payload.";
@@ -135,6 +135,30 @@ final class McpBlendShapeValues {
         return limits.stream()
                 .map(limit -> Map.<String, Object>of(
                         PARAMETER, limit.parameterId().value(), KEY, limit.key(), WEIGHT, limit.weight()))
+                .toList();
+    }
+
+    static Map<ParameterId, Float> editBaseParameters(Object raw) {
+        if (!(raw instanceof List<?> list) || list.size() > McpBlendShapeDomain.MAX_PARAMETERS) {
+            throw new IllegalArgumentException(INVALID);
+        }
+        var output = new LinkedHashMap<ParameterId, Float>(list.size());
+        for (Object item : list) {
+            if (!(item instanceof Map<?, ?> map) || !map.keySet().equals(Set.of(PARAMETER, VALUE))) {
+                throw new IllegalArgumentException("Each editBaseParameters entry must have parameterId and value");
+            }
+            ParameterId id = new ParameterId(McpDomainSupport.text(map.get(PARAMETER), IDENTIFIER_LIMIT));
+            float value = number(map.get(VALUE));
+            if (output.put(id, value) != null) {
+                throw new IllegalArgumentException("Duplicate parameterId in editBaseParameters: " + id.value());
+            }
+        }
+        return Collections.unmodifiableMap(output);
+    }
+
+    static List<Map<String, Object>> editBaseParameters(Map<ParameterId, Float> baseParameters) {
+        return baseParameters.entrySet().stream()
+                .map(entry -> Map.<String, Object>of(PARAMETER, entry.getKey().value(), VALUE, entry.getValue()))
                 .toList();
     }
 }
