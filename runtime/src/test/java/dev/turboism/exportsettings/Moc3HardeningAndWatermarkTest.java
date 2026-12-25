@@ -775,6 +775,180 @@ final class Moc3HardeningAndWatermarkTest {
         assertTrue(staleZh.contains("重新打开导出设置窗口"), "stale plugin hint must instruct user to reopen dialog");
     }
 
+    @Test
+    void inMemoryHardeningMatchesDiskPipelinePixelForPixelWithSinglePngWritePerPage() throws Exception {
+        final SyntheticSpec spec = SyntheticSpec.standardForHardening();
+        final int atlasSize = 256;
+        final BufferedImage initialAtlas0 = new BufferedImage(atlasSize, atlasSize, BufferedImage.TYPE_INT_ARGB);
+        final BufferedImage initialAtlas1 = new BufferedImage(atlasSize, atlasSize, BufferedImage.TYPE_INT_ARGB);
+        for (int i = 0; i < spec.meshUvRects.length; i++) {
+            final float[] rect = spec.meshUvRects[i];
+            final int x0 = (int) Math.floor(rect[0] * atlasSize);
+            final int y0 = (int) Math.floor(rect[1] * atlasSize);
+            final int x1 = (int) Math.ceil(rect[2] * atlasSize);
+            final int y1 = (int) Math.ceil(rect[3] * atlasSize);
+            for (int y = y0; y < y1; y++) {
+                for (int x = x0; x < x1; x++) {
+                    final int argb = (0xFF << 24)
+                            | (((40 + i * 60 + x) & 0xFF) << 16)
+                            | (((30 + y) & 0xFF) << 8)
+                            | ((x ^ y) & 0xFF);
+                    initialAtlas0.setRGB(x, y, argb);
+                    initialAtlas1.setRGB(x, y, argb ^ 0x00112233);
+                }
+            }
+        }
+        final int[] rawPage0 = initialAtlas0.getRGB(0, 0, atlasSize, atlasSize, null, 0, atlasSize);
+        final int[] rawPage1 = initialAtlas1.getRGB(0, 0, atlasSize, atlasSize, null, 0, atlasSize);
+        final byte[] rawMoc = buildSyntheticMoc3(spec);
+        final String modelJsonContent = """
+                {
+                  "Version": 3,
+                  "FileReferences": {
+                    "Moc": "model.moc3",
+                    "Textures": ["texture_00.png", "texture_01.png"]
+                  }
+                }
+                """;
+        final Instant exportedAt = Instant.parse("2026-12-24T12:00:00Z");
+        final ProtectedExportHardeningPolicy fullPolicy = new ProtectedExportHardeningPolicy(
+                true,
+                true,
+                ProtectedExportHardeningPolicy.CdiMode.KEEP,
+                false,
+                true,
+                false,
+                true,
+                ProtectedExportHardeningPolicy.DeformerMode.STRICT_FLATTEN,
+                ProtectedExportHardeningPolicy.DEFAULT_MAX_KEYFORMS_PER_MESH,
+                true,
+                "buyer:in-memory-parity",
+                "parity-secret",
+                "StudioA",
+                "BuyerB",
+                "note",
+                false,
+                true,
+                "PROTECTED %author%",
+                "#E02424",
+                80,
+                Set.of(),
+                Set.of());
+
+        // Path A: Legacy disk-backed compatibility path (PNGs already on disk before harden).
+        final Path diskStage = tempDir.resolve("parity-disk");
+        Files.createDirectories(diskStage);
+        final Path diskMoc = diskStage.resolve("model.moc3");
+        final Path diskModelJson = diskStage.resolve("model.model3.json");
+        final Path diskTex0 = diskStage.resolve("texture_00.png");
+        final Path diskTex1 = diskStage.resolve("texture_01.png");
+        Files.write(diskMoc, rawMoc);
+        Files.writeString(diskModelJson, modelJsonContent);
+        ImageIO.write(initialAtlas0, "PNG", diskTex0.toFile());
+        ImageIO.write(initialAtlas1, "PNG", diskTex1.toFile());
+
+        final Map<Path, Integer> diskWriteCounts = new java.util.concurrent.ConcurrentHashMap<>();
+        final ProtectedExportTextureEncoder.PngWriter countingDiskWriter = (path, width, height, argb) -> {
+            diskWriteCounts.merge(path.toAbsolutePath().normalize(), 1, Integer::sum);
+            ProtectedExportTextureEncoder.IMAGE_IO_WRITER.write(path, width, height, argb);
+        };
+        final ProtectedExportHardener.HardenedOutcome diskOutcome = ProtectedExportHardener.harden(
+                fullPolicy,
+                diskStage,
+                List.of(diskMoc.toString(), diskModelJson.toString(), diskTex0.toString(), diskTex1.toString()),
+                "seed-parity",
+                Set.copyOf(spec.meshIds),
+                buildParamExpectations(spec.paramIds),
+                Set.copyOf(spec.partIds),
+                Set.copyOf(spec.glueIds),
+                false,
+                exportedAt,
+                "ParityModel",
+                List.of(),
+                countingDiskWriter);
+
+        // Path B: New in-memory ARGB pipeline (PNGs do not exist on disk before harden).
+        final Path memStage = tempDir.resolve("parity-mem");
+        Files.createDirectories(memStage);
+        final Path memMoc = memStage.resolve("model.moc3");
+        final Path memModelJson = memStage.resolve("model.model3.json");
+        final Path memTex0 = memStage.resolve("texture_00.png");
+        final Path memTex1 = memStage.resolve("texture_01.png");
+        Files.write(memMoc, rawMoc);
+        Files.writeString(memModelJson, modelJsonContent);
+        assertFalse(Files.exists(memTex0));
+        assertFalse(Files.exists(memTex1));
+
+        final List<ProtectedExportTexturePage> preloaded = List.of(
+                ProtectedExportTexturePage.fromMemory(memTex0, atlasSize, atlasSize, rawPage0.clone()),
+                ProtectedExportTexturePage.fromMemory(memTex1, atlasSize, atlasSize, rawPage1.clone()));
+        final Map<Path, Integer> memWriteCounts = new java.util.concurrent.ConcurrentHashMap<>();
+        final ProtectedExportTextureEncoder.PngWriter countingMemWriter = (path, width, height, argb) -> {
+            memWriteCounts.merge(path.toAbsolutePath().normalize(), 1, Integer::sum);
+            ProtectedExportTextureEncoder.IMAGE_IO_WRITER.write(path, width, height, argb);
+        };
+        final ProtectedExportHardener.HardenedOutcome memOutcome = ProtectedExportHardener.harden(
+                fullPolicy,
+                memStage,
+                List.of(memMoc.toString(), memModelJson.toString(), memTex0.toString(), memTex1.toString()),
+                "seed-parity",
+                Set.copyOf(spec.meshIds),
+                buildParamExpectations(spec.paramIds),
+                Set.copyOf(spec.partIds),
+                Set.copyOf(spec.glueIds),
+                false,
+                exportedAt,
+                "ParityModel",
+                preloaded,
+                countingMemWriter);
+
+        // Exactly 1 PNG encode per texture page across the entire full-protection hardening pass.
+        assertEquals(1, memWriteCounts.getOrDefault(memTex0.toAbsolutePath().normalize(), 0));
+        assertEquals(1, memWriteCounts.getOrDefault(memTex1.toAbsolutePath().normalize(), 0));
+        assertEquals(1, diskWriteCounts.getOrDefault(diskTex0.toAbsolutePath().normalize(), 0));
+        assertEquals(1, diskWriteCounts.getOrDefault(diskTex1.toAbsolutePath().normalize(), 0));
+
+        assertEquals(diskOutcome.summary(), memOutcome.summary());
+        assertEquals(diskOutcome.expectedWatermarkTagHex(), memOutcome.expectedWatermarkTagHex());
+        org.junit.jupiter.api.Assertions.assertArrayEquals(Files.readAllBytes(diskMoc), Files.readAllBytes(memMoc));
+
+        final BufferedImage diskImg0 = ImageIO.read(diskTex0.toFile());
+        final BufferedImage memImg0 = ImageIO.read(memTex0.toFile());
+        assertEquals(diskImg0.getWidth(), memImg0.getWidth());
+        assertEquals(diskImg0.getHeight(), memImg0.getHeight());
+        org.junit.jupiter.api.Assertions.assertArrayEquals(
+                diskImg0.getRGB(0, 0, diskImg0.getWidth(), diskImg0.getHeight(), null, 0, diskImg0.getWidth()),
+                memImg0.getRGB(0, 0, memImg0.getWidth(), memImg0.getHeight(), null, 0, memImg0.getWidth()));
+
+        final BufferedImage diskImg1 = ImageIO.read(diskTex1.toFile());
+        final BufferedImage memImg1 = ImageIO.read(memTex1.toFile());
+        assertEquals(diskImg1.getWidth(), memImg1.getWidth());
+        assertEquals(diskImg1.getHeight(), memImg1.getHeight());
+        org.junit.jupiter.api.Assertions.assertArrayEquals(
+                diskImg1.getRGB(0, 0, diskImg1.getWidth(), diskImg1.getHeight(), null, 0, diskImg1.getWidth()),
+                memImg1.getRGB(0, 0, memImg1.getWidth(), memImg1.getHeight(), null, 0, memImg1.getWidth()));
+
+        assertTrue(ProtectedExportWatermark.extractFromPng(memTex0).detected());
+        assertTrue(ProtectedExportWatermark.extractFromPng(memTex1).detected());
+    }
+
+    @Test
+    void parallelTextureEncoderPropagatesIoExceptionOnSinglePageFailure() {
+        final Path p0 = tempDir.resolve("fail-0.png");
+        final Path p1 = tempDir.resolve("fail-1.png");
+        final List<ProtectedExportTexturePage> pages = List.of(
+                ProtectedExportTexturePage.fromMemory(p0, 4, 4, new int[16]),
+                ProtectedExportTexturePage.fromMemory(p1, 4, 4, new int[16]));
+        org.junit.jupiter.api.Assertions.assertThrows(
+                IOException.class,
+                () -> ProtectedExportTextureEncoder.writeDirtyPages(pages, (path, width, height, argb) -> {
+                    if (path.equals(p1.toAbsolutePath().normalize())) {
+                        throw new IOException("injected png write error");
+                    }
+                    ProtectedExportTextureEncoder.IMAGE_IO_WRITER.write(path, width, height, argb);
+                }));
+    }
+
     // ------------------------------------------------------------------
     // Compact spec-compliant synthetic MOC3 builder & helpers
     // ------------------------------------------------------------------
@@ -871,6 +1045,10 @@ final class Moc3HardeningAndWatermarkTest {
                 new float[][] {{0.1f, 0.1f, 0.4f, 0.4f}},
                 null,
                 null));
+    }
+
+    static byte[] buildStandardHardeningMoc3() {
+        return buildSyntheticMoc3(SyntheticSpec.standardForHardening());
     }
 
     static byte[] buildDenseGeometryMoc3(final int meshCount, final int vertsPerMesh) {

@@ -1,11 +1,9 @@
 package dev.turboism.exportsettings;
 
 import dev.turboism.core.io.Sha256;
-import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -16,7 +14,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Random;
-import javax.imageio.ImageIO;
 
 /**
  * Scrambles staged texture-atlas pages by repacking ArtMesh islands with deterministic
@@ -42,7 +39,6 @@ final class ProtectedExportAtlasScrambler {
     private static final int RGB_MASK = 0x00FFFFFF;
     private static final float UV_MIN_ALLOWED = -0.001f;
     private static final float UV_MAX_ALLOWED = 1.001f;
-    private static final String PNG_FORMAT = "png";
     private static final String SEED_DOMAIN = "turboism-atlas-scramble-v1:";
 
     private ProtectedExportAtlasScrambler() {}
@@ -58,8 +54,30 @@ final class ProtectedExportAtlasScrambler {
             throws IOException {
         Objects.requireNonNull(moc, "moc");
         Objects.requireNonNull(texturePaths, "texturePaths");
+        if (moc.artMeshCount() == 0 || texturePaths.isEmpty()) {
+            return new ScrambleResult(0, 0, 0);
+        }
+        final List<ProtectedExportTexturePage> pages = new ArrayList<>(texturePaths.size());
+        for (Path texturePath : texturePaths) {
+            pages.add(ProtectedExportTexturePage.fromDisk(texturePath));
+        }
+        final ScrambleResult result = scramblePages(moc, pages, seedKey);
+        ProtectedExportTextureEncoder.writeDirtyPages(pages);
+        return result;
+    }
+
+    /**
+     * Scrambles eligible in-memory texture pages in place without encoding PNGs to disk, rewriting
+     * corresponding ArtMesh UV coordinates inside {@code moc} and updating each scrambled page's
+     * pixel buffer and dimensions.
+     */
+    static ScrambleResult scramblePages(
+            final Moc3Binary moc, final List<ProtectedExportTexturePage> texturePages, final String seedKey)
+            throws IOException {
+        Objects.requireNonNull(moc, "moc");
+        Objects.requireNonNull(texturePages, "texturePages");
         final int meshCount = moc.artMeshCount();
-        if (meshCount == 0 || texturePaths.isEmpty()) {
+        if (meshCount == 0 || texturePages.isEmpty()) {
             return new ScrambleResult(0, 0, 0);
         }
 
@@ -74,7 +92,7 @@ final class ProtectedExportAtlasScrambler {
         final Map<Integer, List<Integer>> meshesByPage = new HashMap<>();
         for (int m = 0; m < meshCount; m++) {
             final int page = textureNos[m];
-            if (page >= 0 && page < texturePaths.size()) {
+            if (page >= 0 && page < texturePages.size()) {
                 meshesByPage.computeIfAbsent(page, k -> new ArrayList<>()).add(m);
             }
         }
@@ -85,25 +103,20 @@ final class ProtectedExportAtlasScrambler {
         int pagesSkipped = 0;
         boolean uvsModified = false;
 
-        for (int page = 0; page < texturePaths.size(); page++) {
+        for (int page = 0; page < texturePages.size(); page++) {
             final List<Integer> pageMeshes = meshesByPage.get(page);
             if (pageMeshes == null || pageMeshes.size() < 2) {
                 pagesSkipped++;
                 continue;
             }
-            final Path pngPath = texturePaths.get(page);
-            if (!Files.isRegularFile(pngPath)) {
+            final ProtectedExportTexturePage texPage = texturePages.get(page);
+            if (texPage == null || !texPage.ensureLoaded()) {
                 pagesSkipped++;
                 continue;
             }
-            final BufferedImage source = ImageIO.read(pngPath.toFile());
-            if (source == null || source.getWidth() <= 0 || source.getHeight() <= 0) {
-                pagesSkipped++;
-                continue;
-            }
-            final int srcW = source.getWidth();
-            final int srcH = source.getHeight();
-            final int[] srcPixels = source.getRGB(0, 0, srcW, srcH, null, 0, srcW);
+            final int srcW = texPage.width();
+            final int srcH = texPage.height();
+            final int[] srcPixels = texPage.argb();
 
             final List<Island> islands = extractIslands(
                     pageMeshes, vertexCounts, uvBegins, idxBegins, idxCounts, uvs, vertexIndices, srcW, srcH);
@@ -142,11 +155,7 @@ final class ProtectedExportAtlasScrambler {
                         placement);
             }
 
-            final BufferedImage outImage = new BufferedImage(dstW, dstH, BufferedImage.TYPE_INT_ARGB);
-            outImage.setRGB(0, 0, dstW, dstH, dstPixels, 0, dstW);
-            if (!ImageIO.write(outImage, PNG_FORMAT, pngPath.toFile())) {
-                throw new IOException("failed to write scrambled atlas png: " + pngPath);
-            }
+            texPage.replacePixels(dstW, dstH, dstPixels);
             pagesScrambled++;
             islandsRepacked += plan.placements.size();
             uvsModified = true;

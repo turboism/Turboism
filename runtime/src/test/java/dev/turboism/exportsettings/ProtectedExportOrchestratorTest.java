@@ -1467,6 +1467,100 @@ class ProtectedExportOrchestratorTest {
         silentOrch.close();
     }
 
+    @Test
+    void driveExportExtractsInMemoryOnEdtWithoutEncodingPngsAndFlushesOnWorker() throws Exception {
+        final Fixture fixture = new Fixture(tempDir.resolve("in-memory-edt-case"));
+        final byte[] denseMoc = Moc3HardeningAndWatermarkTest.buildStandardHardeningMoc3();
+        final int dim = 256;
+        final int[] page0 = new int[dim * dim];
+        final int[] page1 = new int[dim * dim];
+        for (int y = 0; y < dim; y++) {
+            for (int x = 0; x < dim; x++) {
+                page0[y * dim + x] = 0xFF000000 | ((x * 2) << 16) | ((y * 2) << 8) | ((x + y) & 0xFF);
+                page1[y * dim + x] = 0xFF000000 | ((y * 2) << 16) | ((x * 2) << 8) | ((x ^ y) & 0xFF);
+            }
+        }
+        final dev.turboism.sdk.cubism.model.CubismMocExportSettings settings =
+                new dev.turboism.sdk.cubism.model.CubismMocExportSettings(
+                        0f,
+                        0f,
+                        100f,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        java.util.Optional.empty(),
+                        true,
+                        false);
+        fixture.host.inMemoryExportResult = new dev.turboism.sdk.cubism.model.CubismMocExport(
+                denseMoc,
+                List.of(
+                        new dev.turboism.sdk.cubism.model.CubismExportTexture(dim, dim, page0),
+                        new dev.turboism.sdk.cubism.model.CubismExportTexture(dim, dim, page1)),
+                settings,
+                java.util.Optional.empty(),
+                java.util.Optional.of("{\"FileReferences\":{\"Moc\":\"model.moc3\","
+                        + "\"Textures\":[\"model.2048/texture_00.png\",\"model.2048/texture_01.png\"]}}"),
+                java.util.Optional.empty());
+
+        final java.util.concurrent.atomic.AtomicBoolean pngWrittenDuringEdt =
+                new java.util.concurrent.atomic.AtomicBoolean();
+        fixture.host.onInMemoryExport = () -> {
+            try (var walk = Files.walk(fixture.stagingRoot)) {
+                if (walk.anyMatch(p -> p.toString().endsWith(".png"))) {
+                    pngWrittenDuringEdt.set(true);
+                }
+            } catch (IOException ignored) {
+                // stagingRoot exists; no PNGs should have been encoded on EDT.
+            }
+        };
+
+        final ProtectedExportHardeningPolicy fullPolicy = new ProtectedExportHardeningPolicy(
+                false,
+                false,
+                ProtectedExportHardeningPolicy.CdiMode.KEEP,
+                false,
+                false,
+                false,
+                true,
+                ProtectedExportHardeningPolicy.DeformerMode.STRICT_FLATTEN,
+                128,
+                true,
+                "order:buyer-edt-test",
+                "secret-edt",
+                "",
+                "",
+                "",
+                false,
+                true,
+                "PROTECTED",
+                "#E02424",
+                85,
+                java.util.Set.of(),
+                java.util.Set.of());
+        final ProtectedExportOrchestrator orchestrator =
+                fixture.orchestrator(() -> fullPolicy, req -> java.util.Optional.empty(), entry -> {});
+
+        assertTrue(orchestrator.requestExport(fixture.outerDialog, fixture.planner));
+        final ProtectedExportOrchestrator.Report report = fixture.awaitReport();
+        assertTrue(
+                report.published(), "expected published report: " + report.failureKey() + " " + report.failureDetail());
+        assertEquals(1, fixture.host.inMemoryExportCalls.get(), "must use in-memory EDT extraction");
+        assertEquals(0, fixture.host.programmaticExportCalls.get(), "must not fall back to disk-encoding EDT path");
+        assertFalse(pngWrittenDuringEdt.get(), "no PNG may be encoded on EDT during driveExport");
+
+        final Path destDir = fixture.realPick.toPath().getParent();
+        final Path outTex0 = destDir.resolve("model.2048/texture_00.png");
+        final Path outTex1 = destDir.resolve("model.2048/texture_01.png");
+        assertTrue(Files.isRegularFile(outTex0));
+        assertTrue(Files.isRegularFile(outTex1));
+        assertTrue(ProtectedExportWatermark.extractFromPng(outTex0).detected());
+        assertTrue(ProtectedExportWatermark.extractFromPng(outTex1).detected());
+        orchestrator.close();
+    }
+
     // ------------------------------------------------------------------
     // Fixture: fake host, inline EDT, blocking report queue
     // ------------------------------------------------------------------

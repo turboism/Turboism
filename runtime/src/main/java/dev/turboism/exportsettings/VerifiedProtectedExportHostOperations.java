@@ -6,6 +6,7 @@ import dev.turboism.adapter.cubism.editor.EditorMocExportAccess;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.mapping.verification.ProtectedExportVerificationManifest;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.sdk.cubism.model.CubismMocExport;
 import dev.turboism.ui.host.EdtDispatch;
 import dev.turboism.ui.host.EdtDispatchException;
 import java.awt.Component;
@@ -1097,6 +1098,14 @@ public final class VerifiedProtectedExportHostOperations implements ProtectedExp
             }
         }
         return target;
+    }
+
+    @Override
+    public CubismMocExport exportMocInMemoryProgrammatically(
+            final Object modelSource, final Object modelInstance, final String modelStem) throws IOException {
+        final boolean includePhysics = !modelOps.allPhysicsSettings(modelSource).isEmpty();
+        return exportSurfaceOps.exportMocInMemoryProgrammatically(
+                modelSource, modelInstance, modelStem, includePhysics);
     }
 
     @Override

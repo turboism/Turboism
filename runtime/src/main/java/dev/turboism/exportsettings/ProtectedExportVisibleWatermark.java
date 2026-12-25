@@ -9,7 +9,6 @@ import java.awt.font.FontRenderContext;
 import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -19,7 +18,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import javax.imageio.ImageIO;
 
 /**
  * Renders visible gap-adaptive watermark text exclusively inside empty texture-atlas regions
@@ -81,7 +79,6 @@ final class ProtectedExportVisibleWatermark {
     private static final int DEFAULT_RGB = 0xE02424;
     private static final int OPAQUE_WHITE_RGB = 0xFFFFFF;
     private static final int PLACEMENT_CAP_PER_PAGE = 4_000;
-    private static final String PNG_FORMAT = "png";
     private static final String HASH_PREFIX = "#";
     private static final List<String> CJK_FALLBACK_FONTS = List.of(
             "Microsoft YaHei",
@@ -114,6 +111,32 @@ final class ProtectedExportVisibleWatermark {
         if (cleanText.isEmpty() || texturePaths.isEmpty()) {
             return new ApplyResult(0, 0, texturePaths.size());
         }
+        final List<ProtectedExportTexturePage> pages = new ArrayList<>(texturePaths.size());
+        for (Path texturePath : texturePaths) {
+            pages.add(ProtectedExportTexturePage.fromDisk(texturePath));
+        }
+        final ApplyResult result = applyToPages(moc, pages, cleanText, hexColor, opacityPercent);
+        ProtectedExportTextureEncoder.writeDirtyPages(pages);
+        return result;
+    }
+
+    /**
+     * Stamps visible text in place into unused gutter regions of each in-memory texture page
+     * without reading or writing PNGs on disk, marking modified pages dirty for deferred encoding.
+     */
+    static ApplyResult applyToPages(
+            final Moc3Binary moc,
+            final List<ProtectedExportTexturePage> texturePages,
+            final String text,
+            final String hexColor,
+            final int opacityPercent)
+            throws IOException {
+        Objects.requireNonNull(moc, "moc");
+        Objects.requireNonNull(texturePages, "texturePages");
+        final String cleanText = text == null ? "" : text.strip();
+        if (cleanText.isEmpty() || texturePages.isEmpty()) {
+            return new ApplyResult(0, 0, texturePages.size());
+        }
 
         final int rgb = parseHexRgb(hexColor, DEFAULT_RGB);
         final int clampedOpacity = Math.max(MIN_OPACITY_PERCENT, Math.min(MAX_OPACITY_PERCENT, opacityPercent));
@@ -137,7 +160,7 @@ final class ProtectedExportVisibleWatermark {
         final Map<Integer, List<Integer>> meshesByPage = new HashMap<>();
         for (int m = 0; m < meshCount; m++) {
             final int page = textureNos[m];
-            if (page >= 0 && page < texturePaths.size()) {
+            if (page >= 0 && page < texturePages.size()) {
                 meshesByPage.computeIfAbsent(page, ignored -> new ArrayList<>()).add(m);
             }
         }
@@ -146,20 +169,15 @@ final class ProtectedExportVisibleWatermark {
         int totalPlacements = 0;
         int pagesSkipped = 0;
 
-        for (int page = 0; page < texturePaths.size(); page++) {
-            final Path pngPath = texturePaths.get(page);
-            if (!Files.isRegularFile(pngPath)) {
+        for (int page = 0; page < texturePages.size(); page++) {
+            final ProtectedExportTexturePage texPage = texturePages.get(page);
+            if (texPage == null || !texPage.ensureLoaded()) {
                 pagesSkipped++;
                 continue;
             }
-            final BufferedImage source = ImageIO.read(pngPath.toFile());
-            if (source == null || source.getWidth() <= 0 || source.getHeight() <= 0) {
-                pagesSkipped++;
-                continue;
-            }
-            final int width = source.getWidth();
-            final int height = source.getHeight();
-            final int[] pixels = source.getRGB(0, 0, width, height, null, 0, width);
+            final int width = texPage.width();
+            final int height = texPage.height();
+            final int[] pixels = texPage.argb();
             final List<Integer> pageMeshes = meshesByPage.getOrDefault(page, List.of());
 
             final int placements = applyToPagePixels(
@@ -180,11 +198,7 @@ final class ProtectedExportVisibleWatermark {
                 continue;
             }
 
-            final BufferedImage output = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
-            output.setRGB(0, 0, width, height, pixels, 0, width);
-            if (!ImageIO.write(output, PNG_FORMAT, pngPath.toFile())) {
-                throw new IOException("failed to write visibly watermarked atlas png: " + pngPath);
-            }
+            texPage.markDirty();
             pagesWatermarked++;
             totalPlacements += placements;
         }

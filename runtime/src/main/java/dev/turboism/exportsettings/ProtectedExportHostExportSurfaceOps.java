@@ -8,7 +8,6 @@ import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.model.CubismExportTexture;
 import dev.turboism.sdk.cubism.model.CubismMocExport;
 import dev.turboism.sdk.cubism.model.CubismMocExportSettings;
-import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
 import java.lang.reflect.InvocationHandler;
@@ -23,7 +22,6 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.BiConsumer;
-import javax.imageio.ImageIO;
 
 /**
  * Native export and file-cache half of {@link VerifiedProtectedExportHostOperations}: export
@@ -137,17 +135,35 @@ final class ProtectedExportHostExportSurfaceOps {
         }
     }
 
-    List<String> exportMocBundleProgrammatically(
-            final Object modelSource,
-            final Object modelInstance,
-            final File stagedMocFile,
-            final boolean includePhysics)
+    /** Staged non-PNG artifact paths paired with deferred in-memory ARGB texture pages. */
+    record StagedMocBundle(List<String> stagedPaths, List<ProtectedExportTexturePage> texturePages) {}
+
+    /**
+     * Extracts the MOC3 bytes, JSON sidecars, and raw ARGB texture arrays from the host model
+     * without performing any filesystem writes or PNG encoding.
+     */
+    CubismMocExport exportMocInMemoryProgrammatically(
+            final Object modelSource, final Object modelInstance, final String modelStem, final boolean includePhysics)
             throws IOException {
         if (mocExportAccess == null) {
             throw new IllegalStateException("Programmatic MOC export access is not configured.");
         }
         Objects.requireNonNull(modelSource, "modelSource");
         Objects.requireNonNull(modelInstance, "modelInstance");
+        Objects.requireNonNull(modelStem, "modelStem");
+        final CubismMocExportSettings settings = new CubismMocExportSettings(
+                0f, 0f, 100f, false, false, false, false, false, false, Optional.empty(), true, includePhysics);
+        return mocExportAccess.exportMoc(modelStem, modelSource, modelInstance, settings);
+    }
+
+    /**
+     * Materializes {@code .moc3} and JSON sidecars from an in-memory {@link CubismMocExport} into
+     * {@code stagedMocFile}'s staging directory while keeping texture pages in memory as dirty
+     * {@link ProtectedExportTexturePage} buffers for hardening and deferred parallel PNG encoding.
+     */
+    static StagedMocBundle stageInMemoryExport(final CubismMocExport export, final File stagedMocFile)
+            throws IOException {
+        Objects.requireNonNull(export, "export");
         Objects.requireNonNull(stagedMocFile, "stagedMocFile");
         final Path mocPath = stagedMocFile.toPath().toAbsolutePath().normalize();
         final Path stagingDir = mocPath.getParent();
@@ -155,26 +171,20 @@ final class ProtectedExportHostExportSurfaceOps {
             throw new IOException("Staged MOC path has no parent directory: " + mocPath);
         }
         Files.createDirectories(stagingDir);
-        final String fileName = mocPath.getFileName().toString();
-        final String stem = fileName.endsWith(".moc3") ? fileName.substring(0, fileName.length() - 5) : fileName;
-        final CubismMocExportSettings settings = new CubismMocExportSettings(
-                0f, 0f, 100f, false, false, false, false, false, false, Optional.empty(), true, includePhysics);
-        final CubismMocExport export = mocExportAccess.exportMoc(stem, modelSource, modelInstance, settings);
+        final String stem = modelStemFromMocFile(stagedMocFile);
         final List<String> written = new ArrayList<>();
         Files.write(mocPath, export.moc3());
         written.add(mocPath.toString());
 
+        final List<ProtectedExportTexturePage> texturePages =
+                new ArrayList<>(export.textures().size());
         final Path textureDir = stagingDir.resolve(stem + ".2048");
         if (!export.textures().isEmpty()) {
             Files.createDirectories(textureDir);
             for (int i = 0; i < export.textures().size(); i++) {
                 final CubismExportTexture tex = export.textures().get(i);
                 final Path texPath = textureDir.resolve(String.format(Locale.ROOT, "texture_%02d.png", i));
-                final BufferedImage img = new BufferedImage(tex.width(), tex.height(), BufferedImage.TYPE_INT_ARGB);
-                img.setRGB(0, 0, tex.width(), tex.height(), tex.argb(), 0, tex.width());
-                if (!ImageIO.write(img, "PNG", texPath.toFile())) {
-                    throw new IOException("Failed to encode PNG texture: " + texPath);
-                }
+                texturePages.add(ProtectedExportTexturePage.fromMemory(texPath, tex.width(), tex.height(), tex.argb()));
                 written.add(texPath.toString());
             }
         }
@@ -193,7 +203,27 @@ final class ProtectedExportHostExportSurfaceOps {
             Files.writeString(cdiPath, export.displayInfoJson().orElseThrow(), StandardCharsets.UTF_8);
             written.add(cdiPath.toString());
         }
-        return List.copyOf(written);
+        return new StagedMocBundle(List.copyOf(written), List.copyOf(texturePages));
+    }
+
+    static String modelStemFromMocFile(final File stagedMocFile) {
+        final String fileName = stagedMocFile.getName();
+        return fileName.endsWith(".moc3") ? fileName.substring(0, fileName.length() - 5) : fileName;
+    }
+
+    List<String> exportMocBundleProgrammatically(
+            final Object modelSource,
+            final Object modelInstance,
+            final File stagedMocFile,
+            final boolean includePhysics)
+            throws IOException {
+        Objects.requireNonNull(stagedMocFile, "stagedMocFile");
+        final String stem = modelStemFromMocFile(stagedMocFile);
+        final CubismMocExport export =
+                exportMocInMemoryProgrammatically(modelSource, modelInstance, stem, includePhysics);
+        final StagedMocBundle staged = stageInMemoryExport(export, stagedMocFile);
+        ProtectedExportTextureEncoder.writeDirtyPages(staged.texturePages());
+        return staged.stagedPaths();
     }
 
     // ------------------------------------------------------------------

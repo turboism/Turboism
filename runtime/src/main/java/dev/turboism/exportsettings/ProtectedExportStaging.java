@@ -76,6 +76,12 @@ public final class ProtectedExportStaging {
         void move(Path source, Path target) throws IOException;
     }
 
+    /** Texture watermark extractor seam — {@link ProtectedExportWatermark#extractFromPng} in production. */
+    @FunctionalInterface
+    interface TextureWatermarkExtractor {
+        ProtectedExportWatermark.ExtractionResult extract(Path pngPath) throws IOException;
+    }
+
     /**
      * Suppressed diagnostic attached to a publish failure when the rollback
      * could not prove full restoration: carries the retained scratch directory
@@ -186,6 +192,7 @@ public final class ProtectedExportStaging {
     private final MocLoader mocLoader;
     private final CoreParameterWriter parameterWriter;
     private final MoveOp moveOp;
+    private final TextureWatermarkExtractor textureWatermarkExtractor;
     private final ObjectMapper json = RuntimeJson.standard();
 
     public ProtectedExportStaging(final MocLoader mocLoader) {
@@ -196,14 +203,25 @@ public final class ProtectedExportStaging {
         this(
                 mocLoader,
                 parameterWriter,
-                (source, target) -> Files.move(source, target, StandardCopyOption.REPLACE_EXISTING));
+                (source, target) -> Files.move(source, target, StandardCopyOption.REPLACE_EXISTING),
+                ProtectedExportWatermark::extractFromPng);
     }
 
     /** Test seam: drives the atomic publish through an injected move. */
     ProtectedExportStaging(final MocLoader mocLoader, final CoreParameterWriter parameterWriter, final MoveOp moveOp) {
+        this(mocLoader, parameterWriter, moveOp, ProtectedExportWatermark::extractFromPng);
+    }
+
+    /** Test seam: drives publish and texture watermark extraction through injected hooks. */
+    ProtectedExportStaging(
+            final MocLoader mocLoader,
+            final CoreParameterWriter parameterWriter,
+            final MoveOp moveOp,
+            final TextureWatermarkExtractor textureWatermarkExtractor) {
         this.mocLoader = mocLoader; // may be null; validated lazily when a moc3 is staged
         this.parameterWriter = parameterWriter; // null disables the behavior oracle
         this.moveOp = Objects.requireNonNull(moveOp, "moveOp");
+        this.textureWatermarkExtractor = Objects.requireNonNull(textureWatermarkExtractor, "textureWatermarkExtractor");
     }
 
     /**
@@ -334,10 +352,10 @@ public final class ProtectedExportStaging {
                     return Validation.rejected(physics.key(), physics.detail());
                 }
             } else if (checks.verifyTextureWatermark()
+                    && !verifiedTextureWatermark
                     && name.toLowerCase(java.util.Locale.ROOT).endsWith(".png")) {
                 try {
-                    final ProtectedExportWatermark.ExtractionResult extracted =
-                            ProtectedExportWatermark.extractFromPng(path);
+                    final ProtectedExportWatermark.ExtractionResult extracted = textureWatermarkExtractor.extract(path);
                     if (extracted.detected()
                             && extracted.flags() == checks.expectedWatermarkFlags()
                             && extracted.tagHex().equalsIgnoreCase(checks.expectedWatermarkTagHex())) {
