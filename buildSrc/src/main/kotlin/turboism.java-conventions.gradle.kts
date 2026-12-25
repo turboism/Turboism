@@ -120,11 +120,39 @@ tasks.withType<JavaCompile>().configureEach {
     }
 }
 
-tasks.withType<Javadoc>().configureEach {
-    options.encoding = "UTF-8"
-    (options as StandardJavadocDocletOptions).apply {
-        charSet("UTF-8")
-        docEncoding("UTF-8")
+abstract class TurboismJavadocExtension {
+    abstract val doclintGroups: Property<String>
+    abstract val transitionalRelaxationReason: Property<String>
+
+    init {
+        doclintGroups.convention("all")
+        transitionalRelaxationReason.convention("")
+    }
+}
+
+val turboismJavadoc = extensions.create<TurboismJavadocExtension>("turboismJavadoc")
+
+afterEvaluate {
+    val groups = turboismJavadoc.doclintGroups.get().trim()
+    val relaxationReason = turboismJavadoc.transitionalRelaxationReason.get().trim()
+    if (groups != "all") {
+        require(project.path == ":runtime") {
+            "Relaxing -Xdoclint from 'all' is prohibited for ${project.path}; " +
+                "only :runtime may use a transitional doclint relaxation."
+        }
+        require(relaxationReason.isNotEmpty()) {
+            "Transitional -Xdoclint relaxation on ${project.path} must declare " +
+                "turboismJavadoc.transitionalRelaxationReason."
+        }
+    }
+    tasks.withType<Javadoc>().configureEach {
+        options.encoding = "UTF-8"
+        (options as StandardJavadocDocletOptions).apply {
+            charSet("UTF-8")
+            docEncoding("UTF-8")
+            addBooleanOption("Xdoclint:$groups", true)
+            addBooleanOption("Xwerror", true)
+        }
     }
 }
 

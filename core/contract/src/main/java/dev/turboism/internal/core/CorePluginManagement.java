@@ -9,6 +9,8 @@ public interface CorePluginManagement extends AutoCloseable {
     String CORE_PLUGIN_ID = "turboism.core";
 
     /**
+     * Returns the catalog of plugins known to the runtime.
+     *
      * @return the catalog of plugins known to the runtime — live plugins, installed archives,
      *         and entries with pending operations — sorted with the core plugin first; desired
      *         state reflects configuration and never means a pending change already applied
@@ -16,6 +18,8 @@ public interface CorePluginManagement extends AutoCloseable {
     List<PluginInfo> plugins();
 
     /**
+     * Returns detailed metadata for a known plugin.
+     *
      * @param pluginId the plugin to describe
      * @return the plugin's details, or empty when the id is unknown; this default exposes only
      *         the plugin-list metadata, so extended fields are empty — implementations may
@@ -647,6 +651,8 @@ public interface CorePluginManagement extends AutoCloseable {
         }
 
         /**
+         * Creates an accepted operation result.
+         *
          * @param code stable machine-readable outcome code; must not be blank
          * @param message human-readable detail; must not be blank
          * @return an accepted result — the runtime has taken the request on, which is not itself a
@@ -657,6 +663,8 @@ public interface CorePluginManagement extends AutoCloseable {
         }
 
         /**
+         * Creates a rejected operation result with an explicit rejection code.
+         *
          * @param code stable machine-readable rejection code; must not be blank
          * @param message human-readable reason; must not be blank
          * @return a rejected result — nothing was done
@@ -666,6 +674,8 @@ public interface CorePluginManagement extends AutoCloseable {
         }
 
         /**
+         * Creates a rejected operation result with the generic rejection code.
+         *
          * @param message human-readable reason; must not be blank
          * @return a rejected result under the generic {@code PLUGIN_OPERATION_REJECTED} code, for
          *     refusals that need no more specific classification

@@ -37,13 +37,6 @@ tasks.named<ProcessResources>("processResources") {
 
 tasks.named<Javadoc>("javadoc") {
     exclude("**/ReviewedVersions.java")
-    options.encoding = "UTF-8"
-    (options as StandardJavadocDocletOptions).apply {
-        charSet("UTF-8")
-        docEncoding("UTF-8")
-        addBooleanOption("Xdoclint:all", true)
-        addBooleanOption("Xwerror", true)
-    }
 }
 
 val asyncHostReadContractTest by

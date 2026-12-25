@@ -37,7 +37,7 @@ public final class InspectorPropertyBypassBridge implements AutoCloseable {
     /** Opt-in switch; the persisted policy default is supplied by the bootstrap installer. */
     public static final String ENABLE_PROPERTY = "turboism.optimization.inspectorPropertyBypass";
 
-    /** Validation-only switch used by host probes; explicit enable < this override < policy default. */
+    /** Validation-only switch used by host probes; explicit enable &lt; this override &lt; policy default. */
     public static final String VALIDATION_PROPERTY = "turboism.validation.inspectorPropertyBypass";
 
     /** Entry slot for {@code Predicate<Object>} receiving the inspector setter instance. */
