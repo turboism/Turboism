@@ -234,6 +234,42 @@ final class NativeMotionSyncBridgeTest {
     }
 
     @Test
+    void bakeAndBakeAsyncResolveAnalyzerOwnedPrivateResamplerMapping() throws Exception {
+        final Path wav = Files.write(tempDir.resolve("speech-50.wav"), new byte[] {1, 2, 3, 4});
+        final FakeMotionSyncHost host = new FakeMotionSyncHost(SIX_PARAMS, 60.0f, 40, 20);
+        final VerifiedMemberResolver resolver = host.resolver(true, true);
+
+        final MotionSyncSettings.BakeRequest request = new MotionSyncSettings.BakeRequest(
+                "Default",
+                wav,
+                30.0,
+                0,
+                new MotionSyncSettings.BakeOptions(true, true, 0.0f, 1.0f),
+                Optional.of(new MotionSyncSettings.BakeTarget("AnimA", "scene-1", "track-1")));
+
+        final MotionSyncSettings.BakeResult syncResult = NativeMotionSyncBridge.bake(
+                resolver, (id, m) -> {}, "model-1", host.modelSource, host.model, host.sdkModel(resolver), request);
+
+        assertEquals(20, syncResult.frameCount());
+        assertTrue(syncResult.keyframesWritten() > 0);
+        assertEquals(1, FakeMotionSyncHost.analyzerResampleCallCount.get());
+        assertEquals(0, FakeMotionSyncHost.resampleCallCount.get());
+        assertEquals(0, FakeMotionSyncHost.resampleOnEdtCount.get());
+
+        final AtomicReference<CompletableFuture<MotionSyncSettings.BakeResult>> futureRef = new AtomicReference<>();
+        SwingUtilities.invokeAndWait(() -> futureRef.set(NativeMotionSyncBridge.bakeAsync(
+                resolver, (id, m) -> {}, "model-1", host.modelSource, host.model, host.sdkModel(resolver), request)));
+
+        final MotionSyncSettings.BakeResult asyncResult = futureRef.get().get(10, TimeUnit.SECONDS);
+        assertEquals(20, asyncResult.frameCount());
+        assertTrue(asyncResult.keyframesWritten() > 0);
+        assertEquals(2, FakeMotionSyncHost.analyzerResampleCallCount.get());
+        assertEquals(0, FakeMotionSyncHost.resampleCallCount.get());
+        assertEquals(0, FakeMotionSyncHost.resampleOnEdtCount.get());
+        assertFalse(AnimationBakingBridge.isBakingActive());
+    }
+
+    @Test
     void readOnlyAnalysisSkipsStage3AndTimelineWrites() throws Exception {
         final Path wav = Files.write(tempDir.resolve("readonly.wav"), new byte[] {1, 2});
         final FakeMotionSyncHost host = new FakeMotionSyncHost(SIX_PARAMS, 30.0f, 12, 12);
@@ -1091,6 +1127,7 @@ final class NativeMotionSyncBridgeTest {
     static final class FakeMotionSyncHost {
         static final AtomicInteger analyzeCallCount = new AtomicInteger();
         static final AtomicInteger resampleCallCount = new AtomicInteger();
+        static final AtomicInteger analyzerResampleCallCount = new AtomicInteger();
         static final AtomicInteger stepCallCount = new AtomicInteger();
         static final AtomicInteger analyzeOnEdtCount = new AtomicInteger();
         static final AtomicInteger resampleOnEdtCount = new AtomicInteger();
@@ -1145,6 +1182,7 @@ final class NativeMotionSyncBridgeTest {
         static void reset() {
             analyzeCallCount.set(0);
             resampleCallCount.set(0);
+            analyzerResampleCallCount.set(0);
             stepCallCount.set(0);
             analyzeOnEdtCount.set(0);
             resampleOnEdtCount.set(0);
@@ -1343,6 +1381,10 @@ final class NativeMotionSyncBridgeTest {
         }
 
         VerifiedMemberResolver resolver(final boolean includeReadWrite) {
+            return resolver(includeReadWrite, false);
+        }
+
+        VerifiedMemberResolver resolver(final boolean includeReadWrite, final boolean analyzerOwnedResampler) {
             final List<StaticSelector> selectors = new ArrayList<>();
             // MotionSync selectors
             selectors.add(StaticSelector.classSelector(
@@ -1555,17 +1597,32 @@ final class NativeMotionSyncBridgeTest {
                     FakeAnalyzer.class,
                     "stepFrame",
                     "([FILjava/util/Map;Ljava/util/Map;)Ljava/util/Map;"));
-            selectors.add(StaticSelector.field(
-                    "cubism.editor-model.motion-sync-resampler.instance",
-                    internal(FakeResampler.class),
-                    "INSTANCE",
-                    "L" + internal(FakeResampler.class) + ";",
-                    StaticSelector.ACCESS_PUBLIC | StaticSelector.ACCESS_STATIC));
-            selectors.add(method(
-                    "cubism.editor-model.motion-sync-resampler.resample",
-                    FakeResampler.class,
-                    "resample",
-                    "([[FDD)[[F"));
+            if (analyzerOwnedResampler) {
+                selectors.add(StaticSelector.field(
+                        "cubism.editor-model.motion-sync-resampler.instance",
+                        internal(FakeAnalyzer.class),
+                        "COMPANION",
+                        "L" + internal(FakeAnalyzerCompanion.class) + ";",
+                        StaticSelector.ACCESS_PUBLIC | StaticSelector.ACCESS_STATIC));
+                selectors.add(StaticSelector.method(
+                        "cubism.editor-model.motion-sync-resampler.resample",
+                        internal(FakeAnalyzer.class),
+                        "resamplePrivate",
+                        "([[FDD)[[F",
+                        StaticSelector.ACCESS_PRIVATE));
+            } else {
+                selectors.add(StaticSelector.field(
+                        "cubism.editor-model.motion-sync-resampler.instance",
+                        internal(FakeResampler.class),
+                        "INSTANCE",
+                        "L" + internal(FakeResampler.class) + ";",
+                        StaticSelector.ACCESS_PUBLIC | StaticSelector.ACCESS_STATIC));
+                selectors.add(method(
+                        "cubism.editor-model.motion-sync-resampler.resample",
+                        FakeResampler.class,
+                        "resample",
+                        "([[FDD)[[F"));
+            }
 
             // Timeline write selectors
             selectors.add(StaticSelector.classSelector(
@@ -1903,7 +1960,11 @@ final class NativeMotionSyncBridgeTest {
         public void setEffectRatio(final float v) {}
     }
 
+    public static final class FakeAnalyzerCompanion {}
+
     public static final class FakeAnalyzer {
+        public static final FakeAnalyzerCompanion COMPANION = new FakeAnalyzerCompanion();
+
         public FakeAnalyzer(final FakeSettingSource setting) {
             FakeMotionSyncHost.analyzerSettingArg.set(setting);
             if (AnimationBakingBridge.isBakingActive()) {
@@ -1959,6 +2020,21 @@ final class NativeMotionSyncBridgeTest {
             for (final String p : FakeMotionSyncHost.paramNames) {
                 out.put(p, sample[0] + idx * 0.1f);
                 idx++;
+            }
+            return out;
+        }
+
+        private float[][] resamplePrivate(final float[][] analyzed, final double targetFps, final double sourceRate) {
+            FakeMotionSyncHost.analyzerResampleCallCount.incrementAndGet();
+            if (SwingUtilities.isEventDispatchThread()) {
+                FakeMotionSyncHost.resampleOnEdtCount.incrementAndGet();
+            }
+            if (AnimationBakingBridge.isBakingActive()) {
+                FakeMotionSyncHost.bakingActiveDuringStage2.set(true);
+            }
+            final float[][] out = new float[FakeMotionSyncHost.resampledFrameCount][1];
+            for (int i = 0; i < out.length; i++) {
+                out[i][0] = i * 0.02f;
             }
             return out;
         }

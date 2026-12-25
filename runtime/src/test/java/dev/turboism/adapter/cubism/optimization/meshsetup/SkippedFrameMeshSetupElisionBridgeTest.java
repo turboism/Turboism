@@ -214,6 +214,16 @@ class SkippedFrameMeshSetupElisionBridgeTest {
                     .accept(instance);
         }
 
+        void failed() {
+            failed(mesh);
+        }
+
+        @SuppressWarnings("unchecked")
+        void failed(final Object instance) {
+            ((Consumer<Object>) System.getProperties().get(SkippedFrameMeshSetupElisionBridge.FAILURE_PROPERTY))
+                    .accept(instance);
+        }
+
         void dirty(final boolean value) throws Exception {
             wrappers("dirty", boolean.class, value);
         }
@@ -594,6 +604,199 @@ class SkippedFrameMeshSetupElisionBridgeTest {
             }
             assertEquals(0L, minDelta, "steady-state mesh setup hit with epoch cache must allocate zero bytes");
             assertEquals(0, host.contextQueryCount(), "steady-state epoch hits must not invoke context queries");
+        }
+    }
+
+    @Test
+    void snapshotCountsActiveAndSkippedPathsAccuratelyAndSurvivesCloseWithoutDoubleCounting() throws Exception {
+        try (var host = new Host()) {
+            // Active (non-skipped) frame: 2 calls + 2 completions
+            host.skipped.set(false);
+            assertFalse(host.consult());
+            host.complete();
+            assertFalse(host.consult());
+            host.complete();
+
+            // Skipped frame: clean baseline already exists -> elided
+            host.skipped.set(true);
+            host.usable();
+            assertTrue(host.consult());
+
+            // Dirty uploaded buffer -> passDirty
+            host.dirty(true);
+            assertFalse(host.consult());
+            host.complete();
+            host.usable();
+
+            // Failed setup removes baseline -> next skipped consult hits passNoBaseline
+            host.failed();
+            assertFalse(host.consult());
+            host.complete();
+            assertTrue(host.consult());
+
+            // Uncurrent context -> passContext
+            host.context.getClass().getField("current").set(null, null);
+            assertFalse(host.consult());
+            host.context.getClass().getField("current").set(null, host.context);
+
+            // Context handle change -> contextChanges + passNoBaseline
+            host.context.getClass().getField("handle").setLong(host.context, 2L);
+            assertFalse(host.consult());
+            host.complete();
+            assertTrue(host.consult());
+
+            // Null mesh -> observerFailures + passed
+            assertFalse(host.consult(null, host.frame));
+
+            final Map<String, Long> beforeClose = host.bridge.snapshot();
+            assertEquals(16, beforeClose.size());
+            assertEquals(10L, beforeClose.get("calls"));
+            assertEquals(7L, beforeClose.get("skippedCalls"));
+            assertEquals(3L, beforeClose.get("elided"));
+            assertEquals(7L, beforeClose.get("passed"));
+            assertEquals(2L, beforeClose.get("passNotSkipped"));
+            assertEquals(1L, beforeClose.get("passContext"));
+            assertEquals(0L, beforeClose.get("passThread"));
+            assertEquals(2L, beforeClose.get("passNoBaseline"));
+            assertEquals(1L, beforeClose.get("passDirty"));
+            assertEquals(5L, beforeClose.get("completions"));
+            assertEquals(1L, beforeClose.get("failures"));
+            assertEquals(1L, beforeClose.get("observerFailures"));
+            assertEquals(1L, beforeClose.get("contextChanges"));
+            assertEquals(0L, beforeClose.get("threadChanges"));
+            assertEquals(0L, beforeClose.get("tracked"));
+            assertEquals(1L, beforeClose.get("active"));
+
+            host.bridge.close();
+            assertEquals(0, host.bridge.trackedThreadCounterCount());
+
+            final Map<String, Long> afterClose = host.bridge.snapshot();
+            assertEquals(0L, afterClose.get("active"));
+            assertEquals(0L, afterClose.get("tracked"));
+            for (final String key : new String[] {
+                "calls",
+                "skippedCalls",
+                "elided",
+                "passed",
+                "passNotSkipped",
+                "passContext",
+                "passThread",
+                "passNoBaseline",
+                "passDirty",
+                "completions",
+                "failures",
+                "observerFailures",
+                "contextChanges",
+                "threadChanges"
+            }) {
+                assertEquals(beforeClose.get(key), afterClose.get(key), "key " + key + " must survive close()");
+            }
+
+            // Repeated close() and snapshot() must be idempotent and never double-count.
+            host.bridge.close();
+            assertEquals(0, host.bridge.trackedThreadCounterCount());
+            assertEquals(afterClose, host.bridge.snapshot());
+        }
+    }
+
+    @Test
+    void exitedThreadCountersArePrunedAndPreservedAfterGcAndConcurrentSnapshots() throws Exception {
+        try (var host = new Host()) {
+            host.usable();
+            final ReferenceQueue<Thread> threadQueue = new ReferenceQueue<>();
+            final WeakReference<Thread> weakWorker = runTemporaryRenderThread(host, threadQueue);
+
+            boolean reclaimed = false;
+            for (int attempt = 0; attempt < 25; attempt++) {
+                System.gc();
+                if (threadQueue.remove(50L) == weakWorker || weakWorker.get() == null) {
+                    reclaimed = true;
+                    break;
+                }
+            }
+            assertTrue(reclaimed, "exited worker thread must be GC-collectable without calling snapshot() or close()");
+
+            // Registering a new thread (the test thread) prunes the dead worker's counter record and
+            // retires its counts into retiredStats without losing them.
+            assertFalse(host.consult(), "thread switch from exited worker must trigger thread change");
+            assertEquals(1, host.bridge.trackedThreadCounterCount());
+            host.complete();
+            assertTrue(host.consult());
+
+            final Map<String, Long> snap = host.bridge.snapshot();
+            assertEquals(4L, snap.get("calls"));
+            assertEquals(4L, snap.get("skippedCalls"));
+            assertEquals(2L, snap.get("elided"));
+            assertEquals(2L, snap.get("passed"));
+            assertEquals(1L, snap.get("passNoBaseline"));
+            assertEquals(1L, snap.get("passThread"));
+            assertEquals(2L, snap.get("completions"));
+            assertEquals(1L, snap.get("threadChanges"));
+            assertEquals(1L, snap.get("observerFailures"));
+        }
+
+        // Multi-threaded active-frame + concurrent snapshot accuracy check.
+        try (var host = new Host()) {
+            host.skipped.set(false);
+            final int workerCount = 4;
+            final int iterations = 250;
+            final var start = new java.util.concurrent.CountDownLatch(1);
+            final var workersDone = new java.util.concurrent.CountDownLatch(workerCount);
+            final var failure = new java.util.concurrent.atomic.AtomicReference<Throwable>();
+            final Thread[] workers = new Thread[workerCount];
+            for (int i = 0; i < workerCount; i++) {
+                workers[i] = new Thread(() -> {
+                    try {
+                        start.await();
+                        for (int iter = 0; iter < iterations; iter++) {
+                            assertFalse(host.consult());
+                            host.complete();
+                            if ((iter & 3) == 0) {
+                                host.failed();
+                            }
+                        }
+                    } catch (Throwable problem) {
+                        failure.compareAndSet(null, problem);
+                    } finally {
+                        workersDone.countDown();
+                    }
+                });
+                workers[i].start();
+            }
+            final Thread reader = new Thread(() -> {
+                try {
+                    start.await();
+                    while (workersDone.getCount() > 0) {
+                        final Map<String, Long> s = host.bridge.snapshot();
+                        assertEquals(16, s.size());
+                    }
+                } catch (Throwable problem) {
+                    failure.compareAndSet(null, problem);
+                }
+            });
+            reader.start();
+            start.countDown();
+            for (final Thread worker : workers) {
+                worker.join(10_000L);
+            }
+            reader.join(10_000L);
+            assertNull(failure.get());
+
+            final long expectedCalls = (long) workerCount * iterations;
+            final long expectedFailures = (long) workerCount * ((iterations + 3) / 4);
+            final Map<String, Long> finalSnap = host.bridge.snapshot();
+            assertEquals(0, host.bridge.trackedThreadCounterCount(), "exited workers should be retired on snapshot()");
+            assertEquals(expectedCalls, finalSnap.get("calls"));
+            assertEquals(expectedCalls, finalSnap.get("passed"));
+            assertEquals(expectedCalls, finalSnap.get("passNotSkipped"));
+            assertEquals(expectedCalls, finalSnap.get("completions"));
+            assertEquals(expectedFailures, finalSnap.get("failures"));
+            assertEquals(0L, finalSnap.get("skippedCalls"));
+            assertEquals(0L, finalSnap.get("elided"));
+
+            host.bridge.close();
+            assertEquals(expectedCalls, host.bridge.snapshot().get("calls"));
+            assertEquals(expectedFailures, host.bridge.snapshot().get("failures"));
         }
     }
 }

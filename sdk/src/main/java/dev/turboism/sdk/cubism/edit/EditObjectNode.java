@@ -14,7 +14,7 @@ import java.util.Objects;
  * @param kind the object type
  * @param children child nodes in palette order; empty for leaf objects
  */
-@CubismEditor(from = "5.1.00", to = "5.3.99")
+@CubismEditor(from = "5.0.00", to = "5.3.99")
 public record EditObjectNode(String name, ModelObjectId id, EditObjectKind kind, List<EditObjectNode> children) {
 
     /**

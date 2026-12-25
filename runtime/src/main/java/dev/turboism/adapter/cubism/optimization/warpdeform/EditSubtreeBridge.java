@@ -16,11 +16,12 @@ import java.util.concurrent.CopyOnWriteArraySet;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.LongAdder;
+import java.util.function.BooleanSupplier;
 
 /**
  * Loader-neutral bridge owning edit-mode subtree deformation, mutation epochs, and keyform lookup slots.
  *
- * <p>Publishes 14 exact-typed {@link MethodHandle} and epoch slots into {@link System#getProperties()}
+ * <p>Publishes 15 exact-typed {@link MethodHandle} and epoch slots into {@link System#getProperties()}
  * behind its own {@link #ENABLE_PROPERTY} kill switch.</p>
  */
 public final class EditSubtreeBridge implements AutoCloseable {
@@ -55,6 +56,9 @@ public final class EditSubtreeBridge implements AutoCloseable {
 
     /** {@code AtomicLong} epoch slot incremented on direct unversioned ArtMesh position or draw-order writes. */
     public static final String DIRECT_LOCAL_MESH_EPOCH_PROPERTY = "turboism.warp-deform-edit.direct-local-mesh-epoch";
+
+    /** {@code AtomicLong} epoch slot incremented on host model topology, hierarchy, or visibility mutations. */
+    public static final String TOPOLOGY_MUTATION_EPOCH_PROPERTY = "turboism.warp-deform-edit.topology-mutation-epoch";
 
     /** {@code ThreadLocal<Boolean>} flag suppressing {@code localMeshEpoch} during incremental fast transforms. */
     public static final String FAST_MESH_TRANSFORM_THREAD_PROPERTY =
@@ -97,6 +101,8 @@ public final class EditSubtreeBridge implements AutoCloseable {
     private static final String STAT_ROT_SCRATCH_USED = "rotScratchReused";
     private static final String STAT_KEY_INDICES_FAST_CALLS = "keyIndicesInRangeFastCalls";
     private static final String STAT_FIND_KEYFORM_FAST_CALLS = "findKeyformFastCalls";
+    private static final String STAT_TOPOLOGY_EPOCH_HITS = "topologyEpochHits";
+    private static final String STAT_TOPOLOGY_FULL_VALIDATION_FALLBACKS = "topologyFullValidationFallbacks";
     private static final String STAT_FAILURES = "failures";
     private static final float ZERO_F = 0.0f;
     private static final float ONE_F = 1.0f;
@@ -129,9 +135,11 @@ public final class EditSubtreeBridge implements AutoCloseable {
     private final AtomicLong gridMutationEpoch = new AtomicLong();
     private final AtomicLong localMeshEpoch = new AtomicLong();
     private final AtomicLong directLocalMeshEpoch = new AtomicLong();
+    private final AtomicLong topologyMutationEpoch = new AtomicLong();
     private final ThreadLocal<Boolean> fastMeshTransformThread = new ThreadLocal<>();
     private final SubtreeParallelExecutor parallelExecutor;
     private final EditSubtreeCoordinator editSubtreeCoordinator;
+    private volatile BooleanSupplier topologyEpochGatingReady = () -> false;
 
     private volatile boolean preferenceEnabled;
     private volatile long lastObservedPrefEpoch = -1L;
@@ -180,8 +188,17 @@ public final class EditSubtreeBridge implements AutoCloseable {
 
     EditSubtreeBridge(final ClassLoader loader, final EditSubtreeHandles sharedHandles)
             throws ReflectiveOperationException {
+        this(loader, sharedHandles, () -> false);
+    }
+
+    EditSubtreeBridge(
+            final ClassLoader loader,
+            final EditSubtreeHandles sharedHandles,
+            final BooleanSupplier topologyEpochGatingReady)
+            throws ReflectiveOperationException {
         Objects.requireNonNull(loader, "loader");
         Objects.requireNonNull(sharedHandles, "sharedHandles");
+        this.topologyEpochGatingReady = topologyEpochGatingReady == null ? () -> false : topologyEpochGatingReady;
         this.warpDeformerClass = HostHandles.load(loader, WarpDeformEditTarget.WARP_DEFORMER_OWNER);
         final SubtreeParallelExecutor executor = new SubtreeParallelExecutor();
         try {
@@ -197,7 +214,9 @@ public final class EditSubtreeBridge implements AutoCloseable {
                     gridMutationEpoch,
                     localMeshEpoch,
                     directLocalMeshEpoch,
-                    fastMeshTransformThread);
+                    topologyMutationEpoch,
+                    fastMeshTransformThread,
+                    this::isTopologyEpochGatingReady);
             refreshPreferenceEnabled();
             this.publishedSlots = buildSlotMap();
         } catch (final Throwable failure) {
@@ -229,7 +248,9 @@ public final class EditSubtreeBridge implements AutoCloseable {
                         gridMutationEpoch,
                         localMeshEpoch,
                         directLocalMeshEpoch,
-                        fastMeshTransformThread);
+                        topologyMutationEpoch,
+                        fastMeshTransformThread,
+                        this::isTopologyEpochGatingReady);
         refreshPreferenceEnabled();
         this.publishedSlots = buildSlotMap();
     }
@@ -316,6 +337,29 @@ public final class EditSubtreeBridge implements AutoCloseable {
         counters.put(STAT_ROT_SCRATCH_USED, rotScratchReused.sum());
         counters.put(STAT_KEY_INDICES_FAST_CALLS, keyIndicesInRangeFastCalls.sum());
         counters.put(STAT_FIND_KEYFORM_FAST_CALLS, findKeyformFastCalls.sum());
+        counters.put(
+                STAT_TOPOLOGY_EPOCH_HITS,
+                editSubtreeCoordinator == null ? 0L : editSubtreeCoordinator.topologyEpochHits.sum());
+        counters.put(
+                STAT_TOPOLOGY_FULL_VALIDATION_FALLBACKS,
+                editSubtreeCoordinator == null ? 0L : editSubtreeCoordinator.topologyFullValidationFallbacks.sum());
+    }
+
+    void setTopologyEpochGatingReady(final boolean ready) {
+        this.topologyEpochGatingReady = () -> ready;
+    }
+
+    void setTopologyEpochGatingReady(final BooleanSupplier ready) {
+        this.topologyEpochGatingReady = ready == null ? () -> false : ready;
+    }
+
+    boolean isTopologyEpochGatingReady() {
+        final BooleanSupplier supplier = this.topologyEpochGatingReady;
+        return supplier != null && supplier.getAsBoolean();
+    }
+
+    AtomicLong topologyMutationEpoch() {
+        return topologyMutationEpoch;
     }
 
     long failureCount() {
@@ -429,6 +473,7 @@ public final class EditSubtreeBridge implements AutoCloseable {
         slots.put(GRID_MUTATION_EPOCH_PROPERTY, gridMutationEpoch);
         slots.put(LOCAL_MESH_EPOCH_PROPERTY, localMeshEpoch);
         slots.put(DIRECT_LOCAL_MESH_EPOCH_PROPERTY, directLocalMeshEpoch);
+        slots.put(TOPOLOGY_MUTATION_EPOCH_PROPERTY, topologyMutationEpoch);
         slots.put(FAST_MESH_TRANSFORM_THREAD_PROPERTY, fastMeshTransformThread);
         slots.put(
                 DEFORMER_MUTATION_PROPERTY,

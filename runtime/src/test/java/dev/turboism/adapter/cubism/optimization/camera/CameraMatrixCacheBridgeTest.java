@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import dev.turboism.adapter.cubism.optimization.OptimizationRuntimeSignals;
+import java.lang.ref.WeakReference;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Files;
@@ -138,6 +140,7 @@ final class CameraMatrixCacheBridgeTest {
         properties.remove(CameraMatrixCacheBridge.GET_PROPERTY);
         properties.remove(CameraMatrixCacheBridge.PUT_PROPERTY);
         properties.remove(CameraMatrixCacheBridge.STATS_PROPERTY);
+        OptimizationRuntimeSignals.setCameraMatrixCacheGetter(null);
     }
 
     @Test
@@ -196,6 +199,69 @@ final class CameraMatrixCacheBridgeTest {
                     .invoke(parentTx, matCls.getConstructor().newInstance());
             assertNull(getter.apply(camera), "non-null internalStaticMatrixLocalToParent must bypass cache");
         }
+    }
+
+    @Test
+    void storeReusesWeakReferenceOnSameCameraUpdatesAndLifecyclePublishesRuntimeSignal() throws Exception {
+        final ClassLoader stubLoader = buildHostShapedLoader();
+        final Class<?> cameraCls = stubLoader.loadClass(CameraMatrixCacheTarget.CAMERA_OWNER.replace('/', '.'));
+        final Class<?> transformCls = stubLoader.loadClass(CameraMatrixCacheTarget.TRANSFORM_OWNER.replace('/', '.'));
+        final Class<?> entityCls = stubLoader.loadClass(CameraMatrixCacheTarget.ENTITY_OWNER.replace('/', '.'));
+        final Class<?> vecCls = stubLoader.loadClass(CameraMatrixCacheTarget.VECTOR3_OWNER.replace('/', '.'));
+        final Class<?> matCls = stubLoader.loadClass("com.live2d.graphics3d.type.GMatrix44");
+
+        final Object pos1 =
+                vecCls.getConstructor(float.class, float.class, float.class).newInstance(1f, 2f, 3f);
+        final Object rot =
+                vecCls.getConstructor(float.class, float.class, float.class).newInstance(0f, 0f, 0f);
+        final Object scl =
+                vecCls.getConstructor(float.class, float.class, float.class).newInstance(1f, 1f, 1f);
+        final Object camTx1 =
+                transformCls.getConstructor(vecCls, vecCls, vecCls).newInstance(pos1, rot, scl);
+        final Object camera1 = cameraCls.getConstructor(entityCls, transformCls).newInstance(null, camTx1);
+        transformCls.getMethod("attach", entityCls).invoke(camTx1, camera1);
+
+        final Object pos2 =
+                vecCls.getConstructor(float.class, float.class, float.class).newInstance(10f, 20f, 30f);
+        final Object camTx2 =
+                transformCls.getConstructor(vecCls, vecCls, vecCls).newInstance(pos2, rot, scl);
+        final Object camera2 = cameraCls.getConstructor(entityCls, transformCls).newInstance(null, camTx2);
+        transformCls.getMethod("attach", entityCls).invoke(camTx2, camera2);
+
+        assertNull(OptimizationRuntimeSignals.cameraMatrixCacheGetter());
+        try (CameraMatrixCacheBridge bridge = new CameraMatrixCacheBridge(stubLoader)) {
+            bridge.install();
+            @SuppressWarnings("unchecked")
+            final Function<Object, Object> getter =
+                    (Function<Object, Object>) System.getProperties().get(CameraMatrixCacheBridge.GET_PROPERTY);
+            @SuppressWarnings("unchecked")
+            final BiFunction<Object, Object, Object> setter = (BiFunction<Object, Object, Object>)
+                    System.getProperties().get(CameraMatrixCacheBridge.PUT_PROPERTY);
+            assertSame(getter, OptimizationRuntimeSignals.cameraMatrixCacheGetter());
+
+            final Object m1 = matCls.getConstructor().newInstance();
+            setter.apply(camera1, m1);
+            final WeakReference<?> refBefore = bridge.cameraRefAt(0);
+            assertNotNull(refBefore);
+            assertSame(camera1, refBefore.get());
+
+            vecCls.getMethod("set", float.class, float.class, float.class).invoke(pos1, 7f, 8f, 9f);
+            final Object m2 = matCls.getConstructor().newInstance();
+            setter.apply(camera1, m2);
+            final WeakReference<?> refAfter = bridge.cameraRefAt(0);
+            assertSame(refBefore, refAfter, "updating an existing camera slot must reuse its WeakReference");
+            assertSame(m2, getter.apply(camera1));
+
+            final Object m3 = matCls.getConstructor().newInstance();
+            setter.apply(camera2, m3);
+            assertSame(refBefore, bridge.cameraRefAt(0));
+            assertNotNull(bridge.cameraRefAt(1));
+            assertSame(camera2, bridge.cameraRefAt(1).get());
+            assertSame(m3, getter.apply(camera2));
+        }
+        assertNull(
+                OptimizationRuntimeSignals.cameraMatrixCacheGetter(),
+                "closing CameraMatrixCacheBridge must clear the runtime signal");
     }
 
     @Test
