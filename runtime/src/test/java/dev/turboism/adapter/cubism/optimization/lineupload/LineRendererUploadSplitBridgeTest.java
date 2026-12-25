@@ -65,9 +65,7 @@ class LineRendererUploadSplitBridgeTest {
             final String owner = LineRendererUploadSplitTarget.OWNER;
 
             final Map<String, String> sources = new LinkedHashMap<>();
-            sources.put(
-                    base + ".java",
-                    """
+            sources.put(base + ".java", """
                     package %s;
                     public class %s {
                         public int %s;
@@ -75,18 +73,11 @@ class LineRendererUploadSplitBridgeTest {
                             %s++;
                         }
                     }
-                    """
-                            .formatted(
-                                    packageOf(base),
-                                    simpleOf(base),
-                                    MARKS,
-                                    LineRendererUploadSplitTarget.DIRTY_METHOD,
-                                    MARKS));
+                    """.formatted(
+                            packageOf(base), simpleOf(base), MARKS, LineRendererUploadSplitTarget.DIRTY_METHOD, MARKS));
             sources.put(floats + ".java", wrapperSource(floats, base));
             sources.put(ints + ".java", wrapperSource(ints, base));
-            sources.put(
-                    owner + ".java",
-                    """
+            sources.put(owner + ".java", """
                     package %s;
                     public final class %s {
                         public float[] colors = new float[0];
@@ -110,19 +101,18 @@ class LineRendererUploadSplitBridgeTest {
                             return indices;
                         }
                     }
-                    """
-                            .formatted(
-                                    packageOf(owner),
-                                    simpleOf(owner),
-                                    binaryOf(floats),
-                                    binaryOf(floats),
-                                    binaryOf(floats),
-                                    binaryOf(floats),
-                                    binaryOf(ints),
-                                    binaryOf(ints),
-                                    binaryOf(floats),
-                                    binaryOf(floats),
-                                    binaryOf(ints)));
+                    """.formatted(
+                            packageOf(owner),
+                            simpleOf(owner),
+                            binaryOf(floats),
+                            binaryOf(floats),
+                            binaryOf(floats),
+                            binaryOf(floats),
+                            binaryOf(ints),
+                            binaryOf(ints),
+                            binaryOf(floats),
+                            binaryOf(floats),
+                            binaryOf(ints)));
 
             final List<String> arguments = new ArrayList<>();
             arguments.add("-d");
@@ -276,8 +266,7 @@ class LineRendererUploadSplitBridgeTest {
                     minDelta,
                     "a same-length content change must overwrite the cached array; cloning it would allocate"
                             + " at least 16 KiB per consult");
-            assertEquals(
-                    marksBefore + 1_500, host.marks("getColorsBuffer"), "every content change is still uploaded");
+            assertEquals(marksBefore + 1_500, host.marks("getColorsBuffer"), "every content change is still uploaded");
             assertEquals(1, host.marks("getIndicesBuffer"), "a colors-only change never dirties indices");
         }
     }
@@ -459,8 +448,7 @@ class LineRendererUploadSplitBridgeTest {
         return """
                package %s;
                public final class %s extends %s {}
-               """
-                .formatted(packageOf(owner), simpleOf(owner), binaryOf(base));
+               """.formatted(packageOf(owner), simpleOf(owner), binaryOf(base));
     }
 
     private static String packageOf(final String internalName) {
