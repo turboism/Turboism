@@ -6,7 +6,7 @@
   "cubismVersion": "5.0-5.3",
   "methods": {
     "updateInterpolatedFormsCommon": {
-      "owner": "*",
+      "owner": "com/live2d/cubism/doc/model/interpolator/extendedInterpolation/CExtendedInterpolationExtension",
       "method": "updateInterpolatedForms_common",
       "descriptor": "(Ljava/util/List;Ljava/util/List;Ljava/util/List;Lcom/live2d/cubism/doc/model/interpolator/extendedInterpolation/ExtendedInterpolationType;F)V",
       "hostSlots": {
@@ -23,7 +23,7 @@
       }
     },
     "setupFormStructureNormal": {
-      "owner": "*",
+      "owner": "com/live2d/cubism/doc/model/interpolator/extendedInterpolation/CExtendedInterpolationExtension",
       "method": "setupFormStructure_Normal",
       "descriptor": "(Lcom/live2d/cubism/doc/model/ACParameterControllableSource;Z)V",
       "hostSlots": {
