@@ -877,6 +877,7 @@
     "dev.turboism.sdk.plugin.PluginService#PROJECT_WORK_TIME": "0.70.0",
     "dev.turboism.sdk.plugin.PluginService#RECENT_PREVIEW_CACHE": "0.70.0",
     "dev.turboism.sdk.plugin.PluginService#TEMPORARY_DEFORM_TOOLS": "0.70.4",
+    "dev.turboism.sdk.runtime.PluginLifecycleEvent$Outcome#CRASHED": "0.70.20",
     "dev.turboism.sdk.runtime.PluginLifecycleEvent$Phase#DISABLE": "0.70.4",
     "dev.turboism.sdk.runtime.PluginLifecycleEvent$Phase#ENABLE": "0.70.4",
     "dev.turboism.sdk.script.ScriptLanguage#PYTHON": "0.70.17",
