@@ -10169,8 +10169,8 @@
     "effect": "READ",
     "transactionEligible": false,
     "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
-    "reason": "Reads Part#enableDrawOrderGroup on Cubism 5.3+ through turboism.authoring.properties.read (and turboism.authoring.masks.read for mask fields)."
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Reads Part#enableDrawOrderGroup through turboism.authoring.properties.read."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Part#getOpacity()F",
     "classification": "MCP_READ",
@@ -10349,8 +10349,8 @@
     "effect": "TRANSACTION_CONTROL",
     "transactionEligible": false,
     "undoVerification": "RUNTIME_VERIFIED",
-    "supportedVersions": [ "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
-    "reason": "Writes Part#setEnableDrawOrderGroup on Cubism 5.3+ inside the batched source-properties transaction (and Part clipping-mask writes via turboism.authoring.masks.write where applicable)."
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Writes Part#setEnableDrawOrderGroup inside the batched source-properties transaction."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Part#setId(Ldev/turboism/sdk/cubism/model/PartId;)V",
     "classification": "MCP_WRITE_UNDOABLE",
