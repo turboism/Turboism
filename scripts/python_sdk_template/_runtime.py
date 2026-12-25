@@ -2074,7 +2074,9 @@ def _validate_event_subscriber_callable(fn: Any, *, bound: bool) -> None:
     if isinstance(fn, (staticmethod, classmethod)) or not callable(fn):
         raise TypeError(f"@subscribe_event handler must be a synchronous callable, got {fn!r}")
     handler_name = getattr(fn, "__qualname__", None) or getattr(fn, "__name__", None) or repr(fn)
-    call_target = fn if inspect.isfunction(fn) or inspect.ismethod(fn) else getattr(fn, "__call__", fn)
+    call_target = (
+        fn if inspect.isfunction(fn) or inspect.ismethod(fn) else getattr(fn, "__call__", fn)
+    )
     if (
         inspect.iscoroutinefunction(fn)
         or inspect.isasyncgenfunction(fn)
@@ -2981,13 +2983,17 @@ class BridgeConnection:
             res = fn(*args)
             if inspect.iscoroutine(res):
                 res.close()
-                fn_label = getattr(fn, "__qualname__", None) or getattr(fn, "__name__", None) or repr(fn)
+                fn_label = (
+                    getattr(fn, "__qualname__", None) or getattr(fn, "__name__", None) or repr(fn)
+                )
                 raise TypeError(
                     f"Callback {cb_id} ({fn_label}) returned a coroutine object; "
                     "async callbacks are not supported"
                 )
             if inspect.isawaitable(res):
-                fn_label = getattr(fn, "__qualname__", None) or getattr(fn, "__name__", None) or repr(fn)
+                fn_label = (
+                    getattr(fn, "__qualname__", None) or getattr(fn, "__name__", None) or repr(fn)
+                )
                 raise TypeError(
                     f"Callback {cb_id} ({fn_label}) returned an awaitable object; "
                     "async callbacks are not supported"

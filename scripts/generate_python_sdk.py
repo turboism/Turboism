@@ -3387,9 +3387,7 @@ def _collect_turboism_event_types(admitted_by_name: dict[str, ClassInfo]) -> tup
         return result
 
     event_types = [
-        name.replace("/", ".")
-        for name in admitted_by_name
-        if _is_event_type(name, set())
+        name.replace("/", ".") for name in admitted_by_name if _is_event_type(name, set())
     ]
     event_types.sort()
     return tuple(event_types)

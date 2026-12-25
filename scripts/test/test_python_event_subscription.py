@@ -71,7 +71,9 @@ class PythonEventSubscriptionTest(unittest.TestCase):
         def on_sel(event: Any) -> None:
             pass
 
-        @RT.subscribe_event(provider_id="dev.example.provider", event_id="demo.alert", priority="LOW")
+        @RT.subscribe_event(
+            provider_id="dev.example.provider", event_id="demo.alert", priority="LOW"
+        )
         def on_custom(event: Any) -> None:
             pass
 
