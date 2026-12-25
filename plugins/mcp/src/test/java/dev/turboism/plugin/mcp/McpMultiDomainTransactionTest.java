@@ -44,6 +44,7 @@ final class McpMultiDomainTransactionTest {
             McpArtMeshGeometryDomain.APPLY_DECLARATIVE,
             McpMaskDomain.IMPORT_PSD,
             McpModelTemplateDomain.APPLY,
+            McpPoseGridDomain.SCAN,
             McpSkinningDomain.APPLY,
             McpAnimationDomain.READ,
             McpAnimationDomain.SCENE_WRITE,

@@ -421,8 +421,9 @@ public final class VerifiedMemberResolver {
      * <p>Used where a host method takes a callback: the proxy is created against the verified
      * interface rather than a guessed one, so an unverified shape cannot reach host code.</p>
      *
-     * @param alias the verified selector alias naming the interface
-     * @param handler the invocation handler backing the proxy
+     * @param methodAlias the verified selector alias naming the host method
+     * @param parameterIndex zero-based parameter index of the functional interface argument
+     * @param callback the callback backing the proxy
      * @return a proxy implementing the verified interface
      * @throws VerifiedAccessException when the alias is unknown or the proxy cannot be created
      */
@@ -611,7 +612,7 @@ public final class VerifiedMemberResolver {
      * Invokes a verified instance method once.
      *
      * @param alias the verified selector alias
-     * @param receiver the instance to invoke on
+     * @param target the instance to invoke on
      * @param arguments arguments matching the verified descriptor
      * @return the call's result, or null for a void method
      * @throws VerifiedAccessException when the alias is unknown, is not an instance method, or

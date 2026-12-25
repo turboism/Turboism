@@ -24,7 +24,7 @@ import java.util.function.Function;
  * <p>Integrity is checked once, at first touch, and a violation throws instead of letting a
  * half-described optimization reach the launcher or the settings page: duplicate key,
  * contribution id, protocol or {@code (section, index)}; a persisted row whose key or scope
- * disagrees with its {@link PerformanceSettingsConfig.Field}; a diagnostic-only row that claims a
+ * disagrees with its {@code PerformanceSettingsConfig.Field}; a diagnostic-only row that claims a
  * config key, row, placement or field; a persisted row whose first override property is not
  * {@code turboism.optimization.<key>}; a {@link Optimization.Relation} that points at an entry
  * not declared before it (which is also what keeps the relation graph acyclic) or that is stated

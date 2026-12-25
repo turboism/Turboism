@@ -143,14 +143,14 @@
     "reason": "Bounded native CubismModel.renderPixels PNG with document/history/live-pose binding. Runtime admits exact render selectors and GPU state on invocation; this semantic row does not classify the rest of CubismModel or claim real-host readiness. Optional bounded pixel crop preserves exact samples, native render dimensions and output-to-native offset without resizing or inventing model coordinates; full native raster budget remains."
   }, {
     "semanticCapability": "cubism.model.native-render.pose-grid",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_READ",
     "endpoint": "turboism.render.pose_grid",
     "operation": "pose_grid",
-    "effect": "TRANSACTION_CONTROL",
+    "effect": "READ",
     "transactionEligible": false,
-    "undoVerification": "RUNTIME_VERIFIED",
+    "undoVerification": "NOT_APPLICABLE",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
-    "reason": "Explicit parameter pose scans with mandatory restoration through captured SDK handles in an own AuthoringTransactionService scope; may produce one Undo group. Native render results have verified pose state and typed image mapping. Session-scoped progress/cancel/result/release never imply GPU interruption or host rollback. Runtime exact-host write/render/Undo admission remains authoritative; no real-host/vision/save/reopen acceptance. Duplicate parameter IDs fail closed until native GUID value targeting exists. Optional fixed pixel crop is validated before parameter writes, retained per frame and part of request replay identity; full native raster pixel budget remains."
+    "reason": "Detached read-only pose scans that capture one immutable model snapshot on the UI thread, evaluate requested poses off-thread in software across ArtMesh, WarpDeformer, and RotationDeformer authoring snapshots, and rasterize frames via McpMeshRasterizer without mutating live parameters, opening authoring transactions, or adding Undo entries. Duplicate parameter IDs fail closed until native GUID value targeting exists. Optional fixed pixel crop is validated before evaluation, retained per frame, and part of request replay identity."
   }, {
     "semanticCapability": "cubism.model.rig.landmark-mesh-plan",
     "classification": "MCP_READ",
@@ -13652,6 +13652,16 @@
     "supportedVersions": [ ],
     "reason": "Native Original Workflow Viewer expression/pose domain service (NativeExpressionPoseService) operates on live OWViewer window state outside MCP model-transaction boundaries."
   }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService#saveExpressionTo(Ljava/lang/String;Ldev/turboism/sdk/ui/UserFileHandle;)Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$ExpressionSnapshot;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "EXTERNAL_SIDE_EFFECT",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "Native Original Workflow Viewer expression/pose domain service (NativeExpressionPoseService) operates on live OWViewer window state outside MCP model-transaction boundaries."
+  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService#saveExpressionTo(Ljava/lang/String;Ljava/nio/file/Path;)Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$ExpressionSnapshot;",
     "classification": "EXCLUDED_WITH_REASON",
     "endpoint": "",
@@ -13663,6 +13673,16 @@
     "reason": "Native Original Workflow Viewer expression/pose domain service (NativeExpressionPoseService) operates on live OWViewer window state outside MCP model-transaction boundaries."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService#savePose()Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$PoseSnapshot;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "EXTERNAL_SIDE_EFFECT",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "Native Original Workflow Viewer expression/pose domain service (NativeExpressionPoseService) operates on live OWViewer window state outside MCP model-transaction boundaries."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService#savePoseTo(Ldev/turboism/sdk/ui/UserFileHandle;)Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$PoseSnapshot;",
     "classification": "EXCLUDED_WITH_REASON",
     "endpoint": "",
     "operation": "",

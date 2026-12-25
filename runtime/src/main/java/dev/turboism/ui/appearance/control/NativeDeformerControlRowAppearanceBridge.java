@@ -109,8 +109,6 @@ public final class NativeDeformerControlRowAppearanceBridge {
      * @param idStringMethod method on the id object returning the id as a string
      * @param hostClassLoader the loader host classes must come from, so foreign look-alike classes are
      *     ignored; must not be {@code null}
-     * @throws IllegalArgumentException if any name is blank
-     * @throws NullPointerException if any component is {@code null}
      */
     public record Selectors(
             String rendererOwner,

@@ -328,7 +328,7 @@ public final class CollapsibleSection {
         }
     }
 
-    /** Checkbox supporting FlatLaf native indeterminate styling plus a cross-L&F bar fallback. */
+    /** Checkbox supporting FlatLaf native indeterminate styling plus a cross-L&amp;F bar fallback. */
     private static final class TriStateCheckBox extends JCheckBox {
         private TriStateCheckBox(final String text, final boolean selected) {
             super(text, selected);

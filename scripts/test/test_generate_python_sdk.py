@@ -2479,6 +2479,39 @@ public interface ParamService {
             self.assertIn("Reserved-keyword constant name test.", const_docs["from_"])
             self.assertIn("Deprecated:\n    Use READ_MODEL instead.", const_docs["from_"])
 
+    def test_expression_pose_preview_is_mutating_and_save_to_exposes_user_file_handle_only(self) -> None:
+        owner = "dev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService"
+        _params, preview_ret = gen.parse_method_descriptor(
+            "(Ljava/lang/String;)Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$ViewerWindowState;"
+        )
+        self.assertFalse(gen.method_is_read_only(owner, "previewExpression", False, False, preview_ret, False))
+
+        sdk_dir = _find_compiled_sdk_dir()
+        if sdk_dir is None:
+            self.skipTest("Compiled SDK classes not found; run :sdk:classes first.")
+        _admitted, members, _constants, _by_name = gen.collect_sdk_model(sdk_dir)
+        by_member = [m for m in members if m.owner_internal == owner]
+
+        save_expr_entries = [m for m in by_member if m.name == "saveExpressionTo"]
+        self.assertEqual(len(save_expr_entries), 1)
+        self.assertEqual(
+            [p.internal_name for p in save_expr_entries[0].params],
+            ["java/lang/String", "dev/turboism/sdk/ui/UserFileHandle"],
+        )
+        self.assertFalse(save_expr_entries[0].is_read_only)
+
+        save_pose_entries = [m for m in by_member if m.name == "savePoseTo"]
+        self.assertEqual(len(save_pose_entries), 1)
+        self.assertEqual(
+            [p.internal_name for p in save_pose_entries[0].params],
+            ["dev/turboism/sdk/ui/UserFileHandle"],
+        )
+        self.assertFalse(save_pose_entries[0].is_read_only)
+
+        preview_entries = [m for m in by_member if m.name == "previewExpression"]
+        self.assertEqual(len(preview_entries), 1)
+        self.assertFalse(preview_entries[0].is_read_only)
+
     def test_forbids_ui_thread_classification_and_bitset_generation(self) -> None:
         model_owner = "dev/turboism/sdk/cubism/model/CubismModel"
         self.assertTrue(gen.method_forbids_ui_thread(model_owner, "bakeMotionSync", False, False))

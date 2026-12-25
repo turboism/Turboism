@@ -3,7 +3,7 @@
   "schemaVersion": 3,
   "id": "dev.turboism.plugin.mcp",
   "name": "Turboism MCP Server",
-  "version": "0.68.34",
+  "version": "0.68.36",
   "description": "Loopback Model Context Protocol server exposing typed Cubism inspection, editing, history, and Editor-command workflows.",
   "entrypoints": [ "dev.turboism.plugin.mcp.McpPlugin" ],
   "turboismApi": "[0.70.19,)",
@@ -89,7 +89,7 @@
   }, {
     "id": "turboism.cubism.model.observe",
     "scope": "application",
-    "reason": "Observes Cubism history, model update, selection, and texture atlas lifecycle events to push MCP resource subscription notifications over SSE without polling."
+    "reason": "Observes Cubism history, model update, selection, and texture atlas lifecycle events to push MCP resource subscription notifications over SSE and invalidate open MCP draft sessions on Undo, Redo, or model edits without polling."
   }, {
     "id": "turboism.cubism.selection.observe",
     "scope": "application",
@@ -97,7 +97,7 @@
   }, {
     "id": "turboism.event.subscribe",
     "scope": "application",
-    "reason": "Subscribes to Cubism document, history, model update, selection, and texture atlas lifecycle events to push MCP resource subscription notifications over SSE without polling."
+    "reason": "Subscribes to Cubism document, history, model update, selection, and texture atlas lifecycle events to push MCP resource subscription notifications over SSE and invalidate open MCP draft sessions when the model or active document changes without polling."
   }, {
     "id": "turboism.process.run",
     "scope": "application",

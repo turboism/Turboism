@@ -51,8 +51,6 @@ public final class PaletteAppearanceCoordinator implements AutoCloseable {
      * @param modelGeneration that model's incarnation counter; must be positive
      * @param hostGeneration the host UI incarnation counter; must be positive
      * @param providerGeneration the appearance provider incarnation counter; must be positive
-     * @throws IllegalArgumentException if a string is blank or a generation is not positive
-     * @throws NullPointerException if a string component is {@code null}
      */
     public record Scope(
             String contentId,
@@ -531,7 +529,6 @@ public final class PaletteAppearanceCoordinator implements AutoCloseable {
      * @param folder {@code true} when the id names a parameter folder rather than a single parameter
      * @param id the host parameter or folder id; must not be {@code null}
      * @param label the live Swing label rendering that id; must not be {@code null}
-     * @throws NullPointerException if {@code id} or {@code label} is {@code null}
      */
     public record ParameterControlBinding(boolean folder, String id, Component label) {
         public ParameterControlBinding {

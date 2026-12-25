@@ -21,6 +21,7 @@ import dev.turboism.sdk.cubism.edit.ParameterKeyOps;
 import dev.turboism.sdk.cubism.edit.ParameterStructureOps;
 import dev.turboism.sdk.cubism.edit.PartObjectOps;
 import dev.turboism.sdk.cubism.edit.SelectionOps;
+import dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
 import dev.turboism.sdk.cubism.mesh.ArtMeshMirrorService;
 import dev.turboism.sdk.cubism.mesh.MeshEditContributionSurface;
@@ -2150,6 +2151,82 @@ final class PythonSdkGatewaySessionPermissionTest {
             scopeA.close();
             scopeB.close();
             Files.deleteIfExists(shmDir);
+        }
+    }
+
+    @Test
+    void readOnlyNarrowedSessionRejectsPreviewExpressionUsingGeneratedDispatcher() throws Exception {
+        final DisposableScope scope = new DisposableScope();
+        try {
+            final SdkDispatchTable dispatcher = GeneratedSdkDispatcher.INSTANCE;
+            final ObjectHandleRegistry handles = new ObjectHandleRegistry();
+            handles.openBucket(OWNER_ID, scope);
+
+            final AtomicInteger previewCalls = new AtomicInteger();
+            final NativeExpressionPoseService service = (NativeExpressionPoseService) Proxy.newProxyInstance(
+                    NativeExpressionPoseService.class.getClassLoader(),
+                    new Class<?>[] {NativeExpressionPoseService.class},
+                    (proxy, method, args) -> {
+                        if ("previewExpression".equals(method.getName())) {
+                            previewCalls.incrementAndGet();
+                            return new NativeExpressionPoseService.ViewerWindowState(
+                                    true, true, true, true, "/tmp/model.model3.json", (String) args[0], 1, false);
+                        }
+                        if ("windowState".equals(method.getName())) {
+                            return NativeExpressionPoseService.ViewerWindowState.closed(true);
+                        }
+                        throw new UnsupportedOperationException(method.getName());
+                    });
+
+            final PluginContext callerContext = FakePluginContext.builder()
+                    .disposableScope(scope)
+                    .permissions(HIGH_PRIVILEGE_PERMISSIONS.stream()
+                            .map(PythonSdkGatewaySessionPermissionTest::perm)
+                            .toList())
+                    .build();
+
+            final PythonSdkGatewaySession readOnlySession = new PythonSdkGatewaySession(
+                    OWNER_ID,
+                    callerContext,
+                    Set.of(PermissionIds.TURBOISM_CUBISM_MODEL_READ),
+                    handles,
+                    dispatcher,
+                    null,
+                    (cb, ctx, args) -> {},
+                    Duration.ofSeconds(3));
+            final long serviceHandle = handles.register(OWNER_ID, service, NativeExpressionPoseService.class.getName());
+
+            final int previewMethodId = dispatcher.resolveMethodIdByKey(NativeExpressionPoseService.class.getName()
+                    + "#previewExpression:(Ljava/lang/String;)"
+                    + "Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$ViewerWindowState;:M");
+            assertTrue(previewMethodId >= 0, "previewExpression must be present in GeneratedSdkDispatcher");
+            assertFalse(
+                    dispatcher.isReadOnly(previewMethodId),
+                    "NativeExpressionPoseService#previewExpression must be classified as mutating");
+
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> readOnlySession.handleOverload(
+                            NativeExpressionPoseService.class.getName(),
+                            "previewExpression",
+                            serviceHandle,
+                            List.of("Smile")));
+            assertEquals(0, previewCalls.get(), "Blocked previewExpression must not reach the host service");
+
+            final PythonSdkGatewaySession writeSession = new PythonSdkGatewaySession(
+                    OWNER_ID,
+                    callerContext,
+                    Set.of(PermissionIds.TURBOISM_CUBISM_MODEL_READ, PermissionIds.TURBOISM_CUBISM_MODEL_WRITE),
+                    handles,
+                    dispatcher,
+                    null,
+                    (cb, ctx, args) -> {},
+                    Duration.ofSeconds(3));
+            assertNotNull(writeSession.handleOverload(
+                    NativeExpressionPoseService.class.getName(), "previewExpression", serviceHandle, List.of("Smile")));
+            assertEquals(1, previewCalls.get());
+        } finally {
+            scope.close();
         }
     }
 
