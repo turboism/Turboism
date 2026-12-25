@@ -333,6 +333,11 @@ tasks.named<ProcessResources>("processResources") {
     from(rootProject.file("packaging/managed-graal.json")) {
         into("META-INF/turboism")
     }
+    from(
+        rootProject.file("scripts/verification-sources/bytecode-contract-coverage-baseline.json")
+    ) {
+        into("META-INF/turboism")
+    }
     from(rootProject.file("distribution/release-notes")) {
         include("*.json")
         into("META-INF/turboism/release-notes")
@@ -471,6 +476,9 @@ val hostTableArtifactTest by
             ),
             rootProject.file("runtime/src/main/resources/dev/turboism/mapping/host-symbols.json"),
             rootProject.file("scripts/verification-sources/host-table-member-bindings.json"),
+            rootProject.file(
+                "scripts/verification-sources/bytecode-contract-coverage-baseline.json"
+            ),
             rootProject.fileTree(
                 "runtime/src/main/resources/dev/turboism/adapter/cubism/target-classes"
             ) {

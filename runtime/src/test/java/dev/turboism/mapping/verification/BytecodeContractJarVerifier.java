@@ -1,24 +1,29 @@
 package dev.turboism.mapping.verification;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 
 /**
- * Static verifier that checks every concrete {@code com/live2d/*} method entry in
- * {@code bytecode-contracts/*.json} against reviewed Cubism host JAR class and ASM9 member
- * inventories, reusing {@link HostTableJarVerifier.JarInventory} and runtime
- * {@link BytecodeContractTable} version resolution.
+ * Static verifier that checks every concrete {@code com/live2d/*} and {@code jp/noids/*} method
+ * entry in {@code bytecode-contracts/*.json} against reviewed Cubism host JAR class and ASM9
+ * member inventories, reusing {@link HostTableJarVerifier.JarInventory} and runtime
+ * {@link BytecodeContractTable} version and reference resolution.
  */
 final class BytecodeContractJarVerifier {
 
-    private static final String CUBISM_OWNER_PREFIX = "com/live2d/";
+    private static final List<String> HOST_OWNER_PREFIXES = List.of("com/live2d/", "jp/noids/");
+    private static final ObjectMapper MAPPER = new ObjectMapper();
 
     private BytecodeContractJarVerifier() {}
 
@@ -29,7 +34,17 @@ final class BytecodeContractJarVerifier {
     }
 
     record VerificationResult(
-            int versionsChecked, int contractsChecked, int concreteChecksPerformed, List<MissingEntry> missingEntries) {
+            int versionsChecked,
+            int contractsChecked,
+            int concreteChecksPerformed,
+            int wildcardOwnerSkipped,
+            int wildcardMemberSkipped,
+            int wildcardDescriptorSkipped,
+            int nonHostSkipped,
+            Set<String> wildcardOwnerEntries,
+            Set<String> wildcardMemberEntries,
+            Set<String> wildcardDescriptorEntries,
+            List<MissingEntry> missingEntries) {
 
         boolean isSuccess() {
             return missingEntries.isEmpty();
@@ -45,7 +60,15 @@ final class BytecodeContractJarVerifier {
                     .append(contractsChecked)
                     .append(" contract(s), and ")
                     .append(concreteChecksPerformed)
-                    .append(" concrete check(s):");
+                    .append(" concrete check(s) (wildcardOwnerSkipped=")
+                    .append(wildcardOwnerSkipped)
+                    .append(", wildcardMemberSkipped=")
+                    .append(wildcardMemberSkipped)
+                    .append(", wildcardDescriptorSkipped=")
+                    .append(wildcardDescriptorSkipped)
+                    .append(", nonHostSkipped=")
+                    .append(nonHostSkipped)
+                    .append("):");
             for (final MissingEntry entry : missingEntries) {
                 sb.append('\n').append("  - ").append(entry.format());
             }
@@ -53,40 +76,115 @@ final class BytecodeContractJarVerifier {
         }
     }
 
+    record BaselineCheckResult(
+            Set<String> unexpectedWildcardOwners,
+            Set<String> staleWildcardOwners,
+            Set<String> unexpectedWildcardMembers,
+            Set<String> staleWildcardMembers,
+            Set<String> unexpectedWildcardDescriptors,
+            Set<String> staleWildcardDescriptors) {
+
+        boolean isSuccess() {
+            return unexpectedWildcardOwners.isEmpty()
+                    && staleWildcardOwners.isEmpty()
+                    && unexpectedWildcardMembers.isEmpty()
+                    && staleWildcardMembers.isEmpty()
+                    && unexpectedWildcardDescriptors.isEmpty()
+                    && staleWildcardDescriptors.isEmpty();
+        }
+
+        String formatFailureSummary() {
+            final StringBuilder sb = new StringBuilder("Bytecode contract wildcard coverage ratchet failed:");
+            appendDiff(sb, "Unexpected new wildcardOwnerEntries (not in baseline)", unexpectedWildcardOwners);
+            appendDiff(sb, "Stale wildcardOwnerEntries (remove fixed entries from baseline)", staleWildcardOwners);
+            appendDiff(sb, "Unexpected new wildcardMemberEntries (not in baseline)", unexpectedWildcardMembers);
+            appendDiff(sb, "Stale wildcardMemberEntries (remove fixed entries from baseline)", staleWildcardMembers);
+            appendDiff(sb, "Unexpected new wildcardDescriptorEntries (not in baseline)", unexpectedWildcardDescriptors);
+            appendDiff(
+                    sb,
+                    "Stale wildcardDescriptorEntries (remove fixed entries from baseline)",
+                    staleWildcardDescriptors);
+            return sb.toString();
+        }
+
+        private static void appendDiff(final StringBuilder sb, final String label, final Set<String> entries) {
+            if (entries.isEmpty()) {
+                return;
+            }
+            sb.append('\n')
+                    .append("  ")
+                    .append(label)
+                    .append(" (")
+                    .append(entries.size())
+                    .append("):");
+            for (final String entry : entries) {
+                sb.append('\n').append("    - ").append(entry);
+            }
+        }
+    }
+
     /**
-     * Verifies all concrete {@code com/live2d/*} method contracts in {@code contractPaths}
-     * against {@code inventoriesByVersion}.
+     * Verifies all concrete {@code com/live2d/*} and {@code jp/noids/*} method contracts in
+     * {@code contractPaths} against {@code inventoriesByVersion}.
      */
     static VerificationResult verifyInventories(
             final Map<String, HostTableJarVerifier.JarInventory> inventoriesByVersion, final List<Path> contractPaths)
             throws IOException {
+        return verifyInventories(inventoriesByVersion, contractPaths, null, BytecodeContractTable.DEFAULT_RESOLVER);
+    }
+
+    static VerificationResult verifyInventories(
+            final Map<String, HostTableJarVerifier.JarInventory> inventoriesByVersion,
+            final List<Path> contractPaths,
+            final Set<String> allowedAllWildcardKeys,
+            final BytecodeContractTable.ReferenceResolver resolver)
+            throws IOException {
         final List<String> allVersions = List.copyOf(inventoriesByVersion.keySet());
         final Map<MissingKey, List<String>> missingByKey = new LinkedHashMap<>();
+        final Set<String> wildcardOwnerEntries = new TreeSet<>();
+        final Set<String> wildcardMemberEntries = new TreeSet<>();
+        final Set<String> wildcardDescriptorEntries = new TreeSet<>();
         int contractsChecked = 0;
         int concreteChecks = 0;
+        int wildcardOwnerSkipped = 0;
+        int wildcardMemberSkipped = 0;
+        int wildcardDescriptorSkipped = 0;
+        int nonHostSkipped = 0;
 
         for (final Path contractPath : contractPaths) {
             final String fileName = contractPath.getFileName().toString();
             final String json = Files.readString(contractPath, StandardCharsets.UTF_8);
-            final BytecodeContractTable.BytecodeContract contract = BytecodeContractTable.parse(json, fileName);
+            final BytecodeContractTable.BytecodeContract contract = allowedAllWildcardKeys == null
+                    ? BytecodeContractTable.parse(json, fileName)
+                    : BytecodeContractTable.parse(json, fileName, allowedAllWildcardKeys);
             contractsChecked++;
 
             for (final Map.Entry<String, BytecodeContractTable.MethodContract> entry :
                     contract.methods().entrySet()) {
                 final String methodKey = entry.getKey();
+                final String entryId = contract.contractId() + "#" + methodKey;
                 final BytecodeContractTable.MethodContract baseMethod = entry.getValue();
 
                 for (final String version : allVersions) {
                     if (!contract.supportsVersion(version) || !baseMethod.supportsVersion(version)) {
                         continue;
                     }
-                    final BytecodeContractTable.MethodContract resolved = baseMethod.forVersion(version);
+                    final BytecodeContractTable.MethodContract resolved;
+                    try {
+                        resolved = baseMethod.forVersion(version, resolver);
+                    } catch (final IllegalStateException failure) {
+                        recordMissing(missingByKey, fileName, methodKey, failure.getMessage(), version);
+                        continue;
+                    }
                     final String rawOwner = resolved.owner();
                     if (rawOwner == null || BytecodeContractTable.WILDCARD.equals(rawOwner)) {
+                        wildcardOwnerSkipped++;
+                        wildcardOwnerEntries.add(entryId);
                         continue;
                     }
                     final String owner = rawOwner.replace('.', '/');
-                    if (!owner.startsWith(CUBISM_OWNER_PREFIX)) {
+                    if (!isHostOwner(owner)) {
+                        nonHostSkipped++;
                         continue;
                     }
 
@@ -112,7 +210,13 @@ final class BytecodeContractJarVerifier {
                     final boolean concreteDescriptor =
                             descriptor != null && !BytecodeContractTable.WILDCARD.equals(descriptor);
                     if (!concreteMethod && !concreteDescriptor) {
+                        wildcardMemberSkipped++;
+                        wildcardMemberEntries.add(entryId);
                         continue;
+                    }
+                    if (concreteMethod && !concreteDescriptor) {
+                        wildcardDescriptorSkipped++;
+                        wildcardDescriptorEntries.add(entryId);
                     }
 
                     final HostTableJarVerifier.ClassMembers members = inventory.readMembers(owner);
@@ -137,7 +241,73 @@ final class BytecodeContractJarVerifier {
                     key.contractFile(), key.methodKey(), key.targetSignature(), List.copyOf(entry.getValue())));
         }
         return new VerificationResult(
-                allVersions.size(), contractsChecked, concreteChecks, List.copyOf(missingEntries));
+                allVersions.size(),
+                contractsChecked,
+                concreteChecks,
+                wildcardOwnerSkipped,
+                wildcardMemberSkipped,
+                wildcardDescriptorSkipped,
+                nonHostSkipped,
+                Collections.unmodifiableSet(wildcardOwnerEntries),
+                Collections.unmodifiableSet(wildcardMemberEntries),
+                Collections.unmodifiableSet(wildcardDescriptorEntries),
+                List.copyOf(missingEntries));
+    }
+
+    /**
+     * Checks observed wildcard skip sets strictly against {@code bytecode-contract-coverage-baseline.json}.
+     * Fails both on newly introduced wildcards and on stale baseline entries that have already been fixed.
+     */
+    static BaselineCheckResult verifyBaseline(final VerificationResult result, final Path baselinePath)
+            throws IOException {
+        final JsonNode root = MAPPER.readTree(baselinePath.toFile());
+        return verifyBaseline(
+                result,
+                readStringSet(root, "wildcardOwnerEntries"),
+                readStringSet(root, "wildcardMemberEntries"),
+                readStringSet(root, "wildcardDescriptorEntries"));
+    }
+
+    static BaselineCheckResult verifyBaseline(
+            final VerificationResult result,
+            final Set<String> expectedWildcardOwners,
+            final Set<String> expectedWildcardMembers,
+            final Set<String> expectedWildcardDescriptors) {
+        return new BaselineCheckResult(
+                difference(result.wildcardOwnerEntries(), expectedWildcardOwners),
+                difference(expectedWildcardOwners, result.wildcardOwnerEntries()),
+                difference(result.wildcardMemberEntries(), expectedWildcardMembers),
+                difference(expectedWildcardMembers, result.wildcardMemberEntries()),
+                difference(result.wildcardDescriptorEntries(), expectedWildcardDescriptors),
+                difference(expectedWildcardDescriptors, result.wildcardDescriptorEntries()));
+    }
+
+    private static boolean isHostOwner(final String owner) {
+        for (final String prefix : HOST_OWNER_PREFIXES) {
+            if (owner.startsWith(prefix)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static Set<String> readStringSet(final JsonNode root, final String field) {
+        final Set<String> values = new TreeSet<>();
+        final JsonNode array = root.get(field);
+        if (array != null && array.isArray()) {
+            for (final JsonNode item : array) {
+                if (item.isTextual() && !item.asText().isBlank()) {
+                    values.add(item.asText());
+                }
+            }
+        }
+        return Collections.unmodifiableSet(values);
+    }
+
+    private static Set<String> difference(final Set<String> left, final Set<String> right) {
+        final Set<String> diff = new TreeSet<>(left);
+        diff.removeAll(right);
+        return Collections.unmodifiableSet(diff);
     }
 
     private static boolean hasAnyMethodWithDescriptor(

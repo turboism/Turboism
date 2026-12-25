@@ -14,6 +14,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
@@ -207,5 +210,165 @@ class BytecodeContractTableTest {
                     "VERIFIED contract " + fileName
                             + " must declare at least one concrete target signature or explicit slot constraint");
         }
+    }
+
+    @Test
+    void resolvesCatalogAliasAndTargetTableReferencesPerVersionAndFailsClosedOnUnresolved() {
+        final String json = """
+                {
+                  "format": "turboism.bytecode.contract",
+                  "schemaVersion": 1,
+                  "contractId": "ref-resolve-test",
+                  "status": "VERIFIED",
+                  "cubismVersion": "5.2-5.3",
+                  "methods": {
+                    "target": {
+                      "owner": "@cubism.sample.owner",
+                      "method": "@targetTable:sample-table#methodName",
+                      "descriptor": "@targetTable:sample-table#methodDesc",
+                      "overrides": {
+                        "5.2.03": {
+                          "method": "legacyRun"
+                        }
+                      }
+                    }
+                  }
+                }
+                """;
+        final BytecodeContractTable.BytecodeContract contract = BytecodeContractTable.parse(json, "ref-resolve-test");
+        final BytecodeContractTable.ReferenceResolver resolver = new BytecodeContractTable.ReferenceResolver() {
+            @Override
+            public Optional<String> resolveCatalogClass(final String alias, final String cubismVersion) {
+                if (!"cubism.sample.owner".equals(alias)) {
+                    return Optional.empty();
+                }
+                return Optional.of(
+                        "5.2.03".equals(cubismVersion)
+                                ? "com/live2d/cubism/LegacyOwner"
+                                : "com/live2d/cubism/NewOwner");
+            }
+
+            @Override
+            public Optional<String> resolveTargetTableValue(
+                    final String tableId, final String cubismVersion, final String key) {
+                if (!"sample-table".equals(tableId)) {
+                    return Optional.empty();
+                }
+                if ("methodName".equals(key)) {
+                    return Optional.of("runNew");
+                }
+                if ("methodDesc".equals(key)) {
+                    return Optional.of("5.2.03".equals(cubismVersion) ? "(I)V" : "(J)V");
+                }
+                return Optional.empty();
+            }
+
+            @Override
+            public List<String> reviewedVersions() {
+                return List.of("5.2.03", "5.3.00");
+            }
+        };
+
+        final BytecodeContractTable.MethodContract v5203 =
+                contract.method("target").forVersion("5.2.03", resolver);
+        assertEquals("com/live2d/cubism/LegacyOwner", v5203.owner());
+        assertEquals("legacyRun", v5203.method());
+        assertEquals("(I)V", v5203.descriptor());
+
+        final BytecodeContractTable.MethodContract v5300 =
+                contract.method("target").forVersion("5.3.00", resolver);
+        assertEquals("com/live2d/cubism/NewOwner", v5300.owner());
+        assertEquals("runNew", v5300.method());
+        assertEquals("(J)V", v5300.descriptor());
+
+        final BytecodeContractTable.ReferenceResolver emptyResolver = new BytecodeContractTable.ReferenceResolver() {
+            @Override
+            public Optional<String> resolveCatalogClass(final String alias, final String cubismVersion) {
+                return Optional.empty();
+            }
+
+            @Override
+            public Optional<String> resolveTargetTableValue(
+                    final String tableId, final String cubismVersion, final String key) {
+                return Optional.empty();
+            }
+
+            @Override
+            public List<String> reviewedVersions() {
+                return List.of("5.3.00");
+            }
+        };
+        assertThrows(
+                IllegalStateException.class, () -> contract.method("target").forVersion("5.3.00", emptyResolver));
+    }
+
+    @Test
+    void rejectsUnregisteredAllWildcardVerifiedContractEvenWithSlotsAndAllowsBaselineExempted() {
+        final String json = """
+                {
+                  "format": "turboism.bytecode.contract",
+                  "schemaVersion": 1,
+                  "contractId": "strict-wildcard-test",
+                  "status": "VERIFIED",
+                  "cubismVersion": "5.3.02",
+                  "methods": {
+                    "default": {
+                      "owner": "*",
+                      "method": "*",
+                      "descriptor": "*",
+                      "hostSlots": { "this": 0 },
+                      "scratchSlots": { "budget": 4, "safetyMargin": 0 },
+                      "expectedShape": ["op:177"]
+                    }
+                  }
+                }
+                """;
+        assertThrows(IllegalStateException.class, () -> BytecodeContractTable.parse(json, "strict-wildcard-test"));
+        final BytecodeContractTable.BytecodeContract exempted =
+                BytecodeContractTable.parse(json, "strict-wildcard-test", Set.of("strict-wildcard-test#default"));
+        assertEquals("strict-wildcard-test", exempted.contractId());
+    }
+
+    @Test
+    void allBundledContractReferencesResolveAcrossEveryReviewedCubismVersion() throws Exception {
+        final Path contractsDir = Paths.get("src/main/resources/dev/turboism/mapping/bytecode-contracts");
+        final List<String> versions = ReviewedResourceTable.reviewedVersions();
+        assertFalse(versions.isEmpty(), "Expected reviewed Cubism versions");
+
+        final List<Path> files;
+        try (Stream<Path> stream = Files.list(contractsDir)) {
+            files = stream.filter(p -> p.toString().endsWith(".json")).sorted().toList();
+        }
+        int resolvedRefs = 0;
+        for (final Path file : files) {
+            final String fileName = file.getFileName().toString();
+            final String contractId = fileName.substring(0, fileName.length() - ".json".length());
+            final BytecodeContractTable.BytecodeContract contract = BytecodeContractTable.load(contractId);
+            for (final Map.Entry<String, BytecodeContractTable.MethodContract> entry :
+                    contract.methods().entrySet()) {
+                final BytecodeContractTable.MethodContract base = entry.getValue();
+                for (final String version : versions) {
+                    if (!contract.supportsVersion(version) || !base.supportsVersion(version)) {
+                        continue;
+                    }
+                    final BytecodeContractTable.MethodContract resolved = base.forVersion(version);
+                    assertFalse(
+                            BytecodeContractTable.isReference(resolved.owner()),
+                            "Unresolved owner ref in " + contractId + "#" + entry.getKey() + " @ " + version);
+                    assertFalse(
+                            BytecodeContractTable.isReference(resolved.method()),
+                            "Unresolved method ref in " + contractId + "#" + entry.getKey() + " @ " + version);
+                    assertFalse(
+                            BytecodeContractTable.isReference(resolved.descriptor()),
+                            "Unresolved descriptor ref in " + contractId + "#" + entry.getKey() + " @ " + version);
+                    if (BytecodeContractTable.isReference(base.owner())
+                            || BytecodeContractTable.isReference(base.method())
+                            || BytecodeContractTable.isReference(base.descriptor())) {
+                        resolvedRefs++;
+                    }
+                }
+            }
+        }
+        assertTrue(resolvedRefs > 0, "Expected migrated bundled contracts to use @-references");
     }
 }
