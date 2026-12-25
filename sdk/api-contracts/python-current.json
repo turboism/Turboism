@@ -39928,6 +39928,21 @@
                 "return_annotation": "Canvas"
               }
             ],
+            "clear_host_conflict_polygons": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "list[_sdk_cubism_id.ArtMeshId]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "drawable_ids"
+                  }
+                ],
+                "return_annotation": "int"
+              }
+            ],
             "current_model_instance": [
               {
                 "is_async": false,
@@ -40073,12 +40088,33 @@
                 "return_annotation": "Glues"
               }
             ],
+            "host_conflict_polygon_highlight": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "HostConflictPolygonHighlightState"
+              }
+            ],
             "host_conflict_polygons": [
               {
                 "is_async": false,
                 "kind": "method",
                 "params": [],
                 "return_annotation": "HostConflictPolygonReport"
+              },
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "HostConflictPolygonQuery",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "query"
+                  }
+                ],
+                "return_annotation": "HostConflictPolygonDiagnosticReport"
               }
             ],
             "id": [
@@ -40374,6 +40410,27 @@
                 "return_annotation": "None"
               }
             ],
+            "set_host_conflict_polygon_highlight": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "enabled"
+                  },
+                  {
+                    "annotation": "Color",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "color"
+                  }
+                ],
+                "return_annotation": "HostConflictPolygonHighlightState"
+              }
+            ],
             "set_name": [
               {
                 "is_async": false,
@@ -40457,6 +40514,21 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "None"
+              }
+            ],
+            "update_host_conflict_polygons": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "list[_sdk_cubism_id.ArtMeshId]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "drawable_ids"
+                  }
+                ],
+                "return_annotation": "int"
               }
             ],
             "warp_deformers": [
@@ -42568,6 +42640,40 @@
           "is_dataclass": true,
           "methods": {}
         },
+        "DrawableConflictPolygonDiagnostic": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "conflict_polygon_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1
+            },
+            "drawable_id": {
+              "annotation": "_sdk_cubism_id.ArtMeshId",
+              "has_default": true,
+              "order": 0
+            },
+            "total_vertex_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3
+            },
+            "vertices": {
+              "annotation": "list[Point2]",
+              "has_default": true,
+              "order": 2
+            },
+            "vertices_truncated": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 4
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
         "DrawableEvaluationState": {
           "bases": [
             "SdkRecord"
@@ -43528,6 +43634,152 @@
                   }
                 ],
                 "return_annotation": "None"
+              }
+            ]
+          }
+        },
+        "HostConflictPolygonDiagnosticReport": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "drawables": {
+              "annotation": "list[DrawableConflictPolygonDiagnostic]",
+              "has_default": true,
+              "order": 3
+            },
+            "has_conflict_polygons": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0
+            },
+            "total_conflict_polygon_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1
+            },
+            "vertices_truncated": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "from_drawables": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "list[DrawableConflictPolygonDiagnostic]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "drawables"
+                  }
+                ],
+                "return_annotation": "HostConflictPolygonDiagnosticReport"
+              }
+            ]
+          }
+        },
+        "HostConflictPolygonHighlightState": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "color": {
+              "annotation": "Color",
+              "has_default": true,
+              "order": 1
+            },
+            "enabled": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "HostConflictPolygonQuery": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "DEFAULT_MAX_TOTAL_VERTICES": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 6
+            },
+            "DEFAULT_MAX_VERTICES_PER_DRAWABLE": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 5
+            },
+            "drawable_ids": {
+              "annotation": "list[_sdk_cubism_id.ArtMeshId]",
+              "has_default": true,
+              "order": 2
+            },
+            "include_vertices": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0
+            },
+            "include_zero_counts": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 1
+            },
+            "max_total_vertices": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 4
+            },
+            "max_vertices_per_drawable": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "counts_only": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "HostConflictPolygonQuery"
+              }
+            ],
+            "for_drawables": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "list[_sdk_cubism_id.ArtMeshId]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "drawable_ids"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "include_vertices"
+                  }
+                ],
+                "return_annotation": "HostConflictPolygonQuery"
+              }
+            ],
+            "with_vertices": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "HostConflictPolygonQuery"
               }
             ]
           }
@@ -53101,6 +53353,7 @@
         "DrawOrderShift",
         "Drawable",
         "DrawableConflictPolygonCount",
+        "DrawableConflictPolygonDiagnostic",
         "DrawableEvaluationState",
         "Drawables",
         "EffectParameterGroups",
@@ -53117,6 +53370,9 @@
         "GlueVertexBinding",
         "Glues",
         "GroupSpec",
+        "HostConflictPolygonDiagnosticReport",
+        "HostConflictPolygonHighlightState",
+        "HostConflictPolygonQuery",
         "HostConflictPolygonReport",
         "InfluencyDetail",
         "InputBinding",
@@ -65739,6 +65995,87 @@
                     "name": "type"
                   },
                   {
+                    "annotation": "EventPriority",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "priority"
+                  },
+                  {
+                    "annotation": "EventThreadAffinity",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "thread_affinity"
+                  },
+                  {
+                    "annotation": "Callable[[EventBus.TurboismEvent], None]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "listener"
+                  }
+                ],
+                "return_annotation": "_sdk_plugin.Registration"
+              },
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "type[EventBus.TurboismEvent] | str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "type"
+                  },
+                  {
+                    "annotation": "EventPriority",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "priority"
+                  },
+                  {
+                    "annotation": "Callable[[EventBus.TurboismEvent], None]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "listener"
+                  }
+                ],
+                "return_annotation": "_sdk_plugin.Registration"
+              },
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "type[EventBus.TurboismEvent] | str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "type"
+                  },
+                  {
+                    "annotation": "EventThreadAffinity",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "thread_affinity"
+                  },
+                  {
+                    "annotation": "Callable[[EventBus.TurboismEvent], None]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "listener"
+                  }
+                ],
+                "return_annotation": "_sdk_plugin.Registration"
+              },
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "type[EventBus.TurboismEvent] | str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "type"
+                  },
+                  {
                     "annotation": "Callable[[EventBus.TurboismEvent], None]",
                     "has_default": false,
                     "kind": "pos_or_kw",
@@ -65770,6 +66107,74 @@
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "priority"
+                  },
+                  {
+                    "annotation": "EventThreadAffinity",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "thread_affinity"
+                  },
+                  {
+                    "annotation": "Callable[[PluginCustomEvent], None]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "listener"
+                  }
+                ],
+                "return_annotation": "_sdk_plugin.Registration"
+              },
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "provider_id"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "event_id"
+                  },
+                  {
+                    "annotation": "EventPriority",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "priority"
+                  },
+                  {
+                    "annotation": "Callable[[PluginCustomEvent], None]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "listener"
+                  }
+                ],
+                "return_annotation": "_sdk_plugin.Registration"
+              },
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "provider_id"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "event_id"
+                  },
+                  {
+                    "annotation": "EventThreadAffinity",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "thread_affinity"
                   },
                   {
                     "annotation": "Callable[[PluginCustomEvent], None]",
@@ -65918,9 +66323,71 @@
                   }
                 ],
                 "return_annotation": "None"
+              },
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "type[EventBus.TurboismEvent] | str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "event_type"
+                  },
+                  {
+                    "annotation": "EventPriority",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "priority"
+                  },
+                  {
+                    "annotation": "EventThreadAffinity",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "thread_affinity"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "method_ordinal"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "canonical_signature"
+                  },
+                  {
+                    "annotation": "EventSubscriberHandler",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "handler"
+                  }
+                ],
+                "return_annotation": "None"
               }
             ]
           }
+        },
+        "EventThreadAffinity": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "ASYNC": {
+              "annotation": "EventThreadAffinity",
+              "has_default": false,
+              "order": 0
+            },
+            "UI": {
+              "annotation": "EventThreadAffinity",
+              "has_default": false,
+              "order": 1
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
         },
         "GeneratedSubscriberCatalog": {
           "bases": [
@@ -66036,6 +66503,7 @@
         "EventPriority",
         "EventSubscriberHandler",
         "EventSubscriberRegistrar",
+        "EventThreadAffinity",
         "GeneratedSubscriberCatalog",
         "PluginCustomEvent",
         "SdkEnum",

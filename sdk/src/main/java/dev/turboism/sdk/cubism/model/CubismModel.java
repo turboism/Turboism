@@ -4,6 +4,7 @@ import dev.turboism.sdk.CubismEditor;
 import dev.turboism.sdk.cubism.clipmask.ClipMaskReplacement;
 import dev.turboism.sdk.cubism.clipmask.PsdClipMaskDocumentSnapshot;
 import dev.turboism.sdk.cubism.core.MocInfo;
+import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.ModelId;
 import java.util.List;
 import java.util.Optional;
@@ -399,6 +400,93 @@ public interface CubismModel {
     default HostConflictPolygonReport hostConflictPolygons() {
         throw new UnsupportedOperationException(
                 "Host conflict-polygon diagnostics require Cubism Editor 5.3.00 or later.");
+    }
+
+    /**
+     * Returns a read-only diagnostic snapshot of native host {@code ConflictPolygon} counts and
+     * optional bounded XY conflict triangle vertices for drawables matching {@code query}.
+     *
+     * <p>Host {@code getConflictPolygonVertices()} encodes vertices as 2 floats {@code (x, y)} per
+     * vertex and 3 vertices per conflict triangle. This operation is strictly read-only and does
+     * not mutate model data, conflict caches, or editor highlight preferences.</p>
+     *
+     * @param query query filter and vertex budget options
+     * @return immutable host conflict-polygon diagnostic report
+     * @throws UnsupportedOperationException when the host version does not support conflict-polygon diagnostics
+     */
+    @CubismEditor(from = "5.3.00")
+    default HostConflictPolygonDiagnosticReport hostConflictPolygons(final HostConflictPolygonQuery query) {
+        throw new UnsupportedOperationException(
+                "Host conflict-polygon diagnostics require Cubism Editor 5.3.00 or later.");
+    }
+
+    /**
+     * Returns Cubism Editor's current global {@code ConflictPolygon} viewport highlight state.
+     *
+     * <p>This is a read-only query of editor-global state and does not modify model data or
+     * editor preferences.</p>
+     *
+     * @return immutable viewport highlight state snapshot
+     * @throws UnsupportedOperationException when the host version does not support conflict-polygon diagnostics
+     */
+    @CubismEditor(from = "5.3.00")
+    default HostConflictPolygonHighlightState hostConflictPolygonHighlight() {
+        throw new UnsupportedOperationException(
+                "Host conflict-polygon diagnostics require Cubism Editor 5.3.00 or later.");
+    }
+
+    /**
+     * Synchronously recalculates Cubism Editor's native {@code ConflictPolygon} cache for the
+     * specified drawables (or all ArtMesh drawables when {@code drawableIds} is empty).
+     *
+     * <p>This updates runtime conflict caches synchronously on the UI thread without polling or
+     * background timers and does not enter the document undo stack.</p>
+     *
+     * @param drawableIds target drawable identifiers, or an empty list to update all drawables
+     * @return number of drawables whose conflict-polygon cache was updated
+     * @throws UnsupportedOperationException when the host version does not support conflict-polygon controls
+     */
+    @CubismEditor(from = "5.3.00")
+    default int updateHostConflictPolygons(final List<ArtMeshId> drawableIds) {
+        throw new UnsupportedOperationException(
+                "Host conflict-polygon controls require Cubism Editor 5.3.00 or later.");
+    }
+
+    /**
+     * Synchronously clears Cubism Editor's native {@code ConflictPolygon} cache for the specified
+     * drawables (or all ArtMesh drawables when {@code drawableIds} is empty).
+     *
+     * <p>This clears runtime conflict caches synchronously on the UI thread and does not enter the
+     * document undo stack.</p>
+     *
+     * @param drawableIds target drawable identifiers, or an empty list to clear all drawables
+     * @return number of drawables whose conflict-polygon cache was cleared
+     * @throws UnsupportedOperationException when the host version does not support conflict-polygon controls
+     */
+    @CubismEditor(from = "5.3.00")
+    default int clearHostConflictPolygons(final List<ArtMeshId> drawableIds) {
+        throw new UnsupportedOperationException(
+                "Host conflict-polygon controls require Cubism Editor 5.3.00 or later.");
+    }
+
+    /**
+     * Updates Cubism Editor's global {@code ConflictPolygon} viewport highlight toggle and RGBA
+     * color.
+     *
+     * <p><strong>Editor-global side effect:</strong> Highlight visibility is persisted to Cubism
+     * Editor's global {@code UUConfig("conflictPolygon.highlightEnabled")} preference and neither
+     * the toggle nor the color enters the document undo stack.</p>
+     *
+     * @param enabled whether conflict-polygon viewport highlighting should be enabled
+     * @param color RGBA highlight color with each channel within {@code [0.0, 1.0]}
+     * @return resulting viewport highlight state snapshot
+     * @throws UnsupportedOperationException when the host version does not support conflict-polygon controls
+     */
+    @CubismEditor(from = "5.3.00")
+    default HostConflictPolygonHighlightState setHostConflictPolygonHighlight(
+            final boolean enabled, final Color color) {
+        throw new UnsupportedOperationException(
+                "Host conflict-polygon controls require Cubism Editor 5.3.00 or later.");
     }
 
     /**

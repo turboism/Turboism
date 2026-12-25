@@ -169,10 +169,15 @@ public final class SubscribeEventProcessor extends AbstractProcessor {
                     final String eventType =
                             method.getParameters().get(0).asType().toString();
                     final SubscribeEvent annotation = method.getAnnotation(SubscribeEvent.class);
+                    final String affinityArg = annotation.thread() == dev.turboism.sdk.event.EventThreadAffinity.ASYNC
+                            ? ""
+                            : "dev.turboism.sdk.event.EventThreadAffinity."
+                                    + annotation.thread().name()
+                                    + ", ";
                     writer.write("        registrar.register(" + eventType + ".class, "
                             + "dev.turboism.sdk.event.EventPriority."
                             + annotation.priority().name()
-                            + ", " + ordinal + ", \"" + escape(signature(method)) + "\", "
+                            + ", " + affinityArg + ordinal + ", \"" + escape(signature(method)) + "\", "
                             + "target::" + method.getSimpleName() + ");\n");
                 }
                 writer.write("    }\n}\n");

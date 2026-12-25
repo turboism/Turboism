@@ -7,6 +7,7 @@ import dev.turboism.internal.Requirements;
 import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.event.EventPriority;
 import dev.turboism.sdk.event.EventSubscriberHandler;
+import dev.turboism.sdk.event.EventThreadAffinity;
 import dev.turboism.sdk.event.PluginCustomEvent;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -18,6 +19,7 @@ public record EventSubscriberDescriptor(
         Method method,
         Class<? extends EventBus.TurboismEvent> eventType,
         EventPriority priority,
+        EventThreadAffinity threadAffinity,
         int entrypointOrdinal,
         int methodOrdinal,
         String canonicalSignature,
@@ -39,6 +41,7 @@ public record EventSubscriberDescriptor(
                 method,
                 eventType,
                 priority,
+                EventThreadAffinity.ASYNC,
                 entrypointOrdinal,
                 methodOrdinal,
                 canonicalSignature,
@@ -75,6 +78,7 @@ public record EventSubscriberDescriptor(
                 method,
                 eventType,
                 priority,
+                EventThreadAffinity.ASYNC,
                 entrypointOrdinal,
                 methodOrdinal,
                 canonicalSignature,
@@ -85,10 +89,48 @@ public record EventSubscriberDescriptor(
                 null);
     }
 
+    /**
+     * Creates a reflective subscriber descriptor with an explicit thread affinity.
+     *
+     * @param entrypoint plugin entrypoint instance that owns the subscriber method
+     * @param method reflective subscriber method
+     * @param eventType event type handled by this subscriber
+     * @param priority dispatch priority for this subscriber
+     * @param threadAffinity delivery thread affinity for asynchronous dispatch
+     * @param entrypointOrdinal deterministic ordinal of the declaring entrypoint
+     * @param methodOrdinal deterministic ordinal of the subscriber method
+     * @param canonicalSignature canonical signature identifying the subscriber method
+     */
+    public EventSubscriberDescriptor(
+            final Object entrypoint,
+            final Method method,
+            final Class<? extends EventBus.TurboismEvent> eventType,
+            final EventPriority priority,
+            final EventThreadAffinity threadAffinity,
+            final int entrypointOrdinal,
+            final int methodOrdinal,
+            final String canonicalSignature) {
+        this(
+                entrypoint,
+                method,
+                eventType,
+                priority,
+                threadAffinity,
+                entrypointOrdinal,
+                methodOrdinal,
+                canonicalSignature,
+                reflective(entrypoint, method, canonicalSignature),
+                null,
+                false,
+                null,
+                null);
+    }
+
     public EventSubscriberDescriptor {
         entrypoint = Objects.requireNonNull(entrypoint, "entrypoint");
         eventType = Objects.requireNonNull(eventType, "eventType");
         priority = Objects.requireNonNull(priority, "priority");
+        threadAffinity = Objects.requireNonNull(threadAffinity, "threadAffinity");
         canonicalSignature = Requirements.text(canonicalSignature, "canonicalSignature");
         handler = Objects.requireNonNull(handler, "handler");
         if (entrypointOrdinal < 0 || methodOrdinal < 0) {
@@ -144,6 +186,7 @@ public record EventSubscriberDescriptor(
                 null,
                 resolvedType,
                 priority,
+                EventThreadAffinity.ASYNC,
                 entrypointOrdinal,
                 methodOrdinal,
                 canonicalSignature,
@@ -188,6 +231,7 @@ public record EventSubscriberDescriptor(
                 null,
                 PluginCustomEvent.class,
                 priority,
+                EventThreadAffinity.ASYNC,
                 entrypointOrdinal,
                 methodOrdinal,
                 canonicalSignature,
@@ -202,6 +246,7 @@ public record EventSubscriberDescriptor(
             final Object entrypoint,
             final Class<T> eventType,
             final EventPriority priority,
+            final EventThreadAffinity threadAffinity,
             final int entrypointOrdinal,
             final int methodOrdinal,
             final String canonicalSignature,
@@ -213,10 +258,15 @@ public record EventSubscriberDescriptor(
                 generatedMethod(entrypoint, eventType, canonicalSignature),
                 eventType,
                 priority,
+                threadAffinity,
                 entrypointOrdinal,
                 methodOrdinal,
                 canonicalSignature,
-                untyped);
+                untyped,
+                null,
+                false,
+                null,
+                null);
     }
 
     /**

@@ -135,6 +135,81 @@ class PluginMarketReasonViewTest {
         assertTrue(release(List.of(truncated), List.of(permission)).hasTruncatedReasons());
     }
 
+    @Test
+    void classifiesRiskTiersAndSortsHighBeforeMediumBeforeStandard() throws Exception {
+        assertEquals(
+                PluginMarketReasonView.PermissionRiskLevel.HIGH,
+                PluginMarketReasonView.classifyRisk("turboism.process.run"));
+        assertEquals(
+                PluginMarketReasonView.PermissionRiskLevel.HIGH,
+                PluginMarketReasonView.classifyRisk("turboism.host.unsafe"));
+        assertEquals(
+                PluginMarketReasonView.PermissionRiskLevel.MEDIUM,
+                PluginMarketReasonView.classifyRisk("turboism.file.read"));
+        assertEquals(
+                PluginMarketReasonView.PermissionRiskLevel.MEDIUM,
+                PluginMarketReasonView.classifyRisk("turboism.file.write"));
+        assertEquals(
+                PluginMarketReasonView.PermissionRiskLevel.MEDIUM,
+                PluginMarketReasonView.classifyRisk("turboism.network.fetch"));
+        assertEquals(
+                PluginMarketReasonView.PermissionRiskLevel.STANDARD,
+                PluginMarketReasonView.classifyRisk("turboism.ui.panel.contribute"));
+
+        final var uiPerm = new CatalogPermission("turboism.ui.panel.contribute", "user", "Add panel");
+        final var filePerm = new CatalogPermission("turboism.file.write", "application", "Save output");
+        final var procPerm = new CatalogPermission("turboism.process.run", "application", "Invoke tool");
+        final var rel = release(List.of(), List.of(uiPerm, filePerm, procPerm));
+
+        SwingUtilities.invokeAndWait(() -> {
+            final JEditorPane pane =
+                    PluginMarketReasonView.permissions(localization("_zh_Hans"), rel, README_URL, ignored -> {});
+            final String text = plainText(pane);
+            assertTrue(text.contains("高风险"));
+            assertTrue(text.contains("中风险"));
+            assertTrue(text.contains("常规"));
+            assertTrue(text.contains("运行外部进程"));
+            assertTrue(text.contains("写入本地文件"));
+            assertTrue(text.contains("扩展编辑器界面"));
+            assertTrue(text.contains("应用级"));
+            assertTrue(text.contains("用户级"));
+            assertTrue(text.contains("turboism.process.run"));
+            assertTrue(text.contains("turboism.file.write"));
+            assertTrue(text.contains("turboism.ui.panel.contribute"));
+            assertTrue(text.indexOf("turboism.process.run") < text.indexOf("turboism.file.write"));
+            assertTrue(text.indexOf("turboism.file.write") < text.indexOf("turboism.ui.panel.contribute"));
+        });
+    }
+
+    @Test
+    void localizesNewMarketStatusAndPermissionKeysAcrossAllSixBundles() {
+        final List<String> suffixes = List.of("", "_en", "_zh_Hans", "_zh_Hant", "_ja", "_ko");
+        final List<String> keys = List.of(
+                "market.status.select-plugin",
+                "market.permission.confirm.continue",
+                "market.permissions.none",
+                "market.permissions.count",
+                "market.permissions.toggle.show",
+                "market.permissions.toggle.hide",
+                "market.permission.risk.high",
+                "market.permission.risk.medium",
+                "market.permission.risk.standard",
+                "market.permission.scope.application",
+                "market.permission.scope.user",
+                "market.permission.name.process-run",
+                "market.permission.name.host-unsafe",
+                "market.permission.name.file-read",
+                "market.permission.name.file-write",
+                "market.permission.name.network-fetch");
+        for (String suffix : suffixes) {
+            final PluginLocalization i18n = localization(suffix);
+            for (String key : keys) {
+                assertTrue(i18n.contains(key), "Missing key " + key + " in messages" + suffix + ".properties");
+                assertFalse(i18n.text(key).isBlank(), "Blank value for " + key + " in messages" + suffix);
+            }
+        }
+    }
+
     private static CatalogRelease release(List<CatalogDependency> dependencies, List<CatalogPermission> permissions) {
         return new CatalogRelease(
                 "1.0.0",
