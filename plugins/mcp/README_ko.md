@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.30
+version: 0.68.31
 kind: feature
 status: preview
 delivery: store-candidate
@@ -19,7 +19,7 @@ interface: swing
 
 | 詳細 | 値 |
 |---|---|
-| 버전 | `0.68.30` |
+| 버전 | `0.68.31` |
 | 플러그인 ID | `dev.turboism.plugin.mcp` |
 | 공개 카탈로그 | 136 도구 · 23 리소스 · 2 템플릿 · 11 프롬프트 |
 | Cubism 필요 여부 | 예 |
@@ -295,6 +295,10 @@ url = "http://127.0.0.1:43123/mcp"
 | リソースが権限拒否を返す | プラグインディスクリプターの許可と、上記で指定した特定のランタイム権限を確認します。 |
 
 ## 변경 이력
+
+### 0.68.31
+
+- 새 `NativeExpressionPoseService`의 `UserFileHandle` 저장 오버로드(`saveExpressionTo`, `savePoseTo`)를 MCP SDK 커버리지 원장(`mcp-sdk-coverage.json`)에 등록했습니다.
 
 ### 0.68.30
 
