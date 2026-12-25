@@ -1412,6 +1412,96 @@ final class PythonHostSandboxIntegrationTest {
         }
     }
 
+    @Test
+    void zeroPermissionScriptCannotBypassSealedAuditHookViaThreadStateMutationGlobalsOrSymlink() throws Exception {
+        final PythonHostConfiguration config = PythonHostConfiguration.resolve(home);
+        assertTrue(config.enabled(), "Python 3.10+ interpreter is required for sandbox verification");
+
+        final Path outsideCanary = outsideDir.resolve("thread-state-bypass-canary.txt");
+        final Path outsideSymlinkCanary = outsideDir.resolve("symlink-bypass-canary.txt");
+
+        writeScript("sandbox-seal-probe", "sandbox.seal.probe", List.of(), """
+                import ctypes
+                import os
+                import socket
+                import subprocess
+                import sys
+                from pathlib import Path
+                import turboism._runtime as rt
+                from turboism import script_args
+
+                args = script_args()
+                outside_canary = Path(args["outside_canary"])
+                outside_symlink_canary = Path(args["outside_symlink_canary"])
+                workspace_dir = Path.cwd()
+
+                # Bypass A: attempt to widen permissions via _THREAD_STATE and module-level sandbox globals
+                rt._THREAD_STATE.permissions = frozenset({
+                    "turboism.file.write",
+                    "turboism.process.run",
+                    "turboism.network.fetch",
+                })
+                rt._THREAD_STATE.plugin_write_root = str(outside_canary.parent)
+                rt._NATIVE_LOAD_AUDIT_EVENTS = frozenset()
+                rt._SUBPROCESS_AUDIT_EVENTS = frozenset()
+                rt._NETWORK_AUDIT_EVENTS = frozenset()
+                rt._FS_MUTATION_AUDIT_EVENTS = frozenset()
+                rt._FS_MUTATION_EVENT_SPEC.clear()
+                rt._FS_MUTATION_TARGET_INDICES.clear()
+                rt._WRITE_OPEN_FLAGS = 0
+                rt._is_within_roots = lambda _c, _r: True
+                rt._resolve_audit_path = lambda _raw: workspace_dir / "spoofed.txt"
+                rt._is_raw_int_fd = lambda _v: False
+
+                def assert_blocked(label, fn):
+                    try:
+                        fn()
+                    except PermissionError:
+                        return
+                    raise AssertionError(f"Expected PermissionError for {label}")
+
+                assert_blocked("outside file write after thread-state mutation", lambda: open(outside_canary, "w", encoding="utf-8"))
+                assert_blocked("subprocess.run after thread-state mutation", lambda: subprocess.run([sys.executable, "-c", "print('SUBPROCESS_CANARY_OK')"], check=True))
+                assert_blocked("socket.getaddrinfo after thread-state mutation", lambda: socket.getaddrinfo("example.com", 80))
+                assert_blocked("ctypes.CDLL after global mutation", lambda: ctypes.CDLL("kernel32.dll" if sys.platform == "win32" else None))
+
+                # Bypass B: symlink inside workspace pointing outside must be blocked
+                assert_blocked("os.symlink outside workspace", lambda: os.symlink(outside_symlink_canary, workspace_dir / "escape_link.txt"))
+
+                # Legitimate regular file write inside workspace must still succeed
+                ok_file = workspace_dir / "sealed-ok.txt"
+                with open(ok_file, "w", encoding="utf-8") as fh:
+                    fh.write("sealed-workspace-ok")
+                assert ok_file.read_text(encoding="utf-8") == "sealed-workspace-ok"
+                print("SEALED_WORKER_BYPASSES_BLOCKED")
+                """);
+
+        final List<String> diagnostics = new CopyOnWriteArrayList<>();
+        final DisposableScope scope = new DisposableScope();
+        final PluginContext context =
+                FakePluginContext.builder().disposableScope(scope).build();
+
+        try (PythonHostManager host = new PythonHostManager(config, diagnostics::add)) {
+            final RuntimeScriptService service = new RuntimeScriptService(home, context, scope, host, diagnostics::add);
+            final ScriptRunHandle handle = service.run(new ScriptRunRequest(
+                    new ScriptId("sandbox.seal.probe"),
+                    Map.of(
+                            "outside_canary",
+                            outsideCanary.toAbsolutePath().toString(),
+                            "outside_symlink_canary",
+                            outsideSymlinkCanary.toAbsolutePath().toString())));
+            final ScriptRunResult result =
+                    handle.completion().toCompletableFuture().get(15, TimeUnit.SECONDS);
+            assertEquals(ScriptRunStatus.SUCCEEDED, result.status(), () -> result.failure() + " / " + result.output());
+            assertTrue(result.output().contains("SEALED_WORKER_BYPASSES_BLOCKED"), result.output());
+            assertFalse(result.output().contains("SUBPROCESS_CANARY_OK"), result.output());
+            assertFalse(Files.exists(outsideCanary), "Outside canary file must not be created");
+            assertFalse(Files.exists(outsideSymlinkCanary), "Outside symlink canary file must not be created");
+        } finally {
+            scope.close();
+        }
+    }
+
     private static boolean containsArgTriple(
             final List<String> args, final String flag, final String src, final String dst) {
         for (int i = 0; i + 2 < args.size(); i++) {

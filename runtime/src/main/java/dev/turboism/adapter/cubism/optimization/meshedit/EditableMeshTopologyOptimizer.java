@@ -672,6 +672,7 @@ public final class EditableMeshTopologyOptimizer {
         if (mesh == null || returnedIndex == null || returnedIndex < 0) {
             return;
         }
+        EditableMeshRenderOptimizer.onMeshMutated(mesh);
         final MeshIndex index = MESH_INDICES.get(mesh);
         if (index == null) {
             return;
@@ -700,6 +701,7 @@ public final class EditableMeshTopologyOptimizer {
         if (mesh == null || returnedIndex == null || returnedIndex < 0) {
             return;
         }
+        EditableMeshRenderOptimizer.onMeshMutated(mesh);
         final MeshIndex index = MESH_INDICES.get(mesh);
         if (index == null) {
             return;
@@ -752,6 +754,7 @@ public final class EditableMeshTopologyOptimizer {
         if (mesh == null) {
             return;
         }
+        EditableMeshRenderOptimizer.onMeshMutated(mesh);
         if (!ADD_EDGE_SCOPE.get().recordEdgeUpdatedIfActive(mesh)) {
             invalidateMesh(mesh);
         }
@@ -765,6 +768,7 @@ public final class EditableMeshTopologyOptimizer {
     public static void invalidateMesh(final Object mesh) {
         if (mesh != null) {
             MESH_INDICES.remove(mesh);
+            EditableMeshRenderOptimizer.onMeshMutated(mesh);
         }
     }
 

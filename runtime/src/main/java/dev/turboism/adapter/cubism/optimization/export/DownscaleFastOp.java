@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.export;
 
 import java.util.Arrays;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.IntStream;
 
 /**
@@ -19,6 +20,8 @@ public final class DownscaleFastOp {
     private static final int SHIFT_ALPHA = 24;
     private static final int SHIFT_RED = 16;
     private static final int SHIFT_GREEN = 8;
+
+    private static final AtomicLong PARALLEL_FANOUT_COUNT = new AtomicLong();
 
     private DownscaleFastOp() {}
 
@@ -47,7 +50,8 @@ public final class DownscaleFastOp {
     }
 
     /**
-     * Downscales packed {@code TYPE_INT_ARGB} pixels into {@code dst} with explicit inner-parallelism control.
+     * Downscales packed {@code TYPE_INT_ARGB} pixels into {@code dst} with explicit control over
+     * inner parallel fan-out.
      *
      * @param scale integer downscale factor per axis
      * @param src source ARGB pixel buffer
@@ -57,7 +61,7 @@ public final class DownscaleFastOp {
      * @param dstWidth unpadded destination width
      * @param dstHeight unpadded destination height
      * @param padding border padding in destination pixels
-     * @param allowParallel {@code true} to allow parallel row-stripe execution on the common pool
+     * @param allowInnerParallel {@code true} to allow inner parallel stream fan-out, {@code false} to run serially
      */
     public static void downscaleBox(
             final int scale,
@@ -68,8 +72,8 @@ public final class DownscaleFastOp {
             final int dstWidth,
             final int dstHeight,
             final int padding,
-            final boolean allowParallel) {
-        downscaleBox(scale, src, srcWidth, srcHeight, dst, dstWidth, dstHeight, padding, allowParallel, false);
+            final boolean allowInnerParallel) {
+        downscaleBox(scale, src, srcWidth, srcHeight, dst, dstWidth, dstHeight, padding, allowInnerParallel, false);
     }
 
     /**
@@ -84,7 +88,7 @@ public final class DownscaleFastOp {
      * @param dstWidth unpadded destination width
      * @param dstHeight unpadded destination height
      * @param padding border padding in destination pixels
-     * @param allowParallel {@code true} to allow parallel row-stripe execution on the common pool
+     * @param allowInnerParallel {@code true} to allow inner parallel stream fan-out, {@code false} to run serially
      * @param checkInterrupt {@code true} to exit early when the calling thread is interrupted
      */
     public static void downscaleBox(
@@ -96,7 +100,7 @@ public final class DownscaleFastOp {
             final int dstWidth,
             final int dstHeight,
             final int padding,
-            final boolean allowParallel,
+            final boolean allowInnerParallel,
             final boolean checkInterrupt) {
         final Thread interruptTarget = checkInterrupt ? Thread.currentThread() : null;
         if (interruptTarget != null && interruptTarget.isInterrupted()) {
@@ -108,7 +112,9 @@ public final class DownscaleFastOp {
         }
         final int stride = dstWidth + padding * 2;
         final int kernelArea = scale * scale;
-        if (!allowParallel || (long) srcWidth * srcHeight < PARALLEL_PIXEL_THRESHOLD || dstHeight < ROW_STRIPE_SIZE) {
+        if (!allowInnerParallel
+                || (long) srcWidth * srcHeight < PARALLEL_PIXEL_THRESHOLD
+                || dstHeight < ROW_STRIPE_SIZE) {
             processBand(
                     0,
                     dstHeight,
@@ -125,6 +131,7 @@ public final class DownscaleFastOp {
             return;
         }
         final int bandCount = (dstHeight + ROW_STRIPE_SIZE - 1) / ROW_STRIPE_SIZE;
+        PARALLEL_FANOUT_COUNT.incrementAndGet();
         IntStream.range(0, bandCount).parallel().forEach(band -> {
             if (interruptTarget != null && interruptTarget.isInterrupted()) {
                 return;
@@ -145,6 +152,10 @@ public final class DownscaleFastOp {
                     padding,
                     interruptTarget);
         });
+    }
+
+    static long parallelFanoutCountForTest() {
+        return PARALLEL_FANOUT_COUNT.get();
     }
 
     private static void processBand(

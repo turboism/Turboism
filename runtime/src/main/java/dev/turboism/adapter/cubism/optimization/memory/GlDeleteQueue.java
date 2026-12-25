@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.optimization.memory;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
 import dev.turboism.core.reflect.HostHandles;
+import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
@@ -770,18 +771,16 @@ final class GlDeleteQueue {
 
     private HostHandles.HostField[] scanResourceFields(final Class<?> type) {
         final List<HostHandles.HostField> result = new ArrayList<>();
-        for (Class<?> cur = type; cur != null && cur != Object.class; cur = cur.getSuperclass()) {
-            for (final Field f : cur.getDeclaredFields()) {
-                if (Modifier.isStatic(f.getModifiers())) {
-                    continue;
-                }
-                final Class<?> ft = f.getType();
-                if (isInterestingResourceType(ft)) {
-                    try {
-                        result.add(HostHandles.field(cur, f.getName()));
-                    } catch (final ReflectiveOperationException ignored) {
-                        // Skip inaccessible field cleanly.
-                    }
+        for (final Field f : ReflectAccess.declaredFieldsUp(type)) {
+            if (Modifier.isStatic(f.getModifiers())) {
+                continue;
+            }
+            final Class<?> ft = f.getType();
+            if (isInterestingResourceType(ft)) {
+                try {
+                    result.add(HostHandles.field(f.getDeclaringClass(), f.getName()));
+                } catch (final ReflectiveOperationException ignored) {
+                    // Skip inaccessible field cleanly.
                 }
             }
         }
