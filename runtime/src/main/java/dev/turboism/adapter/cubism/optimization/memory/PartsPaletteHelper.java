@@ -51,28 +51,19 @@ final class PartsPaletteHelper {
     private static final String PARTS_INTERACTION_CLASS = OptimizationHostNames.PARTS_INTERACTION_CLASS;
     private static final String INTERACTION_FULL_SYNC_METHOD = OptimizationHostNames.INTERACTION_FULL_SYNC_METHOD;
     private static final String INTERACTION_LEGACY_SYNC_METHOD = OptimizationHostNames.INTERACTION_LEGACY_SYNC_METHOD;
-    private static final String UPDATE_PART_PALETTE = "updatePartPalette";
-    private static final StackWalker CALLERS = StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE);
 
     private final ParameterRefresh parameterRefresh;
 
-    /** The parameter setter requests its own canvas paint before the deferred Parts update. */
-    record ParameterRefresh(Class<?> packType, String callback) {
+    /**
+     * Event-driven parameter-refresh context backed by {@link OptimizationRuntimeSignals}'s
+     * {@code ThreadLocal} depth counter woven around {@code parameterRefreshOwner.invoke()}.
+     */
+    record ParameterRefresh(boolean armed) {
         boolean coversCanvas() {
-            if (callback == null
-                    || !SwingUtilities.isEventDispatchThread()
-                    || OptimizationRuntimeSignals.isAsyncReadbackActive()) {
-                return false;
-            }
-            return CALLERS.walk(frames -> {
-                final var callers = frames.dropWhile(frame -> frame.getDeclaringClass() != packType)
-                        .iterator();
-                if (!callers.hasNext()
-                        || !UPDATE_PART_PALETTE.equals(callers.next().getMethodName())) return false;
-                if (!callers.hasNext()) return false;
-                final Class<?> owner = callers.next().getDeclaringClass();
-                return owner.getClassLoader() == packType.getClassLoader() && callback.equals(owner.getName());
-            });
+            return armed
+                    && SwingUtilities.isEventDispatchThread()
+                    && !OptimizationRuntimeSignals.isAsyncReadbackActive()
+                    && OptimizationRuntimeSignals.isInParameterRefresh();
         }
     }
 
@@ -133,6 +124,10 @@ final class PartsPaletteHelper {
         void onTreeDetached();
 
         void onTreeReused();
+
+        default void onEpochFastHit() {}
+
+        default void onFingerprintFallback() {}
     }
 
     PartsPaletteHelper(
@@ -148,8 +143,8 @@ final class PartsPaletteHelper {
 
         final Class<?> partsPanelClass = HostHandles.load(loader, MemoryLeakMitigationTarget.PARTS_PANEL_OWNER);
         final Class<?> completePackClass = HostHandles.load(loader, COMPLETE_PACK_CLASS);
-        parameterRefresh = new ParameterRefresh(
-                completePackClass, target.parameterRefreshOwner().replace('/', '.'));
+        parameterRefresh = new ParameterRefresh(target.parameterRefreshOwner() != null
+                && !target.parameterRefreshOwner().isBlank());
         final Class<?> modelingDocClass = HostHandles.load(loader, MODEL_DOC_CLASS);
         final Class<?> cModelClass = HostHandles.load(loader, CMODEL_CLASS);
         final Class<?> viewContextClass = HostHandles.load(loader, VIEW_CONTEXT_CLASS);
@@ -474,6 +469,12 @@ final class PartsPaletteHelper {
      * Checks whether the existing {@code CPartsTreeTable} matches current document, model, filter,
      * visibility, lock, and search state; if so, refreshes selection/highlight and returns
      * {@code true} to skip rebuild.
+     *
+     * <p>Uses a two-level check: Level 1 verifies document identity, O(1) panel metadata/filter/
+     * custom-object-revision fingerprint, and event-driven model/document epochs without scanning
+     * model nodes. Level 2 runs {@link #computeModelFingerprint} only when the epoch advanced or
+     * context changed, refreshing cached epochs when the full fingerprint is unchanged to avoid
+     * unnecessary tree destruction.</p>
      */
     boolean tryReusePartsPalette(
             final Object partsPanel, final boolean skipSelectionSync, final boolean expandToSelection) {
@@ -488,41 +489,45 @@ final class PartsPaletteHelper {
             final Object currentTree = partsTreeTableField.get(partsPanel);
             final boolean initialized =
                     partsInitFlagField != null && Boolean.TRUE.equals(partsInitFlagField.get(partsPanel));
-            final long fingerprint = computeFingerprint(partsPanel, doc);
-
-            if (currentTree == null || !initialized) {
-                cachedStates.put(partsPanel, new TreeTableSupport.CachedPanelState(doc, fingerprint));
-                return false;
-            }
+            final Object model = (Object) partsGetModel.invokeExact(partsPanel);
+            final Object viewCtx = (Object) partsGetViewContext.invokeExact(partsPanel);
+            final long globalEpoch = OptimizationRuntimeSignals.currentPaletteModelEpoch();
+            final long docEpoch = OptimizationRuntimeSignals.currentPaletteDocumentEpoch(doc);
+            final long panelMetaFingerprint = computePanelMetaFingerprint(partsPanel, doc, model, viewCtx);
 
             final TreeTableSupport.CachedPanelState prev = cachedStates.get(partsPanel);
-            if (prev == null || prev.docRef.get() != doc || prev.fingerprint != fingerprint) {
-                cachedStates.put(partsPanel, new TreeTableSupport.CachedPanelState(doc, fingerprint));
+            if (currentTree != null
+                    && initialized
+                    && prev != null
+                    && prev.docRef.get() == doc
+                    && prev.panelMetaFingerprint == panelMetaFingerprint
+                    && prev.globalModelEpoch == globalEpoch
+                    && prev.docModelEpoch == docEpoch) {
+                statsListener.onEpochFastHit();
+                finishPartsReuse(partsPanel, currentTree, skipSelectionSync, expandToSelection);
+                return true;
+            }
+
+            if (currentTree == null || !initialized) {
+                final long fingerprint = computeModelFingerprint(panelMetaFingerprint, partsPanel, model);
+                cachedStates.put(
+                        partsPanel,
+                        new TreeTableSupport.CachedPanelState(
+                                doc, panelMetaFingerprint, fingerprint, globalEpoch, docEpoch));
                 return false;
             }
 
-            final Object pack = partsCompletePackField.get(partsPanel);
-            if (!skipSelectionSync && expandToSelection && pack != null) {
-                final Object updateMgr = (Object) packGetUpdateManager.invokeExact(pack);
-                if (updateMgr != null) {
-                    final List<?> selectedGuids = (List<?>) updateMgrSelectionGuids.invokeExact(updateMgr);
-                    updateMgrExpandParts.invokeExact(updateMgr, selectedGuids);
-                }
+            statsListener.onFingerprintFallback();
+            final long fingerprint = computeModelFingerprint(panelMetaFingerprint, partsPanel, model);
+            cachedStates.put(
+                    partsPanel,
+                    new TreeTableSupport.CachedPanelState(
+                            doc, panelMetaFingerprint, fingerprint, globalEpoch, docEpoch));
+            if (prev == null || prev.docRef.get() != doc || prev.fingerprint != fingerprint) {
+                return false;
             }
-            if (pack != null && repaintCanvasPartsFlag != null && !parameterRefresh.coversCanvas()) {
-                packRepaintCanvas.invokeExact(pack, repaintCanvasPartsFlag);
-            }
-            if (partsInteractionField != null && interactionSync != null) {
-                final Object interaction = partsInteractionField.get(partsPanel);
-                if (interaction != null) {
-                    interactionSync.invokeExact(interaction);
-                }
-            }
-            final JTable jTable = (JTable) detacher.treeTableGetJTable().invokeExact(currentTree);
-            if (jTable != null) {
-                jTable.repaint();
-            }
-            statsListener.onTreeReused();
+
+            finishPartsReuse(partsPanel, currentTree, skipSelectionSync, expandToSelection);
             return true;
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
@@ -530,12 +535,41 @@ final class PartsPaletteHelper {
         }
     }
 
-    private long computeFingerprint(final Object partsPanel, final Object doc) throws Throwable {
+    private void finishPartsReuse(
+            final Object partsPanel,
+            final Object currentTree,
+            final boolean skipSelectionSync,
+            final boolean expandToSelection)
+            throws Throwable {
+        final Object pack = partsCompletePackField.get(partsPanel);
+        if (!skipSelectionSync && expandToSelection && pack != null) {
+            final Object updateMgr = (Object) packGetUpdateManager.invokeExact(pack);
+            if (updateMgr != null) {
+                final List<?> selectedGuids = (List<?>) updateMgrSelectionGuids.invokeExact(updateMgr);
+                updateMgrExpandParts.invokeExact(updateMgr, selectedGuids);
+            }
+        }
+        if (pack != null && repaintCanvasPartsFlag != null && !parameterRefresh.coversCanvas()) {
+            packRepaintCanvas.invokeExact(pack, repaintCanvasPartsFlag);
+        }
+        if (partsInteractionField != null && interactionSync != null) {
+            final Object interaction = partsInteractionField.get(partsPanel);
+            if (interaction != null) {
+                interactionSync.invokeExact(interaction);
+            }
+        }
+        final JTable jTable = (JTable) detacher.treeTableGetJTable().invokeExact(currentTree);
+        if (jTable != null) {
+            jTable.repaint();
+        }
+        statsListener.onTreeReused();
+    }
+
+    private long computePanelMetaFingerprint(
+            final Object partsPanel, final Object doc, final Object model, final Object viewCtx) throws Throwable {
         long h = TreeTableSupport.FNV_OFFSET_BASIS;
         h = TreeTableSupport.mix(h, System.identityHashCode(doc));
-        final Object model = (Object) partsGetModel.invokeExact(partsPanel);
         h = TreeTableSupport.mix(h, System.identityHashCode(model));
-        final Object viewCtx = (Object) partsGetViewContext.invokeExact(partsPanel);
         h = TreeTableSupport.mix(h, System.identityHashCode(viewCtx));
 
         for (final HostHandles.HostField f : partsBoolFilterFields) {
@@ -562,12 +596,17 @@ final class PartsPaletteHelper {
             final boolean sel = cb != null && (boolean) checkBoxIsSelected.invokeExact(cb);
             h = TreeTableSupport.mix(h, sel ? 1L : 0L);
         }
+        h = TreeTableSupport.mix(h, dev.turboism.ui.partstree.NativePartsTreeCustomObjectBridge.revision());
+        return h;
+    }
 
+    private long computeModelFingerprint(final long panelMetaFingerprint, final Object partsPanel, final Object model)
+            throws Throwable {
+        long h = panelMetaFingerprint;
         final List<?> topParts = (List<?>) partsGetTopParts.invokeExact(partsPanel);
         if (topParts != null && !topParts.isEmpty()) {
             h = mixNodeList(h, topParts, model);
         }
-        h = TreeTableSupport.mix(h, dev.turboism.ui.partstree.NativePartsTreeCustomObjectBridge.revision());
         return h;
     }
 

@@ -1997,6 +1997,10 @@
       }
     },
     "memory-leak-mitigation.json": {
+      "artMeshAlphaCompMethod": {
+        "owner": "com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshSource",
+        "memberKind": "method"
+      },
       "deformerCloseMethod": {
         "owner": "@value:keyRegistryOwner",
         "memberKind": "method"

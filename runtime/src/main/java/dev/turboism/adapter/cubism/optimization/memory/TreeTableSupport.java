@@ -202,14 +202,28 @@ final class TreeTableSupport {
         }
     }
 
-    /** Weak document reference paired with the last built structural FNV-1a fingerprint. */
+    /**
+     * Weak document reference paired with O(1) panel metadata fingerprint, last built full
+     * structural FNV-1a fingerprint, and the model/document epochs observed at build time.
+     */
     static final class CachedPanelState {
         final WeakReference<Object> docRef;
+        final long panelMetaFingerprint;
         final long fingerprint;
+        final long globalModelEpoch;
+        final long docModelEpoch;
 
-        CachedPanelState(final Object doc, final long fingerprint) {
+        CachedPanelState(
+                final Object doc,
+                final long panelMetaFingerprint,
+                final long fingerprint,
+                final long globalModelEpoch,
+                final long docModelEpoch) {
             this.docRef = new WeakReference<>(doc);
+            this.panelMetaFingerprint = panelMetaFingerprint;
             this.fingerprint = fingerprint;
+            this.globalModelEpoch = globalModelEpoch;
+            this.docModelEpoch = docModelEpoch;
         }
     }
 

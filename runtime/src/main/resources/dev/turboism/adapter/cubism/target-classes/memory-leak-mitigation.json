@@ -1,14 +1,15 @@
 {
   "format": "turboism.host-table/v2",
   "schemaVersion": 2,
-  "default": [ "com/live2d/cubism/doc/animation/CSceneDocument", "com/live2d/cubism/doc/modeling/CModelingDocument", "com/live2d/cubism/doc/modeling/CModelingEditMode_MeshEditor", "com/live2d/cubism/view/context/CEViewContext", "com/live2d/cubism/view/context/CEViewContext_MeshEditor", "com/live2d/cubism/view/context/drawImpl/EditableMeshSelectionEntity", "com/live2d/cubism/view/palette/deformer/j", "com/live2d/cubism/view/palette/deformer/k", "com/live2d/cubism/view/palette/deformer/o", "com/live2d/cubism/view/palette/deformer/p", "com/live2d/cubism/view/palette/deformer/s", "com/live2d/cubism/view/palette/deformer/t", "@cubism.view.palette.inspector.d", "com/live2d/cubism/view/palette/parameter/ui/ParameterGroupRowWidget", "@cubism.view.palette.parts.b", "com/live2d/graphics/CImageResource", "@graphics.CImageResource.a", "com/live2d/graphics/CWritableImage", "com/live2d/graphics3d/entity/Entities", "com/live2d/graphics3d/entity/GEntity", "@graphics3d.mesh.a.a", "@graphics3d.mesh.a.b", "@graphics3d.mesh.a.c", "@graphics3d.rendering.a", "@graphics3d.rendering.b", "com/live2d/graphics3d/texture/GTexture", "com/live2d/graphics3d/texture/GTexture2D", "@graphics3d.view.glWrapper.a", "@graphics3d.view.glWrapper.a.b", "@ui.m", "com/live2d/ui/treeTable/CTreeTable", "com/live2d/undo/CUndoManager", "com/live2d/util/e/m" ],
+  "default": [ "com/live2d/cubism/doc/ACEditMode", "com/live2d/cubism/doc/animation/CSceneDocument", "com/live2d/cubism/doc/model/ACParameterControllableSource", "com/live2d/cubism/doc/model/CModelSource", "com/live2d/cubism/doc/model/deformer/ACDeformerSource", "com/live2d/cubism/doc/model/drawable/ACDrawable", "com/live2d/cubism/doc/model/drawable/ACDrawableForm", "com/live2d/cubism/doc/model/drawable/ACDrawableSource", "com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshSource", "com/live2d/cubism/doc/model/parts/CPartForm", "com/live2d/cubism/doc/model/parts/CPartSource", "com/live2d/cubism/doc/modeling/CModelingDocument", "com/live2d/cubism/doc/modeling/CModelingEditMode_MeshEditor", "com/live2d/cubism/view/context/CEViewContext", "com/live2d/cubism/view/context/CEViewContext_MeshEditor", "com/live2d/cubism/view/context/drawImpl/EditableMeshSelectionEntity", "com/live2d/cubism/view/palette/deformer/j", "com/live2d/cubism/view/palette/deformer/k", "com/live2d/cubism/view/palette/deformer/o", "com/live2d/cubism/view/palette/deformer/p", "com/live2d/cubism/view/palette/deformer/s", "com/live2d/cubism/view/palette/deformer/t", "@cubism.view.palette.inspector.d", "com/live2d/cubism/view/palette/parameter/ui/ParameterGroupRowWidget", "@cubism.view.palette.parts.b", "com/live2d/graphics/CImageResource", "@graphics.CImageResource.a", "com/live2d/graphics/CWritableImage", "com/live2d/graphics3d/entity/Entities", "com/live2d/graphics3d/entity/GEntity", "@graphics3d.mesh.a.a", "@graphics3d.mesh.a.b", "@graphics3d.mesh.a.c", "@graphics3d.rendering.a", "@graphics3d.rendering.b", "com/live2d/graphics3d/texture/GTexture", "com/live2d/graphics3d/texture/GTexture2D", "@graphics3d.view.glWrapper.a", "@graphics3d.view.glWrapper.a.b", "@ui.m", "com/live2d/ui/treeTable/CTreeTable", "com/live2d/undo/CUndoManager", "com/live2d/util/e/m" ],
   "overrides": {
-    "5.0.00..5.0.02": [ "com/live2d/cubism/doc/animation/CSceneDocument", "com/live2d/cubism/doc/modeling/CModelingDocument", "com/live2d/cubism/doc/modeling/CModelingEditMode_MeshEditor", "com/live2d/cubism/view/context/CEViewContext", "com/live2d/cubism/view/context/CEViewContext_MeshEditor", "com/live2d/cubism/view/context/drawImpl/EditableMeshSelectionEntity", "com/live2d/cubism/view/palette/deformer/j", "com/live2d/cubism/view/palette/deformer/k", "com/live2d/cubism/view/palette/deformer/o", "com/live2d/cubism/view/palette/deformer/p", "com/live2d/cubism/view/palette/deformer/s", "com/live2d/cubism/view/palette/deformer/t", "@cubism.view.palette.inspector.d", "com/live2d/cubism/view/palette/parameter/ui/ParameterGroupRowWidget", "@cubism.view.palette.parts.b", "com/live2d/graphics/CImageResource", "@graphics.CImageResource.a", "com/live2d/graphics/CWritableImage", "com/live2d/graphics3d/entity/Entities", "com/live2d/graphics3d/entity/GEntity", "@graphics3d.mesh.a.a", "@graphics3d.mesh.a.b", "@graphics3d.mesh.a.c", "@graphics3d.rendering.a", "@graphics3d.rendering.b", "com/live2d/graphics3d/texture/GTexture", "com/live2d/graphics3d/texture/GTexture2D", "@graphics3d.view.glWrapper.a", "@graphics3d.view.glWrapper.a.b", "@ui.m", "com/live2d/ui/treeTable/CTreeTable", "com/live2d/undo/CUndoManager", "com/live2d/util/d/m" ],
-    "5.3.00..5.3.05": [ "com/live2d/cubism/doc/animation/CSceneDocument", "com/live2d/cubism/doc/modeling/CModelingDocument", "com/live2d/cubism/doc/modeling/CModelingEditMode_MeshEditor", "com/live2d/cubism/view/context/CEViewContext", "com/live2d/cubism/view/context/CEViewContext_MeshEditor", "com/live2d/cubism/view/context/drawImpl/EditableMeshSelectionEntity", "com/live2d/cubism/view/palette/deformer/j", "com/live2d/cubism/view/palette/deformer/k", "com/live2d/cubism/view/palette/deformer/o", "com/live2d/cubism/view/palette/deformer/p", "com/live2d/cubism/view/palette/deformer/s", "com/live2d/cubism/view/palette/deformer/t", "@cubism.view.palette.inspector.d", "com/live2d/cubism/view/palette/parameter/ui/ParameterGroupRowWidget", "@cubism.view.palette.parts.b", "com/live2d/graphics/CImageResource", "@graphics.CImageResource.a", "com/live2d/graphics/CWritableImage", "com/live2d/graphics3d/entity/Entities", "com/live2d/graphics3d/entity/GEntity", "@graphics3d.mesh.a.a", "@graphics3d.mesh.a.b", "@graphics3d.mesh.a.c", "@graphics3d.rendering.a", "@graphics3d.rendering.b", "com/live2d/graphics3d/texture/GTexture", "com/live2d/graphics3d/texture/GTexture2D", "@graphics3d.view.glWrapper.a", "@graphics3d.view.glWrapper.a.b", "@ui.m", "com/live2d/ui/treeTable/CTreeTable", "com/live2d/undo/CUndoManager", "com/live2d/util/f/n" ]
+    "5.0.00..5.0.02": [ "com/live2d/cubism/doc/ACEditMode", "com/live2d/cubism/doc/animation/CSceneDocument", "com/live2d/cubism/doc/model/ACParameterControllableSource", "com/live2d/cubism/doc/model/CModelSource", "com/live2d/cubism/doc/model/deformer/ACDeformerSource", "com/live2d/cubism/doc/model/drawable/ACDrawable", "com/live2d/cubism/doc/model/drawable/ACDrawableForm", "com/live2d/cubism/doc/model/drawable/ACDrawableSource", "com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshSource", "com/live2d/cubism/doc/model/parts/CPartForm", "com/live2d/cubism/doc/model/parts/CPartSource", "com/live2d/cubism/doc/modeling/CModelingDocument", "com/live2d/cubism/doc/modeling/CModelingEditMode_MeshEditor", "com/live2d/cubism/view/context/CEViewContext", "com/live2d/cubism/view/context/CEViewContext_MeshEditor", "com/live2d/cubism/view/context/drawImpl/EditableMeshSelectionEntity", "com/live2d/cubism/view/palette/deformer/j", "com/live2d/cubism/view/palette/deformer/k", "com/live2d/cubism/view/palette/deformer/o", "com/live2d/cubism/view/palette/deformer/p", "com/live2d/cubism/view/palette/deformer/s", "com/live2d/cubism/view/palette/deformer/t", "@cubism.view.palette.inspector.d", "com/live2d/cubism/view/palette/parameter/ui/ParameterGroupRowWidget", "@cubism.view.palette.parts.b", "com/live2d/graphics/CImageResource", "@graphics.CImageResource.a", "com/live2d/graphics/CWritableImage", "com/live2d/graphics3d/entity/Entities", "com/live2d/graphics3d/entity/GEntity", "@graphics3d.mesh.a.a", "@graphics3d.mesh.a.b", "@graphics3d.mesh.a.c", "@graphics3d.rendering.a", "@graphics3d.rendering.b", "com/live2d/graphics3d/texture/GTexture", "com/live2d/graphics3d/texture/GTexture2D", "@graphics3d.view.glWrapper.a", "@graphics3d.view.glWrapper.a.b", "@ui.m", "com/live2d/ui/treeTable/CTreeTable", "com/live2d/undo/CUndoManager", "com/live2d/util/d/m" ],
+    "5.3.00..5.3.05": [ "com/live2d/cubism/doc/ACEditMode", "com/live2d/cubism/doc/animation/CSceneDocument", "com/live2d/cubism/doc/model/ACParameterControllableSource", "com/live2d/cubism/doc/model/CModelSource", "com/live2d/cubism/doc/model/deformer/ACDeformerSource", "com/live2d/cubism/doc/model/drawable/ACDrawable", "com/live2d/cubism/doc/model/drawable/ACDrawableForm", "com/live2d/cubism/doc/model/drawable/ACDrawableSource", "com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshSource", "com/live2d/cubism/doc/model/parts/CPartForm", "com/live2d/cubism/doc/model/parts/CPartSource", "com/live2d/cubism/doc/modeling/CModelingDocument", "com/live2d/cubism/doc/modeling/CModelingEditMode_MeshEditor", "com/live2d/cubism/view/context/CEViewContext", "com/live2d/cubism/view/context/CEViewContext_MeshEditor", "com/live2d/cubism/view/context/drawImpl/EditableMeshSelectionEntity", "com/live2d/cubism/view/palette/deformer/j", "com/live2d/cubism/view/palette/deformer/k", "com/live2d/cubism/view/palette/deformer/o", "com/live2d/cubism/view/palette/deformer/p", "com/live2d/cubism/view/palette/deformer/s", "com/live2d/cubism/view/palette/deformer/t", "@cubism.view.palette.inspector.d", "com/live2d/cubism/view/palette/parameter/ui/ParameterGroupRowWidget", "@cubism.view.palette.parts.b", "com/live2d/graphics/CImageResource", "@graphics.CImageResource.a", "com/live2d/graphics/CWritableImage", "com/live2d/graphics3d/entity/Entities", "com/live2d/graphics3d/entity/GEntity", "@graphics3d.mesh.a.a", "@graphics3d.mesh.a.b", "@graphics3d.mesh.a.c", "@graphics3d.rendering.a", "@graphics3d.rendering.b", "com/live2d/graphics3d/texture/GTexture", "com/live2d/graphics3d/texture/GTexture2D", "@graphics3d.view.glWrapper.a", "@graphics3d.view.glWrapper.a.b", "@ui.m", "com/live2d/ui/treeTable/CTreeTable", "com/live2d/undo/CUndoManager", "com/live2d/util/f/n" ]
   },
   "values": {
     "default": {
       "parameterRefreshOwner": "com/live2d/cubism/view/palette/parameter/aE",
+      "artMeshAlphaCompMethod": "setAlphaComposition",
       "keyRegistryOwner": "com/live2d/util/f/n",
       "renderingCacheOwner": "com/live2d/graphics3d/rendering/b",
       "partsCloseMethod": "y",
@@ -27,6 +28,7 @@
     "overrides": {
       "5.0.00..5.0.02": {
         "parameterRefreshOwner": "com/live2d/cubism/view/palette/parameter/aj",
+        "artMeshAlphaCompMethod": null,
         "keyRegistryOwner": "com/live2d/util/d/m",
         "renderingCacheOwner": "com/live2d/graphics3d/rendering/a",
         "partsCloseMethod": "w",
@@ -42,6 +44,7 @@
       },
       "5.0.03..5.0.04": {
         "parameterRefreshOwner": "com/live2d/cubism/view/palette/parameter/al",
+        "artMeshAlphaCompMethod": null,
         "keyRegistryOwner": "com/live2d/util/e/m",
         "renderingCacheOwner": "com/live2d/graphics3d/rendering/a",
         "partsCloseMethod": "w",
@@ -57,6 +60,7 @@
       },
       "5.0.05..5.0.06": {
         "parameterRefreshOwner": "com/live2d/cubism/view/palette/parameter/al",
+        "artMeshAlphaCompMethod": null,
         "keyRegistryOwner": "com/live2d/util/e/m",
         "renderingCacheOwner": "com/live2d/graphics3d/rendering/a",
         "partsCloseMethod": "w",
@@ -71,6 +75,7 @@
       },
       "5.1.00..5.1.01": {
         "parameterRefreshOwner": "com/live2d/cubism/view/palette/parameter/an",
+        "artMeshAlphaCompMethod": null,
         "keyRegistryOwner": "com/live2d/util/e/m",
         "renderingCacheOwner": "com/live2d/graphics3d/rendering/a",
         "partsCloseMethod": "w",
@@ -85,6 +90,7 @@
       },
       "5.1.02..5.1.03": {
         "parameterRefreshOwner": "com/live2d/cubism/view/palette/parameter/ar",
+        "artMeshAlphaCompMethod": null,
         "keyRegistryOwner": "com/live2d/util/e/m",
         "renderingCacheOwner": "com/live2d/graphics3d/rendering/a",
         "partsCloseMethod": "w",
@@ -99,6 +105,7 @@
       },
       "5.2.00..5.2.02": {
         "parameterRefreshOwner": "com/live2d/cubism/view/palette/parameter/aD",
+        "artMeshAlphaCompMethod": null,
         "keyRegistryOwner": "com/live2d/util/e/m",
         "renderingCacheOwner": "com/live2d/graphics3d/rendering/a",
         "partsCloseMethod": "x",
@@ -110,6 +117,7 @@
       },
       "5.2.03": {
         "parameterRefreshOwner": "com/live2d/cubism/view/palette/parameter/aD",
+        "artMeshAlphaCompMethod": null,
         "keyRegistryOwner": "com/live2d/util/e/m",
         "renderingCacheOwner": "com/live2d/graphics3d/rendering/a",
         "deformerPanelOwner": "com/live2d/cubism/view/palette/deformer/p",
