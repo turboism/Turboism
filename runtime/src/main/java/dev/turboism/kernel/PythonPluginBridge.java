@@ -85,7 +85,6 @@ final class PythonPluginBridge implements TurboismPlugin, DynamicHookEntrypoint 
      * Builds bridged {@link EventSubscriberDescriptor} entries for all {@code @subscribe_event}
      * handlers discovered during {@link #loadAndDiscover(PluginContext)}.
      */
-    @SuppressWarnings("unchecked")
     List<EventSubscriberDescriptor> discoveredEventSubscribers(
             final Object entrypointProxy, final ClassLoader classLoader) throws ClassNotFoundException {
         final PythonHostManager.PluginSession active = this.session;
@@ -116,21 +115,30 @@ final class PythonPluginBridge implements TurboismPlugin, DynamicHookEntrypoint 
                             "Python @subscribe_event target must implement TurboismEvent: " + sub.eventType());
                 }
                 final Class<? extends EventBus.TurboismEvent> eventType =
-                        (Class<? extends EventBus.TurboismEvent>) rawType;
-                descriptors.add(EventSubscriberDescriptor.bridged(
-                        entrypointProxy,
-                        eventType,
-                        sub.priority(),
-                        0,
-                        methodOrdinal,
-                        sub.canonicalSignature(),
-                        sub.failureBoundary(),
-                        sub.noFailureInterception(),
-                        event -> active.gatewaySession()
-                                .invokeEventSubscriberCallback(sub.callbackId(), sub.canonicalSignature(), event)));
+                        rawType.asSubclass(EventBus.TurboismEvent.class);
+                descriptors.add(bridgedTypedSubscriber(entrypointProxy, eventType, active, sub, methodOrdinal));
             }
         }
         return List.copyOf(descriptors);
+    }
+
+    private static <T extends EventBus.TurboismEvent> EventSubscriberDescriptor bridgedTypedSubscriber(
+            final Object entrypointProxy,
+            final Class<T> eventType,
+            final PythonHostManager.PluginSession active,
+            final PythonHostManager.DiscoveredEventSubscriber sub,
+            final int methodOrdinal) {
+        return EventSubscriberDescriptor.bridged(
+                entrypointProxy,
+                eventType,
+                sub.priority(),
+                0,
+                methodOrdinal,
+                sub.canonicalSignature(),
+                sub.failureBoundary(),
+                sub.noFailureInterception(),
+                event -> active.gatewaySession()
+                        .invokeEventSubscriberCallback(sub.callbackId(), sub.canonicalSignature(), event));
     }
 
     @Override

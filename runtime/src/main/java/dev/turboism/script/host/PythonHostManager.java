@@ -564,6 +564,18 @@ public final class PythonHostManager implements AutoCloseable {
      *
      * <p>The kernel uses this two-step path so permission preflight and
      * {@code RuntimeEventBroker.Owner.registerAnnotated(...)} run before {@code init(ctx)}.</p>
+     *
+     * @param pluginId unique plugin identifier
+     * @param entryPath filesystem path to the Python plugin entry file
+     * @param entrySymbol optional entry class or symbol name, or {@code null} for module-level hooks
+     * @param permissions granted permission IDs for the plugin
+     * @param pluginContext plugin context exposed to the worker gateway
+     * @param pluginScope disposable scope owning handles allocated for the plugin
+     * @param vendorDir optional vendored dependency directory, or {@code null}
+     * @param requiresPython optional PEP 440 Python version requirement, or {@code null}
+     * @param descriptor plugin descriptor used for permission and contract enforcement
+     * @return the loaded plugin session ready for {@link #runPluginInit(PluginSession)}
+     * @throws Exception if worker startup or module discovery fails
      */
     public PluginSession loadPlugin(
             final String pluginId,
@@ -696,7 +708,6 @@ public final class PythonHostManager implements AutoCloseable {
         session.initialized = true;
     }
 
-    @SuppressWarnings({"unchecked", "rawtypes"})
     private static void registerStandaloneEventSubscribers(
             final PluginSession session, final PluginContext pluginContext) throws Exception {
         final List<DiscoveredEventSubscriber> subscribers = session.eventSubscribers();
@@ -723,9 +734,7 @@ public final class PythonHostManager implements AutoCloseable {
                     }
                     final Class<? extends EventBus.TurboismEvent> eventType =
                             rawType.asSubclass(EventBus.TurboismEvent.class);
-                    registrations.add(eventBus.subscribe(eventType, event -> {
-                        invokeStandaloneSubscriber(session, sub, event);
-                    }));
+                    registrations.add(subscribeStandaloneTyped(eventBus, eventType, session, sub));
                 }
             }
             session.setStandaloneEventRegistrations(registrations);
@@ -740,6 +749,14 @@ public final class PythonHostManager implements AutoCloseable {
             }
             throw failure;
         }
+    }
+
+    private static <T extends EventBus.TurboismEvent> Registration subscribeStandaloneTyped(
+            final EventBus eventBus,
+            final Class<T> eventType,
+            final PluginSession session,
+            final DiscoveredEventSubscriber sub) {
+        return eventBus.subscribe(eventType, event -> invokeStandaloneSubscriber(session, sub, event));
     }
 
     private static void invokeStandaloneSubscriber(
@@ -1018,6 +1035,18 @@ public final class PythonHostManager implements AutoCloseable {
             String canonicalSignature,
             String failureBoundary,
             boolean noFailureInterception) {
+        /**
+         * Validates discovered Python event subscriber metadata.
+         *
+         * @param eventType fully-qualified Java {@code TurboismEvent} class name
+         * @param customProviderId optional custom event provider plugin ID, or {@code null}
+         * @param customEventId optional custom event topic ID, or {@code null}
+         * @param priority dispatch priority
+         * @param callbackId worker callback identifier
+         * @param canonicalSignature stable human-readable subscriber signature
+         * @param failureBoundary optional explicit failure boundary override, or {@code null}
+         * @param noFailureInterception whether centralized failure interception is disabled
+         */
         public DiscoveredEventSubscriber {
             if (eventType == null || eventType.isBlank()) {
                 throw new IllegalArgumentException("eventType must not be blank");
@@ -1032,7 +1061,11 @@ public final class PythonHostManager implements AutoCloseable {
             }
         }
 
-        /** Returns {@code true} when this subscriber targets a contracted custom event topic. */
+        /**
+         * Returns whether this subscriber targets a contracted custom event topic.
+         *
+         * @return {@code true} when both custom provider ID and custom event ID are set
+         */
         public boolean isCustomEvent() {
             return customProviderId != null && customEventId != null;
         }

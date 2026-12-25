@@ -49,6 +49,18 @@ public record EventSubscriberDescriptor(
                 null);
     }
 
+    /**
+     * Creates a typed event subscriber descriptor with a custom handler and default bridge metadata.
+     *
+     * @param entrypoint plugin entrypoint instance owning the subscriber
+     * @param method reflective Java method, or {@code null} for bridged subscribers
+     * @param eventType subscribed event class
+     * @param priority dispatch priority
+     * @param entrypointOrdinal deterministic entrypoint ordering index
+     * @param methodOrdinal deterministic subscriber ordering index within the entrypoint
+     * @param canonicalSignature stable human-readable subscriber signature
+     * @param handler typed event callback handler
+     */
     public EventSubscriberDescriptor(
             final Object entrypoint,
             final Method method,
@@ -98,7 +110,21 @@ public record EventSubscriberDescriptor(
         }
     }
 
-    /** Creates a bridged typed event subscriber descriptor without a reflective Java {@link Method}. */
+    /**
+     * Creates a bridged typed event subscriber descriptor without a reflective Java {@link Method}.
+     *
+     * @param <T> concrete event type handled by this subscriber
+     * @param entrypoint plugin entrypoint instance owning the subscriber
+     * @param eventType subscribed event class
+     * @param priority dispatch priority
+     * @param entrypointOrdinal deterministic entrypoint ordering index
+     * @param methodOrdinal deterministic subscriber ordering index within the entrypoint
+     * @param canonicalSignature stable human-readable subscriber signature
+     * @param failureBoundary optional explicit failure boundary override, or {@code null}
+     * @param noFailureInterception whether centralized failure interception is disabled
+     * @param handler typed event callback handler
+     * @return the bridged event subscriber descriptor
+     */
     public static <T extends EventBus.TurboismEvent> EventSubscriberDescriptor bridged(
             final Object entrypoint,
             final Class<T> eventType,
@@ -128,7 +154,21 @@ public record EventSubscriberDescriptor(
                 null);
     }
 
-    /** Creates a bridged custom-topic event subscriber descriptor without a reflective Java {@link Method}. */
+    /**
+     * Creates a bridged custom-topic event subscriber descriptor without a reflective Java {@link Method}.
+     *
+     * @param entrypoint plugin entrypoint instance owning the subscriber
+     * @param providerId custom event provider plugin ID
+     * @param eventId custom event topic ID
+     * @param priority dispatch priority
+     * @param entrypointOrdinal deterministic entrypoint ordering index
+     * @param methodOrdinal deterministic subscriber ordering index within the entrypoint
+     * @param canonicalSignature stable human-readable subscriber signature
+     * @param failureBoundary optional explicit failure boundary override, or {@code null}
+     * @param noFailureInterception whether centralized failure interception is disabled
+     * @param handler custom event callback handler
+     * @return the bridged custom-topic event subscriber descriptor
+     */
     public static EventSubscriberDescriptor bridgedCustom(
             final Object entrypoint,
             final String providerId,
@@ -179,7 +219,11 @@ public record EventSubscriberDescriptor(
                 untyped);
     }
 
-    /** Returns {@code true} when this descriptor subscribes to a contracted custom event topic. */
+    /**
+     * Returns whether this descriptor subscribes to a contracted custom event topic.
+     *
+     * @return {@code true} when both custom provider ID and custom event ID are set
+     */
     public boolean isCustomEvent() {
         return customProviderId != null && customEventId != null;
     }
