@@ -175,7 +175,8 @@ public final class NativeProjectLifecycleBridge {
      * Ingress for the host's exit command, injected at method entry. Runs the synchronous
      * {@code beforeEditorExit} phase and pushes the resulting invocation onto this thread's exit stack.
      * A failure to begin leaves an empty frame, so the matching completion becomes a no-op and the host
-     * exit is never blocked by plugin state.
+     * exit is never blocked by plugin state. A synchronous veto short-circuits here: no frame is
+     * pushed and no completion runs, so no orphan {@code After} phase is published.
      *
      * @return {@code true} to proceed with the host exit, or {@code false} when vetoed
      */
@@ -191,7 +192,8 @@ public final class NativeProjectLifecycleBridge {
                 // Preserve a frame so a nested failed begin cannot complete the outer exit.
             }
             if (invocation != null && invocation.isCancelled()) {
-                bridge.editor.completeExit(invocation, false, null);
+                // A vetoed exit publishes no further phase and records no frame, so the completion
+                // stays unreachable and no orphan after event reaches the other subscribers.
                 return false;
             }
             bridge.exits.get().push(invocation == null ? EMPTY_EXIT : new ExitFrame(invocation));
@@ -206,8 +208,10 @@ public final class NativeProjectLifecycleBridge {
     /**
      * Normal-return completion for the host's exit command. Publishes the exiting and after-exit
      * callbacks synchronously, because the process may terminate as soon as the host method returns.
+     * Only reached when the entry phase was not vetoed, which is why the after phase never appears
+     * without its before phase.
      *
-     * @param accepted whether the host actually accepted the exit; a cancelled exit publishes only the
+     * @param accepted whether the host actually accepted the exit; a rejected exit publishes only the
      *     after phase
      */
     public static void completeEditorExit(final boolean accepted) {
@@ -253,7 +257,8 @@ public final class NativeProjectLifecycleBridge {
                 Optional.ofNullable(file).map(File::getName));
         final ProjectFileLifecycleCoordinator.Invocation invocation = projectFiles.begin(request);
         if (invocation.isCancelled()) {
-            projectFiles.complete(invocation, placeholder(request), false, null);
+            // The veto is the whole lifecycle for this call: no before, on, or after phase follows,
+            // and no file frame is pushed for a completion that never runs.
             return false;
         }
         files.get().push(new FileInvocation(invocation, subject, null));
@@ -287,7 +292,7 @@ public final class NativeProjectLifecycleBridge {
                 kind, operation, Optional.of(beforeSnapshot.contentId()), beforeSnapshot.name(), fileName(content));
         final ProjectFileLifecycleCoordinator.Invocation invocation = projectFiles.begin(request);
         if (invocation.isCancelled()) {
-            projectFiles.complete(invocation, beforeSnapshot, false, null);
+            // Same short-circuit as the open ingress: a vetoed save or close publishes nothing else.
             return false;
         }
         files.get().push(new FileInvocation(invocation, content, beforeSnapshot));

@@ -68,6 +68,9 @@ final class McpEventBusBridge implements AutoCloseable {
         Objects.requireNonNull(eventBus, "eventBus");
         Objects.requireNonNull(broker, "broker");
         final Registration documentReg = eventBus.subscribe(ProjectDocumentLifecycleEvent.After.class, event -> {
+            if (!event.succeeded()) {
+                return;
+            }
             broker.publishResourceUpdated(DOCUMENT_RESOURCES);
             if (event.operation() != ProjectDocumentLifecycleEvent.Operation.SAVE) {
                 broker.publishResourceListChanged();

@@ -233,7 +233,14 @@ public final class ProjectFileLifecycleCoordinator implements ProjectFileComplet
         return new Invocation(request);
     }
 
-    /** Publishes a successful on phase when applicable, followed by after in all cases. */
+    /**
+     * Publishes a successful on phase when applicable, followed by after in all cases.
+     *
+     * <p>A vetoed invocation is short-circuited here: the synchronous {@code BeforeVeto} already
+     * settled the operation, so no {@code On}, {@code After}, or derived
+     * {@code ProjectDocumentLifecycleEvent} / {@code CubismOperationLifecycleEvent} phase is
+     * published and no legacy plugin hook runs.</p>
+     */
     @SuppressWarnings("deprecation") // Dispatches legacy ModelFileHooks/AnimationFileHooks in standalone mode
     public void complete(
             final Invocation invocation,
@@ -241,6 +248,9 @@ public final class ProjectFileLifecycleCoordinator implements ProjectFileComplet
             final boolean succeeded,
             final Throwable failure) {
         final Invocation current = Objects.requireNonNull(invocation, "invocation");
+        if (current.isCancelled()) {
+            return;
+        }
         final ProjectContentSnapshot immutableContent = content;
         final ProjectFileOperationResult result = failure != null
                 ? ProjectFileOperationResult.failed(current.operation(), immutableContent, failure)
