@@ -70,6 +70,7 @@ history.entry.fallback.swing.design-layer.reorder-partial
 history.entry.fallback.swing.design-layer.state-partial
 history.entry.fallback.swing.legacy-ui.before-unavailable
 history.entry.fallback.swing.legacy-ui.fields-unavailable
+history.entry.fallback.swing.legacy-ui.opaque-value
 history.entry.fallback.swing.limit
 history.entry.fallback.swing.morph-editor.create-partial
 history.entry.fallback.swing.morph-editor.relocator-partial
@@ -328,6 +329,7 @@ history.target.swing.bridge
 history.target.swing.compound
 history.target.swing.design-layer
 history.target.swing.legacy-ui
+history.target.swing.manager
 history.target.swing.morph-editor
 history.target.swing.movie-editor
 history.target.swing.movie-track
