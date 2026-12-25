@@ -860,7 +860,11 @@ public final class RuntimeEventBroker {
             return broker.droppedDeliveries(key);
         }
 
-        /** Explicitly clears slow-delivery quarantine on all routes owned by this generation. */
+        /**
+         * Explicitly clears slow-delivery quarantine on all routes owned by this generation.
+         *
+         * @return number of routes removed from quarantine
+         */
         public int resetQuarantinedRoutes() {
             return broker.resetQuarantinedRoutes(key);
         }

@@ -43,6 +43,18 @@ public record EventSubscriberDescriptor(
                 reflective(entrypoint, method, canonicalSignature));
     }
 
+    /**
+     * Creates a reflective subscriber descriptor with an explicit thread affinity.
+     *
+     * @param entrypoint plugin entrypoint instance that owns the subscriber method
+     * @param method reflective subscriber method
+     * @param eventType event type handled by this subscriber
+     * @param priority dispatch priority for this subscriber
+     * @param threadAffinity delivery thread affinity for asynchronous dispatch
+     * @param entrypointOrdinal deterministic ordinal of the declaring entrypoint
+     * @param methodOrdinal deterministic ordinal of the subscriber method
+     * @param canonicalSignature canonical signature identifying the subscriber method
+     */
     public EventSubscriberDescriptor(
             final Object entrypoint,
             final Method method,
@@ -64,6 +76,18 @@ public record EventSubscriberDescriptor(
                 reflective(entrypoint, method, canonicalSignature));
     }
 
+    /**
+     * Creates a subscriber descriptor with an explicit handler and default asynchronous affinity.
+     *
+     * @param entrypoint plugin entrypoint instance that owns the subscriber
+     * @param method reflective subscriber method
+     * @param eventType event type handled by this subscriber
+     * @param priority dispatch priority for this subscriber
+     * @param entrypointOrdinal deterministic ordinal of the declaring entrypoint
+     * @param methodOrdinal deterministic ordinal of the subscriber method
+     * @param canonicalSignature canonical signature identifying the subscriber method
+     * @param handler compiled or reflective handler invoked on delivery
+     */
     public EventSubscriberDescriptor(
             final Object entrypoint,
             final Method method,
