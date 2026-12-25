@@ -1,0 +1,440 @@
+{
+  "format": "turboism.verification-family/v1",
+  "family": "ow-motion",
+  "base": {
+    "format": "turboism.static.verification.record",
+    "schemaVersion": 1,
+    "adapterSliceId": "adapter.ow.motion.v5_3",
+    "capabilityIds": [
+      "cubism.ow.motion"
+    ],
+    "evidenceType": "JAR_METADATA",
+    "owner": "runtime-adapter",
+    "status": "VERIFIED_STATIC",
+    "verifiedBy": "turboism-ow-motion-static-verifier",
+    "safeMode": "Fail closed when OWViewer is closed or unverified.",
+    "capabilityConditions": {
+      "cubism.ow.motion": [
+        "structure"
+      ]
+    }
+  },
+  "fieldRanges": [
+    {
+      "field": "adapterSliceId",
+      "versions": "5.0.00-5.1.03",
+      "value": "adapter.ow.motion.v5_0"
+    },
+    {
+      "field": "adapterSliceId",
+      "versions": "5.2.00-5.2.03",
+      "value": "adapter.ow.motion.v5_2"
+    }
+  ],
+  "artifactRanges": [],
+  "selectors": [
+    {
+      "base": {
+        "alias": "ow.motion.project.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/OWData_Project",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.ow_motion.01"
+        }
+      ],
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ]
+    },
+    {
+      "base": {
+        "alias": "ow.motion.event-message.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/motion/OWEventMessage",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.ow_motion.02"
+        }
+      ],
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ]
+    },
+    {
+      "base": {
+        "alias": "ow.motion.setting.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/setting/motion/OWSetting_forMotion",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.ow_motion.03"
+        }
+      ],
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ]
+    },
+    {
+      "base": {
+        "alias": "ow.motion.v1.data.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/motion/OWData_Live2DMotion",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "versions": "5.0.00-5.1.03",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.1.03",
+          "id": "cubism.mapping.ow_motion.04"
+        }
+      ],
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ]
+    },
+    {
+      "base": {
+        "alias": "ow.motion.v1.project.get-motions",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/OWData_Project",
+        "memberName": "getMotions",
+        "descriptor": "()Ljava/util/ArrayList;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "versions": "5.0.00-5.1.03",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.1.03",
+          "id": "cubism.mapping.ow_motion.05"
+        }
+      ],
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ]
+    },
+    {
+      "base": {
+        "alias": "ow.motion.v2.tree.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/application/motion/OWMotionTree",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-",
+          "id": "cubism.mapping.ow_motion.06"
+        }
+      ],
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ]
+    },
+    {
+      "base": {
+        "alias": "ow.motion.v2.app-project.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/application/l",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "versions": "5.2.00-5.2.02",
+      "mappingId": [
+        {
+          "versions": "5.2.00-5.2.02",
+          "id": "cubism.mapping.ow_motion.07"
+        }
+      ],
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ]
+    },
+    {
+      "base": {
+        "alias": "ow.motion.v2.app-project.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/application/m",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "versions": "5.2.03-",
+      "mappingId": [
+        {
+          "versions": "5.2.03-",
+          "id": "cubism.mapping.ow_motion.07"
+        }
+      ],
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ]
+    },
+    {
+      "base": {
+        "alias": "ow.motion.v2.group-widget.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/setting/motion/OWMotionGroupSettingWidget",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-",
+          "id": "cubism.mapping.ow_motion.08"
+        }
+      ],
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ]
+    }
+  ],
+  "selectorOrder": [
+    {
+      "versions": "5.0.00-5.1.03",
+      "value": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ]
+    },
+    {
+      "versions": "5.2.00-5.2.02",
+      "value": [
+        0,
+        1,
+        2,
+        5,
+        6,
+        8
+      ]
+    },
+    {
+      "versions": "5.2.03-",
+      "value": [
+        0,
+        1,
+        2,
+        5,
+        7,
+        8
+      ]
+    }
+  ],
+  "releases": {
+    "5.0.00": {
+      "verifiedAt": "2026-12-25T00:00:00Z"
+    },
+    "5.0.01": {
+      "verifiedAt": "2026-12-25T00:00:00Z"
+    },
+    "5.0.02": {
+      "verifiedAt": "2026-12-25T00:00:00Z"
+    },
+    "5.0.03": {
+      "verifiedAt": "2026-12-25T00:00:00Z"
+    },
+    "5.0.04": {
+      "verifiedAt": "2026-12-25T00:00:00Z"
+    },
+    "5.0.05": {
+      "verifiedAt": "2026-12-25T00:00:00Z"
+    },
+    "5.0.06": {
+      "verifiedAt": "2026-12-25T00:00:00Z"
+    },
+    "5.1.00": {
+      "verifiedAt": "2026-12-25T00:00:00Z"
+    },
+    "5.1.01": {
+      "verifiedAt": "2026-12-25T00:00:00Z"
+    },
+    "5.1.02": {
+      "verifiedAt": "2026-12-25T00:00:00Z"
+    },
+    "5.1.03": {
+      "verifiedAt": "2026-12-25T00:00:00Z"
+    },
+    "5.2.00": {
+      "verifiedAt": "2026-12-25T00:00:00Z"
+    },
+    "5.2.01": {
+      "verifiedAt": "2026-12-25T00:00:00Z"
+    },
+    "5.2.02": {
+      "verifiedAt": "2026-12-25T00:00:00Z"
+    },
+    "5.2.03": {
+      "verifiedAt": "2026-12-25T00:00:00Z"
+    },
+    "5.3.00": {
+      "verifiedAt": "2026-12-25T00:00:00Z"
+    },
+    "5.3.01": {
+      "verifiedAt": "2026-12-25T00:00:00Z"
+    },
+    "5.3.02": {
+      "verifiedAt": "2026-12-25T00:00:00Z"
+    },
+    "5.3.03": {
+      "verifiedAt": "2026-12-25T00:00:00Z"
+    },
+    "5.3.04": {
+      "verifiedAt": "2026-12-25T00:00:00Z"
+    },
+    "5.3.05": {
+      "verifiedAt": "2026-12-25T00:00:00Z"
+    }
+  },
+  "layouts": [
+    {
+      "versions": "5.0.00-",
+      "value": {
+        "keyOrder": [
+          "format",
+          "schemaVersion",
+          "verificationId",
+          "adapterSliceId",
+          "capabilityIds",
+          "cubismVersion",
+          "profileId",
+          "artifact",
+          "evidenceType",
+          "evidencePath",
+          "owner",
+          "status",
+          "verifiedBy",
+          "verifiedAt",
+          "safeMode",
+          "selectors",
+          "capabilityConditions"
+        ],
+        "artifactKeyOrder": [
+          "name",
+          "size",
+          "sha256"
+        ],
+        "indent": 2,
+        "fieldStyle": {},
+        "duplicateValues": {}
+      }
+    }
+  ]
+}

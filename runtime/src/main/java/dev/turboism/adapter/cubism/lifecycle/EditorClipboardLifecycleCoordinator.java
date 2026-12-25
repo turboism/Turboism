@@ -126,7 +126,7 @@ public final class EditorClipboardLifecycleCoordinator implements AutoCloseable 
         if (operation == null || closed.get() || !supportedOperations.contains(operation)) {
             return executor.get();
         }
-        publish(new EditorClipboardLifecycleEvent.Before(operation));
+        publishSync(new EditorClipboardLifecycleEvent.Before(operation));
         final EditorCommandResult result;
         try {
             result = executor.get();
@@ -186,7 +186,7 @@ public final class EditorClipboardLifecycleCoordinator implements AutoCloseable 
         if (closed.get() || !supportedOperations.contains(operation)) {
             return;
         }
-        publish(new EditorClipboardLifecycleEvent.Before(operation));
+        publishSync(new EditorClipboardLifecycleEvent.Before(operation));
         // Native Swing actions run synchronously inside the current EDT event dispatch; posting the
         // On/After pair via invokeLater ensures subscribers observe the settled state once Cubism's
         // outer edit envelope unwinds, without any fixed-delay timer.
@@ -235,6 +235,18 @@ public final class EditorClipboardLifecycleCoordinator implements AutoCloseable 
         }
         try {
             broker.publishRuntime(event);
+        } catch (RuntimeException | Error failure) {
+            FatalErrors.rethrowIfFatal(failure);
+        }
+    }
+
+    private void publishSync(final EditorClipboardLifecycleEvent event) {
+        final RuntimeEventBroker broker = eventBroker;
+        if (broker == null) {
+            return;
+        }
+        try {
+            broker.publishRuntimeSync(event);
         } catch (RuntimeException | Error failure) {
             FatalErrors.rethrowIfFatal(failure);
         }

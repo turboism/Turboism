@@ -227,6 +227,38 @@ final class SessionModel implements CubismModel {
     }
 
     @Override
+    public dev.turboism.sdk.cubism.model.AutoMeshPresetCatalog autoMeshPresets() {
+        final dev.turboism.sdk.cubism.model.AutoMeshPresetCatalog catalog =
+                host.current(generation, CubismModel::autoMeshPresets, delegate);
+        return new dev.turboism.sdk.cubism.model.AutoMeshPresetCatalog() {
+            @Override
+            public List<dev.turboism.sdk.cubism.model.AutoMeshPreset> presets() {
+                return host.guarded(generation, catalog::presets);
+            }
+
+            @Override
+            public List<dev.turboism.sdk.cubism.model.AutoMeshPreset> defaultPresets() {
+                return host.guarded(generation, catalog::defaultPresets);
+            }
+
+            @Override
+            public List<dev.turboism.sdk.cubism.model.AutoMeshPreset> userPresets() {
+                return host.guarded(generation, catalog::userPresets);
+            }
+
+            @Override
+            public java.util.Optional<dev.turboism.sdk.cubism.model.AutoMeshPreset> find(final String name) {
+                return host.guarded(generation, () -> catalog.find(name));
+            }
+
+            @Override
+            public void applyTo(final dev.turboism.sdk.cubism.model.Drawable drawable, final String presetName) {
+                host.guardedVoid(generation, () -> catalog.applyTo(drawable, presetName));
+            }
+        };
+    }
+
+    @Override
     public List<dev.turboism.sdk.cubism.model.AnimationDocument> animationDocuments() {
         return host.current(generation, CubismModel::animationDocuments, delegate).stream()
                 .map(document -> (dev.turboism.sdk.cubism.model.AnimationDocument)

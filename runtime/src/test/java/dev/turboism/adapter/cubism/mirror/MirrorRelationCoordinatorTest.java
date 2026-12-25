@@ -263,6 +263,95 @@ final class MirrorRelationCoordinatorTest {
         }
     }
 
+    @Test
+    void bridgesConflictAndHealthEventsToEventBusWithoutDuplicatingListenerCallbacks() throws Exception {
+        final dev.turboism.core.runtime.RuntimeScheduler scheduler = dev.turboism.testkit.RuntimeTestKit.scheduler();
+        try (MirrorRelationCoordinator coordinator = new MirrorRelationCoordinator()) {
+            final dev.turboism.core.event.RuntimeEventBroker broker =
+                    new dev.turboism.core.event.RuntimeEventBroker(scheduler);
+            coordinator.attachEventBroker(broker);
+
+            final MirrorRelationDefinition def = new MirrorRelationDefinition(
+                    "rel-bridge",
+                    "model-1",
+                    "Eye L <-> Eye R",
+                    MirrorObjectKind.ART_MESH,
+                    "guid-a",
+                    "guid-b",
+                    "ArtMesh_L",
+                    "ArtMesh_R",
+                    Optional.of(new PartId("Part_Eye")),
+                    MirrorAxisSpec.canvasVertical(),
+                    List.of(0, 1),
+                    List.of(),
+                    MirrorDefaultParamPolicy.AUTO_PAIR_OR_SAME,
+                    false,
+                    MirrorSyncChannels.all(),
+                    true);
+
+            final List<MirrorConflictEvent> listenerConflicts = new java.util.concurrent.CopyOnWriteArrayList<>();
+            final List<dev.turboism.sdk.cubism.mirror.MirrorRelationHealthEvent> listenerHealth =
+                    new java.util.concurrent.CopyOnWriteArrayList<>();
+            final MirrorRelationListener listener = new MirrorRelationListener() {
+                @Override
+                public void onSimultaneousEditBlocked(final MirrorConflictEvent event) {
+                    listenerConflicts.add(event);
+                }
+
+                @Override
+                public void onHealthChanged(final dev.turboism.sdk.cubism.mirror.MirrorRelationHealthEvent event) {
+                    listenerHealth.add(event);
+                }
+            };
+            coordinator.activateRelation("dev.example.mirror", def, listener);
+
+            final dev.turboism.core.event.RuntimeEventBroker.Owner observer = broker.admit("dev.example.mirror-bus");
+            final List<MirrorConflictEvent> busConflicts = new java.util.concurrent.CopyOnWriteArrayList<>();
+            final List<dev.turboism.sdk.cubism.mirror.MirrorRelationHealthEvent> busHealth =
+                    new java.util.concurrent.CopyOnWriteArrayList<>();
+            final java.util.concurrent.CountDownLatch conflictLatch = new java.util.concurrent.CountDownLatch(1);
+            final java.util.concurrent.CountDownLatch healthLatch = new java.util.concurrent.CountDownLatch(1);
+            broker.subscribe(observer.key(), MirrorConflictEvent.class, event -> {
+                busConflicts.add(event);
+                conflictLatch.countDown();
+            });
+            broker.subscribe(observer.key(), dev.turboism.sdk.cubism.mirror.MirrorRelationHealthEvent.class, event -> {
+                busHealth.add(event);
+                healthLatch.countDown();
+            });
+            observer.activate();
+
+            final MirrorConflictEvent conflict =
+                    new MirrorConflictEvent("rel-bridge", "model-1", "ArtMesh_L", "ArtMesh_R", "both edited");
+            final dev.turboism.sdk.cubism.mirror.MirrorRelationHealthEvent health =
+                    new dev.turboism.sdk.cubism.mirror.MirrorRelationHealthEvent(
+                            "rel-bridge",
+                            "model-1",
+                            dev.turboism.sdk.cubism.mirror.MirrorRelationHealthStatus.MISSING_RIGHT,
+                            "missing counterpart");
+            coordinator.notifySimultaneousEditBlocked(conflict);
+            coordinator.notifyHealthChanged(health);
+
+            assertTrue(conflictLatch.await(1, java.util.concurrent.TimeUnit.SECONDS));
+            assertTrue(healthLatch.await(1, java.util.concurrent.TimeUnit.SECONDS));
+            assertEquals(List.of(conflict), listenerConflicts);
+            assertEquals(List.of(conflict), busConflicts);
+            assertEquals(List.of(health), listenerHealth);
+            assertEquals(List.of(health), busHealth);
+
+            observer.beginClosing();
+            coordinator.notifyHealthChanged(new dev.turboism.sdk.cubism.mirror.MirrorRelationHealthEvent(
+                    "rel-bridge",
+                    "model-1",
+                    dev.turboism.sdk.cubism.mirror.MirrorRelationHealthStatus.HEALTHY,
+                    "recovered"));
+            assertEquals(2, listenerHealth.size());
+            assertEquals(1, busHealth.size());
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
     private static final class StubParameterSet {
         int updateVersion;
 

@@ -724,6 +724,50 @@ final class EditorObjectReadAccess {
         }
 
         @Override
+        public dev.turboism.sdk.cubism.model.ArtMeshSmoothingSettings smoothing() {
+            final ObjectRef value = current();
+            return dev.turboism.adapter.cubism.mesh.NativeArtMeshExtensionOps.readSmoothing(resolver, value.source());
+        }
+
+        @Override
+        public void setSmoothing(final dev.turboism.sdk.cubism.model.ArtMeshSmoothingSettings settings) {
+            final ObjectRef value = current();
+            writes.setArtMeshSmoothing(modelSource, value, settings);
+        }
+
+        @Override
+        public boolean meshLocked() {
+            final ObjectRef value = current();
+            return dev.turboism.adapter.cubism.mesh.NativeArtMeshExtensionOps.readMeshLocked(resolver, value.source());
+        }
+
+        @Override
+        public void setMeshLocked(final boolean locked) {
+            final ObjectRef value = current();
+            writes.setArtMeshMeshLocked(modelSource, value, locked);
+        }
+
+        @Override
+        public dev.turboism.sdk.cubism.model.NativeAutoMeshOptions storedAutoMeshOptions() {
+            final ObjectRef value = current();
+            return dev.turboism.adapter.cubism.mesh.NativeArtMeshExtensionOps.readStoredAutoMeshOptions(
+                    resolver, value.source());
+        }
+
+        @Override
+        public void setStoredAutoMeshOptions(final dev.turboism.sdk.cubism.model.NativeAutoMeshOptions options) {
+            final ObjectRef value = current();
+            writes.setArtMeshStoredAutoMeshOptions(modelSource, value, options);
+        }
+
+        @Override
+        public dev.turboism.sdk.cubism.mesh.MeshSnapshot meshSnapshot() {
+            final ObjectRef value = current();
+            return dev.turboism.adapter.cubism.mesh.NativeArtMeshExtensionOps.collectMeshSnapshot(
+                    resolver, value.source());
+        }
+
+        @Override
         public void resizeWithScale(
                 final float scaleX, final float scaleY, final dev.turboism.sdk.cubism.model.Point2 anchor) {
             final ObjectRef value = current();

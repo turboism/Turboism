@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.bytecode.ui;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.ui.OffCanvasBackgroundHostAccess;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.lang.instrument.ClassFileTransformer;
 import java.net.URISyntaxException;
 import java.nio.file.Path;
@@ -29,6 +30,8 @@ import org.objectweb.asm.Opcodes;
  */
 public final class HostDefaultsReadyMethodTransformer implements ClassFileTransformer {
 
+    private static final String CONTRACT_ID = "host-defaults-ready";
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
     private static final String HOST_OPERATIONS_OWNER = "dev/turboism/ui/appearance/SwingFlatLafHostOperations";
     private static final String NOTIFY_METHOD_NAME = "notifyHostDefaultsReady";
     private static final String NOTIFY_METHOD_DESCRIPTOR = "()V";

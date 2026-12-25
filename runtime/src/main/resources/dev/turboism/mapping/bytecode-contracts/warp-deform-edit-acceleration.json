@@ -6,9 +6,9 @@
   "cubismVersion": "5.0-5.3",
   "methods": {
     "default": {
-      "owner": "*",
-      "method": "*",
-      "descriptor": "*",
+      "owner": "com/live2d/cubism/doc/model/deformer/rotation/CRotationDeformerForm",
+      "method": "transform_exe",
+      "descriptor": "(Lcom/live2d/doc/selection/d;Lcom/live2d/doc/selection/d;Lcom/live2d/cubism/doc/model/ACForm;)Lcom/live2d/cubism/doc/model/deformer/rotation/CRotationDeformerForm;",
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 4,
@@ -39,34 +39,49 @@
       }
     },
     "actionListToFloats": {
-      "owner": "*",
-      "method": "*",
-      "descriptor": "*",
+      "owner": "com/live2d/cubism/view/context/action/a$a",
+      "method": "a",
+      "descriptor": "(Ljava/util/List;)[F",
       "scratchSlots": {
         "budget": 4,
         "safetyMargin": 0,
         "names": [ "size", "out", "index", "pt" ]
+      },
+      "overrides": {
+        "5.0.00..5.2.03": {
+          "owner": "com/live2d/cubism/view/context/action/y$d"
+        },
+        "5.3.00..5.3.03": {
+          "owner": "com/live2d/cubism/view/context/action/z$c"
+        }
       }
     },
     "actionLegacyTransform": {
-      "owner": "*",
-      "method": "*",
-      "descriptor": "*",
+      "owner": "com/live2d/cubism/view/context/action/z$b",
+      "method": "e",
+      "descriptor": "(Lcom/live2d/cubism/view/context/actionManager/aG;)[F",
       "scratchSlots": {
         "budget": 4,
         "safetyMargin": 0,
         "names": [ "src", "out", "len", "index" ]
+      },
+      "supportedRange": "5.0.00..5.3.03",
+      "overrides": {
+        "5.0.00..5.2.03": {
+          "owner": "com/live2d/cubism/view/context/action/y$c"
+        }
       }
     },
     "actionOffsetFloats": {
-      "owner": "*",
-      "method": "*",
-      "descriptor": "*",
+      "owner": "com/live2d/cubism/view/context/action/a",
+      "method": "b",
+      "descriptor": "(Lcom/live2d/graphics3d/type/GVector2;)[F",
       "scratchSlots": {
         "budget": 6,
         "safetyMargin": 0,
         "names": [ "src", "len", "out", "dx", "dy", "index" ]
-      }
+      },
+      "supportedSince": "5.3.04"
     },
     "coreUpdate": {
       "owner": "@cubism.view.updater",

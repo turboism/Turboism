@@ -192,6 +192,12 @@ final class McpSdkCoverageGuardTest {
                         Map.entry(McpArtMeshGeometryDomain.RESIZE_WITH_SCALE, Set.of("resize_artmesh_with_scale")),
                         Map.entry(McpArtMeshGeometryDomain.SHIFT_DRAW_ORDERS, Set.of("shift_artmesh_draw_orders")),
                         Map.entry(McpArtMeshGeometryDomain.TOPOLOGY_OP, Set.of("fit_contour", "auto_connect", "reset")),
+                        Map.entry(McpArtMeshGeometryDomain.SET_SMOOTHING, Set.of("set_smoothing")),
+                        Map.entry(McpArtMeshGeometryDomain.SET_MESH_LOCK, Set.of("set_mesh_lock")),
+                        Map.entry(
+                                McpArtMeshGeometryDomain.SET_STORED_AUTO_MESH_OPTIONS,
+                                Set.of("set_stored_auto_mesh_options")),
+                        Map.entry(McpArtMeshGeometryDomain.APPLY_AUTO_MESH_PRESET, Set.of("apply_auto_mesh_preset")),
                         Map.entry(
                                 McpMeshEditDomain.EDIT_POINTS_EDGES,
                                 Set.of("add_points", "move_points", "delete_points", "add_edges", "delete_edges")),

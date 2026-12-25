@@ -24,16 +24,17 @@ import org.junit.jupiter.api.io.TempDir;
 
 /**
  * Offline static coverage ratchet ensuring every ASM {@code ClassVisitor}/{@code MethodVisitor}
- * implementation under {@code dev.turboism.adapter.cubism} is either bound to a verified bytecode
- * contract (directly via {@code BytecodeContract}/{@code CONTRACT_ID}/{@code ReviewedMethodShape}
- * or via a same-package contract binding) or explicitly tracked in the transition baseline.
+ * implementation under {@code dev.turboism.adapter.cubism} is either directly bound to a verified
+ * bytecode contract (via {@code BytecodeContract}/{@code CONTRACT_ID}/{@code ReviewedMethodShape}
+ * in the same source file) or explicitly tracked in the transition baseline.
  *
  * <p>Enforced in both directions:
  *
  * <ul>
- *   <li>Any new ASM visitor without a contract binding fails the test.
- *   <li>Any stale baseline entry that has since gained contract coverage fails the test so the
- *       baseline only shrinks over time.
+ *   <li>Any new ASM visitor without a direct per-file contract binding fails the test (same-package
+ *       inheritance is not permitted).
+ *   <li>Any stale baseline entry that has since gained direct contract coverage fails the test so
+ *       the baseline only shrinks over time.
  * </ul>
  */
 final class AsmVisitorContractCoverageTest {
@@ -91,7 +92,7 @@ final class AsmVisitorContractCoverageTest {
     }
 
     @Test
-    void failsWhenBaselineContainsStaleCoveredVisitorAndRecognizesDirectAndPackageBindings() throws Exception {
+    void failsWhenBaselineContainsStaleCoveredVisitorAndRejectsSamePackageInheritance() throws Exception {
         final Path directPkg = Files.createDirectories(tempDir.resolve("direct"));
         Files.writeString(directPkg.resolve("DirectContractVisitor.java"), """
                 package dev.turboism.adapter.cubism.direct;
@@ -121,12 +122,16 @@ final class AsmVisitorContractCoverageTest {
 
         final ScanResult scan = scanAsmVisitors(tempDir);
         assertEquals(2, scan.totalAsmVisitors());
-        assertTrue(scan.uncoveredVisitors().isEmpty(), "Expected both visitors covered: " + scan.uncoveredVisitors());
+        assertEquals(1, scan.directlyCovered());
+        assertEquals(
+                Set.of("shape/SiblingAsmTransformer.java"),
+                scan.uncoveredVisitors(),
+                "Sibling ASM visitor without its own contract binding must not inherit same-package coverage");
 
         final RatchetResult ratchet =
                 evaluateRatchet(scan.uncoveredVisitors(), Set.of("direct/DirectContractVisitor.java"));
         assertFalse(ratchet.isSuccess());
-        assertTrue(ratchet.newUncovered().isEmpty());
+        assertEquals(List.of("shape/SiblingAsmTransformer.java"), ratchet.newUncovered());
         assertEquals(List.of("direct/DirectContractVisitor.java"), ratchet.staleBaseline());
     }
 
@@ -139,17 +144,13 @@ final class AsmVisitorContractCoverageTest {
                     .toList();
         }
 
-        final Set<String> coveredPackages = new LinkedHashSet<>();
         final List<Path> asmVisitorFiles = new ArrayList<>();
         final Set<Path> directlyCoveredFiles = new LinkedHashSet<>();
 
         for (final Path file : javaFiles) {
             final String content = Files.readString(file, StandardCharsets.UTF_8);
-            final boolean hasContractBinding =
-                    CONTRACT_BINDING_PATTERN.matcher(content).find();
-            if (hasContractBinding) {
+            if (CONTRACT_BINDING_PATTERN.matcher(content).find()) {
                 directlyCoveredFiles.add(file);
-                coveredPackages.add(relativePackageKey(root, file));
             }
             if (ASM_VISITOR_PATTERN.matcher(content).find()) {
                 asmVisitorFiles.add(file);
@@ -158,27 +159,15 @@ final class AsmVisitorContractCoverageTest {
 
         final Set<String> uncovered = new TreeSet<>();
         int directlyCovered = 0;
-        int packageCovered = 0;
         for (final Path visitorFile : asmVisitorFiles) {
             if (directlyCoveredFiles.contains(visitorFile)) {
                 directlyCovered++;
-            } else if (coveredPackages.contains(relativePackageKey(root, visitorFile))) {
-                packageCovered++;
             } else {
                 uncovered.add(root.relativize(visitorFile).toString().replace('\\', '/'));
             }
         }
 
-        return new ScanResult(
-                asmVisitorFiles.size(), directlyCovered, packageCovered, Collections.unmodifiableSet(uncovered));
-    }
-
-    private static String relativePackageKey(final Path root, final Path file) {
-        final Path parent = file.getParent();
-        if (parent == null || parent.equals(root)) {
-            return "";
-        }
-        return root.relativize(parent).toString().replace('\\', '/');
+        return new ScanResult(asmVisitorFiles.size(), directlyCovered, Collections.unmodifiableSet(uncovered));
     }
 
     private static Set<String> readBaselineUncoveredVisitors(final Path baselinePath) throws IOException {
@@ -212,7 +201,7 @@ final class AsmVisitorContractCoverageTest {
         return new RatchetResult(List.copyOf(newUncovered), List.copyOf(staleBaseline));
     }
 
-    record ScanResult(int totalAsmVisitors, int directlyCovered, int packageCovered, Set<String> uncoveredVisitors) {}
+    record ScanResult(int totalAsmVisitors, int directlyCovered, Set<String> uncoveredVisitors) {}
 
     record RatchetResult(List<String> newUncovered, List<String> staleBaseline) {
 
@@ -226,8 +215,6 @@ final class AsmVisitorContractCoverageTest {
                     .append(scan.totalAsmVisitors())
                     .append(", direct=")
                     .append(scan.directlyCovered())
-                    .append(", package=")
-                    .append(scan.packageCovered())
                     .append(", uncovered=")
                     .append(scan.uncoveredVisitors().size())
                     .append("):\n");

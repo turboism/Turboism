@@ -1,6 +1,7 @@
 package dev.turboism.sdk.ui.surface;
 
 import dev.turboism.sdk.CubismEditor;
+import dev.turboism.sdk.event.TurboismEvent;
 import java.util.Objects;
 
 /**
@@ -10,7 +11,7 @@ import java.util.Objects;
  * @param surface the target panel surface handle, never {@code null}
  */
 @CubismEditor
-public record HostPanelSurfaceEvent(Kind kind, HostPanelSurface surface) {
+public record HostPanelSurfaceEvent(Kind kind, HostPanelSurface surface) implements TurboismEvent {
 
     /**
      * Validates non-null lifecycle event fields.
