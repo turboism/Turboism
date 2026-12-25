@@ -55,22 +55,42 @@ public final class VerifiedProtectedExportHostOperations implements ProtectedExp
         return ProtectedExportCapabilities.allClassAliases();
     }
 
-    /** Exact required aliases admitted for {@code cubismVersion}, or empty if unreviewed. */
+    /**
+     * Exact required aliases admitted for {@code cubismVersion}.
+     *
+     * @param cubismVersion reviewed Cubism Editor version string
+     * @return immutable set of required aliases, or empty if unreviewed
+     */
     public static Set<String> requiredAliasesFor(final String cubismVersion) {
         return ProtectedExportCapabilities.requiredAliases(cubismVersion);
     }
 
-    /** Exact non-class aliases admitted for {@code cubismVersion}, or empty if unreviewed. */
+    /**
+     * Exact non-class aliases admitted for {@code cubismVersion}.
+     *
+     * @param cubismVersion reviewed Cubism Editor version string
+     * @return immutable set of non-class aliases, or empty if unreviewed
+     */
     public static Set<String> methodAliasesUsedFor(final String cubismVersion) {
         return ProtectedExportCapabilities.methodAliases(cubismVersion);
     }
 
-    /** Exact class aliases admitted for {@code cubismVersion}, or empty if unreviewed. */
+    /**
+     * Exact class aliases admitted for {@code cubismVersion}.
+     *
+     * @param cubismVersion reviewed Cubism Editor version string
+     * @return immutable set of class aliases, or empty if unreviewed
+     */
     public static Set<String> classAliasesUsedFor(final String cubismVersion) {
         return ProtectedExportCapabilities.classAliases(cubismVersion);
     }
 
-    /** Ordered feature-gate map admitted for {@code cubismVersion}, or empty if unreviewed. */
+    /**
+     * Ordered feature-gate map admitted for {@code cubismVersion}.
+     *
+     * @param cubismVersion reviewed Cubism Editor version string
+     * @return immutable ordered map from alias to feature gate token, or empty if unreviewed
+     */
     public static Map<String, String> featureGatesFor(final String cubismVersion) {
         return ProtectedExportCapabilities.featureGates(cubismVersion);
     }

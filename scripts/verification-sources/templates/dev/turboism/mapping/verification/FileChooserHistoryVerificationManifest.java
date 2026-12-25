@@ -242,12 +242,21 @@ public final class FileChooserHistoryVerificationManifest {
         "cubism.file-chooser.app-export-context.class"
     );
 
-    /** Reviewed exact Cubism versions this file-chooser trust root can serve. */
+    /**
+     * Reviewed exact Cubism versions this file-chooser trust root can serve.
+     *
+     * @return immutable set of reviewed Cubism version strings
+     */
     public static Set<String> reviewedCubismVersions() {
         return ReviewedVersions.since("5.0.00");
     }
 
-    /** Returns whether {@code artifact} has a verified file-chooser history record. */
+    /**
+     * Returns whether {@code artifact} has a verified file-chooser history record.
+     *
+     * @param artifact host artifact digest to check
+     * @return {@code true} if the digest matches a verified record
+     */
     public static boolean isReviewedArtifact(final HostArtifactDigest artifact) {
         if (artifact == null) {
             return false;
