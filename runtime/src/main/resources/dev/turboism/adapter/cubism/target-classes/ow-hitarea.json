@@ -1,0 +1,38 @@
+{
+  "format": "turboism.host-table/v2",
+  "schemaVersion": 2,
+  "default": [ "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/OWData_Project", "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/hitArea/OWData_HitArea_forModelSDK", "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/hitArea/a", "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/model/a", "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/model/modelSdk/OWData_ModelSDK", "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/setting/hitArea/OWHitAreaSettingWidget", "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/setting/hitArea/OWSetting_forHitArea", "com/live2d/sdk/cubism/core/CubismDrawableView", "com/live2d/sdk/cubism/core/CubismModel" ],
+  "overrides": { },
+  "values": {
+    "default": {
+      "generation": "v2",
+      "projectClass": "com.live2d.cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.OWData_Project",
+      "projectModelGetter": "getModel",
+      "projectDirtySetter": "setDirty",
+      "modelBaseClass": "com.live2d.cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.model.a",
+      "modelSdkClass": "com.live2d.cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.model.modelSdk.OWData_ModelSDK",
+      "modelHitAreasGetter": "getHitAreas",
+      "modelSdkModelGetter": "getSdkModel",
+      "modelUpdateMethod": "updateModel",
+      "coreModelClass": "com.live2d.sdk.cubism.core.CubismModel",
+      "coreModelDrawableViewsGetter": "getDrawableViews",
+      "coreModelFindDrawableMethod": "findDrawableView",
+      "drawableViewClass": "com.live2d.sdk.cubism.core.CubismDrawableView",
+      "drawableViewIdGetter": "getId",
+      "hitAreaBaseClass": "com.live2d.cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.hitArea.a",
+      "hitAreaSdkClass": "com.live2d.cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.hitArea.OWData_HitArea_forModelSDK",
+      "hitAreaIdGetter": "getId",
+      "hitAreaNameGetter": "getName",
+      "hitAreaNameSetter": "setName",
+      "hitAreaDrawableGetter": "getDrawable",
+      "hitAreaInitMethod": "init",
+      "hitAreaSettingClass": "com.live2d.cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.hitArea.OWSetting_forHitArea",
+      "hitAreaSettingWidgetClass": "com.live2d.cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.hitArea.OWHitAreaSettingWidget"
+    },
+    "overrides": {
+      "5.0.00..5.1.03": {
+        "generation": "v1"
+      }
+    }
+  }
+}

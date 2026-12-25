@@ -644,6 +644,11 @@ final class McpHttpServer implements AutoCloseable {
                 checked.cubism(), checked.userFiles(), fileGrants, execution, storedAuthoring::context);
         final McpExpressionPoseTools expressionPose =
                 new McpExpressionPoseTools(checked.cubism(), fileGrants, execution);
+        final McpOwHitAreaTools owHitAreas = new McpOwHitAreaTools(checked.cubism(), execution);
+        final McpOwMotionTools owMotions = new McpOwMotionTools(checked.cubism(), fileGrants, execution);
+        final McpOwUserDataTools owUserData = new McpOwUserDataTools(checked.cubism(), fileGrants, execution);
+        final McpOwModelSettingsTools owModelSettings =
+                new McpOwModelSettingsTools(checked.cubism(), fileGrants, execution);
         final McpAutoYureDomain autoYure = new McpAutoYureDomain(execution, storedAuthoring::context);
         final McpDeformerLifecycleDomain deformerLifecycle =
                 new McpDeformerLifecycleDomain(execution, storedAuthoring::context);
@@ -753,6 +758,10 @@ final class McpHttpServer implements AutoCloseable {
                         spatialSummary.tools(),
                         physics.tools(),
                         expressionPose.tools(),
+                        owHitAreas.tools(),
+                        owMotions.tools(),
+                        owUserData.tools(),
+                        owModelSettings.tools(),
                         autoYure.tools(),
                         deformerLifecycle.tools(),
                         rotate3d.tools(),

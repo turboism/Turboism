@@ -628,6 +628,7 @@ public final class HostSession implements RuntimeHostAdapterAccess, AutoCloseabl
         dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.connect(hostClassLoader);
         dev.turboism.adapter.cubism.editor.NativeExpressionPoseBridge.configureHost(null, hostClassLoader);
         dev.turboism.adapter.cubism.editor.NativeMotionSyncServiceBridge.configureHost(null, hostClassLoader);
+        dev.turboism.adapter.cubism.editor.OwViewerSessionKernel.configureHost(null, hostClassLoader);
         if (coordinators.cubismLog() instanceof dev.turboism.adapter.cubism.service.log.CubismLogServiceHost host) {
             host.connect(hostClassLoader);
         }
