@@ -689,7 +689,7 @@ public interface CubismModel {
      * @return typed MotionSync settings projection
      * @throws UnsupportedOperationException when the backend does not expose verified MotionSync settings
      */
-    @CubismEditor(from = "5.1.00")
+    @CubismEditor(from = "5.0.00")
     default MotionSyncSettings motionSyncSettings() {
         throw new UnsupportedOperationException("Cubism MotionSync settings are unavailable.");
     }
@@ -704,7 +704,7 @@ public interface CubismModel {
      * @throws IllegalArgumentException when {@code spec} is null or references an unknown parameter ID
      * @throws UnsupportedOperationException when the backend does not expose verified MotionSync writes
      */
-    @CubismEditor(from = "5.1.00")
+    @CubismEditor(from = "5.0.00")
     default MotionSyncSettings replaceMotionSyncSettings(final MotionSyncSettings.DocumentSpec spec) {
         java.util.Objects.requireNonNull(spec, "spec");
         throw new UnsupportedOperationException("Cubism MotionSync settings writing is unavailable.");
@@ -722,7 +722,7 @@ public interface CubismModel {
      *     {@link #bakeMotionSyncAsync(MotionSyncSettings.BakeRequest)}
      * @throws UnsupportedOperationException when the backend does not expose verified non-dialog MotionSync baking
      */
-    @CubismEditor(from = "5.1.00")
+    @CubismEditor(from = "5.0.00")
     default MotionSyncSettings.BakeResult bakeMotionSync(final MotionSyncSettings.BakeRequest request) {
         java.util.Objects.requireNonNull(request, "request");
         throw new UnsupportedOperationException("Cubism MotionSync baking is unavailable.");
@@ -742,7 +742,7 @@ public interface CubismModel {
      *     or specifies an invalid audio file
      * @throws UnsupportedOperationException when the backend does not expose verified non-dialog MotionSync baking
      */
-    @CubismEditor(from = "5.1.00")
+    @CubismEditor(from = "5.0.00")
     default CompletionStage<MotionSyncSettings.BakeResult> bakeMotionSyncAsync(
             final MotionSyncSettings.BakeRequest request) {
         java.util.Objects.requireNonNull(request, "request");
@@ -763,7 +763,7 @@ public interface CubismModel {
      * @throws UnsupportedOperationException when the backend does not expose verified non-dialog
      *     MotionSync baking
      */
-    @CubismEditor(from = "5.1.00")
+    @CubismEditor(from = "5.0.00")
     default MotionSyncSettings.BakeResult bakeMotionSync(final MotionSyncSettings.UserFileBakeRequest request) {
         java.util.Objects.requireNonNull(request, "request");
         throw new UnsupportedOperationException("Cubism MotionSync baking is unavailable.");
@@ -785,7 +785,7 @@ public interface CubismModel {
      * @throws UnsupportedOperationException when the backend does not expose verified non-dialog
      *     MotionSync baking
      */
-    @CubismEditor(from = "5.1.00")
+    @CubismEditor(from = "5.0.00")
     default CompletionStage<MotionSyncSettings.BakeResult> bakeMotionSyncAsync(
             final MotionSyncSettings.UserFileBakeRequest request) {
         java.util.Objects.requireNonNull(request, "request");

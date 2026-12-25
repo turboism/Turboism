@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Properties;
+import java.util.RandomAccess;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.LongAdder;
 import java.util.function.Consumer;
@@ -141,6 +142,8 @@ public final class ClipMaskScissorBridge implements AutoCloseable {
     private final PendingClear pending = new PendingClear();
     private Object currentRenderSystem;
     private Object currentRenderer;
+    private Object[] currentMasks;
+    private int currentMaskCount;
     private Object viewportGl;
     private int viewportTextureWidth = -1;
     private int viewportTextureHeight = -1;
@@ -302,6 +305,8 @@ public final class ClipMaskScissorBridge implements AutoCloseable {
         pending.reset();
         currentRenderSystem = null;
         currentRenderer = null;
+        currentMasks = null;
+        currentMaskCount = 0;
         dropFrameCaches();
         clearFramePools();
         dirtyTextures.clear();
@@ -365,10 +370,29 @@ public final class ClipMaskScissorBridge implements AutoCloseable {
      * @param renderer     clipped renderer whose mask pass is about to run
      */
     void beganPass(final Object renderSystem, final Object renderer) {
+        beganPass(renderSystem, renderer, null, 0);
+    }
+
+    /**
+     * Entry of the woven mask pass with a pre-resolved valid-mask snapshot.
+     *
+     * @param renderSystem host render system owning the pooled mask attachment
+     * @param renderer     clipped renderer whose mask pass is about to run
+     * @param masks        pre-resolved valid-mask snapshot array, or {@code null} to resolve lazily
+     * @param maskCount    number of valid entries in {@code masks}
+     */
+    void beganPass(final Object renderSystem, final Object renderer, final Object[] masks, final int maskCount) {
         if (!active.get()) return;
         abortPending();
         currentRenderSystem = renderSystem;
         currentRenderer = renderer;
+        if (masks != null && maskCount > 0 && maskCount <= masks.length) {
+            currentMasks = masks;
+            currentMaskCount = maskCount;
+        } else {
+            currentMasks = null;
+            currentMaskCount = 0;
+        }
     }
 
     /** Normal exit of the woven mask pass. */
@@ -376,6 +400,8 @@ public final class ClipMaskScissorBridge implements AutoCloseable {
         abortPending();
         currentRenderSystem = null;
         currentRenderer = null;
+        currentMasks = null;
+        currentMaskCount = 0;
     }
 
     /**
@@ -387,6 +413,8 @@ public final class ClipMaskScissorBridge implements AutoCloseable {
         abortPending();
         currentRenderSystem = null;
         currentRenderer = null;
+        currentMasks = null;
+        currentMaskCount = 0;
         dropFrameCaches();
         dirtyTextures.expungeAll();
         enabled = enabledByPreference();
@@ -564,6 +592,26 @@ public final class ClipMaskScissorBridge implements AutoCloseable {
      *     projected and the caller has to keep the full clear
      */
     private int[] maskBounds(final Object context, final Object renderer) throws Throwable {
+        final Object[] snapshotMasks = currentMasks;
+        final int snapshotCount = currentMaskCount;
+        if (snapshotMasks != null) {
+            if (snapshotCount <= 0 || snapshotCount > snapshotMasks.length) return null;
+            final Object camera = contextCamera.invokeExact(context);
+            if (camera == null) return null;
+            final float[][] matrices = cameraMatrices(camera);
+            if (matrices == null) return null;
+            for (int index = 0; index < snapshotCount; index++) {
+                final Object mask = snapshotMasks[index];
+                if (mask == null || !projectMask(mask, camera, matrices)) return null;
+                if (index == 0) {
+                    ClipMaskScissorGeometry.copy(projectedRect, currentRect);
+                } else {
+                    ClipMaskScissorGeometry.union(currentRect, projectedRect, currentRect);
+                }
+            }
+            return currentRect;
+        }
+
         final Object clipping = clippingOf(renderer);
         if (clipping == null) return null;
         final Object masksValue = clippingValidMasks.invokeExact(clipping);
@@ -572,6 +620,19 @@ public final class ClipMaskScissorBridge implements AutoCloseable {
         if (camera == null) return null;
         final float[][] matrices = cameraMatrices(camera);
         if (matrices == null) return null;
+
+        if (masks instanceof RandomAccess) {
+            for (int index = 0, size = masks.size(); index < size; index++) {
+                final Object mask = masks.get(index);
+                if (mask == null || !projectMask(mask, camera, matrices)) return null;
+                if (index == 0) {
+                    ClipMaskScissorGeometry.copy(projectedRect, currentRect);
+                } else {
+                    ClipMaskScissorGeometry.union(currentRect, projectedRect, currentRect);
+                }
+            }
+            return currentRect;
+        }
 
         boolean any = false;
         for (final Object mask : masks) {
@@ -679,6 +740,13 @@ public final class ClipMaskScissorBridge implements AutoCloseable {
         final Object entity = rendererEntity.invokeExact(renderer);
         if (entity == null) return null;
         final Object components = entityComponents.invokeExact(entity);
+        if (components instanceof List<?> list && components instanceof RandomAccess) {
+            for (int index = 0, size = list.size(); index < size; index++) {
+                final Object component = list.get(index);
+                if (clippingType.isInstance(component)) return component;
+            }
+            return null;
+        }
         if (!(components instanceof Iterable<?> iterable)) return null;
         for (final Object component : iterable) {
             if (clippingType.isInstance(component)) return component;

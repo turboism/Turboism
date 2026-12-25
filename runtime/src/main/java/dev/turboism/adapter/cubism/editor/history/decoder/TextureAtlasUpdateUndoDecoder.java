@@ -15,6 +15,10 @@ final class TextureAtlasUpdateUndoDecoder implements NativeHistoryDecoder {
     private static final String BEFORE_ALIAS = "cubism.editor-history.semantic.atlas-update.before";
     private static final String AFTER_ALIAS = "cubism.editor-history.semantic.atlas-update.after";
 
+    void registerExactRoutes(final NativeHistoryDecoderRegistry.ExactRouteRegistrar registrar) {
+        registrar.register(CLASS_ALIAS, EditorHistorySemanticSelectorContract.ATLAS_UPDATE_REQUIRED_ALIASES, this);
+    }
+
     boolean supports(final VerifiedMemberResolver resolver, final Object entry) {
         return NativeHistoryDecoderRegistry.authorized(
                         resolver, EditorHistorySemanticSelectorContract.ATLAS_UPDATE_REQUIRED_ALIASES)

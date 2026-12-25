@@ -7,7 +7,9 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import dev.turboism.adapter.cubism.optimization.OptimizationProperties;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
+import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import dev.turboism.adapter.cubism.optimization.clipmask.ClipMaskDeduplicationTarget;
 import dev.turboism.adapter.cubism.optimization.clipmask.ClipMaskDeduplicationTransformer;
 import dev.turboism.adapter.cubism.performance.ClipMaskProbeMethodTransformer;
@@ -726,7 +728,7 @@ class RenderPassTraversalArtifactTest {
     }
 
     private static void verifyRewrittenBytecode(final RenderPassTraversalTarget target, final byte[] rewritten) {
-        final int[] counters = new int[7];
+        final int[] counters = new int[9];
         new ClassReader(rewritten)
                 .accept(
                         new ClassVisitor(Opcodes.ASM9) {
@@ -749,11 +751,21 @@ class RenderPassTraversalArtifactTest {
                                     @Override
                                     public void visitLdcInsn(final Object value) {
                                         if (isImpl
-                                                && RenderPassTraversalBridge.PRE_DRAW_LABELS_PROPERTY.equals(value)) {
+                                                && SlotBridgeEmitter.matchesSlotLdc(
+                                                        value, RenderPassTraversalBridge.PRE_DRAW_LABELS_PROPERTY)) {
                                             counters[5]++;
                                         } else if (isImpl
-                                                && RenderPassTraversalBridge.POST_DRAW_LABELS_PROPERTY.equals(value)) {
+                                                && SlotBridgeEmitter.matchesSlotLdc(
+                                                        value, RenderPassTraversalBridge.POST_DRAW_LABELS_PROPERTY)) {
                                             counters[6]++;
+                                        } else if (isImpl
+                                                && SlotBridgeEmitter.matchesSlotLdc(
+                                                        value, OptimizationProperties.SORT_BATCH_BEGIN_PROPERTY)) {
+                                            counters[7]++;
+                                        } else if (isImpl
+                                                && SlotBridgeEmitter.matchesSlotLdc(
+                                                        value, OptimizationProperties.SORT_BATCH_END_PROPERTY)) {
+                                            counters[8]++;
                                         }
                                     }
 
@@ -794,6 +806,8 @@ class RenderPassTraversalArtifactTest {
         }
         assertEquals(1, counters[5], target.version() + " must fetch pre-draw labels property once");
         assertEquals(1, counters[6], target.version() + " must fetch post-draw labels property once");
+        assertEquals(1, counters[7], target.version() + " must fetch sort-batch begin property once");
+        assertEquals(1, counters[8], target.version() + " must fetch sort-batch end property once");
     }
 
     private static void verifyFailClosedGuards(

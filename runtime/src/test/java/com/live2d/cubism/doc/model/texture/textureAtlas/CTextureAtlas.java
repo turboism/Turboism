@@ -76,6 +76,12 @@ public class CTextureAtlas {
         return height;
     }
 
+    /** Test hook: updates the page dimensions to simulate atlas resize. */
+    public final void setSize(final int width, final int height) {
+        this.width = width;
+        this.height = height;
+    }
+
     public final List<ModelImageEntry> getModelImages() {
         return modelImages;
     }

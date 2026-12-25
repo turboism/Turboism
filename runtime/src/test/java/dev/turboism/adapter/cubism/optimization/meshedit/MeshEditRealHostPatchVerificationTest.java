@@ -75,7 +75,11 @@ final class MeshEditRealHostPatchVerificationTest {
             AutoMeshThinningPatcher.THINNING_TARGET_INTERNAL,
             AutoMeshContourPatcher.CONTOUR_TARGET_INTERNAL,
             AutoMeshPolygonMakerPatcher.POLYGON_MAKER_TARGET_INTERNAL,
-            SubdivisionUtilsPatcher.SUBDIVISION_UTILS_INTERNAL);
+            SubdivisionUtilsPatcher.SUBDIVISION_UTILS_INTERNAL,
+            MeshEditMutationPatcher.ART_MESH_FORM_INTERNAL,
+            MeshEditMutationPatcher.ART_MESH_SOURCE_INTERNAL,
+            MeshEditMutationPatcher.MESH_POINT_REF_INTERNAL,
+            MeshEditMutationPatcher.ART_MESH_INTERNAL);
 
     @Test
     void patchesVerifyAllTargetsAndIsIdempotentAcrossAllTwentyOneCubismJars(@TempDir final Path tempDir)
@@ -200,6 +204,156 @@ final class MeshEditRealHostPatchVerificationTest {
                 verifyEditableMeshRenderAndSelectionHelpers(optLoader);
             }
         }
+    }
+
+    @Test
+    void artMeshMutationHooksEnableZeroScanQueriesAndImmediateInvalidationAcrossEarliestAndLatestHosts(
+            @TempDir final Path tempDir) throws Exception {
+        final List<Path> jars = discoverAllTwentyOneJars();
+        Assumptions.assumeTrue(
+                jars.size() == EXPECTED_TOTAL_JARS,
+                "All 21 Cubism JARs (5.0.00-5.3.05) must exist locally; found " + jars.size());
+
+        final List<Path> sampleJars = List.of(jars.get(0), jars.get(jars.size() - 1));
+        final List<String> targets = List.of(
+                MeshEditGeometryPatcher.PITD_COMPANION_INTERNAL,
+                MeshEditGeometryPatcher.PIT_COMPANION_INTERNAL,
+                MeshEditMutationPatcher.ART_MESH_FORM_INTERNAL,
+                MeshEditMutationPatcher.ART_MESH_SOURCE_INTERNAL,
+                MeshEditMutationPatcher.MESH_POINT_REF_INTERNAL,
+                MeshEditMutationPatcher.ART_MESH_INTERNAL);
+
+        for (final Path jarPath : sampleJars) {
+            final String version = versionLabel(jarPath);
+            final Path patchedDir = tempDir.resolve("mut-patch-" + version);
+            final Path rawDir = tempDir.resolve("mut-raw-" + version);
+            Files.createDirectories(patchedDir);
+            Files.createDirectories(rawDir);
+
+            final MeshEditAccelerationTransformer transformer = new MeshEditAccelerationTransformer();
+            try (JarFile jar = new JarFile(jarPath.toFile(), false)) {
+                for (final String internalName : targets) {
+                    final byte[] original = jar.getInputStream(jar.getJarEntry(internalName + CLASS_SUFFIX))
+                            .readAllBytes();
+                    final byte[] patched = transformer.transform(null, internalName, null, null, original);
+                    assertNotNull(patched, "Patch failed for " + internalName + " in " + version);
+                    final Path out = patchedDir.resolve(internalName + CLASS_SUFFIX);
+                    Files.createDirectories(out.getParent());
+                    Files.write(out, patched);
+                }
+            }
+
+            try (PatchedJarLoader rawLoader =
+                            new PatchedJarLoader(jarPath, rawDir, getClass().getClassLoader());
+                    PatchedJarLoader optLoader =
+                            new PatchedJarLoader(jarPath, patchedDir, getClass().getClassLoader())) {
+                verifyArtMeshMutationHooksEndToEnd(rawLoader, optLoader, version);
+            }
+        }
+    }
+
+    private static void verifyArtMeshMutationHooksEndToEnd(
+            final PatchedJarLoader rawLoader, final PatchedJarLoader optLoader, final String version) throws Exception {
+        assertTrue(
+                MeshEditMutationPatcher.isArtMeshMutationHooksActive(),
+                version + " mutation hooks must be active after patching all 4 ArtMesh targets");
+
+        final Class<?> formClsOpt =
+                Class.forName("com.live2d.cubism.doc.model.drawable.artMesh.CArtMeshForm", true, optLoader);
+        final Class<?> vecClsOpt = Class.forName("com.live2d.graphics3d.type.GVector2", true, optLoader);
+        final Class<?> pitdClsOpt =
+                Class.forName("com.live2d.cubism.doc.model.drawable.artMesh.PointInTriangleD", true, optLoader);
+        final Class<?> pitClsOpt =
+                Class.forName("com.live2d.cubism.doc.model.drawable.artMesh.PointInTriangle", true, optLoader);
+
+        final Class<?> vecClsRaw = Class.forName("com.live2d.graphics3d.type.GVector2", true, rawLoader);
+        final Class<?> pitdClsRaw =
+                Class.forName("com.live2d.cubism.doc.model.drawable.artMesh.PointInTriangleD", true, rawLoader);
+
+        final MeshData mesh = createGridMeshData(GRID_SIZE);
+        final Object formOpt = formClsOpt.getConstructor().newInstance();
+        final float[] managedPos = mesh.srcPos.clone();
+        final int[] managedIdx = mesh.indices.clone();
+        formClsOpt.getMethod("setPositions", float[].class).invoke(formOpt, (Object) managedPos);
+        PointInTriangleAccelerator.registerManagedIndices(managedIdx);
+
+        final Object pitdCompOpt = pitdClsOpt.getField("Companion").get(null);
+        final Method findDoubleOpt =
+                pitdCompOpt.getClass().getMethod("a", vecClsOpt, float[].class, int[].class, int.class, boolean.class);
+        final Object pitCompOpt = pitClsOpt.getField("Companion").get(null);
+        final Method findFloatOpt =
+                pitCompOpt.getClass().getMethod("a", vecClsOpt, float[].class, int[].class, int.class, boolean.class);
+
+        final Object pitdCompRaw = pitdClsRaw.getField("Companion").get(null);
+        final Method findDoubleRaw =
+                pitdCompRaw.getClass().getMethod("a", vecClsRaw, float[].class, int[].class, int.class, boolean.class);
+
+        // Warm up to promote to cached grid.
+        final Object warmVec =
+                vecClsOpt.getConstructor(float.class, float.class).newInstance(1.25f, 1.75f);
+        for (int i = 0; i < 4; i++) {
+            assertNotNull(findDoubleOpt.invoke(pitdCompOpt, warmVec, managedPos, managedIdx, STRIDE_XY, true));
+        }
+
+        // 1. Repeated single-point queries must execute with 0 MeshArrayFingerprint scans.
+        PointInTriangleAccelerator.resetFingerprintScanCountForTest();
+        for (int q = 0; q < 25; q++) {
+            final float qx = (q % (GRID_SIZE - 1)) + 0.35f;
+            final float qy = ((q / (GRID_SIZE - 1)) % (GRID_SIZE - 1)) + 0.65f;
+            final Object vOpt =
+                    vecClsOpt.getConstructor(float.class, float.class).newInstance(qx, qy);
+            final Object rDouble = findDoubleOpt.invoke(pitdCompOpt, vOpt, managedPos, managedIdx, STRIDE_XY, true);
+            final Object rFloat = findFloatOpt.invoke(pitCompOpt, vOpt, managedPos, managedIdx, STRIDE_XY, false);
+            assertNotNull(rDouble, version + " expected double hit");
+            assertNotNull(rFloat, version + " expected float hit");
+        }
+        assertEquals(
+                0,
+                PointInTriangleAccelerator.fingerprintScanCountForTest(),
+                version + " repeated queries on CArtMeshForm/CArtMeshSource arrays must perform 0 fingerprint scans");
+
+        // 2. Real CArtMeshForm.setZero() mutates managedPos in place; hook must invalidate immediately.
+        final Object beforeZero = findDoubleOpt.invoke(pitdCompOpt, warmVec, managedPos, managedIdx, STRIDE_XY, true);
+        assertNotNull(beforeZero);
+        final String beforeZeroSig = beforeZero.toString();
+
+        formClsOpt.getMethod("setZero").invoke(formOpt);
+        final Object afterZeroOpt = findDoubleOpt.invoke(pitdCompOpt, warmVec, managedPos, managedIdx, STRIDE_XY, true);
+        if (afterZeroOpt != null) {
+            assertFalse(
+                    beforeZeroSig.equals(afterZeroOpt.toString()),
+                    version + " CArtMeshForm.setZero() must immediately invalidate cached grid");
+        }
+
+        // 3. Real CArtMeshForm.blend() writes into managedPos in place; hook must invalidate immediately.
+        final Object targetForm = formClsOpt.getConstructor().newInstance();
+        final float[] shiftedPos = mesh.srcPos.clone();
+        for (int i = 0; i < shiftedPos.length; i += STRIDE_XY) {
+            shiftedPos[i] += 10.0f;
+            shiftedPos[i + 1] += 10.0f;
+        }
+        formClsOpt.getMethod("setPositions", float[].class).invoke(targetForm, (Object) shiftedPos);
+        final Class<?> blendableCls = Class.forName("com.live2d.core.IBlendable", true, optLoader);
+        formClsOpt.getMethod("blend", blendableCls, float.class).invoke(formOpt, targetForm, 1.0f);
+
+        final Object oldOpt = vecClsOpt.getConstructor(float.class, float.class).newInstance(1.25f, 1.75f);
+        final Object oldRaw = vecClsRaw.getConstructor(float.class, float.class).newInstance(1.25f, 1.75f);
+        assertNull(
+                findDoubleOpt.invoke(pitdCompOpt, oldOpt, managedPos, managedIdx, STRIDE_XY, true),
+                version + " old coordinate must miss after CArtMeshForm.blend()");
+        assertNull(findDoubleRaw.invoke(pitdCompRaw, oldRaw, managedPos, managedIdx, STRIDE_XY, true));
+
+        final Object shiftedOpt =
+                vecClsOpt.getConstructor(float.class, float.class).newInstance(11.25f, 11.75f);
+        final Object shiftedRaw =
+                vecClsRaw.getConstructor(float.class, float.class).newInstance(11.25f, 11.75f);
+        final Object optBlendHit =
+                findDoubleOpt.invoke(pitdCompOpt, shiftedOpt, managedPos, managedIdx, STRIDE_XY, true);
+        final Object rawBlendHit =
+                findDoubleRaw.invoke(pitdCompRaw, shiftedRaw, managedPos, managedIdx, STRIDE_XY, true);
+        assertNotNull(optBlendHit, version + " CArtMeshForm.blend() must immediately invalidate and rebuild grid");
+        assertNotNull(rawBlendHit);
+        assertEquals(rawBlendHit.toString(), optBlendHit.toString(), version + " blend() opt vs raw parity");
     }
 
     @Test
