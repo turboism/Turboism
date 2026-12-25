@@ -40,6 +40,7 @@
   "deformer-lifecycle",
   "editor-swing-history",
   "ow-expression-pose",
+  "motionsync-presets-ow",
   "core-model-read",
   "file-chooser-history"
  ],
@@ -71,7 +72,8 @@
     "cubism-${version}-startup-suppression",
     "cubism-${version}-deformer-lifecycle",
     "cubism-${version}-editor-swing-history",
-    "cubism-${version}-ow-expression-pose"
+    "cubism-${version}-ow-expression-pose",
+    "cubism-${version}-motionsync-presets-ow"
    ]
   },
   "5.3.02": {
@@ -102,7 +104,8 @@
     "cubism-${version}-startup-suppression",
     "cubism-${version}-deformer-lifecycle",
     "cubism-${version}-editor-swing-history",
-    "cubism-${version}-ow-expression-pose"
+    "cubism-${version}-ow-expression-pose",
+    "cubism-${version}-motionsync-presets-ow"
    ]
   },
   "5.3.03": {
@@ -133,7 +136,8 @@
     "cubism-${version}-protected-export",
     "cubism-${version}-deformer-lifecycle",
     "cubism-${version}-editor-swing-history",
-    "cubism-${version}-ow-expression-pose"
+    "cubism-${version}-ow-expression-pose",
+    "cubism-${version}-motionsync-presets-ow"
    ]
   }
  }
