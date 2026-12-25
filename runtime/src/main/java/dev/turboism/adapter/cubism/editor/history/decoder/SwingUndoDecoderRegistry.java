@@ -50,6 +50,7 @@ public final class SwingUndoDecoderRegistry {
     static final int MAX_DEPTH = 4;
     static final int MAX_CHILDREN = 64;
     static final int MAX_NODES = 128;
+    private static final String DEFAULT_PRESENTATION_NAME = "History entry";
 
     /**
      * Projected result for one Swing {@link UndoableEdit}.
@@ -209,9 +210,16 @@ public final class SwingUndoDecoderRegistry {
 
         try {
             if (isExactInstance(resolver, EditorSwingHistorySliceLoader.COMPOUND_EDIT_CLASS_ALIAS, edit)) {
-                final Optional<HistoryEntryDetail> compound = decodeCompound(resolver, edit, label, budget, depth);
+                final Optional<CompoundProjection> compound =
+                        decodeCompound(resolver, edit, domain, label, budget, depth);
                 if (compound.isPresent()) {
-                    return new SwingDecodeResult(label, significant, domain, compound.orElseThrow(), true);
+                    final CompoundProjection projected = compound.orElseThrow();
+                    return new SwingDecodeResult(
+                            normalizedSummary(projected.domain()),
+                            significant,
+                            projected.domain(),
+                            projected.detail(),
+                            true);
                 }
             }
 
@@ -224,14 +232,22 @@ public final class SwingUndoDecoderRegistry {
             }
 
             if (isExactInstance(resolver, EditorSwingHistorySliceLoader.NATIVE_BRIDGE_CLASS_ALIAS, edit)) {
-                final Optional<HistoryEntryDetail> bridged = decodeNativeBridge(resolver, edit, label, budget, depth);
+                final String rawBridgeLabel = presentationName(edit);
+                final String bridgeLabel = DEFAULT_PRESENTATION_NAME.equals(rawBridgeLabel) ? label : rawBridgeLabel;
+                final Optional<HistoryEntryDetail> bridged =
+                        decodeNativeBridge(resolver, edit, bridgeLabel, label, budget, depth);
                 if (bridged.isPresent()) {
                     final HistoryEntryDetail detail = bridged.orElseThrow();
                     final boolean limited = detail.degradationCode()
                             .filter("history.swing.depth-or-node-limit"::equals)
                             .isPresent();
-                    return new SwingDecodeResult(label, significant, domain, detail, !limited);
+                    return new SwingDecodeResult(limited ? label : bridgeLabel, significant, domain, detail, !limited);
                 }
+            }
+
+            final Optional<Object> legacyDelegate = legacyUi.readDelegate(resolver, edit);
+            if (legacyDelegate.isPresent()) {
+                return decodeInternal(resolver, legacyDelegate.orElseThrow(), budget, depth + 1);
             }
 
             final Optional<HistoryEntryDetail> tier2 = decodeTier2(resolver, edit, label);
@@ -327,9 +343,12 @@ public final class SwingUndoDecoderRegistry {
         return SwingUndoDomainClassifier.UNKNOWN_DOMAIN;
     }
 
-    private Optional<HistoryEntryDetail> decodeCompound(
+    private record CompoundProjection(HistoryEntryDetail detail, String domain) {}
+
+    private Optional<CompoundProjection> decodeCompound(
             final VerifiedMemberResolver resolver,
             final Object edit,
+            final String domain,
             final String label,
             final DecodeBudget budget,
             final int depth) {
@@ -338,7 +357,7 @@ public final class SwingUndoDecoderRegistry {
         if (rawList.isEmpty() || !(rawList.orElseThrow() instanceof List<?> childEdits)) {
             return Optional.empty();
         }
-        return projectChildGroup(resolver, childEdits, label, budget, depth, false);
+        return projectChildGroup(resolver, childEdits, domain, label, budget, depth, false, true);
     }
 
     private Optional<HistoryEntryDetail> decodeNestedManager(
@@ -358,13 +377,23 @@ public final class SwingUndoDecoderRegistry {
         if (rawList.isEmpty() || !(rawList.orElseThrow() instanceof List<?> childEdits)) {
             return Optional.empty();
         }
-        return projectChildGroup(resolver, childEdits, label, budget, depth, true);
+        return projectChildGroup(
+                        resolver,
+                        childEdits,
+                        SwingUndoDomainClassifier.UNKNOWN_DOMAIN,
+                        label,
+                        budget,
+                        depth,
+                        true,
+                        false)
+                .map(CompoundProjection::detail);
     }
 
     private Optional<HistoryEntryDetail> decodeNativeBridge(
             final VerifiedMemberResolver resolver,
             final Object edit,
-            final String label,
+            final String bridgeLabel,
+            final String fallbackLabel,
             final DecodeBudget budget,
             final int depth) {
         if (!authorized(
@@ -382,7 +411,7 @@ public final class SwingUndoDecoderRegistry {
         final Object wrapped = rawWrapped.orElseThrow();
         if (!budget.enter(wrapped, depth + 1)) {
             return Optional.of(HistoryEntryDetail.labelOnly(
-                    label, HistoryOrigin.hostUnattributed(), "history.swing.depth-or-node-limit"));
+                    fallbackLabel, HistoryOrigin.hostUnattributed(), "history.swing.depth-or-node-limit"));
         }
         if (nativeDecoders == null) {
             return Optional.empty();
@@ -397,34 +426,39 @@ public final class SwingUndoDecoderRegistry {
             return Optional.empty();
         }
         final NativeHistoryDecodeResult decoded =
-                nativeDecoders.decode(activeNativeResolver.orElseThrow(), wrapped, label);
+                nativeDecoders.decode(activeNativeResolver.orElseThrow(), wrapped, bridgeLabel);
         return decoded.detail();
     }
 
-    private Optional<HistoryEntryDetail> projectChildGroup(
+    private Optional<CompoundProjection> projectChildGroup(
             final VerifiedMemberResolver resolver,
             final List<?> childEdits,
+            final String parentDomain,
             final String label,
             final DecodeBudget budget,
             final int depth,
-            final boolean allowEmptyGroup) {
+            final boolean allowEmptyGroup,
+            final boolean allowSingleChildHoist) {
         final int total = childEdits.size();
         if (total == 0) {
             if (!allowEmptyGroup) {
                 return Optional.empty();
             }
             final HistoryGroup emptyGroup = new HistoryGroup(Optional.empty(), 0, List.of(), false);
-            return Optional.of(new HistoryEntryDetail(
-                    summary(label),
-                    HistoryAction.DetailLevel.PARTIAL,
-                    HistoryOrigin.hostUnattributed(),
-                    List.of(),
-                    List.of(),
-                    Optional.of(emptyGroup),
-                    Optional.of("history.swing.compound-partial")));
+            return Optional.of(new CompoundProjection(
+                    new HistoryEntryDetail(
+                            summary(label),
+                            HistoryAction.DetailLevel.PARTIAL,
+                            HistoryOrigin.hostUnattributed(),
+                            List.of(),
+                            List.of(),
+                            Optional.of(emptyGroup),
+                            Optional.of("history.swing.compound-partial")),
+                    parentDomain));
         }
         final int limit = Math.min(total, MAX_CHILDREN);
         final List<HistoryEntryDetail> projected = new ArrayList<>(limit);
+        SwingDecodeResult singleChildResult = null;
         boolean truncated = total > limit;
         boolean allFull = true;
         for (int index = 0; index < limit; index++) {
@@ -435,6 +469,9 @@ public final class SwingUndoDecoderRegistry {
                 continue;
             }
             final SwingDecodeResult childResult = decodeInternal(resolver, child, budget, depth + 1);
+            if (total == 1) {
+                singleChildResult = childResult;
+            }
             final HistoryEntryDetail childDetail = childResult.detail();
             if (childDetail.detailLevel() != HistoryAction.DetailLevel.FULL) {
                 allFull = false;
@@ -445,24 +482,50 @@ public final class SwingUndoDecoderRegistry {
             projected.add(childDetail);
         }
         final HistoryGroup group = new HistoryGroup(Optional.empty(), total, projected, truncated);
-        if (allFull && !truncated && !projected.isEmpty()) {
-            return Optional.of(new HistoryEntryDetail(
-                    summary(label),
-                    HistoryAction.DetailLevel.FULL,
-                    HistoryOrigin.hostUnattributed(),
-                    List.of(),
-                    List.of(),
-                    Optional.of(group),
-                    Optional.empty()));
+        if (allowSingleChildHoist && total == 1 && !truncated && projected.size() == 1 && singleChildResult != null) {
+            final HistoryEntryDetail childDetail = singleChildResult.detail();
+            if (childDetail.detailLevel() != HistoryAction.DetailLevel.LABEL_ONLY
+                    && !childDetail.targets().isEmpty()
+                    && !childDetail.changes().isEmpty()) {
+                final String hoistedDomain =
+                        !SwingUndoDomainClassifier.UNKNOWN_DOMAIN.equals(singleChildResult.domain())
+                                ? singleChildResult.domain()
+                                : parentDomain;
+                final String hoistedLabel = normalizedSummary(hoistedDomain);
+                return Optional.of(new CompoundProjection(
+                        new HistoryEntryDetail(
+                                summary(hoistedLabel),
+                                childDetail.detailLevel(),
+                                childDetail.origin(),
+                                childDetail.targets(),
+                                childDetail.changes(),
+                                Optional.of(group),
+                                childDetail.degradationCode()),
+                        hoistedDomain));
+            }
         }
-        return Optional.of(new HistoryEntryDetail(
-                summary(label),
-                HistoryAction.DetailLevel.PARTIAL,
-                HistoryOrigin.hostUnattributed(),
-                List.of(),
-                List.of(),
-                Optional.of(group),
-                Optional.of("history.swing.compound-partial")));
+        if (allFull && !truncated && !projected.isEmpty()) {
+            return Optional.of(new CompoundProjection(
+                    new HistoryEntryDetail(
+                            summary(label),
+                            HistoryAction.DetailLevel.FULL,
+                            HistoryOrigin.hostUnattributed(),
+                            List.of(),
+                            List.of(),
+                            Optional.of(group),
+                            Optional.empty()),
+                    parentDomain));
+        }
+        return Optional.of(new CompoundProjection(
+                new HistoryEntryDetail(
+                        summary(label),
+                        HistoryAction.DetailLevel.PARTIAL,
+                        HistoryOrigin.hostUnattributed(),
+                        List.of(),
+                        List.of(),
+                        Optional.of(group),
+                        Optional.of("history.swing.compound-partial")),
+                parentDomain));
     }
 
     private static HistoryEntryDetail tier1Detail(final String label, final String domain) {
@@ -488,7 +551,7 @@ public final class SwingUndoDecoderRegistry {
                 FatalErrors.rethrowIfFatal(failure);
             }
         }
-        return "History entry";
+        return DEFAULT_PRESENTATION_NAME;
     }
 
     static boolean isSignificant(final Object edit) {

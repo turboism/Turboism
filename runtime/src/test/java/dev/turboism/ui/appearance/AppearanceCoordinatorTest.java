@@ -91,6 +91,47 @@ class AppearanceCoordinatorTest {
     }
 
     @Test
+    void familySubscriptionReceivesOnlyThreePhasesAndSkipsOuterRecordWithoutExactObserver() {
+        RecordingProvider provider = new RecordingProvider();
+        RuntimeScheduler scheduler = scheduler();
+        RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+        RuntimeEventBroker.Owner observer = broker.admit("plugin.appearance-family");
+        List<String> familyPhases = new java.util.concurrent.CopyOnWriteArrayList<>();
+        List<Class<?>> allPublished = new java.util.concurrent.CopyOnWriteArrayList<>();
+        broker.subscribe(observer.key(), AppearanceChangedEvent.Family.class, event -> {
+            if (event instanceof AppearanceChangedEvent.Before) {
+                familyPhases.add("before");
+            } else if (event instanceof AppearanceChangedEvent.On) {
+                familyPhases.add("on");
+            } else if (event instanceof AppearanceChangedEvent.After) {
+                familyPhases.add("after");
+            }
+        });
+        broker.subscribe(
+                observer.key(),
+                dev.turboism.sdk.event.TurboismEvent.class,
+                event -> allPublished.add(event.getClass()));
+        observer.activate();
+        AppearanceCoordinator coordinator = new AppearanceCoordinator(provider);
+        coordinator.attachEventBroker(broker);
+
+        coordinator.apply("plugin.one", 1, request("theme.one", 0));
+
+        awaitSize(familyPhases, 3);
+        awaitSize(allPublished, 3);
+        observer.beginClosing();
+        assertTrue(observer.awaitQuiescence(java.time.Duration.ofSeconds(1)));
+        assertEquals(List.of("before", "on", "after"), familyPhases);
+        assertEquals(
+                List.of(
+                        AppearanceChangedEvent.Before.class,
+                        AppearanceChangedEvent.On.class,
+                        AppearanceChangedEvent.After.class),
+                allPublished);
+        scheduler.shutdown();
+    }
+
+    @Test
     void rejectedApplyPublishesNoPhase() {
         RecordingProvider provider = new RecordingProvider();
         RuntimeScheduler scheduler = scheduler();

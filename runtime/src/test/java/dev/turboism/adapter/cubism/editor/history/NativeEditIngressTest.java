@@ -216,6 +216,24 @@ class NativeEditIngressTest {
         assertEquals(0, ingress.publishedCount());
     }
 
+    @Test
+    void canvasMoveGestureStaysDetachedWhenGestureAliasesAreAbsent() {
+        final NativeUndoIngressObserverTest.Manager manager = new NativeUndoIngressObserverTest.Manager();
+        final NativeEditIngress ingress = new NativeEditIngress(resolver(), manager, (o, r, s, l) -> {});
+        try {
+            ingress.setDemandEnabled(false);
+            ingress.attach();
+            assertFalse(ingress.isCanvasMoveGestureAttached());
+
+            ingress.setDemandEnabled(true);
+            assertFalse(
+                    ingress.isCanvasMoveGestureAttached(),
+                    "resolver without gesture aliases must never attach global AWT mouse listener");
+        } finally {
+            ingress.close();
+        }
+    }
+
     private static VerifiedMemberResolver resolver() {
         return TestVerifiedResolvers.create(
                 "5.3.02",

@@ -79,6 +79,7 @@ final class OfficialPluginCatalogCompleteness {
             "result.failure.line",
             "chart.cpu.title",
             "history.entry.cursor-marker",
+            "history.panel.sub-editor.domain-header",
             "chart.cpu.series",
             "series.cpu",
             "status.cpu.label",

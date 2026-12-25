@@ -113,6 +113,9 @@ public final class EditorTextureSelectorContract {
             "cubism.editor-model.texture-atlas.guid",
             "cubism.editor-model.guid.value");
 
+    /** Aliases required for typed ArtMesh texture-input rebinding and UV synchronization. */
+    public static final Set<String> REBIND_REQUIRED_ALIASES = rebindAliases();
+
     /**
      * Private static {@code CImageResource} decode counters. They are pinned in
      * the verification record for the offline decode oracle but are never
@@ -203,6 +206,39 @@ public final class EditorTextureSelectorContract {
                 "cubism.editor-model.editable-mesh-extension.class",
                 "cubism.editor-model.editable-mesh-extension.owner",
                 "cubism.editor-model.editable-mesh-extension.locked"));
+        return Set.copyOf(aliases);
+    }
+
+    private static Set<String> rebindAliases() {
+        final HashSet<String> aliases = new HashSet<>(TEXTURE_INPUT_OBSERVE_ALIASES);
+        aliases.addAll(Set.of(
+                "cubism.editor-model.undo.add",
+                "cubism.editor-model.uu-undo.instance",
+                "cubism.editor-model.uu-undo.local-simple-create",
+                "cubism.editor-model.parameter-controllable-source.locked-in-hierarchy",
+                "cubism.editor-model.art-mesh-source.texture",
+                "cubism.editor-model.art-mesh-source.set-texture",
+                "cubism.editor-model.art-mesh-source.texture-state",
+                "cubism.editor-model.art-mesh-source.set-texture-state",
+                "cubism.editor-model.art-mesh-source.uvs",
+                "cubism.editor-model.art-mesh-source.set-uvs",
+                "cubism.editor-model.texture-state.model-image",
+                "cubism.editor-model.texture-state.texture-atlas",
+                "cubism.editor-model.texture-input-extension.class",
+                "cubism.editor-model.texture-input-extension.inputs",
+                "cubism.editor-model.texture-input-extension.add-input",
+                "cubism.editor-model.texture-input-extension.remove-input",
+                "cubism.editor-model.texture-input-extension.set-current-input",
+                "cubism.editor-model.texture-input-extension.update-art-mesh-source-uvs",
+                "cubism.editor-model.texture-input-extension.model-image-input",
+                "cubism.editor-model.texture-input-extension.texture-atlas-input",
+                "cubism.editor-model.texture-input-model-image.create",
+                "cubism.editor-model.texture-input-model-image.model-image-guid",
+                "cubism.editor-model.texture-input-texture-atlas-region.create",
+                "cubism.editor-model.texture-input.cached-image",
+                "cubism.editor-model.cached-image-param.companion",
+                "cubism.editor-model.cached-image-param.default",
+                "cubism.editor-model.cached-image.texture"));
         return Set.copyOf(aliases);
     }
 

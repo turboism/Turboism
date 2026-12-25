@@ -222,6 +222,88 @@ final class McpAuthoringProjection {
         return rows.finish();
     }
 
+    static List<Map<String, Object>> part(PartAuthoringSnapshot snapshot) {
+        var rows = new Rows();
+        McpKeyformWritePlan.eligibility(snapshot).forEach(rows::add);
+        rows.add(Map.of("kind", "part_source", "useOffscreen", snapshot.useOffscreen()));
+        for (var axis : snapshot.axes())
+            rows.add(axis(
+                    axis.parameterGuid(),
+                    axis.parameterId().value(),
+                    axis.minimum(),
+                    axis.defaultValue(),
+                    axis.maximum(),
+                    axis.keys()));
+        for (var cell : snapshot.cells())
+            rows.add(cell(
+                    cell.formGuid(),
+                    cell.coordinates().stream()
+                            .map(c -> coordinate(c.parameterGuid(), c.value()))
+                            .toList()));
+        for (var form : snapshot.forms()) {
+            var row = new LinkedHashMap<String, Object>();
+            row.put("kind", "part_form");
+            row.put("formGuid", form.formGuid());
+            row.put("opacity", form.opacity());
+            row.put("drawOrder", form.drawOrder().orElse(null));
+            row.put("multiplyColor", colorMap(form.multiplyColor()));
+            row.put("screenColor", colorMap(form.screenColor()));
+            rows.add(java.util.Collections.unmodifiableMap(row));
+        }
+        for (var morph : snapshot.morphKeys()) {
+            var row = new LinkedHashMap<String, Object>();
+            row.put("kind", "morph_key");
+            row.put("parameterGuid", morph.parameterGuid());
+            row.put("formGuid", morph.formGuid());
+            row.put("keyValue", morph.keyValue().orElse(null));
+            rows.add(java.util.Collections.unmodifiableMap(row));
+        }
+        return rows.finish();
+    }
+
+    static List<Map<String, Object>> alias(AliasAuthoringSnapshot snapshot) {
+        var rows = new Rows();
+        McpKeyformWritePlan.eligibility(snapshot).forEach(rows::add);
+        var sourceRow = new LinkedHashMap<String, Object>();
+        sourceRow.put("kind", "alias_source");
+        sourceRow.put("referenceObjectGuid", snapshot.referenceObjectGuid().orElse(null));
+        sourceRow.put("useOffscreen", snapshot.useOffscreen());
+        rows.add(java.util.Collections.unmodifiableMap(sourceRow));
+        for (var axis : snapshot.axes())
+            rows.add(axis(
+                    axis.parameterGuid(),
+                    axis.parameterId().value(),
+                    axis.minimum(),
+                    axis.defaultValue(),
+                    axis.maximum(),
+                    axis.keys()));
+        for (var cell : snapshot.cells())
+            rows.add(cell(
+                    cell.formGuid(),
+                    cell.coordinates().stream()
+                            .map(c -> coordinate(c.parameterGuid(), c.value()))
+                            .toList()));
+        for (var form : snapshot.forms()) {
+            var row = new LinkedHashMap<String, Object>();
+            row.put("kind", "alias_form");
+            row.put("formGuid", form.formGuid());
+            row.put("opacity", form.opacity());
+            row.put("drawOrder", form.drawOrder().orElse(null));
+            row.put("multiplyColor", colorMap(form.multiplyColor()));
+            row.put("screenColor", colorMap(form.screenColor()));
+            rows.add(java.util.Collections.unmodifiableMap(row));
+        }
+        for (var morph : snapshot.morphKeys()) {
+            var row = new LinkedHashMap<String, Object>();
+            row.put("kind", "morph_key");
+            row.put("parameterGuid", morph.parameterGuid());
+            row.put("formGuid", morph.formGuid());
+            row.put("keyValue", morph.keyValue().orElse(null));
+            rows.add(java.util.Collections.unmodifiableMap(row));
+        }
+        return rows.finish();
+    }
+
     private static Map<String, Object> colorMap(java.util.Optional<Color> color) {
         return color.map(c -> Map.<String, Object>of("r", c.red(), "g", c.green(), "b", c.blue(), "a", c.alpha()))
                 .orElse(null);
@@ -471,6 +553,28 @@ final class McpAuthoringProjection {
         alternatives.add(row("rotation_form", rotationFormFields));
         alternatives.add(row("glue_source", Map.of("drawableAGuid", id(), "drawableBGuid", id())));
         alternatives.add(row("glue_form", Map.of("formGuid", id(), "intensity", numberSchema())));
+        alternatives.add(row("part_source", Map.of("useOffscreen", Map.of("type", "boolean"))));
+        var partFormFields = new LinkedHashMap<String, Object>();
+        partFormFields.put("formGuid", id());
+        partFormFields.put("opacity", numberSchema());
+        partFormFields.put("drawOrder", Map.of("type", List.of("integer", "null")));
+        partFormFields.put("multiplyColor", nullableColor);
+        partFormFields.put("screenColor", nullableColor);
+        alternatives.add(row("part_form", partFormFields));
+        alternatives.add(row(
+                "alias_source",
+                Map.of(
+                        "referenceObjectGuid",
+                        Map.of("type", List.of("string", "null")),
+                        "useOffscreen",
+                        Map.of("type", "boolean"))));
+        var aliasFormFields = new LinkedHashMap<String, Object>();
+        aliasFormFields.put("formGuid", id());
+        aliasFormFields.put("opacity", numberSchema());
+        aliasFormFields.put("drawOrder", Map.of("type", List.of("integer", "null")));
+        aliasFormFields.put("multiplyColor", nullableColor);
+        aliasFormFields.put("screenColor", nullableColor);
+        alternatives.add(row("alias_form", aliasFormFields));
         alternatives.add(row(
                 "morph_key",
                 Map.of(

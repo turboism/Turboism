@@ -53,6 +53,11 @@ final class EventDeliveryDiagnostics {
         this.slowQuarantineThreshold = slowQuarantineThreshold;
     }
 
+    /** Returns the configured slow-delivery threshold for this broker session. */
+    Duration slowDeliveryThreshold() {
+        return slowDeliveryThreshold;
+    }
+
     /** Returns the pseudo-owner that attributes broker-internal failures in diagnostics. */
     static PluginEventOwnerKey internalOwner() {
         return INTERNAL_OWNER;
@@ -81,6 +86,17 @@ final class EventDeliveryDiagnostics {
         report(owner, NO_EVENT_TYPE, RuntimeEventBroker.DeliveryDiagnostic.Code.SCHEDULER_REJECTED);
     }
 
+    /** Reports a failure raised inside a remote one-way asynchronous subscriber callback. */
+    void reportAsyncSubscriberFailed(final PluginEventOwnerKey owner, final String eventTypeName) {
+        if (eventTypeName == null || eventTypeName.isBlank()) {
+            return;
+        }
+        report(
+                Objects.requireNonNull(owner, "owner"),
+                eventTypeName,
+                RuntimeEventBroker.DeliveryDiagnostic.Code.SUBSCRIBER_FAILED);
+    }
+
     /**
      * Records one permission denial.
      *
@@ -88,7 +104,7 @@ final class EventDeliveryDiagnostics {
      *     reports it; a repeated denial stays silent to keep the sink bounded
      */
     boolean recordDeniedDelivery(final PluginEventOwnerKey owner, final Class<?> eventType) {
-        return deniedDeliveries.add(new OwnerRoute(owner, eventType));
+        return deniedDeliveries.add(new OwnerRoute(owner, eventType.getName()));
     }
 
     /**
@@ -99,11 +115,20 @@ final class EventDeliveryDiagnostics {
      */
     void reportSlowDeliveryIfOverrun(
             final PluginEventOwnerKey owner, final Class<?> eventType, final long startedNanos) {
-        if (System.nanoTime() - startedNanos < slowDeliveryThreshold.toNanos()) {
+        reportSlowDeliveryIfOverrun(owner, eventType.getName(), System.nanoTime() - startedNanos);
+    }
+
+    /**
+     * Reports one subscriber identified by concrete event class name that ran past the
+     * slow-delivery threshold, sharing the per-route de-duplication set with local deliveries.
+     */
+    void reportSlowDeliveryIfOverrun(
+            final PluginEventOwnerKey owner, final String eventTypeName, final long elapsedNanos) {
+        if (eventTypeName == null || eventTypeName.isBlank() || elapsedNanos < slowDeliveryThreshold.toNanos()) {
             return;
         }
-        if (slowDeliveries.add(new OwnerRoute(owner, eventType))) {
-            report(owner, eventType.getName(), RuntimeEventBroker.DeliveryDiagnostic.Code.SUBSCRIBER_SLOW);
+        if (slowDeliveries.add(new OwnerRoute(Objects.requireNonNull(owner, "owner"), eventTypeName))) {
+            report(owner, eventTypeName, RuntimeEventBroker.DeliveryDiagnostic.Code.SUBSCRIBER_SLOW);
         }
     }
 
@@ -125,7 +150,7 @@ final class EventDeliveryDiagnostics {
             subscription.resetSlowStreak();
             return;
         }
-        if (slowDeliveries.add(new OwnerRoute(owner, eventType))) {
+        if (slowDeliveries.add(new OwnerRoute(owner, eventType.getName()))) {
             report(owner, eventType.getName(), RuntimeEventBroker.DeliveryDiagnostic.Code.SUBSCRIBER_SLOW);
         }
         if (!criticalEvent
@@ -141,5 +166,5 @@ final class EventDeliveryDiagnostics {
         slowDeliveries.removeIf(route -> route.owner().equals(owner));
     }
 
-    private record OwnerRoute(PluginEventOwnerKey owner, Class<?> eventType) {}
+    private record OwnerRoute(PluginEventOwnerKey owner, String eventType) {}
 }

@@ -8,6 +8,7 @@ import dev.turboism.sdk.event.EventThreadAffinity;
 import dev.turboism.sdk.event.PluginCustomEvent;
 import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.plugin.Registration;
+import java.time.Duration;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
@@ -113,5 +114,34 @@ public final class PluginEventBus implements EventBus {
                 callback.accept(event);
             }
         });
+    }
+
+    /**
+     * Returns the slow-delivery threshold configured on the backing {@link RuntimeEventBroker}.
+     *
+     * @return non-null slow-delivery threshold duration
+     */
+    public Duration slowDeliveryThreshold() {
+        return broker.slowDeliveryThreshold();
+    }
+
+    /**
+     * Reports an uncaught failure from a remote one-way asynchronous subscriber owned by this bus.
+     *
+     * @param eventTypeName concrete binary class name of the delivered event
+     */
+    public void reportAsyncSubscriberFailure(final String eventTypeName) {
+        broker.reportAsyncSubscriberFailure(owner, eventTypeName);
+    }
+
+    /**
+     * Reports a slow remote one-way asynchronous subscriber owned by this bus when
+     * {@code elapsedNanos} meets or exceeds {@link #slowDeliveryThreshold()}.
+     *
+     * @param eventTypeName concrete binary class name of the delivered event
+     * @param elapsedNanos measured callback execution duration in nanoseconds
+     */
+    public void reportAsyncSubscriberSlow(final String eventTypeName, final long elapsedNanos) {
+        broker.reportAsyncSubscriberSlow(owner, eventTypeName, elapsedNanos);
     }
 }

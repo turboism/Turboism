@@ -285,10 +285,17 @@ final class EditorTextureRegistrationFixture implements EditorAuthoringTransacti
         add.accept(method(M + "art-mesh-source.texture-state", MeshSource.class, "textureState"));
         add.accept(method(M + "art-mesh-source.set-texture-state", MeshSource.class, "setTextureState", Object.class));
         add.accept(method(M + "art-mesh-source.uvs", MeshSource.class, "uvs"));
+        add.accept(method(M + "art-mesh-source.set-uvs", MeshSource.class, "setUvs", float[].class));
         add.accept(StaticSelector.field(
                 M + "texture-state.model-image",
                 internal(TextureState.class),
                 "MODEL_IMAGE",
+                type(TextureState.class),
+                StaticSelector.ACCESS_PUBLIC | StaticSelector.ACCESS_STATIC));
+        add.accept(StaticSelector.field(
+                M + "texture-state.texture-atlas",
+                internal(TextureState.class),
+                "TEXTURE_ATLAS",
                 type(TextureState.class),
                 StaticSelector.ACCESS_PUBLIC | StaticSelector.ACCESS_STATIC));
 
@@ -472,16 +479,27 @@ final class EditorTextureRegistrationFixture implements EditorAuthoringTransacti
                 "(" + type(Ext.class) + type(ModelImage.class) + ")V",
                 StaticSelector.ACCESS_PUBLIC));
         add.accept(StaticSelector.classSelector(M + "texture-input-model-image.class", internal(Input.class)));
+        add.accept(StaticSelector.constructor(
+                M + "texture-input-texture-atlas-region.create",
+                internal(AtlasInput.class),
+                "(" + type(Ext.class) + type(Atlas.class) + ")V",
+                StaticSelector.ACCESS_PUBLIC));
         add.accept(StaticSelector.classSelector(
                 M + "texture-input-texture-atlas-region.class", internal(AtlasInput.class)));
         add.accept(method(M + "texture-atlas-guid", AtlasInput.class, "textureAtlasGuid"));
         add.accept(method(M + "texture-input-extension.add-input", Ext.class, "addTextureInput", Object.class));
+        add.accept(method(M + "texture-input-extension.remove-input", Ext.class, "removeTextureInput", Object.class));
         add.accept(method(M + "texture-input-extension.set-current-input", Ext.class, "setCurrent", Object.class));
         add.accept(method(M + "texture-input-extension.current-input", Ext.class, "current"));
         add.accept(method(M + "texture-input-extension.inputs", Ext.class, "textureInputs"));
         add.accept(method(M + "texture-input-extension.model-image-input", Ext.class, "modelImageInput"));
+        add.accept(method(M + "texture-input-extension.texture-atlas-input", Ext.class, "textureAtlasInput"));
+        add.accept(
+                method(M + "texture-input-extension.update-art-mesh-source-uvs", Ext.class, "updateArtMeshSourceUvs"));
         add.accept(method(M + "texture-input-model-image.model-image", Input.class, "modelImageOrNull"));
+        add.accept(method(M + "texture-input-model-image.model-image-guid", Input.class, "modelImageGuid"));
         add.accept(method(M + "texture-input-model-image.cached-image", Input.class, "cachedImage", Param.class));
+        add.accept(method(M + "texture-input.cached-image", TextureInput.class, "cachedImage", Param.class));
         add.accept(StaticSelector.field(
                 M + "cached-image-param.companion",
                 internal(Param.class),
@@ -690,6 +708,7 @@ final class EditorTextureRegistrationFixture implements EditorAuthoringTransacti
         boolean locked;
         Object texture;
         Object textureState;
+        float[] uvs = new float[] {0, 0, 1, 0, 1, 1, 0, 1};
         final String meshId;
 
         public MeshSource(final ModelSource owner, final String meshId) {
@@ -759,7 +778,13 @@ final class EditorTextureRegistrationFixture implements EditorAuthoringTransacti
 
         public float[] uvs() {
             edt();
-            return new float[] {0, 0, 1, 0, 1, 1, 0, 1};
+            return uvs;
+        }
+
+        public void setUvs(final float[] value) {
+            edt();
+            this.uvs = Objects.requireNonNull(value, "uvs");
+            CURRENT.get().mutationOrder.add("uvs");
         }
     }
 
@@ -782,6 +807,7 @@ final class EditorTextureRegistrationFixture implements EditorAuthoringTransacti
 
     public static final class TextureState {
         public static final TextureState MODEL_IMAGE = new TextureState();
+        public static final TextureState TEXTURE_ATLAS = new TextureState();
         public static final TextureState NONE = new TextureState();
     }
 
@@ -1190,6 +1216,7 @@ final class EditorTextureRegistrationFixture implements EditorAuthoringTransacti
         final MeshSource owner;
         final List<Object> inputs = new ArrayList<>();
         Object current;
+        int updateUvsCalls;
 
         public Ext(final MeshSource owner) {
             this.owner = Objects.requireNonNull(owner, "owner");
@@ -1198,6 +1225,11 @@ final class EditorTextureRegistrationFixture implements EditorAuthoringTransacti
         public void addTextureInput(final Object input) {
             edt();
             inputs.add(input);
+        }
+
+        public void removeTextureInput(final Object input) {
+            edt();
+            inputs.remove(input);
         }
 
         public void setCurrent(final Object input) {
@@ -1222,26 +1254,75 @@ final class EditorTextureRegistrationFixture implements EditorAuthoringTransacti
             }
             return null;
         }
+
+        public AtlasInput textureAtlasInput() {
+            edt();
+            for (final Object input : inputs) {
+                if (input instanceof AtlasInput found) return found;
+            }
+            return null;
+        }
+
+        public void updateArtMeshSourceUvs() {
+            edt();
+            updateUvsCalls++;
+            if (current instanceof TextureInput textureInput) {
+                owner.setTexture(
+                        textureInput.cachedImage(Param.Companion.defaultParam()).texture());
+                if (current instanceof AtlasInput) {
+                    owner.setUvs(new float[] {0.25f, 0.25f, 0.75f, 0.25f, 0.75f, 0.75f, 0.25f, 0.75f});
+                } else if (current instanceof Input modelInput) {
+                    final float shift = modelInput.modelImage != null
+                            ? (Math.abs(modelInput.modelImage.guid.value().hashCode()) % 10) * 0.01f + 0.1f
+                            : 0.1f;
+                    owner.setUvs(
+                            new float[] {shift, shift, 1f - shift, shift, 1f - shift, 1f - shift, shift, 1f - shift});
+                }
+            }
+        }
+    }
+
+    public abstract static class TextureInput {
+        public abstract CachedImage cachedImage(Param param);
     }
 
     /**
      * {@code CTextureInput_TextureAtlasRegion} substitute: a texture input that
      * carries a texture-atlas GUID instead of a model image.
      */
-    public static final class AtlasInput {
+    public static final class AtlasInput extends TextureInput {
+        final Ext owner;
+        final Atlas atlas;
         final Guid atlasGuid;
 
         public AtlasInput(final Guid atlasGuid) {
+            this.owner = null;
+            this.atlas = null;
             this.atlasGuid = Objects.requireNonNull(atlasGuid, "atlasGuid");
+        }
+
+        public AtlasInput(final Ext owner, final Atlas atlas) {
+            this.owner = Objects.requireNonNull(owner, "owner");
+            this.atlas = Objects.requireNonNull(atlas, "atlas");
+            this.atlasGuid = Objects.requireNonNull(atlas.guid, "atlasGuid");
         }
 
         public Guid textureAtlasGuid() {
             edt();
             return atlasGuid;
         }
+
+        @Override
+        public CachedImage cachedImage(final Param param) {
+            edt();
+            if (CURRENT.get().failCachedImage) {
+                throw new IllegalStateException("cached image unavailable");
+            }
+            return new CachedImage(new GLTexture(new WritableImage(512, 512)));
+        }
     }
 
-    public static final class Input {
+    public static final class Input extends TextureInput {
         final Ext owner;
         final ModelImage modelImage;
 
@@ -1264,6 +1345,12 @@ final class EditorTextureRegistrationFixture implements EditorAuthoringTransacti
             return modelImage;
         }
 
+        public Guid modelImageGuid() {
+            edt();
+            return modelImage == null ? null : modelImage.guid;
+        }
+
+        @Override
         public CachedImage cachedImage(final Param param) {
             edt();
             if (CURRENT.get().failCachedImage) {

@@ -62,8 +62,12 @@ final class EditModelTopologyCache {
     long lastLocalMeshEpoch;
     long lastDirectLocalMeshEpoch;
     long lastTopologyMutationEpoch;
+    long lastLocalDeformerEpoch;
     long lastExternalMutationVersion;
     int emptyOrNullGMeshCount;
+    int unsupportedDeformerCount;
+    int missingChildDeformedFormCount;
+    int animatedDeformerCount;
     int lastAliasesCount;
     boolean hasAnyConflictPolygon;
 
@@ -99,6 +103,8 @@ final class EditModelTopologyCache {
     int[] lastDefKeyformVersionStamp;
     WeakReference<Object>[] lastDefInterpForm;
     int[] lastDefInterpEditVer;
+    boolean[] lastDefMissingChildDeformedForm;
+    boolean[] lastDefAnimated;
 
     // O(1) per-visible-ArtMesh baseline fingerprints (version stamps and weak references only).
     int[] lastMeshVer;
@@ -129,6 +135,7 @@ final class EditModelTopologyCache {
     // Per-deformer geometry epochs shared with overlay elision (weakly identity-indexed).
     final WeakIdentityMap<Object, Long> deformerEpochs = new WeakIdentityMap<>();
     final WeakIdentityMap<Object, Integer> deformerIndexByRef = new WeakIdentityMap<>();
+    final WeakIdentityMap<Object, int[]> deformerIndicesBySource = new WeakIdentityMap<>();
     long nextEpoch = 1L;
     boolean validBaseline;
 
@@ -610,16 +617,34 @@ final class EditModelTopologyCache {
         isRotation = new boolean[n];
         deformerParentIdx = new int[n];
         deformerIndexByRef.clear();
+        deformerIndicesBySource.clear();
+        unsupportedDeformerCount = 0;
+        final IdentityHashMap<Object, List<Integer>> bySourceLists = new IdentityHashMap<>(n);
 
         for (int i = 0; i < n; i++) {
             final Object d = defList.get(i);
+            final Object src = (Object) h.deformerGetSource.invokeExact(d);
             deformers[i] = toWeakRef(d);
-            deformerSources[i] = toWeakRef((Object) h.deformerGetSource.invokeExact(d));
+            deformerSources[i] = toWeakRef(src);
             isWarp[i] = h.warpDeformerClass.isInstance(d);
             isRotation[i] = h.rotDeformerClass.isInstance(d);
+            if (!isWarp[i] && !isRotation[i]) {
+                unsupportedDeformerCount++;
+            }
             if (d != null) {
                 deformerIndexByRef.put(d, i);
             }
+            if (src != null) {
+                bySourceLists.computeIfAbsent(src, unused -> new ArrayList<>(1)).add(i);
+            }
+        }
+        for (final Map.Entry<Object, List<Integer>> entry : bySourceLists.entrySet()) {
+            final List<Integer> list = entry.getValue();
+            final int[] arr = new int[list.size()];
+            for (int k = 0; k < list.size(); k++) {
+                arr[k] = list.get(k);
+            }
+            deformerIndicesBySource.put(entry.getKey(), arr);
         }
 
         @SuppressWarnings({"unchecked", "rawtypes"}) // Generic array creation requires raw List[]
@@ -838,6 +863,10 @@ final class EditModelTopologyCache {
         lastDefKeyformVersionStamp = new int[n];
         lastDefInterpForm = newWeakArray(n);
         lastDefInterpEditVer = new int[n];
+        lastDefMissingChildDeformedForm = new boolean[n];
+        lastDefAnimated = new boolean[n];
+        missingChildDeformedFormCount = 0;
+        animatedDeformerCount = 0;
         for (int i = 0; i < n; i++) {
             final Object src = deref(deformerSources[i]);
             final boolean captureSelected =
@@ -873,6 +902,16 @@ final class EditModelTopologyCache {
         final Object form = acc.deformerGetInterpolatedForm(d);
         lastDefInterpForm[i] = updateWeakRef(lastDefInterpForm[i], form);
         lastDefInterpEditVer[i] = form == null ? -1 : acc.formGetEditVersion(form);
+        final boolean missingChildDeformed = deformerParentIdx[i] >= 0 && acc.deformerGetDeformedForm(d) == null;
+        if (lastDefMissingChildDeformedForm != null && missingChildDeformed != lastDefMissingChildDeformedForm[i]) {
+            missingChildDeformedFormCount += missingChildDeformed ? 1 : -1;
+            lastDefMissingChildDeformedForm[i] = missingChildDeformed;
+        }
+        final boolean animated = acc.deformerGetAnimatedForm(d) != null || acc.deformerGetLocalAnimatedForm(d) != null;
+        if (lastDefAnimated != null && animated != lastDefAnimated[i]) {
+            animatedDeformerCount += animated ? 1 : -1;
+            lastDefAnimated[i] = animated;
+        }
         if (captureSelectedDeep) {
             selectedDeformerBaselines.put(
                     src, SelectedDeformerBaseline.capture(src, form, isWarp[i], isRotation[i], h, fullArrayHashes));
@@ -1117,7 +1156,10 @@ final class EditModelTopologyCache {
 
     /** Computes an O(keyforms) integer version stamp without hashing position arrays or unpacking colors. */
     static int computeKeyformVersionStamp(final Object source, final EditSubtreeHandles h) {
-        final EditSubtreeCompiledAccessors.HostOps acc = h.acc;
+        return computeKeyformVersionStamp(source, h.acc);
+    }
+
+    static int computeKeyformVersionStamp(final Object source, final EditSubtreeCompiledAccessors.HostOps acc) {
         final List<?> kfs = acc.sourceGetKeyforms(source);
         if (kfs == null) {
             return 0;

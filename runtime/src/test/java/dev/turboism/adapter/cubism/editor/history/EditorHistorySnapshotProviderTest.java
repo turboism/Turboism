@@ -889,6 +889,246 @@ class EditorHistorySnapshotProviderTest {
         assertEquals(5, first.decodeReads());
     }
 
+    @Test
+    void standaloneNativeSnapshotUsesIsolatedPerManagerMemoWithoutClobberingPrimaryCache() {
+        final Manager primaryManager = new Manager();
+        final GroupEntry primaryFirst = groupedEntry("Primary 1");
+        final GroupEntry primarySecond = groupedEntry("Primary 2");
+        final GroupEntry primaryThird = groupedEntry("Primary 3");
+        primaryManager.entries.add(primaryFirst);
+        primaryManager.entries.add(primarySecond);
+        primaryManager.entries.add(primaryThird);
+        primaryManager.position = 3;
+        Host.document = new Document(primaryManager);
+
+        final Manager standaloneManager = new Manager();
+        final GroupEntry subFirst = groupedEntry("Sub 1");
+        final GroupEntry subSecond = groupedEntry("Sub 2");
+        final GroupEntry subThird = groupedEntry("Sub 3");
+        standaloneManager.entries.add(subFirst);
+        standaloneManager.entries.add(subSecond);
+        standaloneManager.entries.add(subThird);
+        standaloneManager.position = 3;
+
+        final VerifiedMemberResolver resolver = groupDecodingResolver();
+        final EditorHistorySnapshotProvider provider =
+                new EditorHistorySnapshotProvider(() -> Optional.of(resolver), () -> 4);
+
+        // Prime primary document cache
+        provider.snapshot();
+        assertEquals(2, provider.memoizedDetailCount());
+        assertEquals(1, primaryFirst.decodeReads());
+        assertEquals(1, primarySecond.decodeReads());
+
+        // First explicit standalone snapshot decodes all 3 and memoizes settled prefix (indices 0, 1)
+        final HistorySnapshot subSnap1 = provider.standaloneNativeSnapshot(standaloneManager, resolver);
+        assertEquals(HistorySnapshot.Availability.AVAILABLE, subSnap1.availability());
+        assertEquals(1L, provider.standaloneNativeProjectCount());
+        assertEquals(1, subFirst.decodeReads());
+        assertEquals(1, subSecond.decodeReads());
+        assertEquals(1, subThird.decodeReads());
+
+        // Unchanged explicit read hits clean cache without re-projecting
+        final HistorySnapshot subSnap2 = provider.standaloneNativeSnapshot(standaloneManager, resolver);
+        assertSame(subSnap1, subSnap2);
+        assertEquals(1L, provider.standaloneNativeProjectCount());
+
+        // Append a 4th entry and observe via lightweight push path -> zero projection during push
+        final GroupEntry subFourth = groupedEntry("Sub 4");
+        standaloneManager.entries.add(subFourth);
+        standaloneManager.position = 4;
+        provider.observeStandaloneNative(
+                standaloneManager, resolver, dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.Kind.RECORD);
+        assertEquals(1L, provider.standaloneNativeProjectCount());
+
+        // Explicit snapshot reuses isolated settled memos for indices 0 and 1
+        final HistorySnapshot subSnap3 = provider.standaloneNativeSnapshot(standaloneManager, resolver);
+        assertEquals(2L, provider.standaloneNativeProjectCount());
+        assertEquals(subSnap1.revision() + 1, subSnap3.revision());
+        assertEquals(1, subFirst.decodeReads(), "settled standalone entry must hit per-manager memo");
+        assertEquals(1, subSecond.decodeReads(), "settled standalone entry must hit per-manager memo");
+        assertEquals(2, subThird.decodeReads(), "previous tip is decoded once as it becomes settled");
+        assertEquals(1, subFourth.decodeReads(), "new tip is decoded fresh");
+
+        // Primary document memo must remain completely intact
+        provider.snapshot();
+        assertEquals(2, provider.memoizedDetailCount());
+        assertEquals(1, primaryFirst.decodeReads(), "standalone projection must not clobber primary memo");
+        assertEquals(1, primarySecond.decodeReads(), "standalone projection must not clobber primary memo");
+    }
+
+    @Test
+    void settledSwingCompoundEditsSkipReflectionCheckWhileActiveGroupDetectsGrowth() {
+        final VerifiedMemberResolver swingResolver = TestVerifiedResolvers.create(
+                "5.3.05",
+                EditorSwingHistorySliceLoader.ADAPTER_SLICE_ID,
+                Set.of(EditorSwingHistorySliceLoader.CAPABILITY_SWING_INGRESS),
+                List.of(
+                        StaticSelector.classSelector(
+                                EditorSwingHistorySliceLoader.MANAGER_CLASS_ALIAS,
+                                internal(CountingCompoundManager.class)),
+                        method(
+                                EditorSwingHistorySliceLoader.MANAGER_EDITS_ALIAS,
+                                CountingCompoundManager.class,
+                                "hostEdits",
+                                "()Ljava/util/List;"),
+                        method(
+                                EditorSwingHistorySliceLoader.MANAGER_CAN_UNDO_ALIAS,
+                                CountingCompoundManager.class,
+                                "canUndo",
+                                "()Z"),
+                        method(
+                                EditorSwingHistorySliceLoader.MANAGER_CAN_REDO_ALIAS,
+                                CountingCompoundManager.class,
+                                "canRedo",
+                                "()Z"),
+                        StaticSelector.field(
+                                EditorSwingHistorySliceLoader.MANAGER_GROUP_ACTIVE_ALIAS,
+                                internal(CountingCompoundManager.class),
+                                "groupActive",
+                                "Z",
+                                StaticSelector.ACCESS_PUBLIC)),
+                CountingCompoundManager.class.getClassLoader());
+
+        final CountingCompoundManager rootManager = new CountingCompoundManager();
+        final CountingCompoundManager settledCompound = new CountingCompoundManager();
+        settledCompound.addEdit(new AbstractUndoableEdit() {});
+        final CountingCompoundManager openCompound = new CountingCompoundManager();
+        openCompound.addEdit(new AbstractUndoableEdit() {});
+
+        final HistoryEntryDetail childDetail = HistoryEntryDetail.labelOnly("SWING.UNKNOWN");
+        final HistoryEntryDetail settledGroupDetail = new HistoryEntryDetail(
+                "SWING.MANAGER",
+                HistoryAction.DetailLevel.PARTIAL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(),
+                List.of(),
+                Optional.of(new HistoryGroup(Optional.empty(), 1, List.of(childDetail), false)),
+                Optional.of("history.swing.compound-partial"));
+        final HistoryEntryDetail openGroupDetail = new HistoryEntryDetail(
+                "SWING.MANAGER",
+                HistoryAction.DetailLevel.PARTIAL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(),
+                List.of(),
+                Optional.of(new HistoryGroup(Optional.empty(), 1, List.of(childDetail), false)),
+                Optional.of("history.swing.compound-partial"));
+        EditorHistoryMetadataRegistry.registerObservedSwing(
+                settledCompound,
+                new SwingUndoDecoderRegistry.SwingDecodeResult(
+                        "SWING.MANAGER", true, "SWING.MANAGER", settledGroupDetail, true));
+        EditorHistoryMetadataRegistry.registerObservedSwing(
+                openCompound,
+                new SwingUndoDecoderRegistry.SwingDecodeResult(
+                        "SWING.MANAGER", true, "SWING.MANAGER", openGroupDetail, true));
+
+        rootManager.addEdit(settledCompound);
+        rootManager.addEdit(openCompound);
+
+        final EditorHistorySnapshotProvider provider = new EditorHistorySnapshotProvider(Optional::empty, () -> 12L);
+        final HistorySnapshot first = provider.swingSnapshot(rootManager, swingResolver);
+        assertEquals(2, first.entries().size());
+        assertEquals(2, first.position());
+        assertEquals(
+                0,
+                settledCompound.editsReads.get(),
+                "settled compound edit (index 0 < position - 1) must not trigger MANAGER_EDITS_ALIAS reflection");
+        assertEquals(
+                1,
+                openCompound.editsReads.get(),
+                "tip compound edit (index 1 == position - 1) must still check for child growth");
+
+        // Add a 3rd edit so both index 0 and index 1 are settled; mark dirty and re-project
+        rootManager.addEdit(new AbstractUndoableEdit() {});
+        provider.observeSwing(
+                rootManager, swingResolver, dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.Kind.RECORD);
+        final HistorySnapshot second = provider.swingSnapshot(rootManager, swingResolver);
+        assertEquals(3, second.entries().size());
+        assertEquals(0, settledCompound.editsReads.get(), "settled compound at index 0 must still skip reflection");
+        assertEquals(1, openCompound.editsReads.get(), "newly settled compound at index 1 must now skip reflection");
+
+        // During an active group transaction (groupActive == true), child growth MUST still be detected
+        rootManager.groupActive = true;
+        openCompound.addEdit(new AbstractUndoableEdit() {});
+        final long decodesBeforeGroupGrowth = provider.swingDecodeCount();
+        provider.swingSnapshot(rootManager, swingResolver);
+        assertTrue(
+                openCompound.editsReads.get() > 1,
+                "active group transaction must inspect compound edits for dynamic child growth");
+        assertTrue(
+                provider.swingDecodeCount() > decodesBeforeGroupGrowth,
+                "growing compound edit during active group must invalidate cached decode and re-decode");
+    }
+
+    @Test
+    void lightweightPushObservationsStayConstantTimeWithoutFullStackProjectionAcrossDepths() {
+        final VerifiedMemberResolver nativeResolver = groupDecodingResolver();
+        final EditorHistorySnapshotProvider provider =
+                new EditorHistorySnapshotProvider(() -> Optional.of(nativeResolver), () -> 9L);
+
+        // 1) Pure push observation for 1000 standalone native edits must never traverse entries or project snapshots
+        final Manager standalone = new Manager();
+        final List<GroupEntry> entries1000 = new ArrayList<>(1000);
+        for (int i = 0; i < 1000; i++) {
+            final GroupEntry entry = groupedEntry("Edit " + i);
+            entries1000.add(entry);
+            standalone.entries.add(entry);
+            standalone.position = standalone.entries.size();
+            provider.observeStandaloneNative(
+                    standalone, nativeResolver, dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.Kind.RECORD);
+        }
+        assertEquals(1000L, provider.standaloneNativeObservationCount());
+        assertEquals(0L, provider.standaloneNativeProjectCount());
+        for (final GroupEntry entry : entries1000) {
+            assertEquals(0, entry.labelReads(), "push observation must never read entry labels");
+            assertEquals(0, entry.decodeReads(), "push observation must never decode entries");
+        }
+
+        // 2) Benchmark N = 100 vs N = 2000 for standalone native push observation (O(1) constant-time check)
+        final Manager shallow = new Manager();
+        for (int i = 0; i < 100; i++) {
+            shallow.entries.add(groupedEntry("Shallow " + i));
+        }
+        shallow.position = 100;
+
+        final Manager deep = new Manager();
+        for (int i = 0; i < 2000; i++) {
+            deep.entries.add(groupedEntry("Deep " + i));
+        }
+        deep.position = 2000;
+
+        // Warm up JIT
+        for (int i = 0; i < 200; i++) {
+            provider.observeStandaloneNative(
+                    shallow, nativeResolver, dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.Kind.RECORD);
+            provider.observeStandaloneNative(
+                    deep, nativeResolver, dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.Kind.RECORD);
+        }
+
+        final int iterations = 1000;
+        final long startShallow = System.nanoTime();
+        for (int i = 0; i < iterations; i++) {
+            provider.observeStandaloneNative(
+                    shallow, nativeResolver, dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.Kind.RECORD);
+        }
+        final long shallowNanos = System.nanoTime() - startShallow;
+
+        final long startDeep = System.nanoTime();
+        for (int i = 0; i < iterations; i++) {
+            provider.observeStandaloneNative(
+                    deep, nativeResolver, dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.Kind.RECORD);
+        }
+        final long deepNanos = System.nanoTime() - startDeep;
+
+        assertEquals(0L, provider.standaloneNativeProjectCount());
+        assertEquals(0, deep.entries.get(0).labelReads());
+        assertEquals(0, deep.entries.get(1999).labelReads());
+        // With O(N) projection, 2000 entries vs 100 entries would be ~20x slower; O(1) stays within a tight bound.
+        assertTrue(
+                deepNanos < Math.max(shallowNanos * 6L, 50_000_000L),
+                "Expected O(1) standalone push observation (shallow=" + shallowNanos + "ns, deep=" + deepNanos + "ns)");
+    }
+
     private static GroupEntry groupedEntry(final String label) {
         final GroupEntry entry = new GroupEntry(label);
         entry.children.add(new Entry("Unknown child", true));
@@ -1110,6 +1350,33 @@ class EditorHistorySnapshotProviderTest {
 
         int decodeReads() {
             return decodeReads;
+        }
+    }
+
+    public static final class CountingCompoundManager extends UndoManager {
+        private final List<UndoableEdit> trackedEdits = new ArrayList<>();
+        private final AtomicInteger editsReads = new AtomicInteger();
+        public boolean groupActive;
+
+        @Override
+        public synchronized boolean addEdit(final UndoableEdit anEdit) {
+            trackedEdits.add(anEdit);
+            return super.addEdit(anEdit);
+        }
+
+        public List<UndoableEdit> hostEdits() {
+            editsReads.incrementAndGet();
+            return trackedEdits;
+        }
+
+        @Override
+        public synchronized boolean canUndo() {
+            return !groupActive && super.canUndo();
+        }
+
+        @Override
+        public synchronized boolean canRedo() {
+            return super.canRedo();
         }
     }
 }

@@ -59,6 +59,9 @@ public final class NativeEditIngress implements AutoCloseable {
     private final HistoryLifecycleEvents historyEvents;
     private final Consumer<HistoryEntryDetail> observedDetailConsumer;
     private final CanvasMoveGesture canvasMoveGesture;
+    private final Object lifecycleLock = new Object();
+    private boolean attached;
+    private boolean demandEnabled = true;
     private final LongAdder published = new LongAdder();
 
     private static final String COMPONENT = "native-edit-ingress";
@@ -132,7 +135,42 @@ public final class NativeEditIngress implements AutoCloseable {
      */
     public void attach() {
         observer.attach();
-        canvasMoveGesture.attach();
+        synchronized (lifecycleLock) {
+            attached = true;
+            if (demandEnabled) {
+                canvasMoveGesture.attach();
+            }
+        }
+    }
+
+    /**
+     * Enables or disables observation demand for this ingress, lazily attaching or detaching the
+     * global AWT mouse listener and propagating demand state to the underlying undo observer.
+     *
+     * @param enabled {@code true} when at least one observer requires primary-document decoding
+     */
+    void setDemandEnabled(final boolean enabled) {
+        synchronized (lifecycleLock) {
+            demandEnabled = enabled;
+            observer.setDemandEnabled(enabled);
+            if (!attached) {
+                return;
+            }
+            if (enabled) {
+                canvasMoveGesture.attach();
+            } else {
+                canvasMoveGesture.detach();
+            }
+        }
+    }
+
+    /** Resynchronizes the underlying undo observer baseline on the host event thread. */
+    void syncBaseline() {
+        observer.syncBaseline();
+    }
+
+    boolean isCanvasMoveGestureAttached() {
+        return canvasMoveGesture.isAttached();
     }
 
     /**
@@ -169,7 +207,10 @@ public final class NativeEditIngress implements AutoCloseable {
     /** Removes the native listener; safe to call more than once. */
     @Override
     public void close() {
-        canvasMoveGesture.close();
+        synchronized (lifecycleLock) {
+            attached = false;
+            canvasMoveGesture.close();
+        }
         observer.close();
     }
 

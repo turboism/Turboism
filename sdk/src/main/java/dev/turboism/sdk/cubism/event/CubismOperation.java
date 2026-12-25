@@ -270,7 +270,9 @@ public enum CubismOperation {
     /** Updates a custom ArtPath brush preset in the model brush catalog. */
     UPDATE_ART_PATH_BRUSH("cubism.model.art-path.brush.update"),
     /** Deletes an unused custom ArtPath brush preset from the model brush catalog. */
-    DELETE_ART_PATH_BRUSH("cubism.model.art-path.brush.delete");
+    DELETE_ART_PATH_BRUSH("cubism.model.art-path.brush.delete"),
+    /** Rebinds an ArtMesh's texture-input extension to a model image or texture atlas region. */
+    REBIND_ARTMESH_TEXTURE_INPUT("cubism.editor.texture.rebind-art-mesh-input");
 
     private final String id;
 
