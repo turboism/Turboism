@@ -2,8 +2,10 @@ package dev.turboism.adapter.cubism.optimization.modelopen;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.image.BufferedImage;
@@ -12,9 +14,18 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.lang.ref.WeakReference;
+import java.lang.reflect.Field;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Random;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.zip.CRC32;
 import java.util.zip.Deflater;
+import java.util.zip.Inflater;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
 
@@ -104,6 +115,250 @@ final class FastPngDecoderParityTest {
     void releasesInputArrayAfterCorruptZlibStream() throws Exception {
         final WeakReference<byte[]> inputRef = decodeCorruptZlibAndReturnWeakRef();
         assertWeakReferenceCleared(inputRef, "Corrupt zlib input byte[] remained pinned in ThreadLocal Inflater");
+    }
+
+    @Test
+    void decodesMultiIdatWithZeroLengthChunksAcrossAllFiltersAndColorTypes() throws Exception {
+        final int width = 97;
+        final int height = 41;
+        final Random rng = new Random(0x2E80_1DA7L);
+        final int[] colorTypes = {2, 6};
+
+        for (final int colorType : colorTypes) {
+            final int bpp = colorType == 2 ? 3 : 4;
+            final byte[][] rawRows = new byte[height][width * bpp];
+            for (int y = 0; y < height; y++) {
+                rng.nextBytes(rawRows[y]);
+            }
+            final byte[] pngBytes = buildSyntheticPngWithZeroIdats(width, height, colorType, rawRows, 64);
+
+            final BufferedImage refRaw = ImageIO.read(new ByteArrayInputStream(pngBytes));
+            assertNotNull(refRaw);
+            final int[] expected = refRaw.getRGB(0, 0, width, height, null, 0, width);
+
+            final BufferedImage fast = FastPngDecoder.tryDecodeToIntArgb(pngBytes);
+            assertNotNull(fast, "Expected fast decode with interspersed zero-length IDATs for colorType=" + colorType);
+            assertEquals(BufferedImage.TYPE_INT_ARGB, fast.getType());
+            final int[] actual = ((DataBufferInt) fast.getRaster().getDataBuffer()).getData();
+            assertArrayEquals(expected, actual, "Pixel mismatch with zero-length IDATs for colorType=" + colorType);
+        }
+
+        // A PNG containing only zero-length IDAT chunks must return null without spinning.
+        assertNull(FastPngDecoder.tryDecodeToIntArgb(wrapPngWithSingleIdat(16, 16, 6, new byte[0])));
+    }
+
+    @Test
+    void decodesFourKTextureBitIdenticallyToImageIo() throws Exception {
+        final int width = 4096;
+        final int height = 4096;
+        final BufferedImage src = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+        final int[] srcPixels = ((DataBufferInt) src.getRaster().getDataBuffer()).getData();
+        for (int y = 0; y < height; y++) {
+            final int rowOff = y * width;
+            final int g = (y * 3) & 0xFF;
+            final int a = ((y * 7) ^ 0xA5) & 0xFF;
+            for (int x = 0; x < width; x++) {
+                final int r = (x * 5 + y) & 0xFF;
+                final int b = ((x ^ y) * 11) & 0xFF;
+                srcPixels[rowOff + x] = (a << 24) | (r << 16) | (g << 8) | b;
+            }
+        }
+        final ByteArrayOutputStream out = new ByteArrayOutputStream();
+        assertTrue(ImageIO.write(src, "png", out));
+        final byte[] pngBytes = out.toByteArray();
+
+        final BufferedImage decoded = FastPngDecoder.tryDecodeToIntArgb(pngBytes);
+        assertNotNull(decoded, "Expected fast decode for 4K RGBA texture");
+        assertEquals(BufferedImage.TYPE_INT_ARGB, decoded.getType());
+        assertArrayEquals(
+                srcPixels,
+                ((DataBufferInt) decoded.getRaster().getDataBuffer()).getData(),
+                "4K RGBA decoded pixels must match source bit-identically");
+
+        // Also verify 4K-wide RGB with all 5 filters split across multiple IDATs.
+        final int rgbHeight = 15;
+        final Random rng = new Random(0x4B_86B1L);
+        final byte[][] rgbRows = new byte[rgbHeight][width * 3];
+        for (int y = 0; y < rgbHeight; y++) {
+            rng.nextBytes(rgbRows[y]);
+        }
+        final byte[] rgbPng = buildSyntheticPng(width, rgbHeight, 2, rgbRows, 8192);
+        final BufferedImage rgbRef = ImageIO.read(new ByteArrayInputStream(rgbPng));
+        assertNotNull(rgbRef);
+        final BufferedImage rgbFast = FastPngDecoder.tryDecodeToIntArgb(rgbPng);
+        assertNotNull(rgbFast);
+        assertArrayEquals(
+                rgbRef.getRGB(0, 0, width, rgbHeight, null, 0, width),
+                ((DataBufferInt) rgbFast.getRaster().getDataBuffer()).getData(),
+                "4K-wide RGB decoded pixels must match ImageIO bit-identically");
+    }
+
+    @Test
+    void decodesWideRowsAndTrimsOversizedRowBuffersAfterSuccessAndFailure() throws Exception {
+        final Random rng = new Random(0xB16_80B5L);
+
+        // 20,000x5 RGBA: rawRowLen = 80,001 (> 64 KiB retention cap, <= 128 KiB inflate chunk).
+        final int mediumWide = 20_000;
+        final int rows = 5;
+        final byte[][] mediumRaw = new byte[rows][mediumWide * 4];
+        for (int y = 0; y < rows; y++) {
+            rng.nextBytes(mediumRaw[y]);
+        }
+        final byte[] mediumPng = buildSyntheticPng(mediumWide, rows, 6, mediumRaw, 4096);
+        final BufferedImage mediumRef = ImageIO.read(new ByteArrayInputStream(mediumPng));
+        assertNotNull(mediumRef);
+        final BufferedImage mediumFast = FastPngDecoder.tryDecodeToIntArgb(mediumPng);
+        assertNotNull(mediumFast);
+        assertArrayEquals(
+                mediumRef.getRGB(0, 0, mediumWide, rows, null, 0, mediumWide),
+                ((DataBufferInt) mediumFast.getRaster().getDataBuffer()).getData(),
+                "20,000px-wide RGBA must decode bit-identically");
+        assertEquals(
+                0,
+                FastPngDecoder.retainedPrevRowBufferLengthOnCurrentThread(),
+                "Oversized prevRow buffer (>64 KiB) must be trimmed after decode");
+        assertEquals(
+                0,
+                FastPngDecoder.retainedCurRowBufferLengthOnCurrentThread(),
+                "Oversized curRow buffer (>64 KiB) must be trimmed after decode");
+
+        // 40,000x5 RGBA: rawRowLen = 160,001 (> 128 KiB inflate chunk, exercises wide-row path).
+        final int ultraWide = 40_000;
+        final byte[][] ultraRaw = new byte[rows][ultraWide * 4];
+        for (int y = 0; y < rows; y++) {
+            rng.nextBytes(ultraRaw[y]);
+        }
+        final byte[] ultraPng = buildSyntheticPng(ultraWide, rows, 6, ultraRaw, 8192);
+        final BufferedImage ultraRef = ImageIO.read(new ByteArrayInputStream(ultraPng));
+        assertNotNull(ultraRef);
+        final BufferedImage ultraFast = FastPngDecoder.tryDecodeToIntArgb(ultraPng);
+        assertNotNull(ultraFast);
+        assertArrayEquals(
+                ultraRef.getRGB(0, 0, ultraWide, rows, null, 0, ultraWide),
+                ((DataBufferInt) ultraFast.getRaster().getDataBuffer()).getData(),
+                "40,000px-wide RGBA (> chunk buffer) must decode bit-identically");
+        assertEquals(
+                0,
+                FastPngDecoder.retainedPrevRowBufferLengthOnCurrentThread(),
+                "Ultra-wide prevRow buffer must be trimmed after decode");
+        assertEquals(
+                0,
+                FastPngDecoder.retainedCurRowBufferLengthOnCurrentThread(),
+                "Ultra-wide curRow buffer must be trimmed after decode");
+
+        // Truncated ultra-wide PNG must return null and still trim oversized row buffers in finally.
+        final byte[] fullZlib = compressPngRows(ultraWide, rows, ultraRaw);
+        final byte[] halfZlib = new byte[Math.max(1, fullZlib.length / 2)];
+        System.arraycopy(fullZlib, 0, halfZlib, 0, halfZlib.length);
+        final byte[] truncatedUltraPng = wrapPngWithSingleIdat(ultraWide, rows, 6, halfZlib);
+        assertNull(FastPngDecoder.tryDecodeToIntArgb(truncatedUltraPng));
+        assertEquals(
+                0,
+                FastPngDecoder.retainedPrevRowBufferLengthOnCurrentThread(),
+                "Ultra-wide prevRow buffer must be trimmed after failed decode");
+        assertEquals(
+                0,
+                FastPngDecoder.retainedCurRowBufferLengthOnCurrentThread(),
+                "Ultra-wide curRow buffer must be trimmed after failed decode");
+    }
+
+    @Test
+    void scratchHolderDoesNotRetainInflaterInstance() {
+        for (final Class<?> nested : FastPngDecoder.class.getDeclaredClasses()) {
+            if ("DecoderScratch".equals(nested.getSimpleName())) {
+                for (final Field field : nested.getDeclaredFields()) {
+                    assertFalse(
+                            Inflater.class.isAssignableFrom(field.getType()),
+                            "DecoderScratch must not retain an Inflater field: " + field.getName());
+                }
+            }
+        }
+    }
+
+    @Test
+    void concurrentDecodesReuseBoundedInflaterPoolAndStayBitIdentical() throws Exception {
+        final int width = 128;
+        final int height = 64;
+        final Random rng = new Random(0x1AF1_A7E5L);
+        final byte[][] rawRows = new byte[height][width * 4];
+        for (int y = 0; y < height; y++) {
+            rng.nextBytes(rawRows[y]);
+        }
+        final byte[] pngBytes = buildSyntheticPng(width, height, 6, rawRows, 1024);
+        final BufferedImage ref = ImageIO.read(new ByteArrayInputStream(pngBytes));
+        assertNotNull(ref);
+        final int[] expected = ref.getRGB(0, 0, width, height, null, 0, width);
+
+        final int callers = Math.max(16, FastPngDecoder.INFLATER_POOL_CAPACITY * 2);
+        final ExecutorService executor = Executors.newFixedThreadPool(callers);
+        final CyclicBarrier startGate = new CyclicBarrier(callers);
+        try {
+            final List<Future<int[]>> futures = new ArrayList<>(callers);
+            for (int i = 0; i < callers; i++) {
+                futures.add(executor.submit(() -> {
+                    startGate.await();
+                    final BufferedImage decoded = FastPngDecoder.tryDecodeToIntArgb(pngBytes);
+                    assertNotNull(decoded);
+                    return ((DataBufferInt) decoded.getRaster().getDataBuffer()).getData();
+                }));
+            }
+            for (final Future<int[]> future : futures) {
+                assertArrayEquals(expected, future.get(), "Concurrent fast PNG decodes must stay bit-identical");
+            }
+        } finally {
+            executor.shutdownNow();
+        }
+
+        final int pooled = FastPngDecoder.pooledInflaterCount();
+        assertTrue(pooled >= 1, "Inflater pool must retain reusable instances after concurrent burst");
+        assertTrue(
+                pooled <= FastPngDecoder.INFLATER_POOL_CAPACITY,
+                "Inflater pool must stay capped at INFLATER_POOL_CAPACITY");
+    }
+
+    @Test
+    void releaseInflaterEndsExcessAndFailedResetInstances() {
+        for (int i = 0; i < FastPngDecoder.INFLATER_POOL_CAPACITY; i++) {
+            FastPngDecoder.releaseInflater(new Inflater());
+        }
+        assertEquals(FastPngDecoder.INFLATER_POOL_CAPACITY, FastPngDecoder.pooledInflaterCount());
+
+        final AtomicInteger excessResets = new AtomicInteger();
+        final AtomicInteger excessEnds = new AtomicInteger();
+        final Inflater excess = new Inflater() {
+            @Override
+            public void reset() {
+                excessResets.incrementAndGet();
+                super.reset();
+            }
+
+            @Override
+            public void end() {
+                excessEnds.incrementAndGet();
+                super.end();
+            }
+        };
+        FastPngDecoder.releaseInflater(excess);
+        assertEquals(1, excessResets.get(), "Excess inflater must be reset before pool offer");
+        assertEquals(1, excessEnds.get(), "Excess inflater must be ended when pool is full");
+        assertEquals(FastPngDecoder.INFLATER_POOL_CAPACITY, FastPngDecoder.pooledInflaterCount());
+
+        final AtomicInteger failedEnds = new AtomicInteger();
+        final Inflater failingReset = new Inflater() {
+            @Override
+            public void reset() {
+                throw new IllegalStateException("simulated reset failure");
+            }
+
+            @Override
+            public void end() {
+                failedEnds.incrementAndGet();
+                super.end();
+            }
+        };
+        assertThrows(IllegalStateException.class, () -> FastPngDecoder.releaseInflater(failingReset));
+        assertEquals(1, failedEnds.get(), "Inflater must be ended when reset() throws");
+        assertEquals(FastPngDecoder.INFLATER_POOL_CAPACITY, FastPngDecoder.pooledInflaterCount());
     }
 
     private static WeakReference<byte[]> decodeValidPngAndReturnWeakRef(
@@ -232,6 +487,34 @@ final class FastPngDecoderParityTest {
             final byte[] slice = new byte[chunkLen];
             System.arraycopy(zbytes, off, slice, 0, chunkLen);
             writeChunk(png, "IDAT", slice);
+        }
+        writeChunk(png, "IEND", new byte[0]);
+        return png.toByteArray();
+    }
+
+    private static byte[] buildSyntheticPngWithZeroIdats(
+            final int width, final int height, final int colorType, final byte[][] rawRows, final int maxIdatChunk)
+            throws IOException {
+        final byte[] zbytes = compressPngRows(width, height, rawRows);
+
+        final ByteArrayOutputStream png = new ByteArrayOutputStream();
+        png.write(new byte[] {(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A});
+        final ByteArrayOutputStream ihdr = new ByteArrayOutputStream();
+        writeIntBe(ihdr, width);
+        writeIntBe(ihdr, height);
+        ihdr.write(8);
+        ihdr.write(colorType);
+        ihdr.write(0);
+        ihdr.write(0);
+        ihdr.write(0);
+        writeChunk(png, "IHDR", ihdr.toByteArray());
+        writeChunk(png, "IDAT", new byte[0]);
+        for (int off = 0; off < zbytes.length; off += maxIdatChunk) {
+            final int chunkLen = Math.min(maxIdatChunk, zbytes.length - off);
+            final byte[] slice = new byte[chunkLen];
+            System.arraycopy(zbytes, off, slice, 0, chunkLen);
+            writeChunk(png, "IDAT", slice);
+            writeChunk(png, "IDAT", new byte[0]);
         }
         writeChunk(png, "IEND", new byte[0]);
         return png.toByteArray();
