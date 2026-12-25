@@ -10,8 +10,16 @@ import java.util.Map;
 final class McpVisualInspectSchemas {
 
     private static final List<String> ART_MESH_MODES = List.of("texture", "deformed");
+    private static final List<String> FRAMING_MODES = List.of("roi", "targets", "full_model");
+    private static final List<String> COORDINATE_SPACES = List.of("pixel", "model");
     private static final int MAX_DIMENSION = McpMeshRasterizer.MAX_DIMENSION;
     private static final int MAX_PADDING = McpMeshRasterizer.MAX_PADDING;
+    static final int MAX_TARGET_ART_MESHES = 128;
+    static final int MAX_TARGET_DEFORMERS = 64;
+    static final int MAX_TARGET_PARTS = 64;
+    static final int MAX_PICK_POINTS = 64;
+    static final int MAX_HITS_PER_POINT = 64;
+    static final double MAX_PICK_RADIUS_PX = 64.0;
 
     private McpVisualInspectSchemas() {}
 
@@ -76,6 +84,62 @@ final class McpVisualInspectSchemas {
                 deformerOutput());
     }
 
+    static Map<String, Object> inspectDefinition() {
+        final Map<String, Object> input = object(
+                properties(
+                        entry("roi", modelRoiSchema()),
+                        entry("paddingModel", nonNegativeNumber()),
+                        entry("maxDimension", boundedInt(1, MAX_DIMENSION)),
+                        entry("width", boundedInt(1, MAX_DIMENSION)),
+                        entry("height", boundedInt(1, MAX_DIMENSION)),
+                        entry("padding", boundedInt(0, MAX_PADDING)),
+                        entry("artMeshIds", boundedArray(id(), MAX_TARGET_ART_MESHES)),
+                        entry("deformerIds", boundedArray(id(), MAX_TARGET_DEFORMERS)),
+                        entry("partIds", boundedArray(id(), MAX_TARGET_PARTS)),
+                        entry("includeHidden", booleanSchema()),
+                        entry("includeChildDeformers", booleanSchema()),
+                        entry("includeChildParts", booleanSchema()),
+                        entry("overlays", overlaysInputSchema()),
+                        entry("expectedState", McpRenderDomain.bindingSchema())),
+                List.of());
+        return definition(
+                McpVisualInspectDomain.INSPECT,
+                "Render full-model software diagnostic view with ROI and overlays",
+                "Composites the full visible model in its current evaluated pose using the software mesh rasterizer, "
+                        + "framed by an explicit model-space roi or auto-framed around artMeshIds, deformerIds, or "
+                        + "partIds with optional paddingModel. Returns an exact reversible modelToPixelTransform "
+                        + "(including visibleRoi) and supports toggleable wireframe, deformation strain heatmap, "
+                        + "chain-colored deformer hierarchy, bounding boxes, and target isolation/dimming overlays. "
+                        + "Read-only; never modifies visibility, parameters, selection, or Undo history.",
+                input,
+                inspectOutput());
+    }
+
+    static Map<String, Object> pickDefinition() {
+        final Map<String, Object> input = object(
+                properties(
+                        entry("points", nonEmptyBoundedArray(pointSchema(), MAX_PICK_POINTS)),
+                        entry("coordinateSpace", enumSchema(COORDINATE_SPACES)),
+                        entry("modelToPixelTransform", pickTransformInputSchema()),
+                        entry("radiusPx", boundedNumber(0.0, MAX_PICK_RADIUS_PX)),
+                        entry("radiusModel", nonNegativeNumber()),
+                        entry("includeHidden", booleanSchema()),
+                        entry("includeTransparent", booleanSchema()),
+                        entry("maxHitsPerPoint", boundedInt(1, MAX_HITS_PER_POINT)),
+                        entry("expectedState", McpRenderDomain.bindingSchema())),
+                List.of("points"));
+        return definition(
+                McpVisualInspectDomain.PICK,
+                "Pick ArtMeshes and deformer chains from pixel or model coordinates",
+                "Resolves one or more pixel-space points (using modelToPixelTransform from turboism.render.inspect, "
+                        + "deformer, or art_mesh) or model-space points against evaluated ArtMesh triangles on the CPU. "
+                        + "Returns intersecting ArtMeshes in top-to-bottom draw order with triangle index, barycentric "
+                        + "coordinates, sampled texture alpha, effective alpha, and parent Deformer and Part chains. "
+                        + "Read-only; never modifies model state or Undo history.",
+                input,
+                pickOutput());
+    }
+
     private static Map<String, Object> definition(
             final String name,
             final String title,
@@ -99,6 +163,128 @@ final class McpVisualInspectSchemas {
 
     private static Map<String, Object> boundedInt(final int min, final int max) {
         return Map.of("type", "integer", "minimum", min, "maximum", max);
+    }
+
+    private static Map<String, Object> nonNegativeNumber() {
+        return Map.of("type", "number", "minimum", 0);
+    }
+
+    private static Map<String, Object> boundedNumber(final double min, final double max) {
+        return Map.of("type", "number", "minimum", min, "maximum", max);
+    }
+
+    private static Map<String, Object> pointSchema() {
+        return object(properties(entry("x", numberSchema()), entry("y", numberSchema())), List.of("x", "y"));
+    }
+
+    private static Map<String, Object> modelRoiSchema() {
+        return object(
+                properties(
+                        entry("minX", numberSchema()),
+                        entry("minY", numberSchema()),
+                        entry("maxX", numberSchema()),
+                        entry("maxY", numberSchema())),
+                List.of("minX", "minY", "maxX", "maxY"));
+    }
+
+    private static Map<String, Object> overlaysInputSchema() {
+        return object(
+                properties(
+                        entry("wireframe", booleanSchema()),
+                        entry("strain", booleanSchema()),
+                        entry("deformers", booleanSchema()),
+                        entry("bounds", booleanSchema()),
+                        entry("isolate", booleanSchema()),
+                        entry("dimBackground", booleanSchema()),
+                        entry("backgroundDimOpacity", boundedNumber(0.0, 1.0)),
+                        entry("targetOnly", booleanSchema())),
+                List.of());
+    }
+
+    private static Map<String, Object> overlaysOutputSchema() {
+        return object(
+                properties(
+                        entry("wireframe", booleanSchema()),
+                        entry("strain", booleanSchema()),
+                        entry("deformers", booleanSchema()),
+                        entry("bounds", booleanSchema()),
+                        entry("isolate", booleanSchema()),
+                        entry("dimBackground", booleanSchema()),
+                        entry("backgroundDimOpacity", numberSchema()),
+                        entry("targetOnly", booleanSchema())),
+                List.of(
+                        "wireframe",
+                        "strain",
+                        "deformers",
+                        "bounds",
+                        "isolate",
+                        "dimBackground",
+                        "backgroundDimOpacity",
+                        "targetOnly"));
+    }
+
+    private static Map<String, Object> strainSummarySchema() {
+        return object(
+                properties(
+                        entry("maxStrain", numberSchema()),
+                        entry("meanStrain", numberSchema()),
+                        entry("evaluatedTriangleCount", nonNegativeInteger()),
+                        entry("highStrainTriangleCount", nonNegativeInteger()),
+                        entry("invertedTriangleCount", nonNegativeInteger())),
+                List.of(
+                        "maxStrain",
+                        "meanStrain",
+                        "evaluatedTriangleCount",
+                        "highStrainTriangleCount",
+                        "invertedTriangleCount"));
+    }
+
+    private static Map<String, Object> inspectModelToPixelTransformSchema() {
+        return object(
+                properties(
+                        entry("scale", numberSchema()),
+                        entry("offsetX", numberSchema()),
+                        entry("offsetY", numberSchema()),
+                        entry("minModelX", numberSchema()),
+                        entry("maxModelX", numberSchema()),
+                        entry("minModelY", numberSchema()),
+                        entry("maxModelY", numberSchema()),
+                        entry("visibleRoi", modelRoiSchema()),
+                        entry("imageWidth", nonNegativeInteger()),
+                        entry("imageHeight", nonNegativeInteger()),
+                        entry("formula", stringSchema()),
+                        entry("inverseFormula", stringSchema())),
+                List.of(
+                        "scale",
+                        "offsetX",
+                        "offsetY",
+                        "minModelX",
+                        "maxModelX",
+                        "minModelY",
+                        "maxModelY",
+                        "visibleRoi",
+                        "imageWidth",
+                        "imageHeight",
+                        "formula",
+                        "inverseFormula"));
+    }
+
+    private static Map<String, Object> pickTransformInputSchema() {
+        return object(
+                properties(
+                        entry("scale", numberSchema()),
+                        entry("offsetX", numberSchema()),
+                        entry("offsetY", numberSchema()),
+                        entry("minModelX", numberSchema()),
+                        entry("maxModelX", numberSchema()),
+                        entry("minModelY", numberSchema()),
+                        entry("maxModelY", numberSchema()),
+                        entry("visibleRoi", modelRoiSchema()),
+                        entry("imageWidth", nonNegativeInteger()),
+                        entry("imageHeight", nonNegativeInteger()),
+                        entry("formula", stringSchema()),
+                        entry("inverseFormula", stringSchema())),
+                List.of("scale", "offsetX", "offsetY", "minModelX", "minModelY"));
     }
 
     private static Map<String, Object> pixelBoundsSchema() {
@@ -251,5 +437,124 @@ final class McpVisualInspectSchemas {
         return oneOf(
                 object(Map.copyOf(props), List.of("ok", "width", "height", "mimeType", "byteLength", "sha256")),
                 errorOutput());
+    }
+
+    private static Map<String, Object> inspectOutput() {
+        final Map<String, Object> paramRow = object(
+                properties(
+                        entry("ordinal", nonNegativeInteger()),
+                        entry("id", stringSchema()),
+                        entry("value", numberSchema())),
+                List.of("ordinal", "id", "value"));
+        final Map<String, Object> meshRow = object(
+                properties(
+                        entry("id", stringSchema()),
+                        entry("name", stringSchema()),
+                        entry("parentDeformerId", nullableString()),
+                        entry("drawOrder", nonNegativeInteger()),
+                        entry("opacity", numberSchema()),
+                        entry("visibleInHierarchy", booleanSchema()),
+                        entry("pixelBounds", nullable(pixelBoundsSchema())),
+                        entry("overlayIndex", nonNegativeInteger())),
+                List.of("id", "name", "drawOrder", "opacity", "visibleInHierarchy", "pixelBounds"));
+        final Map<String, Object> props = new LinkedHashMap<>();
+        props.put("ok", constant(true));
+        props.put("captureId", stringSchema());
+        props.put("capturedAt", stringSchema());
+        props.put("state", McpRenderDomain.bindingSchema());
+        props.put("parameters", array(paramRow));
+        props.put("framingMode", enumSchema(FRAMING_MODES));
+        props.put("targetArtMeshIds", array(stringSchema()));
+        props.put("targetDeformerIds", array(stringSchema()));
+        props.put("targetPartIds", array(stringSchema()));
+        props.put("includeHidden", booleanSchema());
+        props.put("matchedMeshCount", nonNegativeInteger());
+        props.put("renderedMeshCount", nonNegativeInteger());
+        props.put("skippedHiddenCount", nonNegativeInteger());
+        props.put("skippedNoPixelsCount", nonNegativeInteger());
+        props.put("renderedDeformerCount", nonNegativeInteger());
+        props.put("overlays", overlaysOutputSchema());
+        props.put("strainSummary", nullable(strainSummarySchema()));
+        props.put("meshes", array(meshRow));
+        props.put("width", nonNegativeInteger());
+        props.put("height", nonNegativeInteger());
+        props.put("mimeType", stringSchema());
+        props.put("byteLength", nonNegativeInteger());
+        props.put("sha256", stringSchema());
+        props.put("renderer", stringSchema());
+        props.put("pixelCoordinates", stringSchema());
+        props.put("modelToPixelTransform", inspectModelToPixelTransformSchema());
+        return oneOf(
+                object(
+                        Map.copyOf(props),
+                        List.of("ok", "width", "height", "mimeType", "byteLength", "sha256", "modelToPixelTransform")),
+                errorOutput());
+    }
+
+    private static Map<String, Object> pickOutput() {
+        final Map<String, Object> deformerChainNode = object(
+                properties(entry("id", stringSchema()), entry("name", stringSchema()), entry("kind", stringSchema())),
+                List.of("id", "name", "kind"));
+        final Map<String, Object> partChainNode =
+                object(properties(entry("id", stringSchema()), entry("name", stringSchema())), List.of("id", "name"));
+        final Map<String, Object> uvSchema =
+                object(properties(entry("u", numberSchema()), entry("v", numberSchema())), List.of("u", "v"));
+        final Map<String, Object> hitRow = object(
+                properties(
+                        entry("artMeshId", stringSchema()),
+                        entry("name", stringSchema()),
+                        entry("drawOrder", nonNegativeInteger()),
+                        entry("opacity", numberSchema()),
+                        entry("visibleInHierarchy", booleanSchema()),
+                        entry("triangleIndex", nonNegativeInteger()),
+                        entry("vertexIndices", array(nonNegativeInteger(), 3, 3)),
+                        entry("barycentric", array(numberSchema(), 3, 3)),
+                        entry("hitModelPoint", pointSchema()),
+                        entry("distanceModel", numberSchema()),
+                        entry("distancePx", nullable(numberSchema())),
+                        entry("uv", uvSchema),
+                        entry("sampledAlpha", nullable(numberSchema())),
+                        entry("effectiveAlpha", numberSchema()),
+                        entry("parentDeformerId", nullableString()),
+                        entry("deformerChain", array(deformerChainNode)),
+                        entry("parentPartId", nullableString()),
+                        entry("partChain", array(partChainNode))),
+                List.of(
+                        "artMeshId",
+                        "name",
+                        "drawOrder",
+                        "opacity",
+                        "visibleInHierarchy",
+                        "triangleIndex",
+                        "vertexIndices",
+                        "barycentric",
+                        "hitModelPoint",
+                        "distanceModel",
+                        "distancePx",
+                        "uv",
+                        "sampledAlpha",
+                        "effectiveAlpha",
+                        "parentDeformerId",
+                        "deformerChain",
+                        "parentPartId",
+                        "partChain"));
+        final Map<String, Object> pointResult = object(
+                properties(
+                        entry("queryPoint", pointSchema()),
+                        entry("modelPoint", pointSchema()),
+                        entry("hitCount", nonNegativeInteger()),
+                        entry("hits", array(hitRow))),
+                List.of("queryPoint", "modelPoint", "hitCount", "hits"));
+        final Map<String, Object> props = new LinkedHashMap<>();
+        props.put("ok", constant(true));
+        props.put("state", McpRenderDomain.bindingSchema());
+        props.put("coordinateSpace", enumSchema(COORDINATE_SPACES));
+        props.put("radiusModel", numberSchema());
+        props.put("radiusPx", nullable(numberSchema()));
+        props.put("includeHidden", booleanSchema());
+        props.put("includeTransparent", booleanSchema());
+        props.put("evaluatedMeshCount", nonNegativeInteger());
+        props.put("results", array(pointResult));
+        return oneOf(object(Map.copyOf(props), List.of("ok", "state", "coordinateSpace", "results")), errorOutput());
     }
 }

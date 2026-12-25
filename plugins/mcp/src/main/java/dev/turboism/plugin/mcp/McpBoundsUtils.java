@@ -82,6 +82,73 @@ final class McpBoundsUtils {
         }
     }
 
+    /**
+     * Reads evaluated canvas-space vertex positions as flat {@code [x0, y0, ...]} coordinates.
+     *
+     * <p>Prefers {@link Drawable#evaluationSnapshot()} for deformer-nested meshes so parent
+     * deformer transforms are reflected, falling back to {@link Drawable#vertexPositions()}.</p>
+     */
+    static float[] evaluatedPositions(final Drawable drawable, final boolean hasParentDeformer) {
+        if (hasParentDeformer) {
+            try {
+                final ArtMeshEvaluationSnapshot evaluated = drawable.evaluationSnapshot();
+                if (evaluated.calculatedForm().isPresent()) {
+                    final List<Point2> points = evaluated.calculatedForm().get().positions();
+                    if (!points.isEmpty()) {
+                        return pointsToFloatArray(points);
+                    }
+                }
+            } catch (RuntimeException ignored) {
+                // Fall back to stored vertex positions when evaluated snapshot is unavailable.
+            }
+        }
+        try {
+            final FloatSequence positions = drawable.vertexPositions();
+            final float[] out = new float[positions.size()];
+            for (int i = 0; i < out.length; i++) {
+                out[i] = positions.get(i);
+            }
+            return out;
+        } catch (RuntimeException emptyOrMalformed) {
+            return new float[0];
+        }
+    }
+
+    /**
+     * Reads stored rest-pose vertex positions as flat {@code [x0, y0, ...]} coordinates for
+     * deformation strain diagnostics, returning {@code null} when unavailable.
+     */
+    static float[] restPositions(final Drawable drawable) {
+        try {
+            final List<Point2> points =
+                    drawable.authoringSnapshot().sourceGeometry().positions();
+            if (!points.isEmpty()) {
+                return pointsToFloatArray(points);
+            }
+        } catch (RuntimeException ignored) {
+            // Fall back to current authoring geometry when stored authoring snapshot is unavailable.
+        }
+        try {
+            final List<Point2> points = drawable.geometry().positions();
+            if (!points.isEmpty()) {
+                return pointsToFloatArray(points);
+            }
+        } catch (RuntimeException ignored) {
+            // Rest geometry unavailable on this host object.
+        }
+        return null;
+    }
+
+    private static float[] pointsToFloatArray(final List<Point2> points) {
+        final float[] out = new float[points.size() * COORDS_PER_VERTEX];
+        for (int i = 0; i < points.size(); i++) {
+            final Point2 point = points.get(i);
+            out[i * COORDS_PER_VERTEX] = point.x();
+            out[i * COORDS_PER_VERTEX + 1] = point.y();
+        }
+        return out;
+    }
+
     /** Computes combined canvas-space bounds across all ArtMeshes belonging to the requested Parts. */
     static Optional<Bounds> boundsForParts(
             final CubismModel model, final List<String> partIds, final boolean includeDescendants) {

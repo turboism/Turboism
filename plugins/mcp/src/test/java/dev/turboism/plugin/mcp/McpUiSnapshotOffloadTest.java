@@ -215,6 +215,29 @@ final class McpUiSnapshotOffloadTest {
                         "overlayCurrentMesh",
                         true),
                 fixture);
+
+        // 7. turboism.render.inspect (full-model inspect with overlays)
+        verifyToolOffloadAndParity(
+                ui,
+                fixture.visualCatalog.registration(McpVisualInspectDomain.INSPECT),
+                Map.of(
+                        "maxDimension",
+                        512,
+                        "overlays",
+                        Map.of("wireframe", true, "strain", true, "deformers", true, "bounds", true)),
+                fixture);
+
+        // 8. turboism.render.pick (CPU hit-picking in model space, JSON-only)
+        verifyToolOffloadAndParity(
+                ui,
+                fixture.visualCatalog.registration(McpVisualInspectDomain.PICK),
+                Map.of(
+                        "coordinateSpace",
+                        "model",
+                        "points",
+                        List.of(Map.of("x", 0.0, "y", 0.0), Map.of("x", 0.2, "y", -0.1))),
+                fixture,
+                false);
     }
 
     @Test
@@ -318,6 +341,15 @@ final class McpUiSnapshotOffloadTest {
             final McpRegisteredTool tool,
             final Map<String, Object> args,
             final Fixture fixture) {
+        verifyToolOffloadAndParity(ui, tool, args, fixture, true);
+    }
+
+    private static void verifyToolOffloadAndParity(
+            final InstrumentingUiScheduler ui,
+            final McpRegisteredTool tool,
+            final Map<String, Object> args,
+            final Fixture fixture,
+            final boolean expectImage) {
         assertEquals(McpExecutionAffinity.UI_THREAD, tool.affinity(), tool.name() + " must retain UI_THREAD affinity");
 
         // Warmup once so classloading/ImageIO initialization does not distort timing.
@@ -337,10 +369,14 @@ final class McpUiSnapshotOffloadTest {
         assertEquals(false, publicEnvelope.get("isError"), tool.name() + " returned error: " + publicEnvelope);
         assertEquals(1, ui.dispatchCount(), tool.name() + " should execute exactly one UI snapshot dispatch");
         assertEquals(0, fixture.offEdtHostCalls.get(), tool.name() + " must never touch host objects off the EDT");
-        assertTrue(
-                postUiNanos > uiHoldNanos,
-                tool.name() + " compute work must run after UiScheduler exits (uiHold=" + uiHoldNanos + "ns, postUi="
-                        + postUiNanos + "ns, total=" + totalNanos + "ns)");
+        if (expectImage) {
+            assertTrue(
+                    postUiNanos > uiHoldNanos,
+                    tool.name() + " compute work must run after UiScheduler exits (uiHold=" + uiHoldNanos
+                            + "ns, postUi=" + postUiNanos + "ns, total=" + totalNanos + "ns)");
+        } else {
+            assertTrue(postUiNanos > 0L, tool.name() + " compute work must run after UiScheduler exits");
+        }
 
         // Execute in-process raw path ON the UI thread (simulating an EDT caller like McpPoseGridDomain)
         // and verify byte-identical PNGs and identical structured metadata.
@@ -351,10 +387,12 @@ final class McpUiSnapshotOffloadTest {
         assertEquals(1, ui.dispatchCount(), tool.name() + " invokeRaw must not re-enqueue onto UiScheduler");
         assertEquals(0, fixture.offEdtHostCalls.get());
 
-        assertEquals(
-                extractImages(rawEnvelope),
-                extractImages(publicEnvelope),
-                tool.name() + " must produce byte-equivalent PNGs");
+        if (expectImage) {
+            assertEquals(
+                    extractImages(rawEnvelope),
+                    extractImages(publicEnvelope),
+                    tool.name() + " must produce byte-equivalent PNGs");
+        }
         assertEquals(
                 normalizeMetadata(rawEnvelope),
                 normalizeMetadata(publicEnvelope),
@@ -701,12 +739,36 @@ final class McpUiSnapshotOffloadTest {
                             case "indices" -> intSeq(indices);
                             case "geometry" -> geometry;
                             case "authoringSnapshot" -> authoringSnapshot;
+                            case "evaluationSnapshot" ->
+                                new ArtMeshEvaluationSnapshot(
+                                        new ArtMeshId(id),
+                                        "guid-" + id,
+                                        Optional.of(new ArtMeshEvaluationSnapshot.Form(
+                                                geometry.positions(), 100 + index * 10, "CANVAS", true)),
+                                        new ArtMeshEvaluationSnapshot.ParameterState(0, List.of()),
+                                        new ArtMeshEvaluationSnapshot.ParameterState(0, List.of()),
+                                        0L);
                             default -> throw new UnsupportedOperationException(m.getName());
                         };
                     });
         }
 
         private Deformer deformerProxy(final String id, final String name, final String parentId) {
+            final List<Point2> pts = List.of(
+                    new Point2(-1.0F, -1.0F), new Point2(1.0F, -1.0F), new Point2(-1.0F, 1.0F), new Point2(1.0F, 1.0F));
+            final WarpEvaluationSnapshot warpSnap = new WarpEvaluationSnapshot(
+                    new DeformerId(id),
+                    "guid-" + id,
+                    1,
+                    1,
+                    false,
+                    pts,
+                    pts,
+                    Optional.empty(),
+                    false,
+                    true,
+                    false,
+                    false);
             return (Deformer) Proxy.newProxyInstance(
                     WarpDeformer.class.getClassLoader(), new Class<?>[] {WarpDeformer.class}, (p, m, a) -> {
                         checkUiThread();
@@ -715,6 +777,9 @@ final class McpUiSnapshotOffloadTest {
                             case "name" -> name;
                             case "parentDeformerId" ->
                                 parentId == null ? Optional.empty() : Optional.of(new DeformerId(parentId));
+                            case "parentPartId" -> Optional.empty();
+                            case "visible", "visibleInHierarchy" -> true;
+                            case "evaluationSnapshot" -> warpSnap;
                             default -> throw new UnsupportedOperationException(m.getName());
                         };
                     });
