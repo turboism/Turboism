@@ -365,6 +365,46 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
         return failure;
     }
 
+    /**
+     * Returns expected matched-site count across all topology/visibility mutation hook owners in this artifact.
+     *
+     * @return expected topology/visibility hook site count
+     */
+    public int expectedTopologyHookSites() {
+        int sum = 0;
+        for (final Map.Entry<String, List<MethodSpec>> entry : specsByOwner.entrySet()) {
+            if (WarpDeformEditTarget.isTopologyHookOwner(entry.getKey())) {
+                sum += entry.getValue().size();
+            }
+        }
+        return sum;
+    }
+
+    /**
+     * Returns observed matched-site count across all topology/visibility mutation hook owners in this artifact.
+     *
+     * @return matched topology/visibility hook site count observed so far
+     */
+    public int matchedTopologyHookSites() {
+        int sum = 0;
+        for (final String owner : specsByOwner.keySet()) {
+            if (WarpDeformEditTarget.isTopologyHookOwner(owner)) {
+                sum += matchesByOwner.getOrDefault(owner, 0);
+            }
+        }
+        return sum;
+    }
+
+    /**
+     * Returns whether every required topology/visibility mutation hook for this artifact has been woven cleanly.
+     *
+     * @return {@code true} when all topology/visibility mutation hooks matched without refusal
+     */
+    public boolean topologyHooksReady() {
+        final int expected = expectedTopologyHookSites();
+        return failure == null && expected > 0 && matchedTopologyHookSites() == expected;
+    }
+
     @Override
     public byte[] transform(
             final Module module,
@@ -633,7 +673,12 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
                     out, WarpDeformEditTarget.REINIT_METHOD.equals(methodName));
         }
         if (WarpDeformEditTarget.AC_DEFORMER_SOURCE_OWNER.equals(owner)) {
-            return new EditSubtreeMethodWeavers.DeformerSourceMutationAdapter(out);
+            if (WarpDeformEditTarget.SET_TARGET_DEFORMER_GUID_METHOD.equals(methodName)) {
+                return new EditSubtreeMethodWeavers.EpochIncrementEntryAdapter(
+                        out, EditSubtreeBridge.TOPOLOGY_MUTATION_EPOCH_PROPERTY, false);
+            }
+            return new EditSubtreeMethodWeavers.DeformerSourceMutationAdapter(
+                    out, WarpDeformEditTarget.REINIT_METHOD.equals(methodName));
         }
         if (WarpDeformEditTarget.ART_MESH_OWNER.equals(owner)) {
             return new EditSubtreeMethodWeavers.LocalMeshEpochEntryAdapter(
@@ -649,10 +694,16 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
                 || WarpDeformEditTarget.AC_DRAWABLE_FORM_OWNER.equals(owner)) {
             return new EditSubtreeMethodWeavers.LocalMeshEpochEntryAdapter(out, true, false, true);
         }
-        if (WarpDeformEditTarget.AC_CONTROLLABLE_SOURCE_OWNER.equals(owner)
-                || WarpDeformEditTarget.GMESH_CONTAINER_OWNER.equals(owner)
+        if (WarpDeformEditTarget.AC_CONTROLLABLE_SOURCE_OWNER.equals(owner)) {
+            return new EditSubtreeMethodWeavers.LocalMeshEpochEntryAdapter(out, false, false, false, true);
+        }
+        if (WarpDeformEditTarget.GMESH_CONTAINER_OWNER.equals(owner)
                 || WarpDeformEditTarget.GMESH2_OWNER.equals(owner)) {
             return new EditSubtreeMethodWeavers.LocalMeshEpochEntryAdapter(out, false, false, false);
+        }
+        if (WarpDeformEditTarget.isTopologyHookOwner(owner)) {
+            return new EditSubtreeMethodWeavers.EpochIncrementEntryAdapter(
+                    out, EditSubtreeBridge.TOPOLOGY_MUTATION_EPOCH_PROPERTY, false);
         }
         if (WarpDeformEditTarget.KEYFORM_BINDING_SOURCE_OWNER.equals(owner)) {
             if (WarpDeformEditTarget.GET_KEY_INDICES_IN_RANGE_METHOD.equals(methodName)) {
@@ -744,7 +795,166 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
                                 WarpDeformEditTarget.SET_UPDATED_FLAG_METHOD,
                                 WarpDeformEditTarget.VOID_NO_ARG_DESCRIPTOR),
                         new MethodSpec(
+                                WarpDeformEditTarget.SET_TARGET_DEFORMER_GUID_METHOD,
+                                WarpDeformEditTarget.SET_TARGET_DEFORMER_GUID_DESCRIPTOR),
+                        new MethodSpec(
                                 WarpDeformEditTarget.REINIT_METHOD, WarpDeformEditTarget.KEYFORM_REINIT_DESCRIPTOR));
+            case WarpDeformEditTarget.AC_DRAWABLE_SOURCE_OWNER ->
+                List.of(
+                        new MethodSpec(
+                                WarpDeformEditTarget.SET_TARGET_DEFORMER_GUID_METHOD,
+                                WarpDeformEditTarget.SET_TARGET_DEFORMER_GUID_DESCRIPTOR),
+                        new MethodSpec(
+                                WarpDeformEditTarget.REINIT_METHOD, WarpDeformEditTarget.KEYFORM_REINIT_DESCRIPTOR));
+            case WarpDeformEditTarget.MODEL_OWNER ->
+                List.of(
+                        new MethodSpec(
+                                WarpDeformEditTarget.REINIT_MODEL_INSTANCE_METHOD,
+                                WarpDeformEditTarget.VOID_NO_ARG_DESCRIPTOR),
+                        new MethodSpec(
+                                WarpDeformEditTarget.UPDATE_DICTIONARIES_METHOD,
+                                WarpDeformEditTarget.VOID_NO_ARG_DESCRIPTOR),
+                        new MethodSpec(
+                                WarpDeformEditTarget.SET_MODEL_SOURCE_METHOD,
+                                WarpDeformEditTarget.SET_MODEL_SOURCE_DESCRIPTOR),
+                        new MethodSpec(
+                                WarpDeformEditTarget.DISPOSE_METHOD, WarpDeformEditTarget.VOID_NO_ARG_DESCRIPTOR));
+            case WarpDeformEditTarget.MODEL_SOURCE_OWNER ->
+                List.of(
+                        new MethodSpec(
+                                WarpDeformEditTarget.ADD_CONTROLLABLE_SOURCE_METHOD,
+                                WarpDeformEditTarget.CONTROLLABLE_SOURCE_PARAM_DESCRIPTOR),
+                        new MethodSpec(
+                                WarpDeformEditTarget.REMOVE_CONTROLLABLE_SOURCE_METHOD,
+                                WarpDeformEditTarget.CONTROLLABLE_SOURCE_PARAM_DESCRIPTOR),
+                        new MethodSpec(
+                                WarpDeformEditTarget.UPDATE_MODEL_INSTANCES_METHOD,
+                                WarpDeformEditTarget.VOID_NO_ARG_DESCRIPTOR),
+                        new MethodSpec(
+                                WarpDeformEditTarget.UPDATE_VISIBLE_LOCK_HIERARCHY_METHOD,
+                                WarpDeformEditTarget.VOID_NO_ARG_DESCRIPTOR),
+                        new MethodSpec(
+                                WarpDeformEditTarget.REINIT_METHOD, WarpDeformEditTarget.KEYFORM_REINIT_DESCRIPTOR),
+                        new MethodSpec(
+                                WarpDeformEditTarget.DESERIALIZE_METHOD, WarpDeformEditTarget.DESERIALIZE_DESCRIPTOR));
+            case WarpDeformEditTarget.PART_OWNER ->
+                List.of(
+                        new MethodSpec(
+                                WarpDeformEditTarget.SET_VISIBLE_METHOD, WarpDeformEditTarget.SET_BOOLEAN_DESCRIPTOR),
+                        new MethodSpec(
+                                WarpDeformEditTarget.SET_INTERPOLATED_FORM_METHOD,
+                                WarpDeformEditTarget.PART_FORM_PARAM_DESCRIPTOR));
+            case WarpDeformEditTarget.PART_SOURCE_OWNER ->
+                List.of(
+                        new MethodSpec(
+                                WarpDeformEditTarget.ADD_CHILD_METHOD, WarpDeformEditTarget.ADD_CHILD_DESCRIPTOR),
+                        new MethodSpec(
+                                WarpDeformEditTarget.REMOVE_CHILD_METHOD,
+                                WarpDeformEditTarget.CONTROLLABLE_SOURCE_PARAM_DESCRIPTOR),
+                        new MethodSpec(
+                                WarpDeformEditTarget.REMOVE_CHILD_AT_METHOD, WarpDeformEditTarget.SET_INT_DESCRIPTOR),
+                        new MethodSpec(
+                                WarpDeformEditTarget.REMOVE_ALL_CHILDREN_METHOD,
+                                WarpDeformEditTarget.VOID_NO_ARG_DESCRIPTOR),
+                        new MethodSpec(
+                                WarpDeformEditTarget.SET_VISIBLE_AND_LOCK_IN_HIERARCHY_METHOD,
+                                WarpDeformEditTarget.VOID_NO_ARG_DESCRIPTOR),
+                        new MethodSpec(
+                                WarpDeformEditTarget.REINIT_METHOD, WarpDeformEditTarget.KEYFORM_REINIT_DESCRIPTOR));
+            case WarpDeformEditTarget.PART_FORM_OWNER ->
+                List.of(
+                        new MethodSpec(
+                                WarpDeformEditTarget.SET_DRAW_ORDER_METHOD, WarpDeformEditTarget.SET_INT_DESCRIPTOR),
+                        new MethodSpec(
+                                WarpDeformEditTarget.SET_RAW_DRAW_ORDER_METHOD,
+                                WarpDeformEditTarget.SET_FLOAT_DESCRIPTOR),
+                        new MethodSpec(
+                                WarpDeformEditTarget.REINIT_METHOD, WarpDeformEditTarget.KEYFORM_REINIT_DESCRIPTOR));
+            case WarpDeformEditTarget.GLUE_SOURCE_OWNER ->
+                List.of(
+                        new MethodSpec(
+                                WarpDeformEditTarget.SET_TARGET_ARTMESH_A_GUID_METHOD,
+                                WarpDeformEditTarget.SET_DRAWABLE_GUID_DESCRIPTOR),
+                        new MethodSpec(
+                                WarpDeformEditTarget.SET_TARGET_ARTMESH_B_GUID_METHOD,
+                                WarpDeformEditTarget.SET_DRAWABLE_GUID_DESCRIPTOR),
+                        new MethodSpec(
+                                WarpDeformEditTarget.REINIT_METHOD, WarpDeformEditTarget.KEYFORM_REINIT_DESCRIPTOR));
+            case WarpDeformEditTarget.DRAWABLE_SOURCE_SET_OWNER ->
+                List.of(
+                        new MethodSpec(
+                                WarpDeformEditTarget.SET_ADD_METHOD, WarpDeformEditTarget.DRAWABLE_SET_ADD_DESCRIPTOR),
+                        new MethodSpec(
+                                WarpDeformEditTarget.SET_REMOVE_METHOD,
+                                WarpDeformEditTarget.DRAWABLE_SET_REMOVE_DESCRIPTOR),
+                        new MethodSpec(
+                                WarpDeformEditTarget.SET_REMOVE_AT_METHOD, WarpDeformEditTarget.SET_INT_DESCRIPTOR),
+                        new MethodSpec(
+                                WarpDeformEditTarget.SET_CLEAR_METHOD, WarpDeformEditTarget.VOID_NO_ARG_DESCRIPTOR),
+                        new MethodSpec(
+                                WarpDeformEditTarget.REINIT_METHOD, WarpDeformEditTarget.KEYFORM_REINIT_DESCRIPTOR),
+                        new MethodSpec(
+                                WarpDeformEditTarget.DESERIALIZE_METHOD, WarpDeformEditTarget.DESERIALIZE_DESCRIPTOR));
+            case WarpDeformEditTarget.DEFORMER_SOURCE_SET_OWNER ->
+                List.of(
+                        new MethodSpec(
+                                WarpDeformEditTarget.SET_ADD_METHOD, WarpDeformEditTarget.DEFORMER_SET_ADD_DESCRIPTOR),
+                        new MethodSpec(
+                                WarpDeformEditTarget.SET_REMOVE_METHOD,
+                                WarpDeformEditTarget.DEFORMER_SET_REMOVE_DESCRIPTOR),
+                        new MethodSpec(
+                                WarpDeformEditTarget.SET_REMOVE_AT_METHOD, WarpDeformEditTarget.SET_INT_DESCRIPTOR),
+                        new MethodSpec(
+                                WarpDeformEditTarget.SET_CLEAR_METHOD, WarpDeformEditTarget.VOID_NO_ARG_DESCRIPTOR),
+                        new MethodSpec(
+                                WarpDeformEditTarget.REINIT_METHOD, WarpDeformEditTarget.KEYFORM_REINIT_DESCRIPTOR),
+                        new MethodSpec(
+                                WarpDeformEditTarget.DESERIALIZE_METHOD, WarpDeformEditTarget.DESERIALIZE_DESCRIPTOR));
+            case WarpDeformEditTarget.AFFECTER_SOURCE_SET_OWNER ->
+                List.of(
+                        new MethodSpec(
+                                WarpDeformEditTarget.SET_ADD_METHOD, WarpDeformEditTarget.AFFECTER_SET_ADD_DESCRIPTOR),
+                        new MethodSpec(
+                                WarpDeformEditTarget.SET_REMOVE_METHOD,
+                                WarpDeformEditTarget.AFFECTER_SET_REMOVE_DESCRIPTOR),
+                        new MethodSpec(
+                                WarpDeformEditTarget.SET_REMOVE_AT_METHOD, WarpDeformEditTarget.SET_INT_DESCRIPTOR),
+                        new MethodSpec(
+                                WarpDeformEditTarget.SET_CLEAR_METHOD, WarpDeformEditTarget.VOID_NO_ARG_DESCRIPTOR),
+                        new MethodSpec(
+                                WarpDeformEditTarget.REINIT_METHOD, WarpDeformEditTarget.KEYFORM_REINIT_DESCRIPTOR),
+                        new MethodSpec(
+                                WarpDeformEditTarget.DESERIALIZE_METHOD, WarpDeformEditTarget.DESERIALIZE_DESCRIPTOR));
+            case WarpDeformEditTarget.PART_SOURCE_SET_OWNER ->
+                List.of(
+                        new MethodSpec(
+                                WarpDeformEditTarget.SET_ADD_METHOD, WarpDeformEditTarget.PART_SET_ADD_DESCRIPTOR),
+                        new MethodSpec(
+                                WarpDeformEditTarget.SET_REMOVE_METHOD,
+                                WarpDeformEditTarget.PART_SET_REMOVE_DESCRIPTOR),
+                        new MethodSpec(
+                                WarpDeformEditTarget.SET_REMOVE_AT_METHOD, WarpDeformEditTarget.SET_INT_DESCRIPTOR),
+                        new MethodSpec(
+                                WarpDeformEditTarget.SET_CLEAR_METHOD, WarpDeformEditTarget.VOID_NO_ARG_DESCRIPTOR),
+                        new MethodSpec(
+                                WarpDeformEditTarget.REINIT_METHOD, WarpDeformEditTarget.KEYFORM_REINIT_DESCRIPTOR),
+                        new MethodSpec(
+                                WarpDeformEditTarget.DESERIALIZE_METHOD, WarpDeformEditTarget.DESERIALIZE_DESCRIPTOR));
+            case WarpDeformEditTarget.ALIAS_SOURCE_SET_OWNER ->
+                List.of(
+                        new MethodSpec(
+                                WarpDeformEditTarget.SET_ADD_METHOD, WarpDeformEditTarget.ALIAS_SET_ADD_DESCRIPTOR),
+                        new MethodSpec(
+                                WarpDeformEditTarget.SET_REMOVE_METHOD,
+                                WarpDeformEditTarget.ALIAS_SET_REMOVE_DESCRIPTOR),
+                        new MethodSpec(
+                                WarpDeformEditTarget.SET_REMOVE_AT_METHOD, WarpDeformEditTarget.SET_INT_DESCRIPTOR),
+                        new MethodSpec(
+                                WarpDeformEditTarget.SET_CLEAR_METHOD, WarpDeformEditTarget.VOID_NO_ARG_DESCRIPTOR),
+                        new MethodSpec(
+                                WarpDeformEditTarget.REINIT_METHOD, WarpDeformEditTarget.KEYFORM_REINIT_DESCRIPTOR),
+                        new MethodSpec(
+                                WarpDeformEditTarget.DESERIALIZE_METHOD, WarpDeformEditTarget.DESERIALIZE_DESCRIPTOR));
             case WarpDeformEditTarget.ART_MESH_OWNER ->
                 List.of(
                         new MethodSpec(
