@@ -63,9 +63,7 @@ class HostClassCatalogSnapshotTest {
         assertTrue(tableNames.contains("ow-model-settings"), "Expected ow-model-settings table");
         assertTrue(tableNames.contains("motion-import"), "Expected motion-import table");
         assertTrue(tableNames.contains("ui-host-readiness"), "Expected ui-host-readiness table");
-        assertTrue(
-                tableNames.contains("animation-parameter-bookmark"),
-                "Expected animation-parameter-bookmark table");
+        assertTrue(tableNames.contains("animation-parameter-bookmark"), "Expected animation-parameter-bookmark table");
 
         final Map<String, Map<String, List<String>>> resolved = new TreeMap<>();
         for (final String name : tableNames) {
