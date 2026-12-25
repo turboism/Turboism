@@ -72,6 +72,48 @@ final class RecentProjectBoardPluginTest {
     }
 
     @Test
+    void coldStartHostReadinessCallbackDispatchesBoardRefreshAndUnsubscribesOnDisable() {
+        final RecentFileSummary file = new RecentFileSummary(new RecentFileId("cold-1"), "Cold.cmo3");
+        final RecordingRecentFiles recentFiles = new RecordingRecentFiles(List.of(file));
+        final List<EmbeddedPanelContribution> contributions = new CopyOnWriteArrayList<>();
+        final List<Runnable> readyListeners = new CopyOnWriteArrayList<>();
+        final AtomicInteger unsubscribed = new AtomicInteger();
+        final UiHostCapabilityService uiHost = (UiHostCapabilityService) Proxy.newProxyInstance(
+                UiHostCapabilityService.class.getClassLoader(),
+                new Class<?>[] {UiHostCapabilityService.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "isAvailable" -> true;
+                    case "contributeRecentProjectBoard" -> {
+                        contributions.add((EmbeddedPanelContribution) args[0]);
+                        yield (Registration) () -> {};
+                    }
+                    case "onUiHostReady" -> {
+                        final Runnable listener = (Runnable) args[0];
+                        readyListeners.add(listener);
+                        yield (Registration) () -> {
+                            readyListeners.remove(listener);
+                            unsubscribed.incrementAndGet();
+                        };
+                    }
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
+        final RecentProjectBoardPlugin plugin = new RecentProjectBoardPlugin();
+
+        plugin.init(context(recentFiles, uiHost, new ArrayList<>()));
+        plugin.enable();
+
+        assertEquals(1, contributions.size(), "initial enable refresh");
+        assertEquals(1, readyListeners.size(), "enable must subscribe to host UI readiness");
+
+        readyListeners.get(0).run();
+        assertEquals(2, contributions.size(), "host readiness signal must trigger a board refresh");
+
+        plugin.disable();
+        assertEquals(1, unsubscribed.get(), "disable must close the host readiness subscription");
+        assertTrue(readyListeners.isEmpty());
+    }
+
+    @Test
     void animationProjectCardsRenderNativeHostIconWithoutDeleteControlAndRefreshOnDocumentEvents() {
         final RecentFileSummary model = new RecentFileSummary(new RecentFileId("model-1"), "Hero.cmo3");
         final RecentFileSummary animation = new RecentFileSummary(new RecentFileId("anim-1"), "Intro.can3");
@@ -1209,6 +1251,7 @@ final class RecentProjectBoardPluginTest {
                         yield (Registration) () -> contributions.remove(contribution);
                     }
                     case "isAvailable" -> true;
+                    case "onUiHostReady" -> (Registration) () -> {};
                     case "createNewAnimationProject" -> {
                         animationCalls.incrementAndGet();
                         yield true;

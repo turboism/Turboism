@@ -6839,6 +6839,34 @@
         "memberKind": "method"
       }
     },
+    "ui-host-readiness.json": {
+      "glEventListenerClass": {
+        "kind": "class"
+      },
+      "glInitMethod": {
+        "owner": "com/live2d/graphics3d/view/glWrapper/GLJPanelWrapper$c",
+        "memberKind": "method"
+      },
+      "glReshapeMethod": {
+        "owner": "com/live2d/graphics3d/view/glWrapper/GLJPanelWrapper$c",
+        "memberKind": "method"
+      },
+      "glWrapperClass": {
+        "kind": "class"
+      },
+      "mainFrameClass": {
+        "kind": "class"
+      },
+      "menuBarClass": {
+        "kind": "class"
+      },
+      "menuClass": {
+        "kind": "class"
+      },
+      "openGlViewportClass": {
+        "kind": "literal"
+      }
+    },
     "warp-alt-mirror.json": {
       "greenDeltaMethod": {
         "owner": "com/live2d/cubism/view/context/actionManager/N",

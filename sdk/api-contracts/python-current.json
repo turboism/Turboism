@@ -77356,6 +77356,21 @@
                 "return_annotation": "_sdk_plugin.Registration"
               }
             ],
+            "on_ui_host_ready": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "Callable[[], None]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "listener"
+                  }
+                ],
+                "return_annotation": "_sdk_plugin.Registration"
+              }
+            ],
             "open_card_window": [
               {
                 "is_async": false,

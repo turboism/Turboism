@@ -539,8 +539,10 @@ class SelectionObservationPublisherTest {
     }
 
     @Test
-    void fallbackKeepsObservationAliveWithoutTheHostGateButReadsOncePerObservation() throws Exception {
-        // No woven gate on this host: the fallback interval is the only trigger, so reads continue.
+    void missingHostGateLogsDegradationDiagnosticAndNeverPollsWhileIdle() throws Exception {
+        // Without the woven host gate, observation does not fall back to periodic polling:
+        // it runs on demand (initial subscription + explicit/event triggers) and logs a
+        // structured degradation diagnostic.
         final Object previousGate = removeHostGate();
         final MutableProjectWorkspace workspace = new MutableProjectWorkspace();
         workspace.openDocument(modelDocument("doc-1", "model-1"));
@@ -549,13 +551,31 @@ class SelectionObservationPublisherTest {
             selectionCalls.incrementAndGet();
             return HostSnapshotSource.HostSelection.empty();
         });
+        final List<String> diagnostics = new java.util.concurrent.CopyOnWriteArrayList<>();
+        dev.turboism.runtime.log.RuntimeDiagnostics.install((level, component, message, failure) -> {
+            if ("selection-observation".equals(component)) {
+                diagnostics.add(level + ":" + message);
+            }
+        });
         try {
             harness(source);
             subscribe("plugin.alpha", new ArrayList<>(), new CountDownLatch(1));
 
             Await.condition(
-                    "the fallback interval must keep observing without the host gate",
-                    () -> selectionCalls.get() >= 3,
+                    "initial subscription demand must still trigger one observation",
+                    () -> selectionCalls.get() == 1,
+                    Duration.ofSeconds(5));
+            Thread.sleep(200L);
+            assertEquals(1, selectionCalls.get(), "missing host gate must not start periodic background polling");
+            assertTrue(
+                    diagnostics.stream().anyMatch(entry -> entry.contains("SELECTION_OBSERVATION_DEGRADED")),
+                    "missing host gate must emit a structured degradation diagnostic: " + diagnostics);
+
+            // Explicit on-demand re-trigger still works cleanly.
+            publisher.requestObservation();
+            Await.condition(
+                    "explicit on-demand re-trigger must run one observation",
+                    () -> selectionCalls.get() == 2,
                     Duration.ofSeconds(5));
             publisher.close();
             lane.close();
@@ -570,6 +590,7 @@ class SelectionObservationPublisherTest {
                     workspace.activeProjectAndDocumentCalls.get(),
                     "observations must not call activeProjectAndDocument()");
         } finally {
+            dev.turboism.runtime.log.RuntimeDiagnostics.clear();
             restoreGate(previousGate);
         }
     }
@@ -581,7 +602,7 @@ class SelectionObservationPublisherTest {
         lane = new SharedAsyncHostReadLane(16);
         broker = new RuntimeEventBroker(scheduler);
         publisher = new SelectionObservationPublisher(
-                source, lane, scheduler, broker, broker.observationBaseline(SelectionObservation.class), FAST);
+                source, lane, scheduler, broker, broker.observationBaseline(SelectionObservation.class));
         // The woven host gate reports every selection change; the fixtures stand in for it.
         final Runnable demand = publisher::requestObservation;
         if (source instanceof MutableHostSource mutable) {
