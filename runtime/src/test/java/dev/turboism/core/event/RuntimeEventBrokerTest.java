@@ -105,6 +105,32 @@ class RuntimeEventBrokerTest {
     }
 
     @Test
+    void subscriptionDemandListenerNotifiesOnSubscribeUnsubscribeAndOwnerClose() {
+        final RuntimeScheduler scheduler = scheduler();
+        final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+        final List<String> notifications = new ArrayList<>();
+        broker.addSubscriptionDemandListener(
+                type -> notifications.add(type.getSimpleName() + ":" + broker.hasObserversFor(SubTestEvent.class)));
+
+        final RuntimeEventBroker.Owner firstOwner = broker.admit("demand-notify-first");
+        firstOwner.activate();
+        final Registration firstReg = broker.subscribe(firstOwner.key(), SubTestEvent.class, ignored -> {});
+        firstReg.close();
+        // Idempotent second close must not emit a duplicate notification.
+        firstReg.close();
+
+        final RuntimeEventBroker.Owner secondOwner = broker.admit("demand-notify-second");
+        secondOwner.activate();
+        broker.subscribe(secondOwner.key(), ParentTestEvent.class, ignored -> {});
+        secondOwner.beginClosing();
+
+        assertEquals(
+                List.of("SubTestEvent:true", "SubTestEvent:false", "ParentTestEvent:true", "ParentTestEvent:false"),
+                notifications);
+        scheduler.shutdown();
+    }
+
+    @Test
     void closedRegistrationDoesNotChangePublicationSnapshot() throws Exception {
         final RuntimeScheduler scheduler = scheduler();
         final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);

@@ -156,4 +156,34 @@ class PluginReadmeRendererTest {
         assertTrue(html.contains("left &lt; right"));
         assertTrue(html.contains("&quot;ok&quot;"));
     }
+
+    @Test
+    void rendersApprovedHttpsPreviewImagesWithEscapedAttributes() {
+        final String html = PluginReadmeRenderer.render(
+                "![Preview \"1\" <tag>](https://raw.githubusercontent.com/turboism/demo/main/preview.png)");
+
+        assertTrue(html.contains("<img src=\"https://raw.githubusercontent.com/turboism/demo/main/preview.png\""));
+        assertTrue(html.contains("alt=\"Preview &quot;1&quot; &lt;tag&gt;\""));
+        assertTrue(html.contains("style=\"max-width:100%;\""));
+        assertFalse(html.contains("<tag>"));
+    }
+
+    @Test
+    void fallsBackSafelyForUnapprovedImageHostsAndUnsafeSchemes() {
+        final String html = PluginReadmeRenderer.render("""
+            ![External](https://evil.example/tracker.png)
+            ![Insecure](http://raw.githubusercontent.com/turboism/demo/main/a.png)
+            ![Local](file:///etc/passwd)
+            ![Script](javascript:alert(1))
+            ![Data](data:image/png;base64,AAAA)
+            ![Inject](https://plugins.turboism.dev/img.png" onclick="alert(1))
+            """);
+
+        assertFalse(html.contains("<img "));
+        assertFalse(html.contains("\" onclick="));
+        assertTrue(html.contains("&quot;"));
+        assertTrue(html.contains("External"));
+        assertTrue(html.contains("Insecure"));
+        assertTrue(html.contains("Local"));
+    }
 }

@@ -196,4 +196,29 @@ class ReflectAccessTest {
         // Host method the runtime may not open.
         assertNull(ReflectAccess.tryInvokeZeroArg("host text", "isLatin1"));
     }
+
+    @Test
+    void hierarchyAndDeclaredMembersUpWalkSuperclassesAndCachePerClass() {
+        assertEquals(java.util.List.of(), ReflectAccess.hierarchy(null));
+        assertEquals(java.util.List.of(), ReflectAccess.declaredFieldsUp(null));
+        assertEquals(java.util.List.of(), ReflectAccess.declaredMethodsUp(null));
+
+        final java.util.List<Class<?>> chain = ReflectAccess.hierarchy(Derived.class);
+        assertEquals(java.util.List.of(Derived.class, Base.class, Object.class), chain);
+        assertSame(chain, ReflectAccess.hierarchy(Derived.class));
+
+        final java.util.List<Field> fields = ReflectAccess.declaredFieldsUp(Derived.class);
+        assertSame(fields, ReflectAccess.declaredFieldsUp(Derived.class));
+        final java.util.List<String> fieldNames =
+                fields.stream().map(Field::getName).toList();
+        assertEquals(true, fieldNames.indexOf("own") >= 0);
+        assertEquals(true, fieldNames.indexOf("inherited") > fieldNames.indexOf("own"));
+
+        final java.util.List<Method> methods = ReflectAccess.declaredMethodsUp(Derived.class);
+        assertSame(methods, ReflectAccess.declaredMethodsUp(Derived.class));
+        final java.util.List<String> methodNames =
+                methods.stream().map(Method::getName).toList();
+        assertEquals(true, methodNames.contains("ownMethod"));
+        assertEquals(true, methodNames.contains("inheritedMethod"));
+    }
 }
