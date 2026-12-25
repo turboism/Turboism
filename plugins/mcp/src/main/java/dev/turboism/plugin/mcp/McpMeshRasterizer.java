@@ -704,7 +704,6 @@ final class McpMeshRasterizer {
         return out;
     }
 
-
     /**
      * Composites a full-model software diagnostic view framed by an explicit ROI or target meshes,
      * with toggleable wireframe, deformation strain, chain-colored deformer hierarchy, bounding-box,
