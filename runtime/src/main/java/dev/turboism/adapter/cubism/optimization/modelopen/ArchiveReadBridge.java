@@ -8,6 +8,7 @@ import java.io.InputStream;
 import java.util.Collections;
 import java.util.Map;
 import java.util.WeakHashMap;
+import java.util.concurrent.ArrayBlockingQueue;
 import java.util.zip.CRC32;
 import java.util.zip.DataFormatException;
 import java.util.zip.Inflater;
@@ -66,8 +67,14 @@ public final class ArchiveReadBridge {
     private static final int SHIFT_TWO_BYTES = 16;
     private static final int SHIFT_THREE_BYTES = 24;
     private static final int ONE_BYTE_PROBE = 1;
+    private static final int MIN_INFLATER_POOL_CAPACITY = 1;
+    private static final int MAX_INFLATER_POOL_CAPACITY = 8;
 
-    private static final ThreadLocal<Inflater> RAW_INFLATER = ThreadLocal.withInitial(() -> new Inflater(true));
+    static final int RAW_INFLATER_POOL_CAPACITY = Math.max(
+            MIN_INFLATER_POOL_CAPACITY,
+            Math.min(MAX_INFLATER_POOL_CAPACITY, Runtime.getRuntime().availableProcessors()));
+    private static final ArrayBlockingQueue<Inflater> RAW_INFLATER_POOL =
+            new ArrayBlockingQueue<>(RAW_INFLATER_POOL_CAPACITY);
     private static final Map<Object, ArchivePrefetchSession> PREFETCH_SESSIONS =
             Collections.synchronizedMap(new WeakHashMap<>());
 
@@ -322,8 +329,7 @@ public final class ArchiveReadBridge {
 
     private static byte[] extractDeflated(
             final byte[] zipBytes, final int dataOff, final int compLen, final int outLen, final long expectedCrc) {
-        final Inflater inflater = RAW_INFLATER.get();
-        inflater.reset();
+        final Inflater inflater = acquireRawInflater();
         try {
             inflater.setInput(zipBytes, dataOff, compLen);
             final byte[] out = new byte[outLen];
@@ -348,8 +354,30 @@ public final class ArchiveReadBridge {
         } catch (final DataFormatException ignored) {
             return null;
         } finally {
-            inflater.reset();
+            releaseRawInflater(inflater);
         }
+    }
+
+    static Inflater acquireRawInflater() {
+        final Inflater pooled = RAW_INFLATER_POOL.poll();
+        return pooled != null ? pooled : new Inflater(true);
+    }
+
+    static void releaseRawInflater(final Inflater inflater) {
+        boolean returned = false;
+        try {
+            inflater.reset();
+            returned = RAW_INFLATER_POOL.offer(inflater);
+        } finally {
+            if (!returned) {
+                inflater.end();
+            }
+        }
+    }
+
+    /** Returns the number of pooled raw inflaters currently available for reuse. */
+    static int pooledRawInflaterCount() {
+        return RAW_INFLATER_POOL.size();
     }
 
     private static boolean matchesCrc32(final byte[] payload, final long expectedCrc) {

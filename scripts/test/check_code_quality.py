@@ -357,7 +357,7 @@ JAVADOC_RUNTIME_SUBDOMAINS = (
 JAVADOC_RUNTIME_NAMED_SUBDOMAINS = frozenset(JAVADOC_RUNTIME_SUBDOMAINS) - {"other"}
 JAVADOC_RUNTIME_CONSTRUCTOR_BACKLOG_BY_SUBDOMAIN: dict[str, int] = {
     "adapter": 247,
-    "ui": 127,
+    "ui": 126,
     "core": 37,
     "mapping": 32,
     "exportsettings": 20,
