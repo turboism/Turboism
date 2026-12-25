@@ -1,7 +1,6 @@
 package dev.turboism.adapter.cubism.command;
 
 import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.Aliases;
-import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.EditorCommandExtendedVerificationManifest;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.command.EditorBlendShapeRequest;
@@ -74,10 +73,12 @@ final class VerifiedWave2ModelingCommandExecutor implements VerifiedParameterize
         if (!request.command().supports(extended.cubismVersion())) {
             return new EditorCommandResult(EditorCommandResult.Status.UNSUPPORTED_VERSION, request.commandId());
         }
+        support.requireModelingContextSelectors();
+        support.requireResolvable(Aliases.CANVAS_MARK_DIRTY);
         VerifiedCommandSupport.requireResolvable(extended, Aliases.EXTENDED_BLEND_SHAPE);
         final VerifiedCommandSupport.ModelingContext context = support.openModelingContext();
         final VerifiedMemberResolver resolver = support.resolver();
-        if ((Boolean) resolver.invoke(Aliases.CANVAS_IS_EDITING, context.editMode())) {
+        if (support.isCanvasEditing(context.editMode())) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
         final int undoPosBefore = support.undoPosition(context.editMode());
@@ -85,15 +86,9 @@ final class VerifiedWave2ModelingCommandExecutor implements VerifiedParameterize
             extended.invoke(Aliases.EXTENDED_BLEND_SHAPE, context.editMode());
         } catch (RuntimeException | Error failure) {
             // @containment-exempt: rollback failure merged with fatal original preserved
-            try {
-                support.rollbackEdit(context.editMode(), undoPosBefore);
-            } catch (RuntimeException | Error rollbackFailure) {
-                // @containment-exempt: fatal prioritized before rethrow
-                throw FatalErrors.propagate(FatalErrors.mergeForCleanup(rollbackFailure, failure));
-            }
-            throw failure;
+            throw support.rollbackOrThrow(context.editMode(), undoPosBefore, failure);
         }
-        if ((Boolean) resolver.invoke(Aliases.CANVAS_IS_EDITING, context.editMode())) {
+        if (support.isCanvasEditing(context.editMode())) {
             support.rollbackEdit(context.editMode(), undoPosBefore);
             return new EditorCommandResult(EditorCommandResult.Status.FAILED, request.commandId());
         }
@@ -124,9 +119,11 @@ final class VerifiedWave2ModelingCommandExecutor implements VerifiedParameterize
         } catch (ClassNotFoundException missing) {
             return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, request.commandId());
         }
+        support.requireModelingContextSelectors();
+        support.requireResolvable(Aliases.CANVAS_MARK_DIRTY);
         final VerifiedCommandSupport.ModelingContext context = support.openModelingContext();
         final VerifiedMemberResolver resolver = support.resolver();
-        if ((Boolean) resolver.invoke(Aliases.CANVAS_IS_EDITING, context.editMode())) {
+        if (support.isCanvasEditing(context.editMode())) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
         // Validate AutoYureConfig availability and constructability on the admitted 5.1.00+ host.
@@ -154,6 +151,8 @@ final class VerifiedWave2ModelingCommandExecutor implements VerifiedParameterize
         if (!request.command().supports(extended.cubismVersion())) {
             return new EditorCommandResult(EditorCommandResult.Status.UNSUPPORTED_VERSION, request.commandId());
         }
+        support.requireModelingContextSelectors();
+        support.requireResolvable(Aliases.CANVAS_MARK_DIRTY);
         VerifiedCommandSupport.requireResolvable(
                 extended,
                 Aliases.EXTENDED_TEXTURE_ATLAS_GET_NAME,
@@ -164,7 +163,7 @@ final class VerifiedWave2ModelingCommandExecutor implements VerifiedParameterize
                 Aliases.EXTENDED_TEXTURE_ATLAS_SET_HEIGHT);
         final VerifiedCommandSupport.ModelingContext context = support.openModelingContext();
         final VerifiedMemberResolver resolver = support.resolver();
-        if ((Boolean) resolver.invoke(Aliases.CANVAS_IS_EDITING, context.editMode())) {
+        if (support.isCanvasEditing(context.editMode())) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
         final Object atlas = context.canvas();
@@ -188,17 +187,13 @@ final class VerifiedWave2ModelingCommandExecutor implements VerifiedParameterize
             }
         } catch (RuntimeException | Error failure) {
             // @containment-exempt: restore previous atlas fields on mutation/readback failure
-            try {
+            throw support.runCleanupOrThrow(failure, () -> {
                 if (oldName != null) {
                     extended.invoke(Aliases.EXTENDED_TEXTURE_ATLAS_SET_NAME, atlas, oldName);
                 }
                 extended.invoke(Aliases.EXTENDED_TEXTURE_ATLAS_SET_WIDTH, atlas, oldWidth);
                 extended.invoke(Aliases.EXTENDED_TEXTURE_ATLAS_SET_HEIGHT, atlas, oldHeight);
-            } catch (RuntimeException | Error rollbackFailure) {
-                // @containment-exempt: fatal prioritized before rethrow
-                throw FatalErrors.propagate(FatalErrors.mergeForCleanup(rollbackFailure, failure));
-            }
-            throw failure;
+            });
         }
         resolver.invoke(Aliases.CANVAS_MARK_DIRTY, context.document());
         return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
