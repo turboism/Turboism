@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.33
+version: 0.68.34
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.33` |
+| Version | `0.68.34` |
 | Plugin ID | `dev.turboism.plugin.mcp` |
 | Public catalog | 136 tools · 23 resources · 2 templates · 11 prompts |
 | Requires Cubism | Yes |
@@ -567,6 +567,10 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 
 ## Changelog
 
+### 0.68.34
+
+- Add read-only full-model software diagnostic inspection (`turboism.render.inspect`) with explicit ROI / target auto-framing, exact reversible `modelToPixelTransform`, and toggleable wireframe, deformation strain heatmap, deformer hierarchy, bounds, isolate, and background dimming overlays, plus read-only CPU hit-picking (`turboism.render.pick`).
+
 ### 0.68.33
 
 - Add event-driven MCP Streamable HTTP SSE streams (`GET /mcp`) on a dedicated bounded executor, `resources/subscribe` and `resources/unsubscribe` backed directly by the Turboism SDK `EventBus`, bounded per-session replay cursors with `Last-Event-ID` replay and deterministic `EVENT_GAP` (`409 Conflict`) detection, direct `notifications/turboism/job_completed` notifications with bounded `awaitTimeoutMs` across all seven async job domains, and an automatic companion SSE reader in `TurboismMcpBridge`.
@@ -1010,4 +1014,3 @@ All nondefault target forms are replaced by this policy, not merged with existin
 - **Replay cursor and `EVENT_GAP`**: Each session retains a bounded ring buffer of emitted events with monotonic sequence IDs. Reconnecting with `Last-Event-ID: <seq>` replays missed events in order; if `<seq>` fell behind the retained floor cursor, the server responds with HTTP `409 Conflict` and `code: "EVENT_GAP"` so the client can resynchronize from a fresh resource snapshot.
 - **Async job completion and `awaitTimeoutMs`**: All async job domains (`files.grant.status`, `authoring.pose_grid`, `psd.roundtrip.status`, `authoring.image.register_result`, `authoring.atlas.apply_result`, `export.moc_result`, `export.animation.result`, and `export.animation.media_result`) push `notifications/turboism/job_completed` on terminal transition and accept an optional bounded `awaitTimeoutMs` (`0..60000`) parameter that wakes immediately via `CompletableFuture` or request cancellation without blocking the Cubism UI thread or `McpHostWorkLane`.
 - **Stdio bridge**: `TurboismMcpBridge` automatically opens a companion `GET /mcp` SSE reader after `notifications/initialized` succeeds and forwards pushed JSON-RPC notifications to stdout alongside POST responses (disable with `-Dturboism.mcp.bridge.sse=false`). Session teardown (`DELETE /mcp` or idle expiry) cleans up subscriptions, ring buffers, and open SSE streams.
-
