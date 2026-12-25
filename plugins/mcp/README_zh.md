@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.37
+version: 0.68.38
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.37` |
+| 版本 | `0.68.38` |
 | 插件 ID | `dev.turboism.plugin.mcp` |
 | 公开目录 | 136 个工具 · 23 个资源 · 2 个模板 · 11 个提示词 |
 | 需要 Cubism | 是 |
@@ -377,6 +377,10 @@ url = "http://127.0.0.1:43123/mcp"
 | 资源返回权限被拒绝 | 检查插件描述符授权以及上文命名的特定运行时权限。 |
 
 ## 更新日志
+
+### 0.68.38
+
+- 新增动画资源树检查与带撤销保护的资源编辑工具（`turboism.animation.resource.read`、`turboism.animation.resource.write`），以及支持目录包与确定性 ZIP 归档的两阶段无弹窗动画资源收集导出工具（`turboism.export.collected.plan`、`turboism.export.collected.execute`、`turboism.export.collected.result`、`turboism.export.collected.cancel`）。
 
 ### 0.68.37
 

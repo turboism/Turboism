@@ -581,6 +581,48 @@ class RuntimeProjectWorkTimeServiceTest {
                 project(service.snapshot(), "alpha.cmo3").totalTime());
     }
 
+    @Test
+    void failedDocumentLifecycleAfterDoesNotReadHostState(@TempDir final Path home) throws Exception {
+        scheduler();
+        final MutableSource source = new MutableSource();
+        final AtomicLong nanos = new AtomicLong();
+        source.foreground = true;
+        source.project = project("session-a", "alpha.cmo3");
+        service = newService(source, home, nanos, Duration.ofSeconds(1));
+
+        final CountDownLatch switched = new CountDownLatch(1);
+        final RuntimeEventBroker.Owner owner = serviceBroker().admit("plugin.work-time-failed-after");
+        serviceBroker().subscribe(owner.key(), CubismActivityChangedEvent.class, event -> switched.countDown());
+        owner.activate();
+
+        service.start();
+        final int baselineReads = source.projectIdReads.get();
+        assertEquals(1, baselineReads, "start must perform exactly one baseline observation");
+
+        source.project = project("session-b", "beta.cmo3");
+        serviceBroker()
+                .publishRuntime(new dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.After(
+                        dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.Operation.SWITCH_ACTIVE,
+                        false,
+                        Optional.of("doc-b"),
+                        Optional.empty()));
+        Thread.sleep(150L);
+        assertEquals(
+                baselineReads,
+                source.projectIdReads.get(),
+                "a failed or vetoed After must not trigger a host state read");
+        assertFalse(switched.await(150L, TimeUnit.MILLISECONDS), "a failed After must not publish an activity change");
+
+        serviceBroker()
+                .publishRuntime(new dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.After(
+                        dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.Operation.SWITCH_ACTIVE,
+                        true,
+                        Optional.of("doc-b"),
+                        Optional.empty()));
+        assertTrue(switched.await(5, TimeUnit.SECONDS), "a successful After must still trigger observation");
+        assertTrue(source.projectIdReads.get() > baselineReads, "a successful After must read host state");
+    }
+
     /**
      * Drives one foreground second for {@code alpha.cmo3} through a service that persists on close,
      * so a test can assert what the save did to a document that was already on disk.

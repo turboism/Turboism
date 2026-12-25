@@ -80,7 +80,25 @@
         "template": 1
       }
     ],
+    "cubism.editor-command.file.animation.file": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.animation.name": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-command.file.animation.resource-manager": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.animation.save-animation": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -524,6 +542,18 @@
         "template": 1
       }
     ],
+    "cubism.editor-command.file.resource-data.ref": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.resource-manager.ref-list": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-command.file.resource.file-base": [
       {
         "versions": "5.0.00-5.3.05",
@@ -534,6 +564,24 @@
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
+      }
+    ],
+    "cubism.editor-command.file.resource.get-src-file": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.resource.linked-guide-images": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.file.resource.linked-moc3": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
       }
     ],
     "cubism.editor-command.file.resource.linked-model-create": [
@@ -585,6 +633,24 @@
       }
     ],
     "cubism.editor-command.file.scene.movie-info": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.serialize.instance": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.serialize.read-xml": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.serialize.write-xml": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1

@@ -4,6 +4,7 @@ import dev.turboism.core.version.PluginVersion;
 import dev.turboism.internal.TurboismEndpoints;
 import dev.turboism.internal.core.CorePluginManagement;
 import dev.turboism.internal.core.CorePluginManagement.OperationResult;
+import dev.turboism.kernel.PythonInterpreterPreflight;
 import dev.turboism.pluginmanagement.PluginCatalog;
 import dev.turboism.pluginmanagement.PluginCatalog.CatalogPlugin;
 import dev.turboism.pluginmanagement.PluginCatalog.CatalogRelease;
@@ -15,6 +16,7 @@ import dev.turboism.pluginmanagement.PluginMarketService.PluginMarketStatus;
 import dev.turboism.pluginmanagement.PluginMarketService.StatusType;
 import dev.turboism.pluginmanagement.PluginMetricsClient;
 import dev.turboism.pluginmanagement.PluginMetricsClient.MetricCounts;
+import dev.turboism.pluginmanagement.PluginReleaseCompatibility;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.ui.panel.WrapFlowLayout;
 import java.awt.BasicStroke;
@@ -711,7 +713,7 @@ final class PluginMarketWindow {
                 if (UpdateFailureFormatter.isPendingReviewOrRecovery(failure)) {
                     batch.pendingRecoveryBlocked = true;
                 }
-            } else if (result != null && "PLUGIN_DOWNLOAD_CANCELLED".equals(result.code())) {
+            } else if (ShellResultLocalizer.isCancellation(result)) {
                 batch.cancelled++;
             } else if (result != null && result.accepted()) {
                 batch.succeeded++;
@@ -1397,6 +1399,15 @@ final class PluginMarketWindow {
         metadataStrip.setAlignmentX(Component.LEFT_ALIGNMENT);
         topStack.add(headerCard);
         topStack.add(metadataStrip);
+        if (status.type() == StatusType.INCOMPATIBLE) {
+            status.compatibilityDetail()
+                    .filter(detail -> detail.rejection() == PluginReleaseCompatibility.Rejection.PYTHON_VERSION)
+                    .ifPresent(detail -> {
+                        final JPanel pythonBanner = createPythonGuidanceBanner(detail, dark);
+                        pythonBanner.setAlignmentX(Component.LEFT_ALIGNMENT);
+                        topStack.add(pythonBanner);
+                    });
+        }
         final JComponent permissionsSection = createPermissionsSection(plugin, targetRel, dark);
         permissionsSection.setAlignmentX(Component.LEFT_ALIGNMENT);
         topStack.add(permissionsSection);
@@ -1897,45 +1908,114 @@ final class PluginMarketWindow {
 
     private void handleOperationResult(final OperationResult result, final Runnable onRetry) {
         if (actionFeedback == null) return;
-        if ("PLUGIN_DOWNLOAD_CANCELLED".equals(result.code())) {
-            actionFeedback.showIdle(i18n.text("market.status.cancelled"));
-            return;
-        }
-        if (!result.accepted()) {
+        if (result != null
+                && !result.accepted()
+                && UpdateFailureFormatter.isPendingReviewOrRecovery(result.code(), result.message())
+                && openPluginManagement != null) {
             final String reason = UpdateFailureFormatter.formatCode(i18n, result.code(), result.message());
-            if (UpdateFailureFormatter.isPendingReviewOrRecovery(result.code(), result.message())
-                    && openPluginManagement != null) {
-                actionFeedback.showError(
-                        i18n.format("market.status.install-failed", reason),
-                        null,
-                        i18n.text("updates.plugins.open-management"),
-                        openPluginManagement);
-            } else {
-                actionFeedback.showFailureMessage("market.status.install-failed", reason, onRetry);
-            }
+            actionFeedback.showError(
+                    i18n.format("market.status.install-failed", reason),
+                    null,
+                    i18n.text("updates.plugins.open-management"),
+                    openPluginManagement);
             return;
         }
-        final String feedback = "PLUGIN_HOT_APPLIED".equals(result.code())
-                ? i18n.text("market.applied")
-                : i18n.text("market.restart-required");
-        actionFeedback.showSuccess(feedback + " (" + result.message() + ")");
+        actionFeedback.showOperationResult(result, "market.status.install-failed", onRetry);
     }
 
     private String formatStatusText(final PluginMarketStatus status) {
-        return switch (status.type()) {
-            case INSTALLED ->
-                i18n.text("market.state.installed") + " ("
-                        + status.installedVersion().orElse("") + ")";
-            case UPDATE_AVAILABLE ->
-                i18n.text("market.state.update-available") + " ("
-                        + status.installedVersion().orElse("") + " -> "
-                        + status.targetRelease().map(CatalogRelease::version).orElse("") + ")";
-            case NOT_INSTALLED -> i18n.text("market.state.not-installed");
-            case INCOMPATIBLE ->
-                i18n.text("market.state.incompatible") + " (" + status.reason().orElse("") + ")";
-            case LOAD_FAILED ->
-                i18n.text("market.state.load-failed") + " (" + status.reason().orElse("") + ")";
-        };
+        return ShellResultLocalizer.formatMarketStatus(i18n, status);
+    }
+
+    private JPanel createPythonGuidanceBanner(
+            final PluginReleaseCompatibility.CompatibilityDetail detail, final boolean dark) {
+        final JPanel banner = new JPanel();
+        banner.setName("market.python.guidance.banner");
+        banner.setLayout(new BoxLayout(banner, BoxLayout.Y_AXIS));
+        banner.setOpaque(true);
+        banner.setBackground(ShellThemeTokens.cardBackground(dark));
+        banner.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(0, 0, 1, 0, ShellThemeTokens.borderColor(dark)),
+                BorderFactory.createEmptyBorder(10, 14, 10, 14)));
+
+        final JLabel title = new JLabel(i18n.text("market.python.guidance.title"));
+        title.setFont(title.getFont().deriveFont(Font.BOLD, 12f));
+        title.setForeground(ShellThemeTokens.warningForeground(dark));
+        title.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+        final javax.swing.JTextArea reason = createWrappingBannerText(
+                ShellResultLocalizer.formatPythonGuidanceDetail(i18n, detail), UIManager.getColor("Label.foreground"));
+        reason.setName("market.python.guidance.reason");
+
+        final javax.swing.JTextArea paths = createWrappingBannerText(
+                i18n.text("market.python.guidance.paths"), ShellThemeTokens.mutedForeground(dark));
+        paths.setName("market.python.guidance.paths");
+
+        final JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        actions.setOpaque(false);
+        actions.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+        final JButton guideButton = new JButton(i18n.text("market.action.python-guide"));
+        guideButton.setName("market.action.python-guide");
+        guideButton.addActionListener(ignored -> openUrl(TurboismEndpoints.DOCS_ORIGIN));
+
+        final JButton recheckButton = new JButton(i18n.text("market.action.recheck-python"));
+        recheckButton.setName("market.action.recheck-python");
+        recheckButton.addActionListener(ignored -> recheckPythonEnvironment());
+
+        actions.add(guideButton);
+        actions.add(recheckButton);
+
+        banner.add(title);
+        banner.add(Box.createVerticalStrut(4));
+        banner.add(reason);
+        banner.add(Box.createVerticalStrut(4));
+        banner.add(paths);
+        banner.add(Box.createVerticalStrut(8));
+        banner.add(actions);
+        return banner;
+    }
+
+    private void recheckPythonEnvironment() {
+        final MarketSnapshot current = snapshot;
+        if (current == null) {
+            refreshCatalog(false);
+            return;
+        }
+        PythonInterpreterPreflight.clearVersionCache();
+        final long generation = ++refreshGeneration;
+        if (actionFeedback != null) {
+            actionFeedback.showBusy(i18n.text("market.python.rechecking"));
+        }
+        marketService
+                .snapshot(current.catalog())
+                .whenComplete((value, failure) -> CoreDialogs.onEdt(() -> {
+                    if (generation != refreshGeneration) return;
+                    if (failure == null) {
+                        applySnapshot(value, i18n.text("market.python.recheck-complete"), false);
+                    } else if (actionFeedback != null) {
+                        actionFeedback.showFailure("market.status.error", failure, this::recheckPythonEnvironment);
+                    }
+                }));
+    }
+
+    private static javax.swing.JTextArea createWrappingBannerText(final String text, final Color foreground) {
+        final javax.swing.JTextArea area = new javax.swing.JTextArea(text);
+        area.setEditable(false);
+        area.setFocusable(false);
+        area.setOpaque(false);
+        area.setLineWrap(true);
+        area.setWrapStyleWord(true);
+        area.setBorder(BorderFactory.createEmptyBorder());
+        final Font labelFont = UIManager.getFont("Label.font");
+        if (labelFont != null) {
+            area.setFont(labelFont);
+        }
+        if (foreground != null) {
+            area.setForeground(foreground);
+        }
+        area.setAlignmentX(Component.LEFT_ALIGNMENT);
+        return area;
     }
 
     private static Color statusForeground(final StatusType type, final boolean dark) {

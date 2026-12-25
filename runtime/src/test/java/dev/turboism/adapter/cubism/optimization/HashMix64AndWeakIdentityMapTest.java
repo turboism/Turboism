@@ -48,10 +48,13 @@ final class HashMix64AndWeakIdentityMapTest {
         assertEquals(v2, map.computeIfAbsent(second, ignored -> v2));
         assertEquals(v1, map.get(first));
         assertEquals(v2, map.get(second));
+        assertEquals(2, map.size());
+        assertFalse(map.isEmpty());
 
         assertFalse(map.removeIfSame(first, new String("v1")));
         assertTrue(map.removeIfSame(first, v1));
         assertNull(map.get(first));
+        assertEquals(1, map.size());
 
         final List<List<String>> keysOut = new ArrayList<>();
         final List<String> valuesOut = new ArrayList<>();

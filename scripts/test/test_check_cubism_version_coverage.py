@@ -291,6 +291,22 @@ def _create_synthetic_repo(
     return actual_jar_dir
 
 
+def _declare_capability_ids(path: Path, capability_ids: list[str]) -> None:
+    """Declare top-level capabilityIds on a family base and keep its layout key order in sync."""
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    doc["base"]["capabilityIds"] = capability_ids
+    position = doc["layouts"][0]["value"]["keyOrder"].index("adapterSliceId") + 1
+    for layout in doc["layouts"]:
+        layout["value"]["keyOrder"].insert(position, "capabilityIds")
+    _write_json(path, doc)
+
+
+def _add_boundary(path: Path, entry: dict) -> None:
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    doc["boundaries"].append(entry)
+    _write_json(path, doc)
+
+
 class CubismVersionCoverageTests(unittest.TestCase):
     def test_real_repository_passes_unconditional_coverage(self) -> None:
         failures, summary = check_cubism_version_coverage(REPO_ROOT)
@@ -432,6 +448,88 @@ class CubismVersionCoverageTests(unittest.TestCase):
             self.assertTrue(
                 any("does not prove absence of 'gated-feature' on 5.0.00" in f for f in failures),
                 f"expected unproven boundary failure, got: {failures}",
+            )
+
+    def test_verified_capability_still_declared_absent_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _create_synthetic_repo(root)
+            _declare_capability_ids(
+                root / "compatibility/cubism/verification-src/core-slice.json",
+                ["fixture.capability.core"],
+            )
+            _add_boundary(
+                root / "compatibility/cubism/version-boundaries.json",
+                {"id": "fixture.capability.core", "absentOn": ["5.1.00"]},
+            )
+
+            failures, _ = check_cubism_version_coverage(root)
+            self.assertEqual(len(failures), 1, f"expected one reverse-check failure: {failures}")
+            self.assertIn("capabilityId 'fixture.capability.core'", failures[0])
+            self.assertIn("verification family 'core-slice'", failures[0])
+            self.assertIn("VERIFIED_STATIC on 5.1.00", failures[0])
+
+    def test_capability_versions_aggregate_across_families(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _create_synthetic_repo(root)
+            shared = ["fixture.capability.shared"]
+            _declare_capability_ids(
+                root / "compatibility/cubism/verification-src/core-slice.json", shared
+            )
+            _declare_capability_ids(
+                root / "compatibility/cubism/verification-src/gated-feature.json", shared
+            )
+            _add_boundary(
+                root / "compatibility/cubism/version-boundaries.json",
+                {"id": "fixture.capability.shared", "absentOn": ["5.0.00", "5.1.00"]},
+            )
+
+            failures, _ = check_cubism_version_coverage(root)
+            self.assertEqual(len(failures), 1, f"expected one reverse-check failure: {failures}")
+            self.assertIn("verification family 'core-slice', 'gated-feature'", failures[0])
+            self.assertIn("VERIFIED_STATIC on 5.0.00, 5.1.00", failures[0])
+
+    def test_absent_on_outside_verified_versions_passes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _create_synthetic_repo(root)
+            # Mirrors the introducedIn boundaries for integration-external-app and
+            # host-conflict-polygons: the omitted versions carry no verified record.
+            _declare_capability_ids(
+                root / "compatibility/cubism/verification-src/gated-feature.json",
+                ["fixture.capability.late"],
+            )
+            _add_boundary(
+                root / "compatibility/cubism/version-boundaries.json",
+                {"id": "fixture.capability.late", "absentOn": ["5.0.00"], "presentFrom": "5.1.00"},
+            )
+
+            failures, _ = check_cubism_version_coverage(root)
+            self.assertEqual(failures, [], f"unexpected reverse-check failure: {failures}")
+
+    def test_non_verified_static_record_skips_reverse_check(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _create_synthetic_repo(root)
+            src_path = root / "compatibility/cubism/verification-src/core-slice.json"
+            _declare_capability_ids(src_path, ["fixture.capability.draft"])
+            doc = json.loads(src_path.read_text(encoding="utf-8"))
+            doc["base"]["status"] = "DRAFT"
+            _write_json(src_path, doc)
+            _add_boundary(
+                root / "compatibility/cubism/version-boundaries.json",
+                {"id": "fixture.capability.draft", "absentOn": ["5.1.00"]},
+            )
+
+            failures, _ = check_cubism_version_coverage(root)
+            self.assertTrue(
+                any("record status must be 'VERIFIED_STATIC'" in f for f in failures),
+                f"expected record status failure, got: {failures}",
+            )
+            self.assertFalse(
+                any("capabilityId 'fixture.capability.draft'" in f for f in failures),
+                f"draft records must not reach the reverse check: {failures}",
             )
 
     def test_family_binding_drift_and_unbound_slice_fail(self) -> None:

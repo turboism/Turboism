@@ -175,6 +175,19 @@ public final class WeakIdentityMap<K, V> {
     }
 
     /**
+     * Returns the number of live entries after expunging collected keys.
+     *
+     * <p>Cleaning stays lazy: this drains the reference queue instead of scheduling any background
+     * poll, so a caller that never asks pays nothing.</p>
+     *
+     * @return live entry count
+     */
+    public int size() {
+        expungeStale();
+        return entries.size();
+    }
+
+    /**
      * Removes every entry whose key was collected or whose value satisfies {@code predicate}.
      *
      * @param predicate predicate evaluated against each live entry's value

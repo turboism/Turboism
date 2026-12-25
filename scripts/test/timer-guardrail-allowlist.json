@@ -36,11 +36,6 @@
       "max_matches": 4,
       "rationale": "Scroll debounce and thumbnail repaint coalescing in PSD clip-mask import plugin."
     },
-    "plugins/recent-project-board/src/main/java/dev/turboism/plugin/recentprojectboard/RecentProjectBoardPlugin.java": {
-      "category": "ui-debounce",
-      "max_matches": 3,
-      "rationale": "One-shot deferred UI refresh timer in recent project board plugin."
-    },
     "plugins/webdav-backup/src/main/java/dev/turboism/plugin/webdavbackup/BackupPlugin.java": {
       "category": "plugin-legacy",
       "max_matches": 2,
@@ -51,11 +46,6 @@
       "max_matches": 1,
       "rationale": "HTTP retry backoff delay for transient WebDAV network errors."
     },
-    "runtime/src/main/java/dev/turboism/adapter/cubism/SelectionObservationPublisher.java": {
-      "category": "host-boundary",
-      "max_matches": 1,
-      "rationale": "Fallback reconciliation schedule for Cubism selection observation when host events omit updates."
-    },
     "runtime/src/main/java/dev/turboism/adapter/cubism/backup/VerifiedAutoBackupHostOperations.java": {
       "category": "host-boundary",
       "max_matches": 1,
@@ -63,8 +53,8 @@
     },
     "runtime/src/main/java/dev/turboism/adapter/cubism/edit/SwingEditSessionDialogPrimitives.java": {
       "category": "host-boundary",
-      "max_matches": 2,
-      "rationale": "One-shot Swing timer to interact with Cubism's blocking modal JDialog on the EDT."
+      "max_matches": 1,
+      "rationale": "Single one-shot async deadline via CompletableFuture.delayedExecutor to bound Cubism's blocking modal JDialog on the EDT."
     },
     "runtime/src/main/java/dev/turboism/adapter/cubism/optimization/modelopen/DirectTextureUploadBridge.java": {
       "category": "timeout-boundary",
@@ -120,11 +110,6 @@
       "category": "timeout-boundary",
       "max_matches": 1,
       "rationale": "Deadline-bounded wait in close() for active export-settings contribution callbacks to drain."
-    },
-    "runtime/src/main/java/dev/turboism/graal/ManagedGraalRuntimeCli.java": {
-      "category": "host-boundary",
-      "max_matches": 1,
-      "rationale": "CLI subprocess readiness/shutdown wait for managed Graal runtime lifecycle."
     },
     "runtime/src/main/java/dev/turboism/graal/ManagedGraalRuntimeService.java": {
       "category": "host-boundary",

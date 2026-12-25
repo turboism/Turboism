@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.37
+version: 0.68.38
 kind: feature
 status: preview
 delivery: store-candidate
@@ -19,7 +19,7 @@ interface: swing
 
 | 詳細 | 値 |
 |---|---|
-| 버전 | `0.68.37` |
+| 버전 | `0.68.38` |
 | 플러그인 ID | `dev.turboism.plugin.mcp` |
 | 공개 카탈로그 | 136 도구 · 23 리소스 · 2 템플릿 · 11 프롬프트 |
 | Cubism 필요 여부 | 예 |
@@ -296,6 +296,10 @@ url = "http://127.0.0.1:43123/mcp"
 | リソースが権限拒否を返す | プラグインディスクリプターの許可と、上記で指定した特定のランタイム権限を確認します。 |
 
 ## 변경 이력
+
+### 0.68.38
+
+- 애니메이션 리소스 트리 검사 및 Undo 보호 편집 도구(`turboism.animation.resource.read`, `turboism.animation.resource.write`)와 디렉터리 번들 및 결정론적 ZIP 아카이브를 지원하는 2단계 대화 상자 없는 애니메이션 수집 내보내기 도구(`turboism.export.collected.plan`, `turboism.export.collected.execute`, `turboism.export.collected.result`, `turboism.export.collected.cancel`)를 추가했습니다.
 
 ### 0.68.37
 

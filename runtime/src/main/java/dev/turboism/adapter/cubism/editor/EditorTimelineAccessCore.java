@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.editor;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.selector.EditorAnimationResourceSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorAnimationSceneOperationSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorAnimationTimelineEditSelectorContract;
 import dev.turboism.sdk.cubism.model.AnimationCurveType;
@@ -137,6 +138,26 @@ final class EditorTimelineAccessCore {
                 EditorAnimationSceneOperationSelectorContract.EVAL_REQUIRED_ALIASES)) {
             throw new UnsupportedOperationException(
                     "Animation evaluated writing is unavailable without exact verified host evidence.");
+        }
+    }
+
+    void requireResourceReadAuthorization() {
+        if (!resolver.authorizesFeature(
+                EditorAnimationResourceSelectorContract.ADAPTER_SLICE_ID,
+                EditorAnimationResourceSelectorContract.READ_CAPABILITY_ID,
+                EditorAnimationResourceSelectorContract.READ_REQUIRED_ALIASES)) {
+            throw new UnsupportedOperationException(
+                    "Animation resource tree inspection is unavailable without exact verified host evidence.");
+        }
+    }
+
+    void requireResourceWriteAuthorization() {
+        if (!resolver.authorizesFeature(
+                EditorAnimationResourceSelectorContract.ADAPTER_SLICE_ID,
+                EditorAnimationResourceSelectorContract.WRITE_CAPABILITY_ID,
+                EditorAnimationResourceSelectorContract.WRITE_REQUIRED_ALIASES)) {
+            throw new UnsupportedOperationException(
+                    "Animation resource management is unavailable without exact verified host evidence.");
         }
     }
 

@@ -16,6 +16,12 @@ Lifecycle and state-mutation events that bracket an operation or state transitio
 - **`On`**: Dispatched when the operation is underway / applied.
 - **`After`**: Dispatched once the operation has settled (carrying final outcome or error metadata).
 
+#### Synchronous veto short-circuit
+
+Every `CancellableEvent` `Before` state shares one cancelled-path contract: `cancel(reason)` is terminal for that invocation. The runtime then publishes **no phase of any family** for it — no `Before`, no `On`, and no `After`, including derived `ProjectDocumentLifecycleEvent` and `CubismOperationLifecycleEvent` phases — and runs no legacy plugin hook. This covers all seventeen synchronous veto paths: the thirteen Layer 1 object transform `Before` states, the two project/exit pre-veto states (`ProjectFileLifecycleEvent.BeforeVeto`, `EditorExitEvent.BeforeVeto`), and the action/backup pre-veto states (`ActionInvocationEvent.BeforeVeto`, `BackupLifecycleEvent.BeforeVeto`).
+
+An `After` therefore always has its matching `Before`, which is why subscribers that react to `After` must still check `succeeded()`: an operation the host rejects or fails *after* the `Before` phase is published as a paired `After` with `succeeded=false`, and that outcome means the document surface did not change.
+
 #### Complete Tier 1 Inventory (27 families)
 
 | Event Family | Package | `Before` Dispatch Mode |

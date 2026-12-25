@@ -60,6 +60,54 @@ public class CoordinatedPluginUpdateService {
         NOT_OFFICIAL
     }
 
+    /** Structured reason explaining why a plugin row received its {@link CompatibilityStatus}. */
+    public enum ExplanationReason {
+        /** Third-party plugin is not managed by the first-party coordinated updater. */
+        THIRD_PARTY_UNMANAGED,
+        /** Official plugin has no matching entry in the current verified catalog. */
+        NO_CATALOG_ENTRY,
+        /** Planned release supports both the running and target framework API versions. */
+        DUAL_COMPATIBLE,
+        /** Installed version is already up to date with no newer compatible release. */
+        UP_TO_DATE,
+        /** Newer release exists but requires the target API only, making rollback unsafe. */
+        FUTURE_ONLY_ROLLBACK_UNSAFE,
+        /** Currently installed version does not declare support for the target framework API. */
+        TARGET_API_INCOMPATIBLE
+    }
+
+    /**
+     * Runtime exception carrying a stable machine-readable error code for coordinated plugin update
+     * failures so the desktop shell can localize errors without parsing prefixed English strings.
+     */
+    public static final class CoordinatedUpdateException extends IllegalStateException {
+
+        /** Error code thrown when pending plugin changes require user review before planning updates. */
+        public static final String CODE_PENDING_REVIEW_REQUIRED = "PLUGIN_PENDING_REVIEW_REQUIRED";
+
+        private final String code;
+
+        /**
+         * Creates a coordinated update exception with a structured error code and diagnostic message.
+         *
+         * @param code stable machine-readable error code
+         * @param message diagnostic message for logs
+         */
+        public CoordinatedUpdateException(final String code, final String message) {
+            super(message == null || message.isBlank() ? Objects.requireNonNull(code, "code") : message);
+            this.code = Objects.requireNonNull(code, "code");
+        }
+
+        /**
+         * Returns the stable machine-readable error code.
+         *
+         * @return error code
+         */
+        public String code() {
+            return code;
+        }
+    }
+
     /**
      * One selectable row of the coordinated update plan.
      *
@@ -70,9 +118,11 @@ public class CoordinatedPluginUpdateService {
      * @param enabled whether the runtime configuration currently enables this plugin
      * @param selected whether the user wants this row installed together with the framework update
      * @param status classification of the offered or installed version, see {@link CompatibilityStatus}
-     * @param explanation user-facing reason for that classification
+     * @param explanation diagnostic reason for that classification
      * @param requiredDependencies plugin ids that must be installed together with this row
      * @param plannedUpdate catalog release to download, empty when the row needs no download
+     * @param explanationReason structured explanation enum for localized UI rendering
+     * @param targetApiVersion target framework API version relevant to the explanation, when present
      */
     public record PluginUpdateRow(
             String pluginId,
@@ -84,7 +134,70 @@ public class CoordinatedPluginUpdateService {
             CompatibilityStatus status,
             String explanation,
             List<String> requiredDependencies,
-            Optional<PluginAutoUpdatePlanner.PlannedUpdate> plannedUpdate) {
+            Optional<PluginAutoUpdatePlanner.PlannedUpdate> plannedUpdate,
+            Optional<ExplanationReason> explanationReason,
+            Optional<String> targetApiVersion) {
+
+        /**
+         * Canonical compact constructor normalizing optional explanation metadata.
+         *
+         * @param pluginId plugin id this row belongs to
+         * @param pluginName display name from the installed descriptor
+         * @param installedVersion currently installed version
+         * @param targetVersion version the plan would install
+         * @param enabled whether the runtime configuration enables this plugin
+         * @param selected whether this row is selected for coordinated installation
+         * @param status compatibility classification
+         * @param explanation diagnostic reason
+         * @param requiredDependencies required dependency plugin ids
+         * @param plannedUpdate planned catalog update
+         * @param explanationReason structured explanation enum
+         * @param targetApiVersion target framework API version
+         */
+        public PluginUpdateRow {
+            explanationReason = explanationReason == null ? Optional.empty() : explanationReason;
+            targetApiVersion = targetApiVersion == null ? Optional.empty() : targetApiVersion;
+        }
+
+        /**
+         * Backwards-compatible constructor omitting structured explanation metadata.
+         *
+         * @param pluginId plugin id this row belongs to
+         * @param pluginName display name from the installed descriptor
+         * @param installedVersion currently installed version
+         * @param targetVersion version the plan would install
+         * @param enabled whether the runtime configuration enables this plugin
+         * @param selected whether this row is selected for coordinated installation
+         * @param status compatibility classification
+         * @param explanation diagnostic reason
+         * @param requiredDependencies required dependency plugin ids
+         * @param plannedUpdate planned catalog update
+         */
+        public PluginUpdateRow(
+                final String pluginId,
+                final String pluginName,
+                final String installedVersion,
+                final String targetVersion,
+                final boolean enabled,
+                final boolean selected,
+                final CompatibilityStatus status,
+                final String explanation,
+                final List<String> requiredDependencies,
+                final Optional<PluginAutoUpdatePlanner.PlannedUpdate> plannedUpdate) {
+            this(
+                    pluginId,
+                    pluginName,
+                    installedVersion,
+                    targetVersion,
+                    enabled,
+                    selected,
+                    status,
+                    explanation,
+                    requiredDependencies,
+                    plannedUpdate,
+                    Optional.empty(),
+                    Optional.empty());
+        }
 
         /**
          * Returns a copy of this row with only the selection flag replaced.
@@ -103,7 +216,9 @@ public class CoordinatedPluginUpdateService {
                     status,
                     explanation,
                     requiredDependencies,
-                    plannedUpdate);
+                    plannedUpdate,
+                    explanationReason,
+                    targetApiVersion);
         }
     }
 
@@ -259,8 +374,9 @@ public class CoordinatedPluginUpdateService {
         Objects.requireNonNull(installedPlugins, "installedPlugins");
         Objects.requireNonNull(targetApiVersion, "targetApiVersion");
         if (pending.recoveryRequired()) {
-            throw new IllegalStateException(
-                    "PLUGIN_PENDING_REVIEW_REQUIRED: review pending changes in Plugin Management first.");
+            throw new CoordinatedUpdateException(
+                    CoordinatedUpdateException.CODE_PENDING_REVIEW_REQUIRED,
+                    "Review pending changes in Plugin Management first.");
         }
 
         final Map<String, CorePluginManagement.PluginInfo> byId = new LinkedHashMap<>();
@@ -311,6 +427,8 @@ public class CoordinatedPluginUpdateService {
                                 CompatibilityStatus.NOT_OFFICIAL,
                                 "Third-party plugin (catalog unmanaged)",
                                 List.of(),
+                                Optional.empty(),
+                                Optional.of(ExplanationReason.THIRD_PARTY_UNMANAGED),
                                 Optional.empty()));
                 continue;
             }
@@ -331,6 +449,8 @@ public class CoordinatedPluginUpdateService {
                                 CompatibilityStatus.UP_TO_DATE,
                                 "No catalog entry",
                                 List.of(),
+                                Optional.empty(),
+                                Optional.of(ExplanationReason.NO_CATALOG_ENTRY),
                                 Optional.empty()));
                 continue;
             }
@@ -353,12 +473,16 @@ public class CoordinatedPluginUpdateService {
                                 CompatibilityStatus.DUAL_COMPATIBLE,
                                 "Compatible with current and target framework",
                                 requiredDeps,
-                                Optional.of(planned)));
+                                Optional.of(planned),
+                                Optional.of(ExplanationReason.DUAL_COMPATIBLE),
+                                targetApiVersion.map(PluginVersion::toString)));
                 continue;
             }
 
             CompatibilityStatus status = CompatibilityStatus.UP_TO_DATE;
             String explanation = "Up to date";
+            ExplanationReason explanationReason = ExplanationReason.UP_TO_DATE;
+            Optional<String> explanationTargetApi = Optional.empty();
             if (targetApiVersion.isPresent()) {
                 final PluginVersion targetApi = targetApiVersion.get();
                 final PluginVersion curVer = installedVersions.get(id);
@@ -379,6 +503,8 @@ public class CoordinatedPluginUpdateService {
                 if (hasFutureOnly) {
                     status = CompatibilityStatus.FUTURE_ONLY;
                     explanation = "Newer version requires target API only (rollback unsafe)";
+                    explanationReason = ExplanationReason.FUTURE_ONLY_ROLLBACK_UNSAFE;
+                    explanationTargetApi = Optional.of(targetApi.toString());
                 } else if (curVer != null) {
                     final Optional<CatalogRelease> currentRel = catPlugin.get().releases().stream()
                             .filter(r -> r.version().equals(info.version()))
@@ -390,6 +516,8 @@ public class CoordinatedPluginUpdateService {
                                 status = CompatibilityStatus.TARGET_INCOMPATIBLE;
                                 explanation =
                                         "Current version does not support target framework API (" + targetApi + ")";
+                                explanationReason = ExplanationReason.TARGET_API_INCOMPATIBLE;
+                                explanationTargetApi = Optional.of(targetApi.toString());
                             }
                         } catch (IllegalArgumentException ignored) {
                         }
@@ -409,7 +537,9 @@ public class CoordinatedPluginUpdateService {
                             status,
                             explanation,
                             List.of(),
-                            Optional.empty()));
+                            Optional.empty(),
+                            Optional.of(explanationReason),
+                            explanationTargetApi));
         }
 
         // Enforce dependency closure on default selection:

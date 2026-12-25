@@ -15452,6 +15452,76 @@
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Reads the live Cubism Original Workflow viewer window and loaded project state without failing when closed."
   }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationDocument#createResourceGroup(Ljava/lang/String;Ljava/lang/String;I)Ldev/turboism/sdk/cubism/model/AnimationResourceGroup;",
+    "classification": "MCP_WRITE_UNDOABLE",
+    "endpoint": "turboism.animation.resource.write",
+    "operation": "animation_resource_write",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Creates an animation resource group inside a single native Undo step."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationDocument#moveResourceEntry(Ljava/lang/String;Ljava/lang/String;I)V",
+    "classification": "MCP_WRITE_UNDOABLE",
+    "endpoint": "turboism.animation.resource.write",
+    "operation": "animation_resource_write",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Moves a resource entry or subgroup within the animation resource tree inside a single native Undo step."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationDocument#relinkResource(Ljava/lang/String;Ldev/turboism/sdk/ui/UserFileHandle;)Ldev/turboism/sdk/cubism/model/AnimationResourceEntry;",
+    "classification": "MCP_WRITE_UNDOABLE",
+    "endpoint": "turboism.animation.resource.write",
+    "operation": "animation_resource_write",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Relinks a linked animation resource to an authorized READ file handle inside a single native Undo step."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationDocument#removeResourceGroup(Ljava/lang/String;)V",
+    "classification": "MCP_WRITE_UNDOABLE",
+    "endpoint": "turboism.animation.resource.write",
+    "operation": "animation_resource_write",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Removes an empty animation resource group inside a single native Undo step."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationDocument#renameResource(Ljava/lang/String;Ljava/lang/String;)Ldev/turboism/sdk/cubism/model/AnimationResourceEntry;",
+    "classification": "MCP_WRITE_UNDOABLE",
+    "endpoint": "turboism.animation.resource.write",
+    "operation": "animation_resource_write",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Renames a linked animation resource inside a single native Undo step."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationDocument#renameResourceGroup(Ljava/lang/String;Ljava/lang/String;)Ldev/turboism/sdk/cubism/model/AnimationResourceGroup;",
+    "classification": "MCP_WRITE_UNDOABLE",
+    "endpoint": "turboism.animation.resource.write",
+    "operation": "animation_resource_write",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Renames an animation resource group inside a single native Undo step."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationDocument#resources()Ldev/turboism/sdk/cubism/model/AnimationResourceTree;",
+    "classification": "MCP_READ",
+    "endpoint": "turboism.animation.resource.read",
+    "operation": "animation_resource_read",
+    "effect": "READ",
+    "transactionEligible": true,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Reads the active animation document's resource tree, referencing tracks, and broken-link diagnostics."
+  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.AutoMeshPresetCatalog#presets()Ljava/util/List;",
     "classification": "MCP_READ",
     "endpoint": "turboism.authoring.meshes.list_auto_mesh_presets",

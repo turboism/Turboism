@@ -163,7 +163,7 @@ final class GatewayPermissionPolicy {
             UiResourceService.class);
 
     private static final Set<String> UI_HOST_UNPRIVILEGED_METHODS =
-            Set.of("currentColorMode", "hostLocale", "themeTokens");
+            Set.of("currentColorMode", "hostLocale", "onUiHostReady", "themeTokens");
 
     private static final Map<String, String> UI_HOST_METHOD_PERMISSIONS = Map.ofEntries(
             Map.entry("contextSource", PermissionIds.TURBOISM_UI_CONTEXT_SOURCE_READ),

@@ -518,7 +518,111 @@ public final class VerifiedProjectWorkspaceHostOperations implements ProjectWork
         final String contentId = kind == ProjectContentKind.MODEL || kind == ProjectContentKind.ANIMATION
                 ? ProjectContentIdentity.forLifecycleContent(kind, content)
                 : identities.idFor(content, "content");
-        return new ProjectContentSnapshot(contentId, name, kind, Optional.empty(), documentIds, List.of());
+        final List<ProjectResourceSnapshot> resources =
+                kind == ProjectContentKind.ANIMATION ? animationResources(content, file) : List.of();
+        return new ProjectContentSnapshot(contentId, name, kind, Optional.empty(), documentIds, resources);
+    }
+
+    private List<ProjectResourceSnapshot> animationResources(
+            final Object animationFileContent, final File animationFile) {
+        try {
+            if (!resolver.authorizesFeature(
+                    dev.turboism.mapping.verification.ProjectWorkspaceVerificationManifest.ADAPTER_SLICE_ID,
+                    "cubism.project.read",
+                    dev.turboism.mapping.verification.ProjectWorkspaceVerificationManifest
+                            .ANIMATION_RESOURCE_ALIASES)) {
+                return List.of();
+            }
+            final Object animation = resolver.invoke("cubism.animation-content.animation", animationFileContent);
+            if (animation == null) {
+                return List.of();
+            }
+            final Object resourceManager = resolver.invoke("cubism.animation.resource-manager", animation);
+            if (resourceManager == null) {
+                return List.of();
+            }
+            final Object rawRefs = resolver.invoke("cubism.resource-manager.ref-list", resourceManager);
+            if (!(rawRefs instanceof Iterable<?> refList)) {
+                return List.of();
+            }
+            final Path baseDir = animationFile != null && animationFile.getParentFile() != null
+                    ? animationFile.getParentFile().toPath().toAbsolutePath().normalize()
+                    : null;
+            final List<ProjectResourceSnapshot> snapshots = new ArrayList<>();
+            int fallbackCounter = 0;
+            for (Object data : refList) {
+                if (data == null) {
+                    continue;
+                }
+                final Object rawGuid = resolver.invoke("cubism.resource-data.guid", data);
+                final String guid =
+                        rawGuid == null ? null : asNonBlankString(resolver.invoke("cubism.guid.uuid-string", rawGuid));
+                final String resourceId = guid != null ? guid : "anim-res-" + (++fallbackCounter);
+                final String rawName = asNonBlankString(resolver.invoke("cubism.resource-data.name", data));
+                final Object ref = resolver.invoke("cubism.resource-data.ref", data);
+                final File srcFile = ref != null && resolver.isInstance("cubism.resource-file.class", ref)
+                        ? asFile(resolver.invoke("cubism.resource-file.src-file", ref))
+                        : null;
+                final String displayName = rawName != null
+                        ? rawName
+                        : (srcFile != null && !srcFile.getName().isBlank() ? srcFile.getName() : resourceId);
+                final ResourceKind resourceKind = animationResourceKind(ref, srcFile);
+                final Optional<String> relativePath = safeRelativeResourcePath(baseDir, srcFile);
+                snapshots.add(new ProjectResourceSnapshot(resourceId, displayName, resourceKind, relativePath));
+            }
+            return List.copyOf(snapshots);
+        } catch (RuntimeException ignored) {
+            return List.of();
+        }
+    }
+
+    private ResourceKind animationResourceKind(final Object ref, final File srcFile) {
+        if (ref != null) {
+            if (resolver.isInstance("cubism.resource-linked-sound.class", ref)) {
+                return ResourceKind.AUDIO;
+            }
+            if (resolver.isInstance("cubism.resource-linked-image.class", ref)
+                    || resolver.isInstance("cubism.resource-linked-guide-images.class", ref)) {
+                return ResourceKind.IMAGE;
+            }
+        }
+        if (srcFile != null
+                && srcFile.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".psd")) {
+            return ResourceKind.PSD;
+        }
+        return ResourceKind.OTHER;
+    }
+
+    private static Optional<String> safeRelativeResourcePath(final Path baseDir, final File srcFile) {
+        if (srcFile == null) {
+            return Optional.empty();
+        }
+        if (baseDir != null) {
+            try {
+                final Path normalizedSrc = srcFile.toPath().toAbsolutePath().normalize();
+                if (normalizedSrc.startsWith(baseDir)) {
+                    final String rel =
+                            baseDir.relativize(normalizedSrc).toString().replace('\\', '/');
+                    if (!rel.isBlank() && !rel.startsWith("/") && !rel.contains("..")) {
+                        return Optional.of(rel);
+                    }
+                }
+            } catch (RuntimeException ignored) {
+                // Fall back to file name below.
+            }
+        }
+        final String fileName = srcFile.getName();
+        if (fileName == null || fileName.isBlank() || fileName.contains("..") || fileName.startsWith("/")) {
+            return Optional.empty();
+        }
+        return Optional.of(fileName);
+    }
+
+    private static String asNonBlankString(final Object raw) {
+        if (raw instanceof String text && !text.isBlank()) {
+            return text;
+        }
+        return null;
     }
 
     private ProjectContentSnapshot imageContent(final Object projectEntry) {

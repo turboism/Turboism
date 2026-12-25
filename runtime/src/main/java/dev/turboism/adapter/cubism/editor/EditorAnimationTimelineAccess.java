@@ -8,11 +8,15 @@ import dev.turboism.sdk.cubism.model.AnimationAttributeKind;
 import dev.turboism.sdk.cubism.model.AnimationBezierHandle;
 import dev.turboism.sdk.cubism.model.AnimationCurveType;
 import dev.turboism.sdk.cubism.model.AnimationKeyframe;
+import dev.turboism.sdk.cubism.model.AnimationResourceEntry;
+import dev.turboism.sdk.cubism.model.AnimationResourceGroup;
+import dev.turboism.sdk.cubism.model.AnimationResourceTree;
 import dev.turboism.sdk.cubism.model.AnimationScene;
 import dev.turboism.sdk.cubism.model.AnimationTrack;
 import dev.turboism.sdk.cubism.model.AnimationTrackKind;
 import dev.turboism.sdk.cubism.model.PartId;
 import dev.turboism.sdk.cubism.model.Point2;
+import dev.turboism.sdk.ui.UserFileHandle;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -45,6 +49,7 @@ final class EditorAnimationTimelineAccess {
 
     private final VerifiedMemberResolver resolver;
     private final EditorTimelineAccessCore core;
+    private final EditorAnimationResourceAccess resourceAccess;
 
     EditorAnimationTimelineAccess(
             final VerifiedMemberResolver resolver,
@@ -63,6 +68,48 @@ final class EditorAnimationTimelineAccess {
                     authoringCoordinator) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.core = new EditorTimelineAccessCore(resolver, modelGuard, identity, model, authoringCoordinator);
+        this.resourceAccess = new EditorAnimationResourceAccess(this.core);
+    }
+
+    AnimationResourceTree resources(final Object animation) {
+        return resourceAccess.resources(animation);
+    }
+
+    AnimationResourceEntry renameResource(
+            final Object fileContent, final Object animation, final String resourceGuid, final String newName) {
+        return resourceAccess.renameResource(fileContent, animation, resourceGuid, newName);
+    }
+
+    AnimationResourceEntry relinkResource(
+            final Object fileContent, final Object animation, final String resourceGuid, final UserFileHandle file) {
+        return resourceAccess.relinkResource(fileContent, animation, resourceGuid, file);
+    }
+
+    AnimationResourceGroup createResourceGroup(
+            final Object fileContent,
+            final Object animation,
+            final String parentGroupGuid,
+            final String name,
+            final int index) {
+        return resourceAccess.createResourceGroup(fileContent, animation, parentGroupGuid, name, index);
+    }
+
+    AnimationResourceGroup renameResourceGroup(
+            final Object fileContent, final Object animation, final String groupGuid, final String newName) {
+        return resourceAccess.renameResourceGroup(fileContent, animation, groupGuid, newName);
+    }
+
+    void moveResourceEntry(
+            final Object fileContent,
+            final Object animation,
+            final String entryGuid,
+            final String targetGroupGuid,
+            final int index) {
+        resourceAccess.moveResourceEntry(fileContent, animation, entryGuid, targetGroupGuid, index);
+    }
+
+    void removeResourceGroup(final Object fileContent, final Object animation, final String groupGuid) {
+        resourceAccess.removeResourceGroup(fileContent, animation, groupGuid);
     }
 
     List<AnimationScene> scenes(final List<?> sceneSources, final Object fileContent) {

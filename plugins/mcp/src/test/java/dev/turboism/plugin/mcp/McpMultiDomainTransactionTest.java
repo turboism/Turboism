@@ -56,6 +56,7 @@ final class McpMultiDomainTransactionTest {
             McpAnimationDomain.FORM_WRITE,
             McpAnimationExportDomain.PLAN,
             McpAnimationExportDomain.MEDIA_PLAN,
+            McpAnimationExportDomain.COLLECTED_PLAN,
             McpPsdRoundTripDomain.REPLACE,
             McpMirrorDomain.INSPECT,
             McpMirrorDomain.ART_MESH_READ);

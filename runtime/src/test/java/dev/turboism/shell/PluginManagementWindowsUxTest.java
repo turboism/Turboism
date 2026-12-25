@@ -679,6 +679,47 @@ class PluginManagementWindowsUxTest {
     }
 
     @Test
+    void operationCompletedRendersCancellationNeutrallyAndLocalizesResultsInChinese() throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing dialog test requires a display");
+        final PluginLocalization zh = loadLocalization(
+                "META-INF/turboism/i18n/messages_zh_Hans.properties", Locale.forLanguageTag("zh-Hans"));
+        try (ShellWindowHost host = new ShellWindowHost()) {
+            final PluginManagementWindows windows = new PluginManagementWindows(
+                    host, zh, List::of, stubManagement(SAMPLE_PLUGINS), (owner, panel, row, control) -> () -> true);
+            SwingUtilities.invokeAndWait(() -> {
+                final JDialog dialog = windows.createPluginsDialog();
+                try {
+                    final ActionFeedback feedback = (ActionFeedback) get(windows, "pluginFeedback");
+                    final Method completed = PluginManagementWindows.class.getDeclaredMethod(
+                            "operationCompleted", CorePluginManagement.OperationResult.class);
+                    completed.setAccessible(true);
+
+                    completed.invoke(
+                            windows,
+                            CorePluginManagement.OperationResult.rejected(
+                                    "PLUGIN_INSTALL_CANCELLED", "Installation cancelled"));
+                    assertTrue(feedback.isIdleTone(), "Install cancellation must render in neutral idle tone");
+                    assertFalse(feedback.isErrorTone(), "Install cancellation must not render in error tone");
+                    assertEquals(zh.text("plugins.result.install-cancelled"), feedback.statusText());
+                    assertFalse(feedback.statusText().contains("Installation cancelled"));
+
+                    completed.invoke(
+                            windows,
+                            CorePluginManagement.OperationResult.accepted(
+                                    "PLUGIN_DISABLE_PENDING", "Plugin will be disabled after restart"));
+                    assertTrue(feedback.isSuccessTone());
+                    assertEquals(zh.text("plugins.result.disable-pending"), feedback.statusText());
+                    assertFalse(feedback.statusText().contains("disabled after restart"));
+                } catch (ReflectiveOperationException failure) {
+                    throw new AssertionError(failure);
+                } finally {
+                    dialog.dispose();
+                }
+            });
+        }
+    }
+
+    @Test
     void allSixI18nBundlesDefineDisableAllAndSafeModeBannerKeys() throws Exception {
         for (final String bundle : ALL_BUNDLES) {
             final PluginLocalization loc = loadLocalization(bundle, Locale.ROOT);

@@ -204,6 +204,10 @@ final class VerifiedEditorFileCommandOperations {
                 : templateApplier;
     }
 
+    EditorCommandResult exportCollectedAnimation(final ResolvedEditorFileCommand command) {
+        return new CollectedAnimationExporter(resolver, appInstanceAlias).export(command);
+    }
+
     EditorCommandResult csvExportModelIds(final ResolvedEditorFileCommand command) {
         if (!admit(command)) return rejected(command);
         if (!hasAll(

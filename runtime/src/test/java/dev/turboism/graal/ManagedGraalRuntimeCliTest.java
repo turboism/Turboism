@@ -92,6 +92,80 @@ final class ManagedGraalRuntimeCliTest {
         }
     }
 
+    @Test
+    void awaitStreamsDeduplicatedStatusUpdatesAndBlocksOnCompletion() throws Exception {
+        final java.util.concurrent.CompletableFuture<ManagedGraalRuntimeService.Status> completion =
+                new java.util.concurrent.CompletableFuture<>();
+        final java.util.concurrent.atomic.AtomicBoolean detached = new java.util.concurrent.atomic.AtomicBoolean();
+        final ManagedGraalRuntimeService.Status initial = new ManagedGraalRuntimeService.Status(
+                ManagedGraalRuntimeService.State.DOWNLOADING,
+                ManagedGraalRuntimeService.GRAAL_VERSION,
+                ManagedGraalRuntimeService.JAVA_VERSION,
+                Optional.empty(),
+                10L,
+                100L,
+                "",
+                "Downloading.");
+        final ManagedGraalRuntimeService.Status mid = new ManagedGraalRuntimeService.Status(
+                ManagedGraalRuntimeService.State.DOWNLOADING,
+                ManagedGraalRuntimeService.GRAAL_VERSION,
+                ManagedGraalRuntimeService.JAVA_VERSION,
+                Optional.empty(),
+                50L,
+                100L,
+                "",
+                "Downloading.");
+        final ManagedGraalRuntimeService.Status ready = new ManagedGraalRuntimeService.Status(
+                ManagedGraalRuntimeService.State.READY,
+                ManagedGraalRuntimeService.GRAAL_VERSION,
+                ManagedGraalRuntimeService.JAVA_VERSION,
+                Optional.of(home.resolve("bin/java")),
+                100L,
+                100L,
+                "",
+                "Ready.");
+        final java.util.concurrent.atomic.AtomicReference<
+                        java.util.function.Consumer<ManagedGraalRuntimeService.Status>>
+                listenerRef = new java.util.concurrent.atomic.AtomicReference<>();
+        final java.util.concurrent.atomic.AtomicReference<ManagedGraalRuntimeService.Status> currentStatus =
+                new java.util.concurrent.atomic.AtomicReference<>(initial);
+
+        final ByteArrayOutputStream output = new ByteArrayOutputStream();
+        final Thread emitter = new Thread(() -> {
+            while (listenerRef.get() == null) {
+                Thread.onSpinWait();
+            }
+            final java.util.function.Consumer<ManagedGraalRuntimeService.Status> listener = listenerRef.get();
+            // Duplicate of initial should be deduplicated.
+            listener.accept(initial);
+            currentStatus.set(mid);
+            listener.accept(mid);
+            listener.accept(mid);
+            currentStatus.set(ready);
+            listener.accept(ready);
+            completion.complete(ready);
+        });
+        emitter.start();
+        final ManagedGraalRuntimeService.Status terminal = ManagedGraalRuntimeCli.await(
+                currentStatus::get,
+                listener -> {
+                    listenerRef.set(listener);
+                    return () -> detached.set(true);
+                },
+                completion,
+                new PrintStream(output, true, StandardCharsets.UTF_8));
+        emitter.join(5_000L);
+
+        assertEquals(ManagedGraalRuntimeService.State.READY, terminal.state());
+        assertTrue(detached.get(), "status listener must be detached after completion");
+        final java.util.List<String> lines =
+                output.toString(StandardCharsets.UTF_8).lines().toList();
+        assertEquals(3, lines.size(), "expected deduplicated initial, mid, and terminal lines: " + lines);
+        assertTrue(lines.get(0).contains("DOWNLOADING 10/100"));
+        assertTrue(lines.get(1).contains("DOWNLOADING 50/100"));
+        assertTrue(lines.get(2).contains("READY 100/100"));
+    }
+
     private static Captured run(final String... args) {
         final ByteArrayOutputStream output = new ByteArrayOutputStream();
         final ByteArrayOutputStream error = new ByteArrayOutputStream();

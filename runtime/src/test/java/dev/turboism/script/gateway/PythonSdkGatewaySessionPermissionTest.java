@@ -791,7 +791,8 @@ final class PythonSdkGatewaySessionPermissionTest {
 
     @Test
     void everyUiHostCapabilityServiceMethodHasExactPermissionEnforcementAndCompleteness() throws Exception {
-        final Set<String> expectedUnprivileged = Set.of("currentColorMode", "hostLocale", "themeTokens");
+        final Set<String> expectedUnprivileged =
+                Set.of("currentColorMode", "hostLocale", "onUiHostReady", "themeTokens");
         final Map<String, String> expectedPrivileged = Map.ofEntries(
                 Map.entry("contextSource", PermissionIds.TURBOISM_UI_CONTEXT_SOURCE_READ),
                 Map.entry("viewport", PermissionIds.TURBOISM_UI_VIEWPORT_READ),

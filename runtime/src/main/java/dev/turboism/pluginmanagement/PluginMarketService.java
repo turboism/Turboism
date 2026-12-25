@@ -75,43 +75,55 @@ public final class PluginMarketService implements AutoCloseable {
      * @param type status category
      * @param installedVersion currently installed version string when present
      * @param targetRelease target release offered for installation or update
-     * @param reason human-readable explanation when the plugin is incompatible or failed to load
+     * @param reason human-readable diagnostic explanation when the plugin is incompatible or failed to load
      * @param compatibleReleases all compatible active catalog releases sorted from newest to oldest
+     * @param compatibilityDetail structured incompatibility metadata for localized UI rendering
      */
     public record PluginMarketStatus(
             StatusType type,
             Optional<String> installedVersion,
             Optional<CatalogRelease> targetRelease,
             Optional<String> reason,
-            List<CatalogRelease> compatibleReleases) {
+            List<CatalogRelease> compatibleReleases,
+            Optional<PluginReleaseCompatibility.CompatibilityDetail> compatibilityDetail) {
 
-        /**
-         * Canonical compact constructor normalizing {@code compatibleReleases} to an immutable list.
-         *
-         * @param type status category
-         * @param installedVersion currently installed version string when present
-         * @param targetRelease target release offered for installation or update
-         * @param reason human-readable explanation when the plugin is incompatible or failed to load
-         * @param compatibleReleases all compatible active catalog releases sorted from newest to oldest
-         */
         public PluginMarketStatus {
             compatibleReleases = compatibleReleases == null ? List.of() : List.copyOf(compatibleReleases);
+            compatibilityDetail = compatibilityDetail == null ? Optional.empty() : compatibilityDetail;
         }
 
         /**
-         * Creates a market status without an explicit compatible release history list.
+         * Backwards-compatible constructor omitting structured incompatibility metadata.
          *
          * @param type status category
          * @param installedVersion currently installed version string when present
          * @param targetRelease target release offered for installation or update
-         * @param reason human-readable explanation when the plugin is incompatible or failed to load
+         * @param reason human-readable diagnostic explanation when the plugin is incompatible or failed to load
+         * @param compatibleReleases all compatible active catalog releases sorted from newest to oldest
+         */
+        public PluginMarketStatus(
+                final StatusType type,
+                final Optional<String> installedVersion,
+                final Optional<CatalogRelease> targetRelease,
+                final Optional<String> reason,
+                final List<CatalogRelease> compatibleReleases) {
+            this(type, installedVersion, targetRelease, reason, compatibleReleases, Optional.empty());
+        }
+
+        /**
+         * Creates a market status without an explicit compatible release history list or structured detail.
+         *
+         * @param type status category
+         * @param installedVersion currently installed version string when present
+         * @param targetRelease target release offered for installation or update
+         * @param reason human-readable diagnostic explanation when the plugin is incompatible or failed to load
          */
         public PluginMarketStatus(
                 final StatusType type,
                 final Optional<String> installedVersion,
                 final Optional<CatalogRelease> targetRelease,
                 final Optional<String> reason) {
-            this(type, installedVersion, targetRelease, reason, List.of());
+            this(type, installedVersion, targetRelease, reason, List.of(), Optional.empty());
         }
     }
 
@@ -722,7 +734,8 @@ public final class PluginMarketService implements AutoCloseable {
                 status.installedVersion(),
                 status.targetRelease(),
                 Optional.of(failure.isBlank() ? StatusType.LOAD_FAILED.name() : failure),
-                status.compatibleReleases());
+                status.compatibleReleases(),
+                status.compatibilityDetail());
     }
 
     private PluginMarketStatus computeStatus(
@@ -743,6 +756,10 @@ public final class PluginMarketService implements AutoCloseable {
             final CatalogRelease latestActive = activeReleases.stream()
                     .max(Comparator.comparing(r -> PluginVersion.parse(r.version())))
                     .orElse(null);
+            final Optional<PluginReleaseCompatibility.Verdict> verdict = latestActive == null
+                    ? Optional.empty()
+                    : Optional.of(
+                            incompatibilityVerdict(plugin, latestActive, installedList, catalogTargets, activeCubism));
             // An installed plugin already runs here, so "no compatible catalog release" describes
             // an unavailable update, not an unusable plugin. Reporting it as incompatible would
             // wrongly condemn a working installation whose only releases are on another channel.
@@ -751,16 +768,19 @@ public final class PluginMarketService implements AutoCloseable {
                         StatusType.INSTALLED,
                         Optional.of(installed.version()),
                         Optional.empty(),
-                        latestActive == null
-                                ? Optional.empty()
-                                : Optional.of(incompatibilityReason(
-                                        plugin, latestActive, installedList, catalogTargets, activeCubism)));
+                        verdict.map(v -> v.detail().orElse("Release is incompatible")),
+                        List.of(),
+                        verdict.flatMap(PluginReleaseCompatibility.Verdict::structuredDetail));
             }
-            final String reason = latestActive != null
-                    ? incompatibilityReason(plugin, latestActive, installedList, catalogTargets, activeCubism)
-                    : "No compatible releases available";
+            final String reason = verdict.map(v -> v.detail().orElse("Release is incompatible"))
+                    .orElse("No compatible releases available");
             return new PluginMarketStatus(
-                    StatusType.INCOMPATIBLE, Optional.empty(), Optional.ofNullable(latestActive), Optional.of(reason));
+                    StatusType.INCOMPATIBLE,
+                    Optional.empty(),
+                    Optional.ofNullable(latestActive),
+                    Optional.of(reason),
+                    List.of(),
+                    verdict.flatMap(PluginReleaseCompatibility.Verdict::structuredDetail));
         }
 
         final CatalogRelease bestRelease = compatibleReleases.get(0);
@@ -808,7 +828,7 @@ public final class PluginMarketService implements AutoCloseable {
                 .compatible();
     }
 
-    private String incompatibilityReason(
+    private PluginReleaseCompatibility.Verdict incompatibilityVerdict(
             final CatalogPlugin plugin,
             final CatalogRelease release,
             final List<PluginInfo> installed,
@@ -819,10 +839,19 @@ public final class PluginMarketService implements AutoCloseable {
         final PluginReleaseCompatibility.Verdict environment =
                 PluginReleaseCompatibility.evaluate(release, turboismApiVersion, activeChannel, activeCubism, home);
         if (!environment.compatible()) {
-            return environment.detail().orElse("Release is incompatible");
+            return environment;
         }
         return PluginReleaseCompatibility.evaluateDependencies(
-                        release, postInstallVersions(plugin.id(), release, installed, catalogTargets))
+                release, postInstallVersions(plugin.id(), release, installed, catalogTargets));
+    }
+
+    private String incompatibilityReason(
+            final CatalogPlugin plugin,
+            final CatalogRelease release,
+            final List<PluginInfo> installed,
+            final Map<String, PluginVersion> catalogTargets,
+            final Optional<String> activeCubism) {
+        return incompatibilityVerdict(plugin, release, installed, catalogTargets, activeCubism)
                 .detail()
                 .orElse("Release is incompatible");
     }

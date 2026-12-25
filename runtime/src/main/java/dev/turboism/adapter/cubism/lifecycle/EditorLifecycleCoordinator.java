@@ -171,6 +171,10 @@ public final class EditorLifecycleCoordinator implements AutoCloseable {
     /**
      * Publishes on only for an accepted exit and after for all return/throw paths.
      *
+     * <p>A vetoed exit invocation is short-circuited here: the synchronous {@code BeforeVeto}
+     * already settled the exit, so no {@code On} or {@code After} phase is published and no legacy
+     * plugin hook runs.</p>
+     *
      * <p>Exit completion is intentionally synchronous: Cubism may terminate immediately after
      * {@code command_exit()} returns, so queued callbacks would not be guaranteed to run before
      * process shutdown. Plugin failures remain isolated and cannot cancel the host exit.</p>
@@ -178,6 +182,9 @@ public final class EditorLifecycleCoordinator implements AutoCloseable {
     @SuppressWarnings("deprecation") // Dispatches legacy EditorLifecycleHooks in standalone mode
     public void completeExit(final ExitInvocation invocation, final boolean accepted, final Throwable failure) {
         final ExitInvocation currentExit = Objects.requireNonNull(invocation, "invocation");
+        if (currentExit.isCancelled()) {
+            return;
+        }
         final EditorExitResult result = new EditorExitResult(
                 currentExit.editor(),
                 accepted,

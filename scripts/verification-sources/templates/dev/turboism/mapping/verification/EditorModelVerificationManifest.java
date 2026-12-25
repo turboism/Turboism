@@ -2,6 +2,7 @@ package dev.turboism.mapping.verification;
 
 import dev.turboism.mapping.verification.selector.EditorAliasSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorAnimationReadSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorAnimationResourceSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorAnimationSceneOperationSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorAnimationTimelineEditSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorAnimationTimelineReadSelectorContract;
@@ -373,6 +374,8 @@ public final class EditorModelVerificationManifest {
             EditorAnimationSceneOperationSelectorContract.PLAYBACK_CAPABILITY_ID,
             EditorAnimationSceneOperationSelectorContract.SCENE_EDIT_CAPABILITY_ID,
             EditorAnimationSceneOperationSelectorContract.EVAL_CAPABILITY_ID,
+            EditorAnimationResourceSelectorContract.READ_CAPABILITY_ID,
+            EditorAnimationResourceSelectorContract.WRITE_CAPABILITY_ID,
             EditorModelInstanceReadSelectorContract.CAPABILITY_ID,
             "cubism.texture-atlas.layout.write",
             "cubism.texture-atlas.data-model-hook",
@@ -1227,28 +1230,31 @@ public final class EditorModelVerificationManifest {
                                                                                                                     EditorMotionSyncBakeSelectorContract
                                                                                                                             .REQUIRED_ALIASES)))))),
                                                                     union(
-                                                                            EditorAnimationReadSelectorContract
-                                                                                    .REQUIRED_ALIASES,
                                                                             union(
+                                                                                    EditorAnimationReadSelectorContract
+                                                                                            .REQUIRED_ALIASES,
                                                                                     union(
-                                                                                            EditorAnimationTimelineReadSelectorContract
-                                                                                                    .REQUIRED_ALIASES,
                                                                                             union(
-                                                                                                    EditorAnimationTimelineEditSelectorContract
-                                                                                                            .WRITE_REQUIRED_ALIASES,
-                                                                                                    EditorAnimationTimelineEditSelectorContract
-                                                                                                            .SET_VALUE_CURVE_EXTENSION_ALIASES)),
-                                                                                    union(
-                                                                                            EditorAnimationSceneOperationSelectorContract
-                                                                                                    .PLAYBACK_REQUIRED_ALIASES,
-                                                                                            union(
+                                                                                                    EditorAnimationTimelineReadSelectorContract
+                                                                                                            .REQUIRED_ALIASES,
                                                                                                     union(
-                                                                                                            EditorAnimationSceneOperationSelectorContract
-                                                                                                                    .SCENE_EDIT_REQUIRED_ALIASES,
-                                                                                                            EditorAnimationSceneOperationSelectorContract
-                                                                                                                    .LOOP_MOTION_EDIT_ASSIST_EXTENSION_ALIASES),
+                                                                                                            EditorAnimationTimelineEditSelectorContract
+                                                                                                                    .WRITE_REQUIRED_ALIASES,
+                                                                                                            EditorAnimationTimelineEditSelectorContract
+                                                                                                                    .SET_VALUE_CURVE_EXTENSION_ALIASES)),
+                                                                                            union(
                                                                                                     EditorAnimationSceneOperationSelectorContract
-                                                                                                            .EVAL_REQUIRED_ALIASES))))),
+                                                                                                            .PLAYBACK_REQUIRED_ALIASES,
+                                                                                                    union(
+                                                                                                            union(
+                                                                                                                    EditorAnimationSceneOperationSelectorContract
+                                                                                                                            .SCENE_EDIT_REQUIRED_ALIASES,
+                                                                                                                    EditorAnimationSceneOperationSelectorContract
+                                                                                                                            .LOOP_MOTION_EDIT_ASSIST_EXTENSION_ALIASES),
+                                                                                                            EditorAnimationSceneOperationSelectorContract
+                                                                                                                    .EVAL_REQUIRED_ALIASES)))),
+                                                                            EditorAnimationResourceSelectorContract
+                                                                                    .WRITE_REQUIRED_ALIASES)),
                                                             EditorModelInstanceReadSelectorContract.REQUIRED_ALIASES)),
                                             union(
                                                     union(
@@ -1507,7 +1513,9 @@ public final class EditorModelVerificationManifest {
                 EditorArtPathDefaultBrushSelectorContract.CAPABILITY_ID,
                 EditorArtPathLineInfoPickSelectorContract.CAPABILITY_ID,
                 EditorParameterBindingWriteSelectorContract.ART_PATH_CAPABILITY_ID,
-                EditorParameterInterpolationSelectorContract.ART_PATH_CAPABILITY_ID);
+                EditorParameterInterpolationSelectorContract.ART_PATH_CAPABILITY_ID,
+                EditorAnimationResourceSelectorContract.READ_CAPABILITY_ID,
+                EditorAnimationResourceSelectorContract.WRITE_CAPABILITY_ID);
     }
 
     private static Set<String> cubism5_0_01Capabilities() {
@@ -3205,14 +3213,16 @@ public final class EditorModelVerificationManifest {
                                 union(
                                         EditorArtPathBrushCatalogSelectorContract.WRITE_REQUIRED_ALIASES,
                                         union(
-                                                EditorArtMeshExtensionsSelectorContract.REQUIRED_ALIASES,
+                                                EditorAnimationResourceSelectorContract.WRITE_REQUIRED_ALIASES,
                                                 union(
-                                                        EditorArtPathAuthoringSelectorContract.REQUIRED_ALIASES,
+                                                        EditorArtMeshExtensionsSelectorContract.REQUIRED_ALIASES,
                                                         union(
-                                                                EditorArtPathDefaultBrushSelectorContract
-                                                                        .WRITE_REQUIRED_ALIASES,
-                                                                EditorArtPathLineInfoPickSelectorContract
-                                                                        .REQUIRED_ALIASES)))))));
+                                                                EditorArtPathAuthoringSelectorContract.REQUIRED_ALIASES,
+                                                                union(
+                                                                        EditorArtPathDefaultBrushSelectorContract
+                                                                                .WRITE_REQUIRED_ALIASES,
+                                                                        EditorArtPathLineInfoPickSelectorContract
+                                                                                .REQUIRED_ALIASES))))))));
     }
 
     private static Set<String> cubism5_0_01Aliases() {

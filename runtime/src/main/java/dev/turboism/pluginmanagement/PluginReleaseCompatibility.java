@@ -47,26 +47,106 @@ public final class PluginReleaseCompatibility {
     }
 
     /**
+     * Structured metadata describing why a catalog release was rejected, enabling localized UI
+     * rendering without parsing English diagnostic strings.
+     *
+     * @param rejection rule that rejected the release
+     * @param code machine-readable detail code (for example {@link PythonInterpreterPreflight#CODE_RUNTIME_UNAVAILABLE})
+     * @param requiredValue required version, range, channel, or platform value when applicable
+     * @param actualValue detected runtime, channel, Cubism, or interpreter value when applicable
+     * @param dependencyId unsatisfied dependency plugin id when {@code rejection} is {@link Rejection#DEPENDENCY}
+     */
+    public record CompatibilityDetail(
+            Rejection rejection,
+            String code,
+            Optional<String> requiredValue,
+            Optional<String> actualValue,
+            Optional<String> dependencyId) {
+
+        /**
+         * Canonical compact constructor validating required fields.
+         *
+         * @param rejection rule that rejected the release
+         * @param code machine-readable detail code
+         * @param requiredValue required version, range, channel, or platform value
+         * @param actualValue detected runtime, channel, Cubism, or interpreter value
+         * @param dependencyId unsatisfied dependency plugin id
+         */
+        public CompatibilityDetail {
+            rejection = Objects.requireNonNull(rejection, "rejection");
+            code = Objects.requireNonNull(code, "code");
+            requiredValue = requiredValue == null ? Optional.empty() : requiredValue;
+            actualValue = actualValue == null ? Optional.empty() : actualValue;
+            dependencyId = dependencyId == null ? Optional.empty() : dependencyId;
+        }
+    }
+
+    /**
      * Outcome of one compatibility evaluation.
      *
      * @param rejection the first failing rule; empty when the release is admitted
-     * @param detail human-readable explanation; empty when the release is admitted
+     * @param detail human-readable diagnostic explanation; empty when the release is admitted
+     * @param structuredDetail structured rejection metadata for localization; empty when admitted
      */
-    public record Verdict(Optional<Rejection> rejection, Optional<String> detail) {
+    public record Verdict(
+            Optional<Rejection> rejection, Optional<String> detail, Optional<CompatibilityDetail> structuredDetail) {
 
+        /**
+         * Canonical compact constructor validating non-null optionals.
+         *
+         * @param rejection the first failing rule
+         * @param detail human-readable diagnostic explanation
+         * @param structuredDetail structured rejection metadata
+         */
         public Verdict {
             rejection = Objects.requireNonNull(rejection, "rejection");
             detail = Objects.requireNonNull(detail, "detail");
+            structuredDetail = structuredDetail == null ? Optional.empty() : structuredDetail;
+        }
+
+        /**
+         * Backwards-compatible constructor omitting structured detail.
+         *
+         * @param rejection the first failing rule
+         * @param detail human-readable diagnostic explanation
+         */
+        public Verdict(final Optional<Rejection> rejection, final Optional<String> detail) {
+            this(rejection, detail, Optional.empty());
         }
 
         /** Returns a verdict that admits the release. */
         public static Verdict admitted() {
-            return new Verdict(Optional.empty(), Optional.empty());
+            return new Verdict(Optional.empty(), Optional.empty(), Optional.empty());
         }
 
         /** Returns a verdict that rejects the release for the given rule. */
         public static Verdict rejected(final Rejection rejection, final String detail) {
-            return new Verdict(Optional.of(Objects.requireNonNull(rejection, "rejection")), Optional.of(detail));
+            final Rejection nonNullRejection = Objects.requireNonNull(rejection, "rejection");
+            return new Verdict(
+                    Optional.of(nonNullRejection),
+                    Optional.of(detail),
+                    Optional.of(new CompatibilityDetail(
+                            nonNullRejection,
+                            nonNullRejection.name(),
+                            Optional.empty(),
+                            Optional.empty(),
+                            Optional.empty())));
+        }
+
+        /**
+         * Returns a verdict that rejects the release with both diagnostic text and structured metadata.
+         *
+         * @param rejection rule that rejected the release
+         * @param detail diagnostic explanation for logs
+         * @param structuredDetail structured rejection metadata for localization
+         * @return rejected verdict
+         */
+        public static Verdict rejected(
+                final Rejection rejection, final String detail, final CompatibilityDetail structuredDetail) {
+            return new Verdict(
+                    Optional.of(Objects.requireNonNull(rejection, "rejection")),
+                    Optional.of(detail),
+                    Optional.of(Objects.requireNonNull(structuredDetail, "structuredDetail")));
         }
 
         /** Returns {@code true} when no rule rejected the release. */
@@ -119,37 +199,89 @@ public final class PluginReleaseCompatibility {
         try {
             apiRange = VersionRange.parse(release.turboismApi());
         } catch (IllegalArgumentException invalid) {
-            return Verdict.rejected(Rejection.TURBOISM_API, "Declared Turboism API range is invalid");
+            return Verdict.rejected(
+                    Rejection.TURBOISM_API,
+                    "Declared Turboism API range is invalid",
+                    new CompatibilityDetail(
+                            Rejection.TURBOISM_API,
+                            "API_RANGE_INVALID",
+                            Optional.ofNullable(release.turboismApi()),
+                            Optional.of(runtimeApi.toString()),
+                            Optional.empty()));
         }
         if (!apiRange.contains(runtimeApi)) {
             return Verdict.rejected(
                     Rejection.TURBOISM_API,
-                    "Requires Turboism API " + release.turboismApi() + " (current is " + runtimeApi + ")");
+                    "Requires Turboism API " + release.turboismApi() + " (current is " + runtimeApi + ")",
+                    new CompatibilityDetail(
+                            Rejection.TURBOISM_API,
+                            Rejection.TURBOISM_API.name(),
+                            Optional.of(release.turboismApi()),
+                            Optional.of(runtimeApi.toString()),
+                            Optional.empty()));
         }
         if (!channelAccepts(channel, release.channel())) {
             return Verdict.rejected(
                     Rejection.CHANNEL,
                     "Release channel " + release.channel() + " is not offered to a " + channel.wireName()
-                            + " installation");
+                            + " installation",
+                    new CompatibilityDetail(
+                            Rejection.CHANNEL,
+                            Rejection.CHANNEL.name(),
+                            Optional.of(release.channel()),
+                            Optional.of(channel.wireName()),
+                            Optional.empty()));
         }
         if (!release.platforms().contains(REQUIRED_PLATFORM)) {
-            return Verdict.rejected(Rejection.PLATFORM, "Release does not support platform " + REQUIRED_PLATFORM);
+            return Verdict.rejected(
+                    Rejection.PLATFORM,
+                    "Release does not support platform " + REQUIRED_PLATFORM,
+                    new CompatibilityDetail(
+                            Rejection.PLATFORM,
+                            Rejection.PLATFORM.name(),
+                            Optional.of(REQUIRED_PLATFORM),
+                            Optional.empty(),
+                            Optional.empty()));
         }
         if (release.requiresCubism()) {
             if (cubismVersion.isEmpty()) {
-                return Verdict.rejected(Rejection.CUBISM_HOST, "Requires Cubism host");
+                return Verdict.rejected(
+                        Rejection.CUBISM_HOST,
+                        "Requires Cubism host",
+                        new CompatibilityDetail(
+                                Rejection.CUBISM_HOST,
+                                Rejection.CUBISM_HOST.name(),
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.empty()));
             }
             if (!release.cubismVersions().contains(cubismVersion.orElseThrow())) {
                 return Verdict.rejected(
                         Rejection.CUBISM_VERSION,
-                        "Cubism " + cubismVersion.orElseThrow() + " is not in supported versions");
+                        "Cubism " + cubismVersion.orElseThrow() + " is not in supported versions",
+                        new CompatibilityDetail(
+                                Rejection.CUBISM_VERSION,
+                                Rejection.CUBISM_VERSION.name(),
+                                release.cubismVersions().isEmpty()
+                                        ? Optional.empty()
+                                        : Optional.of(String.join(", ", release.cubismVersions())),
+                                Optional.of(cubismVersion.orElseThrow()),
+                                Optional.empty()));
             }
         }
         if (turboismHome != null && release.requiresPython().isPresent()) {
             final PythonInterpreterPreflight.CheckResult pyCheck =
                     PythonInterpreterPreflight.checkRequiresPython(turboismHome, release.requiresPython());
             if (!pyCheck.compatible()) {
-                return Verdict.rejected(Rejection.PYTHON_VERSION, pyCheck.message());
+                return Verdict.rejected(
+                        Rejection.PYTHON_VERSION,
+                        pyCheck.message(),
+                        new CompatibilityDetail(
+                                Rejection.PYTHON_VERSION,
+                                pyCheck.code(),
+                                pyCheck.requiredSpec().or(release::requiresPython),
+                                pyCheck.detectedVersion(),
+                                Optional.empty()));
             }
         }
         return Verdict.admitted();
@@ -172,7 +304,14 @@ public final class PluginReleaseCompatibility {
             final PluginVersion available = availableVersions.get(dependency.id());
             if (available == null) {
                 return Verdict.rejected(
-                        Rejection.DEPENDENCY, "Requires plugin " + dependency.id() + " " + dependency.version());
+                        Rejection.DEPENDENCY,
+                        "Requires plugin " + dependency.id() + " " + dependency.version(),
+                        new CompatibilityDetail(
+                                Rejection.DEPENDENCY,
+                                "DEPENDENCY_MISSING",
+                                Optional.of(dependency.version()),
+                                Optional.empty(),
+                                Optional.of(dependency.id())));
             }
             final VersionRange range;
             try {
@@ -180,13 +319,25 @@ public final class PluginReleaseCompatibility {
             } catch (IllegalArgumentException invalid) {
                 return Verdict.rejected(
                         Rejection.DEPENDENCY,
-                        "Dependency " + dependency.id() + " declares an invalid range " + dependency.version());
+                        "Dependency " + dependency.id() + " declares an invalid range " + dependency.version(),
+                        new CompatibilityDetail(
+                                Rejection.DEPENDENCY,
+                                "DEPENDENCY_INVALID_RANGE",
+                                Optional.of(dependency.version()),
+                                Optional.of(available.toString()),
+                                Optional.of(dependency.id())));
             }
             if (!range.contains(available)) {
                 return Verdict.rejected(
                         Rejection.DEPENDENCY,
                         "Requires plugin " + dependency.id() + " " + dependency.version() + " (installed is "
-                                + available + ")");
+                                + available + ")",
+                        new CompatibilityDetail(
+                                Rejection.DEPENDENCY,
+                                "DEPENDENCY_VERSION_MISMATCH",
+                                Optional.of(dependency.version()),
+                                Optional.of(available.toString()),
+                                Optional.of(dependency.id())));
             }
         }
         return Verdict.admitted();
