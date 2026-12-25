@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.32
+version: 0.68.33
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.32` |
+| 版本 | `0.68.33` |
 | 插件 ID | `dev.turboism.plugin.mcp` |
 | 公开目录 | 136 个工具 · 23 个资源 · 2 个模板 · 11 个提示词 |
 | 需要 Cubism | 是 |
@@ -377,9 +377,13 @@ url = "http://127.0.0.1:43123/mcp"
 
 ## 更新日志
 
-### 0.68.32
+### 0.68.33
 
 - 新增基于独立有界执行器的事件驱动 MCP Streamable HTTP SSE 流（`GET /mcp`）、由 Turboism SDK `EventBus` 直接驱动的 `resources/subscribe` 与 `resources/unsubscribe` 资源订阅、支持 `Last-Event-ID` 重放与确定性 `EVENT_GAP`（`409 Conflict`）检测的有界会话重放游标、覆盖全部七个异步作业域的 `notifications/turboism/job_completed` 通知与有界 `awaitTimeoutMs` 等待，以及 `TurboismMcpBridge` 自动伴随 SSE 读取器。
+
+### 0.68.32
+
+- 在 `McpAutoFaceDomain` 中恢复显式 `AutoFace` 类型绑定，使 SDK 插件消费者守卫能够识别 MCP 对 `AutoFace` 的第一方调用。
 
 ### 0.68.31
 

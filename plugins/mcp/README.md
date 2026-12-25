@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.32
+version: 0.68.33
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.32` |
+| Version | `0.68.33` |
 | Plugin ID | `dev.turboism.plugin.mcp` |
 | Public catalog | 136 tools · 23 resources · 2 templates · 11 prompts |
 | Requires Cubism | Yes |
@@ -567,9 +567,13 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 
 ## Changelog
 
-### 0.68.32
+### 0.68.33
 
 - Add event-driven MCP Streamable HTTP SSE streams (`GET /mcp`) on a dedicated bounded executor, `resources/subscribe` and `resources/unsubscribe` backed directly by the Turboism SDK `EventBus`, bounded per-session replay cursors with `Last-Event-ID` replay and deterministic `EVENT_GAP` (`409 Conflict`) detection, direct `notifications/turboism/job_completed` notifications with bounded `awaitTimeoutMs` across all seven async job domains, and an automatic companion SSE reader in `TurboismMcpBridge`.
+
+### 0.68.32
+
+- Restore explicit `AutoFace` type binding in `McpAutoFaceDomain` so the SDK plugin-consumer guard recognizes MCP's first-party `AutoFace` usage.
 
 ### 0.68.31
 
