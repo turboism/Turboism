@@ -810,8 +810,8 @@ def check_host_table_jar_verification_gate(
     assert rel_job.get('secrets') == 'inherit', f'release.yml {name} must use secrets: inherit'
     assert (rel_job.get('with') or {}).get('source_sha') == '${{ github.sha }}', \
         f'release.yml {name} must pass source_sha: ${{{{ github.sha }}}}'
-    assert (rel_job.get('with') or {}).get('require_token') is True, \
-        f'release.yml {name} must pass require_token: true to fail closed on release candidates'
+    assert (rel_job.get('with') or {}).get('require_token') == "${{ vars.HOST_TABLE_JAR_VERIFICATION_REQUIRED == 'true' }}", \
+        f'release.yml {name} must gate require_token on vars.HOST_TABLE_JAR_VERIFICATION_REQUIRED'
 
 
 def check_channel_topology(document: dict) -> None:
