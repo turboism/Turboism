@@ -165,9 +165,22 @@ final class Cubism5AndAnimationHistoryDecoderTest {
                 HistoryChange.Operation.ADD,
                 addResult.detail().orElseThrow().changes().get(0).operation());
 
-        final AutoYureUndoableDouble yureUndoable = new AutoYureUndoableDouble(new HostGuid("ParamHairGuid"));
+        final AutoYureUndoableDouble yureUndoable = new AutoYureUndoableDouble(
+                new HostGuid("ParamHairGuid"),
+                new AutoYureStatusConfigDouble(false, false, "TOP", false, List.of("e1")),
+                new AutoYureStatusConfigDouble(true, true, "BOTTOM", true, List.of("e1", "e2")),
+                List.of(ext));
         final NativeHistoryDecodeResult yureResult = registry.decode(resolver, yureUndoable, "Edit AutoYure");
         assertDecodedOperation(yureResult, CubismOperation.UPDATE_AUTO_YURE_BINDING, "AUTO_YURE", "ParamHairGuid");
+        assertEquals(
+                HistoryAction.DetailLevel.FULL,
+                yureResult.detail().orElseThrow().detailLevel());
+        assertEquals(
+                Optional.of("enabled=false;sync=false;root=TOP;flip=false;entries=1;targets=1"),
+                yureResult.detail().orElseThrow().changes().get(0).before());
+        assertEquals(
+                Optional.of("enabled=true;sync=true;root=BOTTOM;flip=true;entries=2;targets=1"),
+                yureResult.detail().orElseThrow().changes().get(0).after());
     }
 
     @Test
@@ -235,22 +248,51 @@ final class Cubism5AndAnimationHistoryDecoderTest {
                 attrResult, CubismOperation.UPDATE_ANIMATION_ATTRIBUTE, "ANIMATION_ATTRIBUTE", "ParamAngleX");
 
         final ControllableSourceDouble mesh = new ControllableSourceDouble(new HostId("MeshFace"), "Face");
-        final FormAnimationUndoDouble formUndo = new FormAnimationUndoDouble(12, true, List.of(mesh));
+        final FormAnimationUndoDouble formUndo = new FormAnimationUndoDouble(
+                12,
+                true,
+                List.of(mesh),
+                java.util.Map.of(new HostGuid("fa-1"), new Object()),
+                java.util.Map.of(new HostGuid("fa-1"), new Object(), new HostGuid("fa-2"), new Object()));
         final NativeHistoryDecodeResult formResult = registry.decode(resolver, formUndo, "Form animation");
         assertDecodedOperation(formResult, CubismOperation.UPDATE_ANIMATION_ATTRIBUTE, "FORM_ANIMATION", "MeshFace");
+        assertEquals(
+                HistoryAction.DetailLevel.FULL,
+                formResult.detail().orElseThrow().detailLevel());
         assertEquals(
                 Optional.of("local"),
                 formResult.detail().orElseThrow().targets().get(0).displayName());
         assertEquals(
-                Optional.of("12"),
-                formResult.detail().orElseThrow().changes().get(0).after());
+                Optional.of("frame=12;scope=local;objects=1;keys=fa-1"),
+                formResult.detail().orElseThrow().changes().get(0).before());
+        assertEquals(
+                true,
+                formResult
+                        .detail()
+                        .orElseThrow()
+                        .changes()
+                        .get(0)
+                        .after()
+                        .orElseThrow()
+                        .startsWith("frame=12;scope=local;objects=2;keys="));
 
-        final FormAnimationUndoAllDouble formAll = new FormAnimationUndoAllDouble();
+        final FormAnimationUndoAllDouble formAll = new FormAnimationUndoAllDouble(
+                java.util.Map.of("g1", List.of("f0")),
+                java.util.Map.of("g1", List.of("f0", "f1")),
+                java.util.Map.of(),
+                java.util.Map.of("l1", List.of("lf0")));
         final NativeHistoryDecodeResult formAllResult = registry.decode(resolver, formAll, "Form animation all frames");
         assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, formAllResult.outcome());
         final HistoryEntryDetail formAllDetail = formAllResult.detail().orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, formAllDetail.detailLevel());
         assertEquals("FORM_ANIMATION", formAllDetail.targets().get(0).type());
         assertEquals(Optional.of("allFrames"), formAllDetail.targets().get(0).displayName());
+        assertEquals(
+                Optional.of("globalObjects=1;globalFrames=1;localObjects=0;localFrames=0"),
+                formAllDetail.changes().get(0).before());
+        assertEquals(
+                Optional.of("globalObjects=1;globalFrames=2;localObjects=1;localFrames=1"),
+                formAllDetail.changes().get(0).after());
         assertEquals(
                 CubismOperation.UPDATE_ANIMATION_ATTRIBUTE,
                 NativeHistoryOperations.resolve(formAllDetail).operation());
@@ -270,7 +312,9 @@ final class Cubism5AndAnimationHistoryDecoderTest {
         assertEquals(NativeHistoryDecodeResult.Outcome.UNSUPPORTED, autoYure.outcome());
 
         final NativeHistoryDecodeResult yureUndoable = registry.decode(
-                olderResolver, new AutoYureUndoableDouble(new HostGuid("ParamHairGuid")), "YureUndoable");
+                olderResolver,
+                new AutoYureUndoableDouble(new HostGuid("ParamHairGuid"), null, null, List.of()),
+                "YureUndoable");
         assertEquals(NativeHistoryDecodeResult.Outcome.UNSUPPORTED, yureUndoable.outcome());
 
         final NativeHistoryDecodeResult rotate3d =
@@ -510,6 +554,46 @@ final class Cubism5AndAnimationHistoryDecoderTest {
                         AutoYureUndoableDouble.class,
                         "getTargetParameter",
                         hostGuidDesc),
+                method(
+                        "cubism.editor-history.semantic.auto-yure-status.undo-config",
+                        AutoYureUndoableDouble.class,
+                        "getUndoConfig",
+                        "()L" + internal(AutoYureStatusConfigDouble.class) + ";"),
+                method(
+                        "cubism.editor-history.semantic.auto-yure-status.redo-config",
+                        AutoYureUndoableDouble.class,
+                        "getRedoConfig",
+                        "()L" + internal(AutoYureStatusConfigDouble.class) + ";"),
+                method(
+                        "cubism.editor-history.semantic.auto-yure-status.target-extensions",
+                        AutoYureUndoableDouble.class,
+                        "getTargetExtensions",
+                        "()Ljava/util/List;"),
+                method(
+                        "cubism.editor-history.semantic.auto-yure-status-config.entries",
+                        AutoYureStatusConfigDouble.class,
+                        "getEntries",
+                        "()Ljava/util/List;"),
+                method(
+                        "cubism.editor-history.semantic.auto-yure-status-config.enabled",
+                        AutoYureStatusConfigDouble.class,
+                        "isEnabled",
+                        "()Z"),
+                method(
+                        "cubism.editor-history.semantic.auto-yure-status-config.sync-left-right",
+                        AutoYureStatusConfigDouble.class,
+                        "isSyncLeftRight",
+                        "()Z"),
+                method(
+                        "cubism.editor-history.semantic.auto-yure-status-config.root-direction",
+                        AutoYureStatusConfigDouble.class,
+                        "getRootDirection",
+                        "()Ljava/lang/String;"),
+                method(
+                        "cubism.editor-history.semantic.auto-yure-status-config.flip",
+                        AutoYureStatusConfigDouble.class,
+                        "isFlip",
+                        "()Z"),
                 // Rotate3D
                 StaticSelector.classSelector(
                         "cubism.editor-model.rotate-3d-extension.class", internal(Rotate3DExtensionDouble.class)),
@@ -574,9 +658,39 @@ final class Cubism5AndAnimationHistoryDecoderTest {
                         FormAnimationUndoDouble.class,
                         "getSelectedObjects",
                         "()Ljava/util/List;"),
+                method(
+                        "cubism.editor-history.semantic.form-animation.prev-frames",
+                        FormAnimationUndoDouble.class,
+                        "getPrevFrames",
+                        "()Ljava/util/Map;"),
+                method(
+                        "cubism.editor-history.semantic.form-animation.post-frames",
+                        FormAnimationUndoDouble.class,
+                        "getPostFrames",
+                        "()Ljava/util/Map;"),
                 StaticSelector.classSelector(
                         "cubism.editor-history.semantic.form-animation-all.class",
-                        internal(FormAnimationUndoAllDouble.class)));
+                        internal(FormAnimationUndoAllDouble.class)),
+                field(
+                        "cubism.editor-history.semantic.form-animation-all.prev-frames",
+                        FormAnimationUndoAllDouble.class,
+                        "prevFrames",
+                        "Ljava/util/Map;"),
+                field(
+                        "cubism.editor-history.semantic.form-animation-all.post-frames",
+                        FormAnimationUndoAllDouble.class,
+                        "postFrames",
+                        "Ljava/util/Map;"),
+                field(
+                        "cubism.editor-history.semantic.form-animation-all.prev-local-frames",
+                        FormAnimationUndoAllDouble.class,
+                        "prevLocalFrames",
+                        "Ljava/util/Map;"),
+                field(
+                        "cubism.editor-history.semantic.form-animation-all.post-local-frames",
+                        FormAnimationUndoAllDouble.class,
+                        "postLocalFrames",
+                        "Ljava/util/Map;"));
     }
 
     private static StaticSelector field(
@@ -859,15 +973,78 @@ final class Cubism5AndAnimationHistoryDecoderTest {
         }
     }
 
+    public static final class AutoYureStatusConfigDouble {
+        private final boolean enabled;
+        private final boolean syncLeftRight;
+        private final String rootDirection;
+        private final boolean flip;
+        private final List<?> entries;
+
+        AutoYureStatusConfigDouble(
+                final boolean enabled,
+                final boolean syncLeftRight,
+                final String rootDirection,
+                final boolean flip,
+                final List<?> entries) {
+            this.enabled = enabled;
+            this.syncLeftRight = syncLeftRight;
+            this.rootDirection = rootDirection;
+            this.flip = flip;
+            this.entries = entries;
+        }
+
+        public boolean isEnabled() {
+            return enabled;
+        }
+
+        public boolean isSyncLeftRight() {
+            return syncLeftRight;
+        }
+
+        public String getRootDirection() {
+            return rootDirection;
+        }
+
+        public boolean isFlip() {
+            return flip;
+        }
+
+        public List<?> getEntries() {
+            return entries;
+        }
+    }
+
     public static final class AutoYureUndoableDouble {
         private final HostGuid targetParameter;
+        private final AutoYureStatusConfigDouble undoConfig;
+        private final AutoYureStatusConfigDouble redoConfig;
+        private final List<?> targetExtensions;
 
-        AutoYureUndoableDouble(final HostGuid targetParameter) {
+        AutoYureUndoableDouble(
+                final HostGuid targetParameter,
+                final AutoYureStatusConfigDouble undoConfig,
+                final AutoYureStatusConfigDouble redoConfig,
+                final List<?> targetExtensions) {
             this.targetParameter = targetParameter;
+            this.undoConfig = undoConfig;
+            this.redoConfig = redoConfig;
+            this.targetExtensions = targetExtensions;
         }
 
         public HostGuid getTargetParameter() {
             return targetParameter;
+        }
+
+        public AutoYureStatusConfigDouble getUndoConfig() {
+            return undoConfig;
+        }
+
+        public AutoYureStatusConfigDouble getRedoConfig() {
+            return redoConfig;
+        }
+
+        public List<?> getTargetExtensions() {
+            return targetExtensions;
         }
     }
 
@@ -982,11 +1159,20 @@ final class Cubism5AndAnimationHistoryDecoderTest {
         private final int framePos;
         private final boolean local;
         private final List<?> selectedObjects;
+        private final java.util.Map<?, ?> prevFrames;
+        private final java.util.Map<?, ?> postFrames;
 
-        FormAnimationUndoDouble(final int framePos, final boolean local, final List<?> selectedObjects) {
+        FormAnimationUndoDouble(
+                final int framePos,
+                final boolean local,
+                final List<?> selectedObjects,
+                final java.util.Map<?, ?> prevFrames,
+                final java.util.Map<?, ?> postFrames) {
             this.framePos = framePos;
             this.local = local;
             this.selectedObjects = selectedObjects;
+            this.prevFrames = prevFrames;
+            this.postFrames = postFrames;
         }
 
         public int getFramePos() {
@@ -1000,9 +1186,33 @@ final class Cubism5AndAnimationHistoryDecoderTest {
         public List<?> getSelectedObjects() {
             return selectedObjects;
         }
+
+        public java.util.Map<?, ?> getPrevFrames() {
+            return prevFrames;
+        }
+
+        public java.util.Map<?, ?> getPostFrames() {
+            return postFrames;
+        }
     }
 
-    public static final class FormAnimationUndoAllDouble {}
+    public static final class FormAnimationUndoAllDouble {
+        public final java.util.Map<?, ?> prevFrames;
+        public final java.util.Map<?, ?> postFrames;
+        public final java.util.Map<?, ?> prevLocalFrames;
+        public final java.util.Map<?, ?> postLocalFrames;
+
+        FormAnimationUndoAllDouble(
+                final java.util.Map<?, ?> prevFrames,
+                final java.util.Map<?, ?> postFrames,
+                final java.util.Map<?, ?> prevLocalFrames,
+                final java.util.Map<?, ?> postLocalFrames) {
+            this.prevFrames = prevFrames;
+            this.postFrames = postFrames;
+            this.prevLocalFrames = prevLocalFrames;
+            this.postLocalFrames = postLocalFrames;
+        }
+    }
 
     public static final class ExplosiveObject {
         @Override

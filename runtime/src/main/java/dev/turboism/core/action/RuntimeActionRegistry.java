@@ -131,7 +131,9 @@ public final class RuntimeActionRegistry implements ActionRegistry {
      */
     private void runHandler(final ActionInvocationEvent invocation, final Action handler, final ActionContext context) {
         publishRuntimeSync(new ActionInvocationEvent.Before(invocation));
-        publishRuntime(invocation);
+        if (hasExactObserversFor(ActionInvocationEvent.class)) {
+            publishRuntime(invocation);
+        }
         publishRuntime(new ActionInvocationEvent.On(invocation));
         final long startedNanos = System.nanoTime();
         try {
@@ -154,6 +156,11 @@ public final class RuntimeActionRegistry implements ActionRegistry {
             final long durationNanos,
             final java.util.Optional<String> failureType) {
         publishRuntime(new ActionInvocationEvent.After(invocation, succeeded, durationNanos, failureType));
+    }
+
+    private boolean hasExactObserversFor(final Class<? extends dev.turboism.sdk.event.TurboismEvent> eventType) {
+        final RuntimeEventBroker broker = eventBroker;
+        return broker != null && broker.hasExactObserversFor(eventType);
     }
 
     private void publishRuntime(final dev.turboism.sdk.event.TurboismEvent event) {

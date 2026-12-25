@@ -31,7 +31,103 @@ class CanvasMoveGestureTest {
         assertTrue(gesture.isEnabled(), "5.3+ hosts with verified gesture action aliases must enable gestures");
     }
 
+    @Test
+    void attachAndDetachAreIdempotentAndLazy() {
+        final CanvasMoveGesture gesture = new CanvasMoveGesture(buildResolver(true));
+        try {
+            assertFalse(gesture.isAttached());
+            gesture.attach();
+            assertTrue(gesture.isAttached());
+            gesture.attach();
+            assertTrue(gesture.isAttached());
+            gesture.detach();
+            assertFalse(gesture.isAttached());
+            gesture.detach();
+            assertFalse(gesture.isAttached());
+            gesture.attach();
+            assertTrue(gesture.isAttached());
+        } finally {
+            gesture.close();
+        }
+        assertFalse(gesture.isAttached());
+    }
+
+    @Test
+    void nativeEditIngressAttachesAndDetachesCanvasMoveGestureWithDemand() {
+        final NativeUndoIngressObserverTest.Manager manager = new NativeUndoIngressObserverTest.Manager();
+        final NativeEditIngress ingress =
+                new NativeEditIngress(buildResolverWithUndoManager(), manager, (o, r, s, l) -> {});
+        try {
+            ingress.setDemandEnabled(false);
+            ingress.attach();
+            assertFalse(
+                    ingress.isCanvasMoveGestureAttached(),
+                    "dormant attach must not register global AWT mouse listener");
+
+            ingress.setDemandEnabled(true);
+            assertTrue(
+                    ingress.isCanvasMoveGestureAttached(),
+                    "enabling demand on an attached ingress must attach CanvasMoveGesture");
+
+            ingress.setDemandEnabled(false);
+            assertFalse(ingress.isCanvasMoveGestureAttached(), "disabling demand must detach CanvasMoveGesture");
+
+            ingress.setDemandEnabled(true);
+            assertTrue(ingress.isCanvasMoveGestureAttached());
+        } finally {
+            ingress.close();
+        }
+        assertFalse(ingress.isCanvasMoveGestureAttached(), "closing ingress must detach CanvasMoveGesture");
+    }
+
+    private static VerifiedMemberResolver buildResolverWithUndoManager() {
+        final List<StaticSelector> selectors = new ArrayList<>(gestureSelectors(true));
+        selectors.add(method(
+                "cubism.editor-history.manager.entries",
+                NativeUndoIngressObserverTest.Manager.class,
+                "entries",
+                "()Ljava/util/List;"));
+        selectors.add(method(
+                "cubism.editor-history.manager.position",
+                NativeUndoIngressObserverTest.Manager.class,
+                "position",
+                "()I"));
+        selectors.add(method(
+                "cubism.editor-history.entry.presentation-name",
+                NativeUndoIngressObserverTest.Entry.class,
+                "presentationName",
+                "()Ljava/lang/String;"));
+        selectors.add(StaticSelector.classSelector(
+                NativeUndoIngressObserver.LISTENER_CLASS_ALIAS,
+                internal(NativeUndoIngressObserverTest.Listener.class)));
+        selectors.add(method(
+                NativeUndoIngressObserver.LISTENER_ADD_ALIAS,
+                NativeUndoIngressObserverTest.Manager.class,
+                "addUndoStateChangeListener",
+                "(L" + internal(NativeUndoIngressObserverTest.Listener.class) + ";)V"));
+        selectors.add(method(
+                NativeUndoIngressObserver.LISTENER_REMOVE_ALIAS,
+                NativeUndoIngressObserverTest.Manager.class,
+                "removeUndoStateChangeListener",
+                "(L" + internal(NativeUndoIngressObserverTest.Listener.class) + ";)V"));
+        return TestVerifiedResolvers.create(
+                "5.3.05",
+                "adapter.editor-model.readwrite",
+                Set.of("cubism.editor-history.read", "cubism.editor-history.semantic-read"),
+                selectors,
+                CanvasMoveGestureTest.class.getClassLoader());
+    }
+
     private static VerifiedMemberResolver buildResolver(final boolean includeOptionalActions) {
+        return TestVerifiedResolvers.create(
+                "5.3.02",
+                "adapter.editor-model.readwrite",
+                Set.of("cubism.editor-history.read", "cubism.editor-history.semantic-read"),
+                gestureSelectors(includeOptionalActions),
+                CanvasMoveGestureTest.class.getClassLoader());
+    }
+
+    private static List<StaticSelector> gestureSelectors(final boolean includeOptionalActions) {
         final List<StaticSelector> selectors = new ArrayList<>(List.of(
                 StaticSelector.staticMethod(
                         "cubism.editor-model.app-controller.instance",
@@ -136,12 +232,7 @@ class CanvasMoveGestureTest {
                             type(Object.class),
                             0)));
         }
-        return TestVerifiedResolvers.create(
-                "5.3.05",
-                "adapter.editor-model.readwrite",
-                Set.of("cubism.editor-history.semantic-read"),
-                selectors,
-                CanvasMoveGestureTest.class.getClassLoader());
+        return selectors;
     }
 
     public static final class FakeApp {

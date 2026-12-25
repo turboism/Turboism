@@ -56,6 +56,20 @@ public final class SemanticOperationLifecycleCoordinator implements AutoCloseabl
         registrations.attachEventBroker(broker);
     }
 
+    /** {@return whether any legacy plugin hooks are currently registered} */
+    public boolean hasLegacyHooks() {
+        return registrations.hasRegistrations();
+    }
+
+    /**
+     * Registers a listener notified whenever legacy plugin hook registrations change.
+     *
+     * @param listener callback invoked after hook registrations are added, removed, or cleared
+     */
+    public void addLegacyHookChangeListener(final Runnable listener) {
+        registrations.addRegistrationListener(listener);
+    }
+
     /** Replaces one plugin's hook entrypoints. */
     public void register(final PluginHooks plugin) {
         registrations.register(plugin);

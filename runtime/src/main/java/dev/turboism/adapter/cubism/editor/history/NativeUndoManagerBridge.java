@@ -83,7 +83,9 @@ public final class NativeUndoManagerBridge {
     private static final Queue<RawEvent> PENDING = new ConcurrentLinkedQueue<>();
     private static final AtomicInteger PENDING_COUNT = new AtomicInteger();
     private static final AtomicReference<Runnable> DRAIN_REQUEST = new AtomicReference<>();
+    private static final AtomicReference<WeakReference<Object>> PRIMARY_MANAGER = new AtomicReference<>();
     private static final AtomicLong NOTIFICATIONS = new AtomicLong();
+    private static final AtomicLong PRIMARY_SKIPPED = new AtomicLong();
     private static final AtomicLong DRAINED = new AtomicLong();
     private static final AtomicLong UNBOUND = new AtomicLong();
     private static final AtomicLong OVERFLOWED = new AtomicLong();
@@ -108,9 +110,29 @@ public final class NativeUndoManagerBridge {
         DRAIN_REQUEST.set(Objects.requireNonNull(drainRequest, "drainRequest"));
     }
 
-    /** Releases the active drain scheduler and clears queued weak references. */
+    /**
+     * Registers the active primary document's {@code CUndoManager} so hook callbacks for that
+     * instance are skipped in {@link #accept} without allocating or scheduling a drain.
+     *
+     * @param manager primary document {@code CUndoManager} instance, or {@code null} to clear
+     */
+    public static void setPrimaryManager(final Object manager) {
+        if (manager == null) {
+            clearPrimaryManager();
+        } else {
+            PRIMARY_MANAGER.set(new WeakReference<>(manager));
+        }
+    }
+
+    /** Clears the registered primary document {@code CUndoManager} identity. */
+    public static void clearPrimaryManager() {
+        PRIMARY_MANAGER.set(null);
+    }
+
+    /** Releases the active drain scheduler, primary manager identity, and queued weak references. */
     public static void unbind() {
         DRAIN_REQUEST.set(null);
+        PRIMARY_MANAGER.set(null);
         clearPending();
     }
 
@@ -124,6 +146,10 @@ public final class NativeUndoManagerBridge {
         NOTIFICATIONS.incrementAndGet();
         try {
             if (closed || manager == null) {
+                return;
+            }
+            if (isPrimaryManager(manager)) {
+                PRIMARY_SKIPPED.incrementAndGet();
                 return;
             }
             final Runnable drainRequest = DRAIN_REQUEST.get();
@@ -207,6 +233,11 @@ public final class NativeUndoManagerBridge {
         return count;
     }
 
+    static boolean isPrimaryManager(final Object manager) {
+        final WeakReference<Object> ref = PRIMARY_MANAGER.get();
+        return ref != null && ref.get() == manager;
+    }
+
     private static Operation parseOperation(final String token) {
         return switch (token) {
             case OP_ADD_EDIT -> Operation.ADD_EDIT;
@@ -256,6 +287,10 @@ public final class NativeUndoManagerBridge {
         return NOTIFICATIONS.get();
     }
 
+    static long primarySkippedCount() {
+        return PRIMARY_SKIPPED.get();
+    }
+
     static long drainedCount() {
         return DRAINED.get();
     }
@@ -271,9 +306,11 @@ public final class NativeUndoManagerBridge {
     /** Resets bridge state and counters. Intended for tests only. */
     static void reset() {
         DRAIN_REQUEST.set(null);
+        PRIMARY_MANAGER.set(null);
         PENDING.clear();
         PENDING_COUNT.set(0);
         NOTIFICATIONS.set(0L);
+        PRIMARY_SKIPPED.set(0L);
         DRAINED.set(0L);
         UNBOUND.set(0L);
         OVERFLOWED.set(0L);

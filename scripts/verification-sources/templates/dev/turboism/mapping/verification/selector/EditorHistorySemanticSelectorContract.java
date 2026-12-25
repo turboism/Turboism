@@ -616,11 +616,17 @@ public final class EditorHistorySemanticSelectorContract {
     public static final Set<String> FORM_ANIMATION_REQUIRED_ALIASES = Set.of(
             "cubism.editor-history.semantic.form-animation.class",
             "cubism.editor-history.semantic.form-animation.frame-pos",
-            "cubism.editor-history.semantic.form-animation.is-local");
+            "cubism.editor-history.semantic.form-animation.is-local",
+            "cubism.editor-history.semantic.form-animation.prev-frames",
+            "cubism.editor-history.semantic.form-animation.post-frames");
 
     /** Required selector aliases for form animation all history decoding. */
-    public static final Set<String> FORM_ANIMATION_ALL_REQUIRED_ALIASES =
-            Set.of("cubism.editor-history.semantic.form-animation-all.class");
+    public static final Set<String> FORM_ANIMATION_ALL_REQUIRED_ALIASES = Set.of(
+            "cubism.editor-history.semantic.form-animation-all.class",
+            "cubism.editor-history.semantic.form-animation-all.prev-frames",
+            "cubism.editor-history.semantic.form-animation-all.post-frames",
+            "cubism.editor-history.semantic.form-animation-all.prev-local-frames",
+            "cubism.editor-history.semantic.form-animation-all.post-local-frames");
 
     /** Required selector aliases for atlas update history decoding. */
     public static final Set<String> ATLAS_UPDATE_REQUIRED_ALIASES = Set.of(
@@ -654,18 +660,24 @@ public final class EditorHistorySemanticSelectorContract {
     public static final Set<String> AUTO_YURE_MANAGER_REQUIRED_ALIASES = Set.of(
             "cubism.editor-history.semantic.auto-yure-manager.class",
             "cubism.editor-history.semantic.auto-yure-manager.deformer",
+            "cubism.editor-history.semantic.auto-yure-manager.undo-status",
+            "cubism.editor-history.semantic.auto-yure-manager.redo-status",
             "cubism.editor-history.semantic.warp-deformer.source");
 
     /** Required selector aliases for auto yure status history decoding. */
     public static final Set<String> AUTO_YURE_STATUS_REQUIRED_ALIASES = Set.of(
             "cubism.editor-history.semantic.auto-yure-status.class",
             "cubism.editor-history.semantic.auto-yure-status.parameter",
+            "cubism.editor-history.semantic.auto-yure-status.undo-config",
+            "cubism.editor-history.semantic.auto-yure-status.redo-config",
             "cubism.editor-model.guid.value");
 
     /** Required selector aliases for deformer original shape history decoding. */
     public static final Set<String> DEFORMER_ORIGINAL_SHAPE_REQUIRED_ALIASES = Set.of(
             "cubism.editor-history.semantic.deformer-original-shape.class",
-            "cubism.editor-history.semantic.deformer-original-shape.deformer");
+            "cubism.editor-history.semantic.deformer-original-shape.deformer",
+            "cubism.editor-history.semantic.deformer-original-shape.undo-backup",
+            "cubism.editor-history.semantic.deformer-original-shape.redo-backup");
 
     /** Required selector aliases for art path brush add remove history decoding. */
     public static final Set<String> ART_PATH_BRUSH_ADD_REMOVE_REQUIRED_ALIASES = Set.of(

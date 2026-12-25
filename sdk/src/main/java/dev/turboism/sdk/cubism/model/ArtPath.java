@@ -471,6 +471,63 @@ public interface ArtPath {
         throw unavailable("ArtPath ordinary keyform values batch");
     }
 
+    /**
+     * Returns all active control-point-to-ArtMesh surface bindings on this ArtPath, ordered by
+     * ascending control-point index.
+     *
+     * @return immutable list of control-point surface bindings
+     */
+    @CubismEditor(from = "5.0.00")
+    default List<ArtPathPointBinding> pointBindings() {
+        throw unavailable("ArtPath point bindings");
+    }
+
+    /**
+     * Returns the ArtMesh surface binding for the control point at {@code pointIndex}, or empty
+     * when that control point is unbound.
+     *
+     * @param pointIndex zero-based control-point index on this ArtPath
+     * @return surface binding for the control point, or empty when unbound
+     */
+    @CubismEditor(from = "5.0.00")
+    default Optional<ArtPathPointBinding> pointBinding(final int pointIndex) {
+        throw unavailable("ArtPath point binding");
+    }
+
+    /**
+     * Binds the control point at {@code pointIndex} to the given triangle surface location on
+     * {@code targetArtMeshId} inside the native Editor Undo envelope.
+     *
+     * @param pointIndex zero-based control-point index on this ArtPath
+     * @param targetArtMeshId target ArtMesh identifier in the active model
+     * @param surfacePoint triangle vertex indices and finite barycentric weights on the target ArtMesh
+     */
+    @CubismEditor(from = "5.0.00")
+    default void bindPointToArtMesh(
+            final int pointIndex, final ArtMeshId targetArtMeshId, final TriangleSurfacePoint surfacePoint) {
+        throw unavailable("ArtPath point binding editing");
+    }
+
+    /**
+     * Removes any ArtMesh surface binding from the control point at {@code pointIndex} inside the
+     * native Editor Undo envelope.
+     *
+     * @param pointIndex zero-based control-point index on this ArtPath
+     */
+    @CubismEditor(from = "5.0.00")
+    default void unbindPoint(final int pointIndex) {
+        throw unavailable("ArtPath point unbinding");
+    }
+
+    /**
+     * Removes all ArtMesh surface bindings from this ArtPath inside the native Editor Undo
+     * envelope.
+     */
+    @CubismEditor(from = "5.0.00")
+    default void unbindAllPoints() {
+        throw unavailable("ArtPath point unbinding");
+    }
+
     private static UnsupportedOperationException unavailable(final String feature) {
         return new UnsupportedOperationException(feature + " is unavailable.");
     }

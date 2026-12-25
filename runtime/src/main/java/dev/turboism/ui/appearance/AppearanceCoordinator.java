@@ -207,7 +207,10 @@ public final class AppearanceCoordinator implements AutoCloseable {
     }
 
     private void publishChanged(final AppearanceChangedEvent event) {
-        publishPhase(event);
+        final RuntimeEventBroker broker = eventBroker;
+        if (broker != null && broker.hasExactObserversFor(AppearanceChangedEvent.class)) {
+            publishPhase(event);
+        }
         publishPhase(new AppearanceChangedEvent.After(event));
     }
 

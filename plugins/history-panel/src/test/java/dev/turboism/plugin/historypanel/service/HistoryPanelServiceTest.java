@@ -1640,7 +1640,7 @@ class HistoryPanelServiceTest {
 
         final PanelView view = panelService.render(primary, List.of(subSnapshot1));
         final String text = flatten(view);
-        assertTrue(text.contains("Sub-editor History"), text);
+        assertTrue(text.contains("Physics Editor (1)"), text);
         assertTrue(text.contains("Hair"), text);
         assertTrue(text.contains("physics settings"), text);
         assertFalse(text.contains("SWING.PHYSICS"), text);
@@ -1751,7 +1751,7 @@ class HistoryPanelServiceTest {
         final List<PanelView.Text> subTexts1 = rows1.children().stream()
                 .filter(PanelView.Text.class::isInstance)
                 .map(PanelView.Text.class::cast)
-                .filter(t -> !t.value().startsWith("Sub-editor History"))
+                .filter(t -> !t.value().startsWith("Physics Editor"))
                 .toList();
         assertEquals(3, subTexts1.size(), "expected 3 sub-editor entry rows: " + subTexts1);
         assertFalse(subTexts1.get(0).grayed(), "entry 0 (index < position 1) must be applied (not grayed)");
@@ -1777,12 +1777,209 @@ class HistoryPanelServiceTest {
         final List<PanelView.Text> subTexts2 = rows2.children().stream()
                 .filter(PanelView.Text.class::isInstance)
                 .map(PanelView.Text.class::cast)
-                .filter(t -> !t.value().startsWith("Sub-editor History"))
+                .filter(t -> !t.value().startsWith("Physics Editor"))
                 .toList();
         assertEquals(3, subTexts2.size());
         assertFalse(subTexts2.get(0).grayed(), "entry 0 must remain applied");
         assertFalse(subTexts2.get(1).grayed(), "entry 1 (index < position 2) must now be applied");
         assertTrue(subTexts2.get(2).grayed(), "entry 2 (index >= position 2) must remain redoable");
+    }
+
+    @Test
+    void rendersHoistedNamelessTier2SubEditorEntriesWithValuesIconsAndDomainHeaders() {
+        final HistorySnapshot primary = available(1, 1, 0, List.of(), false, false);
+
+        // 1) Hoisted single-child Atlas resize edit (displayName = Optional.empty(), retains audit group)
+        final HistoryEntryDetail atlasChild = new HistoryEntryDetail(
+                "SWING.ATLAS_EDITOR",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(new HistoryTarget("ATLAS_CANVAS", Optional.empty(), Optional.empty())),
+                List.of(HistoryChange.set(0, "atlasSize", "1024x1024", "2048x2048")),
+                Optional.empty(),
+                Optional.empty());
+        final HistoryEntryDetail atlasHoisted = new HistoryEntryDetail(
+                "SWING.ATLAS_EDITOR",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                atlasChild.targets(),
+                atlasChild.changes(),
+                Optional.of(new HistoryGroup(Optional.empty(), 1, List.of(atlasChild), false)),
+                Optional.empty());
+        final HistoryEntry atlasEntry = new HistoryEntry(
+                0,
+                "SWING.ATLAS_EDITOR",
+                true,
+                Optional.empty(),
+                Optional.of(new HistoryEntryId("sub-atlas-0")),
+                Optional.empty(),
+                atlasHoisted);
+
+        // 2) Unhoisted group with single proven nameless child (promotedChildLabel fallback path)
+        final HistoryEntryDetail physChild = new HistoryEntryDetail(
+                "SWING.PHYSICS",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(new HistoryTarget("PHYSICS_SETTINGS_SET", Optional.empty(), Optional.empty())),
+                List.of(HistoryChange.set(0, "physicsSettingsSet", "count=1,fps=30", "count=2,fps=60")),
+                Optional.empty(),
+                Optional.empty());
+        final HistoryEntryDetail physUnhoistedSingleProven = new HistoryEntryDetail(
+                "SWING.PHYSICS",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(),
+                List.of(),
+                Optional.of(new HistoryGroup(Optional.empty(), 1, List.of(physChild), false)),
+                Optional.empty());
+        final HistoryEntry physEntry = new HistoryEntry(
+                0,
+                "SWING.PHYSICS",
+                true,
+                Optional.empty(),
+                Optional.of(new HistoryEntryId("sub-phys-0")),
+                Optional.empty(),
+                physUnhoistedSingleProven);
+
+        // 3) Movie Editor entry
+        final HistoryEntryDetail movieDetail = new HistoryEntryDetail(
+                "SWING.MOVIE_EDITOR",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(new HistoryTarget("MOVIE_SCENE", Optional.empty(), Optional.empty())),
+                List.of(HistoryChange.set(0, "sceneBounds", "0..100", "0..200")),
+                Optional.empty(),
+                Optional.empty());
+        final HistoryEntry movieEntry = new HistoryEntry(
+                0,
+                "SWING.MOVIE_EDITOR",
+                true,
+                Optional.empty(),
+                Optional.of(new HistoryEntryId("sub-movie-0")),
+                Optional.empty(),
+                movieDetail);
+
+        // 4) Icon-bearing sub-editor entry (bridged ArtMesh edit) preserves UiInlineLabel without Toggle
+        final HistoryEntryDetail artMeshDetail = new HistoryEntryDetail(
+                "SWING.BRIDGE",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(new HistoryTarget("ART_MESH", Optional.of("mesh-1"), Optional.of("FaceMesh"))),
+                List.of(HistoryChange.set(0, "opacity", "0.5", "1.0")),
+                Optional.empty(),
+                Optional.empty());
+        final HistoryEntry bridgedEntry = new HistoryEntry(
+                0,
+                "SWING.BRIDGE",
+                true,
+                Optional.empty(),
+                Optional.of(new HistoryEntryId("sub-bridge-0")),
+                Optional.empty(),
+                artMeshDetail);
+
+        final HistorySnapshot atlasSub = new HistorySnapshot(
+                HistorySnapshot.Availability.AVAILABLE,
+                1L,
+                1L,
+                1,
+                List.of(atlasEntry),
+                true,
+                false,
+                "s-atlas",
+                "m-atlas");
+        final HistorySnapshot physSub = new HistorySnapshot(
+                HistorySnapshot.Availability.AVAILABLE, 1L, 1L, 1, List.of(physEntry), true, false, "s-phys", "m-phys");
+        final HistorySnapshot movieSub = new HistorySnapshot(
+                HistorySnapshot.Availability.AVAILABLE,
+                1L,
+                1L,
+                1,
+                List.of(movieEntry),
+                true,
+                false,
+                "s-movie",
+                "m-movie");
+        final HistoryEntry physEntryAtIndex1 = new HistoryEntry(
+                1,
+                "SWING.PHYSICS",
+                true,
+                Optional.empty(),
+                Optional.of(new HistoryEntryId("sub-phys-1")),
+                Optional.empty(),
+                physUnhoistedSingleProven);
+        final HistorySnapshot mixedSub = new HistorySnapshot(
+                HistorySnapshot.Availability.AVAILABLE,
+                1L,
+                1L,
+                2,
+                List.of(atlasEntry, physEntryAtIndex1),
+                true,
+                false,
+                "s-mixed",
+                "m-mixed");
+        final HistorySnapshot bridgedSub = new HistorySnapshot(
+                HistorySnapshot.Availability.AVAILABLE,
+                1L,
+                1L,
+                1,
+                List.of(bridgedEntry),
+                true,
+                false,
+                "s-bridge",
+                "m-bridge");
+
+        // Verify English rendering
+        final HistoryPanelService enService = service(
+                new FakeHistory(primary, List.of(atlasSub, physSub, movieSub, mixedSub, bridgedSub)),
+                new RecordingUiHost(),
+                bundleLocalization("en"));
+        final PanelView enView = enService.render(primary, List.of(atlasSub, physSub, movieSub, mixedSub, bridgedSub));
+        final String enText = flatten(enView);
+        assertTrue(enText.contains("Texture Atlas Editor (1)"), enText);
+        assertTrue(enText.contains("Physics Editor (1)"), enText);
+        assertTrue(enText.contains("Movie Editor (1)"), enText);
+        assertTrue(enText.contains("Sub-editor History (2)"), enText);
+        assertTrue(enText.contains("Sub-editor History (1)"), enText);
+        assertTrue(
+                enText.contains("Texture Atlas canvas") && enText.contains("1024x1024") && enText.contains("2048x2048"),
+                enText);
+        assertTrue(
+                enText.contains("Physics settings set")
+                        && enText.contains("count=1,fps=30")
+                        && enText.contains("count=2,fps=60"),
+                enText);
+        assertFalse(enText.contains("Grouped edit"), enText);
+        assertTrue(toggles(enView).isEmpty(), "sub-editor rows must remain read-only without Toggle");
+
+        // Verify UiInlineLabel icon preservation on the ArtMesh sub-editor row
+        final PanelView.Column enLayout = (PanelView.Column) enView;
+        final PanelView.Scroll enScroll = (PanelView.Scroll) enLayout.children().get(2);
+        final PanelView.Column enRows = (PanelView.Column) enScroll.child();
+        final List<PanelView.Text> iconTexts = enRows.children().stream()
+                .filter(PanelView.Text.class::isInstance)
+                .map(PanelView.Text.class::cast)
+                .filter(t -> t.inlineLabel() != null
+                        && t.inlineLabel().runs().stream()
+                                .anyMatch(r -> r instanceof UiInlineLabel.IconRun iconRun
+                                        && iconRun.icon().icon() == CubismIcon.ART_MESH))
+                .toList();
+        assertEquals(1, iconTexts.size(), "icon-bearing sub-editor row must preserve UiInlineLabel");
+        assertTrue(
+                iconTexts.get(0).value().contains("FaceMesh"), iconTexts.get(0).value());
+
+        // Verify Simplified Chinese rendering
+        final HistoryPanelService zhService = service(
+                new FakeHistory(primary, List.of(atlasSub, physSub, movieSub, mixedSub)),
+                new RecordingUiHost(),
+                bundleLocalization("zh_Hans"));
+        final PanelView zhView = zhService.render(primary, List.of(atlasSub, physSub, movieSub, mixedSub));
+        final String zhText = flatten(zhView);
+        assertTrue(zhText.contains("纹理集编辑器 (1)"), zhText);
+        assertTrue(zhText.contains("物理编辑器 (1)"), zhText);
+        assertTrue(zhText.contains("影片编辑器 (1)"), zhText);
+        assertTrue(zhText.contains("子编辑器历史 (2)"), zhText);
+        assertTrue(zhText.contains("1024x1024") && zhText.contains("2048x2048"), zhText);
+        assertFalse(zhText.contains("分组编辑"), zhText);
     }
 
     @ParameterizedTest(name = "{0}.{1} -> {2} / {3}")
@@ -2051,6 +2248,61 @@ class HistoryPanelServiceTest {
                 .label();
         assertTrue(label.startsWith(expectedHeadline), "expected '" + expectedHeadline + "' in: " + label);
         assertFalse(label.contains("Raw host"), label);
+    }
+
+    @Test
+    void rendersBridgedEntriesWithJapaneseHostLabelsUsingLocalizedVocabularyOnly() {
+        final String japaneseHostLabel = "\u4e0d\u900f\u660e\u5ea6\u3092\u5909\u66f4";
+        final HistoryEntryDetail nativeArtMeshDetail = new HistoryEntryDetail(
+                japaneseHostLabel,
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(new HistoryTarget("ART_MESH", Optional.of("ArtMesh_Eye"), Optional.of("Eye"))),
+                List.of(HistoryChange.set(0, "opacity", "1.0", "0.5")),
+                Optional.empty(),
+                Optional.empty());
+        final HistoryEntry bridgedNativeEntry = new HistoryEntry(
+                0,
+                japaneseHostLabel,
+                true,
+                Optional.empty(),
+                Optional.of(new HistoryEntryId("bridge-native-jp")),
+                Optional.empty(),
+                nativeArtMeshDetail);
+
+        final HistoryEntryDetail tier1BridgeDetail = new HistoryEntryDetail(
+                japaneseHostLabel,
+                HistoryAction.DetailLevel.PARTIAL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(new HistoryTarget("SWING.BRIDGE", Optional.empty(), Optional.empty())),
+                List.of(),
+                Optional.empty(),
+                Optional.of("history.swing.tier1-projected"));
+        final HistoryEntry bridgedFallbackEntry = new HistoryEntry(
+                1,
+                japaneseHostLabel,
+                true,
+                Optional.empty(),
+                Optional.of(new HistoryEntryId("bridge-tier1-jp")),
+                Optional.empty(),
+                tier1BridgeDetail);
+
+        final HistorySnapshot snapshot =
+                available(1, 2, 2, List.of(bridgedNativeEntry, bridgedFallbackEntry), true, false);
+        final HistoryPanelService panelService =
+                service(new FakeHistory(snapshot), new RecordingUiHost(), bundleLocalization("messages"));
+        final List<PanelView.Toggle> rows = toggles(panelService.render(snapshot));
+
+        assertEquals(2, rows.size());
+        assertEquals("Artmesh icon Eye Set opacity", rows.get(0).label());
+        assertFalse(rows.get(0).label().contains(japaneseHostLabel), rows.get(0).label());
+        assertFalse(panelService.entryActionLabel(bridgedNativeEntry).contains(japaneseHostLabel));
+
+        assertTrue(
+                rows.get(1).label().startsWith("Editor bridge edit"),
+                "expected localized bridge headline in: " + rows.get(1).label());
+        assertFalse(rows.get(1).label().contains(japaneseHostLabel), rows.get(1).label());
+        assertFalse(panelService.entryActionLabel(bridgedFallbackEntry).contains(japaneseHostLabel));
     }
 
     private static PanelView renderWithBundle(final HistorySnapshot snapshot) {

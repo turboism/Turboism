@@ -26,6 +26,7 @@ import dev.turboism.sdk.cubism.model.ArtPathBrushPreset;
 import dev.turboism.sdk.cubism.model.ArtPathBrushSpec;
 import dev.turboism.sdk.cubism.model.ArtPathGeometry;
 import dev.turboism.sdk.cubism.model.ArtPathPoint;
+import dev.turboism.sdk.cubism.model.ArtPathPointBinding;
 import dev.turboism.sdk.cubism.model.ArtPaths;
 import dev.turboism.sdk.cubism.model.BlendMode;
 import dev.turboism.sdk.cubism.model.Color;
@@ -37,6 +38,7 @@ import dev.turboism.sdk.cubism.model.ModelObjectReference;
 import dev.turboism.sdk.cubism.model.Part;
 import dev.turboism.sdk.cubism.model.PartId;
 import dev.turboism.sdk.cubism.model.Point2;
+import dev.turboism.sdk.cubism.model.TriangleSurfacePoint;
 import dev.turboism.sdk.ui.UiScheduler;
 import dev.turboism.test.ui.FakeDirectUiScheduler;
 import java.util.ArrayList;
@@ -79,6 +81,156 @@ final class McpArtPathDomainTest {
                 domain.tools().call(McpArtPathDomain.ART_PATHS_READ, Map.of("operation", "get", "id", "ArtPathHair")));
         assertTrue((Boolean) getOutput.get("ok"));
         assertEquals("ArtPathHair", object(getOutput.get("result")).get("id"));
+    }
+
+    @Test
+    void pointBindingReadBindUnbindAndValidationFlow() {
+        final FakeArtPath hairLine = new FakeArtPath(
+                "ArtPathHair", "Hair Line", 0, "PartHair", "WarpHead", true, false, 0.85F, 500, "brush-1", "CUBIC", 4);
+        final FakeFacade facade = new FakeFacade(List.of(hairLine), "5.3.05");
+        final McpArtPathDomain domain = new McpArtPathDomain(facade, new McpExecutionBridge(immediateScheduler()));
+        final McpToolCatalog tools = domain.tools();
+
+        // Initially empty bindings via point_bindings read operation.
+        final Map<String, Object> emptyRead = output(tools.call(
+                McpArtPathDomain.ART_PATHS_READ, Map.of("operation", "point_bindings", "id", "ArtPathHair")));
+        assertTrue((Boolean) emptyRead.get("ok"), emptyRead.toString());
+        assertEquals("point_bindings", emptyRead.get("operation"));
+        assertTrue(array(object(emptyRead.get("result")).get("bindings")).isEmpty());
+
+        // Bind point 0 to ArtMeshFace.
+        Map<String, Object> stateToken = currentStateToken(tools);
+        final Map<String, Object> surface = Map.of(
+                "vertexIndex1",
+                0,
+                "weight1",
+                0.25,
+                "vertexIndex2",
+                1,
+                "weight2",
+                0.5,
+                "vertexIndex3",
+                2,
+                "weight3",
+                0.25);
+        final Map<String, Object> bind0 = output(tools.call(
+                McpArtPathDomain.ART_PATHS_WRITE,
+                Map.of(
+                        "operation",
+                        "bind_point",
+                        "id",
+                        "ArtPathHair",
+                        "pointIndex",
+                        0,
+                        "targetArtMeshId",
+                        "ArtMeshFace",
+                        "surfacePoint",
+                        surface,
+                        "expectedState",
+                        stateToken)));
+        assertTrue((Boolean) bind0.get("ok"), bind0.toString());
+        assertEquals("APPLIED", bind0.get("outcome"));
+        final List<Object> readbackBindings =
+                array(object(object(bind0.get("result")).get("readback")).get("pointBindings"));
+        assertEquals(1, readbackBindings.size());
+        assertEquals("ArtMeshFace", object(readbackBindings.get(0)).get("targetArtMeshId"));
+        assertEquals(0, object(readbackBindings.get(0)).get("pointIndex"));
+
+        // Duplicate bind is NO_CHANGE.
+        stateToken = currentStateToken(tools);
+        final Map<String, Object> dupBind = output(tools.call(
+                McpArtPathDomain.ART_PATHS_WRITE,
+                Map.of(
+                        "operation",
+                        "bind_point",
+                        "id",
+                        "ArtPathHair",
+                        "pointIndex",
+                        0,
+                        "targetArtMeshId",
+                        "ArtMeshFace",
+                        "surfacePoint",
+                        surface,
+                        "expectedState",
+                        stateToken)));
+        assertTrue((Boolean) dupBind.get("ok"), dupBind.toString());
+        assertEquals("NO_CHANGE", dupBind.get("outcome"));
+
+        // Bind point 1 and query both all bindings and filtered by pointIndex.
+        stateToken = currentStateToken(tools);
+        final Map<String, Object> bind1 = output(tools.call(
+                McpArtPathDomain.ART_PATHS_WRITE,
+                Map.of(
+                        "operation",
+                        "bind_point",
+                        "id",
+                        "ArtPathHair",
+                        "pointIndex",
+                        1,
+                        "targetArtMeshId",
+                        "ArtMeshFace",
+                        "surfacePoint",
+                        surface,
+                        "expectedState",
+                        stateToken)));
+        assertTrue((Boolean) bind1.get("ok"), bind1.toString());
+
+        final Map<String, Object> filteredRead = output(tools.call(
+                McpArtPathDomain.ART_PATHS_READ,
+                Map.of("operation", "point_bindings", "id", "ArtPathHair", "pointIndex", 1)));
+        assertTrue((Boolean) filteredRead.get("ok"), filteredRead.toString());
+        assertEquals(1, object(filteredRead.get("result")).get("pointIndex"));
+        assertEquals(
+                1, array(object(filteredRead.get("result")).get("bindings")).size());
+
+        // Unbind point 0.
+        stateToken = currentStateToken(tools);
+        final Map<String, Object> unbind0 = output(tools.call(
+                McpArtPathDomain.ART_PATHS_WRITE,
+                Map.of(
+                        "operation",
+                        "unbind_point",
+                        "id",
+                        "ArtPathHair",
+                        "pointIndex",
+                        0,
+                        "expectedState",
+                        stateToken)));
+        assertTrue((Boolean) unbind0.get("ok"), unbind0.toString());
+        assertEquals("APPLIED", unbind0.get("outcome"));
+        assertEquals(1, hairLine.pointBindings().size());
+
+        // Unbind all points.
+        stateToken = currentStateToken(tools);
+        final Map<String, Object> unbindAll = output(tools.call(
+                McpArtPathDomain.ART_PATHS_WRITE,
+                Map.of("operation", "unbind_all_points", "id", "ArtPathHair", "expectedState", stateToken)));
+        assertTrue((Boolean) unbindAll.get("ok"), unbindAll.toString());
+        assertEquals("APPLIED", unbindAll.get("outcome"));
+        assertTrue(hairLine.pointBindings().isEmpty());
+
+        // Validation errors: out-of-range pointIndex -> INVALID_ARGUMENT; missing ArtMesh -> ART_MESH_NOT_FOUND.
+        final Map<String, Object> badIndex = output(tools.call(
+                McpArtPathDomain.ART_PATHS_WRITE,
+                Map.of(
+                        "operation", "bind_point",
+                        "id", "ArtPathHair",
+                        "pointIndex", 99,
+                        "targetArtMeshId", "ArtMeshFace",
+                        "surfacePoint", surface)));
+        assertFalse((Boolean) badIndex.get("ok"));
+        assertEquals("INVALID_ARGUMENT", object(badIndex.get("error")).get("code"));
+
+        final Map<String, Object> missingMesh = output(tools.call(
+                McpArtPathDomain.ART_PATHS_WRITE,
+                Map.of(
+                        "operation", "bind_point",
+                        "id", "ArtPathHair",
+                        "pointIndex", 0,
+                        "targetArtMeshId", "ArtMeshMissing",
+                        "surfacePoint", surface)));
+        assertFalse((Boolean) missingMesh.get("ok"));
+        assertEquals("ART_MESH_NOT_FOUND", object(missingMesh.get("error")).get("code"));
     }
 
     @Test
@@ -1074,6 +1226,56 @@ final class McpArtPathDomainTest {
         public void setParent(final Part parent, final int index) {
             this.parentPartId = parent.id();
             onMutate.accept("Reparent ArtPath");
+        }
+
+        private final java.util.TreeMap<Integer, ArtPathPointBinding> pointBindings = new java.util.TreeMap<>();
+
+        @Override
+        public List<ArtPathPointBinding> pointBindings() {
+            return List.copyOf(pointBindings.values());
+        }
+
+        @Override
+        public Optional<ArtPathPointBinding> pointBinding(final int pointIndex) {
+            if (pointIndex < 0 || pointIndex >= controlPointCount) {
+                throw new IllegalArgumentException("pointIndex out of range: " + pointIndex);
+            }
+            return Optional.ofNullable(pointBindings.get(pointIndex));
+        }
+
+        @Override
+        public void bindPointToArtMesh(
+                final int pointIndex, final ArtMeshId targetArtMeshId, final TriangleSurfacePoint surfacePoint) {
+            if (pointIndex < 0 || pointIndex >= controlPointCount) {
+                throw new IllegalArgumentException("pointIndex out of range: " + pointIndex);
+            }
+            if ("ArtMeshMissing".equals(targetArtMeshId.value())) {
+                throw new NoSuchElementException("Cubism ArtMesh is absent: " + targetArtMeshId.value());
+            }
+            final ArtPathPointBinding binding =
+                    new ArtPathPointBinding(pointIndex, Optional.of("pt-" + pointIndex), targetArtMeshId, surfacePoint);
+            if (!binding.equals(pointBindings.get(pointIndex))) {
+                pointBindings.put(pointIndex, binding);
+                onMutate.accept("Bind ArtPath Point to ArtMesh");
+            }
+        }
+
+        @Override
+        public void unbindPoint(final int pointIndex) {
+            if (pointIndex < 0 || pointIndex >= controlPointCount) {
+                throw new IllegalArgumentException("pointIndex out of range: " + pointIndex);
+            }
+            if (pointBindings.remove(pointIndex) != null) {
+                onMutate.accept("Unbind ArtPath Point");
+            }
+        }
+
+        @Override
+        public void unbindAllPoints() {
+            if (!pointBindings.isEmpty()) {
+                pointBindings.clear();
+                onMutate.accept("Unbind All ArtPath Points");
+            }
         }
 
         @Override
