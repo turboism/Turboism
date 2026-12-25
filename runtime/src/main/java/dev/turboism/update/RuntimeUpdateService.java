@@ -63,6 +63,7 @@ public final class RuntimeUpdateService implements CoreUpdateService {
     private Snapshot snapshot;
     private volatile dev.turboism.internal.core.CoreFrameworkUpdates frameworkUpdates =
             dev.turboism.internal.core.CoreFrameworkUpdates.unavailable();
+    private volatile boolean sessionSafeMode;
     private RuntimeTimerHandle automaticTimer;
     private CompletionStage<UpdateTransport.Response> transportStage;
     private CompletableFuture<Snapshot> inFlight;
@@ -212,6 +213,16 @@ public final class RuntimeUpdateService implements CoreUpdateService {
     @Override
     public dev.turboism.internal.core.CoreFrameworkUpdates frameworkUpdates() {
         return frameworkUpdates;
+    }
+
+    /**
+     * Applies a session-only Safe Mode override so automatic updates stay suppressed without
+     * mutating {@code config.json}.
+     *
+     * @param active whether session Safe Mode is active
+     */
+    public void bindSessionSafeMode(final boolean active) {
+        this.sessionSafeMode = active;
     }
 
     /** Product-owned binding only; never construct authority from a feed or a local status marker. */
@@ -916,6 +927,9 @@ public final class RuntimeUpdateService implements CoreUpdateService {
     }
 
     private boolean safeModeLocked() {
+        if (sessionSafeMode) {
+            return true;
+        }
         try {
             return runtimeSettings.read().safeMode();
         } catch (RuntimeException unavailable) {
