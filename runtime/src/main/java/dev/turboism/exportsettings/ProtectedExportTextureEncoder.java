@@ -139,6 +139,7 @@ final class ProtectedExportTextureEncoder {
                         cancelAll(futures, submittedTasks);
                     }
                     completion.completeExceptionally(failure);
+                    FatalErrors.rethrowIfFatal(failure);
                 } finally {
                     // Clear any batch-cancellation interrupt before returning this daemon thread to the shared pool.
                     Thread.interrupted();
@@ -160,6 +161,7 @@ final class ProtectedExportTextureEncoder {
                         cancelAll(futures, submittedTasks);
                     }
                     completion.completeExceptionally(failure);
+                    FatalErrors.rethrowIfFatal(failure);
                 }
             }
         }
