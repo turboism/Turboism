@@ -24,6 +24,7 @@ import dev.turboism.sdk.cubism.model.ArtPathLineAlignment;
 import dev.turboism.sdk.cubism.model.ArtPathLineInfoPickParam;
 import dev.turboism.sdk.cubism.model.ArtPathLineInfoPickResult;
 import dev.turboism.sdk.cubism.model.ArtPathPoint;
+import dev.turboism.sdk.cubism.model.ArtPathPointBinding;
 import dev.turboism.sdk.cubism.model.ArtPaths;
 import dev.turboism.sdk.cubism.model.BlendMode;
 import dev.turboism.sdk.cubism.model.Color;
@@ -38,6 +39,7 @@ import dev.turboism.sdk.cubism.model.ParameterBindingTarget;
 import dev.turboism.sdk.cubism.model.Part;
 import dev.turboism.sdk.cubism.model.PartId;
 import dev.turboism.sdk.cubism.model.Point2;
+import dev.turboism.sdk.cubism.model.TriangleSurfacePoint;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Objects;
@@ -59,6 +61,7 @@ final class EditorArtPathReadViews {
     private final EditorObjectBindingReadAccess bindingReads;
     private final EditorObjectInspectorAccess inspector;
     private final EditorObjectHierarchyEditAccess hierarchyEditAccess;
+    private final EditorArtPathPointBindingAccess pointBindings;
     private final EditorAuthoringTransactionCoordinator authoringCoordinator;
     private final Supplier<EditorAuthoringTransactionCoordinator.Binding> authoringBinding;
 
@@ -70,6 +73,7 @@ final class EditorArtPathReadViews {
             final EditorObjectBindingReadAccess bindingReads,
             final EditorObjectInspectorAccess inspector,
             final EditorObjectHierarchyEditAccess hierarchyEditAccess,
+            final EditorArtPathPointBindingAccess pointBindings,
             final EditorAuthoringTransactionCoordinator authoringCoordinator,
             final Supplier<EditorAuthoringTransactionCoordinator.Binding> authoringBinding) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
@@ -79,6 +83,7 @@ final class EditorArtPathReadViews {
         this.bindingReads = Objects.requireNonNull(bindingReads, "bindingReads");
         this.inspector = Objects.requireNonNull(inspector, "inspector");
         this.hierarchyEditAccess = hierarchyEditAccess;
+        this.pointBindings = Objects.requireNonNull(pointBindings, "pointBindings");
         this.authoringCoordinator = authoringCoordinator;
         this.authoringBinding = authoringBinding;
     }
@@ -430,6 +435,33 @@ final class EditorArtPathReadViews {
                     edits,
                     this::requireAuthoringTransaction,
                     keyformWriter());
+        }
+
+        @Override
+        public List<ArtPathPointBinding> pointBindings() {
+            return pointBindings.pointBindings(identity, modelSource, model, ref);
+        }
+
+        @Override
+        public Optional<ArtPathPointBinding> pointBinding(final int pointIndex) {
+            return pointBindings.pointBinding(identity, modelSource, model, ref, pointIndex);
+        }
+
+        @Override
+        public void bindPointToArtMesh(
+                final int pointIndex, final ArtMeshId targetArtMeshId, final TriangleSurfacePoint surfacePoint) {
+            pointBindings.bindPointToArtMesh(
+                    identity, modelSource, model, ref, pointIndex, targetArtMeshId, surfacePoint);
+        }
+
+        @Override
+        public void unbindPoint(final int pointIndex) {
+            pointBindings.unbindPoint(identity, modelSource, model, ref, pointIndex);
+        }
+
+        @Override
+        public void unbindAllPoints() {
+            pointBindings.unbindAllPoints(identity, modelSource, model, ref);
         }
 
         private void requireAuthoringTransaction() {

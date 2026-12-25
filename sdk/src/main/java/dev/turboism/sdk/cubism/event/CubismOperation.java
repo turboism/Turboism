@@ -271,6 +271,8 @@ public enum CubismOperation {
     UPDATE_ART_PATH_BRUSH("cubism.model.art-path.brush.update"),
     /** Deletes an unused custom ArtPath brush preset from the model brush catalog. */
     DELETE_ART_PATH_BRUSH("cubism.model.art-path.brush.delete"),
+    /** Rebinds an ArtMesh's texture-input extension to a model image or texture atlas region. */
+    REBIND_ARTMESH_TEXTURE_INPUT("cubism.editor.texture.rebind-art-mesh-input"),
     /** Changes ArtPath stroke alignment relative to the spline curve. */
     SET_ART_PATH_LINE_ALIGNMENT("cubism.model.art-path.set-line-alignment"),
     /** Updates the Editor's ArtPath default brush setting. */

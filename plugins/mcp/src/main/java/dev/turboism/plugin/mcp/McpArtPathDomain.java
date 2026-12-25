@@ -27,6 +27,7 @@ import dev.turboism.sdk.cubism.model.ArtPathLineAlignment;
 import dev.turboism.sdk.cubism.model.ArtPathLineInfoPickParam;
 import dev.turboism.sdk.cubism.model.ArtPathLineInfoPickResult;
 import dev.turboism.sdk.cubism.model.ArtPathPoint;
+import dev.turboism.sdk.cubism.model.ArtPathPointBinding;
 import dev.turboism.sdk.cubism.model.ArtPaths;
 import dev.turboism.sdk.cubism.model.Color;
 import dev.turboism.sdk.cubism.model.ColorComposition;
@@ -37,6 +38,7 @@ import dev.turboism.sdk.cubism.model.ModelObjectReference;
 import dev.turboism.sdk.cubism.model.Part;
 import dev.turboism.sdk.cubism.model.PartId;
 import dev.turboism.sdk.cubism.model.Point2;
+import dev.turboism.sdk.cubism.model.TriangleSurfacePoint;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -63,8 +65,17 @@ final class McpArtPathDomain {
     private static final int MAX_USER_DATA_LENGTH = 4096;
     private static final String BRUSH_TARGET_KIND = "art_path_brush";
     private static final String DEFAULT_BRUSH_TARGET_KIND = "art_path_default_brush";
-    private static final List<String> ART_PATH_WRITE_OPERATIONS =
-            List.of("create", "rename", "set_id", "edit", "set_geometry", "set_brush", "delete");
+    private static final List<String> ART_PATH_WRITE_OPERATIONS = List.of(
+            "create",
+            "rename",
+            "set_id",
+            "edit",
+            "set_geometry",
+            "set_brush",
+            "delete",
+            "bind_point",
+            "unbind_point",
+            "unbind_all_points");
     private static final List<String> BRUSH_WRITE_OPERATIONS = List.of("create_brush", "update_brush", "delete_brush");
     private static final List<String> DEFAULT_BRUSH_WRITE_OPERATIONS = List.of("set_default_brush");
     private static final List<String> WRITE_OPERATIONS = List.of(
@@ -75,6 +86,9 @@ final class McpArtPathDomain {
             "set_geometry",
             "set_brush",
             "delete",
+            "bind_point",
+            "unbind_point",
+            "unbind_all_points",
             "create_brush",
             "update_brush",
             "delete_brush",
@@ -127,6 +141,9 @@ final class McpArtPathDomain {
                                 "keyform",
                                 "Exact-version Cubism 5.0+ Editor ArtPath single stored ordinary keyform lookup."),
                         Map.entry(
+                                "point_bindings",
+                                "Exact-version Cubism 5.0+ Editor ArtPath control-point-to-ArtMesh surface binding lookup."),
+                        Map.entry(
                                 "default_brush",
                                 "Exact-version Cubism 5.0+ Editor ArtPath default brush setting read projection."),
                         Map.entry(
@@ -148,9 +165,10 @@ final class McpArtPathDomain {
                         "get", this::get,
                         "brushes", this::brushes,
                         "keyform", this::keyform,
+                        "point_bindings", this::pointBindings,
                         "default_brush", this::defaultBrush,
                         "pick_line_info", this::pickLineInfo),
-                "operation must be list, get, brushes, keyform, default_brush, or pick_line_info",
+                "operation must be list, get, brushes, keyform, point_bindings, default_brush, or pick_line_info",
                 "ART_PATH_NOT_FOUND",
                 "The requested ArtPath is absent from the active model",
                 "The active Cubism version has no admitted ArtPath reader",
@@ -249,6 +267,30 @@ final class McpArtPathDomain {
                                 "controlPoints",
                                 form.controlPoints().stream()
                                         .map(McpArtPathDomain::controlPoint)
+                                        .toList())));
+    }
+
+    private Map<String, Object> pointBindings(final Map<String, Object> arguments) {
+        only(arguments, "operation", "id", "pointIndex");
+        final Context context = context();
+        final String id = requiredString(arguments, "id");
+        final ArtPath value = context.artPaths().find(new ArtPathId(id));
+        final Integer pointIndex = arguments.containsKey("pointIndex") && arguments.get("pointIndex") != null
+                ? requiredInteger(arguments, "pointIndex", 0, MAX_CONTROL_POINTS - 1)
+                : null;
+        final List<ArtPathPointBinding> bindings = pointIndex != null
+                ? value.pointBinding(pointIndex).map(List::of).orElse(List.of())
+                : value.pointBindings();
+        return SUPPORT.success(
+                "point_bindings",
+                context,
+                linked(
+                        entry("id", value.id().value()),
+                        entry("pointIndex", pointIndex),
+                        entry(
+                                "bindings",
+                                bindings.stream()
+                                        .map(McpArtPathDomain::pointBindingMap)
                                         .toList())));
     }
 
@@ -377,6 +419,9 @@ final class McpArtPathDomain {
                         case "set_geometry" -> setGeometry(checked);
                         case "set_brush" -> setBrush(checked);
                         case "delete" -> delete(checked);
+                        case "bind_point" -> bindPoint(checked);
+                        case "unbind_point" -> unbindPoint(checked);
+                        case "unbind_all_points" -> unbindAllPoints(checked);
                         case "create_brush" -> createBrush(checked);
                         case "update_brush" -> updateBrush(checked);
                         case "delete_brush" -> deleteBrush(checked);
@@ -387,7 +432,8 @@ final class McpArtPathDomain {
                                     "NOT_APPLIED",
                                     "INVALID_ARGUMENT",
                                     "operation must be create, rename, set_id, edit, set_geometry, set_brush, delete, "
-                                            + "create_brush, update_brush, delete_brush, or set_default_brush",
+                                            + "bind_point, unbind_point, unbind_all_points, create_brush, update_brush, delete_brush, "
+                                            + "or set_default_brush",
                                     null,
                                     null);
                     });
@@ -400,13 +446,17 @@ final class McpArtPathDomain {
                     null,
                     SUPPORT.safeStateToken(this::context)));
         } catch (NoSuchElementException failure) {
+            final boolean missingArtMesh =
+                    "bind_point".equals(operation) && safeMessage(failure).contains("ArtMesh");
             return envelope(SUPPORT.writeFailure(
                     operation,
                     "NOT_APPLIED",
-                    brushOp ? "ART_PATH_BRUSH_NOT_FOUND" : "ART_PATH_NOT_FOUND",
+                    brushOp ? "ART_PATH_BRUSH_NOT_FOUND" : missingArtMesh ? "ART_MESH_NOT_FOUND" : "ART_PATH_NOT_FOUND",
                     brushOp
                             ? "The requested ArtPath brush is absent from the active model"
-                            : "The requested ArtPath is absent from the active model",
+                            : missingArtMesh
+                                    ? safeMessage(failure)
+                                    : "The requested ArtPath is absent from the active model",
                     failureTarget,
                     SUPPORT.safeStateToken(this::context)));
         } catch (dev.turboism.sdk.permission.CubismPermissionException | SecurityException failure) {
@@ -545,6 +595,37 @@ final class McpArtPathDomain {
             if (clippingMaskIds != null) value.setClippingMaskIds(clippingMaskIds);
             if (invertClippingMask != null) value.setInvertClippingMask(invertClippingMask);
         });
+    }
+
+    private Map<String, Object> bindPoint(final Map<String, Object> arguments) {
+        only(arguments, "operation", "id", "pointIndex", "targetArtMeshId", "surfacePoint", "expectedState");
+        final int pointIndex = requiredInteger(arguments, "pointIndex", 0, MAX_CONTROL_POINTS - 1);
+        final ArtMeshId targetArtMeshId = new ArtMeshId(requiredBoundedString(arguments, "targetArtMeshId", 1, 256));
+        final TriangleSurfacePoint surfacePoint = parseTriangleSurfacePoint(arguments.get("surfacePoint"));
+        return mutate(
+                arguments,
+                "bind_point",
+                requiredString(arguments, "id"),
+                (model, value) -> value.bindPointToArtMesh(pointIndex, targetArtMeshId, surfacePoint));
+    }
+
+    private Map<String, Object> unbindPoint(final Map<String, Object> arguments) {
+        only(arguments, "operation", "id", "pointIndex", "expectedState");
+        final int pointIndex = requiredInteger(arguments, "pointIndex", 0, MAX_CONTROL_POINTS - 1);
+        return mutate(
+                arguments,
+                "unbind_point",
+                requiredString(arguments, "id"),
+                (model, value) -> value.unbindPoint(pointIndex));
+    }
+
+    private Map<String, Object> unbindAllPoints(final Map<String, Object> arguments) {
+        only(arguments, "operation", "id", "expectedState");
+        return mutate(
+                arguments,
+                "unbind_all_points",
+                requiredString(arguments, "id"),
+                (model, value) -> value.unbindAllPoints());
     }
 
     private Map<String, Object> setBrush(final Map<String, Object> arguments) {
@@ -1123,6 +1204,10 @@ final class McpArtPathDomain {
                 .toList();
         final List<String> clippingMaskIds =
                 checked.clippingMaskIds().stream().map(ArtMeshId::value).toList();
+        final List<Map<String, Object>> pointBindings =
+                optionalAttribute(checked::pointBindings).orElse(List.of()).stream()
+                        .map(McpArtPathDomain::pointBindingMap)
+                        .toList();
         return linked(
                 entry("id", checked.id().value()),
                 entry("name", data.name()),
@@ -1153,7 +1238,25 @@ final class McpArtPathDomain {
                 entry("closed", checked.closed()),
                 entry("clippingMaskIds", clippingMaskIds),
                 entry("invertClippingMask", checked.invertClippingMask()),
+                entry("pointBindings", pointBindings),
                 entry("availability", "AVAILABLE"));
+    }
+
+    private static Map<String, Object> pointBindingMap(final ArtPathPointBinding binding) {
+        final TriangleSurfacePoint surface = binding.surfacePoint();
+        return linked(
+                entry("pointIndex", binding.pointIndex()),
+                entry("pointId", binding.pointId().orElse(null)),
+                entry("targetArtMeshId", binding.targetArtMeshId().value()),
+                entry(
+                        "surfacePoint",
+                        linked(
+                                entry("vertexIndex1", surface.vertexIndex1()),
+                                entry("weight1", surface.weight1()),
+                                entry("vertexIndex2", surface.vertexIndex2()),
+                                entry("weight2", surface.weight2()),
+                                entry("vertexIndex3", surface.vertexIndex3()),
+                                entry("weight3", surface.weight3()))));
     }
 
     private static Map<String, Object> controlPoint(final ArtPathPoint point) {
@@ -1179,12 +1282,14 @@ final class McpArtPathDomain {
                 entry("title", "Read Cubism ArtPaths"),
                 entry(
                         "description",
-                        "Reads Cubism 5.0+ ArtPath objects, brush presets, default brush settings, and headless ArtMesh "
-                                + "line-info sampling from the active modeling document "
-                                + "(operation: list, get, brushes, keyform, default_brush, or pick_line_info). Exposes ID, "
-                                + "name, parent part/deformer, visibility/lock flags, opacity, draw order, brush GUID, curve "
-                                + "type, line alignment, control points, closed flag, clipping mask metadata, brush catalog "
-                                + "presets (including spriteData), default brush settings, and headless line-width/center picks."),
+                        "Reads Cubism 5.0+ ArtPath objects, brush presets, stored keyforms, control-point-to-ArtMesh "
+                                + "surface bindings, default brush settings, and headless ArtMesh line-info sampling "
+                                + "from the active modeling document (operation: list, get, brushes, keyform, "
+                                + "point_bindings, default_brush, or pick_line_info). Exposes ID, name, parent "
+                                + "part/deformer, visibility/lock flags, opacity, draw order, brush GUID, curve type, "
+                                + "line alignment, control points, closed flag, clipping mask metadata, point bindings, "
+                                + "brush catalog presets (including spriteData), default brush settings, and headless "
+                                + "line-width/center picks."),
                 entry(
                         "inputSchema",
                         object(
@@ -1198,9 +1303,21 @@ final class McpArtPathDomain {
                                                                 "get",
                                                                 "brushes",
                                                                 "keyform",
+                                                                "point_bindings",
                                                                 "default_brush",
                                                                 "pick_line_info"))),
-                                        entry("id", stringSchema("ArtPath ID (required for get and keyform).", 1, 256)),
+                                        entry(
+                                                "id",
+                                                stringSchema(
+                                                        "ArtPath ID (required for get, keyform, and point_bindings).",
+                                                        1,
+                                                        256)),
+                                        entry(
+                                                "pointIndex",
+                                                integerSchema(
+                                                        "Optional zero-based control point index filter (point_bindings only).",
+                                                        0,
+                                                        MAX_CONTROL_POINTS - 1)),
                                         entry(
                                                 "artMeshId",
                                                 stringSchema(
@@ -1251,6 +1368,7 @@ final class McpArtPathDomain {
                         SUPPORT.readOutputSchema(List.of(
                                 Map.entry("brushes", brushPageSchema()),
                                 Map.entry("keyform", keyformResultSchema()),
+                                Map.entry("point_bindings", pointBindingsResultSchema()),
                                 Map.entry("default_brush", defaultBrushSettingSchema()),
                                 Map.entry("pick_line_info", lineInfoPickResultSchema())))),
                 entry(
@@ -1267,9 +1385,11 @@ final class McpArtPathDomain {
                 entry("title", "Edit Cubism ArtPaths"),
                 entry(
                         "description",
-                        "Performs undoable Cubism 5.0+ ArtPath authoring, draw-attribute, custom brush lifecycle, and "
-                                + "default brush setting edits (operation: create, rename, set_id, edit, set_geometry, "
-                                + "set_brush, delete, create_brush, update_brush, delete_brush, or set_default_brush). "
+                        "Performs undoable Cubism 5.0+ ArtPath authoring, draw-attribute, control-point-to-ArtMesh "
+                                + "surface binding, custom brush lifecycle, and default brush setting edits (operation: "
+                                + "create, rename, set_id, edit, set_geometry, set_brush, delete, bind_point, "
+                                + "unbind_point, unbind_all_points, create_brush, update_brush, delete_brush, or "
+                                + "set_default_brush). "
                                 + "All mutations run inside the native Editor Undo envelope with palette refresh."),
                 entry(
                         "inputSchema",
@@ -1433,6 +1553,19 @@ final class McpArtPathDomain {
                                                         -1,
                                                         Integer.MAX_VALUE)),
                                         entry(
+                                                "pointIndex",
+                                                integerSchema(
+                                                        "Zero-based control point index (bind_point or unbind_point).",
+                                                        0,
+                                                        MAX_CONTROL_POINTS - 1)),
+                                        entry(
+                                                "targetArtMeshId",
+                                                stringSchema(
+                                                        "Target ArtMesh ID to bind the control point to (bind_point only).",
+                                                        1,
+                                                        256)),
+                                        entry("surfacePoint", triangleSurfacePointSchema()),
+                                        entry(
                                                 "expectedState",
                                                 object(
                                                         properties(
@@ -1493,6 +1626,38 @@ final class McpArtPathDomain {
                         "multiplyColor",
                         "screenColor",
                         "controlPoints"));
+    }
+
+    private static Map<String, Object> pointBindingsResultSchema() {
+        return object(
+                linked(
+                        entry("id", stringSchema()),
+                        entry("pointIndex", nullable(nonNegativeInteger())),
+                        entry("bindings", array(pointBindingSchema()))),
+                List.of("id", "pointIndex", "bindings"));
+    }
+
+    private static Map<String, Object> pointBindingSchema() {
+        return object(
+                linked(
+                        entry("pointIndex", nonNegativeInteger()),
+                        entry("pointId", nullableString()),
+                        entry("targetArtMeshId", stringSchema()),
+                        entry("surfacePoint", triangleSurfacePointSchema())),
+                List.of("pointIndex", "pointId", "targetArtMeshId", "surfacePoint"));
+    }
+
+    private static Map<String, Object> triangleSurfacePointSchema() {
+        final Map<String, Object> weight = numberSchema();
+        return object(
+                linked(
+                        entry("vertexIndex1", nonNegativeInteger()),
+                        entry("weight1", weight),
+                        entry("vertexIndex2", nonNegativeInteger()),
+                        entry("weight2", weight),
+                        entry("vertexIndex3", nonNegativeInteger()),
+                        entry("weight3", weight)),
+                List.of("vertexIndex1", "weight1", "vertexIndex2", "weight2", "vertexIndex3", "weight3"));
     }
 
     private static Map<String, Object> brushPageSchema() {
@@ -1646,6 +1811,7 @@ final class McpArtPathDomain {
                         entry("closed", booleanSchema()),
                         entry("clippingMaskIds", array(stringSchema())),
                         entry("invertClippingMask", booleanSchema()),
+                        entry("pointBindings", array(pointBindingSchema())),
                         entry("availability", constant("AVAILABLE"))),
                 List.of(
                         "id",
@@ -1671,6 +1837,7 @@ final class McpArtPathDomain {
                         "closed",
                         "clippingMaskIds",
                         "invertClippingMask",
+                        "pointBindings",
                         "availability"));
     }
 
@@ -1847,6 +2014,18 @@ final class McpArtPathDomain {
             points.add(new ArtPathPoint(pointId, new Point2(x, y), width, opacity, color, corner));
         }
         return List.copyOf(points);
+    }
+
+    private static TriangleSurfacePoint parseTriangleSurfacePoint(final Object raw) {
+        final Map<String, Object> map = copyObject(raw, "surfacePoint");
+        only(map, "vertexIndex1", "weight1", "vertexIndex2", "weight2", "vertexIndex3", "weight3");
+        return new TriangleSurfacePoint(
+                requiredInteger(map, "vertexIndex1", 0, Integer.MAX_VALUE),
+                requiredFiniteFloat(map, "weight1"),
+                requiredInteger(map, "vertexIndex2", 0, Integer.MAX_VALUE),
+                requiredFiniteFloat(map, "weight2"),
+                requiredInteger(map, "vertexIndex3", 0, Integer.MAX_VALUE),
+                requiredFiniteFloat(map, "weight3"));
     }
 
     private static Color parseColor(final Object raw) {

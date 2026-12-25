@@ -23,6 +23,7 @@ import dev.turboism.sdk.cubism.model.ArtPathPoint;
 import dev.turboism.sdk.cubism.model.Color;
 import dev.turboism.sdk.cubism.model.FloatSequence;
 import dev.turboism.sdk.cubism.model.IntSequence;
+import dev.turboism.sdk.cubism.model.ParameterBinding;
 import dev.turboism.sdk.cubism.model.PartId;
 import dev.turboism.sdk.cubism.model.Point2;
 import dev.turboism.sdk.cubism.model.RotationDeformerForm;
@@ -150,7 +151,7 @@ final class EditorObjectReadCore {
         }
     }
 
-    private ReadSnapshotState activeReadSnapshot(final String identity, final Object modelSource, final Object model) {
+    ReadSnapshotState activeReadSnapshot(final String identity, final Object modelSource, final Object model) {
         final ExplicitScope frame = explicitScope.get();
         if (frame != null) {
             final long sequence = HostReadEpoch.writeSequence();
@@ -162,6 +163,14 @@ final class EditorObjectReadCore {
         final ReadSnapshotState epochState =
                 HostReadEpoch.attachment(this, ReadSnapshotState.class, ReadSnapshotState::new);
         return epochState == null ? null : epochState.forBinding(identity, modelSource, model);
+    }
+
+    void requireCurrent(final String identity, final Object model) {
+        currentGuard.requireCurrent(identity, model);
+    }
+
+    boolean sourceBatchActive() {
+        return coordinator != null && coordinator.sourceBatchActive();
     }
 
     void requireAuthorized() {
@@ -1873,7 +1882,9 @@ final class EditorObjectReadCore {
         }
     }
 
-    private static final class ReadSnapshotState {
+    record NamedSource(String id, Object source) {}
+
+    static final class ReadSnapshotState {
         private String boundIdentity;
         private Object boundModelSource;
         private Object boundModel;
@@ -1883,17 +1894,30 @@ final class EditorObjectReadCore {
         private IdentityHashMap<Object, Integer> artMeshIndexBySource;
         private IdentityHashMap<Object, ObjectRef> artMeshRefBySource;
         private Map<String, ArtMeshId> artMeshIdsByGuid;
+        private Map<String, Object> artMeshSourceById;
 
         private DeformerSnapshot deformerSnapshot;
         private List<DeformerRef> deformerRefs;
         private IdentityHashMap<Object, DeformerRef> deformerRefBySource;
         private IdentityHashMap<Object, Integer> deformerIndexBySource;
+        private Map<String, Object> warpDeformerSourceById;
+        private Map<String, Object> rotationDeformerSourceById;
 
         private GlueSnapshot glueSnapshot;
         private List<GlueRef> glueRefs;
+        private Map<String, Object> glueSourceById;
 
         private ArtPathSnapshot artPathSnapshot;
         private List<ArtPathRef> artPathRefs;
+        private Map<String, Object> artPathSourceById;
+
+        private List<NamedSource> partSources;
+        private Map<String, Object> partSourceById;
+
+        private List<NamedSource> aliasSources;
+        private Map<String, Object> aliasSourceById;
+
+        private Map<ParameterId, List<ParameterBinding>> parameterBindingsByParameterId;
 
         private ReadSnapshotState forBinding(final String identity, final Object modelSource, final Object model) {
             if (boundIdentity == null && boundModelSource == null && boundModel == null) {
@@ -1952,6 +1976,107 @@ final class EditorObjectReadCore {
             return deformerIndexBySource;
         }
 
+        Map<String, Object> artMeshSourceById(final java.util.function.Supplier<List<ObjectRef>> supplier) {
+            if (artMeshSourceById == null) {
+                final List<ObjectRef> meshes = supplier.get();
+                final HashMap<String, Object> map = new HashMap<>(Math.max(16, (int) (meshes.size() / 0.75F) + 1));
+                for (ObjectRef mesh : meshes) {
+                    map.putIfAbsent(mesh.id(), mesh.source());
+                }
+                artMeshSourceById = map;
+            }
+            return artMeshSourceById;
+        }
+
+        Map<String, Object> artPathSourceById(final java.util.function.Supplier<List<ArtPathRef>> supplier) {
+            if (artPathSourceById == null) {
+                final List<ArtPathRef> paths = supplier.get();
+                final HashMap<String, Object> map = new HashMap<>(Math.max(16, (int) (paths.size() / 0.75F) + 1));
+                for (ArtPathRef path : paths) {
+                    map.putIfAbsent(path.id(), path.source());
+                }
+                artPathSourceById = map;
+            }
+            return artPathSourceById;
+        }
+
+        Map<String, Object> deformerSourceById(
+                final Kind kind, final java.util.function.Supplier<List<DeformerRef>> supplier) {
+            if (warpDeformerSourceById == null || rotationDeformerSourceById == null) {
+                final List<DeformerRef> refs = supplier.get();
+                final HashMap<String, Object> warps = new HashMap<>();
+                final HashMap<String, Object> rotations = new HashMap<>();
+                for (DeformerRef ref : refs) {
+                    if (ref.kind() == Kind.WARP) {
+                        warps.putIfAbsent(ref.id(), ref.source());
+                    } else if (ref.kind() == Kind.ROTATION) {
+                        rotations.putIfAbsent(ref.id(), ref.source());
+                    }
+                }
+                warpDeformerSourceById = warps;
+                rotationDeformerSourceById = rotations;
+            }
+            return kind == Kind.WARP ? warpDeformerSourceById : rotationDeformerSourceById;
+        }
+
+        Map<String, Object> glueSourceById(final java.util.function.Supplier<List<GlueRef>> supplier) {
+            if (glueSourceById == null) {
+                final List<GlueRef> glues = supplier.get();
+                final HashMap<String, Object> map = new HashMap<>(Math.max(16, (int) (glues.size() / 0.75F) + 1));
+                for (GlueRef glue : glues) {
+                    map.putIfAbsent(glue.id(), glue.source());
+                }
+                glueSourceById = map;
+            }
+            return glueSourceById;
+        }
+
+        List<NamedSource> partSources(final java.util.function.Supplier<List<NamedSource>> supplier) {
+            if (partSources == null) {
+                partSources = supplier.get();
+            }
+            return partSources;
+        }
+
+        Map<String, Object> partSourceById(final java.util.function.Supplier<List<NamedSource>> supplier) {
+            if (partSourceById == null) {
+                final List<NamedSource> parts = partSources(supplier);
+                final HashMap<String, Object> map = new HashMap<>(Math.max(16, (int) (parts.size() / 0.75F) + 1));
+                for (NamedSource part : parts) {
+                    map.putIfAbsent(part.id(), part.source());
+                }
+                partSourceById = map;
+            }
+            return partSourceById;
+        }
+
+        List<NamedSource> aliasSources(final java.util.function.Supplier<List<NamedSource>> supplier) {
+            if (aliasSources == null) {
+                aliasSources = supplier.get();
+            }
+            return aliasSources;
+        }
+
+        Map<String, Object> aliasSourceById(final java.util.function.Supplier<List<NamedSource>> supplier) {
+            if (aliasSourceById == null) {
+                final List<NamedSource> aliases = aliasSources(supplier);
+                final HashMap<String, Object> map = new HashMap<>(Math.max(16, (int) (aliases.size() / 0.75F) + 1));
+                for (NamedSource alias : aliases) {
+                    map.putIfAbsent(alias.id(), alias.source());
+                }
+                aliasSourceById = map;
+            }
+            return aliasSourceById;
+        }
+
+        Map<ParameterId, List<ParameterBinding>> parameterBindingsByParameterId() {
+            return parameterBindingsByParameterId;
+        }
+
+        void setParameterBindingsByParameterId(final Map<ParameterId, List<ParameterBinding>> index) {
+            this.parameterBindingsByParameterId = index;
+        }
+
         private void clear() {
             boundIdentity = null;
             boundModelSource = null;
@@ -1961,14 +2086,24 @@ final class EditorObjectReadCore {
             artMeshIndexBySource = null;
             artMeshRefBySource = null;
             artMeshIdsByGuid = null;
+            artMeshSourceById = null;
             deformerSnapshot = null;
             deformerRefs = null;
             deformerRefBySource = null;
             deformerIndexBySource = null;
+            warpDeformerSourceById = null;
+            rotationDeformerSourceById = null;
             glueSnapshot = null;
             glueRefs = null;
+            glueSourceById = null;
             artPathSnapshot = null;
             artPathRefs = null;
+            artPathSourceById = null;
+            partSources = null;
+            partSourceById = null;
+            aliasSources = null;
+            aliasSourceById = null;
+            parameterBindingsByParameterId = null;
         }
     }
 }

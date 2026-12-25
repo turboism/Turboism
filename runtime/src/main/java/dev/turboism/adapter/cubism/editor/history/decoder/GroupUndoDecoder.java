@@ -75,10 +75,11 @@ final class GroupUndoDecoder implements NativeHistoryDecoder {
         final boolean full = !truncated
                 && !children.isEmpty()
                 && children.stream().allMatch(child -> child.detailLevel() == HistoryAction.DetailLevel.FULL);
-        final Optional<HistoryGroup> group = noChangeCount > 0
-                ? Optional.empty()
-                : Optional.of(new HistoryGroup(
-                        Optional.empty(), Math.max(count, nativeChildren.size()), children, truncated));
+        final int observedChildCount = !truncated && noChangeCount > 0
+                ? children.size()
+                : Math.max(count, Math.max(nativeChildren.size(), children.size()));
+        final Optional<HistoryGroup> group =
+                Optional.of(new HistoryGroup(Optional.empty(), observedChildCount, children, truncated));
         // A group whose every child proves the same change on the same object is one operator
         // action: the subject is hoisted so the row can name it, while the bounded children stay
         // attached for audit.
@@ -95,8 +96,7 @@ final class GroupUndoDecoder implements NativeHistoryDecoder {
                 HistoryOrigin.hostUnattributed(),
                 List.of(),
                 List.of(),
-                group.or(() -> Optional.of(
-                        new HistoryGroup(Optional.empty(), Math.max(count, children.size()), children, true))),
+                group,
                 full
                         ? Optional.empty()
                         : Optional.of(truncated ? "history.detail.group-truncated" : "history.detail.group-partial"));
@@ -306,6 +306,17 @@ final class GroupUndoDecoder implements NativeHistoryDecoder {
                     }
                 } catch (RuntimeException unavailable) {
                     // Fall through to normal classification when selection selector is unavailable.
+                }
+            }
+
+            if (NativeHistoryDecoderRegistry.authorized(
+                    resolver, EditorHistorySemanticSelectorContract.CUSTOM_EMPTY_UNDO_REQUIRED_ALIASES)) {
+                try {
+                    if (resolver.isExactInstance("cubism.editor-history.semantic.custom-empty-undo.class", entry)) {
+                        return;
+                    }
+                } catch (RuntimeException unavailable) {
+                    // Fall through to normal classification when custom-empty-undo selector is unavailable.
                 }
             }
 
