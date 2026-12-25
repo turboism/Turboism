@@ -598,7 +598,6 @@ public final class NativeExpressionPoseBridge {
         invokeOrNull(project, profile.projectDirtySetter(), Boolean.FALSE);
     }
 
-    @SuppressWarnings("unchecked")
     private void createV1Expression(final Object project, final String expressionName) {
         final Object expr = lifecycleDriver.newHostInstance(
                 profile.exprClass(), project.getClass().getClassLoader());
@@ -609,8 +608,22 @@ public final class NativeExpressionPoseBridge {
         if (!(rawList instanceof List<?> list)) {
             throw new IllegalStateException("OWData_Project expressions list is unavailable.");
         }
-        ((List<Object>) list).add(expr);
+        addElementToHostList(list, expr);
         invokeOrNull(project, profile.projectDirtySetter(), Boolean.TRUE);
+    }
+
+    private static void addElementToHostList(final List<?> list, final Object element) {
+        try {
+            List.class.getMethod("add", Object.class).invoke(list, element);
+        } catch (InvocationTargetException invocationFailure) {
+            final Throwable cause = invocationFailure.getCause();
+            if (cause instanceof RuntimeException runtime) {
+                throw runtime;
+            }
+            throw new IllegalStateException("Failed to append expression to OWData_Project list.", cause);
+        } catch (ReflectiveOperationException reflectionFailure) {
+            throw new IllegalStateException("Failed to append expression to OWData_Project list.", reflectionFailure);
+        }
     }
 
     private void importV1Expression(
