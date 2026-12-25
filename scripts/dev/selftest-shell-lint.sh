@@ -76,6 +76,10 @@ if ! run_lint "${WORK_ROOT}/passing-shellcheck" >"${WORK_ROOT}/passing.log" 2>&1
   fail "clean lint: expected zero exit, output: $(cat "${WORK_ROOT}/passing.log")"
 elif ! grep -q -- "-S error --" "${WORK_ROOT}/invocation.log"; then
   fail "clean lint: error-only severity not passed to shellcheck"
+elif ! grep -Fq -- ".githooks/commit-msg" "${WORK_ROOT}/invocation.log" \
+  || ! grep -Fq -- ".githooks/pre-commit" "${WORK_ROOT}/invocation.log" \
+  || ! grep -Fq -- ".githooks/pre-push" "${WORK_ROOT}/invocation.log"; then
+  fail "clean lint: tracked .githooks/ scripts not passed to shellcheck"
 elif ! grep -q "OK: shellcheck -S error clean" "${WORK_ROOT}/passing.log"; then
   fail "clean lint: success summary missing"
 else

@@ -301,10 +301,11 @@ val checkInstallerPluginSections by
     tasks.registering(Exec::class) {
         group = "verification"
         description =
-            "Byte-compares packaging/windows-installer/plugin-sections.nsh with a fresh regeneration."
+            "Runs the plugin-sections gate self-test and byte-compares packaging/windows-installer/plugin-sections.nsh with a fresh regeneration."
         workingDir(rootDir)
         inputs.files(
             "packaging/windows-installer/check_plugin_sections.py",
+            "packaging/windows-installer/selftest-plugin-sections.py",
             "packaging/windows-installer/assemble-release.sh",
             "packaging/windows-installer/plugin-sections.nsh",
             "packaging/release-plugins.txt",
@@ -319,7 +320,21 @@ val checkInstallerPluginSections by
             }
         )
         VerificationStamps.apply(this)
+        val repositoryRoot = rootDir.toPath()
         commandLine("python3", "packaging/windows-installer/check_plugin_sections.py")
+        doFirst {
+            // A nested Gradle exec would capture the script scope; a plain process keeps the action
+            // free of build state, which is what the configuration cache requires.
+            val selfTest =
+                ProcessBuilder("python3", "packaging/windows-installer/selftest-plugin-sections.py")
+                    .directory(repositoryRoot.toFile())
+                    .redirectErrorStream(true)
+                    .start()
+            val output = selfTest.inputStream.bufferedReader().use { it.readText() }
+            if (selfTest.waitFor() != 0) {
+                throw GradleException("checkInstallerPluginSections self-test failed:\n$output")
+            }
+        }
     }
 
 /*

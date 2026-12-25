@@ -39,16 +39,16 @@ def check(name, cond, detail=""):
 def load_manifest():
     """Validate the release manifest before using it to check the installer payload."""
     raw = MANIFEST_PATH.read_text(encoding="utf-8").splitlines()
-    invalid = [l for l in raw if not l.strip() or l.strip().startswith("#")]
+    invalid = [line for line in raw if not line.strip() or line.strip().startswith("#")]
     check("manifest has no blank lines or comments", not invalid, f"found={invalid[:3]}")
-    lines = [l.strip() for l in raw if l.strip() and not l.strip().startswith("#")]
+    lines = [line.strip() for line in raw if line.strip() and not line.strip().startswith("#")]
     check("manifest has plugin entries", bool(lines))
     entry = re.compile(r"^:plugins:[a-z0-9-]+$")
-    bad = [l for l in lines if not entry.match(l)]
+    bad = [line for line in lines if not entry.match(line)]
     check("all manifest entries are plugin paths", not bad, f"bad={bad[:3]}")
     check("manifest has no duplicates", len(set(lines)) == len(lines))
     check("manifest is sorted in ASCII ascending order", lines == sorted(lines))
-    modules = [l[len(":plugins:"):] for l in lines]
+    modules = [line[len(":plugins:"):] for line in lines]
     check("public-exclusion modules absent from manifest", not (set(modules) & EXCLUDED),
           f"found={set(modules) & EXCLUDED}")
     return modules
@@ -486,10 +486,10 @@ def nsis_jars_after(mode, prev_jars):
 def uninstall_statements():
     """Return non-empty, non-comment Uninstall Section statements as (line_number, text) in order."""
     lines = INSTALLER_NSI.read_text(encoding="utf-8").splitlines()
-    start = next(i for i, l in enumerate(lines) if l.strip() == 'Section "Uninstall"')
+    start = next(i for i, line in enumerate(lines) if line.strip() == 'Section "Uninstall"')
     end = next(i for i in range(start + 1, len(lines)) if lines[i].strip() == "SectionEnd")
-    return [(i + 1, l.strip()) for i, l in enumerate(lines[start + 1:end])
-            if l.strip() and not l.strip().startswith(";")]
+    return [(i + 1, line.strip()) for i, line in enumerate(lines[start + 1:end])
+            if line.strip() and not line.strip().startswith(";")]
 
 
 def find_stmt(texts, pred):
@@ -527,10 +527,10 @@ def check_nsis_retirement_contract():
     # Java sites must reference it, and the list content is the frozen regression set.
     retired_manifest = MANIFEST_PATH.parent / "retired-plugins.txt"
     raw = retired_manifest.read_text(encoding="utf-8").splitlines()
-    bad = [l for l in raw
-           if not re.fullmatch(r"dev\.turboism\.plugin\.[a-z0-9-]+", l.strip())]
+    bad = [line for line in raw
+           if not re.fullmatch(r"dev\.turboism\.plugin\.[a-z0-9-]+", line.strip())]
     check("R1b every retired manifest entry is a valid plugin id", not bad, f"bad={bad[:3]}")
-    entries = [l.strip() for l in raw]
+    entries = [line.strip() for line in raw]
     check("R1b retired manifest has no blank lines or comments",
           len(entries) == len(raw) and all(entries))
     check("R1b retired manifest has no duplicates and is ASCII sorted",

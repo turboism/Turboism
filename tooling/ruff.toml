@@ -1,6 +1,6 @@
-# Python lint baseline for scripts/ and the validation/ probes. Intentionally narrow:
+# Repository-wide Python lint baseline. Intentionally narrow:
 # pycodestyle errors, warnings and pyflakes only. Widen the select list deliberately,
-# not by accident. Every tracked Python file under scripts/ and validation/ is linted.
+# not by accident. Every tracked Python file in the repository is linted.
 target-version = "py311"
 extend-exclude = []
 
