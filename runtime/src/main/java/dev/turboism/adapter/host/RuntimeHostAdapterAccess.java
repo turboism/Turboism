@@ -139,6 +139,11 @@ public sealed interface RuntimeHostAdapterAccess permits HostSession, SessionRun
     EditorObjectLifecycleCoordinator editorObjectLifecycle();
 
     /**
+     * @return the session-owned native edit ingress coordinator; never null
+     */
+    dev.turboism.adapter.cubism.editor.history.NativeEditIngressSession nativeEditIngress();
+
+    /**
      * @return the coordinator for project file open/save/close lifecycle events; never null
      */
     ProjectFileLifecycleCoordinator projectFileLifecycle();
@@ -294,6 +299,7 @@ final class SessionRuntimeHostAdapterAccess implements RuntimeHostAdapterAccess 
     private final dev.turboism.adapter.cubism.textureatlas.TextureAtlasNativeInvocationCoordinator
             textureAtlasNativeInvocations;
     private final EditorObjectLifecycleCoordinator editorObjectLifecycle;
+    private final dev.turboism.adapter.cubism.editor.history.NativeEditIngressSession nativeEditIngress;
     private final ProjectFileLifecycleCoordinator projectFileLifecycle;
     private final EditorLifecycleCoordinator editorLifecycleEvents;
     private final PhysicsEditorCoordinator physicsEditorCoordinator;
@@ -345,6 +351,7 @@ final class SessionRuntimeHostAdapterAccess implements RuntimeHostAdapterAccess 
             final dev.turboism.adapter.cubism.textureatlas.TextureAtlasNativeInvocationCoordinator
                     textureAtlasNativeInvocations,
             final EditorObjectLifecycleCoordinator editorObjectLifecycle,
+            final dev.turboism.adapter.cubism.editor.history.NativeEditIngressSession nativeEditIngress,
             final ProjectFileLifecycleCoordinator projectFileLifecycle,
             final EditorLifecycleCoordinator editorLifecycleEvents,
             final PhysicsEditorCoordinator physicsEditorCoordinator,
@@ -396,6 +403,7 @@ final class SessionRuntimeHostAdapterAccess implements RuntimeHostAdapterAccess 
         this.textureAtlasNativeInvocations =
                 java.util.Objects.requireNonNull(textureAtlasNativeInvocations, "textureAtlasNativeInvocations");
         this.editorObjectLifecycle = java.util.Objects.requireNonNull(editorObjectLifecycle, "editorObjectLifecycle");
+        this.nativeEditIngress = java.util.Objects.requireNonNull(nativeEditIngress, "nativeEditIngress");
         this.projectFileLifecycle = java.util.Objects.requireNonNull(projectFileLifecycle, "projectFileLifecycle");
         this.editorLifecycleEvents = java.util.Objects.requireNonNull(editorLifecycleEvents, "editorLifecycleEvents");
         this.physicsEditorCoordinator =
@@ -520,6 +528,11 @@ final class SessionRuntimeHostAdapterAccess implements RuntimeHostAdapterAccess 
     @Override
     public EditorObjectLifecycleCoordinator editorObjectLifecycle() {
         return editorObjectLifecycle;
+    }
+
+    @Override
+    public dev.turboism.adapter.cubism.editor.history.NativeEditIngressSession nativeEditIngress() {
+        return nativeEditIngress;
     }
 
     @Override

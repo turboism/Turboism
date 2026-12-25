@@ -251,6 +251,22 @@ public final class FastPngEncoder {
     }
 
     /**
+     * Encodes {@code image} directly into a PNG byte array, delegating eligible large images to
+     * {@link #STRIP_LANE} for parallel strip compression while aborting early and cancelling
+     * pending strip tasks if the current thread is interrupted.
+     *
+     * <p>Intended for single-slot large-atlas pre-encoding that wants multi-core strip parallelism
+     * without blocking save cancellation.</p>
+     *
+     * @param image source image candidate
+     * @return complete PNG byte array, or {@code null} when unsupported or interrupted
+     * @throws IOException if stream serialization fails
+     */
+    public static byte[] encodeLosslessInterruptibleIfSupported(final BufferedImage image) throws IOException {
+        return encodeLosslessIfSupported(image, true, true);
+    }
+
+    /**
      * Encodes {@code image} directly into a PNG byte array on the caller thread without submitting
      * strip tasks to {@link #STRIP_LANE}, aborting early and returning {@code null} if the current
      * thread is interrupted.
@@ -780,8 +796,15 @@ public final class FastPngEncoder {
             }
             final int stripIndex = index;
             try {
-                futures[index] = STRIP_LANE.submit(() -> strips[stripIndex] =
-                        compressStripAt(stripIndex, stripCount, height, rowBytes, rowEncoder, stripRows));
+                futures[index] = STRIP_LANE.submit(() -> {
+                    try {
+                        strips[stripIndex] =
+                                compressStripAt(stripIndex, stripCount, height, rowBytes, rowEncoder, stripRows);
+                    } finally {
+                        // Clears any cancellation interrupt flag before returning this pooled worker to STRIP_LANE.
+                        Thread.interrupted();
+                    }
+                });
             } catch (RejectedExecutionException saturated) {
                 final CompressedStrip strip =
                         compressStripAt(stripIndex, stripCount, height, rowBytes, rowEncoder, stripRows);

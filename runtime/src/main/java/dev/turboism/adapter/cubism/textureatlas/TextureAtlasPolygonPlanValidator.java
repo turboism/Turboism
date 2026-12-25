@@ -6,12 +6,19 @@ import dev.turboism.sdk.cubism.textureatlas.TextureAtlasPolygonItem;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasPolygonPlacement;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasPolygonPlan;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasRotationMode;
+import java.awt.BasicStroke;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.Area;
 import java.awt.geom.Path2D;
+import java.awt.geom.Rectangle2D;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * Independent plan validator for polygon layouts, evaluated against freshly read
@@ -31,11 +38,69 @@ import java.util.Objects;
 final class TextureAtlasPolygonPlanValidator {
 
     private static final double TOLERANCE = 1e-4;
+    private static final double BROAD_PHASE_EPSILON = 1e-6;
 
     private TextureAtlasPolygonPlanValidator() {}
 
     /** Violation reported in plan order; {@code message} is operator-facing. */
     record Violation(String code, String message) {}
+
+    private static final class PlacedItem {
+        final int planIndex;
+        final int violationInsertIndex;
+        final String id;
+        final TextureAtlasPolygonPlacement placement;
+        final List<double[][]> rings;
+        final double broadMinX;
+        final double broadMinY;
+        final double broadMaxX;
+        final double broadMaxY;
+        int earliestConflictPlanIndex = Integer.MAX_VALUE;
+        String earliestConflictId;
+        private Area bufferedArea;
+        private Rectangle2D bufferedBounds;
+
+        PlacedItem(
+                final int planIndex,
+                final int violationInsertIndex,
+                final String id,
+                final TextureAtlasPolygonPlacement placement,
+                final List<double[][]> rings,
+                final double broadMinX,
+                final double broadMinY,
+                final double broadMaxX,
+                final double broadMaxY) {
+            this.planIndex = planIndex;
+            this.violationInsertIndex = violationInsertIndex;
+            this.id = id;
+            this.placement = placement;
+            this.rings = rings;
+            this.broadMinX = broadMinX;
+            this.broadMinY = broadMinY;
+            this.broadMaxX = broadMaxX;
+            this.broadMaxY = broadMaxY;
+        }
+
+        Area bufferedArea(final int padding, final BasicStroke[] sharedStroke) {
+            if (bufferedArea == null) {
+                final Area area = transformedArea(rings, placement);
+                if (padding > 0) {
+                    if (sharedStroke[0] == null) {
+                        sharedStroke[0] = new BasicStroke(padding, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND);
+                    }
+                    area.add(new Area(sharedStroke[0].createStrokedShape(area)));
+                }
+                bufferedArea = area;
+                bufferedBounds = area.getBounds2D();
+            }
+            return bufferedArea;
+        }
+
+        Rectangle2D bufferedBounds(final int padding, final BasicStroke[] sharedStroke) {
+            bufferedArea(padding, sharedStroke);
+            return bufferedBounds;
+        }
+    }
 
     static List<Violation> validate(
             final List<TextureAtlasPolygonItem> items,
@@ -85,14 +150,13 @@ final class TextureAtlasPolygonPlanValidator {
                 effectiveMode = declared;
             }
         }
-        final java.util.Map<String, TextureAtlasPolygonItem> byId = new java.util.HashMap<>();
+        final Map<String, TextureAtlasPolygonItem> byId = new HashMap<>();
         for (final TextureAtlasPolygonItem item : items) {
             byId.put(item.textureId(), item);
         }
-        final java.util.Set<String> placedIds = new java.util.HashSet<>();
-        final List<Area> placedAreas = new ArrayList<>();
-        final List<String> placedNames = new ArrayList<>();
-        final List<java.awt.geom.Rectangle2D> placedBounds = new ArrayList<>();
+        final Set<String> placedIds = new HashSet<>();
+        final List<PlacedItem> placedItems = new ArrayList<>(plan.placements().size());
+        final double expand = padding > 0 ? padding * 0.5 + BROAD_PHASE_EPSILON : 0.0;
         for (final TextureAtlasPolygonPlacement placement : plan.placements()) {
             final TextureAtlasPolygonItem item = byId.get(placement.textureId());
             if (item == null) {
@@ -159,38 +223,98 @@ final class TextureAtlasPolygonPlanValidator {
                             new Violation("fixed-position", "fixed-position item " + placement.textureId() + " moved"));
                 }
             }
-            final Area area = transformedArea(item, placement);
-            final java.awt.geom.Rectangle2D bounds = area.getBounds2D();
-            if (bounds.getMinX() < margin - TOLERANCE
-                    || bounds.getMinY() < margin - TOLERANCE
-                    || bounds.getMaxX() > plan.pageWidth() - margin + TOLERANCE
-                    || bounds.getMaxY() > plan.pageHeight() - margin + TOLERANCE) {
+            final List<double[][]> rings = item.outline().rings();
+            final double rad = Math.toRadians(placement.angleDeg());
+            final double scale = placement.scale();
+            final double m00 = Math.cos(rad) * scale;
+            final double m10 = Math.sin(rad) * scale;
+            final double m01 = -m10;
+            final double m11 = m00;
+            final double tx = placement.x();
+            final double ty = placement.y();
+            double minX = Double.POSITIVE_INFINITY;
+            double minY = Double.POSITIVE_INFINITY;
+            double maxX = Double.NEGATIVE_INFINITY;
+            double maxY = Double.NEGATIVE_INFINITY;
+            for (final double[][] ring : rings) {
+                for (final double[] vertex : ring) {
+                    final double px = m00 * vertex[0] + m01 * vertex[1] + tx;
+                    final double py = m10 * vertex[0] + m11 * vertex[1] + ty;
+                    if (px < minX) minX = px;
+                    if (py < minY) minY = py;
+                    if (px > maxX) maxX = px;
+                    if (py > maxY) maxY = py;
+                }
+            }
+            if (minX < margin - TOLERANCE
+                    || minY < margin - TOLERANCE
+                    || maxX > plan.pageWidth() - margin + TOLERANCE
+                    || maxY > plan.pageHeight() - margin + TOLERANCE) {
                 violations.add(new Violation("margin", "item " + placement.textureId() + " violates page margin"));
                 continue;
             }
-            final Area buffered = new Area(area);
-            if (padding > 0)
-                buffered.add(new Area(new java.awt.BasicStroke(
-                                padding, java.awt.BasicStroke.CAP_ROUND, java.awt.BasicStroke.JOIN_ROUND)
-                        .createStrokedShape(area)));
-            final var bufferedBounds = buffered.getBounds2D();
-            for (int i = 0; i < placedAreas.size(); i++) {
-                if (!bufferedBounds.intersects(placedBounds.get(i))) continue;
-                final Area other = placedAreas.get(i);
-                final Area test = new Area(buffered);
-                test.intersect(other);
-                if (!test.isEmpty()
-                        && test.getBounds2D().getWidth() * test.getBounds2D().getHeight() > TOLERANCE) {
-                    violations.add(new Violation(
-                            "overlap", "item " + placement.textureId() + " overlaps " + placedNames.get(i)));
-                    break;
-                }
-            }
-            placedAreas.add(buffered);
-            placedBounds.add(bufferedBounds);
-            placedNames.add(placement.textureId());
+            placedItems.add(new PlacedItem(
+                    placedItems.size(),
+                    violations.size(),
+                    placement.textureId(),
+                    placement,
+                    rings,
+                    minX - expand,
+                    minY - expand,
+                    maxX + expand,
+                    maxY + expand));
         }
-        final java.util.Set<String> overflowIds = new java.util.HashSet<>();
+        if (placedItems.size() > 1) {
+            final List<PlacedItem> sweepOrder = new ArrayList<>(placedItems);
+            sweepOrder.sort(
+                    Comparator.comparingDouble((PlacedItem p) -> p.broadMinX).thenComparingInt(p -> p.planIndex));
+            final List<PlacedItem> active = new ArrayList<>();
+            final BasicStroke[] sharedStroke = new BasicStroke[1];
+            boolean anyOverlap = false;
+            for (final PlacedItem current : sweepOrder) {
+                int write = 0;
+                for (int i = 0; i < active.size(); i++) {
+                    final PlacedItem candidate = active.get(i);
+                    if (candidate.broadMaxX > current.broadMinX) {
+                        active.set(write++, candidate);
+                    }
+                }
+                while (active.size() > write) {
+                    active.remove(active.size() - 1);
+                }
+                for (int i = 0; i < active.size(); i++) {
+                    final PlacedItem other = active.get(i);
+                    if (current.broadMaxY <= other.broadMinY || other.broadMaxY <= current.broadMinY) {
+                        continue;
+                    }
+                    final PlacedItem earlier = current.planIndex < other.planIndex ? current : other;
+                    final PlacedItem later = current.planIndex < other.planIndex ? other : current;
+                    if (later.earliestConflictPlanIndex <= earlier.planIndex) {
+                        continue;
+                    }
+                    final Rectangle2D earlierBounds = earlier.bufferedBounds(padding, sharedStroke);
+                    final Rectangle2D laterBounds = later.bufferedBounds(padding, sharedStroke);
+                    if (!laterBounds.intersects(earlierBounds)) {
+                        continue;
+                    }
+                    final Area test = new Area(later.bufferedArea(padding, sharedStroke));
+                    test.intersect(earlier.bufferedArea(padding, sharedStroke));
+                    if (!test.isEmpty()
+                            && test.getBounds2D().getWidth()
+                                            * test.getBounds2D().getHeight()
+                                    > TOLERANCE) {
+                        later.earliestConflictPlanIndex = earlier.planIndex;
+                        later.earliestConflictId = earlier.id;
+                        anyOverlap = true;
+                    }
+                }
+                active.add(current);
+            }
+            if (anyOverlap) {
+                spliceOverlapViolations(violations, placedItems);
+            }
+        }
+        final Set<String> overflowIds = new HashSet<>();
         for (final String overflowId : plan.overflowTextureIds()) {
             if (!byId.containsKey(overflowId)) {
                 violations.add(new Violation("unknown-item", "overflow for unknown textureId " + overflowId));
@@ -213,13 +337,42 @@ final class TextureAtlasPolygonPlanValidator {
                 // stay on the page - overflow would silently remove it
                 violations.add(new Violation(
                         "excluded-item", "excluded on-page item " + item.textureId() + " was removed from the page"));
-            } else if (!plan.overflowTextureIds().contains(item.textureId())) {
+            } else if (!overflowIds.contains(item.textureId())) {
                 violations.add(new Violation(
                         "missing-item",
                         "participating item " + item.textureId() + " has neither placement nor overflow"));
             }
         }
         return violations;
+    }
+
+    private static void spliceOverlapViolations(final List<Violation> violations, final List<PlacedItem> placedItems) {
+        final int baseCount = violations.size();
+        if (baseCount == 0) {
+            for (final PlacedItem item : placedItems) {
+                if (item.earliestConflictId != null) {
+                    violations.add(
+                            new Violation("overlap", "item " + item.id + " overlaps " + item.earliestConflictId));
+                }
+            }
+            return;
+        }
+        final List<Violation> merged = new ArrayList<>(baseCount + placedItems.size());
+        int baseIdx = 0;
+        for (final PlacedItem item : placedItems) {
+            if (item.earliestConflictId == null) {
+                continue;
+            }
+            while (baseIdx < item.violationInsertIndex) {
+                merged.add(violations.get(baseIdx++));
+            }
+            merged.add(new Violation("overlap", "item " + item.id + " overlaps " + item.earliestConflictId));
+        }
+        while (baseIdx < baseCount) {
+            merged.add(violations.get(baseIdx++));
+        }
+        violations.clear();
+        violations.addAll(merged);
     }
 
     private static TextureAtlasRotationMode parseRotationMode(final String value) {
@@ -245,14 +398,13 @@ final class TextureAtlasPolygonPlanValidator {
         return policy != null && (policy.preservePosition() || !policy.participate()) && item.currentlyPlaced();
     }
 
-    private static Area transformedArea(
-            final TextureAtlasPolygonItem item, final TextureAtlasPolygonPlacement placement) {
+    private static Area transformedArea(final List<double[][]> rings, final TextureAtlasPolygonPlacement placement) {
         final AffineTransform at = new AffineTransform();
         at.translate(placement.x(), placement.y());
         at.rotate(Math.toRadians(placement.angleDeg()));
         at.scale(placement.scale(), placement.scale());
         final Area union = new Area();
-        for (final double[][] ring : item.outline().rings()) {
+        for (final double[][] ring : rings) {
             final Path2D.Double path = new Path2D.Double();
             path.moveTo(ring[0][0], ring[0][1]);
             for (int i = 1; i < ring.length; i++) {

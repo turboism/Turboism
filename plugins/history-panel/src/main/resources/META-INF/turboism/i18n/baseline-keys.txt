@@ -122,6 +122,7 @@ history.icon.rotation-deformer
 history.icon.warp-deformer
 history.panel.count
 history.panel.empty
+history.panel.sub-editor.domain-header
 history.panel.sub-editor.header
 history.panel.title
 history.panel.unavailable
@@ -140,6 +141,7 @@ history.property.auto-yure-config
 history.property.base-parameter-map
 history.property.binding
 history.property.brush-guid
+history.property.clipping-masks
 history.property.closed
 history.property.col
 history.property.color-composition
@@ -249,6 +251,7 @@ history.property.track-order
 history.property.track-start
 history.property.translation
 history.property.use-offscreen
+history.property.user-data
 history.property.value
 history.property.vertex-positions
 history.property.vertex-selection
