@@ -128,15 +128,22 @@ class ProjectLifecycleNativeMethodTransformerTest {
                 leakedProjectVeto = new java.util.concurrent.atomic.AtomicReference<>();
         final java.util.concurrent.atomic.AtomicReference<dev.turboism.sdk.cubism.event.EditorExitEvent.BeforeVeto>
                 leakedExitVeto = new java.util.concurrent.atomic.AtomicReference<>();
+        final java.util.concurrent.atomic.AtomicBoolean veto = new java.util.concurrent.atomic.AtomicBoolean(true);
         broker.subscribe(
                 owner.key(), dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent.BeforeVeto.class, event -> {
                     leakedProjectVeto.set(event);
-                    event.cancel("project vetoed");
+                    if (veto.get()) {
+                        event.cancel("project vetoed");
+                    }
                 });
         broker.subscribe(owner.key(), dev.turboism.sdk.cubism.event.EditorExitEvent.BeforeVeto.class, event -> {
             leakedExitVeto.set(event);
-            event.cancel("exit vetoed");
+            if (veto.get()) {
+                event.cancel("exit vetoed");
+            }
         });
+        final List<String> phases = new CopyOnWriteArrayList<>();
+        recordPhases(broker, owner, phases);
         owner.activate();
 
         try (ProjectFileLifecycleCoordinator projectFiles = new ProjectFileLifecycleCoordinator();
@@ -166,6 +173,35 @@ class ProjectLifecycleNativeMethodTransformerTest {
                         () -> leakedProjectVeto.get().cancel("after close"));
                 assertThrows(
                         IllegalStateException.class, () -> leakedExitVeto.get().cancel("after close"));
+
+                broker.awaitPendingDeliveries(java.time.Duration.ofSeconds(1));
+                assertTrue(
+                        phases.isEmpty(),
+                        () -> "a vetoed open, save, and exit must publish no Before, On, or After phase, but saw "
+                                + phases);
+
+                // Positive control: releasing the veto republishes the same phases, so the empty list
+                // above proves the short-circuit rather than a subscription that never fires.
+                veto.set(false);
+                hostType.getField("fail").setBoolean(host, false);
+                openModel.invoke(host, "Haru", null, new File("Haru.cmo3"), false, null);
+                hostType.getMethod("save").invoke(host);
+                hostType.getMethod("exit").invoke(host);
+                broker.awaitPendingDeliveries(java.time.Duration.ofSeconds(1));
+                assertTrue(
+                        phases.containsAll(List.of(
+                                "ProjectFileLifecycleEvent.Before",
+                                "ProjectDocumentLifecycleEvent.Before",
+                                "ProjectFileLifecycleEvent.On",
+                                "ProjectDocumentLifecycleEvent.On",
+                                "CubismOperationLifecycleEvent.On",
+                                "ProjectFileLifecycleEvent.After",
+                                "ProjectDocumentLifecycleEvent.After",
+                                "CubismOperationLifecycleEvent.After",
+                                "EditorExitEvent.Before",
+                                "EditorExitEvent.On",
+                                "EditorExitEvent.After")),
+                        () -> "a released veto must publish the paired three-phase sequence, but saw " + phases);
             } finally {
                 NativeProjectLifecycleBridge.uninstall(bridge);
             }
@@ -269,6 +305,36 @@ class ProjectLifecycleNativeMethodTransformerTest {
             editor.close();
             projectFiles.close();
         }
+    }
+
+    /** Records every published Before/On/After phase of the four families a project veto short-circuits. */
+    private static void recordPhases(
+            final dev.turboism.core.event.RuntimeEventBroker broker,
+            final dev.turboism.core.event.RuntimeEventBroker.Owner owner,
+            final List<String> phases) {
+        record(broker, owner, dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent.Before.class, phases);
+        record(broker, owner, dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent.On.class, phases);
+        record(broker, owner, dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent.After.class, phases);
+        record(broker, owner, dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.Before.class, phases);
+        record(broker, owner, dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.On.class, phases);
+        record(broker, owner, dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.After.class, phases);
+        record(broker, owner, dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent.Before.class, phases);
+        record(broker, owner, dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent.On.class, phases);
+        record(broker, owner, dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent.After.class, phases);
+        record(broker, owner, dev.turboism.sdk.cubism.event.EditorExitEvent.Before.class, phases);
+        record(broker, owner, dev.turboism.sdk.cubism.event.EditorExitEvent.On.class, phases);
+        record(broker, owner, dev.turboism.sdk.cubism.event.EditorExitEvent.After.class, phases);
+    }
+
+    private static <T extends dev.turboism.sdk.event.TurboismEvent> void record(
+            final dev.turboism.core.event.RuntimeEventBroker broker,
+            final dev.turboism.core.event.RuntimeEventBroker.Owner owner,
+            final Class<T> phase,
+            final List<String> phases) {
+        broker.subscribe(
+                owner.key(),
+                phase,
+                event -> phases.add(phase.getEnclosingClass().getSimpleName() + "." + phase.getSimpleName()));
     }
 
     private static ModelFileHooks modelHooks(final List<String> events) {

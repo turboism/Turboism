@@ -254,7 +254,9 @@ public final class RuntimeProjectWorkTimeService implements ProjectWorkTimeServi
     }
 
     private void onDocumentLifecycleEvent(final ProjectDocumentLifecycleEvent event) {
-        if (event instanceof ProjectDocumentLifecycleEvent.After) {
+        // A rejected or vetoed operation never changed the host document surface, so it must not
+        // cost a host state read.
+        if (event instanceof ProjectDocumentLifecycleEvent.After after && after.succeeded()) {
             requestObservation();
         }
     }

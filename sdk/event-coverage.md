@@ -95,7 +95,13 @@ Not every `*Before` state is a synchronous interceptor:
   thread inside a callback scope, and a `cancel(reason)` call aborts the pending
   operation before it takes effect. The retained reason is the first one
   supplied; later calls are ignored and remaining subscribers are
-  short-circuited. The remaining event families state a lifecycle fact and are
+  short-circuited. A cancelled state is terminal for that invocation: the
+  runtime publishes no further phase of any family for it — no `Before`, no
+  `On`, and no `After`, including derived `ProjectDocumentLifecycleEvent` and
+  `CubismOperationLifecycleEvent` phases — and runs no legacy plugin hook. An
+  `After` therefore always has its matching `Before`; a host rejection or
+  failure after the `Before` phase is published as a paired `After` carrying
+  `succeeded=false`. The remaining event families state a lifecycle fact and are
   never vetoable.
 
 ## Correlation payloads are not events
