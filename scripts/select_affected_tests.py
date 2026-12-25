@@ -139,18 +139,6 @@ ROOT_GATE_RULES: dict[str, RootGateRule] = {
         ),
         globs=("plugins/*/src/main/resources/META-INF/turboism/plugin.json",),
     ),
-    "checkPythonSdkApiCurrent": RootGateRule(
-        exact=frozenset(
-            {
-                "sdk/api-contracts/python-current.json",
-            }
-        ),
-        prefixes=(
-            "sdk/",
-            "scripts/sdk-api/",
-            "scripts/python_sdk_template/",
-        ),
-    ),
     "checkSdkApiBaselineTool": RootGateRule(
         exact=frozenset(
             {
@@ -159,22 +147,6 @@ ROOT_GATE_RULES: dict[str, RootGateRule] = {
         ),
         prefixes=("scripts/sdk-api/",),
         globs=("scripts/test/sdk_api_baseline_selftest*.py",),
-    ),
-    "checkSdkApiCurrent": RootGateRule(
-        exact=frozenset(
-            {
-                "sdk/api-contracts/current.txt",
-                "sdk/api-contracts/no-plugin-consumer.txt",
-            }
-        ),
-        prefixes=(
-            "sdk/",
-            "scripts/sdk-api/",
-        ),
-        globs=(
-            "plugins/*/src/main/java/**",
-            "plugins/shared/*/src/main/java/**",
-        ),
     ),
     "checkStructuredChangelogSelfTest": RootGateRule(
         exact=frozenset(

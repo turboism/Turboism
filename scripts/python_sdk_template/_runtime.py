@@ -33,6 +33,7 @@ import sys
 import threading
 import traceback
 import types
+import warnings
 import weakref
 from collections.abc import Callable, Generator, Iterator
 from dataclasses import fields, is_dataclass
@@ -1700,13 +1701,53 @@ def _invoke_overload(
     return conn.invoke_overload(owner=owner, member=member, handle_id=handle_id, args=args)
 
 
+def _warn_deprecated(
+    symbol: str,
+    since: str = "",
+    replacement: str = "",
+    *,
+    for_removal: bool = False,
+    stacklevel: int = 2,
+) -> None:
+    """Emit a lightweight DeprecationWarning for a deprecated generated SDK symbol."""
+    parts = [f"{symbol} is deprecated"]
+    if since:
+        parts.append(f"since {since}")
+    if for_removal:
+        parts.append("(scheduled for removal)")
+    message = " ".join(parts) + "."
+    if replacement:
+        message = f"{message} {replacement}"
+    warnings.warn(message, DeprecationWarning, stacklevel=stacklevel)
+
+
 class _SdkStaticField:
     """Class-level descriptor that reads a runtime-initialized public static final SDK field."""
 
-    def __init__(self, method_id: int) -> None:
+    def __init__(
+        self,
+        method_id: int,
+        *,
+        deprecated_symbol: str = "",
+        deprecated_since: str = "",
+        deprecated_replacement: str = "",
+        deprecated_for_removal: bool = False,
+    ) -> None:
         self._method_id = method_id
+        self._deprecated_symbol = deprecated_symbol
+        self._deprecated_since = deprecated_since
+        self._deprecated_replacement = deprecated_replacement
+        self._deprecated_for_removal = deprecated_for_removal
 
     def __get__(self, obj: Any, owner: Any = None) -> Any:
+        if self._deprecated_symbol:
+            _warn_deprecated(
+                self._deprecated_symbol,
+                self._deprecated_since,
+                self._deprecated_replacement,
+                for_removal=self._deprecated_for_removal,
+                stacklevel=3,
+            )
         return _current_connection().invoke_method(
             method_id=self._method_id, handle_id=None, args=()
         )
