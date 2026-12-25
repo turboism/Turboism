@@ -11,6 +11,7 @@ import dev.turboism.config.RuntimeConfigKeys;
 import dev.turboism.config.RuntimeConfigRepository;
 import dev.turboism.internal.core.CorePluginManagement;
 import dev.turboism.internal.core.KeybindingService;
+import dev.turboism.runtime.exec.RuntimeThreads;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.runtime.RuntimeSettings;
 import dev.turboism.sdk.runtime.RuntimeSettingsService;
@@ -20,6 +21,7 @@ import java.awt.Component;
 import java.awt.Container;
 import java.awt.Graphics2D;
 import java.awt.GraphicsEnvironment;
+import java.awt.Window;
 import java.awt.image.BufferedImage;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -33,6 +35,12 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Properties;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executor;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.imageio.ImageIO;
@@ -249,6 +257,539 @@ class ProfileTransferAndGuideUiTest {
             assertEquals(1, dismissals.get());
         } finally {
             SwingUtilities.invokeAndWait(guide::dispose);
+        }
+    }
+
+    @Test
+    void exportProfileFromPathRunsIoOffEdtDisablesButtonsBlocksReentryAndNotifiesOnEdt() throws Exception {
+        final PluginLocalization i18n = loadEnglishLocalization();
+        final Path sourceHome = tempDir.resolve("export-home");
+        Files.createDirectories(sourceHome);
+        final RuntimeConfigRepository repo = new RuntimeConfigRepository(sourceHome, ignored -> {});
+        repo.update(root -> {
+            root.put(RuntimeConfigKeys.LOCALE, "ja");
+            return root;
+        });
+
+        final Path exportTarget = tempDir.resolve("exported-profile.zip");
+        final CountDownLatch workerEntered = new CountDownLatch(1);
+        final CountDownLatch releaseWorker = new CountDownLatch(1);
+        final CountDownLatch dialogShown = new CountDownLatch(1);
+        final AtomicBoolean workerWasEdt = new AtomicBoolean(true);
+        final AtomicReference<String> workerThreadName = new AtomicReference<>();
+        final AtomicBoolean dialogWasEdt = new AtomicBoolean(false);
+        final AtomicReference<String> dialogMessage = new AtomicReference<>();
+        final List<Boolean> busyEvents = new CopyOnWriteArrayList<>();
+
+        final ExecutorService lane =
+                RuntimeThreads.serialLane(RuntimeThreads.daemonThreadsWithFixedName("turboism-profile-transfer"));
+        final Executor instrumented = task -> lane.execute(() -> {
+            workerWasEdt.set(SwingUtilities.isEventDispatchThread());
+            workerThreadName.set(Thread.currentThread().getName());
+            workerEntered.countDown();
+            try {
+                assertTrue(releaseWorker.await(5, TimeUnit.SECONDS), "timed out waiting to release export worker");
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            }
+            task.run();
+        });
+
+        try {
+            final ProfileTransferController controller = new ProfileTransferController(
+                    i18n,
+                    new StubPluginManagement(List.of()),
+                    KeybindingService.unavailable(),
+                    Optional.of(sourceHome),
+                    () -> {},
+                    ignored -> {},
+                    instrumented,
+                    () -> false,
+                    busyEvents::add,
+                    new ProfileTransferController.DialogHost() {
+                        @Override
+                        public void showMessage(final Window owner, final String title, final String message) {
+                            dialogWasEdt.set(SwingUtilities.isEventDispatchThread());
+                            dialogMessage.set(message);
+                            dialogShown.countDown();
+                        }
+
+                        @Override
+                        public void showError(final Window owner, final String title, final String message) {
+                            dialogShown.countDown();
+                            throw new AssertionError("Unexpected export error: " + message);
+                        }
+
+                        @Override
+                        public boolean confirmImportPreview(
+                                final Window owner, final ProfileBundle.ImportPreview preview) {
+                            throw new AssertionError("Export must not open import preview");
+                        }
+                    });
+
+            final AtomicBoolean started = new AtomicBoolean();
+            final AtomicBoolean reentrantExport = new AtomicBoolean(true);
+            final AtomicBoolean reentrantImport = new AtomicBoolean(true);
+            SwingUtilities.invokeAndWait(() -> {
+                started.set(controller.exportProfileFromPath(null, exportTarget, false));
+                reentrantExport.set(controller.exportProfileFromPath(null, exportTarget, false));
+                reentrantImport.set(controller.importProfileFromPath(null, exportTarget));
+            });
+
+            assertTrue(started.get(), "initial export must start");
+            assertFalse(reentrantExport.get(), "reentrant export while in progress must be ignored");
+            assertFalse(reentrantImport.get(), "reentrant import while export is in progress must be ignored");
+            assertTrue(workerEntered.await(5, TimeUnit.SECONDS), "export worker must start off EDT");
+            assertFalse(workerWasEdt.get(), "export I/O must run off the Swing EDT");
+            assertEquals("turboism-profile-transfer", workerThreadName.get());
+            assertTrue(controller.isTransferInProgress(), "transfer must remain marked busy while worker runs");
+            assertEquals(List.of(Boolean.TRUE), busyEvents);
+
+            releaseWorker.countDown();
+            assertTrue(dialogShown.await(5, TimeUnit.SECONDS), "export completion dialog must be triggered");
+            // Flush EDT so finally block completes after dialog callback.
+            SwingUtilities.invokeAndWait(() -> {});
+
+            assertTrue(dialogWasEdt.get(), "export completion dialog must run on Swing EDT");
+            assertNotNull(dialogMessage.get());
+            assertTrue(Files.exists(exportTarget) && Files.size(exportTarget) > 0, "exported zip must be written");
+            assertFalse(controller.isTransferInProgress(), "busy flag must clear after export completes");
+            assertEquals(List.of(Boolean.TRUE, Boolean.FALSE), busyEvents);
+        } finally {
+            releaseWorker.countDown();
+            lane.shutdownNow();
+        }
+    }
+
+    @Test
+    void importProfileFromPathRunsTwoStageIoOffEdtAndUiCallbacksOnEdt() throws Exception {
+        final PluginLocalization i18n = loadEnglishLocalization();
+        final Path sourceHome = tempDir.resolve("import-source");
+        final Path destHome = tempDir.resolve("import-dest");
+        Files.createDirectories(sourceHome);
+        Files.createDirectories(destHome);
+
+        final RuntimeConfigRepository sourceRepo = new RuntimeConfigRepository(sourceHome, ignored -> {});
+        sourceRepo.update(root -> {
+            root.put(RuntimeConfigKeys.LOCALE, "ja");
+            return root;
+        });
+        final Path bundle = tempDir.resolve("two-stage-profile.zip");
+        new ProfileBundleService(sourceHome, sourceRepo)
+                .exportToZip(bundle, new ProfileBundle.KeybindingDelta(Map.of(), Map.of(), Map.of(), List.of()));
+
+        final List<Boolean> workerEdtFlags = new CopyOnWriteArrayList<>();
+        final List<String> workerThreads = new CopyOnWriteArrayList<>();
+        final AtomicBoolean previewOnEdt = new AtomicBoolean(false);
+        final AtomicBoolean appliedOnEdt = new AtomicBoolean(false);
+        final AtomicBoolean messageOnEdt = new AtomicBoolean(false);
+        final CountDownLatch completed = new CountDownLatch(1);
+        final List<Boolean> busyEvents = new CopyOnWriteArrayList<>();
+
+        final ExecutorService lane =
+                RuntimeThreads.serialLane(RuntimeThreads.daemonThreadsWithFixedName("turboism-profile-transfer"));
+        final Executor instrumented = task -> lane.execute(() -> {
+            workerEdtFlags.add(SwingUtilities.isEventDispatchThread());
+            workerThreads.add(Thread.currentThread().getName());
+            task.run();
+        });
+
+        try {
+            final ProfileTransferController controller = new ProfileTransferController(
+                    i18n,
+                    new StubPluginManagement(List.of()),
+                    KeybindingService.unavailable(),
+                    Optional.of(destHome),
+                    () -> {},
+                    ignored -> appliedOnEdt.set(SwingUtilities.isEventDispatchThread()),
+                    instrumented,
+                    () -> false,
+                    busyEvents::add,
+                    new ProfileTransferController.DialogHost() {
+                        @Override
+                        public void showMessage(final Window owner, final String title, final String message) {
+                            messageOnEdt.set(SwingUtilities.isEventDispatchThread());
+                            completed.countDown();
+                        }
+
+                        @Override
+                        public void showError(final Window owner, final String title, final String message) {
+                            completed.countDown();
+                            throw new AssertionError("Unexpected import error: " + message);
+                        }
+
+                        @Override
+                        public boolean confirmImportPreview(
+                                final Window owner, final ProfileBundle.ImportPreview preview) {
+                            previewOnEdt.set(SwingUtilities.isEventDispatchThread());
+                            return true;
+                        }
+                    });
+
+            final AtomicBoolean started = new AtomicBoolean();
+            SwingUtilities.invokeAndWait(() -> started.set(controller.importProfileFromPath(null, bundle)));
+            assertTrue(started.get());
+            assertTrue(completed.await(5, TimeUnit.SECONDS), "two-stage import must complete");
+            SwingUtilities.invokeAndWait(() -> {});
+
+            assertEquals(List.of(Boolean.FALSE, Boolean.FALSE), workerEdtFlags, "both stages must run off EDT");
+            assertEquals(
+                    List.of("turboism-profile-transfer", "turboism-profile-transfer"),
+                    workerThreads,
+                    "both stages must run on the dedicated serial lane");
+            assertTrue(previewOnEdt.get(), "preview dialog must open on EDT");
+            assertTrue(appliedOnEdt.get(), "onImportApplied must run on EDT");
+            assertTrue(messageOnEdt.get(), "completion message must show on EDT");
+            assertFalse(controller.isTransferInProgress(), "busy flag must clear after apply");
+            assertEquals(List.of(Boolean.TRUE, Boolean.FALSE), busyEvents);
+            assertEquals(
+                    "ja",
+                    new RuntimeConfigRepository(destHome, ignored -> {})
+                            .read()
+                            .path(RuntimeConfigKeys.LOCALE)
+                            .asText(),
+                    "imported settings must be persisted to destination home");
+        } finally {
+            lane.shutdownNow();
+        }
+    }
+
+    @Test
+    void importCancellationAndStageFailuresAlwaysResetBusyState() throws Exception {
+        final PluginLocalization i18n = loadEnglishLocalization();
+        final Path sourceHome = tempDir.resolve("cancel-source");
+        final Path destHome = tempDir.resolve("cancel-dest");
+        Files.createDirectories(sourceHome);
+        Files.createDirectories(destHome);
+
+        final RuntimeConfigRepository sourceRepo = new RuntimeConfigRepository(sourceHome, ignored -> {});
+        sourceRepo.update(root -> {
+            root.put(RuntimeConfigKeys.LOCALE, "ko");
+            return root;
+        });
+        final Path validBundle = tempDir.resolve("valid-profile.zip");
+        new ProfileBundleService(sourceHome, sourceRepo)
+                .exportToZip(validBundle, new ProfileBundle.KeybindingDelta(Map.of(), Map.of(), Map.of(), List.of()));
+
+        final ExecutorService lane =
+                RuntimeThreads.serialLane(RuntimeThreads.daemonThreadsWithFixedName("turboism-profile-transfer"));
+        try {
+            // 1. User cancels preview dialog.
+            final CountDownLatch previewShown = new CountDownLatch(1);
+            final AtomicInteger appliedCount = new AtomicInteger();
+            final List<Boolean> cancelBusyEvents = new CopyOnWriteArrayList<>();
+            final ProfileTransferController cancelController = new ProfileTransferController(
+                    i18n,
+                    new StubPluginManagement(List.of()),
+                    KeybindingService.unavailable(),
+                    Optional.of(destHome),
+                    () -> {},
+                    ignored -> appliedCount.incrementAndGet(),
+                    lane,
+                    () -> false,
+                    cancelBusyEvents::add,
+                    new ProfileTransferController.DialogHost() {
+                        @Override
+                        public void showMessage(final Window owner, final String title, final String message) {
+                            throw new AssertionError("Cancelled import must not show success dialog");
+                        }
+
+                        @Override
+                        public void showError(final Window owner, final String title, final String message) {
+                            throw new AssertionError("Cancelled import must not show error dialog");
+                        }
+
+                        @Override
+                        public boolean confirmImportPreview(
+                                final Window owner, final ProfileBundle.ImportPreview preview) {
+                            previewShown.countDown();
+                            return false;
+                        }
+                    });
+            SwingUtilities.invokeAndWait(() -> assertTrue(cancelController.importProfileFromPath(null, validBundle)));
+            assertTrue(previewShown.await(5, TimeUnit.SECONDS));
+            SwingUtilities.invokeAndWait(() -> {});
+            assertEquals(0, appliedCount.get());
+            assertFalse(cancelController.isTransferInProgress());
+            assertEquals(List.of(Boolean.TRUE, Boolean.FALSE), cancelBusyEvents);
+
+            // 2. Stage 1 (preview) fails on missing file.
+            final CountDownLatch previewErrorShown = new CountDownLatch(1);
+            final AtomicBoolean previewErrorOnEdt = new AtomicBoolean(false);
+            final ProfileTransferController previewFailController = new ProfileTransferController(
+                    i18n,
+                    new StubPluginManagement(List.of()),
+                    KeybindingService.unavailable(),
+                    Optional.of(destHome),
+                    () -> {},
+                    ignored -> {},
+                    lane,
+                    () -> false,
+                    ignored -> {},
+                    new ProfileTransferController.DialogHost() {
+                        @Override
+                        public void showMessage(final Window owner, final String title, final String message) {
+                            throw new AssertionError("Missing bundle must not succeed");
+                        }
+
+                        @Override
+                        public void showError(final Window owner, final String title, final String message) {
+                            previewErrorOnEdt.set(SwingUtilities.isEventDispatchThread());
+                            previewErrorShown.countDown();
+                        }
+
+                        @Override
+                        public boolean confirmImportPreview(
+                                final Window owner, final ProfileBundle.ImportPreview preview) {
+                            throw new AssertionError("Failed preview must not prompt");
+                        }
+                    });
+            SwingUtilities.invokeAndWait(() -> assertTrue(
+                    previewFailController.importProfileFromPath(null, tempDir.resolve("does-not-exist.zip"))));
+            assertTrue(previewErrorShown.await(5, TimeUnit.SECONDS));
+            SwingUtilities.invokeAndWait(() -> {});
+            assertTrue(previewErrorOnEdt.get());
+            assertFalse(previewFailController.isTransferInProgress());
+
+            // 3. Stage 2 (apply) fails when destination config.json becomes unwritable directory after preview.
+            final Path applyFailHome = tempDir.resolve("apply-fail-home");
+            Files.createDirectories(applyFailHome);
+            final CountDownLatch applyErrorShown = new CountDownLatch(1);
+            final AtomicBoolean applyErrorOnEdt = new AtomicBoolean(false);
+            final ProfileTransferController applyFailController = new ProfileTransferController(
+                    i18n,
+                    new StubPluginManagement(List.of()),
+                    KeybindingService.unavailable(),
+                    Optional.of(applyFailHome),
+                    () -> {},
+                    ignored -> {},
+                    lane,
+                    () -> false,
+                    ignored -> {},
+                    new ProfileTransferController.DialogHost() {
+                        @Override
+                        public void showMessage(final Window owner, final String title, final String message) {
+                            throw new AssertionError("Failing apply must not show success");
+                        }
+
+                        @Override
+                        public void showError(final Window owner, final String title, final String message) {
+                            applyErrorOnEdt.set(SwingUtilities.isEventDispatchThread());
+                            applyErrorShown.countDown();
+                        }
+
+                        @Override
+                        public boolean confirmImportPreview(
+                                final Window owner, final ProfileBundle.ImportPreview preview) {
+                            try {
+                                final Path configPath = applyFailHome.resolve("config.json");
+                                Files.deleteIfExists(configPath);
+                                Files.createDirectories(configPath);
+                                Files.writeString(configPath.resolve("blocker.txt"), "block", StandardCharsets.UTF_8);
+                            } catch (Exception failure) {
+                                throw new AssertionError(failure);
+                            }
+                            return true;
+                        }
+                    });
+            SwingUtilities.invokeAndWait(
+                    () -> assertTrue(applyFailController.importProfileFromPath(null, validBundle)));
+            assertTrue(applyErrorShown.await(5, TimeUnit.SECONDS));
+            SwingUtilities.invokeAndWait(() -> {});
+            assertTrue(applyErrorOnEdt.get());
+            assertFalse(applyFailController.isTransferInProgress());
+        } finally {
+            lane.shutdownNow();
+        }
+    }
+
+    @Test
+    void hostCloseAndShutdownExecutorSuppressDialogsAndResetTransferState() throws Exception {
+        final PluginLocalization i18n = loadEnglishLocalization();
+        final Path home = tempDir.resolve("closed-home");
+        Files.createDirectories(home);
+        final Path exportTarget = tempDir.resolve("closed-export.zip");
+
+        final AtomicBoolean closed = new AtomicBoolean(false);
+        final CountDownLatch workerStarted = new CountDownLatch(1);
+        final CountDownLatch releaseWorker = new CountDownLatch(1);
+        final CountDownLatch workerDone = new CountDownLatch(1);
+        final AtomicInteger dialogCalls = new AtomicInteger();
+
+        final ExecutorService lane =
+                RuntimeThreads.serialLane(RuntimeThreads.daemonThreadsWithFixedName("turboism-profile-transfer"));
+        final Executor instrumented = task -> lane.execute(() -> {
+            workerStarted.countDown();
+            try {
+                releaseWorker.await(5, TimeUnit.SECONDS);
+                task.run();
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            } finally {
+                workerDone.countDown();
+            }
+        });
+
+        try {
+            final ProfileTransferController controller = new ProfileTransferController(
+                    i18n,
+                    new StubPluginManagement(List.of()),
+                    KeybindingService.unavailable(),
+                    Optional.of(home),
+                    () -> {},
+                    ignored -> dialogCalls.incrementAndGet(),
+                    instrumented,
+                    closed::get,
+                    ignored -> {},
+                    new ProfileTransferController.DialogHost() {
+                        @Override
+                        public void showMessage(final Window owner, final String title, final String message) {
+                            dialogCalls.incrementAndGet();
+                        }
+
+                        @Override
+                        public void showError(final Window owner, final String title, final String message) {
+                            dialogCalls.incrementAndGet();
+                        }
+
+                        @Override
+                        public boolean confirmImportPreview(
+                                final Window owner, final ProfileBundle.ImportPreview preview) {
+                            dialogCalls.incrementAndGet();
+                            return false;
+                        }
+                    });
+
+            SwingUtilities.invokeAndWait(() -> assertTrue(controller.exportProfileFromPath(null, exportTarget, false)));
+            assertTrue(workerStarted.await(5, TimeUnit.SECONDS));
+
+            // Close host while transfer is in flight.
+            closed.set(true);
+            releaseWorker.countDown();
+            assertTrue(workerDone.await(5, TimeUnit.SECONDS));
+            SwingUtilities.invokeAndWait(() -> {});
+
+            assertEquals(0, dialogCalls.get(), "closed host must suppress all residual dialogs");
+            assertFalse(controller.isTransferInProgress(), "busy flag must be released on closed host");
+
+            // Submitting against a shut-down executor must return false without throwing.
+            closed.set(false);
+            lane.shutdownNow();
+            final AtomicBoolean rejectedExport = new AtomicBoolean(true);
+            final AtomicBoolean rejectedImport = new AtomicBoolean(true);
+            SwingUtilities.invokeAndWait(() -> {
+                rejectedExport.set(controller.exportProfileFromPath(null, exportTarget, false));
+                rejectedImport.set(controller.importProfileFromPath(null, exportTarget));
+            });
+            assertFalse(rejectedExport.get());
+            assertFalse(rejectedImport.get());
+            assertFalse(controller.isTransferInProgress());
+            assertEquals(0, dialogCalls.get());
+        } finally {
+            releaseWorker.countDown();
+            lane.shutdownNow();
+        }
+
+        // Verify SettingsWindows shuts down its managed executor on ShellWindowHost.close().
+        final ShellWindowHost host = new ShellWindowHost();
+        final SettingsWindows windows = new SettingsWindows(
+                host,
+                i18n,
+                stubSettingsService(),
+                SettingsContributionSource.empty(),
+                new StubPluginManagement(List.of()),
+                KeybindingService.unavailable(),
+                () -> {},
+                Optional.of(home),
+                () -> {});
+        host.close();
+        assertFalse(windows.profileTransferController().exportProfileFromPath(null, exportTarget, false));
+        assertFalse(windows.profileTransferController().importProfileFromPath(null, exportTarget));
+        assertFalse(windows.profileTransferController().isTransferInProgress());
+    }
+
+    @Test
+    void disposedOwnerFallsBackToCoreDialogsOwnerOnEdtCompletion() throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing UI verification requires a display");
+        final PluginLocalization i18n = loadEnglishLocalization();
+        final Path home = tempDir.resolve("disposed-owner-home");
+        Files.createDirectories(home);
+        final Path exportTarget = tempDir.resolve("disposed-owner-export.zip");
+
+        final CountDownLatch workerEntered = new CountDownLatch(1);
+        final CountDownLatch releaseWorker = new CountDownLatch(1);
+        final CountDownLatch dialogShown = new CountDownLatch(1);
+        final AtomicReference<Window> observedOwner = new AtomicReference<>();
+        final AtomicReference<JDialog> transientOwnerRef = new AtomicReference<>();
+
+        final ExecutorService lane =
+                RuntimeThreads.serialLane(RuntimeThreads.daemonThreadsWithFixedName("turboism-profile-transfer"));
+        final Executor instrumented = task -> lane.execute(() -> {
+            workerEntered.countDown();
+            try {
+                releaseWorker.await(5, TimeUnit.SECONDS);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            }
+            task.run();
+        });
+
+        try {
+            final ProfileTransferController controller = new ProfileTransferController(
+                    i18n,
+                    new StubPluginManagement(List.of()),
+                    KeybindingService.unavailable(),
+                    Optional.of(home),
+                    () -> {},
+                    ignored -> {},
+                    instrumented,
+                    () -> false,
+                    ignored -> {},
+                    new ProfileTransferController.DialogHost() {
+                        @Override
+                        public void showMessage(final Window owner, final String title, final String message) {
+                            observedOwner.set(owner);
+                            dialogShown.countDown();
+                        }
+
+                        @Override
+                        public void showError(final Window owner, final String title, final String message) {
+                            dialogShown.countDown();
+                            throw new AssertionError("Unexpected error: " + message);
+                        }
+
+                        @Override
+                        public boolean confirmImportPreview(
+                                final Window owner, final ProfileBundle.ImportPreview preview) {
+                            throw new AssertionError("Unexpected preview");
+                        }
+                    });
+
+            SwingUtilities.invokeAndWait(() -> {
+                final JDialog dialog = new JDialog();
+                dialog.pack();
+                transientOwnerRef.set(dialog);
+                assertTrue(controller.exportProfileFromPath(dialog, exportTarget, false));
+            });
+            assertTrue(workerEntered.await(5, TimeUnit.SECONDS));
+
+            // Dispose the original owner dialog while export is still running.
+            SwingUtilities.invokeAndWait(() -> transientOwnerRef.get().dispose());
+            releaseWorker.countDown();
+
+            assertTrue(dialogShown.await(5, TimeUnit.SECONDS));
+            SwingUtilities.invokeAndWait(() -> {});
+            assertFalse(
+                    observedOwner.get() == transientOwnerRef.get(),
+                    "disposed owner must not be reused as completion dialog parent");
+        } finally {
+            releaseWorker.countDown();
+            lane.shutdownNow();
+            SwingUtilities.invokeAndWait(() -> {
+                if (transientOwnerRef.get() != null) {
+                    transientOwnerRef.get().dispose();
+                }
+            });
         }
     }
 

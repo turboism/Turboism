@@ -371,6 +371,187 @@ public record WarpDeformEditTarget(HostArtifactDigest digest, String version, Li
     /** Single base-mesh setter JVM descriptor. */
     public static final String SET_MESH_DESCRIPTOR = "(L" + MESH_BASE_OWNER + ";)V";
 
+    /** Host internal name for {@code CModel}. */
+    public static final String MODEL_OWNER = "com/live2d/cubism/doc/model/CModel";
+
+    /** Host internal name for {@code CModelSource}. */
+    public static final String MODEL_SOURCE_OWNER = "com/live2d/cubism/doc/model/CModelSource";
+
+    /** Host internal name for {@code CPart}. */
+    public static final String PART_OWNER = "com/live2d/cubism/doc/model/parts/CPart";
+
+    /** Host internal name for {@code CPartSource}. */
+    public static final String PART_SOURCE_OWNER = "com/live2d/cubism/doc/model/parts/CPartSource";
+
+    /** Host internal name for {@code CPartForm}. */
+    public static final String PART_FORM_OWNER = "com/live2d/cubism/doc/model/parts/CPartForm";
+
+    /** Host internal name for {@code ACDrawableSource}. */
+    public static final String AC_DRAWABLE_SOURCE_OWNER = "com/live2d/cubism/doc/model/drawable/ACDrawableSource";
+
+    /** Host internal name for {@code CGlueSource}. */
+    public static final String GLUE_SOURCE_OWNER = "com/live2d/cubism/doc/model/affecter/glue/CGlueSource";
+
+    /** Host internal name for {@code CDrawableSourceSet}. */
+    public static final String DRAWABLE_SOURCE_SET_OWNER = "com/live2d/cubism/doc/model/drawable/CDrawableSourceSet";
+
+    /** Host internal name for {@code CDeformerSourceSet}. */
+    public static final String DEFORMER_SOURCE_SET_OWNER = "com/live2d/cubism/doc/model/deformer/CDeformerSourceSet";
+
+    /** Host internal name for {@code CAffecterSourceSet}. */
+    public static final String AFFECTER_SOURCE_SET_OWNER = "com/live2d/cubism/doc/model/affecter/CAffecterSourceSet";
+
+    /** Host internal name for {@code CPartSourceSet}. */
+    public static final String PART_SOURCE_SET_OWNER = "com/live2d/cubism/doc/model/parts/CPartSourceSet";
+
+    /** Host internal name for {@code CAliasSourceSet} (Cubism 5.3+). */
+    public static final String ALIAS_SOURCE_SET_OWNER = "com/live2d/cubism/doc/model/alias/CAliasSourceSet";
+
+    /** Method name of {@code CModel.reinitModelInstance}. */
+    public static final String REINIT_MODEL_INSTANCE_METHOD = "reinitModelInstance";
+
+    /** Method name of {@code CModel.updateDictionaries}. */
+    public static final String UPDATE_DICTIONARIES_METHOD = "updateDictionaries";
+
+    /** Method name of {@code CModel.set_source}. */
+    public static final String SET_MODEL_SOURCE_METHOD = "set_source";
+
+    /** JVM descriptor of {@code CModel.set_source(CModelSource)}. */
+    public static final String SET_MODEL_SOURCE_DESCRIPTOR = "(L" + MODEL_SOURCE_OWNER + ";)V";
+
+    /** Method name of {@code CModel.dispose}. */
+    public static final String DISPOSE_METHOD = "dispose";
+
+    /** Method name of {@code CModelSource.addParameterControllableSource}. */
+    public static final String ADD_CONTROLLABLE_SOURCE_METHOD = "addParameterControllableSource";
+
+    /** Method name of {@code CModelSource.removeParameterControllableSource}. */
+    public static final String REMOVE_CONTROLLABLE_SOURCE_METHOD = "removeParameterControllableSource";
+
+    /** JVM descriptor accepting {@code ACParameterControllableSource}. */
+    public static final String CONTROLLABLE_SOURCE_PARAM_DESCRIPTOR = "(L" + AC_CONTROLLABLE_SOURCE_OWNER + ";)V";
+
+    /** Method name of {@code CModelSource.updateModelInstances}. */
+    public static final String UPDATE_MODEL_INSTANCES_METHOD = "updateModelInstances";
+
+    /** Method name of {@code CModelSource.updateVisibleAndLockHierarchy}. */
+    public static final String UPDATE_VISIBLE_LOCK_HIERARCHY_METHOD = "updateVisibleAndLockHierarchy";
+
+    /** Method name of XML deserializers across model source sets. */
+    public static final String DESERIALIZE_METHOD = "deserialize";
+
+    /** JVM descriptor of {@code deserialize(Element, XmlReader)}. */
+    public static final String DESERIALIZE_DESCRIPTOR = "(Lorg/jdom/Element;Lcom/live2d/serialize/XmlReader;)V";
+
+    /** Method name of {@code ACDeformerSource/ACDrawableSource.setTargetDeformerGuid}. */
+    public static final String SET_TARGET_DEFORMER_GUID_METHOD = "setTargetDeformerGuid";
+
+    /** JVM descriptor accepting {@code CDeformerGuid}. */
+    public static final String SET_TARGET_DEFORMER_GUID_DESCRIPTOR = "(Lcom/live2d/type/CDeformerGuid;)V";
+
+    /** Method name of {@code CGlueSource.setTargetArtMeshA_guid}. */
+    public static final String SET_TARGET_ARTMESH_A_GUID_METHOD = "setTargetArtMeshA_guid";
+
+    /** Method name of {@code CGlueSource.setTargetArtMeshB_guid}. */
+    public static final String SET_TARGET_ARTMESH_B_GUID_METHOD = "setTargetArtMeshB_guid";
+
+    /** JVM descriptor accepting {@code CDrawableGuid}. */
+    public static final String SET_DRAWABLE_GUID_DESCRIPTOR = "(Lcom/live2d/type/CDrawableGuid;)V";
+
+    /** JVM descriptor of {@code CPart.setInterpolatedForm(CPartForm)}. */
+    public static final String PART_FORM_PARAM_DESCRIPTOR = "(L" + PART_FORM_OWNER + ";)V";
+
+    /** Method name of {@code CPartSource.addChild}. */
+    public static final String ADD_CHILD_METHOD = "addChild";
+
+    /** JVM descriptor of {@code CPartSource.addChild(ACParameterControllableSource, int)}. */
+    public static final String ADD_CHILD_DESCRIPTOR = "(L" + AC_CONTROLLABLE_SOURCE_OWNER + ";I)V";
+
+    /** Method name of {@code CPartSource.removeChild}. */
+    public static final String REMOVE_CHILD_METHOD = "removeChild";
+
+    /** Method name of {@code CPartSource.removeChildAt}. */
+    public static final String REMOVE_CHILD_AT_METHOD = "removeChildAt";
+
+    /** Method name of {@code CPartSource.removeAllChildren}. */
+    public static final String REMOVE_ALL_CHILDREN_METHOD = "removeAllChildren";
+
+    /** Method name of {@code CPartSource.setVisibleAndLockInHierarchy}. */
+    public static final String SET_VISIBLE_AND_LOCK_IN_HIERARCHY_METHOD = "setVisibleAndLockInHierarchy";
+
+    /** Method name of {@code CPartForm.set_drawOrder(float)}. */
+    public static final String SET_RAW_DRAW_ORDER_METHOD = "set_drawOrder";
+
+    /** Single-float setter JVM descriptor. */
+    public static final String SET_FLOAT_DESCRIPTOR = "(F)V";
+
+    /** Method name of {@code *SourceSet.add(entry, int)}. */
+    public static final String SET_ADD_METHOD = "add";
+
+    /** Method name of {@code *SourceSet.remove(entry)}. */
+    public static final String SET_REMOVE_METHOD = "remove";
+
+    /** Method name of {@code *SourceSet.removeAt(int)}. */
+    public static final String SET_REMOVE_AT_METHOD = "removeAt";
+
+    /** Method name of {@code *SourceSet.clear()}. */
+    public static final String SET_CLEAR_METHOD = "clear";
+
+    /** JVM descriptor of {@code CDrawableSourceSet.add(ACDrawableSource, int)}. */
+    public static final String DRAWABLE_SET_ADD_DESCRIPTOR = "(L" + AC_DRAWABLE_SOURCE_OWNER + ";I)V";
+
+    /** JVM descriptor of {@code CDrawableSourceSet.remove(ACDrawableSource)}. */
+    public static final String DRAWABLE_SET_REMOVE_DESCRIPTOR = "(L" + AC_DRAWABLE_SOURCE_OWNER + ";)V";
+
+    /** JVM descriptor of {@code CDeformerSourceSet.add(ACDeformerSource, int)}. */
+    public static final String DEFORMER_SET_ADD_DESCRIPTOR = "(L" + AC_DEFORMER_SOURCE_OWNER + ";I)V";
+
+    /** JVM descriptor of {@code CDeformerSourceSet.remove(ACDeformerSource)}. */
+    public static final String DEFORMER_SET_REMOVE_DESCRIPTOR = "(L" + AC_DEFORMER_SOURCE_OWNER + ";)V";
+
+    /** JVM descriptor of {@code CAffecterSourceSet.add(ACAffecterSource, int)}. */
+    public static final String AFFECTER_SET_ADD_DESCRIPTOR =
+            "(Lcom/live2d/cubism/doc/model/affecter/ACAffecterSource;I)V";
+
+    /** JVM descriptor of {@code CAffecterSourceSet.remove(ACAffecterSource)}. */
+    public static final String AFFECTER_SET_REMOVE_DESCRIPTOR =
+            "(Lcom/live2d/cubism/doc/model/affecter/ACAffecterSource;)V";
+
+    /** JVM descriptor of {@code CPartSourceSet.add(CPartSource, int)}. */
+    public static final String PART_SET_ADD_DESCRIPTOR = "(L" + PART_SOURCE_OWNER + ";I)V";
+
+    /** JVM descriptor of {@code CPartSourceSet.remove(CPartSource)}. */
+    public static final String PART_SET_REMOVE_DESCRIPTOR = "(L" + PART_SOURCE_OWNER + ";)V";
+
+    /** JVM descriptor of {@code CAliasSourceSet.add(CAliasSource, int)}. */
+    public static final String ALIAS_SET_ADD_DESCRIPTOR = "(Lcom/live2d/cubism/doc/model/alias/CAliasSource;I)V";
+
+    /** JVM descriptor of {@code CAliasSourceSet.remove(CAliasSource)}. */
+    public static final String ALIAS_SET_REMOVE_DESCRIPTOR = "(Lcom/live2d/cubism/doc/model/alias/CAliasSource;)V";
+
+    /** Set of host owners whose woven hooks maintain {@code topologyMutationEpoch}. */
+    static final Set<String> TOPOLOGY_HOOK_OWNERS = Set.of(
+            ACFORM_OWNER,
+            AC_CONTROLLABLE_SOURCE_OWNER,
+            AC_DEFORMER_SOURCE_OWNER,
+            AC_DRAWABLE_SOURCE_OWNER,
+            MODEL_OWNER,
+            MODEL_SOURCE_OWNER,
+            PART_OWNER,
+            PART_SOURCE_OWNER,
+            PART_FORM_OWNER,
+            GLUE_SOURCE_OWNER,
+            DRAWABLE_SOURCE_SET_OWNER,
+            DEFORMER_SOURCE_SET_OWNER,
+            AFFECTER_SOURCE_SET_OWNER,
+            PART_SOURCE_SET_OWNER,
+            ALIAS_SOURCE_SET_OWNER);
+
+    /** Returns whether {@code owner} contributes to topology/visibility epoch gating. */
+    static boolean isTopologyHookOwner(final String owner) {
+        return TOPOLOGY_HOOK_OWNERS.contains(owner);
+    }
+
     /** Host internal name for Cubism 5.3+ Bezier drag helper {@code extension/a/d}. */
     public static final String EXTENSION_BEZIER_EVAL_OWNER = OptimizationHostNames.extensionBezierEvalOwnerDefault();
 

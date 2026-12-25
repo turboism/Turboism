@@ -24,6 +24,7 @@ import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -32,6 +33,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 import java.util.stream.Stream;
@@ -53,6 +55,7 @@ import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.FieldVisitor;
+import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
@@ -71,6 +74,9 @@ class ClipMaskPickerArtifactTest {
     private static final int PICKER_TREE_WIDTH_PX = 260;
     private static final int PICKER_TREE_HEIGHT_PX = 120;
     private static final int CHECKBOX_CLICK_INSET_PX = 4;
+    private static final int MAX_PENDING_TASKS = 512;
+    private static final int OVERFLOW_EXTRA_TASKS = 8;
+    private static final int SINGLE_WORKER_BATCH_SIZE = 16;
 
     @Test
     void weavesAllReviewedCubismReleasesCleanly() throws Exception {
@@ -182,6 +188,224 @@ class ClipMaskPickerArtifactTest {
         }
         assertNull(System.getProperties().get(ClipMaskPickerBridge.TREE_INIT_SLOT_KEY));
         assertNull(System.getProperties().get(ClipMaskPickerBridge.ICON_SLOT_KEY));
+    }
+
+    @Test
+    void thumbnailWorkersRunConcurrentlyWhenMultipleWorkersAreConfigured() throws Exception {
+        final SyntheticHostLoader hostLoader = new SyntheticHostLoader();
+        final ClipMaskPickerTarget target =
+                ClipMaskPickerTarget.forReviewedVersion("5.3.05").orElseThrow();
+
+        final Object first = hostLoader.newArtMeshSource();
+        final Object second = hostLoader.newArtMeshSource();
+        final CountDownLatch firstStarted = new CountDownLatch(1);
+        final CountDownLatch releaseFirst = new CountDownLatch(1);
+        final CountDownLatch secondGenerated = new CountDownLatch(1);
+        final CountDownLatch bothGenerated = new CountDownLatch(2);
+        final AtomicReference<Thread> firstThread = new AtomicReference<>();
+        final AtomicReference<Thread> secondThread = new AtomicReference<>();
+
+        hostLoader.setOnThumbnailGenerate(source -> {
+            if (source == first) {
+                firstThread.set(Thread.currentThread());
+                firstStarted.countDown();
+                try {
+                    releaseFirst.await(ASYNC_WAIT_SECONDS, TimeUnit.SECONDS);
+                } catch (final InterruptedException ignored) {
+                    Thread.currentThread().interrupt();
+                }
+            } else if (source == second) {
+                secondThread.set(Thread.currentThread());
+                secondGenerated.countDown();
+            }
+            bothGenerated.countDown();
+        });
+
+        final JTree tree = new JTree();
+        try (ClipMaskPickerBridge bridge = new ClipMaskPickerBridge(hostLoader, target, 2)) {
+            assertNotNull(bridge.resolveIcon16(first, tree));
+            assertTrue(firstStarted.await(ASYNC_WAIT_SECONDS, TimeUnit.SECONDS), "First worker must start promptly");
+
+            assertNotNull(bridge.resolveIcon16(second, tree));
+            assertTrue(
+                    secondGenerated.await(ASYNC_WAIT_SECONDS, TimeUnit.SECONDS),
+                    "Second worker must process the second thumbnail while the first worker is blocked");
+            assertNotNull(firstThread.get());
+            assertNotNull(secondThread.get());
+            assertFalse(
+                    firstThread.get() == secondThread.get(),
+                    "Concurrent thumbnails must execute on distinct worker threads");
+
+            releaseFirst.countDown();
+            assertTrue(bothGenerated.await(ASYNC_WAIT_SECONDS, TimeUnit.SECONDS), "Both workers must complete");
+            awaitEdtIconPopulated(hostLoader, first);
+            awaitEdtIconPopulated(hostLoader, second);
+            assertEquals(2, hostLoader.thumbnailCalls.get());
+        }
+    }
+
+    @Test
+    void singleWorkerDrainsQueuedThumbnailsWithoutLostWakeups() throws Exception {
+        final SyntheticHostLoader hostLoader = new SyntheticHostLoader();
+        final ClipMaskPickerTarget target =
+                ClipMaskPickerTarget.forReviewedVersion("5.3.05").orElseThrow();
+
+        final CountDownLatch allGenerated = new CountDownLatch(SINGLE_WORKER_BATCH_SIZE);
+        hostLoader.setOnThumbnailGenerate(source -> allGenerated.countDown());
+
+        final JTree tree = new JTree();
+        final List<Object> sources = new ArrayList<>(SINGLE_WORKER_BATCH_SIZE);
+        for (int i = 0; i < SINGLE_WORKER_BATCH_SIZE; i++) {
+            sources.add(hostLoader.newArtMeshSource());
+        }
+
+        try (ClipMaskPickerBridge bridge = new ClipMaskPickerBridge(hostLoader, target, 1)) {
+            for (final Object source : sources) {
+                assertNotNull(bridge.resolveIcon16(source, tree));
+            }
+            assertTrue(
+                    allGenerated.await(ASYNC_WAIT_SECONDS, TimeUnit.SECONDS),
+                    "Single worker must drain all queued thumbnails without lost wakeups");
+            for (final Object source : sources) {
+                awaitEdtIconPopulated(hostLoader, source);
+            }
+            assertEquals(SINGLE_WORKER_BATCH_SIZE, hostLoader.thumbnailCalls.get());
+        }
+    }
+
+    @Test
+    void enqueueTrimsTailBeyondMaxPendingTasksPreservesLifoOrderAndEvictsInFlightSources() throws Exception {
+        final SyntheticHostLoader hostLoader = new SyntheticHostLoader();
+        final ClipMaskPickerTarget target =
+                ClipMaskPickerTarget.forReviewedVersion("5.3.05").orElseThrow();
+
+        final Object blocker = hostLoader.newArtMeshSource();
+        final int totalQueued = MAX_PENDING_TASKS + OVERFLOW_EXTRA_TASKS;
+        final List<Object> items = new ArrayList<>(totalQueued);
+        for (int i = 0; i < totalQueued; i++) {
+            items.add(hostLoader.newArtMeshSource());
+        }
+
+        final CountDownLatch blockerStarted = new CountDownLatch(1);
+        final CountDownLatch releaseBlocker = new CountDownLatch(1);
+        final CountDownLatch keptDrained = new CountDownLatch(MAX_PENDING_TASKS);
+        final CountDownLatch reEnqueuedGenerated = new CountDownLatch(1);
+        final List<Object> processedOrder = Collections.synchronizedList(new ArrayList<>());
+        final Object oldestDropped = items.get(0);
+
+        hostLoader.setOnThumbnailGenerate(source -> {
+            if (source == blocker) {
+                blockerStarted.countDown();
+                try {
+                    releaseBlocker.await(ASYNC_WAIT_SECONDS, TimeUnit.SECONDS);
+                } catch (final InterruptedException ignored) {
+                    Thread.currentThread().interrupt();
+                }
+                return;
+            }
+            if (source == oldestDropped) {
+                reEnqueuedGenerated.countDown();
+                return;
+            }
+            processedOrder.add(source);
+            keptDrained.countDown();
+        });
+
+        final JTree tree = new JTree();
+        try (ClipMaskPickerBridge bridge = new ClipMaskPickerBridge(hostLoader, target, 1)) {
+            bridge.resolveIcon16(blocker, tree);
+            assertTrue(blockerStarted.await(ASYNC_WAIT_SECONDS, TimeUnit.SECONDS), "Blocker task must start");
+
+            for (final Object item : items) {
+                bridge.resolveIcon16(item, tree);
+            }
+
+            releaseBlocker.countDown();
+            assertTrue(
+                    keptDrained.await(ASYNC_WAIT_SECONDS, TimeUnit.SECONDS), "All 512 retained thumbnails must drain");
+            awaitEdtIconPopulated(hostLoader, items.get(totalQueued - 1));
+
+            assertEquals(MAX_PENDING_TASKS, processedOrder.size(), "Queue must retain exactly MAX_PENDING_TASKS items");
+            for (int i = 0; i < MAX_PENDING_TASKS; i++) {
+                assertSame(
+                        items.get(totalQueued - 1 - i),
+                        processedOrder.get(i),
+                        "Pending queue must drain retained items in LIFO order at index " + i);
+            }
+            for (int i = 0; i < OVERFLOW_EXTRA_TASKS; i++) {
+                assertNull(
+                        hostLoader.getArtMeshIcon16Field(items.get(i)),
+                        "Dropped oldest tail item " + i + " must not have been processed");
+            }
+
+            // Re-enqueue a dropped tail item to confirm its inFlightSources entry was evicted.
+            assertNotNull(bridge.resolveIcon16(oldestDropped, tree));
+            assertTrue(
+                    reEnqueuedGenerated.await(ASYNC_WAIT_SECONDS, TimeUnit.SECONDS),
+                    "Dropped tail item must be re-enqueueable after inFlightSources eviction");
+            awaitEdtIconPopulated(hostLoader, oldestDropped);
+        }
+    }
+
+    @Test
+    void closeStopsPendingWorkWithoutThrowingOrLeakingTasks() throws Exception {
+        final SyntheticHostLoader hostLoader = new SyntheticHostLoader();
+        final ClipMaskPickerTarget target =
+                ClipMaskPickerTarget.forReviewedVersion("5.3.05").orElseThrow();
+
+        final Object blocker1 = hostLoader.newArtMeshSource();
+        final Object blocker2 = hostLoader.newArtMeshSource();
+        final Object pending = hostLoader.newArtMeshSource();
+        final CountDownLatch blockersStarted = new CountDownLatch(2);
+        final CountDownLatch releaseBlockers = new CountDownLatch(1);
+        final AtomicBoolean pendingExecuted = new AtomicBoolean();
+
+        hostLoader.setOnThumbnailGenerate(source -> {
+            if (source == blocker1 || source == blocker2) {
+                blockersStarted.countDown();
+                try {
+                    releaseBlockers.await(ASYNC_WAIT_SECONDS, TimeUnit.SECONDS);
+                } catch (final InterruptedException ignored) {
+                    Thread.currentThread().interrupt();
+                }
+                return;
+            }
+            if (source == pending) {
+                pendingExecuted.set(true);
+            }
+        });
+
+        final JTree tree = new JTree();
+        final ClipMaskPickerBridge bridge = new ClipMaskPickerBridge(hostLoader, target, 2);
+        try {
+            bridge.resolveIcon16(blocker1, tree);
+            bridge.resolveIcon16(blocker2, tree);
+            assertTrue(
+                    blockersStarted.await(ASYNC_WAIT_SECONDS, TimeUnit.SECONDS),
+                    "Both workers must be running before close");
+            bridge.resolveIcon16(pending, tree);
+        } finally {
+            bridge.close();
+            releaseBlockers.countDown();
+        }
+
+        SwingUtilities.invokeAndWait(() -> {});
+        assertFalse(pendingExecuted.get(), "Queued task must not execute after close()");
+        assertNull(hostLoader.getArtMeshIcon16Field(pending), "Closed bridge must not populate pending icon");
+        assertNull(bridge.resolveIcon16(pending, tree), "Post-close resolveIcon16 must fall back cleanly");
+    }
+
+    private static void awaitEdtIconPopulated(final SyntheticHostLoader hostLoader, final Object artMesh)
+            throws Exception {
+        final long deadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(ASYNC_WAIT_SECONDS);
+        while (System.nanoTime() < deadlineNanos) {
+            SwingUtilities.invokeAndWait(() -> {});
+            if (hostLoader.getArtMeshIcon16Field(artMesh) != null) {
+                return;
+            }
+            Thread.sleep(10);
+        }
+        assertNotNull(hostLoader.getArtMeshIcon16Field(artMesh), "Timed out waiting for EDT to populate icon16");
     }
 
     @Test
@@ -665,6 +889,11 @@ class ClipMaskPickerArtifactTest {
             return type.getConstructor().newInstance();
         }
 
+        void setOnThumbnailGenerate(final Consumer<Object> hook) throws Exception {
+            final Class<?> helper = loadClass("com.live2d.cubism.doc.model.drawable.artMesh.e");
+            helper.getField("onGenerate").set(null, hook);
+        }
+
         Object getArtMeshIcon16Field(final Object artMesh) throws Exception {
             final var f = artMesh.getClass().getDeclaredField("icon16");
             f.setAccessible(true);
@@ -875,6 +1104,13 @@ class ClipMaskPickerArtifactTest {
                             null,
                             null)
                     .visitEnd();
+            cw.visitField(
+                            Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC,
+                            "onGenerate",
+                            "Ljava/util/function/Consumer;",
+                            null,
+                            null)
+                    .visitEnd();
             emitDefaultCtor(cw, "java/lang/Object");
             final MethodVisitor clinit = cw.visitMethod(Opcodes.ACC_STATIC, "<clinit>", "()V", null, null);
             clinit.visitCode();
@@ -902,11 +1138,21 @@ class ClipMaskPickerArtifactTest {
                     "()I",
                     false);
             gen.visitInsn(Opcodes.POP);
+            gen.visitFieldInsn(Opcodes.GETSTATIC, owner, "onGenerate", "Ljava/util/function/Consumer;");
+            gen.visitVarInsn(Opcodes.ASTORE, 3);
+            gen.visitVarInsn(Opcodes.ALOAD, 3);
+            final Label skipHook = new Label();
+            gen.visitJumpInsn(Opcodes.IFNULL, skipHook);
+            gen.visitVarInsn(Opcodes.ALOAD, 3);
+            gen.visitVarInsn(Opcodes.ALOAD, 1);
+            gen.visitMethodInsn(
+                    Opcodes.INVOKEINTERFACE, "java/util/function/Consumer", "accept", "(Ljava/lang/Object;)V", true);
+            gen.visitLabel(skipHook);
             gen.visitTypeInsn(Opcodes.NEW, "com/live2d/graphics/CWritableImage");
             gen.visitInsn(Opcodes.DUP);
             gen.visitMethodInsn(Opcodes.INVOKESPECIAL, "com/live2d/graphics/CWritableImage", "<init>", "()V", false);
             gen.visitInsn(Opcodes.ARETURN);
-            gen.visitMaxs(2, 3);
+            gen.visitMaxs(2, 4);
             gen.visitEnd();
             cw.visitEnd();
             return cw.toByteArray();
