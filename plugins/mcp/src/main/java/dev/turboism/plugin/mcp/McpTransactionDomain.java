@@ -28,11 +28,11 @@ import java.util.regex.Pattern;
 final class McpTransactionDomain {
 
     static final String TRANSACTION_EXECUTE = "turboism.transaction.execute";
-    private static final int MAX_STEPS = 64;
-    private static final int MAX_VALUE_DEPTH = 32;
+    static final int MAX_STEPS = 64;
+    static final int MAX_VALUE_DEPTH = 32;
     private static final int MAX_STEP_RESULT_BYTES = 256 * 1024;
-    private static final Pattern STEP_ID = Pattern.compile("^[A-Za-z][A-Za-z0-9_-]{0,63}$");
-    private static final Set<McpOperationEffect> ALLOWED_EFFECTS =
+    static final Pattern STEP_ID = Pattern.compile("^[A-Za-z][A-Za-z0-9_-]{0,63}$");
+    static final Set<McpOperationEffect> ALLOWED_EFFECTS =
             Set.of(McpOperationEffect.READ, McpOperationEffect.UNDOABLE_WRITE);
     private static final ThreadLocal<Boolean> IN_TRANSACTION = ThreadLocal.withInitial(() -> Boolean.FALSE);
 
@@ -67,6 +67,15 @@ final class McpTransactionDomain {
             final AuthoringTransactionService transactions,
             final McpExecutionBridge execution,
             final UnaryOperator<McpToolCatalog> observer) {
+        return attach(baseTools, transactions, execution, observer, null);
+    }
+
+    static McpToolCatalog attach(
+            final McpToolCatalog baseTools,
+            final AuthoringTransactionService transactions,
+            final McpExecutionBridge execution,
+            final UnaryOperator<McpToolCatalog> observer,
+            final java.util.function.Function<ToolSource, McpToolCatalog> extraCatalogFactory) {
         final McpToolCatalog checkedBase = Objects.requireNonNull(baseTools, "baseTools");
         final UnaryOperator<McpToolCatalog> checkedObserver = Objects.requireNonNull(observer, "observer");
         final AtomicReference<McpToolCatalog> observed = new AtomicReference<>();
@@ -83,10 +92,14 @@ final class McpTransactionDomain {
         };
         final McpTransactionDomain domain = new McpTransactionDomain(deferred, transactions);
         final McpCapabilitiesDomain capabilities = new McpCapabilitiesDomain(() -> requireObserved(observed));
-        final McpToolCatalog decorated = Objects.requireNonNull(
-                checkedObserver.apply(
-                        McpToolCatalog.combine(checkedBase, domain.tools(execution), capabilities.tools())),
-                "observer result");
+        final McpToolCatalog combined = extraCatalogFactory == null
+                ? McpToolCatalog.combine(checkedBase, domain.tools(execution), capabilities.tools())
+                : McpToolCatalog.combine(
+                        checkedBase,
+                        domain.tools(execution),
+                        Objects.requireNonNull(extraCatalogFactory.apply(deferred), "extraCatalog"),
+                        capabilities.tools());
+        final McpToolCatalog decorated = Objects.requireNonNull(checkedObserver.apply(combined), "observer result");
         observed.set(decorated);
         return decorated;
     }
@@ -130,12 +143,21 @@ final class McpTransactionDomain {
     }
 
     private List<StepPlan> parseSteps(final Object rawSteps) {
-        if (!(rawSteps instanceof List<?> list) || list.isEmpty() || list.size() > MAX_STEPS) {
+        return parseSteps(tools, rawSteps, List.of());
+    }
+
+    static List<StepPlan> parseSteps(
+            final ToolSource tools, final Object rawSteps, final List<StepPlan> existingSteps) {
+        if (!(rawSteps instanceof List<?> list) || list.isEmpty() || existingSteps.size() + list.size() > MAX_STEPS) {
             throw rejectedRequest("mcp.transaction.invalid_request");
         }
         final List<StepPlan> plans = new ArrayList<>(list.size());
         final Set<String> priorIds = new LinkedHashSet<>();
         final Map<String, ToolDescriptor> priorDescriptors = new LinkedHashMap<>();
+        for (StepPlan existing : existingSteps) {
+            priorIds.add(existing.id());
+            priorDescriptors.put(existing.id(), existing.descriptor());
+        }
         for (Object rawStep : list) {
             if (!(rawStep instanceof Map<?, ?> map)) {
                 throw rejectedRequest("mcp.transaction.invalid_request");
@@ -163,7 +185,8 @@ final class McpTransactionDomain {
                     && !McpJsonSchema.validates(childArguments, descriptor.inputSchema())) {
                 throw rejectedRequest("mcp.transaction.input_schema_mismatch");
             }
-            plans.add(new StepPlan(id, tool, childArguments, descriptor));
+            final Map<String, Object> immutableArgs = immutableCopyMap(childArguments);
+            plans.add(new StepPlan(id, tool, immutableArgs, descriptor));
             priorDescriptors.put(id, descriptor);
         }
         return List.copyOf(plans);
@@ -171,17 +194,24 @@ final class McpTransactionDomain {
 
     private List<Map<String, Object>> runSteps(final List<StepPlan> plans, final List<Map<String, Object>> executed)
             throws Exception {
+        return runSteps(tools, plans, executed);
+    }
+
+    static List<Map<String, Object>> runSteps(
+            final ToolSource tools, final List<StepPlan> plans, final List<Map<String, Object>> executed)
+            throws Exception {
         final Boolean previous = IN_TRANSACTION.get();
         IN_TRANSACTION.set(Boolean.TRUE);
         try {
-            return runStepsInternal(plans, executed);
+            return runStepsInternal(tools, plans, executed);
         } finally {
             IN_TRANSACTION.set(previous);
         }
     }
 
-    private List<Map<String, Object>> runStepsInternal(
-            final List<StepPlan> plans, final List<Map<String, Object>> executed) throws Exception {
+    private static List<Map<String, Object>> runStepsInternal(
+            final ToolSource tools, final List<StepPlan> plans, final List<Map<String, Object>> executed)
+            throws Exception {
         final Map<String, Map<String, Object>> outputs = new LinkedHashMap<>();
         for (StepPlan plan : plans) {
             final Map<String, Object> resolved = stringKeyedMap(requiredMap(resolveValue(plan.arguments(), outputs)));
@@ -261,7 +291,7 @@ final class McpTransactionDomain {
         return Collections.unmodifiableMap(step);
     }
 
-    private static Map<String, Object> receiptPayload(final AuthoringTransactionReceipt receipt) {
+    static Map<String, Object> receiptPayload(final AuthoringTransactionReceipt receipt) {
         final Map<String, Object> value = new LinkedHashMap<>();
         value.put("transactionId", receipt.transactionId());
         value.put("label", receipt.label());
@@ -631,6 +661,11 @@ final class McpTransactionDomain {
         return false;
     }
 
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> immutableCopyMap(final Map<String, Object> map) {
+        return (Map<String, Object>) deepCopy(map);
+    }
+
     private static Object deepCopy(final Object value) {
         if (value instanceof Map<?, ?> map) {
             final Map<String, Object> copy = new LinkedHashMap<>();
@@ -711,7 +746,7 @@ final class McpTransactionDomain {
         }
     }
 
-    private record StepPlan(String id, String tool, Map<String, Object> arguments, ToolDescriptor descriptor) {}
+    record StepPlan(String id, String tool, Map<String, Object> arguments, ToolDescriptor descriptor) {}
 
     private record Reference(String step, String pointer) {
         Reference {
@@ -752,8 +787,8 @@ final class McpTransactionDomain {
         }
     }
 
-    private static final class RequestRejected extends IllegalArgumentException {
-        private final String diagnosticId;
+    static final class RequestRejected extends IllegalArgumentException {
+        final String diagnosticId;
 
         private RequestRejected(final String diagnosticId) {
             super(diagnosticId);

@@ -1,0 +1,729 @@
+package dev.turboism.plugin.mcp;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.turboism.sdk.cubism.CubismFacade;
+import dev.turboism.sdk.cubism.CubismRuntimeSnapshot;
+import dev.turboism.sdk.cubism.DocumentKind;
+import dev.turboism.sdk.cubism.DocumentSnapshot;
+import dev.turboism.sdk.cubism.ModelSnapshot;
+import dev.turboism.sdk.cubism.ParameterSnapshot;
+import dev.turboism.sdk.cubism.ProjectSnapshot;
+import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
+import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
+import dev.turboism.sdk.cubism.history.CubismHistory;
+import dev.turboism.sdk.cubism.history.HistoryEntry;
+import dev.turboism.sdk.cubism.history.HistoryMoveResult;
+import dev.turboism.sdk.cubism.history.HistorySnapshot;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionReceipt;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionResult;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionService;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionWork;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Function;
+import org.junit.jupiter.api.Test;
+
+final class McpDraftDomainTest {
+
+    @Test
+    void multiTurnStagePreviewAndCancelRecordsZeroUndoEntries() {
+        final FakeCubismFacade cubism = new FakeCubismFacade("doc-1", "model-1", 1, 4);
+        final FakeToolSource tools = new FakeToolSource();
+        registerStandardTools(tools);
+        final FakeTransactionService transactions = new FakeTransactionService(cubism);
+        final McpDraftStore store = new McpDraftStore();
+        final McpDraftDomain domain =
+                new McpDraftDomain(tools, transactions, cubism, store, new McpAuthoringSnapshotStore());
+
+        final Map<String, Object> created = McpRequestRegistry.inSession(
+                "session-a", () -> output(domain.call(McpDraftDomain.DRAFT_CREATE, Map.of("label", "Trial Rig"))));
+        assertEquals(true, created.get("ok"), created.toString());
+        final String draftId = (String) created.get("draftId");
+        assertEquals(1L, created.get("draftSequence"));
+
+        // Turn 1: stage a read + parameter write
+        final Map<String, Object> stage1 = McpRequestRegistry.inSession(
+                "session-a",
+                () -> output(domain.call(
+                        McpDraftDomain.DRAFT_STAGE,
+                        Map.of(
+                                "draftId",
+                                draftId,
+                                "steps",
+                                List.of(
+                                        Map.of(
+                                                "id", "read_param",
+                                                "tool", "turboism.fixture.read",
+                                                "arguments", Map.of()),
+                                        Map.of(
+                                                "id",
+                                                "set_angle",
+                                                "tool",
+                                                McpParameterDomain.PARAMETERS_WRITE,
+                                                "arguments",
+                                                Map.of(
+                                                        "operations",
+                                                        List.of(Map.of(
+                                                                "operation", "set_value",
+                                                                "parameterId", "ParamAngleX",
+                                                                "value", 15.0)))))))));
+        assertEquals(true, stage1.get("ok"), stage1.toString());
+        assertEquals(2, stage1.get("totalSteps"));
+
+        // Turn 2: stage a second parameter write chained on the same parameter + cross-turn $ref
+        final Map<String, Object> stage2 = McpRequestRegistry.inSession(
+                "session-a",
+                () -> output(domain.call(
+                        McpDraftDomain.DRAFT_STAGE,
+                        Map.of(
+                                "draftId",
+                                draftId,
+                                "steps",
+                                List.of(Map.of(
+                                        "id",
+                                        "set_angle_2",
+                                        "tool",
+                                        McpParameterDomain.PARAMETERS_WRITE,
+                                        "arguments",
+                                        Map.of(
+                                                "operations",
+                                                List.of(Map.of(
+                                                        "operation",
+                                                        "set_value",
+                                                        "parameterId",
+                                                        Map.of(
+                                                                "$ref",
+                                                                Map.of(
+                                                                        "step", "read_param",
+                                                                        "pointer", "/parameterId")),
+                                                        "value",
+                                                        25.0)))))))));
+        assertEquals(true, stage2.get("ok"), stage2.toString());
+        assertEquals(3, stage2.get("totalSteps"));
+
+        // Preview computes non-mutating diffs with zero tool executions and zero Undo entries
+        final Map<String, Object> preview = McpRequestRegistry.inSession(
+                "session-a", () -> output(domain.call(McpDraftDomain.DRAFT_PREVIEW, Map.of("draftId", draftId))));
+        assertEquals(true, preview.get("ok"), preview.toString());
+        assertEquals(false, preview.get("stale"));
+        final Map<String, Object> summary = object(preview.get("summary"));
+        assertEquals(3, summary.get("totalSteps"));
+        assertEquals(1, summary.get("readSteps"));
+        assertEquals(2, summary.get("writeSteps"));
+        assertEquals(1, summary.get("estimatedUndoEntries"));
+        assertEquals("STRUCTURAL_NON_MUTATING", summary.get("previewMode"));
+
+        final List<Object> previewSteps = array(preview.get("steps"));
+        final Map<String, Object> firstWritePreview = object(previewSteps.get(1));
+        final Map<String, Object> firstChange =
+                object(array(firstWritePreview.get("changes")).get(0));
+        assertEquals(0.0, object(firstChange.get("before")).get("value"));
+        assertEquals(15.0, object(firstChange.get("expectedAfter")).get("value"));
+
+        assertEquals(0, transactions.executions.get());
+        assertEquals(0, tools.calls.size());
+        assertEquals(4L, cubism.revision.get());
+
+        // Cancel discards draft with zero Undo entries
+        final Map<String, Object> cancelled = McpRequestRegistry.inSession(
+                "session-a", () -> output(domain.call(McpDraftDomain.DRAFT_CANCEL, Map.of("draftId", draftId))));
+        assertEquals(true, cancelled.get("ok"), cancelled.toString());
+        assertEquals(true, cancelled.get("cancelled"));
+        assertEquals(3, cancelled.get("discardedSteps"));
+        assertEquals(0, transactions.executions.get());
+        assertEquals(4L, cubism.revision.get());
+        assertEquals(0, store.size());
+    }
+
+    @Test
+    void publishCommitsMixedDomainDraftInOneNamedUndoEntryAndReturnsPostState() {
+        final FakeCubismFacade cubism = new FakeCubismFacade("doc-1", "model-1", 2, 10);
+        final FakeToolSource tools = new FakeToolSource();
+        registerStandardTools(tools);
+        final FakeTransactionService transactions = new FakeTransactionService(cubism);
+        final McpDraftStore store = new McpDraftStore();
+        final McpDraftDomain domain =
+                new McpDraftDomain(tools, transactions, cubism, store, new McpAuthoringSnapshotStore());
+
+        final Map<String, Object> created = McpRequestRegistry.inSession(
+                "session-a", () -> output(domain.call(McpDraftDomain.DRAFT_CREATE, Map.of("label", "Mixed Rig Edit"))));
+        final String draftId = (String) created.get("draftId");
+
+        // Stage operations spanning previously standalone endpoints (update_definition, textures.write,
+        // mirror.apply, auto_yure.apply, effect_parameter_groups.apply, motion_sync.apply replace)
+        final Map<String, Object> staged = McpRequestRegistry.inSession(
+                "session-a",
+                () -> output(domain.call(
+                        McpDraftDomain.DRAFT_STAGE,
+                        Map.of(
+                                "draftId",
+                                draftId,
+                                "steps",
+                                List.of(
+                                        Map.of(
+                                                "id",
+                                                "update_def",
+                                                "tool",
+                                                McpParameterDomain.PARAMETERS_UPDATE_DEFINITION,
+                                                "arguments",
+                                                Map.of("parameterId", "ParamAngleX", "name", "Head X")),
+                                        Map.of(
+                                                "id",
+                                                "texture_write",
+                                                "tool",
+                                                McpTextureDomain.TEXTURES_WRITE,
+                                                "arguments",
+                                                Map.of("operation", "add_texture_atlas")),
+                                        Map.of(
+                                                "id",
+                                                "mirror_apply",
+                                                "tool",
+                                                McpMirrorDomain.APPLY,
+                                                "arguments",
+                                                Map.of("operation", McpMirrorDomain.OP_SYNC_NOW)),
+                                        Map.of(
+                                                "id",
+                                                "auto_yure",
+                                                "tool",
+                                                McpAutoYureDomain.APPLY,
+                                                "arguments",
+                                                Map.of("operation", McpAutoYureDomain.OP_APPLY_BINDING)),
+                                        Map.of(
+                                                "id",
+                                                "effect_groups",
+                                                "tool",
+                                                McpEffectParameterGroupsDomain.APPLY,
+                                                "arguments",
+                                                Map.of("operation", "replace")),
+                                        Map.of(
+                                                "id",
+                                                "motion_sync",
+                                                "tool",
+                                                McpMotionSyncDomain.APPLY,
+                                                "arguments",
+                                                Map.of("operation", "replace")))))));
+        assertEquals(true, staged.get("ok"), staged.toString());
+        assertEquals(6, staged.get("totalSteps"));
+
+        final Map<String, Object> published = McpRequestRegistry.inSession(
+                "session-a", () -> output(domain.call(McpDraftDomain.DRAFT_PUBLISH, Map.of("draftId", draftId))));
+        assertEquals(true, published.get("ok"), published.toString());
+        assertEquals("COMMITTED", published.get("outcome"));
+        assertEquals(1, transactions.executions.get());
+        assertEquals("Mixed Rig Edit", transactions.lastLabel.get());
+        assertEquals(6, array(published.get("steps")).size());
+        assertEquals(11L, object(published.get("postState")).get("historyRevision"));
+        assertEquals(
+                11L,
+                object(object(published.get("receipt")).get("historyAfter")).get("revision"));
+        assertNotNull(object(published.get("receipt")).get("historyEntryId"));
+        assertEquals(0, store.size());
+    }
+
+    @Test
+    void publishRollsBackAtomicallyWhenLaterStepFails() {
+        final FakeCubismFacade cubism = new FakeCubismFacade("doc-1", "model-1", 1, 7);
+        final FakeToolSource tools = new FakeToolSource();
+        registerStandardTools(tools);
+        tools.register(
+                McpTextureDomain.TEXTURES_WRITE,
+                McpOperationEffect.UNDOABLE_WRITE,
+                true,
+                McpVersionSupport.unscoped(),
+                args -> envelope(Map.of("ok", false, "code", "SIMULATED_FAILURE")));
+        final FakeTransactionService transactions = new FakeTransactionService(cubism);
+        final McpDraftStore store = new McpDraftStore();
+        final McpDraftDomain domain =
+                new McpDraftDomain(tools, transactions, cubism, store, new McpAuthoringSnapshotStore());
+
+        final String draftId = (String) McpRequestRegistry.inSession(
+                        "session-a", () -> output(domain.call(McpDraftDomain.DRAFT_CREATE, Map.of())))
+                .get("draftId");
+        McpRequestRegistry.inSession(
+                "session-a",
+                () -> output(domain.call(
+                        McpDraftDomain.DRAFT_STAGE,
+                        Map.of(
+                                "draftId",
+                                draftId,
+                                "steps",
+                                List.of(
+                                        Map.of(
+                                                "id",
+                                                "step1",
+                                                "tool",
+                                                McpParameterDomain.PARAMETERS_UPDATE_DEFINITION,
+                                                "arguments",
+                                                Map.of("parameterId", "ParamAngleX")),
+                                        Map.of(
+                                                "id",
+                                                "step2",
+                                                "tool",
+                                                McpTextureDomain.TEXTURES_WRITE,
+                                                "arguments",
+                                                Map.of("operation", "resize_texture_atlas")))))));
+
+        final Map<String, Object> published = McpRequestRegistry.inSession(
+                "session-a", () -> output(domain.call(McpDraftDomain.DRAFT_PUBLISH, Map.of("draftId", draftId))));
+        assertEquals(false, published.get("ok"), published.toString());
+        assertEquals("ROLLED_BACK", published.get("outcome"));
+        assertEquals("ROLLED_BACK", published.get("code"));
+        assertEquals(1, transactions.rollbacks.get());
+        // History revision remains unchanged after rollback.
+        assertEquals(7L, cubism.revision.get());
+    }
+
+    @Test
+    void rejectsIneligibleOperationsAtStageFailClosed() {
+        final FakeCubismFacade cubism = new FakeCubismFacade("doc-1", "model-1", 1, 1);
+        final FakeToolSource tools = new FakeToolSource();
+        registerStandardTools(tools);
+        final FakeTransactionService transactions = new FakeTransactionService(cubism);
+        final McpDraftStore store = new McpDraftStore();
+        final McpDraftDomain domain =
+                new McpDraftDomain(tools, transactions, cubism, store, new McpAuthoringSnapshotStore());
+
+        final String draftId = (String) McpRequestRegistry.inSession(
+                        "session-a", () -> output(domain.call(McpDraftDomain.DRAFT_CREATE, Map.of())))
+                .get("draftId");
+
+        // Animation-boundary bake operation on motion_sync.apply is ineligible
+        final Map<String, Object> bakeRejected = McpRequestRegistry.inSession(
+                "session-a",
+                () -> output(domain.call(
+                        McpDraftDomain.DRAFT_STAGE,
+                        Map.of(
+                                "draftId",
+                                draftId,
+                                "steps",
+                                List.of(Map.of(
+                                        "id",
+                                        "bake_step",
+                                        "tool",
+                                        McpMotionSyncDomain.APPLY,
+                                        "arguments",
+                                        Map.of("operation", "bake")))))));
+        assertEquals(false, bakeRejected.get("ok"));
+        assertEquals("TOOL_NOT_ELIGIBLE", bakeRejected.get("code"));
+
+        // History control tool is ineligible
+        final Map<String, Object> undoRejected = McpRequestRegistry.inSession(
+                "session-a",
+                () -> output(domain.call(
+                        McpDraftDomain.DRAFT_STAGE,
+                        Map.of(
+                                "draftId",
+                                draftId,
+                                "steps",
+                                List.of(Map.of("id", "undo_step", "tool", "turboism.history.undo"))))));
+        assertEquals(false, undoRejected.get("ok"));
+        assertEquals("TOOL_NOT_ELIGIBLE", undoRejected.get("code"));
+    }
+
+    @Test
+    void concurrentHistoryAndDocumentEventsRejectPublishWithStaleState() {
+        final FakeCubismFacade cubism = new FakeCubismFacade("doc-1", "model-1", 1, 3);
+        final FakeToolSource tools = new FakeToolSource();
+        registerStandardTools(tools);
+        final FakeTransactionService transactions = new FakeTransactionService(cubism);
+        final McpDraftStore store = new McpDraftStore();
+        final McpDraftDomain domain =
+                new McpDraftDomain(tools, transactions, cubism, store, new McpAuthoringSnapshotStore());
+
+        final String draft1 = (String) McpRequestRegistry.inSession(
+                        "session-a", () -> output(domain.call(McpDraftDomain.DRAFT_CREATE, Map.of())))
+                .get("draftId");
+        McpRequestRegistry.inSession(
+                "session-a",
+                () -> output(domain.call(
+                        McpDraftDomain.DRAFT_STAGE,
+                        Map.of(
+                                "draftId",
+                                draft1,
+                                "steps",
+                                List.of(Map.of(
+                                        "id",
+                                        "s1",
+                                        "tool",
+                                        McpParameterDomain.PARAMETERS_UPDATE_DEFINITION,
+                                        "arguments",
+                                        Map.of("parameterId", "ParamAngleX")))))));
+
+        // Simulate human artist making a manual edit (HistoryLifecycleEvent.After RECORD)
+        store.onHistoryLifecycle(new HistoryLifecycleEvent.After(HistoryLifecycleEvent.Kind.RECORD, true, 4, 4));
+
+        final Map<String, Object> preview = McpRequestRegistry.inSession(
+                "session-a", () -> output(domain.call(McpDraftDomain.DRAFT_PREVIEW, Map.of("draftId", draft1))));
+        assertEquals(true, preview.get("stale"));
+
+        final Map<String, Object> rejected = McpRequestRegistry.inSession(
+                "session-a", () -> output(domain.call(McpDraftDomain.DRAFT_PUBLISH, Map.of("draftId", draft1))));
+        assertEquals(false, rejected.get("ok"));
+        assertEquals("REJECTED_STALE", rejected.get("outcome"));
+        assertEquals("STALE_STATE", rejected.get("code"));
+        assertEquals(0, transactions.executions.get());
+
+        // Second draft invalidated by active document switch
+        final String draft2 = (String) McpRequestRegistry.inSession(
+                        "session-a", () -> output(domain.call(McpDraftDomain.DRAFT_CREATE, Map.of())))
+                .get("draftId");
+        McpRequestRegistry.inSession(
+                "session-a",
+                () -> output(domain.call(
+                        McpDraftDomain.DRAFT_STAGE,
+                        Map.of(
+                                "draftId",
+                                draft2,
+                                "steps",
+                                List.of(Map.of(
+                                        "id",
+                                        "s1",
+                                        "tool",
+                                        McpParameterDomain.PARAMETERS_UPDATE_DEFINITION,
+                                        "arguments",
+                                        Map.of("parameterId", "ParamAngleX")))))));
+        store.onProjectDocumentLifecycle(new ProjectDocumentLifecycleEvent.On(
+                ProjectDocumentLifecycleEvent.Operation.SWITCH_ACTIVE,
+                Optional.of("doc-2"),
+                Optional.of(DocumentKind.MODEL)));
+
+        final Map<String, Object> docRejected = McpRequestRegistry.inSession(
+                "session-a", () -> output(domain.call(McpDraftDomain.DRAFT_PUBLISH, Map.of("draftId", draft2))));
+        assertEquals(false, docRejected.get("ok"));
+        assertEquals("REJECTED_STALE", docRejected.get("outcome"));
+        assertEquals("STALE_STATE", docRejected.get("code"));
+        assertEquals(0, transactions.executions.get());
+    }
+
+    @Test
+    void sessionExpirationAndCrossSessionLookupsFailClosedWithoutTimers() {
+        final FakeCubismFacade cubism = new FakeCubismFacade("doc-1", "model-1", 1, 2);
+        final FakeToolSource tools = new FakeToolSource();
+        registerStandardTools(tools);
+        final FakeTransactionService transactions = new FakeTransactionService(cubism);
+        final McpDraftStore store = new McpDraftStore();
+        final McpDraftDomain domain =
+                new McpDraftDomain(tools, transactions, cubism, store, new McpAuthoringSnapshotStore());
+
+        final AtomicReference<Instant> now = new AtomicReference<>(Instant.parse("2026-12-24T00:00:00Z"));
+        final Clock fakeClock = new Clock() {
+            @Override
+            public java.time.ZoneId getZone() {
+                return ZoneOffset.UTC;
+            }
+
+            @Override
+            public Clock withZone(final java.time.ZoneId zone) {
+                return this;
+            }
+
+            @Override
+            public Instant instant() {
+                return now.get();
+            }
+        };
+        final McpSessionRegistry sessions =
+                new McpSessionRegistry(Duration.ofMinutes(5), fakeClock, store::dropSession);
+        final String sessionA = sessions.create(McpProtocol.VERSION).id();
+        final String sessionB = sessions.create(McpProtocol.VERSION).id();
+
+        final String draftId = (String) McpRequestRegistry.inSession(
+                        sessionA, () -> output(domain.call(McpDraftDomain.DRAFT_CREATE, Map.of())))
+                .get("draftId");
+
+        // Cross-session lookup fails closed as UNKNOWN_DRAFT
+        final Map<String, Object> crossSession = McpRequestRegistry.inSession(
+                sessionB, () -> output(domain.call(McpDraftDomain.DRAFT_PREVIEW, Map.of("draftId", draftId))));
+        assertEquals(false, crossSession.get("ok"));
+        assertEquals("UNKNOWN_DRAFT", crossSession.get("code"));
+
+        // Advance clock past idle timeout and access registry to trigger lazy expiration callback
+        now.set(now.get().plus(Duration.ofMinutes(6)));
+        assertTrue(sessions.find(sessionA).isEmpty());
+        assertEquals(0, store.size());
+
+        final Map<String, Object> afterExpiry = McpRequestRegistry.inSession(
+                sessionA, () -> output(domain.call(McpDraftDomain.DRAFT_PREVIEW, Map.of("draftId", draftId))));
+        assertEquals(false, afterExpiry.get("ok"));
+        assertEquals("UNKNOWN_DRAFT", afterExpiry.get("code"));
+    }
+
+    @Test
+    void draftAndTransactionClassesContainZeroTimerOrPollingConstructs() throws Exception {
+        final Path base = Path.of("src/main/java/dev/turboism/plugin/mcp");
+        final List<String> forbidden = List.of(
+                "javax.swing.Timer",
+                "java.util.Timer",
+                "ScheduledExecutorService",
+                "Executors.newScheduledThreadPool",
+                "Executors.newSingleThreadScheduledExecutor",
+                "Thread.sleep");
+        for (String file : List.of("McpDraftStore.java", "McpDraftDomain.java", "McpTransactionDomain.java")) {
+            final String source = Files.readString(base.resolve(file), StandardCharsets.UTF_8);
+            for (String token : forbidden) {
+                assertFalse(source.contains(token), file + " must not contain timer/polling construct: " + token);
+            }
+        }
+    }
+
+    // ---- helpers ------------------------------------------------------------
+
+    private static void registerStandardTools(final FakeToolSource tools) {
+        tools.register(
+                "turboism.fixture.read",
+                McpOperationEffect.READ,
+                true,
+                McpVersionSupport.unscoped(),
+                args -> envelope(Map.of("ok", true, "parameterId", "ParamAngleX")));
+        tools.register(
+                McpParameterDomain.PARAMETERS_WRITE,
+                McpOperationEffect.UNDOABLE_WRITE,
+                true,
+                McpVersionSupport.unscoped(),
+                args -> envelope(Map.of("ok", true)));
+        tools.register(
+                McpParameterDomain.PARAMETERS_UPDATE_DEFINITION,
+                McpOperationEffect.UNDOABLE_WRITE,
+                true,
+                McpVersionSupport.unscoped(),
+                args -> envelope(Map.of("ok", true)));
+        tools.register(
+                McpTextureDomain.TEXTURES_WRITE,
+                McpOperationEffect.UNDOABLE_WRITE,
+                true,
+                McpVersionSupport.unscoped(),
+                args -> envelope(Map.of("ok", true)));
+        tools.register(
+                McpMirrorDomain.APPLY,
+                McpOperationEffect.UNDOABLE_WRITE,
+                true,
+                McpVersionSupport.unscoped(),
+                args -> envelope(Map.of("ok", true)));
+        tools.register(
+                McpAutoYureDomain.APPLY,
+                McpOperationEffect.UNDOABLE_WRITE,
+                true,
+                McpVersionSupport.unscoped(),
+                args -> envelope(Map.of("ok", true)));
+        tools.register(
+                McpEffectParameterGroupsDomain.APPLY,
+                McpOperationEffect.UNDOABLE_WRITE,
+                true,
+                McpVersionSupport.unscoped(),
+                args -> envelope(Map.of("ok", true)));
+        final List<String> versions = List.of("5.1.00", "5.2.00", "5.3.05");
+        tools.register(
+                McpMotionSyncDomain.APPLY,
+                McpOperationEffect.UNDOABLE_WRITE,
+                true,
+                McpVersionSupport.exact(
+                        "cubism.editor-model.motion-sync.write",
+                        versions,
+                        List.of(
+                                McpVersionSupport.OperationSupport.available(
+                                        "replace",
+                                        McpOperationEffect.UNDOABLE_WRITE,
+                                        true,
+                                        McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
+                                        versions,
+                                        "Transaction-eligible replace"),
+                                McpVersionSupport.OperationSupport.available(
+                                        "bake",
+                                        McpOperationEffect.UNDOABLE_WRITE,
+                                        false,
+                                        McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
+                                        versions,
+                                        "Standalone animation Undo bake"))),
+                args -> envelope(Map.of("ok", true)));
+        tools.register(
+                "turboism.history.undo",
+                McpOperationEffect.HISTORY_CONTROL,
+                false,
+                McpVersionSupport.unscoped(),
+                args -> envelope(Map.of("ok", true)));
+    }
+
+    private static Map<String, Object> envelope(final Map<String, Object> structured) {
+        return McpDomainSupport.envelope(structured);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> output(final Map<String, Object> envelope) {
+        return (Map<String, Object>) envelope.get("structuredContent");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> object(final Object value) {
+        return (Map<String, Object>) value;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<Object> array(final Object value) {
+        return (List<Object>) value;
+    }
+
+    private static final class FakeToolSource implements McpTransactionDomain.ToolSource {
+        private final Map<String, McpTransactionDomain.ToolDescriptor> descriptors = new LinkedHashMap<>();
+        private final Map<String, Function<Map<String, Object>, Map<String, Object>>> handlers = new LinkedHashMap<>();
+        private final List<String> calls = new ArrayList<>();
+
+        void register(
+                final String name,
+                final McpOperationEffect effect,
+                final boolean eligible,
+                final McpVersionSupport versionSupport,
+                final Function<Map<String, Object>, Map<String, Object>> handler) {
+            descriptors.put(
+                    name,
+                    new McpTransactionDomain.ToolDescriptor(effect, eligible, versionSupport, Map.of(), Map.of()));
+            handlers.put(name, handler);
+        }
+
+        @Override
+        public Optional<McpTransactionDomain.ToolDescriptor> descriptor(final String name) {
+            return Optional.ofNullable(descriptors.get(name));
+        }
+
+        @Override
+        public Map<String, Object> callRaw(final String name, final Map<String, Object> arguments) {
+            calls.add(name);
+            return handlers.get(name).apply(arguments);
+        }
+    }
+
+    private static final class FakeTransactionService implements AuthoringTransactionService {
+        private final FakeCubismFacade cubism;
+        private final AtomicInteger executions = new AtomicInteger();
+        private final AtomicInteger rollbacks = new AtomicInteger();
+        private final AtomicReference<String> lastLabel = new AtomicReference<>();
+
+        private FakeTransactionService(final FakeCubismFacade cubism) {
+            this.cubism = cubism;
+        }
+
+        @Override
+        public <T> AuthoringTransactionResult<T> execute(
+                final AuthoringTransactionOptions options, final AuthoringTransactionWork<T> work) {
+            executions.incrementAndGet();
+            lastLabel.set(options.label());
+            final HistorySnapshot before = cubism.history().snapshot();
+            try {
+                final T value = work.run();
+                final long nextRevision = cubism.revision.incrementAndGet();
+                final HistorySnapshot after = new HistorySnapshot(
+                        HistorySnapshot.Availability.AVAILABLE,
+                        cubism.generation.get(),
+                        nextRevision,
+                        1,
+                        List.of(new HistoryEntry(0, options.label(), true)),
+                        true,
+                        false,
+                        cubism.documentId.get(),
+                        "mgr-1");
+                final AuthoringTransactionReceipt receipt = new AuthoringTransactionReceipt(
+                        "tx-" + executions.get(), options.label(), before, after, Optional.of("entry-" + nextRevision));
+                return AuthoringTransactionResult.committed(value, receipt);
+            } catch (Exception failure) {
+                rollbacks.incrementAndGet();
+                final AuthoringTransactionReceipt receipt = new AuthoringTransactionReceipt(
+                        "tx-" + executions.get(), options.label(), before, before, Optional.empty());
+                return AuthoringTransactionResult.rolledBack(receipt, "mcp.transaction.step_failed");
+            }
+        }
+    }
+
+    private static final class FakeCubismFacade implements CubismFacade {
+        private final AtomicReference<String> documentId;
+        private final AtomicReference<String> modelId;
+        private final AtomicLong generation;
+        private final AtomicLong revision;
+
+        private FakeCubismFacade(
+                final String documentId, final String modelId, final long generation, final long revision) {
+            this.documentId = new AtomicReference<>(documentId);
+            this.modelId = new AtomicReference<>(modelId);
+            this.generation = new AtomicLong(generation);
+            this.revision = new AtomicLong(revision);
+        }
+
+        @Override
+        public CubismRuntimeSnapshot runtime() {
+            return null;
+        }
+
+        @Override
+        public Optional<ProjectSnapshot> activeProject() {
+            return Optional.empty();
+        }
+
+        @Override
+        public Optional<DocumentSnapshot> activeDocument() {
+            final ParameterSnapshot angleX =
+                    new ParameterSnapshot("ParamAngleX", "Angle X", 0.0, 0.0, -30.0, 30.0, true, true);
+            final ModelSnapshot model = new ModelSnapshot(
+                    modelId.get(), "TestModel", List.of(angleX), List.of(angleX), List.of(), List.of());
+            return Optional.of(new DocumentSnapshot(
+                    documentId.get(),
+                    "TestModel.cmo3",
+                    "TestModel.cmo3",
+                    Optional.empty(),
+                    Optional.of(model),
+                    DocumentKind.MODEL,
+                    Optional.empty(),
+                    Optional.empty()));
+        }
+
+        @Override
+        public Optional<ModelSnapshot> activeModel() {
+            return activeDocument().flatMap(DocumentSnapshot::model);
+        }
+
+        @Override
+        public CubismHistory history() {
+            return new CubismHistory() {
+                @Override
+                public HistorySnapshot snapshot() {
+                    return new HistorySnapshot(
+                            HistorySnapshot.Availability.AVAILABLE,
+                            generation.get(),
+                            revision.get(),
+                            0,
+                            List.of(),
+                            false,
+                            false,
+                            documentId.get(),
+                            "mgr-1");
+                }
+
+                @Override
+                public HistoryMoveResult moveTo(
+                        final long expectedGeneration, final long expectedRevision, final int position) {
+                    throw new UnsupportedOperationException("moveTo not used in test");
+                }
+            };
+        }
+
+        @Override
+        public boolean isHostPresent() {
+            return true;
+        }
+    }
+}

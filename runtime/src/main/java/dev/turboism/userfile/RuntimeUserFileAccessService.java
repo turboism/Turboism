@@ -55,6 +55,7 @@ public final class RuntimeUserFileAccessService
 
     static {
         EditorTrackAssetGrantBridge.registerReadFileResolver(UserFileGrantResolver::resolveReadFile);
+        EditorTrackAssetGrantBridge.registerWriteFileResolver(UserFileGrantResolver::resolveWriteFile);
     }
 
     private static final int MAX_OPERATION_BYTES = 8 * 1024 * 1024;
