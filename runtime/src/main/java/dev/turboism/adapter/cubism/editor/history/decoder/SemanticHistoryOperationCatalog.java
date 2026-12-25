@@ -153,7 +153,7 @@ public final class SemanticHistoryOperationCatalog {
             object("DEFORMER", "originalShape", ValueKind.TEXT),
             object("MORPH_TARGET", "keyValue", ValueKind.NUMBER),
             object("MORPH_TARGET", "baseParameterMap", ValueKind.INTEGER),
-            object("FORM_ANIMATION", "frame", ValueKind.INTEGER),
+            object("FORM_ANIMATION", "frame", ValueKind.TEXT),
             object("FORM_ANIMATION", "frames", ValueKind.TEXT),
             object("TEXTURE_ATLAS", "atlasLayout", ValueKind.INTEGER),
             object("AUTO_FACE_DEFORMER", "sliderValue", ValueKind.INTEGER),
