@@ -11,7 +11,7 @@ import dev.turboism.sdk.CubismEditor;
  * @param headerSelectAll the header select all
  * @param retainEnabledGroupsOnReopen the retain enabled groups on reopen
  */
-@Deprecated
+@Deprecated(since = "0.70.19")
 @CubismEditor
 public record PhysicsEditorContribution(boolean headerSelectAll, boolean retainEnabledGroupsOnReopen) {
     /**

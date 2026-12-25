@@ -369,6 +369,7 @@ url = "http://127.0.0.1:43123/mcp"
 ### 0.68.32
 
 - `turboism.render.pose_grid` と `turboism.render.interpolation` の UI スレッド上でのライブパラメーター変更およびオーサリングトランザクションを、分離された読み取り専用ソフトウェアポーズ評価器（`software.pose_evaluator`）へ置き換え、Undo 履歴やライブスライダーへの副作用なしに `X-Turboism-Read-Only` クライアントから利用可能な読み取り専用ツールとして再分類しました。
+- SDK プラグイン利用者ガードが MCP の `AutoFace` 利用を認識できるよう、`McpAutoFaceDomain` で `AutoFace` 型バインディングを明示しました。
 
 ### 0.68.31
 

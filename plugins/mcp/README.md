@@ -567,6 +567,7 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 ### 0.68.32
 
 - Replace live UI-thread parameter mutations and authoring transactions in `turboism.render.pose_grid` and `turboism.render.interpolation` with a detached, read-only software pose evaluator (`software.pose_evaluator`), reclassifying both tools as read-only (`X-Turboism-Read-Only` compatible) with zero Undo entries or live slider side effects.
+- Restore explicit `AutoFace` type binding in `McpAutoFaceDomain` so the SDK plugin-consumer guard recognizes MCP's first-party `AutoFace` usage.
 
 ### 0.68.31
 

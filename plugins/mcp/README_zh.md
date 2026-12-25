@@ -380,6 +380,7 @@ url = "http://127.0.0.1:43123/mcp"
 ### 0.68.32
 
 - 将 `turboism.render.pose_grid` 与 `turboism.render.interpolation` 中基于 UI 线程的实时参数修改与编辑事务替换为独立的只读软件姿态求值器（`software.pose_evaluator`），将两个工具重新归类为只读（兼容 `X-Turboism-Read-Only`），不产生撤销记录或实时滑块副作用。
+- 在 `McpAutoFaceDomain` 中恢复显式 `AutoFace` 类型绑定，使 SDK 插件消费者守卫能够识别 MCP 对 `AutoFace` 的第一方调用。
 
 ### 0.68.31
 
