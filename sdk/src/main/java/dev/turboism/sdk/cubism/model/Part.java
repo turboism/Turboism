@@ -347,17 +347,15 @@ public interface Part extends PartAppearanceAccess {
      *
      * @return {@code true} if the operation succeeded, otherwise {@code false}
      */
-    @CubismEditor(from = "5.3.00")
     default boolean enableDrawOrderGroup() {
         throw unavailable("Part draw-order group");
     }
 
     /**
-     * Writes whether draw-order grouping is enabled for this Part inside the native Undo envelope (Cubism 5.3+).
+     * Writes whether draw-order grouping is enabled for this Part inside the native Undo envelope.
      *
      * @param value {@code true} to enable draw-order grouping
      */
-    @CubismEditor(from = "5.3.00")
     default void setEnableDrawOrderGroup(final boolean value) {
         throw unavailable("Part draw-order-group editing");
     }
