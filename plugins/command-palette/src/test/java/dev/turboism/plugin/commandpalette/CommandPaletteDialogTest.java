@@ -23,13 +23,16 @@ import dev.turboism.test.storage.InMemoryPluginStorage;
 import java.awt.Dimension;
 import java.awt.GraphicsEnvironment;
 import java.awt.event.ActionEvent;
+import java.awt.event.WindowEvent;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import javax.swing.DefaultListModel;
 import javax.swing.JScrollPane;
@@ -144,6 +147,7 @@ class CommandPaletteDialogTest {
         final RecentCommandStore store = new RecentCommandStore(storage, context.logger());
 
         final CommandPaletteDialog[] holder = new CommandPaletteDialog[1];
+        final AtomicReference<CompletableFuture<Void>> execution = new AtomicReference<>();
         try {
             SwingUtilities.invokeAndWait(() -> {
                 final CommandPaletteDialog palette =
@@ -151,10 +155,9 @@ class CommandPaletteDialogTest {
                 holder[0] = palette;
                 palette.show();
                 palette.inputField().setText("create.warp.handler");
-                palette.executeSelection();
+                execution.set(palette.executeSelection());
             });
-            // Wait for invokeLater execution + reopen
-            SwingUtilities.invokeAndWait(() -> {});
+            execution.get().get(5, TimeUnit.SECONDS);
             SwingUtilities.invokeAndWait(() -> {
                 final CommandPaletteDialog palette = holder[0];
                 assertTrue(palette.isShowing(), "palette should reopen on INVALID_STATE failure");
@@ -168,9 +171,9 @@ class CommandPaletteDialogTest {
 
                 // Trigger FAILED status and verify partial-changes warning
                 palette.inputField().setText("undo");
-                palette.executeSelection();
+                execution.set(palette.executeSelection());
             });
-            SwingUtilities.invokeAndWait(() -> {});
+            execution.get().get(5, TimeUnit.SECONDS);
             SwingUtilities.invokeAndWait(() -> {
                 final CommandPaletteDialog palette = holder[0];
                 assertTrue(palette.isShowing(), "palette should reopen on FAILED status");
@@ -200,6 +203,7 @@ class CommandPaletteDialogTest {
         final RecentCommandStore store = new RecentCommandStore(storage, context.logger());
 
         final CommandPaletteDialog[] holder = new CommandPaletteDialog[1];
+        final AtomicReference<CompletableFuture<Void>> execution = new AtomicReference<>();
         try {
             SwingUtilities.invokeAndWait(() -> {
                 final CommandPaletteDialog palette =
@@ -208,9 +212,9 @@ class CommandPaletteDialogTest {
                 palette.show();
                 palette.inputField().setText("other.boom");
                 assertTrue(palette.footerSelectionText().contains("Plugin Action"));
-                palette.executeSelection();
+                execution.set(palette.executeSelection());
             });
-            SwingUtilities.invokeAndWait(() -> {});
+            execution.get().get(5, TimeUnit.SECONDS);
             SwingUtilities.invokeAndWait(() -> {
                 final CommandPaletteDialog palette = holder[0];
                 assertTrue(palette.isShowing());
@@ -219,9 +223,9 @@ class CommandPaletteDialogTest {
 
                 // Executing a succeeding command closes palette and records recent history
                 palette.inputField().setText("copy");
-                palette.executeSelection();
+                execution.set(palette.executeSelection());
             });
-            SwingUtilities.invokeAndWait(() -> {});
+            execution.get().get(5, TimeUnit.SECONDS);
             SwingUtilities.invokeAndWait(() -> {
                 assertFalse(holder[0].isShowing());
                 assertEquals(List.of("copy"), store.snapshot());
@@ -342,6 +346,64 @@ class CommandPaletteDialogTest {
                                         PaletteRow.Header.class,
                                         palette.listModel().getElementAt(0))
                                 .title());
+            });
+        } finally {
+            if (holder[0] != null) {
+                SwingUtilities.invokeAndWait(holder[0]::dispose);
+            }
+        }
+    }
+
+    @Test
+    void staleFocusEventsDoNotCloseErrorReopenUntilBannerDismissedAndRefocused() throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless());
+        final InMemoryPluginStorage storage = new InMemoryPluginStorage();
+        final TestContext context = new TestContext(
+                storage,
+                Set.of(EditorCommand.CREATE_WARP_HANDLER),
+                List.of(),
+                cmd -> new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, cmd.id()),
+                null);
+        final RecentCommandStore store = new RecentCommandStore(storage, context.logger());
+
+        final CommandPaletteDialog[] holder = new CommandPaletteDialog[1];
+        final AtomicReference<CompletableFuture<Void>> execution = new AtomicReference<>();
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                final CommandPaletteDialog palette =
+                        new CommandPaletteDialog(context, store, () -> "Search commands, Enter to run");
+                holder[0] = palette;
+                palette.show();
+
+                // Orphan focus loss before focus gain must not close a freshly opened palette
+                palette.dialog().dispatchEvent(new WindowEvent(palette.dialog(), WindowEvent.WINDOW_LOST_FOCUS));
+                assertTrue(palette.isShowing(), "orphan focus loss before focus gain must not close palette");
+
+                // Trigger a failing command so the palette reopens with the inline error banner
+                palette.inputField().setText("create.warp.handler");
+                execution.set(palette.executeSelection());
+            });
+            execution.get().get(5, TimeUnit.SECONDS);
+            SwingUtilities.invokeAndWait(() -> {
+                final CommandPaletteDialog palette = holder[0];
+                assertTrue(palette.isShowing(), "palette should reopen on failure");
+                assertTrue(palette.errorBanner().isVisible(), "inline error banner should be visible");
+
+                // Stale focus gained + lost events while error banner is visible must not close palette
+                palette.dialog().dispatchEvent(new WindowEvent(palette.dialog(), WindowEvent.WINDOW_GAINED_FOCUS));
+                palette.dialog().dispatchEvent(new WindowEvent(palette.dialog(), WindowEvent.WINDOW_LOST_FOCUS));
+                assertTrue(
+                        palette.isShowing(), "stale focus events while error banner is visible must not close palette");
+                assertTrue(palette.errorBanner().isVisible());
+
+                // Dismissing the error banner re-enables focus-loss closing once focused
+                palette.dismissErrorButton().doClick();
+                assertFalse(palette.errorBanner().isVisible());
+                palette.dialog().dispatchEvent(new WindowEvent(palette.dialog(), WindowEvent.WINDOW_GAINED_FOCUS));
+                palette.dialog().dispatchEvent(new WindowEvent(palette.dialog(), WindowEvent.WINDOW_LOST_FOCUS));
+                assertFalse(
+                        palette.isShowing(),
+                        "palette should close on focus loss after dismissing banner and gaining focus");
             });
         } finally {
             if (holder[0] != null) {
