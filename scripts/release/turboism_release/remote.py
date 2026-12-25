@@ -1,4 +1,5 @@
 """Read-only adapters for canonical release services."""
+
 from __future__ import annotations
 
 import hashlib
@@ -20,7 +21,16 @@ UPDATES_RELEASE_BASE = "https://updates.turboism.dev/turboism/releases"
 
 def github_release(repo: str, tag: str) -> dict[str, Any] | None:
     completed = subprocess.run(
-        ["gh", "release", "view", tag, "--repo", repo, "--json", "assets,tagName,isDraft,isPrerelease"],
+        [
+            "gh",
+            "release",
+            "view",
+            tag,
+            "--repo",
+            repo,
+            "--json",
+            "assets,tagName,isDraft,isPrerelease",
+        ],
         capture_output=True,
         text=True,
     )
@@ -28,23 +38,33 @@ def github_release(repo: str, tag: str) -> dict[str, Any] | None:
         detail = completed.stderr.strip()
         if "release not found" in detail.lower() or "not found" in detail.lower():
             return None
-        raise ReleaseError(f"cannot inspect GitHub Release {repo}@{tag}: {detail or completed.returncode}")
+        raise ReleaseError(
+            f"cannot inspect GitHub Release {repo}@{tag}: {detail or completed.returncode}"
+        )
     try:
         document = json.loads(completed.stdout)
     except json.JSONDecodeError as failure:
         raise ReleaseError(f"GitHub Release response is not JSON: {failure}") from failure
     is_draft = document.get("isDraft")
-    if document.get("tagName") != tag or not isinstance(is_draft, bool) or document.get("isPrerelease") is not False:
-        raise ReleaseError(f"GitHub Release {repo}@{tag} has conflicting tag/draft/prerelease metadata")
+    if (
+        document.get("tagName") != tag
+        or not isinstance(is_draft, bool)
+        or document.get("isPrerelease") is not False
+    ):
+        raise ReleaseError(
+            f"GitHub Release {repo}@{tag} has conflicting tag/draft/prerelease metadata"
+        )
     assets = []
     for item in document.get("assets", []):
         digest = item.get("digest")
-        assets.append({
-            "name": item.get("name"),
-            "size": item.get("size"),
-            "digest": digest,
-            "url": item.get("url"),
-        })
+        assets.append(
+            {
+                "name": item.get("name"),
+                "size": item.get("size"),
+                "digest": digest,
+                "url": item.get("url"),
+            }
+        )
     return {"version": tag.removeprefix("v"), "draft": is_draft, "assets": assets}
 
 
@@ -65,7 +85,9 @@ def verified_catalog(plugin_directory_repo: Path) -> dict[str, Any]:
     verifier = plugin_directory_repo / "scripts/catalog-v2/verify.mjs"
     keys = plugin_directory_repo / "lib/catalog-v2/trusted-keys.json"
     if not verifier.is_file() or not keys.is_file():
-        raise ReleaseError(f"plugin directory verifier or trusted keys are unavailable under {plugin_directory_repo}")
+        raise ReleaseError(
+            f"plugin directory verifier or trusted keys are unavailable under {plugin_directory_repo}"
+        )
     with tempfile.TemporaryDirectory(prefix="turboism-catalog-") as temporary:
         root = Path(temporary)
         catalog_path = root / "catalog.json"
@@ -76,10 +98,14 @@ def verified_catalog(plugin_directory_repo: Path) -> dict[str, Any]:
         signature_path.write_bytes(signature_bytes)
         completed = subprocess.run(
             [
-                "node", str(verifier),
-                "--catalog", str(catalog_path),
-                "--sig", str(signature_path),
-                "--keys", str(keys),
+                "node",
+                str(verifier),
+                "--catalog",
+                str(catalog_path),
+                "--sig",
+                str(signature_path),
+                "--keys",
+                str(keys),
                 "--require-production",
                 "--quiet",
             ],
@@ -94,7 +120,9 @@ def verified_catalog(plugin_directory_repo: Path) -> dict[str, Any]:
             catalog = json.loads(catalog_bytes.decode("utf-8", errors="strict"))
             signature = json.loads(signature_bytes.decode("utf-8", errors="strict"))
         except (UnicodeDecodeError, json.JSONDecodeError) as failure:
-            raise ReleaseError(f"verified plugin catalog pair is not valid JSON: {failure}") from failure
+            raise ReleaseError(
+                f"verified plugin catalog pair is not valid JSON: {failure}"
+            ) from failure
         catalog["catalogSha256"] = hashlib.sha256(catalog_bytes).hexdigest()
         catalog["keyId"] = signature.get("keyId")
         return catalog

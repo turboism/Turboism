@@ -4,6 +4,7 @@
 Corpus fixtures resolve from testing/assets/corpus.json; private or derived host
 fixtures live in PRIVATE_FIXTURE_SHA256 so wrappers and static gates share one record.
 """
+
 from __future__ import annotations
 
 import json

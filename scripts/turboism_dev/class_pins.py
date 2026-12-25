@@ -18,6 +18,7 @@ from the table instead of restating version ranges in Java.
 Every reader in ``scripts/`` and ``testing/`` loads tables through this module so
 one validation rule set decides what a table may declare.
 """
+
 from __future__ import annotations
 
 import re
@@ -41,14 +42,16 @@ CATALOG_SCHEMA_VERSION = 1
 CATALOG_REL = Path("runtime/src/main/resources/dev/turboism/mapping/host-class-catalog.json")
 SYMBOL_REF_PREFIX = "@"
 RANGE_SEPARATOR = ".."
-COMPACT_KEYS = frozenset({
-    FORMAT_KEY,
-    SCHEMA_VERSION_KEY,
-    SUPPORTED_SINCE_KEY,
-    DEFAULT_KEY,
-    OVERRIDES_KEY,
-    VALUES_KEY,
-})
+COMPACT_KEYS = frozenset(
+    {
+        FORMAT_KEY,
+        SCHEMA_VERSION_KEY,
+        SUPPORTED_SINCE_KEY,
+        DEFAULT_KEY,
+        OVERRIDES_KEY,
+        VALUES_KEY,
+    }
+)
 VERSION_KEY = re.compile(r"^\d+\.\d+\.\d+$")
 
 INDENT = 2
@@ -140,7 +143,9 @@ def _value_map(value: Any, label: str, *, allow_null: bool = False) -> dict[str,
     return result
 
 
-def expand_values(document: Any, versions: Sequence[str] | None = None) -> dict[str, dict[str, str]]:
+def expand_values(
+    document: Any, versions: Sequence[str] | None = None
+) -> dict[str, dict[str, str]]:
     """Return version -> named values for a compact/v2 table that carries a ``values`` block.
 
     Overrides are sparse patches merged onto ``values.default``; a ``null`` value
@@ -162,7 +167,8 @@ def expand_values(document: Any, versions: Sequence[str] | None = None) -> dict[
     if DEFAULT_KEY not in block:
         raise ClassPinError(f"'{VALUES_KEY}' requires a 'default' block")
     defaults = {
-        k: v for k, v in _value_map(block[DEFAULT_KEY], f"'{VALUES_KEY}.{DEFAULT_KEY}'").items()
+        k: v
+        for k, v in _value_map(block[DEFAULT_KEY], f"'{VALUES_KEY}.{DEFAULT_KEY}'").items()
         if v is not None
     }
     overrides = block.get(OVERRIDES_KEY, {})
@@ -193,7 +199,11 @@ def load_catalog(
     versions: Sequence[str], catalog_path: Path | str | None = None
 ) -> dict[str, dict[str, str | None]]:
     """Load and expand ``host-class-catalog.json`` into symbolId -> (version -> className | None)."""
-    path = Path(catalog_path) if catalog_path is not None else Path(__file__).resolve().parents[2] / CATALOG_REL
+    path = (
+        Path(catalog_path)
+        if catalog_path is not None
+        else Path(__file__).resolve().parents[2] / CATALOG_REL
+    )
     if not path.is_file():
         raise ClassPinError(f"host class catalog not found: {path}")
     document = read_json(path)
@@ -203,7 +213,10 @@ def load_catalog(
         raise ClassPinError(
             f"{path}: unsupported or missing '{FORMAT_KEY}': expected '{CATALOG_FORMAT}'"
         )
-    if type(document.get(SCHEMA_VERSION_KEY)) is not int or document.get(SCHEMA_VERSION_KEY) != CATALOG_SCHEMA_VERSION:
+    if (
+        type(document.get(SCHEMA_VERSION_KEY)) is not int
+        or document.get(SCHEMA_VERSION_KEY) != CATALOG_SCHEMA_VERSION
+    ):
         raise ClassPinError(
             f"{path}: missing or unsupported '{SCHEMA_VERSION_KEY}': expected {CATALOG_SCHEMA_VERSION}"
         )
@@ -227,15 +240,23 @@ def load_catalog(
         overridden: set[str] = set()
         for selector, target in overrides.items():
             if target is not None and (not isinstance(target, str) or not target.strip()):
-                raise ClassPinError(f"{path}: symbol '{sym_id}' override '{selector}' must be non-blank or null")
+                raise ClassPinError(
+                    f"{path}: symbol '{sym_id}' override '{selector}' must be non-blank or null"
+                )
             if target == default_cls:
-                raise ClassPinError(f"{path}: symbol '{sym_id}' override '{selector}' repeats 'default'")
+                raise ClassPinError(
+                    f"{path}: symbol '{sym_id}' override '{selector}' repeats 'default'"
+                )
             for ver in _expand_selector(selector, admitted, f"symbol '{sym_id}' override"):
                 if ver in overridden:
-                    raise ClassPinError(f"{path}: symbol '{sym_id}' override overlaps on version '{ver}'")
+                    raise ClassPinError(
+                        f"{path}: symbol '{sym_id}' override overlaps on version '{ver}'"
+                    )
                 overridden.add(ver)
                 per_ver[ver] = target
-        expanded[sym_id] = {ver: per_ver[ver] if ver in overridden else default_cls for ver in admitted}
+        expanded[sym_id] = {
+            ver: per_ver[ver] if ver in overridden else default_cls for ver in admitted
+        }
     return expanded
 
 
@@ -259,7 +280,9 @@ def _resolve_symbol_refs(
         else:
             target = entry
         if target in seen:
-            raise ClassPinError(f"duplicate resolved target class '{target}' for version '{version}'")
+            raise ClassPinError(
+                f"duplicate resolved target class '{target}' for version '{version}'"
+            )
         seen.add(target)
         resolved.append(target)
     return resolved
@@ -298,9 +321,7 @@ def expand(
     if SUPPORTED_SINCE_KEY in document:
         since = document[SUPPORTED_SINCE_KEY]
         if not isinstance(since, str) or since not in admitted:
-            raise ClassPinError(
-                f"'{SUPPORTED_SINCE_KEY}' names unadmitted version {since!r}"
-            )
+            raise ClassPinError(f"'{SUPPORTED_SINCE_KEY}' names unadmitted version {since!r}")
     defaults = _class_list(document[DEFAULT_KEY], f"'{DEFAULT_KEY}'")
     overrides = document.get(OVERRIDES_KEY, {})
     if not isinstance(overrides, dict):
@@ -309,9 +330,7 @@ def expand(
     for selector, block in overrides.items():
         classes = _class_list(block, f"override '{selector}'")
         if classes == defaults:
-            raise ClassPinError(
-                f"override '{selector}' repeats 'default' and must be removed"
-            )
+            raise ClassPinError(f"override '{selector}' repeats 'default' and must be removed")
         for version in _expand_selector(selector, admitted, "override"):
             if version in resolved:
                 raise ClassPinError(f"override overlaps on version '{version}'")
@@ -351,11 +370,7 @@ def fold(document: Any, versions: Sequence[str] | None = None) -> dict[str, Any]
     # Most frequent block wins; a tie prefers the newest version so a freshly
     # generated table keeps the shared list as its default.
     default_key = max(counts, key=lambda key: (counts[key], newest[key]))
-    overrides = {
-        version: flat[version]
-        for version in flat
-        if tuple(flat[version]) != default_key
-    }
+    overrides = {version: flat[version] for version in flat if tuple(flat[version]) != default_key}
     folded: dict[str, Any] = {}
     if isinstance(document, dict):
         if FORMAT_KEY in document:
@@ -372,7 +387,9 @@ def fold(document: Any, versions: Sequence[str] | None = None) -> dict[str, Any]
     return folded
 
 
-def load_values(path: Path | str, versions: Sequence[str] | None = None) -> dict[str, dict[str, str]]:
+def load_values(
+    path: Path | str, versions: Sequence[str] | None = None
+) -> dict[str, dict[str, str]]:
     """Read a target-class file and return its expanded version -> named values map."""
     try:
         document = read_json(path)

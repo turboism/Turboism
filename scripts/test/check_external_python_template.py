@@ -48,7 +48,9 @@ def _venv_bin(venv_dir: Path, name: str) -> Path:
     return venv_dir / "bin" / name
 
 
-def _run(cmd: list[str], cwd: Path, log: Path, env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
+def _run(
+    cmd: list[str], cwd: Path, log: Path, env: dict[str, str] | None = None
+) -> subprocess.CompletedProcess[str]:
     log.parent.mkdir(parents=True, exist_ok=True)
     with log.open("w", encoding="utf-8") as handle:
         handle.write("$ " + " ".join(cmd) + "\n\n")
@@ -66,7 +68,9 @@ def _run(cmd: list[str], cwd: Path, log: Path, env: dict[str, str] | None = None
 
 def _log_tail(log: Path, lines: int = 40) -> str:
     try:
-        return "".join(log.read_text(encoding="utf-8", errors="replace").splitlines(keepends=True)[-lines:])
+        return "".join(
+            log.read_text(encoding="utf-8", errors="replace").splitlines(keepends=True)[-lines:]
+        )
     except OSError:
         return "<unreadable log>"
 
@@ -234,7 +238,9 @@ def run_check(
             env=env,
         )
         if res.returncode != 0:
-            fail(f"mypy type check failed against installed turboism-sdk stubs:\n{_log_tail(mypy_log)}")
+            fail(
+                f"mypy type check failed against installed turboism-sdk stubs:\n{_log_tail(mypy_log)}"
+            )
 
     # 5. Run plugin unit tests inside the isolated venv
     unit_log = work / "logs" / "plugin-unittest.log"
@@ -286,7 +292,9 @@ def run_check(
         fail(f"turboism-plugin validate (zip) failed:\n{_log_tail(val_zip_log)}")
 
     # 9. Validate packaged ZIP via production Java PythonPluginZipValidationCli
-    java_res = _run_java_zip_validator(java_bin, runtime_classpath, zip1, work, "java-zip-validation.log")
+    java_res = _run_java_zip_validator(
+        java_bin, runtime_classpath, zip1, work, "java-zip-validation.log"
+    )
     if java_res.returncode != 0:
         fail(
             f"PythonPluginZipValidationCli rejected the packaged ZIP:\n"
@@ -384,11 +392,19 @@ def run_selftest(wheel: Path, runtime_classpath: str, java_bin: str, work: Path)
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=("check", "selftest"))
-    parser.add_argument("--wheel", type=Path, default=None, help="Explicit path to turboism_sdk-*.whl")
-    parser.add_argument("--wheel-dir", type=Path, default=None, help="Directory containing turboism_sdk-*.whl")
-    parser.add_argument("--runtime-classpath", required=True, help="Java classpath for PythonPluginZipValidationCli")
+    parser.add_argument(
+        "--wheel", type=Path, default=None, help="Explicit path to turboism_sdk-*.whl"
+    )
+    parser.add_argument(
+        "--wheel-dir", type=Path, default=None, help="Directory containing turboism_sdk-*.whl"
+    )
+    parser.add_argument(
+        "--runtime-classpath", required=True, help="Java classpath for PythonPluginZipValidationCli"
+    )
     parser.add_argument("--java", default="java", help="Path to java executable")
-    parser.add_argument("--work-dir", type=Path, default=None, help="Working directory for isolated venv and logs")
+    parser.add_argument(
+        "--work-dir", type=Path, default=None, help="Working directory for isolated venv and logs"
+    )
     args = parser.parse_args()
 
     try:

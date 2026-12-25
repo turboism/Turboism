@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Fail-closed fixtures for the literal version-set registry gate."""
+
 from __future__ import annotations
 
 import json
@@ -12,10 +13,12 @@ from scripts.test.reviewed_releases_fixture import table
 ROOT = Path(__file__).resolve().parents[2]
 from scripts import check_reviewed_releases as gate
 
+
 def result(args):
     return int(bool(gate.r3_check(Path(args[0]))))
 
-REVIEWED_HOST_ARTIFACTS = table(['5.2.03', '5.3.02', '5.3.03', '5.3.04'])
+
+REVIEWED_HOST_ARTIFACTS = table(["5.2.03", "5.3.02", "5.3.03", "5.3.04"])
 
 REGISTERED_CONTRACT = """
 package dev.turboism.demo;
@@ -84,9 +87,7 @@ def _registry(root: Path, sites: list[dict]) -> None:
     _write(
         root,
         gate.r3_LITERAL_EXCEPTIONS.as_posix(),
-        json.dumps(
-            {"format": gate.r3_LITERAL_EXCEPTIONS_FORMAT, "sites": sites}
-        ),
+        json.dumps({"format": gate.r3_LITERAL_EXCEPTIONS_FORMAT, "sites": sites}),
     )
 
 

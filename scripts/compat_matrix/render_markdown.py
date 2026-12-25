@@ -1,4 +1,5 @@
 """4-language markdown documentation rendering for compatibility matrix."""
+
 from __future__ import annotations
 
 from turboism_dev.versions import cubism_version_key as version_key
@@ -12,20 +13,19 @@ from .extract import task_base
 from .model import compact_ranges, exact_ranges, localized
 from .strings import DEV_STRINGS, STRINGS
 
+
 def _display_fallback(key: str) -> str:
     if "#" in key:
         owner, _, member = key.partition("#")
         return f"{owner.split('.')[-1]}#{member}"
     for prefix in ("dev.turboism.sdk.", "cubism.", "turboism."):
         if key.startswith(prefix):
-            return key[len(prefix):]
+            return key[len(prefix) :]
     return key
 
 
 def _has_label(key: str) -> bool:
-    return (
-        key in FEATURE_LABELS or key.rstrip("()") in FEATURE_LABELS
-    )
+    return key in FEATURE_LABELS or key.rstrip("()") in FEATURE_LABELS
 
 
 def _format_official_link(off: dict | None, locale: str) -> str | None:
@@ -68,16 +68,16 @@ def _gap_suffix(
     s = STRINGS[locale]
     versions = set(note.get("versions") or [])
     earliest = min(versions, key=version_key) if versions else ""
-    prefix_only = bool(earliest) and bool(boundary) and all(
-        version_key(v) < version_key(earliest) for v in boundary
+    prefix_only = (
+        bool(earliest)
+        and bool(boundary)
+        and all(version_key(v) < version_key(earliest) for v in boundary)
     )
     parts = []
     pending = [v for v, n in nature.items() if n == "pending"]
     unknown = [v for v, n in nature.items() if n == "unknown"]
     interior_boundary = [
-        v
-        for v in boundary
-        if not earliest or version_key(v) >= version_key(earliest)
+        v for v in boundary if not earliest or version_key(v) >= version_key(earliest)
     ]
     official_src = note.get("officialSource")
     official_link = _format_official_link(official_src, locale)
@@ -137,9 +137,7 @@ def _feature_text(
     return f"{label} {s['not_on']} {compact_ranges(note['missingOn'], reviewed)}{boundary_gap}"
 
 
-def _host_cell(
-    tasks: dict[str, dict], reviewed: list[str], locale: str, *, user: bool
-) -> str:
+def _host_cell(tasks: dict[str, dict], reviewed: list[str], locale: str, *, user: bool) -> str:
     if not tasks:
         return "—"
     passed: set[str] = set()
@@ -161,14 +159,9 @@ def _host_cell(
     if passed:
         parts.append(f"{s['host_pass']} {compact_ranges(passed, reviewed)}")
     if boundary - passed:
-        parts.append(
-            f"{s['host_boundary']} {compact_ranges(boundary - passed, reviewed)}"
-        )
+        parts.append(f"{s['host_boundary']} {compact_ranges(boundary - passed, reviewed)}")
     if not user and pending - passed - boundary:
-        parts.append(
-            f"{s['host_pending']} "
-            f"{compact_ranges(pending - passed - boundary, reviewed)}"
-        )
+        parts.append(f"{s['host_pending']} {compact_ranges(pending - passed - boundary, reviewed)}")
     return "<br>".join(parts) if parts else "—"
 
 
@@ -186,15 +179,17 @@ def render_plugins_doc(matrix: dict, locale: str) -> str:
         "",
         s["license_note"],
         "",
-        "| " + " | ".join(
-            [s["col_plugin"], s["col_versions"], s["col_deltas"], s["col_host"]]
-        ) + " |",
+        "| "
+        + " | ".join([s["col_plugin"], s["col_versions"], s["col_deltas"], s["col_host"]])
+        + " |",
         "|---|---|---|---|",
     ]
     for plugin in matrix["plugins"]:
         versions = plugin["supportedVersions"]
         if versions == reviewed:
-            version_text = s["reviewed_versions"].format(range=exact_ranges(versions), count=len(versions))
+            version_text = s["reviewed_versions"].format(
+                range=exact_ranges(versions), count=len(versions)
+            )
         elif versions:
             version_text = compact_ranges(versions, reviewed) + _gap_suffix(
                 {
@@ -209,29 +204,19 @@ def render_plugins_doc(matrix: dict, locale: str) -> str:
         notes = []
         full = set(plugin["fullFeatureVersions"])
         if full and full != set(versions):
-            if full == {v for v in reviewed if version_key(v) >= version_key(min(full, key=version_key))}:
-                notes.append(
-                    s["full_feature_since"].format(
-                        min=min(full, key=version_key)
-                    )
-                )
+            if full == {
+                v for v in reviewed if version_key(v) >= version_key(min(full, key=version_key))
+            }:
+                notes.append(s["full_feature_since"].format(min=min(full, key=version_key)))
             else:
-                notes.append(
-                    s["full_feature_only"].format(
-                        versions=compact_ranges(full, reviewed)
-                    )
-                )
+                notes.append(s["full_feature_only"].format(versions=compact_ranges(full, reviewed)))
         for note in plugin["partialFeatures"][:5]:
             text = _feature_text(note, locale, reviewed, user=True)
             if text:
                 notes.append(text)
         deltas = "<br>".join(notes) if notes else "—"
-        host = _host_cell(
-            plugin["hostValidation"], reviewed, locale, user=True
-        )
-        lines.append(
-            f"| `{plugin['directory']}` | {version_text} | {deltas} | {host} |"
-        )
+        host = _host_cell(plugin["hostValidation"], reviewed, locale, user=True)
+        lines.append(f"| `{plugin['directory']}` | {version_text} | {deltas} | {host} |")
     lines += ["", s["validation_legend"], ""]
     return "\n".join(lines)
 
@@ -259,9 +244,7 @@ def render_capabilities_doc(matrix: dict, locale: str) -> str:
         group_caps = group["capabilities"]
         cells = []
         for version in reviewed:
-            admitted_n = sum(
-                1 for c in group_caps if version in cap_by_id[c]["admitted"]
-            )
+            admitted_n = sum(1 for c in group_caps if version in cap_by_id[c]["admitted"])
             if admitted_n == len(group_caps):
                 cells.append("✓")
             elif admitted_n == 0:
@@ -278,13 +261,11 @@ def render_capabilities_doc(matrix: dict, locale: str) -> str:
             display = f"`{cap}`" if label == cap else f"`{cap}` ({label})"
             if missing:
                 footnotes.append(
-                    f"{display}: {s['fn_missing']} "
-                    f"{compact_ranges(missing, reviewed)}"
+                    f"{display}: {s['fn_missing']} {compact_ranges(missing, reviewed)}"
                 )
             if narrowed:
                 footnotes.append(
-                    f"{display}: {s['fn_narrowed']} "
-                    f"{compact_ranges(narrowed, reviewed)}"
+                    f"{display}: {s['fn_narrowed']} {compact_ranges(narrowed, reviewed)}"
                 )
         label = localized(group["id"], locale, group["id"])
         lines.append(f"| {label} | " + " | ".join(cells) + " |")
@@ -315,11 +296,7 @@ def render_capabilities_doc(matrix: dict, locale: str) -> str:
         "|---|---|---|---|---|",
     ]
     for command in matrix["commands"]:
-        version_text = (
-            compact_ranges(command["versions"], reviewed)
-            if command["versions"]
-            else "—"
-        )
+        version_text = compact_ranges(command["versions"], reviewed) if command["versions"] else "—"
         nature_text = _nature_text(command.get("missingNature"), locale)
         off = command.get("officialSource")
         if off and off.get("url"):
@@ -352,9 +329,7 @@ def render_capabilities_doc(matrix: dict, locale: str) -> str:
             else:
                 intro_text = "—"
             reason = b.get("reason", "—")
-            lines.append(
-                f"| `{b['id']}` | {absent_text} | {intro_text} | {reason} |"
-            )
+            lines.append(f"| `{b['id']}` | {absent_text} | {intro_text} | {reason} |")
     lines += [
         "",
         f"## {s['pins_heading']}",

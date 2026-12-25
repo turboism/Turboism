@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Self-test for check_code_quality.py: every rule must fail closed on a seeded violation."""
+
 from __future__ import annotations
 
 import importlib.util
@@ -360,9 +361,18 @@ def case_interface_implicit_default_and_static_methods(root: Path) -> None:
     result = run(root, "javadoc")
     assert result.returncode == 1, "undocumented interface methods must fail"
     assert result.stdout.count("undocumented public method") == 3
-    assert "undocumented public method implicit: sdk/src/main/java/dev/turboism/sample/Contract.java:6" in result.stdout
-    assert "undocumented public method defaulted: sdk/src/main/java/dev/turboism/sample/Contract.java:8" in result.stdout
-    assert "undocumented public method utility: sdk/src/main/java/dev/turboism/sample/Contract.java:12" in result.stdout
+    assert (
+        "undocumented public method implicit: sdk/src/main/java/dev/turboism/sample/Contract.java:6"
+        in result.stdout
+    )
+    assert (
+        "undocumented public method defaulted: sdk/src/main/java/dev/turboism/sample/Contract.java:8"
+        in result.stdout
+    )
+    assert (
+        "undocumented public method utility: sdk/src/main/java/dev/turboism/sample/Contract.java:12"
+        in result.stdout
+    )
     assert "hidden" not in result.stdout
 
 
@@ -378,8 +388,14 @@ def case_block_comment_is_not_javadoc(root: Path) -> None:
     write(root, "sdk/src/main/java/dev/turboism/sample/Blocked.java", BLOCK_COMMENTS)
     result = run(root, "javadoc")
     assert result.returncode == 1, "block comments must not count as Javadoc"
-    assert "undocumented public type Blocked: sdk/src/main/java/dev/turboism/sample/Blocked.java:4" in result.stdout
-    assert "undocumented public method value: sdk/src/main/java/dev/turboism/sample/Blocked.java:7" in result.stdout
+    assert (
+        "undocumented public type Blocked: sdk/src/main/java/dev/turboism/sample/Blocked.java:4"
+        in result.stdout
+    )
+    assert (
+        "undocumented public method value: sdk/src/main/java/dev/turboism/sample/Blocked.java:7"
+        in result.stdout
+    )
 
 
 def case_string_literal_is_not_documentation(root: Path) -> None:
@@ -401,48 +417,69 @@ def case_nested_public_type(root: Path) -> None:
     write(root, "sdk/src/main/java/dev/turboism/sample/Outer.java", NESTED_GAPS)
     result = run(root, "javadoc")
     assert result.returncode == 1, "undocumented public nested type must fail"
-    assert "undocumented public type Inner: sdk/src/main/java/dev/turboism/sample/Outer.java:6" in result.stdout
-    assert "undocumented public method value: sdk/src/main/java/dev/turboism/sample/Outer.java:8" in result.stdout
+    assert (
+        "undocumented public type Inner: sdk/src/main/java/dev/turboism/sample/Outer.java:6"
+        in result.stdout
+    )
+    assert (
+        "undocumented public method value: sdk/src/main/java/dev/turboism/sample/Outer.java:8"
+        in result.stdout
+    )
 
 
 def case_interface_implicit_nested_type(root: Path) -> None:
     write(root, "sdk/src/main/java/dev/turboism/sample/Contract.java", INTERFACE_NESTED_GAP)
     result = run(root, "javadoc")
     assert result.returncode == 1, "implicitly public nested type in an interface must fail"
-    assert "undocumented public type Nested: sdk/src/main/java/dev/turboism/sample/Contract.java:6" in result.stdout
+    assert (
+        "undocumented public type Nested: sdk/src/main/java/dev/turboism/sample/Contract.java:6"
+        in result.stdout
+    )
 
 
 def case_package_private_members_are_not_public_api(root: Path) -> None:
     """Members of non-public types are not publicly reachable and need no Javadoc."""
     write(root, "sdk/src/main/java/dev/turboism/sample/Internal.java", PACKAGE_PRIVATE)
     result = run(root, "javadoc")
-    assert result.returncode == 0, f"non-public declarations must not be required, got:\n{result.stdout}"
+    assert result.returncode == 0, (
+        f"non-public declarations must not be required, got:\n{result.stdout}"
+    )
 
 
 def case_qualified_override_is_exempt(root: Path) -> None:
     write(root, "sdk/src/main/java/dev/turboism/sample/Qualified.java", QUALIFIED_OVERRIDE)
     result = run(root, "javadoc")
-    assert result.returncode == 0, f"java.lang.Override must keep the exemption, got:\n{result.stdout}"
+    assert result.returncode == 0, (
+        f"java.lang.Override must keep the exemption, got:\n{result.stdout}"
+    )
 
 
 def case_multiline_signature_documented(root: Path) -> None:
     write(root, "sdk/src/main/java/dev/turboism/sample/Generics.java", MULTILINE_DOCUMENTED)
     result = run(root, "javadoc")
-    assert result.returncode == 0, f"multi-line declarations with Javadoc must pass, got:\n{result.stdout}"
+    assert result.returncode == 0, (
+        f"multi-line declarations with Javadoc must pass, got:\n{result.stdout}"
+    )
 
 
 def case_multiline_signature_undocumented(root: Path) -> None:
     write(root, "sdk/src/main/java/dev/turboism/sample/Generics.java", MULTILINE_UNDOCUMENTED)
     result = run(root, "javadoc")
     assert result.returncode == 1, "a multi-line undocumented signature must fail"
-    assert "undocumented public method pick: sdk/src/main/java/dev/turboism/sample/Generics.java:6" in result.stdout
+    assert (
+        "undocumented public method pick: sdk/src/main/java/dev/turboism/sample/Generics.java:6"
+        in result.stdout
+    )
 
 
 def case_annotation_type_element(root: Path) -> None:
     write(root, "sdk/src/main/java/dev/turboism/sample/Marker.java", ANNOTATION_ELEMENT_GAP)
     result = run(root, "javadoc")
     assert result.returncode == 1, "undocumented annotation element must fail"
-    assert "undocumented public method value: sdk/src/main/java/dev/turboism/sample/Marker.java:6" in result.stdout
+    assert (
+        "undocumented public method value: sdk/src/main/java/dev/turboism/sample/Marker.java:6"
+        in result.stdout
+    )
 
 
 def case_java17_declarations(root: Path) -> None:
@@ -571,7 +608,7 @@ def case_version_token_in_declared_type(root: Path) -> None:
         "runtime/src/main/java/dev/turboism/sample/Helper.java",
         "package dev.turboism.sample;\n\n/** Doc. */\nfinal class Helper {\n"
         "    static final class inner5302 { }\n"
-        "    static final String S = \"class Fake5302\"; // class Fake520\n"
+        '    static final String S = "class Fake5302"; // class Fake520\n'
         "}\n",
     )
     result = run(root, "naming")
@@ -581,7 +618,12 @@ def case_version_token_in_declared_type(root: Path) -> None:
 
 def case_version_token_in_new_production_roots(root: Path) -> None:
     """core-contract/persistence-core/compatibility-policy/event-processor are production roots too."""
-    for module in ("core/contract", "core/persistence", "core/compatibility-policy", "core/event-processor"):
+    for module in (
+        "core/contract",
+        "core/persistence",
+        "core/compatibility-policy",
+        "core/event-processor",
+    ):
         write(
             root,
             f"{module}/src/main/java/dev/turboism/sample/ThingManifest52.java",
@@ -613,7 +655,7 @@ def case_literal_control_character(root: Path) -> None:
     path = root / "runtime/src/main/java/dev/turboism/sample/Embedded.java"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(
-        b'package dev.turboism.sample;\n\n/** Doc. */\npublic final class Embedded {\n'
+        b"package dev.turboism.sample;\n\n/** Doc. */\npublic final class Embedded {\n"
         b'    static final String X = "a\x00b";\n}\n'
     )
     result = run(root, "controlchars")
@@ -621,7 +663,7 @@ def case_literal_control_character(root: Path) -> None:
     assert "literal control character 0x00 in source: " in result.stdout
     assert "Embedded.java:5" in result.stdout
     path.write_bytes(
-        b'package dev.turboism.sample;\n\n/** Doc. */\npublic final class Embedded {\n'
+        b"package dev.turboism.sample;\n\n/** Doc. */\npublic final class Embedded {\n"
         b'    static final String X = "a\\u0000b";\n}\n'
     )
     result = run(root, "controlchars")
@@ -684,7 +726,9 @@ def case_invoke_and_wait_exemption_and_async_post(root: Path) -> None:
         "        javax.swing.SwingUtilities.invokeAndWait(() -> { });\n    }\n}\n",
     )
     result = run(root, "edt-dispatch")
-    assert result.returncode == 0, f"exempt dispatch and async posts must pass, got:\n{result.stdout}"
+    assert result.returncode == 0, (
+        f"exempt dispatch and async posts must pass, got:\n{result.stdout}"
+    )
 
 
 def run_ratchet(
@@ -773,7 +817,13 @@ def case_startup_dialog_forked_responder(root: Path) -> None:
 def case_startup_dialog_actuation_variants(root: Path) -> None:
     """Synthetic keys, Robot, option-pane setValue, dispatch and dispose all count."""
     for index, primitive in enumerate(
-        ("keyPress(0)", "pane.setValue(option)", "new Robot()", "dispatchEvent(event)", "dialog.dispose()")
+        (
+            "keyPress(0)",
+            "pane.setValue(option)",
+            "new Robot()",
+            "dispatchEvent(event)",
+            "dialog.dispose()",
+        )
     ):
         write(
             root,
@@ -850,8 +900,14 @@ def case_undocumented_constructor(root: Path) -> None:
     )
     result = run(root, "javadoc-constructors")
     assert result.returncode == 1, "undocumented public constructors must fail"
-    assert "undocumented public constructor Constructed: sdk/src/main/java/dev/turboism/sample/Constructed.java:5" in result.stdout
-    assert "undocumented public constructor CompactRec: sdk/src/main/java/dev/turboism/sample/CompactRec.java:5" in result.stdout
+    assert (
+        "undocumented public constructor Constructed: sdk/src/main/java/dev/turboism/sample/Constructed.java:5"
+        in result.stdout
+    )
+    assert (
+        "undocumented public constructor CompactRec: sdk/src/main/java/dev/turboism/sample/CompactRec.java:5"
+        in result.stdout
+    )
     assert result.stdout.count("undocumented public constructor") == 2
 
 
@@ -876,16 +932,25 @@ def case_undocumented_enum_constants_and_fields(root: Path) -> None:
         "package dev.turboism.sample;\n\n"
         "/** Documented interface. */\n"
         "public interface Constants {\n"
-        "    String IMPLICIT_PUBLIC = \"x\";\n"
+        '    String IMPLICIT_PUBLIC = "x";\n'
         "    /** Documented constant. */\n"
-        "    String DOCUMENTED = \"y\";\n"
+        '    String DOCUMENTED = "y";\n'
         "}\n",
     )
     result = run(root, "javadoc-members")
     assert result.returncode == 1, "undocumented enum constants and public fields must fail"
-    assert "undocumented public enum-constant SAFE: sdk/src/main/java/dev/turboism/sample/Mode.java:7" in result.stdout
-    assert "undocumented public field DEFAULT_BUDGET: sdk/src/main/java/dev/turboism/sample/Mode.java:8" in result.stdout
-    assert "undocumented public field IMPLICIT_PUBLIC: sdk/src/main/java/dev/turboism/sample/Constants.java:5" in result.stdout
+    assert (
+        "undocumented public enum-constant SAFE: sdk/src/main/java/dev/turboism/sample/Mode.java:7"
+        in result.stdout
+    )
+    assert (
+        "undocumented public field DEFAULT_BUDGET: sdk/src/main/java/dev/turboism/sample/Mode.java:8"
+        in result.stdout
+    )
+    assert (
+        "undocumented public field IMPLICIT_PUBLIC: sdk/src/main/java/dev/turboism/sample/Constants.java:5"
+        in result.stdout
+    )
     assert "FAST" not in result.stdout
     assert "HIDDEN" not in result.stdout
     assert "DOCUMENTED" not in result.stdout
@@ -917,14 +982,23 @@ def case_missing_param_and_return_tags(root: Path) -> None:
         "    /** {@return inline return satisfies return check} */\n"
         "    public int inlineReturn() { return 1; }\n"
         "    @Override\n"
-        "    public String toString() { return \"s\"; }\n"
+        '    public String toString() { return "s"; }\n'
         "}\n",
     )
     result = run(root, "javadoc-tags")
     assert result.returncode == 1, "missing @param and @return tags must fail"
-    assert "missing @param tag for Sample(missing): sdk/src/main/java/dev/turboism/sample/Sample.java:9" in result.stdout
-    assert "missing @param tag for pick(item): sdk/src/main/java/dev/turboism/sample/Sample.java:14" in result.stdout
-    assert "missing @return tag for pick: sdk/src/main/java/dev/turboism/sample/Sample.java:14" in result.stdout
+    assert (
+        "missing @param tag for Sample(missing): sdk/src/main/java/dev/turboism/sample/Sample.java:9"
+        in result.stdout
+    )
+    assert (
+        "missing @param tag for pick(item): sdk/src/main/java/dev/turboism/sample/Sample.java:14"
+        in result.stdout
+    )
+    assert (
+        "missing @return tag for pick: sdk/src/main/java/dev/turboism/sample/Sample.java:14"
+        in result.stdout
+    )
     assert "Sample(keep)" not in result.stdout
     assert "accept" not in result.stdout
     assert "inlineReturn" not in result.stdout
@@ -1085,7 +1159,7 @@ def case_no_timers_rejects_forbidden_primitives(root: Path) -> None:
             "package dev.turboism.sample;\n"
             "import dev.turboism.runtime.exec.RuntimeThreads;\n"
             "public final class SerialTimerBad {\n"
-            "    Object lane = RuntimeThreads.serialTimer(RuntimeThreads.daemonThreads(\"x\"));\n"
+            '    Object lane = RuntimeThreads.serialTimer(RuntimeThreads.daemonThreads("x"));\n'
             "}\n",
         ),
         (
@@ -1153,7 +1227,9 @@ def case_no_timers_rejects_forbidden_primitives(root: Path) -> None:
     for rel_path, content in samples:
         write(root, rel_path, content)
     result = run(root, "no-timers")
-    assert result.returncode == 1, f"forbidden timer/sleep primitives must fail, got:\n{result.stdout}"
+    assert result.returncode == 1, (
+        f"forbidden timer/sleep primitives must fail, got:\n{result.stdout}"
+    )
     for rel_path, _ in samples:
         assert rel_path in result.stdout, f"expected {rel_path} in output:\n{result.stdout}"
 
@@ -1184,7 +1260,9 @@ def case_no_timers_ignores_comments_strings_and_tests(root: Path) -> None:
         "}\n",
     )
     result = run(root, "no-timers")
-    assert result.returncode == 0, f"comments/strings/tests must pass no-timers, got:\n{result.stdout}"
+    assert result.returncode == 0, (
+        f"comments/strings/tests must pass no-timers, got:\n{result.stdout}"
+    )
 
 
 def case_no_timers_allowlist_and_stale_entry_rejection(root: Path) -> None:
@@ -1206,7 +1284,9 @@ def case_no_timers_allowlist_and_stale_entry_rejection(root: Path) -> None:
         + '": {"category": "animation", "max_matches": 2, "rationale": "60fps spinner animation"}}}\n',
     )
     allowed = run(root, "no-timers")
-    assert allowed.returncode == 0, f"allowlisted file at exact max_matches must pass, got:\n{allowed.stdout}"
+    assert allowed.returncode == 0, (
+        f"allowlisted file at exact max_matches must pass, got:\n{allowed.stdout}"
+    )
 
     # Adding a second timer call in the allowlisted file must fail with count-exceeded.
     write(
@@ -1220,7 +1300,9 @@ def case_no_timers_allowlist_and_stale_entry_rejection(root: Path) -> None:
         "}\n",
     )
     exceeded = run(root, "no-timers")
-    assert exceeded.returncode == 1, f"exceeding max_matches must fail closed, got:\n{exceeded.stdout}"
+    assert exceeded.returncode == 1, (
+        f"exceeding max_matches must fail closed, got:\n{exceeded.stdout}"
+    )
     assert "allowlist count exceeded" in exceeded.stdout
     assert rel_path in exceeded.stdout
     assert "L5:new Timer(" in exceeded.stdout
@@ -1234,7 +1316,9 @@ def case_no_timers_allowlist_and_stale_entry_rejection(root: Path) -> None:
         "public final class AllowlistedAnimation {}\n",
     )
     stale_count = run(root, "no-timers")
-    assert stale_count.returncode == 1, f"stale max_matches must fail closed, got:\n{stale_count.stdout}"
+    assert stale_count.returncode == 1, (
+        f"stale max_matches must fail closed, got:\n{stale_count.stdout}"
+    )
     assert "stale timer-guardrail allowlist max_matches" in stale_count.stdout
     assert "lower max_matches from 2 to 1" in stale_count.stdout
 
@@ -1251,9 +1335,15 @@ def case_no_timers_allowlist_and_stale_entry_rejection(root: Path) -> None:
     # Malformed allowlists (missing max_matches, non-positive, or boolean) must fail closed with rc=2.
     for bad_payload in (
         '{"entries": {"bad": {}}}\n',
-        '{"entries": {"' + rel_path + '": {"category": "animation", "rationale": "missing count"}}}\n',
-        '{"entries": {"' + rel_path + '": {"category": "animation", "max_matches": 0, "rationale": "zero"}}}\n',
-        '{"entries": {"' + rel_path + '": {"category": "animation", "max_matches": true, "rationale": "bool"}}}\n',
+        '{"entries": {"'
+        + rel_path
+        + '": {"category": "animation", "rationale": "missing count"}}}\n',
+        '{"entries": {"'
+        + rel_path
+        + '": {"category": "animation", "max_matches": 0, "rationale": "zero"}}}\n',
+        '{"entries": {"'
+        + rel_path
+        + '": {"category": "animation", "max_matches": true, "rationale": "bool"}}}\n',
     ):
         write(root, "scripts/test/timer-guardrail-allowlist.json", bad_payload)
         malformed = run(root, "no-timers")
@@ -1420,7 +1510,9 @@ def case_runtime_subdomain_depth_ratchets(root: Path) -> None:
         capture_output=True,
         text=True,
     )
-    assert regressed.returncode == 1, "ui subdomain regression must fail even when runtime total is unchanged"
+    assert regressed.returncode == 1, (
+        "ui subdomain regression must fail even when runtime total is unchanged"
+    )
     assert "new javadoc-constructors finding(s) in runtime/ui" in regressed.stdout
     assert "JAVADOC_RUNTIME_CONSTRUCTOR_BACKLOG_BY_SUBDOMAIN['adapter']" in regressed.stdout
 
@@ -1502,7 +1594,7 @@ def case_validation_catalog_passes_and_fails_closed_on_parity_drift(root: Path) 
         '"alpha": {"plugin": "alpha", "command": "scripts/preview/run-alpha.sh"}, '
         '"beta": {"plugin": "beta", "command": "scripts/preview/run-beta.sh"}, '
         '"ghost": {"plugin": "deleted-module", "command": "scripts/preview/run-ghost.sh"}'
-        '}}\n',
+        "}}\n",
     )
     write(
         root,
@@ -1580,7 +1672,7 @@ def case_host_mapping_allows_json_backed_non_obfuscated_and_comments(root: Path)
         "runtime/src/main/java/dev/turboism/sample/CleanHostAdapter.java",
         "package dev.turboism.sample;\n"
         "// Legacy obfuscated class com/live2d/cubism/view/palette/parameter/Q lives in JSON now.\n"
-        "/* Also ignores getDeclaredMethod(\"a\") in comments. */\n"
+        '/* Also ignores getDeclaredMethod("a") in comments. */\n'
         "public final class CleanHostAdapter {\n"
         '    static final String STABLE = "com/live2d/cubism/CEAppCtrl";\n'
         '    static final String UI_CLASS = "com/live2d/ui/control/CButton";\n'
@@ -1597,7 +1689,9 @@ def case_host_mapping_allows_json_backed_non_obfuscated_and_comments(root: Path)
         "}\n",
     )
     result = run(root, "host-mapping-externalization")
-    assert result.returncode == 0, f"clean non-obfuscated code and comments must pass, got:\n{result.stdout}"
+    assert result.returncode == 0, (
+        f"clean non-obfuscated code and comments must pass, got:\n{result.stdout}"
+    )
 
 
 def case_host_mapping_rejects_constants_jp_live2d_and_short_classes(root: Path) -> None:
@@ -1689,7 +1783,9 @@ def case_host_mapping_rejects_constants_jp_live2d_and_short_classes(root: Path) 
     for rel_path, content in samples:
         write(root, rel_path, content)
     result = run(root, "host-mapping-externalization")
-    assert result.returncode == 1, f"expanded hardcoded host mappings must fail, got:\n{result.stdout}"
+    assert result.returncode == 1, (
+        f"expanded hardcoded host mappings must fail, got:\n{result.stdout}"
+    )
     for rel_path, _ in samples:
         assert rel_path in result.stdout, f"expected {rel_path} in output:\n{result.stdout}"
 
@@ -1797,7 +1893,9 @@ def case_host_mapping_allowlist_ceilings_and_stale_rejection(root: Path) -> None
     # Malformed allowlist must fail closed with exit code 2.
     write(root, "scripts/test/host-mapping-guardrail-allowlist.json", '{"entries": {"bad": {}}}\n')
     malformed = run(root, "host-mapping-externalization")
-    assert malformed.returncode == 2, f"malformed allowlist must fail closed with rc=2, got:\n{malformed.stderr}"
+    assert malformed.returncode == 2, (
+        f"malformed allowlist must fail closed with rc=2, got:\n{malformed.stderr}"
+    )
 
 
 CASES = (

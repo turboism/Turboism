@@ -5,7 +5,8 @@ public final class NativeHookHandlesTest {
     private NativeHookHandlesTest() {}
 
     private static final class Installation implements AutoCloseable {
-        @Override public void close() {}
+        @Override
+        public void close() {}
     }
 
     private static AutoCloseable wrap(AutoCloseable value) {
@@ -18,8 +19,7 @@ public final class NativeHookHandlesTest {
         String expected = Installation.class.getName();
         if (NativeHookHandles.unwrap(wrapped, expected, 4) != installation)
             throw new AssertionError("nested close wrapper did not reveal installer");
-        if (NativeHookHandles.unwrap(wrapped, expected, 0) != null)
-            throw new AssertionError("depth bound ignored");
+        if (NativeHookHandles.unwrap(wrapped, expected, 0) != null) throw new AssertionError("depth bound ignored");
         if (NativeHookHandles.unwrap(new Object(), expected, 4) != null)
             throw new AssertionError("foreign object traversed");
         if (NativeHookHandles.unwrap(wrapped, "not.present", 4) != null)

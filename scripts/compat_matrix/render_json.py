@@ -1,4 +1,5 @@
 """JSON manifest and sidecar serialization for compatibility matrix."""
+
 from __future__ import annotations
 
 import json
@@ -29,9 +30,7 @@ def _existing_publication(root: Path) -> dict[str, str]:
     return decisions
 
 
-def render_market_plugins(
-    root: Path, roster_plugins_path: Path, matrix_plugins: list[dict]
-) -> str:
+def render_market_plugins(root: Path, roster_plugins_path: Path, matrix_plugins: list[dict]) -> str:
     by_dir = {plugin["directory"]: plugin for plugin in matrix_plugins}
     decisions = _existing_publication(root)
     projects = [
@@ -44,7 +43,9 @@ def render_market_plugins(
         module = project.removeprefix(":plugins:")
         plugin_info = by_dir.get(module)
         if plugin_info is None:
-            raise ValueError(f"plugin {project} in {roster_plugins_path.name} is missing from compatibility matrix")
+            raise ValueError(
+                f"plugin {project} in {roster_plugins_path.name} is missing from compatibility matrix"
+            )
         descriptor_path = (
             root / "plugins" / module / "src/main/resources/META-INF/turboism/plugin.json"
         )

@@ -20,7 +20,7 @@ def flags(path: Path) -> list[tuple[bytes, int]]:
     while (cursor := data.find(b"PK\x01\x02", cursor)) >= 0:
         flag = struct.unpack_from("<H", data, cursor + 8)[0]
         length = struct.unpack_from("<H", data, cursor + 28)[0]
-        result.append((data[cursor + 46:cursor + 46 + length], flag))
+        result.append((data[cursor + 46 : cursor + 46 + length], flag))
         cursor += 1
     return result
 
@@ -42,14 +42,20 @@ def main() -> None:
                 archive.writestr(name, content.encode("utf-8"))
         jar_bytes = jar.read_bytes()
         package = root / "plugin.tplugin"
-        subprocess.run([sys.executable, str(BUILDER), str(jar), str(package)], check=True,
-                       env={"SOURCE_DATE_EPOCH": "1785456000"})
+        subprocess.run(
+            [sys.executable, str(BUILDER), str(jar), str(package)],
+            check=True,
+            env={"SOURCE_DATE_EPOCH": "1785456000"},
+        )
         entries = flags(package)
         assert [name for name, _ in entries] == [
-            b"META-INF/turboism/package.json", b"plugin/plugin.jar"
+            b"META-INF/turboism/package.json",
+            b"plugin/plugin.jar",
         ], entries
         assert all(flag & ~0x0808 == 0 for _, flag in entries), entries
-        assert all(all(byte < 128 for byte in name) or flag & 0x0800 for name, flag in entries), entries
+        assert all(all(byte < 128 for byte in name) or flag & 0x0800 for name, flag in entries), (
+            entries
+        )
         with zipfile.ZipFile(package) as outer:
             packaged_jar = outer.read("plugin/plugin.jar")
         assert packaged_jar == jar_bytes

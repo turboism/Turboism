@@ -2,9 +2,6 @@ package dev.turboism.installer;
 
 import com.izforge.izpack.api.event.AbstractUninstallerListener;
 import com.izforge.izpack.api.event.ProgressListener;
-
-import javax.swing.JOptionPane;
-import javax.swing.UIManager;
 import java.awt.GraphicsEnvironment;
 import java.io.File;
 import java.io.IOException;
@@ -20,6 +17,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.jar.JarFile;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
+import javax.swing.JOptionPane;
+import javax.swing.UIManager;
 
 /**
  * Uninstall-side listener for the Turboism Java installer (frozen spec
@@ -52,6 +51,7 @@ public final class TurboismUninstallerListener extends AbstractUninstallerListen
 
     /** Proven install home, or {@code null} when the identity is missing/malformed. */
     private final Path home;
+
     private final boolean deleteConfig;
 
     public TurboismUninstallerListener() {
@@ -68,8 +68,7 @@ public final class TurboismUninstallerListener extends AbstractUninstallerListen
         }
         if (isWindows()) {
             Path shortcutDirectory = currentUserShortcutDirectory();
-            if (shortcutDirectory == null
-                    || !cleanupManagedState(home, shortcutDirectory)) {
+            if (shortcutDirectory == null || !cleanupManagedState(home, shortcutDirectory)) {
                 // A takeover conflict, malformed state, or unavailable Windows
                 // known-folder identity is a hard stop: keep recovery evidence
                 // and leave the home for a later retry.
@@ -110,7 +109,9 @@ public final class TurboismUninstallerListener extends AbstractUninstallerListen
         }
         try {
             java.net.URL location = TurboismUninstallerListener.class
-                    .getProtectionDomain().getCodeSource().getLocation();
+                    .getProtectionDomain()
+                    .getCodeSource()
+                    .getLocation();
             if (location != null) {
                 return homeFromUninstallerJar(Paths.get(location.toURI()));
             }
@@ -164,7 +165,10 @@ public final class TurboismUninstallerListener extends AbstractUninstallerListen
             } catch (RuntimeException e) {
                 return null;
             }
-            if (!recordedPath.toAbsolutePath().normalize().equals(home.toAbsolutePath().normalize())) {
+            if (!recordedPath
+                    .toAbsolutePath()
+                    .normalize()
+                    .equals(home.toAbsolutePath().normalize())) {
                 return null;
             }
             return home;
@@ -231,14 +235,17 @@ public final class TurboismUninstallerListener extends AbstractUninstallerListen
             if (systemRoot == null || systemRoot.isBlank()) {
                 return null;
             }
-            Path powershell = Paths.get(systemRoot, "System32", "WindowsPowerShell",
-                    "v1.0", "powershell.exe").toAbsolutePath().normalize();
-            if (Files.isSymbolicLink(powershell)
-                    || !Files.isRegularFile(powershell, LinkOption.NOFOLLOW_LINKS)) {
+            Path powershell = Paths.get(systemRoot, "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
+                    .toAbsolutePath()
+                    .normalize();
+            if (Files.isSymbolicLink(powershell) || !Files.isRegularFile(powershell, LinkOption.NOFOLLOW_LINKS)) {
                 return null;
             }
             ProcessBuilder builder = new ProcessBuilder(
-                    powershell.toString(), "-NoProfile", "-NonInteractive", "-Command",
+                    powershell.toString(),
+                    "-NoProfile",
+                    "-NonInteractive",
+                    "-Command",
                     "[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false); "
                             + "[Environment]::GetFolderPath('Programs')");
             builder.redirectErrorStream(true);
@@ -254,8 +261,7 @@ public final class TurboismUninstallerListener extends AbstractUninstallerListen
             if (process.exitValue() != 0) {
                 return null;
             }
-            return WindowsProgramsPath.parse(
-                    new String(output, StandardCharsets.UTF_8));
+            return WindowsProgramsPath.parse(new String(output, StandardCharsets.UTF_8));
         } catch (IOException | InterruptedException | RuntimeException failure) {
             if (failure instanceof InterruptedException) {
                 Thread.currentThread().interrupt();
@@ -267,8 +273,7 @@ public final class TurboismUninstallerListener extends AbstractUninstallerListen
         }
     }
 
-    private static byte[] readProcessOutput(java.io.InputStream input, int maxBytes)
-            throws IOException {
+    private static byte[] readProcessOutput(java.io.InputStream input, int maxBytes) throws IOException {
         java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream();
         byte[] buffer = new byte[1024];
         int read;
@@ -316,9 +321,15 @@ public final class TurboismUninstallerListener extends AbstractUninstallerListen
             // null, so the localized buttons must be passed explicitly.
             Object deleteButton = UIManager.getString("OptionPane.yesButtonText");
             Object keepButton = UIManager.getString("OptionPane.noButtonText");
-            int choice = JOptionPane.showOptionDialog(null, message, title,
-                    JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE, null,
-                    new Object[]{deleteButton, keepButton}, keepButton);
+            int choice = JOptionPane.showOptionDialog(
+                    null,
+                    message,
+                    title,
+                    JOptionPane.YES_NO_OPTION,
+                    JOptionPane.QUESTION_MESSAGE,
+                    null,
+                    new Object[] {deleteButton, keepButton},
+                    keepButton);
             // The first option (Yes) deletes; closing the dialog (CLOSED_OPTION)
             // must preserve config.json.
             return choice == JOptionPane.YES_OPTION;
@@ -344,14 +355,13 @@ public final class TurboismUninstallerListener extends AbstractUninstallerListen
             return;
         }
         try (Stream<Path> walk = Files.walk(dir)) {
-            walk.sorted(java.util.Comparator.reverseOrder())
-                    .forEach(p -> {
-                        try {
-                            Files.deleteIfExists(p);
-                        } catch (IOException ignored) {
-                            // best effort
-                        }
-                    });
+            walk.sorted(java.util.Comparator.reverseOrder()).forEach(p -> {
+                try {
+                    Files.deleteIfExists(p);
+                } catch (IOException ignored) {
+                    // best effort
+                }
+            });
         } catch (IOException ignored) {
             // best effort
         }

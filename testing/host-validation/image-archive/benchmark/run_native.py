@@ -3,6 +3,7 @@
 Run one case at a time. No builds or other Cubism sessions during timing.
 All paths and raw evidence belong in ignored local output, never committed.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -87,13 +88,18 @@ def factory_contract(version: str, host_jar: Path, agent_jar: Path) -> dict[str,
             actual = hashlib.sha256(host.read(owner + ".class")).hexdigest()
         except KeyError as missing:
             raise ValueError("host lacks the pinned texture factory " + owner) from missing
-    return {"owner": owner.replace("/", "."), "classSha256": actual,
-            "pinResourceSha256": hashlib.sha256(encoded).hexdigest()}
+    return {
+        "owner": owner.replace("/", "."),
+        "classSha256": actual,
+        "pinResourceSha256": hashlib.sha256(encoded).hexdigest(),
+    }
 
 
 def runtime_ready(home: Path) -> bool:
-    return any("Turboism Developer Preview started" in path.read_text(encoding="utf-8", errors="replace")
-               for path in (home / "logs").rglob("*.log"))
+    return any(
+        "Turboism Developer Preview started" in path.read_text(encoding="utf-8", errors="replace")
+        for path in (home / "logs").rglob("*.log")
+    )
 
 
 def fps_probe_finished(home: Path) -> bool:
@@ -115,7 +121,9 @@ def copy_seed_state(seed: Path, destination: Path) -> None:
     shutil.copytree(
         seed,
         destination / "Live2D",
-        ignore=shutil.ignore_patterns("backup", "cache", "*.cmo3", "*.can3", "*.bak", "*.log", ".tmp-stale-*"),
+        ignore=shutil.ignore_patterns(
+            "backup", "cache", "*.cmo3", "*.can3", "*.bak", "*.log", ".tmp-stale-*"
+        ),
         ignore_dangling_symlinks=True,
     )
 
@@ -141,7 +149,12 @@ class Metrics:
         k.GetExitCodeProcess.argtypes = [wt.HANDLE, ctypes.POINTER(wt.DWORD)]
         k.GetExitCodeProcess.restype = wt.BOOL
         k.GetProcessTimes.argtypes = [wt.HANDLE] + [ctypes.POINTER(wt.FILETIME)] * 4
-        k.QueryFullProcessImageNameW.argtypes = [wt.HANDLE, wt.DWORD, wt.LPWSTR, ctypes.POINTER(wt.DWORD)]
+        k.QueryFullProcessImageNameW.argtypes = [
+            wt.HANDLE,
+            wt.DWORD,
+            wt.LPWSTR,
+            ctypes.POINTER(wt.DWORD),
+        ]
 
     def running(self, pid: int) -> bool:
         """Filters Toolhelp's exited process objects; an unreadable process stays active (fail closed)."""
@@ -158,10 +171,19 @@ class Metrics:
 
     def processes(self) -> list[tuple[int, int, str]]:
         class Entry(ctypes.Structure):
-            _fields_ = [("dwSize", wt.DWORD), ("cntUsage", wt.DWORD), ("th32ProcessID", wt.DWORD),
-                        ("th32DefaultHeapID", ctypes.c_size_t), ("th32ModuleID", wt.DWORD),
-                        ("cntThreads", wt.DWORD), ("th32ParentProcessID", wt.DWORD),
-                        ("pcPriClassBase", wt.LONG), ("dwFlags", wt.DWORD), ("szExeFile", wt.WCHAR * 260)]
+            _fields_ = [
+                ("dwSize", wt.DWORD),
+                ("cntUsage", wt.DWORD),
+                ("th32ProcessID", wt.DWORD),
+                ("th32DefaultHeapID", ctypes.c_size_t),
+                ("th32ModuleID", wt.DWORD),
+                ("cntThreads", wt.DWORD),
+                ("th32ParentProcessID", wt.DWORD),
+                ("pcPriClassBase", wt.LONG),
+                ("dwFlags", wt.DWORD),
+                ("szExeFile", wt.WCHAR * 260),
+            ]
+
         self.kernel.Process32FirstW.argtypes = [wt.HANDLE, ctypes.POINTER(Entry)]
         self.kernel.Process32NextW.argtypes = [wt.HANDLE, ctypes.POINTER(Entry)]
         snapshot = self.kernel.CreateToolhelp32Snapshot(2, 0)
@@ -196,28 +218,48 @@ class Metrics:
     def sample(self, handle: int) -> dict:
         class Memory(ctypes.Structure):
             _fields_ = [("cb", wt.DWORD), ("PageFaultCount", wt.DWORD)] + [
-                (name, ctypes.c_size_t) for name in ("PeakWorkingSetSize", "WorkingSetSize",
-                "QuotaPeakPagedPoolUsage", "QuotaPagedPoolUsage", "QuotaPeakNonPagedPoolUsage",
-                "QuotaNonPagedPoolUsage", "PagefileUsage", "PeakPagefileUsage", "PrivateUsage")]
+                (name, ctypes.c_size_t)
+                for name in (
+                    "PeakWorkingSetSize",
+                    "WorkingSetSize",
+                    "QuotaPeakPagedPoolUsage",
+                    "QuotaPagedPoolUsage",
+                    "QuotaPeakNonPagedPoolUsage",
+                    "QuotaNonPagedPoolUsage",
+                    "PagefileUsage",
+                    "PeakPagefileUsage",
+                    "PrivateUsage",
+                )
+            ]
+
         created, exited, kernel, user = (wt.FILETIME() for _ in range(4))
-        if not self.kernel.GetProcessTimes(handle, *(ctypes.byref(t) for t in (created, exited, kernel, user))):
+        if not self.kernel.GetProcessTimes(
+            handle, *(ctypes.byref(t) for t in (created, exited, kernel, user))
+        ):
             raise ctypes.WinError(ctypes.get_last_error())
         memory = Memory()
         memory.cb = ctypes.sizeof(memory)
         self.psapi.GetProcessMemoryInfo.argtypes = [wt.HANDLE, ctypes.POINTER(Memory), wt.DWORD]
         if not self.psapi.GetProcessMemoryInfo(handle, ctypes.byref(memory), memory.cb):
             raise ctypes.WinError(ctypes.get_last_error())
+
         def ticks(t):
             return (t.dwHighDateTime << 32) | t.dwLowDateTime
-        return {"epochNs": time.time_ns(), "creationTicks": ticks(created),
-                "cpuNs": (ticks(kernel) + ticks(user)) * 100,
-                "workingSetBytes": memory.WorkingSetSize, "peakWorkingSetBytes": memory.PeakWorkingSetSize,
-                "privateCommitBytes": memory.PrivateUsage, "peakCommitBytes": memory.PeakPagefileUsage}
+
+        return {
+            "epochNs": time.time_ns(),
+            "creationTicks": ticks(created),
+            "cpuNs": (ticks(kernel) + ticks(user)) * 100,
+            "workingSetBytes": memory.WorkingSetSize,
+            "peakWorkingSetBytes": memory.PeakWorkingSetSize,
+            "privateCommitBytes": memory.PrivateUsage,
+            "peakCommitBytes": memory.PeakPagefileUsage,
+        }
 
 
 def official_command(comspec: str, bat: str, fixture: str) -> str:
     for value in (comspec, bat, fixture):
-        if any(character in value for character in '\"%!?&|<>^\n\r'):
+        if any(character in value for character in '"%!?&|<>^\n\r'):
             raise ValueError("unsafe launcher path")
     return '"' + comspec + '" /d /s /c ""' + bat + '" "' + fixture + '""'
 
@@ -229,7 +271,7 @@ def launch_payload(request_path: Path) -> int:
     while not gate.exists():
         if time.monotonic() > deadline:
             raise TimeoutError("Job Object admission gate not released")
-        time.sleep(.02)
+        time.sleep(0.02)
     # The parent assigns this waiting Python process to its Job Object before releasing the gate.
     # cmd.exe uses its own /s /c quote grammar, not the CRT argv quoting used
     # by subprocess(list). Passing a list would introduce literal backslash-quotes.
@@ -244,8 +286,9 @@ def run(args: argparse.Namespace) -> dict:
     import host_validation_containment as containment
     from reviewed_host_artifacts import sha256 as reviewed_artifact_sha256
 
-    host, fixture, agent, auxiliary = (Path(p).resolve(strict=True) for p in
-                                     (args.host, args.fixture, args.agent, args.auxiliary))
+    host, fixture, agent, auxiliary = (
+        Path(p).resolve(strict=True) for p in (args.host, args.fixture, args.agent, args.auxiliary)
+    )
     output = Path(args.output).resolve()
     output.mkdir(parents=True, exist_ok=False)
     home = output / "home"
@@ -266,11 +309,24 @@ def run(args: argparse.Namespace) -> dict:
     if digest(jogl) != "7dbedb4ba89d9744aa8f8e3710436ef349547058c78e5b3beb813b27b382b0b9":
         raise ValueError("JOGL artifact does not match reviewed texture contract")
     metrics = Metrics()
-    active = [p for p in metrics.processes() if p[2].lower() in ("java.exe", "javaw.exe", "cubismeditor5.exe")]
+    active = [
+        p
+        for p in metrics.processes()
+        if p[2].lower() in ("java.exe", "javaw.exe", "cubismeditor5.exe")
+    ]
     if active:
-        raise RuntimeError(f"quiet host required; existing Java/Cubism PIDs: {[p[0] for p in active]}")
-    inputs = {"fixture": fixture, "officialBat": official, "installedBat": host / "CubismEditor5.bat",
-              "hostJar": host_jar, "jogl": jogl, "agent": agent, "auxiliary": auxiliary}
+        raise RuntimeError(
+            f"quiet host required; existing Java/Cubism PIDs: {[p[0] for p in active]}"
+        )
+    inputs = {
+        "fixture": fixture,
+        "officialBat": official,
+        "installedBat": host / "CubismEditor5.bat",
+        "hostJar": host_jar,
+        "jogl": jogl,
+        "agent": agent,
+        "auxiliary": auxiliary,
+    }
     staged_experiment = None
     if args.experiment_agent:
         inputs["experimentAgent"] = Path(args.experiment_agent).resolve(strict=True)
@@ -284,7 +340,9 @@ def run(args: argparse.Namespace) -> dict:
     staged_agent, staged_aux = output / "agent.jar", output / "auxiliary.jar"
     shutil.copyfile(agent, staged_agent)
     shutil.copyfile(auxiliary, staged_aux)
-    shutil.copyfile(REPO / "testing/host-validation/texture-upload/config.json", home / "config.json")
+    shutil.copyfile(
+        REPO / "testing/host-validation/texture-upload/config.json", home / "config.json"
+    )
     bat = output / "official.bat"
     stage_launcher(official, host, bat)
     # Copy settings/license state as local-only data. Never copy user projects or caches.
@@ -294,61 +352,109 @@ def run(args: argparse.Namespace) -> dict:
         path.mkdir()
     copy_seed_state(seed, roaming)
     if args.fps_probe:
-        shutil.copyfile(Path(args.fps_probe).resolve(strict=True), plugins / "fps-host-validation-exerciser.jar")
+        shutil.copyfile(
+            Path(args.fps_probe).resolve(strict=True), plugins / "fps-host-validation-exerciser.jar"
+        )
     enabled = args.mode != "off"
-    options = ["-Djava.locale.providers=CLDR,SPI", f"-Duser.home={profile}", f"-Dturboism.home={home}",
-               f"-Dturboism.optimization.textureUploadPreparation={str(enabled).lower()}",
-               "-Dturboism.optimization.floatArrayParseCache=false", "-Dturboism.optimization.imageArchiveReuse=false",
-               f"-Dturboism.validation.textureUpload.shadow={str(args.mode == 'shadow').lower()}",
-               f"-Dturboism.validation.textureUpload.home={home}",
-               f"-Dturboism.validation.textureUpload.factoryOwner={factory['owner']}",
-               f"-Dturboism.validation.imageArchive.home={home}",
-               "-Dturboism.validation.fixtureName=fixture.cmo3",
-               "-Dturboism.validation.imageArchive.fixtureName=fixture.cmo3",
-               f"-Dturboism.validation.runId={output.name}",
-               "-Dturboism.validation.textureUpload.loadingTrace=true",
-               "-Dturboism.validation.textureUpload.memoryIdleSeconds=30",
-               *(["-Dturboism.validation.dismissTrialWelcome=true"] if args.dismiss_trial else []),
-               *(["-Dturboism.validation.deformationDriveSeconds=" + str(args.deformation_seconds)] if args.deformation_seconds else []),
-               *(["-Dturboism.validation.holdOpenSeconds=" + str(args.hold_open_seconds)] if args.hold_open_seconds else []),
-               *(["-Dturboism.validation.fps.skipRuntimeReport=true",
-                  "-Dturboism.validation.fps.sustained=true",
-                  "-Dturboism.validation.fps.settleSeconds=" + str(args.fps_settle)] if args.fps_probe else []),
-               f"-javaagent:{staged_aux}",
-               f"-javaagent:{staged_agent}=home={home};timeoutSeconds={args.agent_timeout}"]
+    options = [
+        "-Djava.locale.providers=CLDR,SPI",
+        f"-Duser.home={profile}",
+        f"-Dturboism.home={home}",
+        f"-Dturboism.optimization.textureUploadPreparation={str(enabled).lower()}",
+        "-Dturboism.optimization.floatArrayParseCache=false",
+        "-Dturboism.optimization.imageArchiveReuse=false",
+        f"-Dturboism.validation.textureUpload.shadow={str(args.mode == 'shadow').lower()}",
+        f"-Dturboism.validation.textureUpload.home={home}",
+        f"-Dturboism.validation.textureUpload.factoryOwner={factory['owner']}",
+        f"-Dturboism.validation.imageArchive.home={home}",
+        "-Dturboism.validation.fixtureName=fixture.cmo3",
+        "-Dturboism.validation.imageArchive.fixtureName=fixture.cmo3",
+        f"-Dturboism.validation.runId={output.name}",
+        "-Dturboism.validation.textureUpload.loadingTrace=true",
+        "-Dturboism.validation.textureUpload.memoryIdleSeconds=30",
+        *(["-Dturboism.validation.dismissTrialWelcome=true"] if args.dismiss_trial else []),
+        *(
+            ["-Dturboism.validation.deformationDriveSeconds=" + str(args.deformation_seconds)]
+            if args.deformation_seconds
+            else []
+        ),
+        *(
+            ["-Dturboism.validation.holdOpenSeconds=" + str(args.hold_open_seconds)]
+            if args.hold_open_seconds
+            else []
+        ),
+        *(
+            [
+                "-Dturboism.validation.fps.skipRuntimeReport=true",
+                "-Dturboism.validation.fps.sustained=true",
+                "-Dturboism.validation.fps.settleSeconds=" + str(args.fps_settle),
+            ]
+            if args.fps_probe
+            else []
+        ),
+        f"-javaagent:{staged_aux}",
+        f"-javaagent:{staged_agent}=home={home};timeoutSeconds={args.agent_timeout}",
+    ]
     if staged_experiment:
         options.insert(-2, f"-javaagent:{staged_experiment}")
-        options.extend([
-            f"-Dturboism.validation.hotspotExperiment={args.experiment}",
-            f"-Dturboism.validation.hotspotShadow={str(args.experiment_shadow).lower()}",
-            f"-Dturboism.validation.hotspotHostJar={host_jar}",
-            "-Dturboism.optimization.warpPositionProjection=false",
-            "-Dturboism.optimization.extendedInterpolationIncrementalSetup=false",
-        ])
+        options.extend(
+            [
+                f"-Dturboism.validation.hotspotExperiment={args.experiment}",
+                f"-Dturboism.validation.hotspotShadow={str(args.experiment_shadow).lower()}",
+                f"-Dturboism.validation.hotspotHostJar={host_jar}",
+                "-Dturboism.optimization.warpPositionProjection=false",
+                "-Dturboism.optimization.extendedInterpolationIncrementalSetup=false",
+            ]
+        )
     if args.profile:
-        options.extend([
-            f"-XX:StartFlightRecording=name=texture-load,settings=profile,filename={output / 'loading.jfr'},dumponexit=true,maxsize=256m",
-            "-XX:FlightRecorderOptions=stackdepth=96",
-        ])
-    env = dict(os.environ, APPDATA=str(roaming), LOCALAPPDATA=str(local), JAVA_TOOL_OPTIONS=java_options(options))
+        options.extend(
+            [
+                f"-XX:StartFlightRecording=name=texture-load,settings=profile,filename={output / 'loading.jfr'},dumponexit=true,maxsize=256m",
+                "-XX:FlightRecorderOptions=stackdepth=96",
+            ]
+        )
+    env = dict(
+        os.environ,
+        APPDATA=str(roaming),
+        LOCALAPPDATA=str(local),
+        JAVA_TOOL_OPTIONS=java_options(options),
+    )
     for key in ("_JAVA_OPTIONS", "JDK_JAVA_OPTIONS", "CLASSPATH", "TURBOISM_HOME"):
         env.pop(key, None)
     gate = output / "launch.flag"
     request = output / "launch.json"
     save(request, {"gate": str(gate), "bat": str(bat), "fixture": str(model), "host": str(host)})
-    record = {"schemaVersion": 1, "runId": output.name, "mode": args.mode, "arm": args.arm,
-              "version": args.version, "textureFactory": factory, "profiling": args.profile,
-              "experiment": args.experiment, "experimentShadow": args.experiment_shadow,
-              "dismissTrial": args.dismiss_trial,
-              "fpsProbe": bool(args.fps_probe), "fpsSettle": args.fps_settle,
-              "deformationSeconds": args.deformation_seconds,
-              "sourceRevision": subprocess.check_output(
-                  ["git", "rev-parse", "HEAD"], cwd=REPO, text=True).strip(),
-              "sourceDiffSha256": hashlib.sha256(subprocess.check_output(["git", "diff"], cwd=REPO)).hexdigest(),
-              "before": before, "options": options, "status": "RUNNING", "fixtureBytes": fixture.stat().st_size,
-              "runnerSha256": digest(Path(__file__)), "pythonVersion": sys.version,
-              "stagedAgentSha256": digest(staged_agent), "stagedAuxSha256": digest(staged_aux),
-              "stagedLauncherSha256": digest(bat), "timingBoundary": "aux premain to stable task document; staged warm file cache"}
+    record = {
+        "schemaVersion": 1,
+        "runId": output.name,
+        "mode": args.mode,
+        "arm": args.arm,
+        "version": args.version,
+        "textureFactory": factory,
+        "profiling": args.profile,
+        "experiment": args.experiment,
+        "experimentShadow": args.experiment_shadow,
+        "dismissTrial": args.dismiss_trial,
+        "fpsProbe": bool(args.fps_probe),
+        "fpsSettle": args.fps_settle,
+        "deformationSeconds": args.deformation_seconds,
+        "sourceRevision": subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=REPO, text=True
+        ).strip(),
+        "sourceDiffSha256": hashlib.sha256(
+            subprocess.check_output(["git", "diff"], cwd=REPO)
+        ).hexdigest(),
+        "before": before,
+        "options": options,
+        "status": "RUNNING",
+        "fixtureBytes": fixture.stat().st_size,
+        "runnerSha256": digest(Path(__file__)),
+        "pythonVersion": sys.version,
+        "stagedAgentSha256": digest(staged_agent),
+        "stagedAuxSha256": digest(staged_aux),
+        "stagedLauncherSha256": digest(bat),
+        "timingBoundary": "aux premain to stable task document; staged warm file cache",
+    }
     save(output / "envelope.json", record)
     process = None
     java_handle = None
@@ -359,11 +465,23 @@ def run(args: argparse.Namespace) -> dict:
     memory = state / "memory"
     memory.mkdir(exist_ok=True)
     try:
-        with (output / "admission.lock").open("wb") as lock, (output / "console.log").open("wb") as console:
-            process = containment.start([sys.executable, "-I", str(Path(__file__).resolve()), "_launch", str(request)],
-                directory=output / "containment", environment=env, admission_fd=lock.fileno(),
-                identity={"jobId": output.name, "attemptId": "1", "runId": output.name,
-                          "preparedDigest": before["agent"]}, output=console)
+        with (
+            (output / "admission.lock").open("wb") as lock,
+            (output / "console.log").open("wb") as console,
+        ):
+            process = containment.start(
+                [sys.executable, "-I", str(Path(__file__).resolve()), "_launch", str(request)],
+                directory=output / "containment",
+                environment=env,
+                admission_fd=lock.fileno(),
+                identity={
+                    "jobId": output.name,
+                    "attemptId": "1",
+                    "runId": output.name,
+                    "preparedDigest": before["agent"],
+                },
+                output=console,
+            )
             gate.touch()
             with (output / "process.jsonl").open("w", encoding="utf-8") as samples:
                 deadline = time.monotonic() + args.timeout
@@ -375,29 +493,42 @@ def run(args: argparse.Namespace) -> dict:
                         all_processes = metrics.processes()
                         descendants = {process.process.pid}
                         for _ in range(8):
-                            descendants.update(pid for pid, parent, _ in all_processes if parent in descendants)
-                        java = [pid for pid, _, name in all_processes
-                                if pid in descendants and name.lower() == "java.exe"]
+                            descendants.update(
+                                pid for pid, parent, _ in all_processes if parent in descendants
+                            )
+                        java = [
+                            pid
+                            for pid, _, name in all_processes
+                            if pid in descendants and name.lower() == "java.exe"
+                        ]
                         if len(java) > 1:
                             raise RuntimeError("multiple Java descendants")
                         if java:
                             java_handle = metrics.open(java[0], host / "app/jre/bin/java.exe")
                             record["javaPid"] = java[0]
-                            (memory / "attached.properties").write_text("status=PASS\n", encoding="ascii")
+                            (memory / "attached.properties").write_text(
+                                "status=PASS\n", encoding="ascii"
+                            )
                     if java_handle is not None:
                         last = metrics.sample(java_handle)
                         last["elapsedSeconds"] = time.monotonic() - started
                         last["loadPublished"] = load.exists()
                         samples.write(json.dumps(last) + "\n")
                         samples.flush()
-                    if (memory / "end.properties").exists() and not (memory / "complete.properties").exists():
+                    if (memory / "end.properties").exists() and not (
+                        memory / "complete.properties"
+                    ).exists():
                         if staged_experiment:
                             witness = state / "experiment-verify.properties"
                             if witness.exists():
                                 verdict = properties(witness).get("status", "FAIL")
-                                (memory / "complete.properties").write_text(f"status={verdict}\n", encoding="ascii")
+                                (memory / "complete.properties").write_text(
+                                    f"status={verdict}\n", encoding="ascii"
+                                )
                         else:
-                            (memory / "complete.properties").write_text("status=PASS\n", encoding="ascii")
+                            (memory / "complete.properties").write_text(
+                                "status=PASS\n", encoding="ascii"
+                            )
                     if not (state / "start.flag").exists() and runtime_ready(home):
                         (state / "start.flag").touch()
                     if result.exists():
@@ -405,7 +536,7 @@ def run(args: argparse.Namespace) -> dict:
                             break
                     if process.process.poll() is not None:
                         raise RuntimeError("launcher exited before terminal result")
-                    time.sleep(.25)
+                    time.sleep(0.25)
                 else:
                     raise TimeoutError("no terminal texture result within timeout")
             validation = properties(result)
@@ -441,10 +572,14 @@ def run(args: argparse.Namespace) -> dict:
         record["after"] = after
         record["inputsUnchanged"] = before == after
         record["copyUnchanged"] = digest(model) == before["fixture"]
-        record["stagedArtifactsUnchanged"] = (digest(staged_agent) == before["agent"]
-                                               and digest(staged_aux) == before["auxiliary"]
-                                               and (not staged_experiment or digest(staged_experiment) == before["experimentAgent"]))
-        if not all(record[k] for k in ("inputsUnchanged", "copyUnchanged", "stagedArtifactsUnchanged")):
+        record["stagedArtifactsUnchanged"] = (
+            digest(staged_agent) == before["agent"]
+            and digest(staged_aux) == before["auxiliary"]
+            and (not staged_experiment or digest(staged_experiment) == before["experimentAgent"])
+        )
+        if not all(
+            record[k] for k in ("inputsUnchanged", "copyUnchanged", "stagedArtifactsUnchanged")
+        ):
             record["status"] = "FAIL"
         record["wallSecondsIncludingIdleAndExit"] = time.monotonic() - started
         save(output / "envelope.json", record)
@@ -466,20 +601,43 @@ def main() -> None:
     parser.add_argument("--arm", choices=("native", "legacy", "direct"), required=True)
     parser.add_argument("--mode", choices=("off", "on", "shadow"), required=True)
     parser.add_argument("--timeout", type=int, default=900)
-    parser.add_argument("--profile", action="store_true", help="diagnostic JFR only; never a performance sample")
+    parser.add_argument(
+        "--profile", action="store_true", help="diagnostic JFR only; never a performance sample"
+    )
     parser.add_argument("--experiment-agent", help="private, exact-host experiment probe")
-    parser.add_argument("--experiment", choices=("none", "large", "png", "archive", "warp", "float"), default="none")
+    parser.add_argument(
+        "--experiment", choices=("none", "large", "png", "archive", "warp", "float"), default="none"
+    )
     parser.add_argument("--experiment-shadow", action="store_true")
-    parser.add_argument("--hold-open-seconds", type=int, default=0,
-                        help="keep the host open after the texture result so a co-loaded probe can finish")
-    parser.add_argument("--agent-timeout", type=int, default=180,
-                        help="seconds the texture agent keeps the host open before closing it")
-    parser.add_argument("--fps-probe", help="test-only FPS exerciser plugin JAR to load from the task home")
-    parser.add_argument("--fps-settle", type=int, default=0, help="seconds to let the model settle before sampling")
-    parser.add_argument("--deformation-seconds", type=int, default=0,
-                        help="resize the task window for this many seconds to drive continuous repainting")
-    parser.add_argument("--dismiss-trial", action="store_true",
-                        help="test-only: dismiss the official trial welcome dialog before opening the fixture")
+    parser.add_argument(
+        "--hold-open-seconds",
+        type=int,
+        default=0,
+        help="keep the host open after the texture result so a co-loaded probe can finish",
+    )
+    parser.add_argument(
+        "--agent-timeout",
+        type=int,
+        default=180,
+        help="seconds the texture agent keeps the host open before closing it",
+    )
+    parser.add_argument(
+        "--fps-probe", help="test-only FPS exerciser plugin JAR to load from the task home"
+    )
+    parser.add_argument(
+        "--fps-settle", type=int, default=0, help="seconds to let the model settle before sampling"
+    )
+    parser.add_argument(
+        "--deformation-seconds",
+        type=int,
+        default=0,
+        help="resize the task window for this many seconds to drive continuous repainting",
+    )
+    parser.add_argument(
+        "--dismiss-trial",
+        action="store_true",
+        help="test-only: dismiss the official trial welcome dialog before opening the fixture",
+    )
     args = parser.parse_args()
     if (args.experiment != "none" or args.experiment_shadow) and not args.experiment_agent:
         parser.error("experiments require the isolated probe")
@@ -490,6 +648,7 @@ def main() -> None:
     if os.name != "nt":
         parser.error("native Windows required")
     import msvcrt
+
     lock_path = Path(os.environ["LOCALAPPDATA"]) / "TurboismValidation/performance.lock"
     lock_path.parent.mkdir(parents=True, exist_ok=True)
     with lock_path.open("a+b") as lock:
@@ -502,14 +661,20 @@ def main() -> None:
             record = run(args)
         except BaseException as error:
             import traceback
+
             output = Path(args.output)
             if output.is_dir():
-                save(output / "failure.json", {"failure": repr(error), "traceback": traceback.format_exc()})
+                save(
+                    output / "failure.json",
+                    {"failure": repr(error), "traceback": traceback.format_exc()},
+                )
             raise
         finally:
             lock.seek(0)
             msvcrt.locking(lock.fileno(), msvcrt.LK_UNLCK, 1)
-    print(json.dumps({"status": record["status"], "runId": record["runId"], "load": record["load"]}))
+    print(
+        json.dumps({"status": record["status"], "runId": record["runId"], "load": record["load"]})
+    )
 
 
 if __name__ == "__main__":

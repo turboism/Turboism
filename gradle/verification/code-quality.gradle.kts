@@ -440,16 +440,17 @@ tasks.register<JacocoReport>("jacocoAggregateReport") {
 }
 
 /*
- * Repository-wide Python lint is part of the daily gate: tooling/ruff.toml pins the
- * rule set and the wrapper pins the ruff release, so the baseline cannot drift with
- * ambient tools.
+ * Python lint & format is part of the daily gate: tooling/ruff.toml pins the rule set and
+ * format style, and the wrapper pins the ruff release so the baseline cannot drift with ambient
+ * tools. All tracked Python files are linted; active directories are also format-checked
+ * while historical probes under validation/ stay exempt from reformatting.
  */
 val ruffConfig = "tooling/ruff.toml"
 
 tasks.register<Exec>("checkPythonLint") {
     group = "verification"
     description =
-        "Lints all tracked Python files with the pinned ruff ruleset in tooling/ruff.toml."
+        "Lints all tracked Python files and checks formatting for active directories with pinned ruff."
     workingDir(rootDir)
     inputs.file(ruffConfig)
     inputs.files("scripts/check_python_lint.py")
@@ -469,4 +470,36 @@ tasks.register<Exec>("checkPythonLint") {
     )
     VerificationStamps.apply(this)
     commandLine("python3", "scripts/check_python_lint.py")
+}
+
+tasks.register<Exec>("formatPython") {
+    group = "formatting"
+    description =
+        "Formats active Python directories (scripts/, packaging/, plugins/, testing/) with pinned ruff."
+    workingDir(rootDir)
+    commandLine("python3", "scripts/check_python_lint.py", "--format")
+}
+
+tasks.register<Exec>("checkFormattingCoverage") {
+    group = "verification"
+    description =
+        "Verifies every tracked Python and Java file is covered by formatting gates or explicitly exempted under validation/."
+    workingDir(rootDir)
+    inputs.files(
+        "scripts/check_formatting_coverage.py",
+        "scripts/check_python_lint.py",
+        "settings.gradle.kts",
+        "build.gradle.kts",
+        ruffConfig,
+    )
+    val trackedFormattingPaths =
+        CommandLine.value(
+                project,
+                commandLine = listOf("git", "ls-files", "-z", "*.py", "*.java"),
+                workingDirectory = rootDir,
+            )
+            .map { result -> result.standardOutput.split('\u0000').filter { it.isNotEmpty() } }
+    inputs.property("trackedFormattingPaths", trackedFormattingPaths)
+    VerificationStamps.apply(this)
+    commandLine("python3", "scripts/check_formatting_coverage.py")
 }

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Self-test for render_localized_changelogs.py: JSON-covered sections render verbatim,
 legacy/locale-missing sections pass through, drift detection works."""
+
 from __future__ import annotations
 
 import json
@@ -18,12 +19,22 @@ def write_tree(root: Path) -> None:
         "# Changelog\n\n## [Unreleased]\n\n### Added\n\n- WIP item.\n\n"
         "## [1.0.0] - 2030-01-01\n\n### Added\n\n- English one.\n\n"
         "## [0.9.0] - 2029-01-01\n\n### Fixed\n\n- Legacy English.\n",
-        encoding="utf-8")
-    (root / "distribution" / "release-notes" / "1.0.0.json").write_text(json.dumps({
-        "schemaVersion": 1, "version": "1.0.0",
-        "locales": {"zh": "### 新增\n\n- 中文一。", "ja": "### 追加\n\n- 日本語一。",
-                    "ko": "### 추가\n\n- 한국어一。"},
-    }), encoding="utf-8")
+        encoding="utf-8",
+    )
+    (root / "distribution" / "release-notes" / "1.0.0.json").write_text(
+        json.dumps(
+            {
+                "schemaVersion": 1,
+                "version": "1.0.0",
+                "locales": {
+                    "zh": "### 新增\n\n- 中文一。",
+                    "ja": "### 追加\n\n- 日本語一。",
+                    "ko": "### 추가\n\n- 한국어一。",
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
     for lang, head, wip, legacy in (
         ("zh", "# 更新日志", "- 中文 WIP。", "- 中文旧版。"),
         ("ja", "# 更新履歴", "- 日文 WIP。", "- 日文旧版。"),
@@ -35,7 +46,8 @@ def write_tree(root: Path) -> None:
             f"{head}\n\n## [Unreleased]\n\n### X\n\n{wip}\n\n"
             f"## [1.0.0] - 2030-01-01\n\n### X\n\n- {lang} hand-written.\n\n"
             f"## [0.9.0] - 2029-01-01\n\n### X\n\n{legacy}\n",
-            encoding="utf-8")
+            encoding="utf-8",
+        )
 
 
 def run_case(check: bool) -> int:
@@ -77,11 +89,15 @@ def main() -> int:
             (root / "distribution" / "release-notes" / "1.0.0.json").write_text(json.dumps(notes))
             assert run_case(check=False) == 0
             ko = (root / rlc.LOCALE_CHANGELOGS["ko"]).read_text(encoding="utf-8")
-            assert "- ko hand-written." in ko or "- 韩文旧版。" in ko, \
+            assert "- ko hand-written." in ko or "- 韩文旧版。" in ko, (
                 "ko fallback for locale-missing section lost"
+            )
         finally:
-            rlc.ROOT, rlc.NOTES_DIR, rlc.ENGLISH = \
-                original_root, original_notes, original_root / "CHANGELOG.md"
+            rlc.ROOT, rlc.NOTES_DIR, rlc.ENGLISH = (
+                original_root,
+                original_notes,
+                original_root / "CHANGELOG.md",
+            )
     print("render_localized_changelogs self-test passed")
     return 0
 

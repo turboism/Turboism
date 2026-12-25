@@ -4,6 +4,7 @@ Covers the release-side contract only: enabled builds emit exactly the two docum
 accepts (public material, pinned endpoint), disabled builds remove only those two owned files, and every
 malformed keyring/policy input fails closed. No network, no private keys, no Gradle.
 """
+
 from __future__ import annotations
 
 import base64
@@ -114,7 +115,9 @@ class PrepareTests(unittest.TestCase):
             {path.name for path in prepared.removed}, set(framework_client.RESOURCE_NAMES)
         )
         self.assertEqual(prepared.written, ())
-        self.assertEqual(sorted(path.name for path in self.directory.iterdir()), ["keep-me.json", "nested"])
+        self.assertEqual(
+            sorted(path.name for path in self.directory.iterdir()), ["keep-me.json", "nested"]
+        )
         self.assertEqual((nested / "keep.txt").read_text(encoding="utf-8"), "x")
         self.assertTrue(self.directory.is_dir(), "disabling must never delete the output directory")
 
@@ -134,9 +137,15 @@ class PrepareTests(unittest.TestCase):
 
     def test_flag_is_strict(self) -> None:
         self.assertFalse(framework_client.enabled_from_environment({}))
-        self.assertFalse(framework_client.enabled_from_environment({framework_client.ENV_ENABLED: ""}))
-        self.assertFalse(framework_client.enabled_from_environment({framework_client.ENV_ENABLED: "false"}))
-        self.assertTrue(framework_client.enabled_from_environment({framework_client.ENV_ENABLED: "true"}))
+        self.assertFalse(
+            framework_client.enabled_from_environment({framework_client.ENV_ENABLED: ""})
+        )
+        self.assertFalse(
+            framework_client.enabled_from_environment({framework_client.ENV_ENABLED: "false"})
+        )
+        self.assertTrue(
+            framework_client.enabled_from_environment({framework_client.ENV_ENABLED: "true"})
+        )
         for value in ("TRUE", "True", "1", "0", "yes", " true", "true "):
             with self.assertRaises(ReleaseError, msg=value):
                 framework_client.enabled_from_environment({framework_client.ENV_ENABLED: value})
@@ -171,14 +180,18 @@ class PrepareTests(unittest.TestCase):
         # The signing lane reads a bare {keyId: base64 SPKI} object; it must never receive the wrapper document
         # and must never receive a revoked key.
         keys = {"framework-official-v1": encoded(), "framework-official-v2": encoded(OTHER_SPKI)}
-        exported = framework_client.active_keys(keyring(keys=keys, revoked=["framework-official-v1"]))
+        exported = framework_client.active_keys(
+            keyring(keys=keys, revoked=["framework-official-v1"])
+        )
         self.assertEqual(exported, {"framework-official-v2": encoded(OTHER_SPKI)})
         self.assertIsInstance(json.loads(json.dumps(exported)), dict)
         for value in exported.values():
             raw = base64.b64decode(value, validate=True)
             self.assertEqual(len(raw), 44)
             self.assertTrue(raw.startswith(bytes.fromhex("302a300506032b6570032100")))
-        self.assertEqual(framework_client.active_keys(keyring()), {"framework-official-v1": encoded()})
+        self.assertEqual(
+            framework_client.active_keys(keyring()), {"framework-official-v1": encoded()}
+        )
         with self.assertRaises(ReleaseError):
             framework_client.active_keys(keyring(revoked=["framework-official-v1"]))
         with self.assertRaises(ReleaseError):
@@ -216,7 +229,11 @@ class PrepareTests(unittest.TestCase):
             json.dumps({"schemaVersion": 1, "keys": {"k": encoded()}, "revoked": ["k", "k"]}),
             json.dumps({"schemaVersion": 1, "keys": {"k": encoded()}, "revoked": [7]}),
             json.dumps(
-                {"schemaVersion": 1, "keys": {f"k-{index}": encoded() for index in range(9)}, "revoked": []}
+                {
+                    "schemaVersion": 1,
+                    "keys": {f"k-{index}": encoded() for index in range(9)},
+                    "revoked": [],
+                }
             ),
             json.dumps(
                 {
@@ -247,7 +264,9 @@ class PrepareTests(unittest.TestCase):
         self.assertTrue(prepared.enabled)
         self.assertTrue((nested / framework_client.CLIENT_RESOURCE).is_file())
         framework_client.prepare(nested, {framework_client.ENV_ENABLED: "false"})
-        self.assertEqual(list(nested.iterdir()), [], "the owned files are removed, the directory is kept")
+        self.assertEqual(
+            list(nested.iterdir()), [], "the owned files are removed, the directory is kept"
+        )
 
 
 class CommandLineTests(unittest.TestCase):
@@ -262,7 +281,10 @@ class CommandLineTests(unittest.TestCase):
 
     def run_main(self, environment: dict) -> tuple:
         output = io.StringIO()
-        with mock.patch.dict(os.environ, environment, clear=True), contextlib.redirect_stdout(output):
+        with (
+            mock.patch.dict(os.environ, environment, clear=True),
+            contextlib.redirect_stdout(output),
+        ):
             status = framework_client.main(["--output-dir", str(self.directory)])
         return status, output.getvalue()
 

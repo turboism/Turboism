@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Read a task-local JFR and summarize sample attribution; never modify the recording."""
+
 from __future__ import annotations
 import argparse
 import collections
@@ -23,8 +24,13 @@ def main() -> int:
         if java is None:
             parser.error("Java/JFR tools are not installed")
         jfr = str(Path(java).resolve().with_name("jfr"))
-    output = subprocess.run([jfr, "print", "--json", "--stack-depth", "64", "--events", events,
-                             str(args.recording)], check=True, capture_output=True, text=True, timeout=90)
+    output = subprocess.run(
+        [jfr, "print", "--json", "--stack-depth", "64", "--events", events, str(args.recording)],
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=90,
+    )
     payload = json.loads(output.stdout)
     counts: collections.Counter = collections.Counter()
     leaves: collections.Counter = collections.Counter()
@@ -44,7 +50,9 @@ def main() -> int:
             method = frame.get("method") or {}
             owner = (method.get("type") or {}).get("name", "?")
             names.append(owner.replace("/", ".") + "." + method.get("name", "?"))
-        if kind in ("jdk.ExecutionSample", "jdk.NativeMethodSample") and name.startswith("AWT-EventQueue"):
+        if kind in ("jdk.ExecutionSample", "jdk.NativeMethodSample") and name.startswith(
+            "AWT-EventQueue"
+        ):
             if names:
                 leaves[(kind, names[0])] += 1
                 stacks[tuple(names[:9])] += 1
@@ -54,11 +62,25 @@ def main() -> int:
             waits[(kind, names[0], str(duration))] += 1
         if kind == "jdk.CPULoad":
             cpu.append({k: values.get(k) for k in ("jvmUser", "jvmSystem", "machineTotal")})
-    print("eventCounts=" + json.dumps({str(k): v for k, v in counts.most_common()}, ensure_ascii=False))
-    print("edtLeafSamples=" + json.dumps({str(k): v for k, v in leaves.most_common(25)}, ensure_ascii=False))
+    print(
+        "eventCounts="
+        + json.dumps({str(k): v for k, v in counts.most_common()}, ensure_ascii=False)
+    )
+    print(
+        "edtLeafSamples="
+        + json.dumps({str(k): v for k, v in leaves.most_common(25)}, ensure_ascii=False)
+    )
     print("edtInclusiveSamples=" + json.dumps(dict(inclusive.most_common(35)), ensure_ascii=False))
-    print("edtTopStacks=" + json.dumps([{"count": n, "stack": list(s)} for s, n in stacks.most_common(12)], ensure_ascii=False))
-    print("edtWaitEvents=" + json.dumps({str(k): v for k, v in waits.most_common(15)}, ensure_ascii=False))
+    print(
+        "edtTopStacks="
+        + json.dumps(
+            [{"count": n, "stack": list(s)} for s, n in stacks.most_common(12)], ensure_ascii=False
+        )
+    )
+    print(
+        "edtWaitEvents="
+        + json.dumps({str(k): v for k, v in waits.most_common(15)}, ensure_ascii=False)
+    )
     print("cpuLoads=" + json.dumps(cpu))
     return 0
 

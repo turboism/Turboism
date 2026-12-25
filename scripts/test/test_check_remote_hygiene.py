@@ -30,8 +30,7 @@ CHECKER = [sys.executable, str(Path(crh.__file__))]
 
 
 def run_git(repo, *args):
-    return subprocess.run(GIT + list(args), cwd=repo, capture_output=True,
-                          text=True, check=True)
+    return subprocess.run(GIT + list(args), cwd=repo, capture_output=True, text=True, check=True)
 
 
 def fresh_repo(tmp):
@@ -50,8 +49,9 @@ def commit_all(repo, msg):
 
 
 def run_checker(repo, *args, stdin_text=None):
-    return subprocess.run(CHECKER + list(args), cwd=repo,
-                          input=stdin_text, capture_output=True, text=True)
+    return subprocess.run(
+        CHECKER + list(args), cwd=repo, input=stdin_text, capture_output=True, text=True
+    )
 
 
 def ghp(n):
@@ -60,27 +60,31 @@ def ghp(n):
 
 class PathRuleTest(unittest.TestCase):
     def test_positive_allowed_paths(self):
-        for p in ["src/main/java/dev/turboism/App.java",
-                  "packaging/plugin.json",
-                  ".gitignore",
-                  ".env.example",
-                  ".github/CONTRIBUTING.md",
-                  "scripts/dev/build-worktree.sh",
-                  "compatibility/cubism/verification/cubism-5.3.02-core-model-read.json",
-                  "sdk/api-contracts/baselines/sdk-api-v2-exact.json",
-                  "validation/mcp-host-probe/src/dev/turboism/Probe.java",
-                  "validation/mcp-host-probe/src/META-INF/turboism/plugin.json",
-                  "gradle/wrapper/gradle-wrapper.jar",
-                  "docs/notes/Live2D_Cubism.jar.md",
-                  ".github/workflows/remote-hygiene.yml"]:
+        for p in [
+            "src/main/java/dev/turboism/App.java",
+            "packaging/plugin.json",
+            ".gitignore",
+            ".env.example",
+            ".github/CONTRIBUTING.md",
+            "scripts/dev/build-worktree.sh",
+            "compatibility/cubism/verification/cubism-5.3.02-core-model-read.json",
+            "sdk/api-contracts/baselines/sdk-api-v2-exact.json",
+            "validation/mcp-host-probe/src/dev/turboism/Probe.java",
+            "validation/mcp-host-probe/src/META-INF/turboism/plugin.json",
+            "gradle/wrapper/gradle-wrapper.jar",
+            "docs/notes/Live2D_Cubism.jar.md",
+            ".github/workflows/remote-hygiene.yml",
+        ]:
             self.assertIsNone(crh.classify_path(p), p)
 
     def test_ordinary_words_allowed(self):
-        for p in ["src/prompter/PromptFactory.java",  # 'Prompt', not 'prompts'
-                  "src/main/resources/agent.properties",
-                  "tests/env_test.py",
-                  "src/App.env",                    # basename 'App.env', not '.env*'
-                  "LocalConfig.java"]:              # 'Local' mid-name, no dot-separated .local.
+        for p in [
+            "src/prompter/PromptFactory.java",  # 'Prompt', not 'prompts'
+            "src/main/resources/agent.properties",
+            "tests/env_test.py",
+            "src/App.env",  # basename 'App.env', not '.env*'
+            "LocalConfig.java",
+        ]:  # 'Local' mid-name, no dot-separated .local.
             self.assertIsNone(crh.classify_path(p), p)
 
     def test_negative_forbidden_paths(self):
@@ -154,23 +158,45 @@ class PathRuleTest(unittest.TestCase):
             self.assertEqual(crh.classify_path(p), rule, p)
 
     def test_case_variant_paths_forbidden(self):
-        for p in [".ENV", "nested/AGENTS.MD", "GEMINI.MD", "Prompts/x.md",
-                  "CUBISM-REF/host.json", "DOCS-INTERNAL/migration/x.md",
-                  "EVIDENCE/host-session/result.tsv", "GENERATED-REFERENCES/report.md",
-                  "HOST-EVIDENCE/result.json",
-                  "RESEARCH/notes.md", ".Agent-Artifacts/x.md",
-                  ".CLAUDE/set.json", ".PI/session.jsonl", ".SPECIFY/task.json",
-                  "App.LOCAL.yaml", "nested/COPILOT.MD", "RUNTIME/LOGS/trace.log",
-                  "MODELS/SAMPLE.CMO3", "ART/TEXTURE.PSD", "LIVE2D/CHARACTER.MOC3",
-                  "ANIM/TEST.CAN3", "BACKUP/MODEL.CMO3.BAK",
-                  "VENDOR/LIVE2D_CUBISM.JAR", "VENDOR/JOGL-ALL.JAR"]:
+        for p in [
+            ".ENV",
+            "nested/AGENTS.MD",
+            "GEMINI.MD",
+            "Prompts/x.md",
+            "CUBISM-REF/host.json",
+            "DOCS-INTERNAL/migration/x.md",
+            "EVIDENCE/host-session/result.tsv",
+            "GENERATED-REFERENCES/report.md",
+            "HOST-EVIDENCE/result.json",
+            "RESEARCH/notes.md",
+            ".Agent-Artifacts/x.md",
+            ".CLAUDE/set.json",
+            ".PI/session.jsonl",
+            ".SPECIFY/task.json",
+            "App.LOCAL.yaml",
+            "nested/COPILOT.MD",
+            "RUNTIME/LOGS/trace.log",
+            "MODELS/SAMPLE.CMO3",
+            "ART/TEXTURE.PSD",
+            "LIVE2D/CHARACTER.MOC3",
+            "ANIM/TEST.CAN3",
+            "BACKUP/MODEL.CMO3.BAK",
+            "VENDOR/LIVE2D_CUBISM.JAR",
+            "VENDOR/JOGL-ALL.JAR",
+        ]:
             self.assertIsNotNone(crh.classify_path(p), p)
 
     def test_model_and_psd_assets_rejected_in_staged_mode(self):
         repo = fresh_repo(tempfile.mkdtemp(prefix="crh-model-asset-"))
         (Path(repo) / "ok.txt").write_text("fine\n")
         commit_all(repo, "base")
-        for forbidden in ["heavy.cmo3", "clipmask.psd", "char.moc3", "motion.can3", "corrupt.cmo3.bak"]:
+        for forbidden in [
+            "heavy.cmo3",
+            "clipmask.psd",
+            "char.moc3",
+            "motion.can3",
+            "corrupt.cmo3.bak",
+        ]:
             path = Path(repo) / forbidden
             path.write_bytes(b"\x00" * 32)
             run_git(repo, "add", forbidden)
@@ -201,14 +227,24 @@ class PathRuleTest(unittest.TestCase):
         commit_all(repo, "base")
         vendor = Path(repo) / "vendor"
         vendor.mkdir()
-        for name in ("Live2D_Cubism.jar", "Live2DCubismCore.jar", "Live2DCubismMotionSync.jar",
-                     "Live2DCubismPFUtils.jar", "jogl-all.jar"):
+        for name in (
+            "Live2D_Cubism.jar",
+            "Live2DCubismCore.jar",
+            "Live2DCubismMotionSync.jar",
+            "Live2DCubismPFUtils.jar",
+            "jogl-all.jar",
+        ):
             (vendor / name).write_bytes(b"simulated archive fixture")
             run_git(repo, "add", f"vendor/{name}")
         out = run_checker(repo, "--staged")
         self.assertEqual(out.returncode, 1, out.stdout + out.stderr)
-        for name in ("Live2D_Cubism.jar", "Live2DCubismCore.jar", "Live2DCubismMotionSync.jar",
-                     "Live2DCubismPFUtils.jar", "jogl-all.jar"):
+        for name in (
+            "Live2D_Cubism.jar",
+            "Live2DCubismCore.jar",
+            "Live2DCubismMotionSync.jar",
+            "Live2DCubismPFUtils.jar",
+            "jogl-all.jar",
+        ):
             self.assertIn(f"vendor/{name}: cubism-jar:{name.lower()}", out.stdout)
 
     def test_runtime_log_is_rejected_in_staged_mode(self):
@@ -265,8 +301,7 @@ class ContentRuleTest(unittest.TestCase):
         ]
         for data in blobs:
             self.assertIn("github-pat", crh.scan_content(data), data[:4])
-            self.assertIn(
-                "github-pat", crh.scan_repository_content("note.txt", data), data[:4])
+            self.assertIn("github-pat", crh.scan_repository_content("note.txt", data), data[:4])
         plain_binary = b"\x00\x01\x02" + text.encode()
         self.assertEqual(crh.scan_content(plain_binary), [])
 
@@ -333,7 +368,9 @@ class ContentRuleTest(unittest.TestCase):
         commit_all(repo, "base")
         secret = ghp(3)
         os.makedirs(os.path.join(repo, ".pi"))
-        (Path(repo) / ".pi" / ("zz_" + secret + ".log")).write_text("x\n")  # token embedded after a word-chars prefix
+        (Path(repo) / ".pi" / ("zz_" + secret + ".log")).write_text(
+            "x\n"
+        )  # token embedded after a word-chars prefix
         run_git(repo, "add", "-A")
         out = run_checker(repo, "--staged")
         self.assertEqual(out.returncode, 1)
@@ -378,14 +415,12 @@ class ModeTest(unittest.TestCase):
         run_git(repo, "checkout", "-q", "main")
         (Path(repo) / "config.txt").write_text("value=three\n")
         run_git(repo, "commit", "-q", "-am", "main change")
-        p = subprocess.run(GIT + ["merge", "side"], cwd=repo,
-                           capture_output=True, text=True)
+        p = subprocess.run(GIT + ["merge", "side"], cwd=repo, capture_output=True, text=True)
         self.assertNotEqual(p.returncode, 0)  # conflict expected
         secret = ghp(4)
         # resolution introduces BOTH a secret value and a forbidden path that
         # exist in no parent tree: only the merge result carries them
-        (Path(repo) / "config.txt").write_text(
-            "value=merged\nSECRET=" + secret + "\n")
+        (Path(repo) / "config.txt").write_text("value=merged\nSECRET=" + secret + "\n")
         os.makedirs(os.path.join(repo, ".agent-artifacts"))
         (Path(repo) / ".agent-artifacts" / "report.md").write_text("resolution-only\n")
         run_git(repo, "add", "-A")
@@ -432,6 +467,7 @@ class ModeTest(unittest.TestCase):
         self.assertNotIn("Traceback", out.stderr)
         self.assertNotIn("TypeError", out.stderr)
         self.assertIn("refusing (fail closed)", out.stderr)
+
     def test_worktree_mode_scans_tracked_index_without_reading_ignored_env(self):
         repo = fresh_repo(tempfile.mkdtemp(prefix="crh-worktree-"))
         (Path(repo) / ".gitignore").write_text(".env\n")
@@ -443,9 +479,7 @@ class ModeTest(unittest.TestCase):
         out = run_checker(repo, "--worktree")
         self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
 
-        (Path(repo) / "config.txt").write_text(
-            "fixture=" + "/home/" + "r" + "ain/project.cmo3\n"
-        )
+        (Path(repo) / "config.txt").write_text("fixture=" + "/home/" + "r" + "ain/project.cmo3\n")
         out = run_checker(repo, "--worktree")
         self.assertEqual(out.returncode, 1, out.stdout + out.stderr)
         self.assertIn("value-signature=local-machine-home", out.stdout)
@@ -513,10 +547,13 @@ class ModeTest(unittest.TestCase):
 
         boundary = os.path.join(repo, "boundary.json")
         with open(boundary, "w", encoding="utf-8") as fh:
-            json.dump({
-                "rules_fingerprint": crh.compute_rules_fingerprint(),
-                "tips": [base],
-            }, fh)
+            json.dump(
+                {
+                    "rules_fingerprint": crh.compute_rules_fingerprint(),
+                    "tips": [base],
+                },
+                fh,
+            )
 
         (Path(repo) / "new.txt").write_text("clean\n")
         new_head = commit_all(repo, "new commit")
@@ -541,10 +578,13 @@ class ModeTest(unittest.TestCase):
 
         boundary = os.path.join(repo, "boundary.json")
         with open(boundary, "w", encoding="utf-8") as fh:
-            json.dump({
-                "rules_fingerprint": "outdated_fingerprint_0123456789abcdef",
-                "tips": [base],
-            }, fh)
+            json.dump(
+                {
+                    "rules_fingerprint": "outdated_fingerprint_0123456789abcdef",
+                    "tips": [base],
+                },
+                fh,
+            )
 
         out = run_checker(repo, "--all", "--boundary-file", boundary)
         self.assertEqual(out.returncode, 1, out.stdout + out.stderr)
@@ -557,10 +597,13 @@ class ModeTest(unittest.TestCase):
 
         boundary = os.path.join(repo, "boundary.json")
         with open(boundary, "w", encoding="utf-8") as fh:
-            json.dump({
-                "rules_fingerprint": "old_fingerprint",
-                "tips": [head],
-            }, fh)
+            json.dump(
+                {
+                    "rules_fingerprint": "old_fingerprint",
+                    "tips": [head],
+                },
+                fh,
+            )
 
         out = run_checker(repo, "--all", "--boundary-file", boundary)
         self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
@@ -595,10 +638,13 @@ class ModeTest(unittest.TestCase):
 
         boundary = os.path.join(repo, "boundary.json")
         with open(boundary, "w", encoding="utf-8") as fh:
-            json.dump({
-                "rules_fingerprint": crh.compute_rules_fingerprint(),
-                "tips": [base],
-            }, fh)
+            json.dump(
+                {
+                    "rules_fingerprint": crh.compute_rules_fingerprint(),
+                    "tips": [base],
+                },
+                fh,
+            )
         initial_boundary_text = Path(boundary).read_text()
 
         (Path(repo) / ".env").write_text("SECRET=leaked\n")
@@ -623,15 +669,12 @@ class HookTest(unittest.TestCase):
         repo = fresh_repo(tempfile.mkdtemp(prefix="crh-ctgt-"))
         caller = tempfile.mkdtemp(prefix="crh-caller-")
         out = subprocess.run(
-            CHECKER + ["--install-hooks", "-C", repo],
-            cwd=caller, capture_output=True, text=True)
+            CHECKER + ["--install-hooks", "-C", repo], cwd=caller, capture_output=True, text=True
+        )
         self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
-        self.assertTrue(os.path.exists(
-            os.path.join(repo, ".git", "hooks", "pre-commit")))
-        self.assertTrue(os.path.exists(
-            os.path.join(repo, ".git", "hooks", "commit-msg")))
-        self.assertTrue(os.path.exists(
-            os.path.join(repo, ".git", "hooks", "pre-push")))
+        self.assertTrue(os.path.exists(os.path.join(repo, ".git", "hooks", "pre-commit")))
+        self.assertTrue(os.path.exists(os.path.join(repo, ".git", "hooks", "commit-msg")))
+        self.assertTrue(os.path.exists(os.path.join(repo, ".git", "hooks", "pre-push")))
         for hook_name in ("pre-commit", "commit-msg", "pre-push"):
             hook_path = os.path.join(repo, ".git", "hooks", hook_name)
             self.assertTrue(os.access(hook_path, os.X_OK), hook_name)
@@ -652,7 +695,7 @@ class HookTest(unittest.TestCase):
         self.assertEqual(out.returncode, 2)
         self.assertIn("refusing to overwrite", out.stderr)
         with open(path, encoding="utf-8") as fh:
-            self.assertEqual(fh.read(), custom)          # bytes preserved
+            self.assertEqual(fh.read(), custom)  # bytes preserved
         self.assertEqual(os.stat(path).st_mode, mode_before)  # mode preserved
         self.assertFalse(os.path.exists(os.path.join(hooks, "commit-msg")))
         self.assertFalse(os.path.exists(os.path.join(hooks, "pre-push")))
@@ -696,7 +739,7 @@ class HookTest(unittest.TestCase):
         self.assertEqual(out.returncode, 2)
         self.assertIn("refusing to overwrite", out.stderr)
         with open(path, encoding="utf-8") as fh:
-            self.assertEqual(fh.read(), custom)              # differing hook preserved
+            self.assertEqual(fh.read(), custom)  # differing hook preserved
         self.assertEqual(os.stat(path).st_mode, mode_before)  # mode preserved
         # no partial write: the missing pre-commit and commit-msg must not have been created
         self.assertFalse(os.path.exists(os.path.join(hooks, "pre-commit")))
@@ -720,6 +763,7 @@ class HookTest(unittest.TestCase):
         self.assertEqual(os.stat(path).st_mode, mode_before)
         self.assertFalse(os.path.exists(os.path.join(hooks, "pre-commit")))
         self.assertFalse(os.path.exists(os.path.join(hooks, "pre-push")))
+
     def test_hook_dangling_symlink_fails_closed_no_partial_writes(self):
         repo = fresh_repo(tempfile.mkdtemp(prefix="crh-sym-"))
         hooks = os.path.join(repo, ".git", "hooks")
@@ -730,8 +774,8 @@ class HookTest(unittest.TestCase):
         out = run_checker(repo, "--install-hooks")
         self.assertEqual(out.returncode, 2)
         self.assertIn("symlink", out.stderr)
-        self.assertTrue(os.path.islink(link))            # the symlink itself untouched
-        self.assertFalse(os.path.exists(target))         # dangling target NOT created
+        self.assertTrue(os.path.islink(link))  # the symlink itself untouched
+        self.assertFalse(os.path.exists(target))  # dangling target NOT created
         self.assertFalse(os.path.exists(os.path.join(hooks, "pre-commit")))
 
     def test_hook_live_symlink_fails_closed_target_untouched(self):
@@ -751,16 +795,17 @@ class HookTest(unittest.TestCase):
         self.assertTrue(os.path.islink(link))
         with open(target) as fh:
             self.assertEqual(fh.read(), "#!/bin/sh\necho shared\n")  # target bytes untouched
-        self.assertEqual(os.stat(target).st_mode, mode_before)          # target mode untouched
+        self.assertEqual(os.stat(target).st_mode, mode_before)  # target mode untouched
         self.assertFalse(os.path.exists(os.path.join(hooks, "pre-commit")))
+
     def test_parse_push_lines_and_malformed(self):
         a = "1" * 40
         b = "2" * 40
         c = "3" * 40
         entries = crh.parse_push_lines(
             "refs/heads/main %s refs/heads/main %s\n"
-            "refs/heads/main %s refs/heads/main %s\n"
-            % (a, ZERO := "0" * 40, b, c))
+            "refs/heads/main %s refs/heads/main %s\n" % (a, ZERO := "0" * 40, b, c)
+        )
         self.assertEqual(len(entries), 2)
         self.assertEqual(entries[0], ("refs/heads/main", a, "refs/heads/main", ZERO))
         self.assertEqual(entries[1], ("refs/heads/main", b, "refs/heads/main", c))
@@ -771,9 +816,12 @@ class HookTest(unittest.TestCase):
         (Path(repo) / "ok.txt").write_text("fine\n")
         commit_all(repo, "clean base")
         tip = run_git(repo, "rev-parse", "HEAD").stdout.strip()
-        out = run_checker(repo, "--outgoing-stdin",
-                          stdin_text="refs/heads/main %s refs/heads/main %s\n"
-                          % (tip, "07801110645aedbccb433e81e06109c631f1e026"))
+        out = run_checker(
+            repo,
+            "--outgoing-stdin",
+            stdin_text="refs/heads/main %s refs/heads/main %s\n"
+            % (tip, "07801110645aedbccb433e81e06109c631f1e026"),
+        )
         self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
         self.assertIn("clean", out.stdout)
 
@@ -786,9 +834,12 @@ class HookTest(unittest.TestCase):
         (Path(repo) / "ok.txt").write_text("fine\n")
         commit_all(repo, "clean tip")
         tip = run_git(repo, "rev-parse", "HEAD").stdout.strip()
-        out = run_checker(repo, "--outgoing-stdin",
-                          stdin_text="refs/heads/main %s refs/heads/main %s\n"
-                          % (tip, "07801110645aedbccb433e81e06109c631f1e026"))
+        out = run_checker(
+            repo,
+            "--outgoing-stdin",
+            stdin_text="refs/heads/main %s refs/heads/main %s\n"
+            % (tip, "07801110645aedbccb433e81e06109c631f1e026"),
+        )
         self.assertEqual(out.returncode, 1, out.stdout + out.stderr)
         self.assertIn(".agent-artifacts/early.md", out.stdout)
 
@@ -807,9 +858,11 @@ class HookTest(unittest.TestCase):
         run_git(repo, "commit", "-q", "-m", "side")
         side = run_git(repo, "rev-parse", "HEAD").stdout.strip()
         self.assertEqual(crh.resolve_push_base(repo, main_tip, side), None)  # non-ff
-        out = run_checker(repo, "--outgoing-stdin",
-                          stdin_text="refs/heads/main %s refs/heads/main %s\n"
-                          % (main_tip, side))
+        out = run_checker(
+            repo,
+            "--outgoing-stdin",
+            stdin_text="refs/heads/main %s refs/heads/main %s\n" % (main_tip, side),
+        )
         self.assertEqual(out.returncode, 1, out.stdout + out.stderr)
         self.assertIn(".agent-artifacts/early.md", out.stdout)
 
@@ -836,21 +889,24 @@ class HookTest(unittest.TestCase):
         commit_all(repo, "early forbidden")
         (Path(repo) / ".agent-artifacts" / "early.md").unlink()
         (Path(repo) / "ok.txt").write_text("fine\n")
-        base = commit_all(repo, "remote base")   # available local ancestor
+        base = commit_all(repo, "remote base")  # available local ancestor
         self.assertEqual(crh.resolve_push_base(repo, base, base), base)
         (Path(repo) / "more.txt").write_text("more\n")
         tip = commit_all(repo, "outgoing")
-        out = run_checker(repo, "--outgoing-stdin",
-                          stdin_text="refs/heads/main %s refs/heads/main %s\n"
-                          % (tip, base))
+        out = run_checker(
+            repo,
+            "--outgoing-stdin",
+            stdin_text="refs/heads/main %s refs/heads/main %s\n" % (tip, base),
+        )
         # only the outgoing range is scanned: the early forbidden commit is
         # already on the remote and must NOT block a clean fast-forward
         self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
 
     def test_malformed_push_stdin_fails_closed(self):
         repo = fresh_repo(tempfile.mkdtemp(prefix="crh-badstdin-"))
-        out = run_checker(repo, "--outgoing-stdin",
-                          stdin_text="refs/heads/main %s refs/heads/main\n" % ("1" * 40))
+        out = run_checker(
+            repo, "--outgoing-stdin", stdin_text="refs/heads/main %s refs/heads/main\n" % ("1" * 40)
+        )
         self.assertEqual(out.returncode, 2)
         self.assertIn("malformed", out.stderr)
 
@@ -884,17 +940,25 @@ class CommitMessageRuleTest(unittest.TestCase):
             "Vibe",
             "Windsurf",
         ):
-            message = ("fix(scope): describe the change\n\n"
-                       "Co-authored-by: %s <assistant@example.invalid>\n" % identity)
-            self.assertEqual(crh.scan_commit_message(message),
-                             [crh.ASSISTANT_COAUTHOR_RULE], identity)
+            message = (
+                "fix(scope): describe the change\n\n"
+                "Co-authored-by: %s <assistant@example.invalid>\n" % identity
+            )
+            self.assertEqual(
+                crh.scan_commit_message(message), [crh.ASSISTANT_COAUTHOR_RULE], identity
+            )
         self.assertEqual(
-            crh.scan_commit_message("fix(scope): x\n\nco-authored-by: GitHub COPILOT <a@b.invalid>"),
-            [crh.ASSISTANT_COAUTHOR_RULE])
+            crh.scan_commit_message(
+                "fix(scope): x\n\nco-authored-by: GitHub COPILOT <a@b.invalid>"
+            ),
+            [crh.ASSISTANT_COAUTHOR_RULE],
+        )
 
     def test_vendor_domain_coauthor_trailer_rejected(self):
         self.assertEqual(
-            crh.scan_commit_message("fix(scope): domain only\n\nCo-authored-by: <noreply@anthropic.com>\n"),
+            crh.scan_commit_message(
+                "fix(scope): domain only\n\nCo-authored-by: <noreply@anthropic.com>\n"
+            ),
             [crh.ASSISTANT_COAUTHOR_RULE],
         )
         for domain in (
@@ -917,8 +981,9 @@ class CommitMessageRuleTest(unittest.TestCase):
                 "Co-authored-by: Contributor <bot@sub.%s>" % domain,
             ):
                 message = "fix(scope): describe the change\n\n%s\n" % trailer
-                self.assertEqual(crh.scan_commit_message(message),
-                                 [crh.ASSISTANT_COAUTHOR_RULE], trailer)
+                self.assertEqual(
+                    crh.scan_commit_message(message), [crh.ASSISTANT_COAUTHOR_RULE], trailer
+                )
 
     def test_human_and_automation_trailers_allowed(self):
         for trailer in (
@@ -948,23 +1013,20 @@ class CommitMessageRuleTest(unittest.TestCase):
             "Co-authored-by: google-labs-stitch[bot] <315546542+google-labs-stitch[bot]@users.noreply.github.com>\n"
             "Co-authored-by: Claude <noreply@anthropic.com>\n"
         )
-        self.assertEqual(crh.scan_commit_message(bot_first),
-                         [crh.ASSISTANT_COAUTHOR_RULE])
+        self.assertEqual(crh.scan_commit_message(bot_first), [crh.ASSISTANT_COAUTHOR_RULE])
 
         assistant_first = (
             "fix(scope): mixed trailers reverse\n\n"
             "Co-authored-by: Windsurf <assistant@example.invalid>\n"
             "Co-authored-by: github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>\n"
         )
-        self.assertEqual(crh.scan_commit_message(assistant_first),
-                         [crh.ASSISTANT_COAUTHOR_RULE])
+        self.assertEqual(crh.scan_commit_message(assistant_first), [crh.ASSISTANT_COAUTHOR_RULE])
 
     def test_commit_msg_mode_blocks_ai_and_allows_human_and_workspace_bots(self):
         tmp = tempfile.mkdtemp(prefix="crh-commit-msg-")
         bad_file = Path(tmp) / "BAD_MSG"
         bad_file.write_text(
-            "feat(hooks): add guard\n\n"
-            "Co-authored-by: Claude Opus 4.6 <noreply@anthropic.com>\n",
+            "feat(hooks): add guard\n\nCo-authored-by: Claude Opus 4.6 <noreply@anthropic.com>\n",
             encoding="utf-8",
         )
         out = run_checker(tmp, "--commit-msg", str(bad_file))
@@ -1044,9 +1106,16 @@ class CommitMessageRuleTest(unittest.TestCase):
 
         # 1. AI co-author trailer is rejected by default.
         bad_commit = subprocess.run(
-            GIT + ["commit", "-q", "-m",
-                   "feat: blocked\n\nCo-authored-by: Claude <noreply@anthropic.com>"],
-            cwd=repo, capture_output=True, text=True,
+            GIT
+            + [
+                "commit",
+                "-q",
+                "-m",
+                "feat: blocked\n\nCo-authored-by: Claude <noreply@anthropic.com>",
+            ],
+            cwd=repo,
+            capture_output=True,
+            text=True,
         )
         self.assertNotEqual(bad_commit.returncode, 0)
         self.assertIn(crh.ASSISTANT_COAUTHOR_RULE, bad_commit.stdout + bad_commit.stderr)
@@ -1054,12 +1123,21 @@ class CommitMessageRuleTest(unittest.TestCase):
         # 2. Strip mode strips AI trailer and allows commit to succeed.
         strip_env = dict(os.environ, TURBOISM_STRIP_COAUTHOR="1")
         stripped_commit = subprocess.run(
-            GIT + ["commit", "-q", "-m",
-                   "feat: stripped\n\nCo-authored-by: Claude <noreply@anthropic.com>"],
-            cwd=repo, env=strip_env, capture_output=True, text=True,
+            GIT
+            + [
+                "commit",
+                "-q",
+                "-m",
+                "feat: stripped\n\nCo-authored-by: Claude <noreply@anthropic.com>",
+            ],
+            cwd=repo,
+            env=strip_env,
+            capture_output=True,
+            text=True,
         )
-        self.assertEqual(stripped_commit.returncode, 0,
-                         stripped_commit.stdout + stripped_commit.stderr)
+        self.assertEqual(
+            stripped_commit.returncode, 0, stripped_commit.stdout + stripped_commit.stderr
+        )
         committed_msg = run_git(repo, "log", "-1", "--pretty=%B").stdout
         self.assertNotIn("Claude", committed_msg)
         self.assertIn("feat: stripped", committed_msg)
@@ -1073,12 +1151,19 @@ class CommitMessageRuleTest(unittest.TestCase):
             GIT_AUTHOR_EMAIL="google-labs-stitch[bot]@users.noreply.github.com",
         )
         bot_commit = subprocess.run(
-            GIT + ["commit", "-q", "-m",
-                   "chore: bot commit\n\nCo-authored-by: Jane Doe <jane@example.com>"],
-            cwd=repo, env=bot_env, capture_output=True, text=True,
+            GIT
+            + [
+                "commit",
+                "-q",
+                "-m",
+                "chore: bot commit\n\nCo-authored-by: Jane Doe <jane@example.com>",
+            ],
+            cwd=repo,
+            env=bot_env,
+            capture_output=True,
+            text=True,
         )
-        self.assertEqual(bot_commit.returncode, 0,
-                         bot_commit.stdout + bot_commit.stderr)
+        self.assertEqual(bot_commit.returncode, 0, bot_commit.stdout + bot_commit.stderr)
 
     def test_outgoing_push_rejects_assistant_trailer(self):
         repo = fresh_repo(tempfile.mkdtemp(prefix="crh-coauthor-"))
@@ -1088,7 +1173,8 @@ class CommitMessageRuleTest(unittest.TestCase):
         tip = commit_all(
             repo,
             "fix(scope): landed with attribution\n\n"
-            "Co-authored-by: Copilot <223556219+assistant@example.invalid>")
+            "Co-authored-by: Copilot <223556219+assistant@example.invalid>",
+        )
         out = run_checker(repo, "--outgoing", base + ".." + tip)
         self.assertEqual(out.returncode, 1, out.stdout + out.stderr)
         self.assertIn(tip + ": " + crh.ASSISTANT_COAUTHOR_RULE, out.stdout)

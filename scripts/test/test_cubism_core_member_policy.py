@@ -27,10 +27,27 @@ from cubism_core_policy import (  # noqa: E402
 
 INVENTORY_DIR = ROOT / "compatibility/cubism/core-api/observed"
 VERSIONS = (
-    "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06",
-    "5.1.00", "5.1.01", "5.1.02", "5.1.03",
-    "5.2.00", "5.2.01", "5.2.02", "5.2.03",
-    "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05",
+    "5.0.00",
+    "5.0.01",
+    "5.0.02",
+    "5.0.03",
+    "5.0.04",
+    "5.0.05",
+    "5.0.06",
+    "5.1.00",
+    "5.1.01",
+    "5.1.02",
+    "5.1.03",
+    "5.2.00",
+    "5.2.01",
+    "5.2.02",
+    "5.2.03",
+    "5.3.00",
+    "5.3.01",
+    "5.3.02",
+    "5.3.03",
+    "5.3.04",
+    "5.3.05",
 )
 POLICY = ROOT / "compatibility/cubism/core-api/policy/cubism-core-member-policy.json"
 
@@ -74,7 +91,9 @@ def member(
 
 def main() -> int:
     expected_paths = {INVENTORY_DIR / f"cubism-core-{version}.json" for version in VERSIONS}
-    require(set(INVENTORY_DIR.glob("*.json")) == expected_paths, "Core inventory version set drifted")
+    require(
+        set(INVENTORY_DIR.glob("*.json")) == expected_paths, "Core inventory version set drifted"
+    )
     inventories = [load_inventory(path) for path in sorted(expected_paths)]
     policy = load_policy(POLICY)
     validated, classified = validate_policy(policy, inventories)
@@ -89,8 +108,16 @@ def main() -> int:
         validated["summary"]["versions"]
         == {
             version: {
-                "classCount": 17 if version.startswith(("5.0.", "5.1.")) else 22 if version.startswith("5.2.") else 27,
-                "publicCallableCount": 111 if version.startswith(("5.0.", "5.1.")) else 158 if version.startswith("5.2.") else 194,
+                "classCount": 17
+                if version.startswith(("5.0.", "5.1."))
+                else 22
+                if version.startswith("5.2.")
+                else 27,
+                "publicCallableCount": 111
+                if version.startswith(("5.0.", "5.1."))
+                else 158
+                if version.startswith("5.2.")
+                else 194,
                 "publicFieldCount": 43 if version.startswith("5.3.") else 19,
             }
             for version in VERSIONS
@@ -108,15 +135,13 @@ def main() -> int:
 
     set_opacity = member(classified, "CubismPartView", "setOpacity", "(F)V")
     require(
-        set_opacity["category"] == "MODEL_WRITE"
-        and set_opacity["lifecycle"] == "BEFORE_ON_AFTER",
+        set_opacity["category"] == "MODEL_WRITE" and set_opacity["lifecycle"] == "BEFORE_ON_AFTER",
         "setOpacity policy drifted",
     )
 
     update = member(classified, "CubismModel", "update", "()V")
     require(
-        update["category"] == "EVALUATION"
-        and update["lifecycle"] == "BEFORE_ON_AFTER",
+        update["category"] == "EVALUATION" and update["lifecycle"] == "BEFORE_ON_AFTER",
         "model update policy drifted",
     )
 
@@ -127,8 +152,7 @@ def main() -> int:
         "()[F",
     )
     require(
-        drawable_vertices["category"] == "MODEL_READ"
-        and drawable_vertices["exposure"] == "MODEL",
+        drawable_vertices["category"] == "MODEL_READ" and drawable_vertices["exposure"] == "MODEL",
         "drawable geometry policy drifted",
     )
 
@@ -154,8 +178,7 @@ def main() -> int:
     ):
         restricted = member(classified, owner_suffix, name, descriptor)
         require(
-            restricted["category"] == "RUNTIME_INTERNAL"
-            and restricted["exposure"] == "INTERNAL",
+            restricted["category"] == "RUNTIME_INTERNAL" and restricted["exposure"] == "INTERNAL",
             f"restricted policy drifted for {owner_suffix}#{name}",
         )
 
@@ -181,8 +204,7 @@ def main() -> int:
 
     generated_java = render_java_catalog(validated, classified)
     require(
-        generated_java
-        == render_java_catalog(reversed_policy, reversed_classified),
+        generated_java == render_java_catalog(reversed_policy, reversed_classified),
         "generated Java catalog depends on inventory argument ordering",
     )
     require(

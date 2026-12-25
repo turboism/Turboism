@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Unit tests for cross-platform OS confinement and audit-hook hardening in _runtime.py."""
+
 from __future__ import annotations
 
 import ctypes
@@ -26,7 +27,9 @@ def _load_runtime_module():
 
 
 class _FakeLibc:
-    def __init__(self, *, abi: int = 4, fail_prctl: bool = False, fail_restrict: bool = False) -> None:
+    def __init__(
+        self, *, abi: int = 4, fail_prctl: bool = False, fail_restrict: bool = False
+    ) -> None:
         self.abi = abi
         self.fail_prctl = fail_prctl
         self.fail_restrict = fail_restrict
@@ -45,7 +48,9 @@ class _FakeLibc:
                 self.calls.append(("landlock_version", ()))
                 return self.abi
             attr_obj = attr_ptr._obj
-            self.ruleset_attrs.append((attr_obj.handled_access_fs, attr_obj.handled_access_net, size))
+            self.ruleset_attrs.append(
+                (attr_obj.handled_access_fs, attr_obj.handled_access_net, size)
+            )
             self.calls.append(("landlock_create_ruleset", (size, flags)))
             return 42
         if num == 445:  # landlock_add_rule
@@ -68,7 +73,9 @@ class _FakeLibc:
                     attr_obj.allowed_access,
                 )
             )
-            self.calls.append(("landlock_add_rule", (ruleset_fd.value, rule_type.value, attr_obj.parent_fd)))
+            self.calls.append(
+                ("landlock_add_rule", (ruleset_fd.value, rule_type.value, attr_obj.parent_fd))
+            )
             return 0
         if num == 446:  # landlock_restrict_self
             ruleset_fd, _flags = args
@@ -122,7 +129,9 @@ class PythonWorkerSandboxUnitTest(unittest.TestCase):
         )
 
         # Verify path rules: /, /tmp/ws, /tmp/sock, /tmp/plugin, /dev/null
-        rule_paths = [opened[parent_fd].replace("\\", "/") for (_rs, parent_fd, _acc) in libc.path_rules]
+        rule_paths = [
+            opened[parent_fd].replace("\\", "/") for (_rs, parent_fd, _acc) in libc.path_rules
+        ]
         self.assertEqual(rule_paths, ["/", "/tmp/ws", "/tmp/sock", "/tmp/plugin", "/dev/null"])
         # Root rule must be read-only (no WRITE_FILE)
         self.assertEqual(libc.path_rules[0][2] & self.rt._LANDLOCK_ACCESS_FS_WRITE_FILE, 0)
@@ -214,7 +223,9 @@ class PythonWorkerSandboxUnitTest(unittest.TestCase):
             [(42, 42424, self.rt._LANDLOCK_ACCESS_NET_CONNECT_TCP)],
         )
 
-    def test_windows_job_acl_reports_unconfined_and_does_not_hold_job_handle_in_worker(self) -> None:
+    def test_windows_job_acl_reports_unconfined_and_does_not_hold_job_handle_in_worker(
+        self,
+    ) -> None:
         self.assertFalse(hasattr(self.rt, "_WINDOWS_JOB_HANDLE"))
         self.assertFalse(hasattr(self.rt, "_apply_windows_job_object"))
         code = f"""
@@ -230,7 +241,9 @@ assert confined is False, f"Expected os_confined=False, got {{confined}}"
 assert backend == "windows-job-acl", f"Expected windows-job-acl, got {{backend}}"
 print("WINDOWS_UNCONFINED_OK")
 """
-        proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)
+        proc = subprocess.run(
+            [sys.executable, "-c", code], capture_output=True, text=True, check=False
+        )
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertIn("WINDOWS_UNCONFINED_OK", proc.stdout)
 
@@ -250,11 +263,15 @@ except RuntimeError as exc:
 else:
     raise AssertionError("Expected RuntimeError for windows-job-acl under fail-closed")
 """
-        proc_fc = subprocess.run([sys.executable, "-c", code_fail_closed], capture_output=True, text=True, check=False)
+        proc_fc = subprocess.run(
+            [sys.executable, "-c", code_fail_closed], capture_output=True, text=True, check=False
+        )
         self.assertEqual(proc_fc.returncode, 0, proc_fc.stderr)
         self.assertIn("WINDOWS_FAIL_CLOSED_OK", proc_fc.stdout)
 
-    def test_audit_hook_blocks_symlink_raw_fd_dir_fd_cross_worker_shm_and_process_spawn(self) -> None:
+    def test_audit_hook_blocks_symlink_raw_fd_dir_fd_cross_worker_shm_and_process_spawn(
+        self,
+    ) -> None:
         with tempfile.TemporaryDirectory() as root_tmp:
             root = Path(root_tmp)
             workers_root = root / "workers"
@@ -352,7 +369,9 @@ os.close(raw_rw_fd)
 os.close(outside_dir_fd)
 print("AUDIT_HARDENING_OK")
 """
-            proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)
+            proc = subprocess.run(
+                [sys.executable, "-c", code], capture_output=True, text=True, check=False
+            )
             self.assertEqual(proc.returncode, 0, proc.stderr)
             self.assertIn("AUDIT_HARDENING_OK", proc.stdout)
             self.assertEqual(outside_file.read_text(encoding="utf-8"), "original")
@@ -430,7 +449,9 @@ shutil.copyfile(plugin_dir / "plugin.json", outside_dir / "copied-manifest.json"
 assert (outside_dir / "copied-manifest.json").read_text(encoding="utf-8") == '{{"id":"my-plugin"}}'
 print("READ_ONLY_ROOTS_OK")
 """
-            proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)
+            proc = subprocess.run(
+                [sys.executable, "-c", code], capture_output=True, text=True, check=False
+            )
             self.assertEqual(proc.returncode, 0, proc.stderr)
             self.assertIn("READ_ONLY_ROOTS_OK", proc.stdout)
             self.assertEqual(manifest.read_text(encoding="utf-8"), '{"id":"my-plugin"}')
@@ -515,7 +536,9 @@ with open(ok_file, "w", encoding="utf-8") as fh:
 assert ok_file.read_text(encoding="utf-8") == "ok"
 print("SEALED_AUDIT_HOOK_OK")
 """
-            proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)
+            proc = subprocess.run(
+                [sys.executable, "-c", code], capture_output=True, text=True, check=False
+            )
             self.assertEqual(proc.returncode, 0, proc.stderr)
             self.assertIn("SEALED_AUDIT_HOOK_OK", proc.stdout)
             self.assertFalse(outside_canary.exists())
@@ -539,7 +562,9 @@ except RuntimeError as exc:
 else:
     raise AssertionError("Expected RuntimeError in fail-closed mode")
 """
-        proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)
+        proc = subprocess.run(
+            [sys.executable, "-c", code], capture_output=True, text=True, check=False
+        )
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertIn("FAIL_CLOSED_OK", proc.stdout)
 
@@ -593,11 +618,15 @@ t.join(timeout=3.0)
 assert caught == ["cancelled"], f"Expected ScriptCancelledError, got {{caught}}"
 print("CTYPES_AND_CANCEL_OK")
 """
-        proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)
+        proc = subprocess.run(
+            [sys.executable, "-c", code], capture_output=True, text=True, check=False
+        )
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertIn("CTYPES_AND_CANCEL_OK", proc.stdout)
 
-    def test_live_linux_landlock_blocks_raw_os_open_outside_allowed_roots_when_kernel_supports_it(self) -> None:
+    def test_live_linux_landlock_blocks_raw_os_open_outside_allowed_roots_when_kernel_supports_it(
+        self,
+    ) -> None:
         lsm_path = Path("/sys/kernel/security/lsm")
         if not sys.platform.startswith("linux") or not lsm_path.is_file():
             self.skipTest("Linux LSM list not available")
@@ -634,7 +663,9 @@ os.write(fd, b"ok")
 os.close(fd)
 print("LIVE_LANDLOCK_OK")
 """
-            proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)
+            proc = subprocess.run(
+                [sys.executable, "-c", code], capture_output=True, text=True, check=False
+            )
             self.assertEqual(proc.returncode, 0, proc.stderr)
             self.assertIn("LIVE_LANDLOCK_OK", proc.stdout)
 

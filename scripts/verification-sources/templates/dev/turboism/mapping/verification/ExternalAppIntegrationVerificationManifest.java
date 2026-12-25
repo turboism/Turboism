@@ -16,164 +16,164 @@ import java.util.Set;
 public final class ExternalAppIntegrationVerificationManifest {
 
     /** Cubism version reported for the reviewed 5.1.00 artifact. */
-    public static final String CUBISM_VERSION_5_1_00 = "${record:cubism-5.1.00-integration-external-app.json:cubismVersion}";
+    public static final String CUBISM_VERSION_5_1_00 =
+            "${record:cubism-5.1.00-integration-external-app.json:cubismVersion}";
     /** Cubism version reported for the reviewed 5.1.01 artifact. */
-    public static final String CUBISM_VERSION_5_1_01 = "${record:cubism-5.1.01-integration-external-app.json:cubismVersion}";
+    public static final String CUBISM_VERSION_5_1_01 =
+            "${record:cubism-5.1.01-integration-external-app.json:cubismVersion}";
     /** Cubism version reported for the reviewed 5.1.02 artifact. */
-    public static final String CUBISM_VERSION_5_1_02 = "${record:cubism-5.1.02-integration-external-app.json:cubismVersion}";
+    public static final String CUBISM_VERSION_5_1_02 =
+            "${record:cubism-5.1.02-integration-external-app.json:cubismVersion}";
     /** Cubism version reported for the reviewed 5.1.03 artifact. */
-    public static final String CUBISM_VERSION_5_1_03 = "${record:cubism-5.1.03-integration-external-app.json:cubismVersion}";
+    public static final String CUBISM_VERSION_5_1_03 =
+            "${record:cubism-5.1.03-integration-external-app.json:cubismVersion}";
     /** Cubism version reported for the reviewed 5.2.00 artifact. */
-    public static final String CUBISM_VERSION_5_2_00 = "${record:cubism-5.2.00-integration-external-app.json:cubismVersion}";
+    public static final String CUBISM_VERSION_5_2_00 =
+            "${record:cubism-5.2.00-integration-external-app.json:cubismVersion}";
     /** Cubism version reported for the reviewed 5.2.01 artifact. */
-    public static final String CUBISM_VERSION_5_2_01 = "${record:cubism-5.2.01-integration-external-app.json:cubismVersion}";
+    public static final String CUBISM_VERSION_5_2_01 =
+            "${record:cubism-5.2.01-integration-external-app.json:cubismVersion}";
     /** Cubism version reported for the reviewed 5.2.02 artifact. */
-    public static final String CUBISM_VERSION_5_2_02 = "${record:cubism-5.2.02-integration-external-app.json:cubismVersion}";
+    public static final String CUBISM_VERSION_5_2_02 =
+            "${record:cubism-5.2.02-integration-external-app.json:cubismVersion}";
     /** Cubism version reported for the reviewed 5.2.03 artifact. */
-    public static final String CUBISM_VERSION_5_2_03 = "${record:cubism-5.2.03-integration-external-app.json:cubismVersion}";
+    public static final String CUBISM_VERSION_5_2_03 =
+            "${record:cubism-5.2.03-integration-external-app.json:cubismVersion}";
     /** Cubism version reported for the reviewed 5.3.00 artifact. */
-    public static final String CUBISM_VERSION_5_3_00 = "${record:cubism-5.3.00-integration-external-app.json:cubismVersion}";
+    public static final String CUBISM_VERSION_5_3_00 =
+            "${record:cubism-5.3.00-integration-external-app.json:cubismVersion}";
     /** Cubism version reported for the reviewed 5.3.01 artifact. */
-    public static final String CUBISM_VERSION_5_3_01 = "${record:cubism-5.3.01-integration-external-app.json:cubismVersion}";
+    public static final String CUBISM_VERSION_5_3_01 =
+            "${record:cubism-5.3.01-integration-external-app.json:cubismVersion}";
     /** Cubism version reported for the reviewed 5.3.02 artifact. */
-    public static final String CUBISM_VERSION_5_3_02 = "${record:cubism-5.3.02-integration-external-app.json:cubismVersion}";
+    public static final String CUBISM_VERSION_5_3_02 =
+            "${record:cubism-5.3.02-integration-external-app.json:cubismVersion}";
     /** Cubism version reported for the reviewed 5.3.03 artifact. */
-    public static final String CUBISM_VERSION_5_3_03 = "${record:cubism-5.3.03-integration-external-app.json:cubismVersion}";
+    public static final String CUBISM_VERSION_5_3_03 =
+            "${record:cubism-5.3.03-integration-external-app.json:cubismVersion}";
     /** Cubism version reported for the reviewed 5.3.04 artifact. */
-    public static final String CUBISM_VERSION_5_3_04 = "${record:cubism-5.3.04-integration-external-app.json:cubismVersion}";
+    public static final String CUBISM_VERSION_5_3_04 =
+            "${record:cubism-5.3.04-integration-external-app.json:cubismVersion}";
     /** Cubism version reported for the reviewed 5.3.05 artifact. */
-    public static final String CUBISM_VERSION_5_3_05 = "${record:cubism-5.3.05-integration-external-app.json:cubismVersion}";
+    public static final String CUBISM_VERSION_5_3_05 =
+            "${record:cubism-5.3.05-integration-external-app.json:cubismVersion}";
 
     /** Reviewed record admitted for exact Cubism 5.1.00. */
     public static final ReviewedSliceRecord RECORD_5_1_00 = new ReviewedSliceRecord(
-        ReviewedHostArtifacts.CUBISM_5_1_00,
-        "${record:cubism-5.1.00-integration-external-app.json:verificationId}",
-        CUBISM_VERSION_5_1_00,
-        "${record:cubism-5.1.00-integration-external-app.json:profileId}"
-    );
+            ReviewedHostArtifacts.CUBISM_5_1_00,
+            "${record:cubism-5.1.00-integration-external-app.json:verificationId}",
+            CUBISM_VERSION_5_1_00,
+            "${record:cubism-5.1.00-integration-external-app.json:profileId}");
     /** Reviewed record admitted for exact Cubism 5.1.01. */
     public static final ReviewedSliceRecord RECORD_5_1_01 = new ReviewedSliceRecord(
-        ReviewedHostArtifacts.CUBISM_5_1_01,
-        "${record:cubism-5.1.01-integration-external-app.json:verificationId}",
-        CUBISM_VERSION_5_1_01,
-        "${record:cubism-5.1.01-integration-external-app.json:profileId}"
-    );
+            ReviewedHostArtifacts.CUBISM_5_1_01,
+            "${record:cubism-5.1.01-integration-external-app.json:verificationId}",
+            CUBISM_VERSION_5_1_01,
+            "${record:cubism-5.1.01-integration-external-app.json:profileId}");
     /** Reviewed record admitted for exact Cubism 5.1.02. */
     public static final ReviewedSliceRecord RECORD_5_1_02 = new ReviewedSliceRecord(
-        ReviewedHostArtifacts.CUBISM_5_1_02,
-        "${record:cubism-5.1.02-integration-external-app.json:verificationId}",
-        CUBISM_VERSION_5_1_02,
-        "${record:cubism-5.1.02-integration-external-app.json:profileId}"
-    );
+            ReviewedHostArtifacts.CUBISM_5_1_02,
+            "${record:cubism-5.1.02-integration-external-app.json:verificationId}",
+            CUBISM_VERSION_5_1_02,
+            "${record:cubism-5.1.02-integration-external-app.json:profileId}");
     /** Reviewed record admitted for exact Cubism 5.1.03. */
     public static final ReviewedSliceRecord RECORD_5_1_03 = new ReviewedSliceRecord(
-        ReviewedHostArtifacts.CUBISM_5_1_03,
-        "${record:cubism-5.1.03-integration-external-app.json:verificationId}",
-        CUBISM_VERSION_5_1_03,
-        "${record:cubism-5.1.03-integration-external-app.json:profileId}"
-    );
+            ReviewedHostArtifacts.CUBISM_5_1_03,
+            "${record:cubism-5.1.03-integration-external-app.json:verificationId}",
+            CUBISM_VERSION_5_1_03,
+            "${record:cubism-5.1.03-integration-external-app.json:profileId}");
     /** Reviewed record admitted for exact Cubism 5.2.00. */
     public static final ReviewedSliceRecord RECORD_5_2_00 = new ReviewedSliceRecord(
-        ReviewedHostArtifacts.CUBISM_5_2_00,
-        "${record:cubism-5.2.00-integration-external-app.json:verificationId}",
-        CUBISM_VERSION_5_2_00,
-        "${record:cubism-5.2.00-integration-external-app.json:profileId}"
-    );
+            ReviewedHostArtifacts.CUBISM_5_2_00,
+            "${record:cubism-5.2.00-integration-external-app.json:verificationId}",
+            CUBISM_VERSION_5_2_00,
+            "${record:cubism-5.2.00-integration-external-app.json:profileId}");
     /** Reviewed record admitted for exact Cubism 5.2.01. */
     public static final ReviewedSliceRecord RECORD_5_2_01 = new ReviewedSliceRecord(
-        ReviewedHostArtifacts.CUBISM_5_2_01,
-        "${record:cubism-5.2.01-integration-external-app.json:verificationId}",
-        CUBISM_VERSION_5_2_01,
-        "${record:cubism-5.2.01-integration-external-app.json:profileId}"
-    );
+            ReviewedHostArtifacts.CUBISM_5_2_01,
+            "${record:cubism-5.2.01-integration-external-app.json:verificationId}",
+            CUBISM_VERSION_5_2_01,
+            "${record:cubism-5.2.01-integration-external-app.json:profileId}");
     /** Reviewed record admitted for exact Cubism 5.2.02. */
     public static final ReviewedSliceRecord RECORD_5_2_02 = new ReviewedSliceRecord(
-        ReviewedHostArtifacts.CUBISM_5_2_02,
-        "${record:cubism-5.2.02-integration-external-app.json:verificationId}",
-        CUBISM_VERSION_5_2_02,
-        "${record:cubism-5.2.02-integration-external-app.json:profileId}"
-    );
+            ReviewedHostArtifacts.CUBISM_5_2_02,
+            "${record:cubism-5.2.02-integration-external-app.json:verificationId}",
+            CUBISM_VERSION_5_2_02,
+            "${record:cubism-5.2.02-integration-external-app.json:profileId}");
     /** Reviewed record admitted for exact Cubism 5.2.03. */
     public static final ReviewedSliceRecord RECORD_5_2_03 = new ReviewedSliceRecord(
-        ReviewedHostArtifacts.CUBISM_5_2_03,
-        "${record:cubism-5.2.03-integration-external-app.json:verificationId}",
-        CUBISM_VERSION_5_2_03,
-        "${record:cubism-5.2.03-integration-external-app.json:profileId}"
-    );
+            ReviewedHostArtifacts.CUBISM_5_2_03,
+            "${record:cubism-5.2.03-integration-external-app.json:verificationId}",
+            CUBISM_VERSION_5_2_03,
+            "${record:cubism-5.2.03-integration-external-app.json:profileId}");
     /** Reviewed record admitted for exact Cubism 5.3.00. */
     public static final ReviewedSliceRecord RECORD_5_3_00 = new ReviewedSliceRecord(
-        ReviewedHostArtifacts.CUBISM_5_3_00,
-        "${record:cubism-5.3.00-integration-external-app.json:verificationId}",
-        CUBISM_VERSION_5_3_00,
-        "${record:cubism-5.3.00-integration-external-app.json:profileId}"
-    );
+            ReviewedHostArtifacts.CUBISM_5_3_00,
+            "${record:cubism-5.3.00-integration-external-app.json:verificationId}",
+            CUBISM_VERSION_5_3_00,
+            "${record:cubism-5.3.00-integration-external-app.json:profileId}");
     /** Reviewed record admitted for exact Cubism 5.3.01. */
     public static final ReviewedSliceRecord RECORD_5_3_01 = new ReviewedSliceRecord(
-        ReviewedHostArtifacts.CUBISM_5_3_01,
-        "${record:cubism-5.3.01-integration-external-app.json:verificationId}",
-        CUBISM_VERSION_5_3_01,
-        "${record:cubism-5.3.01-integration-external-app.json:profileId}"
-    );
+            ReviewedHostArtifacts.CUBISM_5_3_01,
+            "${record:cubism-5.3.01-integration-external-app.json:verificationId}",
+            CUBISM_VERSION_5_3_01,
+            "${record:cubism-5.3.01-integration-external-app.json:profileId}");
     /** Reviewed record admitted for exact Cubism 5.3.02. */
     public static final ReviewedSliceRecord RECORD_5_3_02 = new ReviewedSliceRecord(
-        ReviewedHostArtifacts.CUBISM_5_3_02,
-        "${record:cubism-5.3.02-integration-external-app.json:verificationId}",
-        CUBISM_VERSION_5_3_02,
-        "${record:cubism-5.3.02-integration-external-app.json:profileId}"
-    );
+            ReviewedHostArtifacts.CUBISM_5_3_02,
+            "${record:cubism-5.3.02-integration-external-app.json:verificationId}",
+            CUBISM_VERSION_5_3_02,
+            "${record:cubism-5.3.02-integration-external-app.json:profileId}");
     /** Reviewed record admitted for exact Cubism 5.3.03. */
     public static final ReviewedSliceRecord RECORD_5_3_03 = new ReviewedSliceRecord(
-        ReviewedHostArtifacts.CUBISM_5_3_03,
-        "${record:cubism-5.3.03-integration-external-app.json:verificationId}",
-        CUBISM_VERSION_5_3_03,
-        "${record:cubism-5.3.03-integration-external-app.json:profileId}"
-    );
+            ReviewedHostArtifacts.CUBISM_5_3_03,
+            "${record:cubism-5.3.03-integration-external-app.json:verificationId}",
+            CUBISM_VERSION_5_3_03,
+            "${record:cubism-5.3.03-integration-external-app.json:profileId}");
     /** Reviewed record admitted for exact Cubism 5.3.04. */
     public static final ReviewedSliceRecord RECORD_5_3_04 = new ReviewedSliceRecord(
-        ReviewedHostArtifacts.CUBISM_5_3_04,
-        "${record:cubism-5.3.04-integration-external-app.json:verificationId}",
-        CUBISM_VERSION_5_3_04,
-        "${record:cubism-5.3.04-integration-external-app.json:profileId}"
-    );
+            ReviewedHostArtifacts.CUBISM_5_3_04,
+            "${record:cubism-5.3.04-integration-external-app.json:verificationId}",
+            CUBISM_VERSION_5_3_04,
+            "${record:cubism-5.3.04-integration-external-app.json:profileId}");
     /** Reviewed record admitted for exact Cubism 5.3.05. */
     public static final ReviewedSliceRecord RECORD_5_3_05 = new ReviewedSliceRecord(
-        ReviewedHostArtifacts.CUBISM_5_3_05,
-        "${record:cubism-5.3.05-integration-external-app.json:verificationId}",
-        CUBISM_VERSION_5_3_05,
-        "${record:cubism-5.3.05-integration-external-app.json:profileId}"
-    );
-    private static final List<ReviewedSliceRecord> RECORDS = List.of(
-        RECORD_5_1_00,
-        RECORD_5_1_01,
-        RECORD_5_1_02,
-        RECORD_5_1_03,
-        RECORD_5_2_00,
-        RECORD_5_2_01,
-        RECORD_5_2_02,
-        RECORD_5_2_03,
-        RECORD_5_3_00,
-        RECORD_5_3_01,
-        RECORD_5_3_02,
-        RECORD_5_3_03,
-        RECORD_5_3_04,
-        RECORD_5_3_05
-    );
+            ReviewedHostArtifacts.CUBISM_5_3_05,
+            "${record:cubism-5.3.05-integration-external-app.json:verificationId}",
+            CUBISM_VERSION_5_3_05,
+            "${record:cubism-5.3.05-integration-external-app.json:profileId}");
 
-    public static final String ADAPTER_SLICE_ID = "${record:cubism-5.2.03-integration-external-app.json:adapterSliceId}";
+    private static final List<ReviewedSliceRecord> RECORDS = List.of(
+            RECORD_5_1_00,
+            RECORD_5_1_01,
+            RECORD_5_1_02,
+            RECORD_5_1_03,
+            RECORD_5_2_00,
+            RECORD_5_2_01,
+            RECORD_5_2_02,
+            RECORD_5_2_03,
+            RECORD_5_3_00,
+            RECORD_5_3_01,
+            RECORD_5_3_02,
+            RECORD_5_3_03,
+            RECORD_5_3_04,
+            RECORD_5_3_05);
+
+    public static final String ADAPTER_SLICE_ID =
+            "${record:cubism-5.2.03-integration-external-app.json:adapterSliceId}";
     public static final String CAPABILITY_ID = "cubism.integration.external-app.command";
     public static final Set<String> CAPABILITY_IDS = Set.of(CAPABILITY_ID);
     public static final Set<String> REQUIRED_ALIASES = Set.of(
-        "cubism.editor-command.external-app.companion",
-        "cubism.editor-command.external-app.connected",
-        "cubism.editor-command.external-app.get-port",
-        "cubism.editor-command.external-app.get-remote",
-        "cubism.editor-command.external-app.instance",
-        "cubism.editor-command.external-app.manager",
-        "cubism.editor-command.external-app.set-port",
-        "cubism.editor-command.external-app.set-remote",
-        "cubism.editor-command.external-app.start",
-        "cubism.editor-command.external-app.stop"
-    );
+            "cubism.editor-command.external-app.companion",
+            "cubism.editor-command.external-app.connected",
+            "cubism.editor-command.external-app.get-port",
+            "cubism.editor-command.external-app.get-remote",
+            "cubism.editor-command.external-app.instance",
+            "cubism.editor-command.external-app.manager",
+            "cubism.editor-command.external-app.set-port",
+            "cubism.editor-command.external-app.set-remote",
+            "cubism.editor-command.external-app.start",
+            "cubism.editor-command.external-app.stop");
 
     static PinnedVerifiedResolverWorkflow.Manifest forArtifact(final HostArtifactDigest artifact) {
         final ReviewedSliceRecord record =
@@ -191,11 +191,10 @@ public final class ExternalAppIntegrationVerificationManifest {
     public static AdmissionEvidence admissionForArtifact(final HostArtifactDigest artifact) {
         final PinnedVerifiedResolverWorkflow.Manifest manifest = forArtifact(artifact);
         return new AdmissionEvidence(
-            manifest.cubismVersion(),
-            manifest.artifactSize(),
-            manifest.artifactSha256(),
-            manifest.adapterSliceId()
-        );
+                manifest.cubismVersion(),
+                manifest.artifactSize(),
+                manifest.artifactSha256(),
+                manifest.adapterSliceId());
     }
 
     /**
@@ -207,13 +206,7 @@ public final class ExternalAppIntegrationVerificationManifest {
      * @param adapterSliceId the adapter slice identity
      */
     public record AdmissionEvidence(
-        String cubismVersion,
-        long artifactSize,
-        String artifactSha256,
-        String adapterSliceId
-    ) {
-    }
+            String cubismVersion, long artifactSize, String artifactSha256, String adapterSliceId) {}
 
-    private ExternalAppIntegrationVerificationManifest() {
-    }
+    private ExternalAppIntegrationVerificationManifest() {}
 }

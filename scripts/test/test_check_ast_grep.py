@@ -24,7 +24,7 @@ SCRIPTS_DIR = Path(__file__).resolve().parents[1]
 CHECKER = SCRIPTS_DIR / "check_ast_grep.py"
 EXPECTED_CONFIG = "tooling/ast-grep/sgconfig.yml"
 
-FAKE_BINARY = '''#!{python}
+FAKE_BINARY = """#!{python}
 import json, os, sys
 argv = sys.argv[1:]
 with open(os.environ["FAKE_AST_GREP_RECORD"], "a", encoding="utf-8") as handle:
@@ -38,7 +38,7 @@ if argv and argv[0] == "test":
 if argv and argv[0] == "scan":
     sys.exit({scan_exit})
 sys.exit(0)
-'''
+"""
 
 
 class FakePath:
@@ -51,7 +51,15 @@ class FakePath:
         self.record = self.root / "record.jsonl"
         self.record.touch()
 
-    def install(self, name, version="ast-grep 0.45.3\n", version_exit=0, test_exit=0, scan_exit=0, warning=""):
+    def install(
+        self,
+        name,
+        version="ast-grep 0.45.3\n",
+        version_exit=0,
+        test_exit=0,
+        scan_exit=0,
+        warning="",
+    ):
         target = self.bin / name
         target.write_text(
             FAKE_BINARY.format(

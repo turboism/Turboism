@@ -1,4 +1,5 @@
 """Strict JSON contracts shared by Turboism release commands."""
+
 from __future__ import annotations
 
 import hashlib

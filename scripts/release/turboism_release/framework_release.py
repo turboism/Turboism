@@ -98,9 +98,7 @@ def load_identity(receipt: Path) -> dict:
         isinstance(identity["version"], str) and identity["version"].isascii(),
         "invalid receipt version",
     )
-    require(
-        identity["channel"] in ("stable", "beta", "nightly"), "invalid receipt channel"
-    )
+    require(identity["channel"] in ("stable", "beta", "nightly"), "invalid receipt channel")
     require(
         integer(identity["buildNumber"], 9007199254740991, 1),
         "invalid receipt build number",
@@ -142,17 +140,9 @@ def archive_for(dist: Path, version: str) -> Path:
 
 def _agent_member(archive: Path) -> bytes:
     with zipfile.ZipFile(archive) as package:
-        info = (
-            package.getinfo(AGENT_MEMBER)
-            if AGENT_MEMBER in package.namelist()
-            else None
-        )
-        require(
-            info is not None, "the release ZIP does not contain the framework agent"
-        )
-        require(
-            info.file_size <= MAX_AGENT, "the framework agent exceeds the bounded size"
-        )
+        info = package.getinfo(AGENT_MEMBER) if AGENT_MEMBER in package.namelist() else None
+        require(info is not None, "the release ZIP does not contain the framework agent")
+        require(info.file_size <= MAX_AGENT, "the framework agent exceeds the bounded size")
         return package.read(info)
 
 
@@ -205,9 +195,7 @@ def require_matching_keyring(keyring: dict, provided: Path | None) -> None:
     """A caller-supplied keyring must be exactly the shipped one; the package is the authority."""
     if provided is None:
         return
-    supplied = trusted_keyring(
-        read_bytes(Path(provided), 16384).decode("utf-8", errors="strict")
-    )
+    supplied = trusted_keyring(read_bytes(Path(provided), 16384).decode("utf-8", errors="strict"))
     require(
         canonical_bytes(supplied) == canonical_bytes(keyring),
         "provided client keyring differs from the one shipped inside the candidate agent",
@@ -218,11 +206,7 @@ def require_matching_keyring(keyring: dict, provided: Path | None) -> None:
 
 
 def _artifact(entries, name):
-    matches = [
-        entry
-        for entry in entries
-        if isinstance(entry, dict) and entry.get("name") == name
-    ]
+    matches = [entry for entry in entries if isinstance(entry, dict) and entry.get("name") == name]
     require(len(matches) == 1, f"audited evidence must describe exactly one {name}")
     return matches[0]
 
@@ -290,17 +274,13 @@ def adapt_candidate(
         artifacts = manifest.get("artifacts")
     require(isinstance(artifacts, list), "audited evidence has no artifact list")
     artifact = _artifact(artifacts, archive.name)
-    require(
-        integer(artifact.get("size"), MAX_ARCHIVE, 1), "audited ZIP size is invalid"
-    )
+    require(integer(artifact.get("size"), MAX_ARCHIVE, 1), "audited ZIP size is invalid")
     require(
         isinstance(artifact.get("sha256"), str)
         and re.fullmatch(r"[a-f0-9]{64}", artifact["sha256"]) is not None,
         "audited ZIP digest is invalid",
     )
-    require(
-        artifact["size"] == size, "ZIP size differs from the audited candidate evidence"
-    )
+    require(artifact["size"] == size, "ZIP size differs from the audited candidate evidence")
     require(
         artifact["sha256"] == digest,
         "ZIP bytes differ from the audited candidate evidence",
@@ -447,8 +427,7 @@ def verify_signature(manifest: bytes, envelope: dict, public_spki: str) -> None:
         raise ReleaseError("signature envelope carries invalid base64") from None
     require(len(raw_signature) == 64, "signature must be 64 bytes")
     require(
-        public.startswith(bytes.fromhex("302a300506032b6570032100"))
-        and len(public) == 44,
+        public.startswith(bytes.fromhex("302a300506032b6570032100")) and len(public) == 44,
         "trusted key is not an Ed25519 X.509 SubjectPublicKeyInfo",
     )
     with tempfile.TemporaryDirectory(prefix="turboism-framework-verify-") as directory:
@@ -487,9 +466,7 @@ def _verify_envelope(envelope: dict, manifest: bytes) -> str:
         },
         "signature envelope has unexpected fields",
     )
-    require(
-        envelope["format"] == SIGNATURE_FORMAT, "signature envelope format mismatch"
-    )
+    require(envelope["format"] == SIGNATURE_FORMAT, "signature envelope format mismatch")
     require(
         type(envelope["schemaVersion"]) is int and envelope["schemaVersion"] == 1,
         "signature envelope schemaVersion must be 1",
@@ -499,8 +476,7 @@ def _verify_envelope(envelope: dict, manifest: bytes) -> str:
         "signature envelope algorithm must be Ed25519",
     )
     require(
-        isinstance(envelope["keyId"], str)
-        and KEY_ID.fullmatch(envelope["keyId"]) is not None,
+        isinstance(envelope["keyId"], str) and KEY_ID.fullmatch(envelope["keyId"]) is not None,
         "signature envelope key id is invalid",
     )
     require(
@@ -524,9 +500,7 @@ def _verify_manifest(manifest: dict, identity: dict, key_id: str) -> dict:
         type(manifest["schemaVersion"]) is int and manifest["schemaVersion"] == 1,
         "signed manifest schemaVersion must be 1",
     )
-    require(
-        manifest["keyId"] == key_id, "signed manifest key id differs from its envelope"
-    )
+    require(manifest["keyId"] == key_id, "signed manifest key id differs from its envelope")
     for name in IDENTITY_FIELDS:
         require(
             manifest[name] == identity[name],
@@ -537,8 +511,7 @@ def _verify_manifest(manifest: dict, identity: dict, key_id: str) -> dict:
         "signed manifest target platform mismatch",
     )
     require(
-        isinstance(manifest["minimumUpdaterVersion"], str)
-        and manifest["minimumUpdaterVersion"],
+        isinstance(manifest["minimumUpdaterVersion"], str) and manifest["minimumUpdaterVersion"],
         "signed manifest minimum updater version is missing",
     )
     entries = manifest["entries"]
@@ -550,7 +523,8 @@ def _verify_manifest(manifest: dict, identity: dict, key_id: str) -> dict:
     for entry in entries:
         require(
             isinstance(entry, dict)
-            and set(entry) in (
+            and set(entry)
+            in (
                 {"relativePath", "bytes", "sha256"},
                 {"relativePath", "bytes", "sha256", "contentId"},
             ),
@@ -575,8 +549,7 @@ def _verify_manifest(manifest: dict, identity: dict, key_id: str) -> dict:
         # Already-published manifests carry the derived identifier; new manifests omit it. Both
         # forms are accepted, and a present value must still agree with the entry digest.
         require(
-            "contentId" not in entry
-            or entry["contentId"] == "sha256:" + entry["sha256"],
+            "contentId" not in entry or entry["contentId"] == "sha256:" + entry["sha256"],
             "signed manifest contentId mismatch",
         )
         owned[name] = entry
@@ -591,9 +564,7 @@ def _verify_inventory(inventory: dict, identity: dict) -> tuple[dict, set[str]]:
         and inventory["schemaVersion"] == 1,
         "build inventory contract mismatch",
     )
-    require(
-        inventory.get("layout") == policy["layout"], "build inventory layout mismatch"
-    )
+    require(inventory.get("layout") == policy["layout"], "build inventory layout mismatch")
     require(
         inventory.get("identity") == identity,
         "build inventory identity differs from the build receipt",
@@ -655,29 +626,21 @@ def verify(
     signing_keyring(shipped, key_id)
     verify_signature(manifest_bytes, envelope, shipped["keys"][key_id])
     manifest = _verify_manifest(strict_json(manifest_bytes), identity, key_id)
-    owned, excluded = _verify_inventory(
-        document(Path(inventory), 2 * MAX_DOCUMENT), identity
-    )
+    owned, excluded = _verify_inventory(document(Path(inventory), 2 * MAX_DOCUMENT), identity)
     require(
         set(owned) == set(manifest),
         "build inventory and signed manifest own different payload paths",
     )
     for name, entry in manifest.items():
         require(
-            owned[name]["bytes"] == entry["bytes"]
-            and owned[name]["sha256"] == entry["sha256"],
+            owned[name]["bytes"] == entry["bytes"] and owned[name]["sha256"] == entry["sha256"],
             f"build inventory disagrees with the signed manifest for {name}",
         )
     payload_digest = hashlib.sha256(
         canonical_bytes(
             [
-                {
-                    key: entry[key]
-                    for key in ("relativePath", "bytes", "sha256")
-                }
-                for entry in sorted(
-                    manifest.values(), key=lambda item: item["relativePath"]
-                )
+                {key: entry[key] for key in ("relativePath", "bytes", "sha256")}
+                for entry in sorted(manifest.values(), key=lambda item: item["relativePath"])
             ]
         )
     ).hexdigest()
@@ -691,8 +654,7 @@ def verify(
         )
         for info in infos:
             require(
-                not info.is_dir()
-                and stat.S_IFMT(info.external_attr >> 16) in (0, stat.S_IFREG),
+                not info.is_dir() and stat.S_IFMT(info.external_attr >> 16) in (0, stat.S_IFREG),
                 "final ZIP must contain plain files only",
             )
         for name, entry in sorted(manifest.items()):
@@ -793,9 +755,7 @@ def refresh_evidence(
         "prerelease candidate evidence is missing",
     )
     candidate = strict_json(read_bytes(path, 128 * 1024))
-    verifier = _load_script(
-        "framework_release_payload_verifier", SCRIPTS / "verify-release.py"
-    )
+    verifier = _load_script("framework_release_payload_verifier", SCRIPTS / "verify-release.py")
     candidate["manifest"] = verifier.artifact_manifest(
         dist, version, source_root / "packaging/release-plugins.txt", channel=channel
     )

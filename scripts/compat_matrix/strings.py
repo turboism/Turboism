@@ -1,4 +1,5 @@
 """Localized string tables for compatibility matrix documentation."""
+
 from __future__ import annotations
 
 STRINGS = {
@@ -305,8 +306,7 @@ DEV_STRINGS = {
         "col_versions": "版本",
         "commands_heading": "仅在部分版本可用的 Editor 命令",
         "commands_note": (
-            "仅列出版本集合与完整已审核集不同的命令；运行时以 "
-            "`EditorCommand#supports` 为准。"
+            "仅列出版本集合与完整已审核集不同的命令；运行时以 `EditorCommand#supports` 为准。"
         ),
         "col_command": "命令",
         "col_enum": "枚举",
@@ -314,8 +314,7 @@ DEV_STRINGS = {
         "col_introduced": "官方引入版本",
         "boundaries_heading": "已确认版本边界",
         "boundaries_note": (
-            "Cubism Editor 本身缺少相应功能的已确认宿主边界，均经官方更新历史"
-            "与审核字节码双重核实。"
+            "Cubism Editor 本身缺少相应功能的已确认宿主边界，均经官方更新历史与审核字节码双重核实。"
         ),
         "col_surface": "表面 / 标识",
         "col_absent": "缺失版本",

@@ -13,6 +13,7 @@ Bridge Protocol v2 Wire Envelopes & Frames:
 - ``STREAM_READ`` (worker -> host): Request up to ``n`` bytes from a managed ``$stream`` handle.
 - ``STREAM_CLOSE`` (worker -> host): Idempotently close and release a managed ``$stream`` handle.
 """
+
 from __future__ import annotations
 
 import array
@@ -47,7 +48,23 @@ MAX_PROTOCOL_VERSION = 3
 MAX_FRAME_BYTES = 16 * 1024 * 1024
 ENV_AUTH_TOKEN = "TURBOISM_PYTHON_AUTH_TOKEN"
 _RESERVED_WIRE_TAGS = frozenset(
-    {"$h", "$t", "$e", "$r", "$cls", "$cb", "$cbm", "$shm", "$arr", "$err", "$map", "$tx_ref", "$fut", "$stream", "$p"}
+    {
+        "$h",
+        "$t",
+        "$e",
+        "$r",
+        "$cls",
+        "$cb",
+        "$cbm",
+        "$shm",
+        "$arr",
+        "$err",
+        "$map",
+        "$tx_ref",
+        "$fut",
+        "$stream",
+        "$p",
+    }
 )
 DEFAULT_STREAM_CHUNK_BYTES = 256 * 1024
 MAX_STREAM_CHUNK_BYTES = 4 * 1024 * 1024
@@ -267,7 +284,9 @@ def _apply_linux_landlock(
             )
             sys.__stderr__.flush()
 
-    ruleset_attr = _LandlockRulesetAttr(handled_access_fs=handled_fs, handled_access_net=handled_net)
+    ruleset_attr = _LandlockRulesetAttr(
+        handled_access_fs=handled_fs, handled_access_net=handled_net
+    )
     attr_size = ctypes.sizeof(_LandlockRulesetAttr) if abi >= 4 else ctypes.sizeof(ctypes.c_uint64)
     ruleset_fd = int(
         libc.syscall(
@@ -323,7 +342,11 @@ def _apply_linux_landlock(
             raise OSError(err, f"landlock_add_rule(NET_PORT) failed for port {port} (rc={rc})")
 
     try:
-        read_access = _LANDLOCK_ACCESS_FS_EXECUTE | _LANDLOCK_ACCESS_FS_READ_FILE | _LANDLOCK_ACCESS_FS_READ_DIR
+        read_access = (
+            _LANDLOCK_ACCESS_FS_EXECUTE
+            | _LANDLOCK_ACCESS_FS_READ_FILE
+            | _LANDLOCK_ACCESS_FS_READ_DIR
+        )
         _add_path_rule("/", read_access)
         if _PERM_FILE_WRITE in worker_perms:
             _add_path_rule("/", handled_fs)
@@ -338,7 +361,9 @@ def _apply_linux_landlock(
             if exists_fn("/dev/null"):
                 _add_path_rule(
                     "/dev/null",
-                    _LANDLOCK_ACCESS_FS_READ_FILE | _LANDLOCK_ACCESS_FS_WRITE_FILE | _LANDLOCK_ACCESS_FS_TRUNCATE,
+                    _LANDLOCK_ACCESS_FS_READ_FILE
+                    | _LANDLOCK_ACCESS_FS_WRITE_FILE
+                    | _LANDLOCK_ACCESS_FS_TRUNCATE,
                 )
 
         if handled_net and allowed_tcp_connect_ports:
@@ -395,7 +420,9 @@ def _install_runtime_sandbox(
     _SANDBOX_INSTALLED = True
 
     canonical_write_roots = tuple(Path(os.path.realpath(str(p))) for p in allowed_write_roots)
-    canonical_workers_root = Path(os.path.realpath(str(workers_root))) if workers_root is not None else None
+    canonical_workers_root = (
+        Path(os.path.realpath(str(workers_root))) if workers_root is not None else None
+    )
     canonical_read_only_roots = tuple(Path(os.path.realpath(str(p))) for p in read_only_roots)
 
     os_confined = False
@@ -419,12 +446,18 @@ def _install_runtime_sandbox(
                 else:
                     os_confined = True
             except (OSError, AttributeError, RuntimeError) as exc:
-                sys.__stderr__.write(f"[turboism-python] Linux Landlock confinement failed: {exc}\n")
+                sys.__stderr__.write(
+                    f"[turboism-python] Linux Landlock confinement failed: {exc}\n"
+                )
                 sys.__stderr__.flush()
                 if fail_closed:
-                    raise RuntimeError(f"Linux Landlock confinement failed under fail-closed policy: {exc}") from exc
+                    raise RuntimeError(
+                        f"Linux Landlock confinement failed under fail-closed policy: {exc}"
+                    ) from exc
         elif fail_closed:
-            raise RuntimeError("linux-landlock backend requested on non-Linux platform under fail-closed policy")
+            raise RuntimeError(
+                "linux-landlock backend requested on non-Linux platform under fail-closed policy"
+            )
     elif os_backend == "windows-job-acl":
         # Windows Job Object is owned by the Java host (not inside this worker process).
         # Without AppContainer/Restricted Token OS filesystem & network isolation, report os_confined=False.
@@ -509,11 +542,13 @@ def _install_runtime_sandbox(
         if event == "open" and len(args) >= 2:
             raw_path, mode = args[0], args[1]
             flags = args[2] if len(args) >= 3 and isinstance(args[2], int) else 0
-            is_write = (isinstance(mode, str) and any(c in mode for c in ("w", "a", "x", "+"))) or bool(
-                flags & write_open_flags
-            )
+            is_write = (
+                isinstance(mode, str) and any(c in mode for c in ("w", "a", "x", "+"))
+            ) or bool(flags & write_open_flags)
             roots = canonical_write_roots
-            resolved_open = None if is_raw_int_fd(raw_path) else _sealed_resolve_audit_path(raw_path)
+            resolved_open = (
+                None if is_raw_int_fd(raw_path) else _sealed_resolve_audit_path(raw_path)
+            )
             if (
                 canonical_workers_root is not None
                 and resolved_open is not None
@@ -596,7 +631,9 @@ def _install_runtime_sandbox(
                         if isabs_fn(src_str):
                             link_target = path_cls(realpath_fn(src_str))
                         else:
-                            link_target = path_cls(realpath_fn(join_fn(str(dst_path.parent), src_str)))
+                            link_target = path_cls(
+                                realpath_fn(join_fn(str(dst_path.parent), src_str))
+                            )
                     except (TypeError, ValueError, OSError):
                         link_target = None
                     if link_target is None or not is_within_roots(link_target, roots):
@@ -607,6 +644,7 @@ def _install_runtime_sandbox(
 
     sys.addaudithook(_turboism_audit_hook)
     return (os_confined, active_backend)
+
 
 try:
     import numpy as _np  # type: ignore[import-not-found]
@@ -729,7 +767,7 @@ def _unpack(mv: memoryview, pos: int, depth: int) -> tuple[Any, int]:
         return _unpack_array(mv, pos, b & 0x0F, depth + 1)
     if (b & 0xE0) == 0xA0:
         n = b & 0x1F
-        return bytes(mv[pos:pos + n]).decode("utf-8"), pos + n
+        return bytes(mv[pos : pos + n]).decode("utf-8"), pos + n
     if b >= 0xE0:
         return b - 256, pos
     if b == 0xC0:
@@ -741,15 +779,15 @@ def _unpack(mv: memoryview, pos: int, depth: int) -> tuple[Any, int]:
     if b == 0xC4:
         n = mv[pos]
         pos += 1
-        return bytes(mv[pos:pos + n]), pos + n
+        return bytes(mv[pos : pos + n]), pos + n
     if b == 0xC5:
         (n,) = struct.unpack_from(">H", mv, pos)
         pos += 2
-        return bytes(mv[pos:pos + n]), pos + n
+        return bytes(mv[pos : pos + n]), pos + n
     if b == 0xC6:
         (n,) = struct.unpack_from(">I", mv, pos)
         pos += 4
-        return bytes(mv[pos:pos + n]), pos + n
+        return bytes(mv[pos : pos + n]), pos + n
     if b == 0xCA:
         (v,) = struct.unpack_from(">f", mv, pos)
         return float(v), pos + 4
@@ -782,15 +820,15 @@ def _unpack(mv: memoryview, pos: int, depth: int) -> tuple[Any, int]:
     if b == 0xD9:
         n = mv[pos]
         pos += 1
-        return bytes(mv[pos:pos + n]).decode("utf-8"), pos + n
+        return bytes(mv[pos : pos + n]).decode("utf-8"), pos + n
     if b == 0xDA:
         (n,) = struct.unpack_from(">H", mv, pos)
         pos += 2
-        return bytes(mv[pos:pos + n]).decode("utf-8"), pos + n
+        return bytes(mv[pos : pos + n]).decode("utf-8"), pos + n
     if b == 0xDB:
         (n,) = struct.unpack_from(">I", mv, pos)
         pos += 4
-        return bytes(mv[pos:pos + n]).decode("utf-8"), pos + n
+        return bytes(mv[pos : pos + n]).decode("utf-8"), pos + n
     if b == 0xDC:
         (n,) = struct.unpack_from(">H", mv, pos)
         return _unpack_array(mv, pos + 2, n, depth + 1)
@@ -864,7 +902,9 @@ class ScriptCancelledError(SdkException):
     """Raised asynchronously inside a running script thread when the host cancels it."""
 
     def __init__(self, message: str = "Python script execution was cancelled.") -> None:
-        super().__init__(message, code="SCRIPT_CANCELLED", java_type="java.util.concurrent.CancellationException")
+        super().__init__(
+            message, code="SCRIPT_CANCELLED", java_type="java.util.concurrent.CancellationException"
+        )
 
 
 def _invoke_value_receiver(
@@ -908,7 +948,9 @@ def _invoke_value_receiver_overload(
             return_type=return_type,
         )
     _assert_no_uncommitted_tx_ref((receiver, *args))
-    return conn.invoke_overload(owner=owner, member=member, handle_id=conn.to_wire(receiver), args=args)
+    return conn.invoke_overload(
+        owner=owner, member=member, handle_id=conn.to_wire(receiver), args=args
+    )
 
 
 class SdkEnum:
@@ -1044,7 +1086,9 @@ class SdkObject:
         self._handle_id: int | None = int(handle_id)
         conn = connection or _current_connection()
         self._conn = conn
-        self._finalizer: weakref.finalize | None = weakref.finalize(self, conn.enqueue_release, self._handle_id)
+        self._finalizer: weakref.finalize | None = weakref.finalize(
+            self, conn.enqueue_release, self._handle_id
+        )
         self._tx_ref: int | None = None
         self._tx_owner: DeferredAuthoringTransaction | None = None
 
@@ -1143,7 +1187,9 @@ class SdkObject:
                 return_type=return_type,
             )
         _assert_no_uncommitted_tx_ref(args)
-        return self._conn.invoke_overload(owner=owner, member=member, handle_id=self._handle_id, args=args)
+        return self._conn.invoke_overload(
+            owner=owner, member=member, handle_id=self._handle_id, args=args
+        )
 
     def close(self) -> None:
         """Closes AutoCloseable / Registration / Disposable handles."""
@@ -1382,7 +1428,9 @@ class SdkFuture(Generic[_T]):
             if isinstance(raw_fields, dict)
             else None
         )
-        is_cancelled = code in ("FUTURE_CANCELLED", "SCRIPT_CANCELLED") or jtype.endswith("CancellationException")
+        is_cancelled = code in ("FUTURE_CANCELLED", "SCRIPT_CANCELLED") or jtype.endswith(
+            "CancellationException"
+        )
         exc = _build_sdk_exception(code=code, msg=msg, jtype=jtype, fields=decoded_fields)
         self._complete_exception(exc, cancelled=is_cancelled)
 
@@ -1445,7 +1493,10 @@ def _contains_uncommitted_tx_ref(val: Any) -> bool:
     if isinstance(val, dict):
         if "$tx_ref" in val:
             return True
-        return any(_contains_uncommitted_tx_ref(k) or _contains_uncommitted_tx_ref(v) for k, v in val.items())
+        return any(
+            _contains_uncommitted_tx_ref(k) or _contains_uncommitted_tx_ref(v)
+            for k, v in val.items()
+        )
     if isinstance(val, SdkRecord) and is_dataclass(val):
         return any(_contains_uncommitted_tx_ref(getattr(val, f.name)) for f in fields(val))
     return False
@@ -1521,7 +1572,7 @@ class SharedArrayView:
 
     def _map_slice(self) -> memoryview:
         mm = _SHM_CACHE.get_mmap(self.path)
-        return memoryview(mm)[self.offset:self.offset + self.length]
+        return memoryview(mm)[self.offset : self.offset + self.length]
 
     def _ensure_bytes(self) -> memoryview:
         if self._closed:
@@ -1607,7 +1658,9 @@ def _invoke_static(
     conn = _current_connection()
     recorder = getattr(_THREAD_STATE, "tx_recorder", None)
     if recorder is not None and not read_only:
-        return recorder.record_call(method_id=method_id, handle_id=None, args=args, return_type=return_type)
+        return recorder.record_call(
+            method_id=method_id, handle_id=None, args=args, return_type=return_type
+        )
     _assert_no_uncommitted_tx_ref(args)
     return conn.invoke_method(method_id=method_id, handle_id=None, args=args)
 
@@ -1695,7 +1748,9 @@ class _SdkStaticField:
                 for_removal=self._deprecated_for_removal,
                 stacklevel=3,
             )
-        return _current_connection().invoke_method(method_id=self._method_id, handle_id=None, args=())
+        return _current_connection().invoke_method(
+            method_id=self._method_id, handle_id=None, args=()
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -1724,7 +1779,9 @@ class DeferredAuthoringTransaction:
             return None
         cls = _GENERATED_CLASSES.get(return_type)
         target_cls = (
-            cls if isinstance(cls, type) and issubclass(cls, SdkObject) and not issubclass(cls, SdkEnum) else SdkObject
+            cls
+            if isinstance(cls, type) and issubclass(cls, SdkObject) and not issubclass(cls, SdkEnum)
+            else SdkObject
         )
         pending = target_cls._create_pending(op_index, self)
         self._pending_handles.append((op_index, pending))
@@ -1973,7 +2030,10 @@ def _normalize_event_priority(priority: Any) -> SdkEnum:
     if priority is None:
         return SdkEnumValue(_EVENT_PRIORITY_TYPE, "NORMAL")
     if isinstance(priority, SdkEnum):
-        if priority.enum_type != _EVENT_PRIORITY_TYPE or priority.name not in _VALID_EVENT_PRIORITIES:
+        if (
+            priority.enum_type != _EVENT_PRIORITY_TYPE
+            or priority.name not in _VALID_EVENT_PRIORITIES
+        ):
             raise ValueError(f"Invalid EventPriority: {priority!r}")
         return priority
     if isinstance(priority, str):
@@ -2004,7 +2064,9 @@ def subscribe_event(
             raise ValueError(f"Invalid custom event event_id: {event_id!r}")
         if event_type is not None:
             declared_type = (
-                event_type if isinstance(event_type, str) else getattr(event_type, "__turboism_type__", "")
+                event_type
+                if isinstance(event_type, str)
+                else getattr(event_type, "__turboism_type__", "")
             )
             if declared_type != _PLUGIN_CUSTOM_EVENT_TYPE:
                 raise ValueError(
@@ -2021,7 +2083,9 @@ def subscribe_event(
 
         return custom_decorator
 
-    type_name = event_type if isinstance(event_type, str) else getattr(event_type, "__turboism_type__", "")
+    type_name = (
+        event_type if isinstance(event_type, str) else getattr(event_type, "__turboism_type__", "")
+    )
     if not type_name:
         raise ValueError(f"Invalid SDK event type: {event_type!r}")
     if type_name == _PLUGIN_CUSTOM_EVENT_TYPE:
@@ -2118,7 +2182,9 @@ class BridgeConnection:
         self._next_cb_id = 1
         self._cb_lock = threading.Lock()
         self._handle_lock = threading.Lock()
-        self._handle_proxies: weakref.WeakValueDictionary[int, SdkObject] = weakref.WeakValueDictionary()
+        self._handle_proxies: weakref.WeakValueDictionary[int, SdkObject] = (
+            weakref.WeakValueDictionary()
+        )
         self._future_lock = threading.Lock()
         self._futures: dict[int, SdkFuture[Any]] = {}
         self._early_future_results: dict[int, dict[str, Any]] = {}
@@ -2155,7 +2221,9 @@ class BridgeConnection:
 
     def register_callback(self, fn: Any, owner_id: str | None = None) -> int:
         """Register a Python callable as a host-invokable callback and return its numeric ID."""
-        resolved_owner = owner_id if owner_id is not None else getattr(_THREAD_STATE, "owner_id", None)
+        resolved_owner = (
+            owner_id if owner_id is not None else getattr(_THREAD_STATE, "owner_id", None)
+        )
         with self._cb_lock:
             cid = self._next_cb_id
             self._next_cb_id += 1
@@ -2262,7 +2330,9 @@ class BridgeConnection:
         self.send_frame(frame)
         evt.wait()
         if not box:
-            raise SdkException("Bridge connection closed while awaiting response", code="BRIDGE_EOF")
+            raise SdkException(
+                "Bridge connection closed while awaiting response", code="BRIDGE_EOF"
+            )
         resp = box[0]
         if resp.get("ok"):
             decoded = self.from_wire(resp.get("v"))
@@ -2301,7 +2371,9 @@ class BridgeConnection:
             box.append(cancel_resp)
             evt.set()
 
-    def invoke_method(self, method_id: int, handle_id: int | dict[str, Any] | None, args: tuple[Any, ...]) -> Any:
+    def invoke_method(
+        self, method_id: int, handle_id: int | dict[str, Any] | None, args: tuple[Any, ...]
+    ) -> Any:
         """Invoke a compiled SDK method by numeric dispatch ID on the host."""
         return self.request(
             "INV",
@@ -2471,7 +2543,9 @@ class BridgeConnection:
                 )
             ):
                 return val
-            all_plain_str_keys = all(isinstance(k, str) and k not in _RESERVED_WIRE_TAGS for k in val)
+            all_plain_str_keys = all(
+                isinstance(k, str) and k not in _RESERVED_WIRE_TAGS for k in val
+            )
             if all_plain_str_keys:
                 return {k: self.to_wire(v) for k, v in val.items()}
             return {"$map": [[self.to_wire(k), self.to_wire(v)] for k, v in val.items()]}
@@ -2520,7 +2594,11 @@ class BridgeConnection:
                     if existing is not None:
                         return existing
                     cls = _GENERATED_CLASSES.get(tname)
-                    if isinstance(cls, type) and issubclass(cls, SdkObject) and not issubclass(cls, SdkEnum):
+                    if (
+                        isinstance(cls, type)
+                        and issubclass(cls, SdkObject)
+                        and not issubclass(cls, SdkEnum)
+                    ):
                         obj = cls.__new__(cls)
                         SdkObject.__init__(obj, hid, self)
                     else:
@@ -2600,10 +2678,15 @@ class BridgeConnection:
                         self.cancel_pending_for_execution(exec_id)
                         if cancel_handler is not None:
                             cancel_handler(exec_id)
-                elif ftype in ("PL_INIT", "PL_ENABLE", "PL_DISABLE", "PL_SHUTDOWN") and plugin_handler is not None:
+                elif (
+                    ftype in ("PL_INIT", "PL_ENABLE", "PL_DISABLE", "PL_SHUTDOWN")
+                    and plugin_handler is not None
+                ):
                     threading.Thread(target=plugin_handler, args=(frame,), daemon=True).start()
                 elif ftype == "CB":
-                    threading.Thread(target=self._handle_callback_frame, args=(frame,), daemon=True).start()
+                    threading.Thread(
+                        target=self._handle_callback_frame, args=(frame,), daemon=True
+                    ).start()
                 elif ftype == "FUT_DONE":
                     self._handle_future_done_frame(frame)
                 elif ftype == "PING":
@@ -2643,7 +2726,9 @@ class BridgeConnection:
             target = self._callbacks.get(cb_id)
         if target is None:
             if not one_way and req_id is not None:
-                self.send_frame({"t": "CBR", "id": req_id, "ok": False, "msg": f"Unknown callback {cb_id}"})
+                self.send_frame(
+                    {"t": "CBR", "id": req_id, "ok": False, "msg": f"Unknown callback {cb_id}"}
+                )
             return
         fn: Callable[..., Any] | None
         if callable(target):
@@ -2671,7 +2756,9 @@ class BridgeConnection:
         _THREAD_STATE.exec_id = None
         _THREAD_STATE.owner_id = str(owner_id) if isinstance(owner_id, str) and owner_id else None
         if ctx_handle is not None:
-            _THREAD_STATE.context = self.from_wire({"$h": int(ctx_handle), "$t": "dev.turboism.sdk.plugin.PluginContext"})
+            _THREAD_STATE.context = self.from_wire(
+                {"$h": int(ctx_handle), "$t": "dev.turboism.sdk.plugin.PluginContext"}
+            )
         sync_cb_stack = getattr(_THREAD_STATE, "sync_callback_stack", None)
         if not isinstance(sync_cb_stack, list):
             sync_cb_stack = []
@@ -2686,7 +2773,9 @@ class BridgeConnection:
                 self.send_frame({"t": "CBR", "id": req_id, "ok": True, "v": self.to_wire(res)})
         except Exception as exc:  # noqa: BLE001
             if not one_way and req_id is not None:
-                self.send_frame({"t": "CBR", "id": req_id, "ok": False, "msg": f"{type(exc).__name__}: {exc}"})
+                self.send_frame(
+                    {"t": "CBR", "id": req_id, "ok": False, "msg": f"{type(exc).__name__}: {exc}"}
+                )
             else:
                 traceback.print_exc(file=sys.__stderr__)
                 sys.__stderr__.flush()
@@ -2703,16 +2792,16 @@ class BridgeConnection:
 
 def _connect_endpoint(endpoint: str) -> tuple[io.BufferedReader, io.BufferedWriter, Any]:
     if endpoint.startswith("unix://"):
-        sock_path = endpoint[len("unix://"):]
+        sock_path = endpoint[len("unix://") :]
         sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         sock.connect(sock_path)
         return sock.makefile("rb"), sock.makefile("wb"), sock
     if endpoint.startswith("pipe://"):
-        pipe_path = endpoint[len("pipe://"):]
+        pipe_path = endpoint[len("pipe://") :]
         handle = open(pipe_path, "r+b", buffering=0)  # noqa: SIM115
         return io.BufferedReader(handle), io.BufferedWriter(handle), handle
     if endpoint.startswith("tcp://"):
-        host_port = endpoint[len("tcp://"):]
+        host_port = endpoint[len("tcp://") :]
         host, port_s = host_port.rsplit(":", 1)
         sock = socket.create_connection((host, int(port_s)), timeout=15.0)
         sock.settimeout(None)
@@ -2760,7 +2849,11 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
     raw_write_roots = os.environ.pop(ENV_ALLOWED_WRITE_ROOTS, "")
     raw_read_only_roots = os.environ.pop(_ENV_READ_ONLY_ROOTS, "")
     os_backend = os.environ.pop(ENV_OS_SANDBOX_BACKEND, "audit-hook-only").strip().lower()
-    fail_closed = os.environ.pop(ENV_SANDBOX_FAIL_CLOSED, "0").strip().lower() in ("1", "true", "yes")
+    fail_closed = os.environ.pop(ENV_SANDBOX_FAIL_CLOSED, "0").strip().lower() in (
+        "1",
+        "true",
+        "yes",
+    )
     raw_worker_perms = os.environ.pop(ENV_SANDBOX_PERMISSIONS, "")
     raw_workers_root = os.environ.pop(ENV_WORKERS_ROOT, "").strip()
     worker_perms = frozenset(p.strip() for p in raw_worker_perms.split(",") if p.strip())
@@ -2831,7 +2924,9 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
             if tid is None:
                 return
             with contextlib.suppress(Exception):
-                modified = set_async_exc(ctypes.c_ulong(tid), ctypes.py_object(ScriptCancelledError))
+                modified = set_async_exc(
+                    ctypes.c_ulong(tid), ctypes.py_object(ScriptCancelledError)
+                )
                 if modified > 1:
                     set_async_exc(ctypes.c_ulong(tid), ctypes.py_object())
 
@@ -2854,9 +2949,15 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
             tid = threading.get_ident()
             with active_exec_lock:
                 active_exec_threads[exec_id] = tid
-            ctx_obj = conn.from_wire({"$h": ctx_handle, "$t": "dev.turboism.sdk.plugin.PluginContext"})
+            ctx_obj = conn.from_wire(
+                {"$h": ctx_handle, "$t": "dev.turboism.sdk.plugin.PluginContext"}
+            )
             _THREAD_STATE.context = ctx_obj
-            script_dir = str(Path(script_path).parent) if script_path and not script_path.startswith("<") else ""
+            script_dir = (
+                str(Path(script_path).parent)
+                if script_path and not script_path.startswith("<")
+                else ""
+            )
             if script_dir and script_dir not in sys.path:
                 sys.path.insert(0, script_dir)
             env: dict[str, Any] = {
@@ -2875,7 +2976,9 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                 combined_out = out_buf.getvalue()
                 if err_buf.getvalue():
                     combined_out = (combined_out + "\n" + err_buf.getvalue()).lstrip("\n")
-                conn.send_frame({"t": "DONE", "execId": exec_id, "ok": True, "out": combined_out[:262144]})
+                conn.send_frame(
+                    {"t": "DONE", "execId": exec_id, "ok": True, "out": combined_out[:262144]}
+                )
             except ScriptCancelledError as cancelled:
                 combined_out = (out_buf.getvalue() + "\n" + err_buf.getvalue()).strip()
                 with contextlib.suppress(Exception):
@@ -2903,7 +3006,9 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                 )
             except BaseException as err:  # noqa: BLE001
                 tb_text = "".join(traceback.format_exception(type(err), err, err.__traceback__))
-                combined_out = (out_buf.getvalue() + "\n" + err_buf.getvalue() + "\n" + tb_text).strip()
+                combined_out = (
+                    out_buf.getvalue() + "\n" + err_buf.getvalue() + "\n" + tb_text
+                ).strip()
                 conn.send_frame(
                     {
                         "t": "DONE",
@@ -2980,7 +3085,10 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                     raise AttributeError(f"Python plugin entrypoint symbol not found: {symbol}")
                 attr = getattr(mod, symbol)
                 return attr() if callable(attr) else attr
-            if any(callable(getattr(mod, hook, None)) for hook in ("init", "enable", "disable", "shutdown")):
+            if any(
+                callable(getattr(mod, hook, None))
+                for hook in ("init", "enable", "disable", "shutdown")
+            ):
                 return mod
             factory = getattr(mod, "create_plugin", None)
             if callable(factory):
@@ -3008,7 +3116,9 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                     entry_symbol = str(frame.get("symbol") or "").strip()
                     owner_id = str(frame.get("owner") or "") or None
                     ctx_handle = int(frame["ctx"])
-                    ctx_obj = conn.from_wire({"$h": ctx_handle, "$t": "dev.turboism.sdk.plugin.PluginContext"})
+                    ctx_obj = conn.from_wire(
+                        {"$h": ctx_handle, "$t": "dev.turboism.sdk.plugin.PluginContext"}
+                    )
                     _THREAD_STATE.context = ctx_obj
                     _THREAD_STATE.owner_id = owner_id
                     plugin_dir = str(entry_path.parent)
@@ -3058,14 +3168,24 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                             for java_name, hook_fn in declared_hooks.items()
                         }
                         subscribed_types = sorted(
-                            {etype for _fn, etype, _prio, _custom in _discover_subscribed_events(target)}
+                            {
+                                etype
+                                for _fn, etype, _prio, _custom in _discover_subscribed_events(
+                                    target
+                                )
+                            }
                         )
                     except BaseException:
                         with plugins_lock:
                             plugins.pop(plugin_key, None)
                         close_plugin_event_regs(plugin_key)
                         cleanup_plugin_runtime_state(
-                            owner_id, mod_name, plugin_dir, added_sys_path, vendor_dir_raw, added_vendor_path
+                            owner_id,
+                            mod_name,
+                            plugin_dir,
+                            added_sys_path,
+                            vendor_dir_raw,
+                            added_vendor_path,
                         )
                         raise
                     conn.send_frame(
@@ -3147,7 +3267,12 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                                 shutdown_fn()
                         finally:
                             cleanup_plugin_runtime_state(
-                                owner_id, mod_name, plugin_dir, added_sys_path, vendor_dir, added_vendor_path
+                                owner_id,
+                                mod_name,
+                                plugin_dir,
+                                added_sys_path,
+                                vendor_dir,
+                                added_vendor_path,
                             )
                     conn.send_frame({"t": "PL_RES", "id": req_id, "ok": True})
             except SdkException as sdk_err:
@@ -3190,7 +3315,10 @@ def main() -> int:
     """CLI entry point for launching the Turboism Python SDK worker process."""
     auth_token = os.environ.pop(ENV_AUTH_TOKEN, "")
     if len(sys.argv) < 2 or not auth_token:
-        print(f"Usage: {ENV_AUTH_TOKEN}=<token> python -m turboism._runtime <endpoint>", file=sys.stderr)
+        print(
+            f"Usage: {ENV_AUTH_TOKEN}=<token> python -m turboism._runtime <endpoint>",
+            file=sys.stderr,
+        )
         return 2
     return run_worker_main(sys.argv[1], auth_token)
 

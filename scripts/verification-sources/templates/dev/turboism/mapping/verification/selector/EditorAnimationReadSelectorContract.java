@@ -28,30 +28,28 @@ public final class EditorAnimationReadSelectorContract {
     public static final String CAPABILITY_ID = "cubism.editor-model.animation.read";
 
     public static final Set<String> REQUIRED_ALIASES = Set.of(
-        "cubism.editor-model.app-controller.current-project",
-        "cubism.editor-model.project.class",
-        "cubism.editor-model.project.children",
-        "cubism.editor-model.file-content.file",
-        "cubism.editor-model.animation-file-content.class",
-        "cubism.editor-model.animation-file-content.animation",
-        "cubism.editor-model.animation.class",
-        "cubism.editor-model.animation.name",
-        "cubism.editor-model.animation.scenes",
-        "cubism.editor-model.animation.current-scene",
-        "cubism.editor-model.scene-source.class",
-        "cubism.editor-model.scene-source.scene-name",
-        "cubism.editor-model.scene-source.root-track",
-        "cubism.editor-model.track-group.class",
-        "cubism.editor-model.track-group.children",
-        "cubism.editor-model.track-model.class",
-        "cubism.editor-model.track-model.model",
-        "cubism.editor-model.track-model.resource-ref",
-        "cubism.editor-model.resource-file.src-file",
-        "cubism.editor-model.model-source.class",
-        "cubism.editor-model.model-source.guid",
-        "cubism.editor-model.guid.value"
-    );
+            "cubism.editor-model.app-controller.current-project",
+            "cubism.editor-model.project.class",
+            "cubism.editor-model.project.children",
+            "cubism.editor-model.file-content.file",
+            "cubism.editor-model.animation-file-content.class",
+            "cubism.editor-model.animation-file-content.animation",
+            "cubism.editor-model.animation.class",
+            "cubism.editor-model.animation.name",
+            "cubism.editor-model.animation.scenes",
+            "cubism.editor-model.animation.current-scene",
+            "cubism.editor-model.scene-source.class",
+            "cubism.editor-model.scene-source.scene-name",
+            "cubism.editor-model.scene-source.root-track",
+            "cubism.editor-model.track-group.class",
+            "cubism.editor-model.track-group.children",
+            "cubism.editor-model.track-model.class",
+            "cubism.editor-model.track-model.model",
+            "cubism.editor-model.track-model.resource-ref",
+            "cubism.editor-model.resource-file.src-file",
+            "cubism.editor-model.model-source.class",
+            "cubism.editor-model.model-source.guid",
+            "cubism.editor-model.guid.value");
 
-    private EditorAnimationReadSelectorContract() {
-    }
+    private EditorAnimationReadSelectorContract() {}
 }

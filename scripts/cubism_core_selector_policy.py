@@ -31,12 +31,15 @@ def fail(message: str) -> None:
 
 
 def compact_json(document: Any) -> str:
-    return json.dumps(
-        document,
-        ensure_ascii=False,
-        sort_keys=True,
-        separators=(",", ":"),
-    ) + "\n"
+    return (
+        json.dumps(
+            document,
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
+        )
+        + "\n"
+    )
 
 
 def load_json(path: Path) -> dict[str, Any]:
@@ -117,7 +120,9 @@ def load_records(directory: Path) -> dict[str, dict[str, dict[str, Any]]]:
                 fail(f"{path}: duplicate selector alias {alias}")
             aliases[alias] = {
                 "kind": selector["kind"],
-                "runtime": selector["ownerInternalName"] if selector["kind"] == "class" else selector["memberName"],
+                "runtime": selector["ownerInternalName"]
+                if selector["kind"] == "class"
+                else selector["memberName"],
                 "descriptor": selector.get("descriptor") or "",
             }
         if version in packs:
@@ -159,12 +164,17 @@ def validate_policy_shape(policy: dict[str, Any]) -> list[dict[str, Any]]:
         fail("profiles must be a non-empty object")
     for version, profile in profiles.items():
         version_key(version)
-        if (not isinstance(profile, dict) or "providerId" not in profile
-                or set(profile) - {"providerId", "capabilityIds"}):
+        if (
+            not isinstance(profile, dict)
+            or "providerId" not in profile
+            or set(profile) - {"providerId", "capabilityIds"}
+        ):
             fail(f"profiles.{version} must contain providerId and optional capabilityIds")
         require_text(profile["providerId"], f"profiles.{version}.providerId")
         if "capabilityIds" in profile:
-            capabilities = require_string_list(profile["capabilityIds"], f"profiles.{version}.capabilityIds")
+            capabilities = require_string_list(
+                profile["capabilityIds"], f"profiles.{version}.capabilityIds"
+            )
             if not set(capabilities) <= set(policy["capabilityIds"]):
                 fail(f"profiles.{version}.capabilityIds contains an undeclared capability")
 
@@ -193,9 +203,7 @@ def validate_policy_shape(policy: dict[str, Any]) -> list[dict[str, Any]]:
         aliases.add(alias)
         if selector["role"] not in ROLES:
             fail(f"{path}.role is invalid")
-        selector_profiles = require_string_list(
-            selector["profiles"], f"{path}.profiles"
-        )
+        selector_profiles = require_string_list(selector["profiles"], f"{path}.profiles")
         if any(version not in profiles for version in selector_profiles):
             fail(f"{path}.profiles contains an undeclared profile")
         validated.append(selector)
@@ -335,21 +343,16 @@ def render_java(policy: dict[str, Any], roster: Sequence[dict[str, Any]]) -> str
     by_constant = sorted(roster, key=lambda selector: selector["constant"])
     profiles = sorted(policy["profiles"], key=version_key)
     version_probe = [
-        selector["constant"]
-        for selector in by_constant
-        if selector["role"] == "VERSION_PROBE"
+        selector["constant"] for selector in by_constant if selector["role"] == "VERSION_PROBE"
     ]
     common_structural = [
         selector["constant"]
         for selector in by_constant
-        if selector["role"] == "STRUCTURAL"
-        and set(selector["profiles"]) == set(profiles)
+        if selector["role"] == "STRUCTURAL" and set(selector["profiles"]) == set(profiles)
     ]
     required = {
         version: [
-            selector["constant"]
-            for selector in by_constant
-            if version in selector["profiles"]
+            selector["constant"] for selector in by_constant if version in selector["profiles"]
         ]
         for version in profiles
     }
@@ -456,7 +459,7 @@ def render_java(policy: dict[str, Any], roster: Sequence[dict[str, Any]]) -> str
             "    public static Optional<Set<String>> requiredAliasesFor(",
             "        final String artifactProfile",
             "    ) {",
-            "        Objects.requireNonNull(artifactProfile, \"artifactProfile\");",
+            '        Objects.requireNonNull(artifactProfile, "artifactProfile");',
             "        return switch (artifactProfile) {",
         ]
     )
@@ -466,20 +469,24 @@ def render_java(policy: dict[str, Any], roster: Sequence[dict[str, Any]]) -> str
             f"            case ARTIFACT_PROFILE_{identifier} -> "
             f"Optional.of(REQUIRED_ALIASES_{identifier});"
         )
-    lines.extend([
-        "            default -> Optional.empty();",
-        "        };",
-        "    }",
-        "",
-        "    public static Optional<Set<String>> capabilityIdsFor(final String artifactProfile) {",
-        "        Objects.requireNonNull(artifactProfile, \"artifactProfile\");",
-        "        return switch (artifactProfile) {",
-    ])
+    lines.extend(
+        [
+            "            default -> Optional.empty();",
+            "        };",
+            "    }",
+            "",
+            "    public static Optional<Set<String>> capabilityIdsFor(final String artifactProfile) {",
+            '        Objects.requireNonNull(artifactProfile, "artifactProfile");',
+            "        return switch (artifactProfile) {",
+        ]
+    )
     for version in profiles:
         identifier = version.replace(".", "_")
         capabilities = policy["profiles"][version].get("capabilityIds", policy["capabilityIds"])
         expression = "Set.of(" + ", ".join(java_string(value) for value in capabilities) + ")"
-        lines.append(f"            case ARTIFACT_PROFILE_{identifier} -> Optional.of({expression});")
+        lines.append(
+            f"            case ARTIFACT_PROFILE_{identifier} -> Optional.of({expression});"
+        )
     lines.extend(
         [
             "            default -> Optional.empty();",
@@ -489,7 +496,7 @@ def render_java(policy: dict[str, Any], roster: Sequence[dict[str, Any]]) -> str
             "    public static Optional<Set<String>> structuralMethodAliasesFor(",
             "        final String artifactProfile",
             "    ) {",
-            "        Objects.requireNonNull(artifactProfile, \"artifactProfile\");",
+            '        Objects.requireNonNull(artifactProfile, "artifactProfile");',
             "        return switch (artifactProfile) {",
         ]
     )
@@ -508,7 +515,7 @@ def render_java(policy: dict[str, Any], roster: Sequence[dict[str, Any]]) -> str
             "    public static Optional<Set<String>> ownedMocMethodAliasesFor(",
             "        final String artifactProfile",
             "    ) {",
-            "        Objects.requireNonNull(artifactProfile, \"artifactProfile\");",
+            '        Objects.requireNonNull(artifactProfile, "artifactProfile");',
             "        return switch (artifactProfile) {",
         ]
     )
@@ -527,7 +534,7 @@ def render_java(policy: dict[str, Any], roster: Sequence[dict[str, Any]]) -> str
             "    public static Optional<String> providerIdFor(",
             "        final String artifactProfile",
             "    ) {",
-            "        Objects.requireNonNull(artifactProfile, \"artifactProfile\");",
+            '        Objects.requireNonNull(artifactProfile, "artifactProfile");',
             "        return switch (artifactProfile) {",
         ]
     )
@@ -551,7 +558,9 @@ def render_java(policy: dict[str, Any], roster: Sequence[dict[str, Any]]) -> str
 
 
 def pack_documents(arguments: argparse.Namespace) -> dict[str, dict[str, dict[str, Any]]]:
-    return load_records(arguments.record_dir) if arguments.record_dir else load_packs(arguments.pack)
+    return (
+        load_records(arguments.record_dir) if arguments.record_dir else load_packs(arguments.pack)
+    )
 
 
 def command_bootstrap(arguments: argparse.Namespace) -> int:
@@ -561,9 +570,7 @@ def command_bootstrap(arguments: argparse.Namespace) -> int:
 
 
 def command_validate(arguments: argparse.Namespace) -> int:
-    policy, roster = validate_policy(
-        load_json(arguments.policy), pack_documents(arguments)
-    )
+    policy, roster = validate_policy(load_json(arguments.policy), pack_documents(arguments))
     print(
         f"OK {arguments.policy}: {len(roster)} selectors "
         f"({policy['summary']['selectorRosterSha256']})"
@@ -572,9 +579,7 @@ def command_validate(arguments: argparse.Namespace) -> int:
 
 
 def command_render_java(arguments: argparse.Namespace) -> int:
-    policy, roster = validate_policy(
-        load_json(arguments.policy), pack_documents(arguments)
-    )
+    policy, roster = validate_policy(load_json(arguments.policy), pack_documents(arguments))
     rendered = render_java(policy, roster)
     if arguments.check:
         try:
@@ -592,7 +597,9 @@ def command_render_java(arguments: argparse.Namespace) -> int:
 
 def add_pack_arguments(parser: argparse.ArgumentParser) -> None:
     inputs = parser.add_mutually_exclusive_group(required=True)
-    inputs.add_argument("--record-dir", type=Path, help="materialized verification record directory")
+    inputs.add_argument(
+        "--record-dir", type=Path, help="materialized verification record directory"
+    )
     inputs.add_argument(
         "--pack",
         type=Path,

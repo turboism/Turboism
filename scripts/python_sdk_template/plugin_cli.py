@@ -259,7 +259,9 @@ def validate_pep440_specifier(specifier: str) -> str | None:
             if len(release_parts) < 2:
                 return f"Compatible release operator '~=' requires at least two release segments: {specifier}"
             if local is not None:
-                return f"Local version label is not allowed with '~=' in requiresPython: {specifier}"
+                return (
+                    f"Local version label is not allowed with '~=' in requiresPython: {specifier}"
+                )
         elif op in ("<", "<=", ">", ">=") and local is not None:
             return f"Local version label is not allowed with '{op}' in requiresPython: {specifier}"
     return None
@@ -337,7 +339,11 @@ def _validate_manifest_dict(
     issues: list[ValidationIssue] = []
 
     if not isinstance(manifest, dict):
-        return [ValidationIssue("PLUGIN_META_INVALID_JSON", MANIFEST_FILE, "plugin.json must be a JSON object")]
+        return [
+            ValidationIssue(
+                "PLUGIN_META_INVALID_JSON", MANIFEST_FILE, "plugin.json must be a JSON object"
+            )
+        ]
 
     schema_version = manifest.get("schemaVersion")
     if not _is_strict_int(schema_version) or schema_version not in ALLOWED_SCHEMA_VERSIONS:
@@ -355,11 +361,17 @@ def _validate_manifest_dict(
     fmt = manifest.get("format")
     if fmt is not None and fmt != CANONICAL_FORMAT:
         issues.append(
-            ValidationIssue("PLUGIN_META_BAD_FORMAT", "format", f'format must be "{CANONICAL_FORMAT}"')
+            ValidationIssue(
+                "PLUGIN_META_BAD_FORMAT", "format", f'format must be "{CANONICAL_FORMAT}"'
+            )
         )
 
     plugin_id = manifest.get("id")
-    if not isinstance(plugin_id, str) or not RE_PLUGIN_ID.fullmatch(plugin_id) or len(plugin_id) > 128:
+    if (
+        not isinstance(plugin_id, str)
+        or not RE_PLUGIN_ID.fullmatch(plugin_id)
+        or len(plugin_id) > 128
+    ):
         issues.append(
             ValidationIssue(
                 "PLUGIN_META_BAD_ID",
@@ -374,12 +386,18 @@ def _validate_manifest_dict(
 
     name = manifest.get("name")
     if not isinstance(name, str) or not name.strip() or len(name) > 120:
-        issues.append(ValidationIssue("PLUGIN_META_BAD_NAME", "name", "name must be a non-empty string (1-120 chars)"))
+        issues.append(
+            ValidationIssue(
+                "PLUGIN_META_BAD_NAME", "name", "name must be a non-empty string (1-120 chars)"
+            )
+        )
 
     version = manifest.get("version")
     if not isinstance(version, str) or not RE_SEMVER.fullmatch(version):
         issues.append(
-            ValidationIssue("PLUGIN_META_BAD_VERSION", "version", "version must be strict MAJOR.MINOR.PATCH")
+            ValidationIssue(
+                "PLUGIN_META_BAD_VERSION", "version", "version must be strict MAJOR.MINOR.PATCH"
+            )
         )
 
     description = manifest.get("description")
@@ -395,7 +413,9 @@ def _validate_manifest_dict(
     language = manifest.get("language")
     if not isinstance(language, str) or language.strip().lower() not in ALLOWED_LANGUAGES:
         issues.append(
-            ValidationIssue("PYTHON_PLUGIN_BAD_LANGUAGE", "language", "language must be 'py' or 'python'")
+            ValidationIssue(
+                "PYTHON_PLUGIN_BAD_LANGUAGE", "language", "language must be 'py' or 'python'"
+            )
         )
 
     if "entrypoints" in manifest:
@@ -409,7 +429,9 @@ def _validate_manifest_dict(
 
     raw_entry = manifest.get("entry")
     if not isinstance(raw_entry, str) or not raw_entry.strip() or len(raw_entry.strip()) > 512:
-        issues.append(ValidationIssue("PYTHON_PLUGIN_BAD_ENTRY", "entry", "entry must be a non-empty string"))
+        issues.append(
+            ValidationIssue("PYTHON_PLUGIN_BAD_ENTRY", "entry", "entry must be a non-empty string")
+        )
     else:
         split = _split_entry(raw_entry.strip())
         if split is None:
@@ -445,7 +467,9 @@ def _validate_manifest_dict(
                 else:
                     symbols, syntax_err = _top_level_ast_symbols(entry_text, rel_entry)
                     if syntax_err is not None:
-                        issues.append(ValidationIssue("PYTHON_PLUGIN_ENTRY_SYNTAX", "entry", syntax_err))
+                        issues.append(
+                            ValidationIssue("PYTHON_PLUGIN_ENTRY_SYNTAX", "entry", syntax_err)
+                        )
                     elif symbol_part and (symbols is None or symbol_part not in symbols):
                         issues.append(
                             ValidationIssue(
@@ -467,7 +491,9 @@ def _validate_manifest_dict(
             )
     elif effective_schema >= 3:
         issues.append(
-            ValidationIssue("PLUGIN_META_MISSING", "turboismApi", "Missing required string field: turboismApi")
+            ValidationIssue(
+                "PLUGIN_META_MISSING", "turboismApi", "Missing required string field: turboismApi"
+            )
         )
 
     environment = manifest.get("environment")
@@ -528,7 +554,11 @@ def _validate_manifest_dict(
     lifecycle = manifest.get("lifecycle")
     if lifecycle is not None:
         if not isinstance(lifecycle, dict):
-            issues.append(ValidationIssue("PLUGIN_META_BAD_LIFECYCLE", "lifecycle", "lifecycle must be an object"))
+            issues.append(
+                ValidationIssue(
+                    "PLUGIN_META_BAD_LIFECYCLE", "lifecycle", "lifecycle must be an object"
+                )
+            )
         else:
             for key in lifecycle:
                 if key not in ALLOWED_LIFECYCLE_FIELDS:
@@ -552,7 +582,9 @@ def _validate_manifest_dict(
     if permissions is not None:
         if not isinstance(permissions, list):
             issues.append(
-                ValidationIssue("PLUGIN_META_BAD_PERMISSIONS", "permissions", "permissions must be an array")
+                ValidationIssue(
+                    "PLUGIN_META_BAD_PERMISSIONS", "permissions", "permissions must be an array"
+                )
             )
         elif len(permissions) > MAX_PERMISSIONS:
             issues.append(
@@ -595,7 +627,9 @@ def _validate_manifest_dict(
                             )
                         )
                     scope = item.get("scope")
-                    if scope is not None and (not isinstance(scope, str) or scope not in ALLOWED_PERMISSION_SCOPES):
+                    if scope is not None and (
+                        not isinstance(scope, str) or scope not in ALLOWED_PERMISSION_SCOPES
+                    ):
                         issues.append(
                             ValidationIssue(
                                 "PLUGIN_META_BAD_PERMISSION_SCOPE",
@@ -604,7 +638,9 @@ def _validate_manifest_dict(
                             )
                         )
                     reason = item.get("reason")
-                    if effective_schema >= 3 and (not isinstance(reason, str) or not reason.strip()):
+                    if effective_schema >= 3 and (
+                        not isinstance(reason, str) or not reason.strip()
+                    ):
                         issues.append(
                             ValidationIssue(
                                 "PLUGIN_META_BAD_PERMISSION_REASON",
@@ -636,12 +672,20 @@ def _validate_manifest_dict(
     if tags is not None:
         if not isinstance(tags, list) or len(tags) > MAX_TAGS:
             issues.append(
-                ValidationIssue("PLUGIN_META_BAD_TAGS", "tags", f"tags must be an array of at most {MAX_TAGS} tokens")
+                ValidationIssue(
+                    "PLUGIN_META_BAD_TAGS",
+                    "tags",
+                    f"tags must be an array of at most {MAX_TAGS} tokens",
+                )
             )
         else:
             seen_tags: set[str] = set()
             for idx, tag in enumerate(tags):
-                if not isinstance(tag, str) or not (2 <= len(tag) <= 32) or not RE_KEBAB_TOKEN.fullmatch(tag):
+                if (
+                    not isinstance(tag, str)
+                    or not (2 <= len(tag) <= 32)
+                    or not RE_KEBAB_TOKEN.fullmatch(tag)
+                ):
                     issues.append(
                         ValidationIssue(
                             "PLUGIN_META_BAD_TAG",
@@ -651,7 +695,9 @@ def _validate_manifest_dict(
                     )
                 elif tag in seen_tags:
                     issues.append(
-                        ValidationIssue("PLUGIN_META_DUPLICATE_TAG", f"tags[{idx}]", f"Duplicate tag '{tag}'")
+                        ValidationIssue(
+                            "PLUGIN_META_DUPLICATE_TAG", f"tags[{idx}]", f"Duplicate tag '{tag}'"
+                        )
                     )
                 else:
                     seen_tags.add(tag)
@@ -659,24 +705,38 @@ def _validate_manifest_dict(
     website = manifest.get("website")
     if website is not None:
         if not isinstance(website, str):
-            issues.append(ValidationIssue("PLUGIN_META_BAD_WEBSITE", "website", "website must be an HTTP(S) URL"))
+            issues.append(
+                ValidationIssue(
+                    "PLUGIN_META_BAD_WEBSITE", "website", "website must be an HTTP(S) URL"
+                )
+            )
         elif website.strip():
             parsed_url = urllib.parse.urlsplit(website.strip())
             if parsed_url.scheme.lower() not in ("http", "https") or not parsed_url.hostname:
                 issues.append(
-                    ValidationIssue("PLUGIN_META_BAD_WEBSITE", "website", "website must be an absolute HTTP(S) URL")
+                    ValidationIssue(
+                        "PLUGIN_META_BAD_WEBSITE",
+                        "website",
+                        "website must be an absolute HTTP(S) URL",
+                    )
                 )
 
     authors = manifest.get("authors")
     if authors is not None:
         if not isinstance(authors, list):
-            issues.append(ValidationIssue("PLUGIN_META_BAD_AUTHORS", "authors", "authors must be an array"))
+            issues.append(
+                ValidationIssue("PLUGIN_META_BAD_AUTHORS", "authors", "authors must be an array")
+            )
         else:
             for idx, author in enumerate(authors):
                 if isinstance(author, str) and effective_schema == 2:
                     if not author.strip():
                         issues.append(
-                            ValidationIssue("PLUGIN_META_BAD_AUTHOR", f"authors[{idx}]", "Author name cannot be blank")
+                            ValidationIssue(
+                                "PLUGIN_META_BAD_AUTHOR",
+                                f"authors[{idx}]",
+                                "Author name cannot be blank",
+                            )
                         )
                 elif isinstance(author, dict):
                     aname = author.get("name")
@@ -690,13 +750,17 @@ def _validate_manifest_dict(
                         )
                 else:
                     issues.append(
-                        ValidationIssue("PLUGIN_META_BAD_AUTHOR", f"authors[{idx}]", "Author must be an object")
+                        ValidationIssue(
+                            "PLUGIN_META_BAD_AUTHOR", f"authors[{idx}]", "Author must be an object"
+                        )
                     )
 
     python_cfg = manifest.get("python")
     if python_cfg is not None:
         if not isinstance(python_cfg, dict):
-            issues.append(ValidationIssue("PYTHON_CONFIG_INVALID", "python", "python must be an object"))
+            issues.append(
+                ValidationIssue("PYTHON_CONFIG_INVALID", "python", "python must be an object")
+            )
         else:
             for key in python_cfg:
                 if key not in ALLOWED_PYTHON_FIELDS:
@@ -720,11 +784,19 @@ def _validate_manifest_dict(
                 else:
                     py_err = validate_pep440_specifier(req_py)
                     if py_err is not None:
-                        issues.append(ValidationIssue("PYTHON_REQUIRES_INVALID", "python.requiresPython", py_err))
+                        issues.append(
+                            ValidationIssue(
+                                "PYTHON_REQUIRES_INVALID", "python.requiresPython", py_err
+                            )
+                        )
 
             vendor_dir = python_cfg.get("vendorDir")
             if vendor_dir is not None:
-                if not isinstance(vendor_dir, str) or not vendor_dir.strip() or len(vendor_dir.strip()) > 512:
+                if (
+                    not isinstance(vendor_dir, str)
+                    or not vendor_dir.strip()
+                    or len(vendor_dir.strip()) > 512
+                ):
                     issues.append(
                         ValidationIssue(
                             "PYTHON_VENDOR_DIR_INVALID",
@@ -757,13 +829,25 @@ def _validate_manifest_dict(
 def validate_directory(plugin_dir: Path) -> list[ValidationIssue]:
     """Validate an unpacked Python plugin source directory."""
     if not plugin_dir.exists() or not plugin_dir.is_dir():
-        return [ValidationIssue("PLUGIN_DIR_MISSING", str(plugin_dir), f"Plugin directory not found: {plugin_dir}")]
+        return [
+            ValidationIssue(
+                "PLUGIN_DIR_MISSING", str(plugin_dir), f"Plugin directory not found: {plugin_dir}"
+            )
+        ]
     if plugin_dir.is_symlink():
-        return [ValidationIssue("PLUGIN_DIR_SYMLINK", str(plugin_dir), "Plugin directory must not be a symlink")]
+        return [
+            ValidationIssue(
+                "PLUGIN_DIR_SYMLINK", str(plugin_dir), "Plugin directory must not be a symlink"
+            )
+        ]
 
     manifest_path = plugin_dir / MANIFEST_FILE
     if not manifest_path.exists() or not manifest_path.is_file() or manifest_path.is_symlink():
-        return [ValidationIssue("PLUGIN_META_MISSING", MANIFEST_FILE, f"Missing regular {MANIFEST_FILE}")]
+        return [
+            ValidationIssue(
+                "PLUGIN_META_MISSING", MANIFEST_FILE, f"Missing regular {MANIFEST_FILE}"
+            )
+        ]
 
     manifest_bytes = manifest_path.read_bytes()
     if len(manifest_bytes) > MAX_MANIFEST_BYTES:
@@ -778,7 +862,9 @@ def validate_directory(plugin_dir: Path) -> list[ValidationIssue]:
     try:
         manifest = json.loads(manifest_bytes.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-        return [ValidationIssue("PLUGIN_META_INVALID_JSON", MANIFEST_FILE, f"Invalid UTF-8 JSON: {exc}")]
+        return [
+            ValidationIssue("PLUGIN_META_INVALID_JSON", MANIFEST_FILE, f"Invalid UTF-8 JSON: {exc}")
+        ]
 
     issues: list[ValidationIssue] = []
     relative_files: dict[str, bytes] = {}
@@ -791,7 +877,9 @@ def validate_directory(plugin_dir: Path) -> list[ValidationIssue]:
         if name in EXCLUDED_TOP_LEVEL or name.startswith("."):
             continue
         if child.is_symlink():
-            issues.append(ValidationIssue("ARCHIVE_SYMLINK", name, f"Symbolic links are not allowed: {name}"))
+            issues.append(
+                ValidationIssue("ARCHIVE_SYMLINK", name, f"Symbolic links are not allowed: {name}")
+            )
             continue
         if child.is_file():
             if child.suffix in EXCLUDED_FILE_SUFFIXES:
@@ -808,7 +896,11 @@ def validate_directory(plugin_dir: Path) -> list[ValidationIssue]:
                     continue
                 rel = item.relative_to(plugin_dir).as_posix()
                 if item.is_symlink():
-                    issues.append(ValidationIssue("ARCHIVE_SYMLINK", rel, f"Symbolic links are not allowed: {rel}"))
+                    issues.append(
+                        ValidationIssue(
+                            "ARCHIVE_SYMLINK", rel, f"Symbolic links are not allowed: {rel}"
+                        )
+                    )
                     continue
                 if item.is_dir():
                     relative_dirs.add(rel)
@@ -822,7 +914,11 @@ def validate_directory(plugin_dir: Path) -> list[ValidationIssue]:
 
     if entry_count > MAX_ENTRIES:
         issues.append(
-            ValidationIssue("ARCHIVE_TOO_MANY_ENTRIES", ".", f"Plugin has {entry_count} files (max {MAX_ENTRIES})")
+            ValidationIssue(
+                "ARCHIVE_TOO_MANY_ENTRIES",
+                ".",
+                f"Plugin has {entry_count} files (max {MAX_ENTRIES})",
+            )
         )
     if total_bytes > MAX_UNCOMPRESSED_BYTES:
         issues.append(
@@ -840,7 +936,13 @@ def validate_directory(plugin_dir: Path) -> list[ValidationIssue]:
 def validate_zip(zip_path: Path) -> list[ValidationIssue]:
     """Validate a packaged Python plugin ``.zip`` archive."""
     if not zip_path.exists() or not zip_path.is_file() or zip_path.is_symlink():
-        return [ValidationIssue("PLUGIN_ZIP_UNREADABLE", str(zip_path), f"ZIP file is missing or unreadable: {zip_path}")]
+        return [
+            ValidationIssue(
+                "PLUGIN_ZIP_UNREADABLE",
+                str(zip_path),
+                f"ZIP file is missing or unreadable: {zip_path}",
+            )
+        ]
 
     zip_size = zip_path.stat().st_size
     if zip_size <= 0 or zip_size > MAX_ZIP_BYTES:
@@ -856,13 +958,21 @@ def validate_zip(zip_path: Path) -> list[ValidationIssue]:
     try:
         zf_ctx = zipfile.ZipFile(zip_path, "r")
     except zipfile.BadZipFile as exc:
-        return [ValidationIssue("PYTHON_PLUGIN_ZIP_INVALID", str(zip_path), f"Invalid ZIP archive: {exc}")]
+        return [
+            ValidationIssue(
+                "PYTHON_PLUGIN_ZIP_INVALID", str(zip_path), f"Invalid ZIP archive: {exc}"
+            )
+        ]
 
     with zf_ctx as zf:
         infos = zf.infolist()
         if len(infos) > MAX_ENTRIES:
             issues.append(
-                ValidationIssue("ARCHIVE_TOO_MANY_ENTRIES", str(zip_path), f"ZIP has {len(infos)} entries (max {MAX_ENTRIES})")
+                ValidationIssue(
+                    "ARCHIVE_TOO_MANY_ENTRIES",
+                    str(zip_path),
+                    f"ZIP has {len(infos)} entries (max {MAX_ENTRIES})",
+                )
             )
 
         seen_lower: dict[str, str] = {}
@@ -874,12 +984,18 @@ def validate_zip(zip_path: Path) -> list[ValidationIssue]:
             is_dir = info.is_dir()
             name = info.filename
             if not _is_safe_archive_path(name, is_dir):
-                issues.append(ValidationIssue("ARCHIVE_PATH_UNSAFE", name, f"Unsafe ZIP entry path: {name}"))
+                issues.append(
+                    ValidationIssue("ARCHIVE_PATH_UNSAFE", name, f"Unsafe ZIP entry path: {name}")
+                )
                 continue
 
             mode = (info.external_attr >> 16) & 0o170000
             if mode == stat.S_IFLNK:
-                issues.append(ValidationIssue("ARCHIVE_SYMLINK", name, f"ZIP entry must not be a symlink: {name}"))
+                issues.append(
+                    ValidationIssue(
+                        "ARCHIVE_SYMLINK", name, f"ZIP entry must not be a symlink: {name}"
+                    )
+                )
                 continue
 
             normalized = name[:-1] if is_dir and name.endswith("/") else name
@@ -910,7 +1026,10 @@ def validate_zip(zip_path: Path) -> list[ValidationIssue]:
                 )
                 return issues
 
-            if info.compress_size > 0 and (info.file_size / info.compress_size) > MAX_COMPRESSION_RATIO:
+            if (
+                info.compress_size > 0
+                and (info.file_size / info.compress_size) > MAX_COMPRESSION_RATIO
+            ):
                 issues.append(
                     ValidationIssue(
                         "ARCHIVE_COMPRESSION_RATIO",
@@ -932,7 +1051,9 @@ def validate_zip(zip_path: Path) -> list[ValidationIssue]:
             payload = zf.read(info)
             if len(payload) > MAX_UNCOMPRESSED_BYTES:
                 issues.append(
-                    ValidationIssue("ARCHIVE_TOO_LARGE", name, f"Entry {name} exceeds uncompressed size cap")
+                    ValidationIssue(
+                        "ARCHIVE_TOO_LARGE", name, f"Entry {name} exceeds uncompressed size cap"
+                    )
                 )
                 return issues
             file_bytes_raw[normalized] = payload
@@ -992,7 +1113,9 @@ def validate_zip(zip_path: Path) -> list[ValidationIssue]:
 
     manifest_bytes = relative_files.get(MANIFEST_FILE)
     if manifest_bytes is None:
-        return [ValidationIssue("PLUGIN_META_MISSING", MANIFEST_FILE, "Missing plugin.json in archive")]
+        return [
+            ValidationIssue("PLUGIN_META_MISSING", MANIFEST_FILE, "Missing plugin.json in archive")
+        ]
     if len(manifest_bytes) > MAX_MANIFEST_BYTES:
         return [
             ValidationIssue(
@@ -1005,7 +1128,9 @@ def validate_zip(zip_path: Path) -> list[ValidationIssue]:
     try:
         manifest = json.loads(manifest_bytes.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-        return [ValidationIssue("PLUGIN_META_INVALID_JSON", MANIFEST_FILE, f"Invalid UTF-8 JSON: {exc}")]
+        return [
+            ValidationIssue("PLUGIN_META_INVALID_JSON", MANIFEST_FILE, f"Invalid UTF-8 JSON: {exc}")
+        ]
 
     issues.extend(_validate_manifest_dict(manifest, relative_files, relative_dirs))
     return issues
@@ -1063,7 +1188,9 @@ def _vendor_dependencies(project_root: Path, vendor_dir: Path, req_path: Path) -
     subprocess.run(cmd, cwd=project_root, check=True)
 
 
-def _collect_package_entries(project_root: Path, vendor_rel: str | None) -> tuple[list[tuple[str, bytes]], list[str]]:
+def _collect_package_entries(
+    project_root: Path, vendor_rel: str | None
+) -> tuple[list[tuple[str, bytes]], list[str]]:
     file_entries: list[tuple[str, bytes]] = []
     dir_entries: set[str] = set()
 
@@ -1123,7 +1250,9 @@ def package_plugin(
         raw_vendor = str(python_cfg["vendorDir"]).strip()
         norm_vendor = _normalize_relative_path(raw_vendor)
         if norm_vendor is None:
-            raise ValueError(f"python.vendorDir must be a safe relative path inside the plugin: {raw_vendor}")
+            raise ValueError(
+                f"python.vendorDir must be a safe relative path inside the plugin: {raw_vendor}"
+            )
         vendor_rel = norm_vendor
         vendor_dir = project_root / norm_vendor
         if not skip_vendor:
@@ -1314,7 +1443,9 @@ def _render_starter_plugin(plugin_id: str, class_name: str, requires_cubism: boo
     )
 
 
-def _render_unit_test(module_rel: str, class_name: str, plugin_id: str, requires_cubism: bool) -> str:
+def _render_unit_test(
+    module_rel: str, class_name: str, plugin_id: str, requires_cubism: bool
+) -> str:
     module_import = module_rel[:-3].replace("/", ".")
     action_id = f"{plugin_id}.bump-angle" if requires_cubism else f"{plugin_id}.ping"
     return (
@@ -1438,7 +1569,9 @@ def init_project(
 ) -> Path:
     """Create or update a Turboism Python plugin project in ``target_dir``."""
     if not RE_PLUGIN_ID.fullmatch(plugin_id) or len(plugin_id) > 128:
-        raise ValueError(f"Invalid plugin id '{plugin_id}': expected reverse-domain lowercase identifier")
+        raise ValueError(
+            f"Invalid plugin id '{plugin_id}': expected reverse-domain lowercase identifier"
+        )
     if plugin_id in RESERVED_PLUGIN_IDS:
         raise ValueError(f"Plugin id '{plugin_id}' is reserved")
     if not name.strip() or len(name) > 120:
@@ -1455,9 +1588,13 @@ def init_project(
     if not is_valid_version_range(turboism_api):
         raise ValueError(f"Invalid turboismApi range: {turboism_api!r}")
     if ui not in ALLOWED_ENV_UI:
-        raise ValueError(f"Invalid environment.ui: {ui!r} (expected one of {sorted(ALLOWED_ENV_UI)})")
+        raise ValueError(
+            f"Invalid environment.ui: {ui!r} (expected one of {sorted(ALLOWED_ENV_UI)})"
+        )
     if category not in OFFICIAL_CATEGORIES:
-        raise ValueError(f"Invalid category: {category!r} (expected one of {sorted(OFFICIAL_CATEGORIES)})")
+        raise ValueError(
+            f"Invalid category: {category!r} (expected one of {sorted(OFFICIAL_CATEGORIES)})"
+        )
 
     target_dir.mkdir(parents=True, exist_ok=True)
     manifest_path = target_dir / MANIFEST_FILE
@@ -1534,7 +1671,9 @@ def init_project(
         old_path = target_dir / previous_entry_file
         if old_path.is_file():
             old_path.unlink()
-    entry_target.write_text(_render_starter_plugin(plugin_id, class_name, requires_cubism), encoding="utf-8")
+    entry_target.write_text(
+        _render_starter_plugin(plugin_id, class_name, requires_cubism), encoding="utf-8"
+    )
 
     tests_dir = target_dir / "tests"
     tests_dir.mkdir(parents=True, exist_ok=True)
@@ -1548,11 +1687,16 @@ def init_project(
 
     req_path = target_dir / "requirements.txt"
     if not req_path.exists():
-        req_path.write_text("# Pure-Python dependencies vendored into vendor/ by `turboism-plugin package`.\n", encoding="utf-8")
+        req_path.write_text(
+            "# Pure-Python dependencies vendored into vendor/ by `turboism-plugin package`.\n",
+            encoding="utf-8",
+        )
 
     pyproject_path = target_dir / "pyproject.toml"
     if not pyproject_path.exists():
-        pyproject_path.write_text(_render_pyproject_toml(plugin_id, requires_python), encoding="utf-8")
+        pyproject_path.write_text(
+            _render_pyproject_toml(plugin_id, requires_python), encoding="utf-8"
+        )
 
     pyright_path = target_dir / "pyrightconfig.json"
     if not pyright_path.exists():
@@ -1565,13 +1709,17 @@ def _cmd_init(args: argparse.Namespace) -> int:
     non_interactive = bool(args.yes or not sys.stdin.isatty())
     default_api = f"[{_base_semver(DEFAULT_SDK_VERSION)},)"
 
-    plugin_id = args.id or _prompt_value("Plugin ID", "com.example.my-python-plugin", non_interactive)
+    plugin_id = args.id or _prompt_value(
+        "Plugin ID", "com.example.my-python-plugin", non_interactive
+    )
     name = args.name or _prompt_value("Plugin name", "My Python Plugin", non_interactive)
     description = args.description or _prompt_value(
         "Description", "Starter full-lifecycle Python plugin for Turboism.", non_interactive
     )
     module_path = args.module or _prompt_value("Entry module", "main.py", non_interactive)
-    class_name = args.class_name or _prompt_value("Entry class name", "StarterPlugin", non_interactive)
+    class_name = args.class_name or _prompt_value(
+        "Entry class name", "StarterPlugin", non_interactive
+    )
     author = args.author or _prompt_value("Author", "Your Name", non_interactive)
     license_name = args.license or _prompt_value("License", "MIT", non_interactive)
     if args.requires_cubism is not None:
@@ -1580,7 +1728,9 @@ def _cmd_init(args: argparse.Namespace) -> int:
         raw_rc = _prompt_value("Requires Cubism Editor (true/false)", "true", non_interactive)
         requires_cubism = _parse_bool(raw_rc)
     ui = args.ui or ("swing" if requires_cubism else "none")
-    requires_python = args.requires_python or _prompt_value("Requires Python (PEP 440)", ">=3.10", non_interactive)
+    requires_python = args.requires_python or _prompt_value(
+        "Requires Python (PEP 440)", ">=3.10", non_interactive
+    )
     vendor_dir = args.vendor_dir or "vendor"
     turboism_api = args.turboism_api or default_api
     category = args.category or "workflow"
@@ -1651,11 +1801,15 @@ def build_parser() -> argparse.ArgumentParser:
         prog="turboism-plugin",
         description="Scaffold, validate, and package Turboism Python plugins.",
     )
-    parser.add_argument("--version", action="version", version=f"turboism-plugin {DEFAULT_SDK_VERSION}")
+    parser.add_argument(
+        "--version", action="version", version=f"turboism-plugin {DEFAULT_SDK_VERSION}"
+    )
     sub = parser.add_subparsers(dest="command", required=True)
 
     p_init = sub.add_parser("init", help="Initialize or re-identify a Python plugin project.")
-    p_init.add_argument("--dir", default=".", help="Target project directory (default: current directory)")
+    p_init.add_argument(
+        "--dir", default=".", help="Target project directory (default: current directory)"
+    )
     p_init.add_argument("--id", help="Reverse-domain plugin ID (e.g. com.example.my-plugin)")
     p_init.add_argument("--name", help="Human-readable plugin display name")
     p_init.add_argument("--description", help="Short plugin description")
@@ -1663,25 +1817,55 @@ def build_parser() -> argparse.ArgumentParser:
     p_init.add_argument("--class-name", help="Entry plugin class name (e.g. StarterPlugin)")
     p_init.add_argument("--author", help="Plugin author name")
     p_init.add_argument("--license", help="Plugin license identifier (e.g. MIT)")
-    p_init.add_argument("--requires-cubism", type=_parse_bool, default=None, help="Explicit environment.requiresCubism (true/false)")
-    p_init.add_argument("--ui", choices=sorted(ALLOWED_ENV_UI), help="Explicit environment.ui (none/swing/embedded)")
-    p_init.add_argument("--requires-python", help="PEP 440 Python version constraint (default: >=3.10)")
+    p_init.add_argument(
+        "--requires-cubism",
+        type=_parse_bool,
+        default=None,
+        help="Explicit environment.requiresCubism (true/false)",
+    )
+    p_init.add_argument(
+        "--ui", choices=sorted(ALLOWED_ENV_UI), help="Explicit environment.ui (none/swing/embedded)"
+    )
+    p_init.add_argument(
+        "--requires-python", help="PEP 440 Python version constraint (default: >=3.10)"
+    )
     p_init.add_argument("--vendor-dir", help="Relative vendor directory path (default: vendor)")
     p_init.add_argument("--turboism-api", help="Turboism API version range (default: [<sdk>,))")
-    p_init.add_argument("--category", choices=sorted(OFFICIAL_CATEGORIES), help="Official plugin category")
-    p_init.add_argument("-y", "--yes", "--non-interactive", dest="yes", action="store_true", help="Do not prompt interactively")
+    p_init.add_argument(
+        "--category", choices=sorted(OFFICIAL_CATEGORIES), help="Official plugin category"
+    )
+    p_init.add_argument(
+        "-y",
+        "--yes",
+        "--non-interactive",
+        dest="yes",
+        action="store_true",
+        help="Do not prompt interactively",
+    )
     p_init.set_defaults(func=_cmd_init)
 
-    p_val = sub.add_parser("validate", help="Validate a plugin source directory or packaged .zip archive.")
-    p_val.add_argument("target", nargs="?", default=".", help="Plugin directory or .zip file (default: .)")
+    p_val = sub.add_parser(
+        "validate", help="Validate a plugin source directory or packaged .zip archive."
+    )
+    p_val.add_argument(
+        "target", nargs="?", default=".", help="Plugin directory or .zip file (default: .)"
+    )
     p_val.add_argument("--json", action="store_true", help="Emit validation results as JSON")
     p_val.set_defaults(func=_cmd_validate)
 
-    p_pkg = sub.add_parser("package", help="Validate and build a deterministic plugin .zip and .sha256 sidecar.")
-    p_pkg.add_argument("source_dir", nargs="?", default=".", help="Plugin source directory (default: .)")
+    p_pkg = sub.add_parser(
+        "package", help="Validate and build a deterministic plugin .zip and .sha256 sidecar."
+    )
+    p_pkg.add_argument(
+        "source_dir", nargs="?", default=".", help="Plugin source directory (default: .)"
+    )
     p_pkg.add_argument("-o", "--output", help="Output .zip path (default: dist/<id>-<version>.zip)")
-    p_pkg.add_argument("--skip-vendor", action="store_true", help="Skip running pip install into vendorDir")
-    p_pkg.add_argument("--no-sha256", action="store_true", help="Do not write a .sha256 sidecar file")
+    p_pkg.add_argument(
+        "--skip-vendor", action="store_true", help="Skip running pip install into vendorDir"
+    )
+    p_pkg.add_argument(
+        "--no-sha256", action="store_true", help="Do not write a .sha256 sidecar file"
+    )
     p_pkg.set_defaults(func=_cmd_package)
 
     return parser

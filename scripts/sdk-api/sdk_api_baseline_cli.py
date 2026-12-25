@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Stable command-line façade for the SDK API baseline gate."""
+
 from __future__ import annotations
 
 import argparse

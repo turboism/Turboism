@@ -85,7 +85,9 @@ class HostOs:
         other readers there. Both backends raise ``OSError`` when the lock is held elsewhere.
         """
         if _fcntl is not None:
-            _fcntl.flock(descriptor, (_fcntl.LOCK_EX | _fcntl.LOCK_NB) if exclusive else _fcntl.LOCK_SH)
+            _fcntl.flock(
+                descriptor, (_fcntl.LOCK_EX | _fcntl.LOCK_NB) if exclusive else _fcntl.LOCK_SH
+            )
             return
         if _msvcrt is None:  # pragma: no cover - no lock backend on this host
             raise OSError("no advisory file lock backend is available on this host")

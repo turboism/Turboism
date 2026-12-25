@@ -165,8 +165,8 @@ public final class OwExpressionPoseVerificationManifest {
     private static final List<ReviewedSliceRecord> RECORDS_V5_2 =
             List.of(RECORD_5_2_00, RECORD_5_2_01, RECORD_5_2_02, RECORD_5_2_03);
 
-    private static final List<ReviewedSliceRecord> RECORDS_V5_3 = List.of(
-            RECORD_5_3_00, RECORD_5_3_01, RECORD_5_3_02, RECORD_5_3_03, RECORD_5_3_04, RECORD_5_3_05);
+    private static final List<ReviewedSliceRecord> RECORDS_V5_3 =
+            List.of(RECORD_5_3_00, RECORD_5_3_01, RECORD_5_3_02, RECORD_5_3_03, RECORD_5_3_04, RECORD_5_3_05);
 
     private static final List<ReviewedSliceRecord> ALL_RECORDS = List.of(
             RECORD_5_0_00,

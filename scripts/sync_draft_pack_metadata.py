@@ -19,6 +19,7 @@ rewrites out-of-sync packs; ``--check`` reports mismatches and exits non-zero.
 
 Usage: sync_draft_pack_metadata.py [repo-root] [--check]
 """
+
 from __future__ import annotations
 
 import argparse
@@ -97,9 +98,7 @@ def metadata_span(text: str) -> tuple[int, int, int]:
     """Returns ``(value_start, value_end, key_indent)`` for the top-level
     ``metadata`` member, or ``(-1, -1, 0)`` when absent."""
     start, end = _top_level_object_span(text)
-    for key, (key_start, value_start, value_end) in _object_members(
-        text, start, end
-    ).items():
+    for key, (key_start, value_start, value_end) in _object_members(text, start, end).items():
         if key == "metadata":
             line_start = text.rfind("\n", 0, key_start) + 1
             key_indent = key_start - line_start
@@ -179,16 +178,14 @@ def metadata_violations(
     """Returns the managed-field mismatches between a verification-bound pack
     and its referenced record."""
     if not target.is_file():
-        return [f"{pack_path.name}: inventoryRef target missing: "
-                f"{metadata['inventoryRef']}"]
+        return [f"{pack_path.name}: inventoryRef target missing: {metadata['inventoryRef']}"]
     expected = expected_metadata(target)
     violations = []
     for field in ("selectorCount", "capabilityCount"):
         actual = metadata.get(field)
         if actual != expected[field]:
             violations.append(
-                f"{pack_path.name}: metadata.{field} {actual!r} "
-                f"!= record value {expected[field]!r}"
+                f"{pack_path.name}: metadata.{field} {actual!r} != record value {expected[field]!r}"
             )
     actual_ids = metadata.get("capabilityIds")
     if not isinstance(actual_ids, list):
@@ -264,8 +261,10 @@ def run(root: Path, check: bool) -> int:
     if violations:
         print(f"\n{len(violations)} unrecoverable finding(s)")
         return 1
-    print(f"PASS: {len(synced)} pack(s) synced, {skipped} pack(s) without "
-          "verification inventoryRef untouched")
+    print(
+        f"PASS: {len(synced)} pack(s) synced, {skipped} pack(s) without "
+        "verification inventoryRef untouched"
+    )
     return 0
 
 

@@ -5,6 +5,7 @@ A selection that matches no file, and a module that defines no test, must both
 report a non-zero status: CPython 3.10 (the CI interpreter) exits 0 on
 "NO TESTS RAN", so a gate that only forwards the return code passes silently.
 """
+
 from __future__ import annotations
 
 import importlib.util
@@ -30,11 +31,15 @@ class HostToolingRunnerFailClosedTest(unittest.TestCase):
         self.runner = load_runner()
 
     def test_zero_test_summary_fails_even_when_unittest_exits_zero(self):
-        result = subprocess.CompletedProcess(args=[], returncode=0, stdout="", stderr="Ran 0 tests in 0.001s\n")
+        result = subprocess.CompletedProcess(
+            args=[], returncode=0, stdout="", stderr="Ran 0 tests in 0.001s\n"
+        )
         self.assertEqual(1, self.runner._report(result, "test_empty_contract.py"))
 
     def test_passing_summary_is_not_reported_as_a_failure(self):
-        result = subprocess.CompletedProcess(args=[], returncode=0, stdout="", stderr="Ran 1 test in 0.001s\n")
+        result = subprocess.CompletedProcess(
+            args=[], returncode=0, stdout="", stderr="Ran 1 test in 0.001s\n"
+        )
         self.assertEqual(0, self.runner._report(result, "test_empty_contract.py"))
 
     def test_pattern_matching_no_file_fails(self):

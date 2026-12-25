@@ -1,9 +1,11 @@
 """Classfile and JAR parsing and structural selector verification."""
+
 from __future__ import annotations
 
 from pathlib import Path
 import struct
 import zipfile
+
 
 def decode_mutf8(data: bytes) -> str:
     """Decode Java modified UTF-8 the way DataInputStream.readUTF does."""
@@ -19,11 +21,7 @@ def decode_mutf8(data: bytes) -> str:
             i += 2
         else:
             chars.append(
-                chr(
-                    ((b & 0x0F) << 12)
-                    | ((data[i + 1] & 0x3F) << 6)
-                    | (data[i + 2] & 0x3F)
-                )
+                chr(((b & 0x0F) << 12) | ((data[i + 1] & 0x3F) << 6) | (data[i + 2] & 0x3F))
             )
             i += 3
     text = "".join(chars)
@@ -38,9 +36,7 @@ def decode_mutf8(data: bytes) -> str:
             and 0xD800 <= ord(c) <= 0xDBFF
             and 0xDC00 <= ord(text[i + 1]) <= 0xDFFF
         ):
-            out.append(
-                chr(0x10000 + ((ord(c) - 0xD800) << 10) + (ord(text[i + 1]) - 0xDC00))
-            )
+            out.append(chr(0x10000 + ((ord(c) - 0xD800) << 10) + (ord(text[i + 1]) - 0xDC00)))
             i += 2
         else:
             out.append(c)
@@ -186,8 +182,4 @@ def verify_selector(jar: JarIndex, sel: dict) -> str:
 
 
 def verified_aliases(jar: JarIndex, record: dict) -> set[str]:
-    return {
-        s["alias"]
-        for s in record["selectors"]
-        if verify_selector(jar, s) == "VERIFIED_STATIC"
-    }
+    return {s["alias"] for s in record["selectors"] if verify_selector(jar, s) == "VERIFIED_STATIC"}

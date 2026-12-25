@@ -48,9 +48,10 @@ public final class SdkApiRefs {
     private static List<String> classNames(Path root) throws IOException {
         try (Stream<Path> files = Files.walk(root)) {
             return files.filter(p -> p.toString().endsWith(".class") && !p.endsWith("module-info.class"))
-                .map(p -> root.relativize(p).toString().replace('\\', '/'))
-                .map(s -> s.substring(0, s.length() - ".class".length()).replace('/', '.'))
-                .sorted().toList();
+                    .map(p -> root.relativize(p).toString().replace('\\', '/'))
+                    .map(s -> s.substring(0, s.length() - ".class".length()).replace('/', '.'))
+                    .sorted()
+                    .toList();
         }
     }
 

@@ -8,6 +8,7 @@ Four axes matter here:
 * a translated comment fails, while a comment quoting a native caption passes;
 * a string literal is never read, because captions are data rather than prose.
 """
+
 import importlib.util
 from pathlib import Path
 import sys
@@ -18,7 +19,9 @@ import argparse
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
-SPEC = importlib.util.spec_from_file_location("doc_language_check", ROOT / "scripts/test/check_doc_language.py")
+SPEC = importlib.util.spec_from_file_location(
+    "doc_language_check", ROOT / "scripts/test/check_doc_language.py"
+)
 CHECK = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(CHECK)
 
@@ -60,24 +63,27 @@ class DocumentPolicyTest(unittest.TestCase):
 
     def test_quoted_native_caption_is_not_prose(self):
         document = (
-            "# Probe\n\n"
-            "The probe matches the caption `确定` that the native save prompt renders.\n"
+            "# Probe\n\nThe probe matches the caption `确定` that the native save prompt renders.\n"
         )
         with TreeFixture(**{"README.md": document}) as tree:
             self.assertEqual([], scanned(tree))
 
     def test_localized_product_paths_are_exempt(self):
-        with TreeFixture(**{
-            "docs/zh/README.md": TRANSLATED_DOC,
-            "plugins/demo/README_zh.md": TRANSLATED_DOC,
-            "runtime/i18n/messages_zh_Hans.properties": "dialog.save=\u4fdd\u5b58\n",
-        }) as tree:
+        with TreeFixture(
+            **{
+                "docs/zh/README.md": TRANSLATED_DOC,
+                "plugins/demo/README_zh.md": TRANSLATED_DOC,
+                "runtime/i18n/messages_zh_Hans.properties": "dialog.save=\u4fdd\u5b58\n",
+            }
+        ) as tree:
             self.assertEqual([], scanned(tree))
 
 
 class CodePolicyTest(unittest.TestCase):
     def test_translated_comment_fails(self):
-        source = "class Probe {\n    // \u6821\u9a8c\u8282\u70b9\u987a\u5e8f\n    void run() {}\n}\n"
+        source = (
+            "class Probe {\n    // \u6821\u9a8c\u8282\u70b9\u987a\u5e8f\n    void run() {}\n}\n"
+        )
         with TreeFixture(**{"Probe.java": source}) as tree:
             self.assertEqual(["Probe.java"], scanned(tree))
 
@@ -98,8 +104,8 @@ class CodePolicyTest(unittest.TestCase):
 
     def test_python_hash_inside_a_literal_passes(self):
         source = (
-            "HEADINGS = {\n    \"README_zh.md\": \"## \u8981\u6c42\u4e0e\u517c\u5bb9\u6027\",\n"
-            "    \"README_ja.md\": \"## \u8981\u4ef6\u3068\u4e92\u63db\u6027\",\n}\n"
+            'HEADINGS = {\n    "README_zh.md": "## \u8981\u6c42\u4e0e\u517c\u5bb9\u6027",\n'
+            '    "README_ja.md": "## \u8981\u4ef6\u3068\u4e92\u63db\u6027",\n}\n'
         )
         with TreeFixture(**{"strings.py": source}) as tree:
             self.assertEqual([], scanned(tree))

@@ -1,4 +1,5 @@
 """Shared development tooling package for Turboism scripts."""
+
 from __future__ import annotations
 
 from .json_io import dump_json, read_json, write_json

@@ -36,7 +36,8 @@ SPEC.loader.exec_module(containment)
 # of these tests still runs on Linux exactly as before.
 POSIX_ONLY = unittest.skipUnless(
     hasattr(os, "getuid") and hasattr(os, "O_DIRECTORY"),
-    "BLOCKED: POSIX ownership/mode/descriptor fixture requires POSIX")
+    "BLOCKED: POSIX ownership/mode/descriptor fixture requires POSIX",
+)
 
 
 IDENTITY = {
@@ -78,13 +79,14 @@ class PureContainmentTests(unittest.TestCase):
         for text in ("populated 1\npopulated 0\n", "populated 0\nmalformed\n"):
             with self.assertRaises(ValueError):
                 containment._parse_cgroup_events(text)
+
     def test_event_parser_requires_populated(self) -> None:
         self.assertEqual(
-            containment._parse_cgroup_events("populated 0\n")['populated'],
+            containment._parse_cgroup_events("populated 0\n")["populated"],
             0,
         )
         self.assertEqual(
-            containment._parse_cgroup_events("populated=1\n")['populated'],
+            containment._parse_cgroup_events("populated=1\n")["populated"],
             1,
         )
         with self.assertRaises(ValueError):
@@ -97,8 +99,14 @@ class PureContainmentTests(unittest.TestCase):
         process._cgroup_path = Path("/not-a-real-cgroup")
         process._dir_identity = {"dev": 1, "inode": 2}
         process._events_fd = -1
-        with mock.patch.object(containment, "_path_identity_state", side_effect=["same", "missing"]), \
-             mock.patch.object(containment, "_read_fd_text", side_effect=containment._CgroupReadError(OSError(errno.ENODEV, "removed"))):
+        with (
+            mock.patch.object(containment, "_path_identity_state", side_effect=["same", "missing"]),
+            mock.patch.object(
+                containment,
+                "_read_fd_text",
+                side_effect=containment._CgroupReadError(OSError(errno.ENODEV, "removed")),
+            ),
+        ):
             self.assertEqual("destroyed", process._observe_cgroup()["kind"])
 
     def test_cgroup_path_requires_generated_scope_suffix(self) -> None:
@@ -130,7 +138,12 @@ class PureContainmentTests(unittest.TestCase):
                 "cgroupDevice": cgroup.stat().st_dev,
                 "cgroupInode": cgroup.stat().st_ino,
                 "bootId": "fake-boot",
-                "entryIdentity": {"pid": 1, "startTicks": "2", "bootId": "fake-boot", "uid": os.getuid()},
+                "entryIdentity": {
+                    "pid": 1,
+                    "startTicks": "2",
+                    "bootId": "fake-boot",
+                    "uid": os.getuid(),
+                },
                 "kernelReadings": {"initial": {"populated": 0, "events": "populated=0\n"}},
             }
             containment_path.write_text(json.dumps(metadata), encoding="utf-8")
@@ -182,7 +195,12 @@ class PureContainmentTests(unittest.TestCase):
                 "cgroupDevice": cgroup.stat().st_dev,
                 "cgroupInode": cgroup.stat().st_ino,
                 "bootId": "fake-boot",
-                "entryIdentity": {"pid": 1, "startTicks": "2", "bootId": "fake-boot", "uid": os.getuid()},
+                "entryIdentity": {
+                    "pid": 1,
+                    "startTicks": "2",
+                    "bootId": "fake-boot",
+                    "uid": os.getuid(),
+                },
             }
             containment_path.write_text(json.dumps(metadata), encoding="utf-8")
             dir_fd = os.open(cgroup, os.O_RDONLY | os.O_DIRECTORY)
@@ -211,7 +229,9 @@ class PureContainmentTests(unittest.TestCase):
                         pass
 
     def test_invalid_start_rejected_before_host_capability_probe(self) -> None:
-        with mock.patch.object(containment.shutil, "which", side_effect=AssertionError("host probe reached")):
+        with mock.patch.object(
+            containment.shutil, "which", side_effect=AssertionError("host probe reached")
+        ):
             with self.assertRaises(ValueError):
                 containment.start(
                     ["/bin/true"],
@@ -309,10 +329,16 @@ sys.exit(0)
                         contained.process.poll()  # Reap the test's own exited launch root.
                         if _wait_for_proc_gone(root_pid, timeout=0.05):
                             break
-                    self.assertFalse((Path('/proc') / str(root_pid)).exists())
-                    self.assertEqual(contained.metadata["cgroupPath"], containment._read_process_cgroup(late_pid))
-                    self.assertTrue(contained.metadata["cgroupPath"].endswith(contained.metadata["scopeUnit"]))
-                    self.assertEqual(contained.entry_identity["bootId"], contained.metadata["bootId"])
+                    self.assertFalse((Path("/proc") / str(root_pid)).exists())
+                    self.assertEqual(
+                        contained.metadata["cgroupPath"], containment._read_process_cgroup(late_pid)
+                    )
+                    self.assertTrue(
+                        contained.metadata["cgroupPath"].endswith(contained.metadata["scopeUnit"])
+                    )
+                    self.assertEqual(
+                        contained.entry_identity["bootId"], contained.metadata["bootId"]
+                    )
                     proof = contained.finish(timeout_seconds=10)
                 self.assertEqual(proof["cleanup"], "safe", proof)
                 self.assertTrue(proof["kernelProof"]["cgroupKillWritten"])
@@ -341,30 +367,52 @@ sys.exit(0)
                 os.close(admission_write)
 
 
-@unittest.skipUnless(sys.platform.startswith("linux"), "BLOCKED: Linux cgroup admission requires Linux")
+@unittest.skipUnless(
+    sys.platform.startswith("linux"), "BLOCKED: Linux cgroup admission requires Linux"
+)
 class RealKernelAdmissionTest(unittest.TestCase):
     def test_real_queue_admission_validates_scope_membership_and_pid_types(self):
         sys.path.insert(0, str(MODULE_PATH.parent))
         import host_validation_queue as queue
+
         with tempfile.TemporaryDirectory(prefix="containment-admission-") as raw:
             store = queue.Store(Path(raw) / "queue")
             store.submit("prepared", "d" * 64, "test")
             job = store.claim()
             store.acknowledge(job["job_id"], job["attempt_id"], queue.process_identity(os.getpid()))
-            identity = {"jobId": job["job_id"], "attemptId": job["attempt_id"],
-                        "runId": job["run_id"], "preparedDigest": job["digest"]}
+            identity = {
+                "jobId": job["job_id"],
+                "attemptId": job["attempt_id"],
+                "runId": job["run_id"],
+                "preparedDigest": job["digest"],
+            }
             directory = queue.private_directory(store.root / "jobs" / job["job_id"])
-            code = ("import sys; from pathlib import Path; sys.path.insert(0,sys.argv[1]); "
-                    "import host_validation_queue as q, hvq.common as c; c.account_root=q.account_root=lambda:Path(sys.argv[2]); "
-                    "print(q.canonical_json(q.validate_admission()))")
+            code = (
+                "import sys; from pathlib import Path; sys.path.insert(0,sys.argv[1]); "
+                "import host_validation_queue as q, hvq.common as c; c.account_root=q.account_root=lambda:Path(sys.argv[2]); "
+                "print(q.canonical_json(q.validate_admission()))"
+            )
             contained = None
-            with queue.FileLock(store.root / "admission.lock") as lock, (directory / "test.log").open("w+b") as output:
-                environment = {"TURBOISM_QUEUE_JOB_ID": job["job_id"],
-                    "TURBOISM_QUEUE_ATTEMPT_ID": job["attempt_id"], "TURBOISM_QUEUE_RUN_ID": job["run_id"],
-                    "TURBOISM_QUEUE_ADMISSION_FD": str(lock.fd), "TURBOISM_QUEUE_SUPERVISOR_PID": str(os.getpid())}
+            with (
+                queue.FileLock(store.root / "admission.lock") as lock,
+                (directory / "test.log").open("w+b") as output,
+            ):
+                environment = {
+                    "TURBOISM_QUEUE_JOB_ID": job["job_id"],
+                    "TURBOISM_QUEUE_ATTEMPT_ID": job["attempt_id"],
+                    "TURBOISM_QUEUE_RUN_ID": job["run_id"],
+                    "TURBOISM_QUEUE_ADMISSION_FD": str(lock.fd),
+                    "TURBOISM_QUEUE_SUPERVISOR_PID": str(os.getpid()),
+                }
                 try:
-                    contained = containment.start([sys.executable, "-c", code, str(MODULE_PATH.parent), str(store.root)],
-                        directory=directory, environment=environment, admission_fd=lock.fd, identity=identity, output=output)
+                    contained = containment.start(
+                        [sys.executable, "-c", code, str(MODULE_PATH.parent), str(store.root)],
+                        directory=directory,
+                        environment=environment,
+                        admission_fd=lock.fd,
+                        identity=identity,
+                        output=output,
+                    )
                     returncode = contained.process.wait(timeout=10)
                     output.seek(0)
                     text = output.read().decode()
@@ -372,7 +420,9 @@ class RealKernelAdmissionTest(unittest.TestCase):
                     admitted = json.loads(text)
                     self.assertEqual("supervisor", admitted["cleanupOwner"])
                     self.assertEqual(job["run_id"], admitted["runId"])
-                    self.assertEqual(contained.metadata["cgroupInode"], admitted["containment"]["cgroupInode"])
+                    self.assertEqual(
+                        contained.metadata["cgroupInode"], admitted["containment"]["cgroupInode"]
+                    )
                     proof = contained.finish(timeout_seconds=10)
                     self.assertEqual("safe", proof["cleanup"], proof)
                 finally:

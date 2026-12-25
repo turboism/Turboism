@@ -27,6 +27,7 @@ Usage: check_external_plugin_template.py {check|selftest} --sdk-jar <path>
        [--sdk-version <v>] [--java <bin>] [--repo-root <dir>]
        [--work-dir <dir>] [--shared-gradle-home <dir>]
 """
+
 from __future__ import annotations
 
 import argparse
@@ -321,7 +322,10 @@ def fixture_files(sdk_version: str) -> dict[str, str]:
         "gradle.properties": f"turboismSdkVersion={sdk_version}\n",
         PLUGIN_JAVA_REL: PLUGIN_JAVA_TEMPLATE.replace("__SUBSCRIBE_METHOD__", SUBSCRIBE_COMMENTED),
         str(DESCRIPTOR): build_descriptor(sdk_version),
-        "src/main/resources/META-INF/turboism/cubism-versions.json": json.dumps(CUBISM_VERSIONS_JSON, indent=2) + "\n",
+        "src/main/resources/META-INF/turboism/cubism-versions.json": json.dumps(
+            CUBISM_VERSIONS_JSON, indent=2
+        )
+        + "\n",
         "src/main/resources/META-INF/turboism/i18n/messages.properties": MESSAGES_PROPERTIES,
         "src/main/resources/META-INF/turboism/i18n/messages_en.properties": MESSAGES_PROPERTIES,
     }
@@ -388,7 +392,9 @@ def gradle_build(
     return run(cmd, cwd=project, log=log, timeout=GRADLE_TIMEOUT)
 
 
-def validate_descriptor(java: str, classpath: str, descriptor: Path, log: Path) -> subprocess.CompletedProcess:
+def validate_descriptor(
+    java: str, classpath: str, descriptor: Path, log: Path
+) -> subprocess.CompletedProcess:
     return run(
         [java, "-cp", classpath, META_CLI, str(descriptor)],
         cwd=ROOT,
@@ -397,7 +403,9 @@ def validate_descriptor(java: str, classpath: str, descriptor: Path, log: Path) 
     )
 
 
-def validate_jar(java: str, classpath: str, descriptor: Path, jar: Path, log: Path) -> subprocess.CompletedProcess:
+def validate_jar(
+    java: str, classpath: str, descriptor: Path, jar: Path, log: Path
+) -> subprocess.CompletedProcess:
     return run(
         [java, "-cp", classpath, JAR_CLI, str(descriptor), str(jar)],
         cwd=ROOT,
@@ -431,7 +439,9 @@ def resolve_processor_jar(args: argparse.Namespace, sdk_jar: Path, sdk_version: 
         if not path.is_file():
             fail(f"--event-processor-jar does not exist: {path}")
         return path
-    candidate = sdk_jar.parents[2] / "event-processor" / "libs" / f"event-processor-{sdk_version}.jar"
+    candidate = (
+        sdk_jar.parents[2] / "event-processor" / "libs" / f"event-processor-{sdk_version}.jar"
+    )
     if candidate.is_file():
         return candidate
     return None
@@ -443,9 +453,13 @@ def verify_subscriber_catalog(jar_path: Path, expected_provider: str) -> None:
     with zipfile.ZipFile(jar_path) as archive:
         names = set(archive.namelist())
         if service_entry not in names:
-            fail(f"built plugin jar {jar_path.name} is missing {service_entry} (event-processor did not run)")
+            fail(
+                f"built plugin jar {jar_path.name} is missing {service_entry} (event-processor did not run)"
+            )
         if class_entry not in names:
-            fail(f"built plugin jar {jar_path.name} is missing generated catalog class {class_entry}")
+            fail(
+                f"built plugin jar {jar_path.name} is missing generated catalog class {class_entry}"
+            )
         providers = [
             line.strip()
             for line in archive.read(service_entry).decode("utf-8").splitlines()
@@ -454,7 +468,9 @@ def verify_subscriber_catalog(jar_path: Path, expected_provider: str) -> None:
         if providers != [expected_provider]:
             fail(f"unexpected subscriber catalog providers in {jar_path.name}: {providers}")
         if "META-INF/turboism/cubism-versions.json" not in names:
-            fail(f"built plugin jar {jar_path.name} is missing META-INF/turboism/cubism-versions.json")
+            fail(
+                f"built plugin jar {jar_path.name} is missing META-INF/turboism/cubism-versions.json"
+            )
 
 
 def check(args: argparse.Namespace) -> int:
@@ -482,22 +498,34 @@ def check(args: argparse.Namespace) -> int:
         ["-I", str(init_script)],
     )
     if build.returncode != 0:
-        fail(f"external-consumer build failed (see {work / 'gradle-build.log'}):\n{log_tail(work / 'gradle-build.log')}")
+        fail(
+            f"external-consumer build failed (see {work / 'gradle-build.log'}):\n{log_tail(work / 'gradle-build.log')}"
+        )
     jar = built_jar(project)
     jar_name = jar.name
     jar_sha = sha256(jar)
 
     descriptor = project / DESCRIPTOR
-    meta = validate_descriptor(args.java, args.runtime_classpath, descriptor, work / "plugin-meta-validation.log")
+    meta = validate_descriptor(
+        args.java, args.runtime_classpath, descriptor, work / "plugin-meta-validation.log"
+    )
     if meta.returncode != 0:
-        fail(f"PluginMetaValidationCli rejected the fixture descriptor:\n{log_tail(work / 'plugin-meta-validation.log')}")
-    contract = validate_jar(args.java, args.runtime_classpath, descriptor, jar, work / "jar-contract-validation.log")
+        fail(
+            f"PluginMetaValidationCli rejected the fixture descriptor:\n{log_tail(work / 'plugin-meta-validation.log')}"
+        )
+    contract = validate_jar(
+        args.java, args.runtime_classpath, descriptor, jar, work / "jar-contract-validation.log"
+    )
     if contract.returncode != 0:
-        fail(f"FirstPartyMetadataVerificationCli rejected the built plugin jar:\n{log_tail(work / 'jar-contract-validation.log')}")
+        fail(
+            f"FirstPartyMetadataVerificationCli rejected the built plugin jar:\n{log_tail(work / 'jar-contract-validation.log')}"
+        )
 
     if processor_jar is not None:
         # 2. Full SDK + event-processor mode with @SubscribeEvent enabled.
-        (project / "libs" / f"turboism-event-processor-{sdk_version}.jar").write_bytes(processor_jar.read_bytes())
+        (project / "libs" / f"turboism-event-processor-{sdk_version}.jar").write_bytes(
+            processor_jar.read_bytes()
+        )
         java_path = project / PLUGIN_JAVA_REL
         java_path.write_text(
             PLUGIN_JAVA_TEMPLATE.replace("__SUBSCRIBE_METHOD__", SUBSCRIBE_ENABLED),
@@ -526,7 +554,11 @@ def check(args: argparse.Namespace) -> int:
                 f"{log_tail(work / 'processor-meta-validation.log')}"
             )
         proc_contract = validate_jar(
-            args.java, args.runtime_classpath, descriptor, proc_jar, work / "processor-jar-validation.log"
+            args.java,
+            args.runtime_classpath,
+            descriptor,
+            proc_jar,
+            work / "processor-jar-validation.log",
         )
         if proc_contract.returncode != 0:
             fail(
@@ -542,19 +574,27 @@ def check(args: argparse.Namespace) -> int:
     print(f"  sdk artifact: {sdk_jar.name} version={sdk_version} sha256={sha256(sdk_jar)}")
     if processor_jar is not None:
         print(f"  event-processor artifact: {processor_jar.name} sha256={sha256(processor_jar)}")
-    print("  descriptor: PluginMetaValidationCli PASS; jar contract: FirstPartyMetadataVerificationCli PASS")
+    print(
+        "  descriptor: PluginMetaValidationCli PASS; jar contract: FirstPartyMetadataVerificationCli PASS"
+    )
     print(f"  workspace: {work}")
     return 0
 
 
-def expect_failure(label: str, result: subprocess.CompletedProcess, log: Path, needles: list[str]) -> None:
+def expect_failure(
+    label: str, result: subprocess.CompletedProcess, log: Path, needles: list[str]
+) -> None:
     if result.returncode == 0:
         fail(f"selftest fixture '{label}' unexpectedly passed (see {log})")
     text = log_output(log)
     for needle in needles:
         if needle not in text:
-            fail(f"selftest fixture '{label}' failed without expected marker {needle!r} (see {log})")
-    print(f"  fixture '{label}' failed as expected (exit {result.returncode}, markers: {', '.join(needles)})")
+            fail(
+                f"selftest fixture '{label}' failed without expected marker {needle!r} (see {log})"
+            )
+    print(
+        f"  fixture '{label}' failed as expected (exit {result.returncode}, markers: {', '.join(needles)})"
+    )
 
 
 def write_bogus_sdk_jar(path: Path) -> None:
@@ -583,15 +623,15 @@ def selftest(args: argparse.Namespace) -> int:
     write_bogus_sdk_jar(polluted / "libs" / "turboism-sdk-9.9.9-foreign.jar")
     (polluted / "libs" / "scratch.txt").write_text("untracked scratch", encoding="utf-8")
     staged = stage_fixture(work / "staging-isolation", repo_root, sdk_version, source_root=polluted)
-    staged_files = {
-        str(p.relative_to(staged)) for p in staged.rglob("*") if p.is_file()
-    }
+    staged_files = {str(p.relative_to(staged)) for p in staged.rglob("*") if p.is_file()}
     unexpected = staged_files - expected_inputs - set(WRAPPER_FILES)
     if unexpected:
         fail(f"staged consumer copy contains non-input files: {sorted(unexpected)}")
     if sdk_jars_in_libs(staged):
         fail(f"stale SDK jars leaked into the staged copy: {sdk_jars_in_libs(staged)}")
-    print(f"  fixture 'staging-isolation' holds: {len(staged_files)} files, all tracked inputs or wrapper")
+    print(
+        f"  fixture 'staging-isolation' holds: {len(staged_files)} files, all tracked inputs or wrapper"
+    )
 
     # Fixture 1 — drifted descriptor: entrypoint class absent from the JAR.
     drifted = stage_fixture(work / "drifted-descriptor", repo_root, sdk_version)
@@ -600,9 +640,13 @@ def selftest(args: argparse.Namespace) -> int:
     descriptor = json.loads(descriptor_path.read_text(encoding="utf-8"))
     descriptor["entrypoints"] = ["dev.example.externalconsumer.AbsentEntrypoint"]
     descriptor_path.write_text(json.dumps(descriptor, indent=2) + "\n", encoding="utf-8")
-    build = gradle_build(drifted, work / "drifted-build.log", gradle_home, sdk_version, ["-I", str(init_script)])
+    build = gradle_build(
+        drifted, work / "drifted-build.log", gradle_home, sdk_version, ["-I", str(init_script)]
+    )
     if build.returncode != 0:
-        fail(f"selftest fixture 'drifted-descriptor' build unexpectedly failed (see {work / 'drifted-build.log'})")
+        fail(
+            f"selftest fixture 'drifted-descriptor' build unexpectedly failed (see {work / 'drifted-build.log'})"
+        )
     result = validate_jar(
         args.java,
         args.runtime_classpath,
@@ -621,8 +665,12 @@ def selftest(args: argparse.Namespace) -> int:
     descriptor["entrypoints"] = ["dev.example.externalconsumer.ExternalConsumerPlugin"]
     descriptor.pop("id")
     descriptor_path.write_text(json.dumps(descriptor, indent=2) + "\n", encoding="utf-8")
-    result = validate_descriptor(args.java, args.runtime_classpath, descriptor_path, work / "invalid-meta-validation.log")
-    expect_failure("invalid-manifest", result, work / "invalid-meta-validation.log", ["PLUGIN_META_MISSING"])
+    result = validate_descriptor(
+        args.java, args.runtime_classpath, descriptor_path, work / "invalid-meta-validation.log"
+    )
+    expect_failure(
+        "invalid-manifest", result, work / "invalid-meta-validation.log", ["PLUGIN_META_MISSING"]
+    )
 
     # Fixture 3 — SDK absent with redirected empty mavenLocal().
     orphan = stage_fixture(work / "sdk-absent", repo_root, sdk_version, source_root=polluted)

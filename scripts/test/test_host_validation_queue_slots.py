@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Version-scoped slot contracts use private temporary roots and fake Xvfb
 processes; nothing here launches Cubism or touches the production state root."""
+
 from __future__ import annotations
 
 import multiprocessing
@@ -25,7 +26,8 @@ import hvq.snapshot
 FAKE_XVFB_CODE = (
     "import ctypes,sys,time;"
     "ctypes.CDLL(None).prctl(15, sys.argv[1].encode());"  # PR_SET_NAME -> comm
-    "time.sleep(60)")
+    "time.sleep(60)"
+)
 
 
 def fake_xvfb(sink, display):
@@ -37,6 +39,7 @@ def fake_xvfb(sink, display):
 
 class SlotBackend:
     """Isolated backend; records execution windows, never invokes a host."""
+
     def busy(self, owned_markers=frozenset()):
         return []
 
@@ -46,11 +49,28 @@ class SlotBackend:
         started = time.monotonic()
         time.sleep(0.4 if job["request_key"].startswith("slow") else 0.02)
         with (store.root / "slots.jsonl").open("a") as stream:
-            stream.write(json.dumps({"jobId": job["job_id"], "key": job["request_key"],
-                "display": job["display"], "start": started, "end": time.monotonic()}) + "\n")
-        return {"schemaVersion": 1, "jobId": job["job_id"], "attemptId": job["attempt_id"],
-                "runId": job["run_id"], "preparedDigest": job["digest"], "cleanup": "safe",
-                "validationStatus": "FAIL", "terminalState": "failed"}
+            stream.write(
+                json.dumps(
+                    {
+                        "jobId": job["job_id"],
+                        "key": job["request_key"],
+                        "display": job["display"],
+                        "start": started,
+                        "end": time.monotonic(),
+                    }
+                )
+                + "\n"
+            )
+        return {
+            "schemaVersion": 1,
+            "jobId": job["job_id"],
+            "attemptId": job["attempt_id"],
+            "runId": job["run_id"],
+            "preparedDigest": job["digest"],
+            "cleanup": "safe",
+            "validationStatus": "FAIL",
+            "terminalState": "failed",
+        }
 
 
 def slot_worker(root: str, maximum: int) -> None:
@@ -68,17 +88,39 @@ class SlotFixture:
         self.source = self.base / "source"
         self.preview = self.source / "scripts/preview"
         self.preview.mkdir(parents=True)
-        for name in ("run-cubism-host-validation.sh", "host-validation-env.sh", "host-validation-transport.sh",
-                     "archive-cubism-host-evidence.sh", "host_validation.py", "host_validation_queue.py",
-                     "host_validation_containment.py", "host_validation_evidence.py"):
+        for name in (
+            "run-cubism-host-validation.sh",
+            "host-validation-env.sh",
+            "host-validation-transport.sh",
+            "archive-cubism-host-evidence.sh",
+            "host_validation.py",
+            "host_validation_queue.py",
+            "host_validation_containment.py",
+            "host_validation_evidence.py",
+        ):
             (self.preview / name).write_text("# test fixture, never executed\n")
         (self.preview / "hvq").mkdir()
         (self.preview / "hvq/__init__.py").write_text("# test fixture, never executed\n")
         subprocess.run(["git", "init", "-q", str(self.source)], check=True)
         subprocess.run(["git", "add", "."], cwd=self.source, check=True)
-        subprocess.run(["git", "-c", "user.name=Slot Test", "-c", "user.email=test@example.invalid",
-                        "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false", "commit", "-qm", "fixture"],
-                       cwd=self.source, check=True)
+        subprocess.run(
+            [
+                "git",
+                "-c",
+                "user.name=Slot Test",
+                "-c",
+                "user.email=test@example.invalid",
+                "-c",
+                "core.hooksPath=/dev/null",
+                "-c",
+                "commit.gpgsign=false",
+                "commit",
+                "-qm",
+                "fixture",
+            ],
+            cwd=self.source,
+            check=True,
+        )
         self.input = self.base / "input.jar"
         self.input.write_bytes(b"synthetic input")
         self.displays = self.base / "x11-sockets"
@@ -86,12 +128,16 @@ class SlotFixture:
         self.spawned: list[subprocess.Popen] = []
         patches = [
             mock.patch.object(hvq.display, "xvfb_available", return_value=True),
-            mock.patch.object(hvq.display, "spawn_xvfb",
-                              side_effect=lambda display: fake_xvfb(self.spawned, display)),
+            mock.patch.object(
+                hvq.display,
+                "spawn_xvfb",
+                side_effect=lambda display: fake_xvfb(self.spawned, display),
+            ),
             mock.patch.object(hvq.common, "X11_SOCKET_DIR", str(self.displays)),
             mock.patch.object(queue, "xvfb_available", return_value=True),
-            mock.patch.object(queue, "spawn_xvfb",
-                              side_effect=lambda display: fake_xvfb(self.spawned, display)),
+            mock.patch.object(
+                queue, "spawn_xvfb", side_effect=lambda display: fake_xvfb(self.spawned, display)
+            ),
             mock.patch.object(queue, "X11_SOCKET_DIR", str(self.displays)),
         ]
         for patcher in patches:
@@ -105,19 +151,35 @@ class SlotFixture:
                 process.kill()
                 process.wait(5)
 
-    def submit(self, task: str = "parameter", version: str = "5302", key: str | None = None) -> dict:
-        request = {"schemaVersion": 1, "environment": {},
-                   "argv": ["--name", "test", "--agent", str(self.input), "--version", version]}
+    def submit(
+        self, task: str = "parameter", version: str = "5302", key: str | None = None
+    ) -> dict:
+        request = {
+            "schemaVersion": 1,
+            "environment": {},
+            "argv": ["--name", "test", "--agent", str(self.input), "--version", version],
+        }
         prepared = self.prepared.capture(request, self.source, f"{task}:{version}")
-        return self.store.submit(prepared["digest"], prepared["digest"],
-                                 key or f"{task}-{version}-{len(self.store.jobs())}")
+        return self.store.submit(
+            prepared["digest"],
+            prepared["digest"],
+            key or f"{task}-{version}-{len(self.store.jobs())}",
+        )
 
     @staticmethod
     def evidence(job: dict) -> dict:
-        return {"schemaVersion": 1, "jobId": job["job_id"], "attemptId": job["attempt_id"],
-                "runId": job["run_id"], "preparedDigest": job["digest"],
-                "cleanup": "safe", "validationStatus": "PASS",
-                "identityVerified": True, "fixtureUnchanged": True, "normalExit": True}
+        return {
+            "schemaVersion": 1,
+            "jobId": job["job_id"],
+            "attemptId": job["attempt_id"],
+            "runId": job["run_id"],
+            "preparedDigest": job["digest"],
+            "cleanup": "safe",
+            "validationStatus": "PASS",
+            "identityVerified": True,
+            "fixtureUnchanged": True,
+            "normalExit": True,
+        }
 
 
 class VersionedSlotClaimTest(SlotFixture, unittest.TestCase):
@@ -138,8 +200,10 @@ class VersionedSlotClaimTest(SlotFixture, unittest.TestCase):
         self.assertEqual(duplicate["job_id"], claimed["job_id"])
 
     def test_fifo_order_preserved_within_constraints(self) -> None:
-        submitted = [self.submit("parameter", version, key)
-                     for version, key in (("5203", "a"), ("5203", "b"), ("5302", "c"))]
+        submitted = [
+            self.submit("parameter", version, key)
+            for version, key in (("5203", "a"), ("5203", "b"), ("5302", "c"))
+        ]
         first = self.store.claim()
         second = self.store.claim()
         self.assertEqual(submitted[0]["job_id"], first["job_id"])
@@ -180,8 +244,9 @@ class VersionedSlotClaimTest(SlotFixture, unittest.TestCase):
         claimed_b = self.store.claim()
         self.assertEqual(second["job_id"], claimed_b["job_id"])
         for claimed in (claimed_a, claimed_b):
-            self.store.acknowledge(claimed["job_id"], claimed["attempt_id"],
-                                   queue.process_identity(os.getpid()))
+            self.store.acknowledge(
+                claimed["job_id"], claimed["attempt_id"], queue.process_identity(os.getpid())
+            )
         self.assertNotEqual(claimed_a["display"], claimed_b["display"])
         self.assertTrue(claimed_a["display"].startswith(":"))
         self.assertIsNotNone(claimed_a["xvfb_pid"])
@@ -201,15 +266,20 @@ class VersionedSlotClaimTest(SlotFixture, unittest.TestCase):
     def test_missing_xvfb_defers_display_jobs_but_desktop_still_runs(self) -> None:
         display_job = self.submit("parameter", "5203", "d")
         desk = self.submit("backup-interactive", "5302", "desk")
-        with mock.patch.object(hvq.display, "xvfb_available", return_value=False), \
-                mock.patch.object(queue, "xvfb_available", return_value=False):
+        with (
+            mock.patch.object(hvq.display, "xvfb_available", return_value=False),
+            mock.patch.object(queue, "xvfb_available", return_value=False),
+        ):
             claimed = self.store.claim()
             self.assertEqual(desk["job_id"], claimed["job_id"])
             self.assertEqual(":0", claimed["display"])
             self.assertIsNone(self.store.claim())
         self.assertEqual("queued", self.store.jobs(display_job["job_id"])[0]["state"])
-        deferred = [event for event in self.store.events(job_id=display_job["job_id"])
-                    if event["kind"] == "display-pool-unavailable"]
+        deferred = [
+            event
+            for event in self.store.events(job_id=display_job["job_id"])
+            if event["kind"] == "display-pool-unavailable"
+        ]
         self.assertEqual(1, len(deferred))  # Logged once, not every scan pass.
 
     def test_legacy_row_is_serial_only_and_blocks_parallel(self) -> None:
@@ -233,11 +303,16 @@ class VersionedSlotClaimTest(SlotFixture, unittest.TestCase):
 
     def test_old_protocol_descriptor_is_serial_only(self) -> None:
         # A descriptor prepared before per-job admission cannot parallel claim.
-        with mock.patch.object(hvq.snapshot, "QUEUE_PROTOCOL", 1), \
-                mock.patch.object(hvq.common, "QUEUE_PROTOCOL", 1), \
-                mock.patch.object(queue, "QUEUE_PROTOCOL", 1):
-            request = {"schemaVersion": 1, "environment": {}, "argv": [
-                "--name", "test", "--agent", str(self.input), "--version", "5203"]}
+        with (
+            mock.patch.object(hvq.snapshot, "QUEUE_PROTOCOL", 1),
+            mock.patch.object(hvq.common, "QUEUE_PROTOCOL", 1),
+            mock.patch.object(queue, "QUEUE_PROTOCOL", 1),
+        ):
+            request = {
+                "schemaVersion": 1,
+                "environment": {},
+                "argv": ["--name", "test", "--agent", str(self.input), "--version", "5203"],
+            }
             prepared = self.prepared.capture(request, self.source, "parameter:5203")
         legacy = self.store.submit(prepared["digest"], prepared["digest"], "old")
         self.submit("parameter", "5302", "v")
@@ -291,7 +366,9 @@ class VersionedSlotClaimTest(SlotFixture, unittest.TestCase):
 
 
 class ExternalSessionTest(unittest.TestCase):
-    def proc_entry(self, proc: Path, pid: int, comm: str, cmdline: bytes, environ: bytes = b"") -> None:
+    def proc_entry(
+        self, proc: Path, pid: int, comm: str, cmdline: bytes, environ: bytes = b""
+    ) -> None:
         directory = proc / str(pid)
         directory.mkdir(parents=True)
         (directory / "comm").write_text(comm)
@@ -303,10 +380,19 @@ class ExternalSessionTest(unittest.TestCase):
             proc = Path(temporary) / "proc"
             proc.mkdir()
             self.proc_entry(proc, 1111, "java", b"java\x00-jar\x00/opt/cubism/Live2D_Cubism.jar")
-            self.proc_entry(proc, 2222, "java",
-                b"java\x00-jar\x00/state/tasks/queue-abc123/prefix/drive_c/Live2D_Cubism.jar")
-            self.proc_entry(proc, 3333, "java", b"java\x00CECubismEditorApp",
-                b"WINEPREFIX=/tasks/queue-def456/pfx\x00HOME=/home/x")
+            self.proc_entry(
+                proc,
+                2222,
+                "java",
+                b"java\x00-jar\x00/state/tasks/queue-abc123/prefix/drive_c/Live2D_Cubism.jar",
+            )
+            self.proc_entry(
+                proc,
+                3333,
+                "java",
+                b"java\x00CECubismEditorApp",
+                b"WINEPREFIX=/tasks/queue-def456/pfx\x00HOME=/home/x",
+            )
             self.proc_entry(proc, 4444, "bash", b"bash\x00helper\x00CubismEditor")
             owned = {"queue-abc123", "queue-def456"}
             self.assertEqual([1111], queue.external_sessions(owned, proc_root=proc))
@@ -376,22 +462,35 @@ class SlotWorkerTest(SlotFixture, unittest.TestCase):
     def test_per_job_admission_lock_and_legacy_fallback(self) -> None:
         self.submit("parameter", "5302", "v")
         job = self.store.claim()
-        self.store.acknowledge(job["job_id"], job["attempt_id"], queue.process_identity(os.getpid()))
+        self.store.acknowledge(
+            job["job_id"], job["attempt_id"], queue.process_identity(os.getpid())
+        )
         environment = dict(os.environ)
-        environment.update({"TURBOISM_QUEUE_JOB_ID": job["job_id"],
-            "TURBOISM_QUEUE_ATTEMPT_ID": job["attempt_id"], "TURBOISM_QUEUE_RUN_ID": job["run_id"],
-            "TURBOISM_QUEUE_SUPERVISOR_PID": str(os.getpid())})
-        code = ("import sys; from pathlib import Path; sys.path.insert(0,sys.argv[1]); "
-                "import host_validation_queue as q, hvq.common as c, hvq.runner as r; "
-                "c.account_root=q.account_root=lambda:Path(sys.argv[2]); "
-                "r.verify_containment_membership=q.verify_containment_membership=lambda store,job: {'testOnly':True}; "
-                "print(q.canonical_json(q.validate_admission()))")
+        environment.update(
+            {
+                "TURBOISM_QUEUE_JOB_ID": job["job_id"],
+                "TURBOISM_QUEUE_ATTEMPT_ID": job["attempt_id"],
+                "TURBOISM_QUEUE_RUN_ID": job["run_id"],
+                "TURBOISM_QUEUE_SUPERVISOR_PID": str(os.getpid()),
+            }
+        )
+        code = (
+            "import sys; from pathlib import Path; sys.path.insert(0,sys.argv[1]); "
+            "import host_validation_queue as q, hvq.common as c, hvq.runner as r; "
+            "c.account_root=q.account_root=lambda:Path(sys.argv[2]); "
+            "r.verify_containment_membership=q.verify_containment_membership=lambda store,job: {'testOnly':True}; "
+            "print(q.canonical_json(q.validate_admission()))"
+        )
 
         def admit(fd, inherit=True):
             environment["TURBOISM_QUEUE_ADMISSION_FD"] = str(fd)
-            return subprocess.run([sys.executable, "-c", code,
-                str(Path(queue.__file__).parent), str(self.root)],
-                pass_fds=(fd,) if inherit else (), env=environment, text=True, capture_output=True)
+            return subprocess.run(
+                [sys.executable, "-c", code, str(Path(queue.__file__).parent), str(self.root)],
+                pass_fds=(fd,) if inherit else (),
+                env=environment,
+                text=True,
+                capture_output=True,
+            )
 
         per_job = self.root / f"admission-{job['job_id']}.lock"
         with queue.FileLock(per_job) as lock:

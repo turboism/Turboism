@@ -25,12 +25,10 @@ public final class EditorIntegrationWebSocketSelectorContract {
     public static final String ADAPTER_SLICE_ID = "${record:cubism-5.2.03-editor-model.json:adapterSliceId}";
 
     /** Capability gating the edit-protocol dispatch interception feature. */
-    public static final String DISPATCH_CAPABILITY_ID =
-        "cubism.integration.edit-api-bridge.dispatch";
+    public static final String DISPATCH_CAPABILITY_ID = "cubism.integration.edit-api-bridge.dispatch";
 
     /** The private final {@code l.a(String, WebSocket)} dispatch entry the hook transforms. */
-    public static final String DISPATCH_ENTRY_ALIAS =
-        "cubism.integration.websocket.dispatch.on-message";
+    public static final String DISPATCH_ENTRY_ALIAS = "cubism.integration.websocket.dispatch.on-message";
 
     /**
      * Members needed to resolve the host connection record for a socket: the dispatcher class,
@@ -39,47 +37,41 @@ public final class EditorIntegrationWebSocketSelectorContract {
      * ({@code x.a} field + {@code x.a()} getter, public on all three artifacts).
      */
     public static final Set<String> DISPATCH_ALIASES = Set.of(
-        "cubism.integration.websocket.dispatch.class",
-        "cubism.integration.websocket.dispatch.on-message",
-        "cubism.integration.websocket.dispatch.registry",
-        "cubism.integration.websocket.dispatch.session-lookup",
-        "cubism.integration.websocket.dispatch.holder",
-        "cubism.integration.websocket.dispatch.holder-instance",
-        "cubism.integration.websocket.dispatch.instance"
-    );
+            "cubism.integration.websocket.dispatch.class",
+            "cubism.integration.websocket.dispatch.on-message",
+            "cubism.integration.websocket.dispatch.registry",
+            "cubism.integration.websocket.dispatch.session-lookup",
+            "cubism.integration.websocket.dispatch.holder",
+            "cubism.integration.websocket.dispatch.holder-instance",
+            "cubism.integration.websocket.dispatch.instance");
 
     /**
      * {@code ab} session-record members: class admission plus the socket, persisted-approval
      * query, registration flag, and per-connection session key readers.
      */
     public static final Set<String> SESSION_RECORD_ALIASES = Set.of(
-        "cubism.integration.websocket.session.class",
-        "cubism.integration.websocket.session.socket",
-        "cubism.integration.websocket.session.approved",
-        "cubism.integration.websocket.session.registered",
-        "cubism.integration.websocket.session.key"
-    );
+            "cubism.integration.websocket.session.class",
+            "cubism.integration.websocket.session.socket",
+            "cubism.integration.websocket.session.approved",
+            "cubism.integration.websocket.session.registered",
+            "cubism.integration.websocket.session.key");
 
     /**
      * Responder ({@code k}) and server ({@code U}) admission evidence. The bridge writes its own
      * frames; these pins prove the reviewed envelope sender and service class exist unchanged.
      */
     public static final Set<String> SERVICE_EVIDENCE_ALIASES = Set.of(
-        "cubism.integration.websocket.responder.class",
-        "cubism.integration.websocket.responder.send-error",
-        "cubism.integration.websocket.server.class"
-    );
+            "cubism.integration.websocket.responder.class",
+            "cubism.integration.websocket.responder.send-error",
+            "cubism.integration.websocket.server.class");
 
     /**
      * The full member set the dispatch interception feature needs on the host: the interception
      * point itself plus the connection-state surface used for the registration and approval
      * gates. Admission checks this set under {@link #DISPATCH_CAPABILITY_ID}.
      */
-    public static final Set<String> REQUIRED_ALIASES = unionAll(
-        DISPATCH_ALIASES,
-        SESSION_RECORD_ALIASES,
-        SERVICE_EVIDENCE_ALIASES
-    );
+    public static final Set<String> REQUIRED_ALIASES =
+            unionAll(DISPATCH_ALIASES, SESSION_RECORD_ALIASES, SERVICE_EVIDENCE_ALIASES);
 
     @SafeVarargs
     private static Set<String> unionAll(final Set<String>... sets) {
@@ -90,6 +82,5 @@ public final class EditorIntegrationWebSocketSelectorContract {
         return Set.copyOf(values);
     }
 
-    private EditorIntegrationWebSocketSelectorContract() {
-    }
+    private EditorIntegrationWebSocketSelectorContract() {}
 }

@@ -132,7 +132,9 @@ class GoldenSnapshotManifestTest(unittest.TestCase):
         self.assert_rejected(self.tree.run(), "invalid snapshot id/path")
 
     def test_windows_separator_path_is_rejected(self):
-        self.tree.write_manifest([self.tree.case(path="runtime-config\\schema-v1\\legacy-user.json")])
+        self.tree.write_manifest(
+            [self.tree.case(path="runtime-config\\schema-v1\\legacy-user.json")]
+        )
         self.assert_rejected(self.tree.run(), "invalid snapshot id/path")
 
     def test_duplicate_fixture_path_is_rejected(self):
@@ -150,7 +152,13 @@ class GoldenSnapshotManifestTest(unittest.TestCase):
         self.assertIn("1 immutable fixtures verified", result.stdout)
 
     def test_verified_release_artifact_missing_provenance_is_rejected(self):
-        for field in ("releaseTag", "releaseCommit", "writer", "producerInvocation", "deidentification"):
+        for field in (
+            "releaseTag",
+            "releaseCommit",
+            "writer",
+            "producerInvocation",
+            "deidentification",
+        ):
             with self.subTest(field=field):
                 case = self.tree.verified_case()
                 del case[field]

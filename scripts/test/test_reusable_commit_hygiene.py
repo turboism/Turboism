@@ -323,9 +323,15 @@ class GitRangeExecutionTest(unittest.TestCase):
 
     def test_all_five_accepted_bots_as_commit_authors_pass(self):
         bots = (
-            ("google-labs-stitch[bot]", "315546542+google-labs-stitch[bot]@users.noreply.github.com"),
+            (
+                "google-labs-stitch[bot]",
+                "315546542+google-labs-stitch[bot]@users.noreply.github.com",
+            ),
             ("github-actions[bot]", "41898282+github-actions[bot]@users.noreply.github.com"),
-            ("turboism-plugin-directory[bot]", "356926499+turboism-plugin-directory[bot]@users.noreply.github.com"),
+            (
+                "turboism-plugin-directory[bot]",
+                "356926499+turboism-plugin-directory[bot]@users.noreply.github.com",
+            ),
             ("turboism[bot]", "123456+turboism[bot]@users.noreply.github.com"),
             ("turboism-agent", "agent@turboism.dev"),
         )

@@ -59,15 +59,11 @@ def parse_local_env(path: Path) -> dict[str, str]:
         if not name.startswith("TURBOISM_"):
             raise SchedulerError(f".env key must start with TURBOISM_: {name}")
         value = value.strip()
-        if not value.startswith(("\"", "'")) and any(character.isspace() for character in value):
-            raise SchedulerError(
-                f"unquoted whitespace in .env key {name} (value is not printed)"
-            )
-        if value.startswith(("\"", "'")):
+        if not value.startswith(('"', "'")) and any(character.isspace() for character in value):
+            raise SchedulerError(f"unquoted whitespace in .env key {name} (value is not printed)")
+        if value.startswith(('"', "'")):
             if len(value) < 2 or value[-1] != value[0]:
-                raise SchedulerError(
-                    f"unmatched quote in .env key {name} (value is not printed)"
-                )
+                raise SchedulerError(f"unmatched quote in .env key {name} (value is not printed)")
             value = value[1:-1]
         values[name] = value
     return values
@@ -164,7 +160,9 @@ def load_manifest(path: Path, environment: dict[str, str] | None = None) -> Mani
         if not isinstance(capacity, int) or isinstance(capacity, bool) or capacity < 1:
             raise SchedulerError(f"resource {name} capacity must be a positive integer")
         resources[name] = Resource(
-            name, capacity, require_string(fields.get("description"), f"resource {name} description")
+            name,
+            capacity,
+            require_string(fields.get("description"), f"resource {name} description"),
         )
     if not resources:
         raise SchedulerError("manifest must declare resources")
@@ -182,7 +180,11 @@ def load_manifest(path: Path, environment: dict[str, str] | None = None) -> Mani
         if not command_path.is_relative_to(scripts_root) or not command_path.is_file():
             raise SchedulerError(f"task {name} command must be an existing scripts/preview file")
         versions = require_string_list(fields.get("versions"), f"task {name} versions")
-        if any(version not in {reviewed_host_artifacts.compact(v) for v in reviewed_host_artifacts.load()} for version in versions):
+        if any(
+            version
+            not in {reviewed_host_artifacts.compact(v) for v in reviewed_host_artifacts.load()}
+            for version in versions
+        ):
             raise SchedulerError(f"task {name} contains an unsupported exact host version")
 
         request_values = require_dict(fields.get("resources"), f"task {name} resources")
@@ -191,7 +193,11 @@ def load_manifest(path: Path, environment: dict[str, str] | None = None) -> Mani
             resource = resources.get(resource_name)
             if resource is None:
                 raise SchedulerError(f"task {name} references unknown resource {resource_name}")
-            if not isinstance(quantity, int) or isinstance(quantity, bool) or not 1 <= quantity <= resource.capacity:
+            if (
+                not isinstance(quantity, int)
+                or isinstance(quantity, bool)
+                or not 1 <= quantity <= resource.capacity
+            ):
                 raise SchedulerError(
                     f"task {name} resource {resource_name} must be between 1 and {resource.capacity}"
                 )
@@ -203,14 +209,16 @@ def load_manifest(path: Path, environment: dict[str, str] | None = None) -> Mani
         variants_value = fields.get("variants")
         if (arguments_value is None) == (variants_value is None):
             raise SchedulerError(f"task {name} must declare exactly one of arguments or variants")
-        arguments = None if arguments_value is None else require_string_list(
-            arguments_value, f"task {name} arguments"
+        arguments = (
+            None
+            if arguments_value is None
+            else require_string_list(arguments_value, f"task {name} arguments")
         )
         variants: dict[str, tuple[str, ...]] = {}
         if variants_value is not None:
-            for variant_name, variant_args in sorted(require_dict(
-                variants_value, f"task {name} variants"
-            ).items()):
+            for variant_name, variant_args in sorted(
+                require_dict(variants_value, f"task {name} variants").items()
+            ):
                 if not SAFE_NAME.fullmatch(variant_name):
                     raise SchedulerError(f"task {name} has invalid variant {variant_name}")
                 variants[variant_name] = require_string_list(
@@ -226,7 +234,7 @@ def load_manifest(path: Path, environment: dict[str, str] | None = None) -> Mani
         elif variants:
             raise SchedulerError(f"task {name} with variants requires defaultVariant")
 
-        for template in ([arguments] if arguments is not None else variants.values()):
+        for template in [arguments] if arguments is not None else variants.values():
             for argument in template:
                 unresolved = re.findall(r"\{[^{}]+\}", argument)
                 if any(item not in {"{version}", "{runLabel}"} for item in unresolved):
@@ -282,11 +290,16 @@ def parse_request(spec: str, run_label: str, manifest: Manifest) -> Request:
 
 
 def render_command(request: Request, manifest: Manifest) -> list[str]:
-    templates = request.task.variants[request.variant] if request.variant else request.task.arguments
+    templates = (
+        request.task.variants[request.variant] if request.variant else request.task.arguments
+    )
     if templates is None:
         raise SchedulerError(f"cannot run blocked task: {request.task.blocked_reason}")
-    return [queue.shell(), str(manifest.root / request.task.command),
-            *(value.format(version=request.version, runLabel=request.run_label) for value in templates)]
+    return [
+        queue.shell(),
+        str(manifest.root / request.task.command),
+        *(value.format(version=request.version, runLabel=request.run_label) for value in templates),
+    ]
 
 
 def resource_text(resources: dict[str, int]) -> str:
@@ -296,29 +309,41 @@ def resource_text(resources: dict[str, int]) -> str:
 def list_tasks(manifest: Manifest) -> int:
     print("TASK\tVERSIONS\tVARIANTS\tRESOURCES\tRUNNABLE\tDESCRIPTION")
     for task in manifest.tasks.values():
-        print(f"{task.name}\t{','.join(task.versions)}\t{','.join(task.variants) or '-'}\t"
-              f"{resource_text(task.resources)}\t{'yes' if task.runnable else task.blocked_reason}\t{task.description}")
+        print(
+            f"{task.name}\t{','.join(task.versions)}\t{','.join(task.variants) or '-'}\t"
+            f"{resource_text(task.resources)}\t{'yes' if task.runnable else task.blocked_reason}\t{task.description}"
+        )
     return 0
 
 
-def prepare_request(request: Request, manifest: Manifest, store: queue.Store,
-                    environment: dict[str, str]) -> dict[str, Any]:
+def prepare_request(
+    request: Request, manifest: Manifest, store: queue.Store, environment: dict[str, str]
+) -> dict[str, Any]:
     if not request.task.runnable:
         raise SchedulerError(f"cannot run blocked task: {request.task.blocked_reason}")
     with tempfile.TemporaryDirectory(dir=store.root / "staging") as directory:
-        result = subprocess.run([*render_command(request, manifest), "--prepare-dir", directory],
-            cwd=manifest.root, env=environment, text=True, capture_output=True)
+        result = subprocess.run(
+            [*render_command(request, manifest), "--prepare-dir", directory],
+            cwd=manifest.root,
+            env=environment,
+            text=True,
+            capture_output=True,
+        )
         if result.returncode:
             raise SchedulerError(result.stderr.strip() or "wrapper preparation failed")
         path = Path(directory) / "runner-request.json"
         if not path.is_file():
-            raise SchedulerError("wrapper does not support preparation; update this checkout before submitting")
+            raise SchedulerError(
+                "wrapper does not support preparation; update this checkout before submitting"
+            )
         payload = json.loads(path.read_text())
         import host_validation_static_gates as static_gates
+
         for note in static_gates.check_bundle_linkage(payload.get("argv") or [], request.spec):
             print(f"host-validation: {request.spec}: {note}", file=sys.stderr)
-        return queue.PreparedStore(store).capture(payload, manifest.root,
-            request.spec, resources=sorted(request.task.resources))
+        return queue.PreparedStore(store).capture(
+            payload, manifest.root, request.spec, resources=sorted(request.task.resources)
+        )
 
 
 def emit(value: Any) -> None:
@@ -348,32 +373,42 @@ def wait_job(store: queue.Store | Path, job_id: str, timeout: int | None = None)
                 raise SchedulerError(f"queue wait failure: {failure}") from failure
             lock_failures += 1
             if lock_failures > WAIT_JOB_READ_RETRY_LIMIT:
-                raise _wait_read_failure("retry limit exhausted", failure, lock_failures) from failure
+                raise _wait_read_failure(
+                    "retry limit exhausted", failure, lock_failures
+                ) from failure
             if deadline is not None:
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
-                    raise _wait_read_failure("wait deadline exceeded", failure, lock_failures) from failure
+                    raise _wait_read_failure(
+                        "wait deadline exceeded", failure, lock_failures
+                    ) from failure
                 delay = min(backoff, remaining)
             else:
                 delay = backoff
             time.sleep(delay)
             if deadline is not None and time.monotonic() >= deadline:
-                raise _wait_read_failure("wait deadline exceeded", failure, lock_failures) from failure
+                raise _wait_read_failure(
+                    "wait deadline exceeded", failure, lock_failures
+                ) from failure
             backoff = min(WAIT_JOB_READ_BACKOFF_MAX_SECONDS, backoff * 2)
             continue
         backoff = WAIT_JOB_READ_BACKOFF_SECONDS
         # No native Windows worker exists: an unbounded wait would block forever
         # on a job the queue can never claim. Native Windows collects exact-host
         # evidence through the packaged PowerShell launchers, not the queue.
-        if (timeout is None and os.name == "nt"
-                and job["state"] not in queue.TERMINAL | queue.ADMINISTRATIVE
-                and job["state"] != "quarantined"
-                and not queue.worker_online(Path(database).parent)):
+        if (
+            timeout is None
+            and os.name == "nt"
+            and job["state"] not in queue.TERMINAL | queue.ADMINISTRATIVE
+            and job["state"] != "quarantined"
+            and not queue.worker_online(Path(database).parent)
+        ):
             raise SchedulerError(
                 "the durable validation queue has no native Windows worker; on Windows collect "
                 "exact-host evidence through the packaged PowerShell launchers, and cancel this "
                 "job with: python3 scripts/preview/host_validation.py cancel "
-                f"{job_id} (scripts/preview/README-host-validation-scheduling.md#native-windows-evidence-path)")
+                f"{job_id} (scripts/preview/README-host-validation-scheduling.md#native-windows-evidence-path)"
+            )
         if job["state"] in queue.TERMINAL | queue.ADMINISTRATIVE or job["state"] == "quarantined":
             emit({"schemaVersion": 1, "job": job})
             return 0 if job["state"] == "succeeded" else 75 if job["state"] == "quarantined" else 1
@@ -397,23 +432,33 @@ def build_parser(default_manifest: Path) -> argparse.ArgumentParser:
     parser.add_argument("--manifest", default=str(default_manifest))
     commands = parser.add_subparsers(dest="command", required=True)
     import host_validation_retention as retention
+
     retention.add_parser(commands)
     commands.add_parser("list")
     for name in ("plan", "prepare", "run"):
         command = commands.add_parser(name)
         command.add_argument("tasks", nargs="+")
         command.add_argument("--run-label", default="r1")
-        command.add_argument("--full-matrix", action="store_true",
-            help="disable cluster-equivalence coverage annotations")
-        command.add_argument("--no-startup-assistance", action="store_true",
+        command.add_argument(
+            "--full-matrix",
+            action="store_true",
+            help="disable cluster-equivalence coverage annotations",
+        )
+        command.add_argument(
+            "--no-startup-assistance",
+            action="store_true",
             help="keep the requested variant instead of rerouting to the "
-                 "task's startup-assistance (audited prompt responder) variant")
+            "task's startup-assistance (audited prompt responder) variant",
+        )
     submit = commands.add_parser("submit")
     submit.add_argument("--prepared", required=True)
     submit.add_argument("--request-id", required=True)
     submit.add_argument("--timeout-seconds", type=int, default=1800)
-    submit.add_argument("--full-matrix", action="store_true",
-        help="disable cluster-equivalence coverage annotations")
+    submit.add_argument(
+        "--full-matrix",
+        action="store_true",
+        help="disable cluster-equivalence coverage annotations",
+    )
     submit.add_argument("--json", action="store_true")
     status = commands.add_parser("status")
     status.add_argument("job", nargs="?")
@@ -437,14 +482,15 @@ def build_parser(default_manifest: Path) -> argparse.ArgumentParser:
         "abandon",
         help="inspect or register the administrative disposition of cross-boot orphan attempts",
         description="Administrative registration of verified cross-boot orphans only. "
-                    "Inspection is strictly read-only. Confirmation needs separate operator "
-                    "authorization and a stopped worker; it never starts or stops processes "
-                    "and is not a verification result. The single-job --confirm requires an "
-                    "already-idle host and never updates the host row. --confirm-all-cross-boot "
-                    "exists only for the reboot-orphan deadlock: when the quarantined host "
-                    "marker and every live queue record are verified cross-boot orphans, one "
-                    "transaction registers them all abandoned and returns the host row to "
-                    "idle. Approval of this tool is not approval to run it on a live queue.")
+        "Inspection is strictly read-only. Confirmation needs separate operator "
+        "authorization and a stopped worker; it never starts or stops processes "
+        "and is not a verification result. The single-job --confirm requires an "
+        "already-idle host and never updates the host row. --confirm-all-cross-boot "
+        "exists only for the reboot-orphan deadlock: when the quarantined host "
+        "marker and every live queue record are verified cross-boot orphans, one "
+        "transaction registers them all abandoned and returns the host row to "
+        "idle. Approval of this tool is not approval to run it on a live queue.",
+    )
     mode = abandon.add_mutually_exclusive_group(required=True)
     mode.add_argument("--inspect", dest="inspect_job", metavar="JOB_ID")
     mode.add_argument("--confirm", dest="confirm_job", metavar="JOB_ID")
@@ -460,15 +506,30 @@ def build_parser(default_manifest: Path) -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     arguments = sys.argv[1:] if argv is None else argv
-    if any(value.split("=", 1)[0] in {"--ssh-host", "--ssh-key", "--scheduler-root",
-            "--keep-going", "--wait-seconds", "--poll-seconds", "release-stale"} for value in arguments):
-        print("host-validation: old SSH/wave/lease options are retired; use the local queue and recover --inspect", file=sys.stderr)
+    if any(
+        value.split("=", 1)[0]
+        in {
+            "--ssh-host",
+            "--ssh-key",
+            "--scheduler-root",
+            "--keep-going",
+            "--wait-seconds",
+            "--poll-seconds",
+            "release-stale",
+        }
+        for value in arguments
+    ):
+        print(
+            "host-validation: old SSH/wave/lease options are retired; use the local queue and recover --inspect",
+            file=sys.stderr,
+        )
         return 2
     parser = build_parser(Path(__file__).with_name("host-validation-tasks.json"))
     args = parser.parse_args(arguments)
     try:
         if args.command == "gc":
             import host_validation_retention as retention
+
             return retention.main(args)
         if args.command == "_admit":
             emit(queue.validate_admission())
@@ -476,10 +537,13 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "abandon":
             # Dispatched before Store() so inspection never initializes the queue.
             import host_validation_disposition as disposition
+
             return disposition.cli(args)
         root = Path(__file__).resolve().parents[2]
         if args.command in {"list", "plan", "prepare", "run"}:
-            environment = dict(parse_local_env(Path(os.environ.get("TURBOISM_ENV_FILE", root / ".env"))))
+            environment = dict(
+                parse_local_env(Path(os.environ.get("TURBOISM_ENV_FILE", root / ".env")))
+            )
             environment.update(os.environ)
             manifest = load_manifest(Path(args.manifest), environment)
             if args.command == "list":
@@ -487,6 +551,7 @@ def main(argv: list[str] | None = None) -> int:
             if not SAFE_NAME.fullmatch(args.run_label):
                 raise SchedulerError("run label must be a safe bounded label")
             import host_validation_static_gates as static_gates
+
             families = {} if args.full_matrix else static_gates.load_cluster_table()
             has_failure = False
             gated: list[tuple[Request, tuple[str, ...], str | None]] = []
@@ -494,40 +559,68 @@ def main(argv: list[str] | None = None) -> int:
                 request = parse_request(spec, args.run_label, manifest)
                 try:
                     request, outcome = static_gates.evaluate(
-                        request, Request, manifest, environment,
-                        startup_assistance=not args.no_startup_assistance)
+                        request,
+                        Request,
+                        manifest,
+                        environment,
+                        startup_assistance=not args.no_startup_assistance,
+                    )
                 except static_gates.StaticGateRefusal as refusal:
-                    emit({"schemaVersion": 1, "spec": request.spec, "skipped": refusal.skip,
-                          "reason": refusal.reason, "detail": refusal.detail})
+                    emit(
+                        {
+                            "schemaVersion": 1,
+                            "spec": request.spec,
+                            "skipped": refusal.skip,
+                            "reason": refusal.reason,
+                            "detail": refusal.detail,
+                        }
+                    )
                     if not refusal.skip.startswith("SKIP_"):
                         has_failure = True
                     continue
                 if args.command != "plan":
                     for note in outcome.notes:
                         print(f"host-validation: {request.spec}: {note}", file=sys.stderr)
-                covered = None if args.full_matrix else static_gates.covered_by_equivalent(
-                    request.task.name, request.version, families)
+                covered = (
+                    None
+                    if args.full_matrix
+                    else static_gates.covered_by_equivalent(
+                        request.task.name, request.version, families
+                    )
+                )
                 gated.append((request, outcome.notes, covered))
             if args.command == "plan":
                 print("local-only FIFO; slot-managed host sessions, including cleanup; no SSH")
                 for index, (request, notes, covered) in enumerate(gated, 1):
-                    state = "runnable" if request.task.runnable else f"blocked: {request.task.blocked_reason}"
+                    state = (
+                        "runnable"
+                        if request.task.runnable
+                        else f"blocked: {request.task.blocked_reason}"
+                    )
                     print(f"{index}. {request.spec} {state}")
                     for note in notes:
                         print("   " + note)
                     if request.task.runnable:
                         for note in static_gates.plan_bundle_notes(
-                                render_command(request, manifest)[2:], manifest.root, environment):
+                            render_command(request, manifest)[2:], manifest.root, environment
+                        ):
                             print("   " + note)
                     if covered:
                         print(f"   covered-by-equivalent={covered}")
                     if request.task.runnable:
                         print("   " + shlex.join(render_command(request, manifest)))
-                return 0 if all(request.task.runnable for request, _, _ in gated) and len(gated) == len(args.tasks) else 1
+                return (
+                    0
+                    if all(request.task.runnable for request, _, _ in gated)
+                    and len(gated) == len(args.tasks)
+                    else 1
+                )
             if any(not request.task.runnable for request, _, _ in gated):
                 raise SchedulerError("cannot run blocked tasks")
             if not gated:
-                return 1 if has_failure else 3  # Every spec was refused by a static gate; nothing enqueued.
+                return (
+                    1 if has_failure else 3
+                )  # Every spec was refused by a static gate; nothing enqueued.
             store = queue.Store()
             prepared: list[dict[str, Any]] = []
             accepted: list[tuple[Request, tuple[str, ...], str | None]] = []
@@ -535,23 +628,44 @@ def main(argv: list[str] | None = None) -> int:
                 try:
                     prepared.append(prepare_request(entry[0], manifest, store, environment))
                 except static_gates.StaticGateRefusal as refusal:
-                    emit({"schemaVersion": 1, "spec": entry[0].spec, "skipped": refusal.skip,
-                          "reason": refusal.reason, "detail": refusal.detail})
+                    emit(
+                        {
+                            "schemaVersion": 1,
+                            "spec": entry[0].spec,
+                            "skipped": refusal.skip,
+                            "reason": refusal.reason,
+                            "detail": refusal.detail,
+                        }
+                    )
                     if not refusal.skip.startswith("SKIP_"):
                         has_failure = True
                     continue
                 accepted.append(entry)
             if not prepared:
-                return 1 if has_failure else 3  # Every spec was refused by a static gate; nothing enqueued.
+                return (
+                    1 if has_failure else 3
+                )  # Every spec was refused by a static gate; nothing enqueued.
             if args.command == "prepare":
                 for item, entry in zip(prepared, accepted):
-                    emit({"schemaVersion": 1, "preparedId": item["digest"],
-                          **({"coveredByEquivalent": entry[2]} if entry[2] else {})})
+                    emit(
+                        {
+                            "schemaVersion": 1,
+                            "preparedId": item["digest"],
+                            **({"coveredByEquivalent": entry[2]} if entry[2] else {}),
+                        }
+                    )
                 return 1 if has_failure else 0
-            jobs = [store.submit(item["digest"], item["digest"], str(uuid.uuid4())) for item in prepared]
+            jobs = [
+                store.submit(item["digest"], item["digest"], str(uuid.uuid4())) for item in prepared
+            ]
             for (_, _, covered), job in zip(accepted, jobs):
-                emit({"schemaVersion": 1, "job": job,
-                      **({"coveredByEquivalent": covered} if covered else {})})
+                emit(
+                    {
+                        "schemaVersion": 1,
+                        "job": job,
+                        **({"coveredByEquivalent": covered} if covered else {}),
+                    }
+                )
             queue.wake(store)
             results = [wait_job(store, job["job_id"]) for job in jobs]
             if has_failure:
@@ -566,6 +680,7 @@ def main(argv: list[str] | None = None) -> int:
             # never touches live -shm/-wal: a private copied snapshot, like
             # abandon --inspect and gc plan.
             import host_validation_retention as retention
+
             root = queue.account_root()
             snapshot = retention.Snapshot(root)
             jobs = snapshot.jobs(args.job)
@@ -575,9 +690,15 @@ def main(argv: list[str] | None = None) -> int:
                 worker = json.loads((root / "worker.json").read_text())
             except (OSError, ValueError):
                 worker = None
-            emit({"schemaVersion": 1, "host": dict(snapshot.host_row), "jobs": jobs,
-                  "slots": worker.get("slots") if isinstance(worker, dict) else None,
-                  "workerOnline": queue.worker_online(root)})
+            emit(
+                {
+                    "schemaVersion": 1,
+                    "host": dict(snapshot.host_row),
+                    "jobs": jobs,
+                    "slots": worker.get("slots") if isinstance(worker, dict) else None,
+                    "workerOnline": queue.worker_online(root),
+                }
+            )
             return 0
         if args.command == "events":
             if args.after < 0:
@@ -585,16 +706,21 @@ def main(argv: list[str] | None = None) -> int:
             # The same bounded read-only client query as `wait`; never a Store.
             database = queue.account_root() / "queue.sqlite3"
             while True:
+
                 def read_events() -> list[dict[str, Any]]:
                     with queue.read_only_connection(database) as db:
                         version = db.execute("SELECT version FROM metadata").fetchone()
                         if version is None or version[0] != queue.SCHEMA:
                             raise queue.QueueError("unsupported queue schema; migration required")
-                        rows = db.execute("""SELECT * FROM events WHERE event_id>?
+                        rows = db.execute(
+                            """SELECT * FROM events WHERE event_id>?
                             AND (? IS NULL OR job_id=?) ORDER BY event_id LIMIT 1000""",
-                            (args.after, args.job, args.job)).fetchall()
-                        return [{**dict(row), "payload": json.loads(row["payload"])}
-                                for row in rows]
+                            (args.after, args.job, args.job),
+                        ).fetchall()
+                        return [
+                            {**dict(row), "payload": json.loads(row["payload"])} for row in rows
+                        ]
+
                 events = queue.retry_transient_lock(read_events)
                 for event in events:
                     emit({"schemaVersion": 1, **event})
@@ -607,12 +733,22 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "_enqueue-runner":
             request = json.loads(Path(args.request).read_text())
             import host_validation_static_gates as static_gates
+
             try:
-                for note in static_gates.check_bundle_linkage(request.get("argv") or [], "direct-runner"):
+                for note in static_gates.check_bundle_linkage(
+                    request.get("argv") or [], "direct-runner"
+                ):
                     print(f"host-validation: {note}", file=sys.stderr)
             except static_gates.StaticGateRefusal as refusal:
-                emit({"schemaVersion": 1, "spec": "direct-runner", "skipped": refusal.skip,
-                      "reason": refusal.reason, "detail": refusal.detail})
+                emit(
+                    {
+                        "schemaVersion": 1,
+                        "spec": "direct-runner",
+                        "skipped": refusal.skip,
+                        "reason": refusal.reason,
+                        "detail": refusal.detail,
+                    }
+                )
                 return 3
             prepared = queue.PreparedStore(store).capture(request, root, "direct-runner")
             job = store.submit(prepared["digest"], prepared["digest"], str(uuid.uuid4()))
@@ -621,30 +757,54 @@ def main(argv: list[str] | None = None) -> int:
             return wait_job(store, job["job_id"])
         if args.command == "submit":
             prior = [job for job in store.jobs() if job["request_key"] == args.request_id]
-            prepared = {"digest": args.prepared} if prior else queue.PreparedStore(store).load(args.prepared)
+            prepared = (
+                {"digest": args.prepared}
+                if prior
+                else queue.PreparedStore(store).load(args.prepared)
+            )
             import host_validation_static_gates as static_gates
+
             descriptor = queue.PreparedStore(store).load(args.prepared)
             try:
                 for note in static_gates.check_bundle_linkage(
-                        descriptor.get("argv") or [], descriptor.get("taskSpec") or args.prepared,
-                        input_root=store.root / "prepared" / args.prepared):
+                    descriptor.get("argv") or [],
+                    descriptor.get("taskSpec") or args.prepared,
+                    input_root=store.root / "prepared" / args.prepared,
+                ):
                     print(f"host-validation: {note}", file=sys.stderr)
             except static_gates.StaticGateRefusal as refusal:
-                emit({"schemaVersion": 1, "preparedId": args.prepared, "skipped": refusal.skip,
-                      "reason": refusal.reason, "detail": refusal.detail})
+                emit(
+                    {
+                        "schemaVersion": 1,
+                        "preparedId": args.prepared,
+                        "skipped": refusal.skip,
+                        "reason": refusal.reason,
+                        "detail": refusal.detail,
+                    }
+                )
                 return 3
-            job = store.submit(args.prepared, prepared["digest"], args.request_id, args.timeout_seconds)
+            job = store.submit(
+                args.prepared, prepared["digest"], args.request_id, args.timeout_seconds
+            )
             queue.wake(store)
             covered = None
             task_spec = prepared.get("taskSpec") if isinstance(prepared, dict) else None
             if task_spec and ":" in task_spec and not args.full_matrix:
                 import host_validation_static_gates as static_gates
+
                 covered = static_gates.covered_by_equivalent(
                     task_spec.split(":")[0].split("@")[0],
                     task_spec.split(":", 1)[1].split("@")[0],
-                    static_gates.load_cluster_table())
-            emit({"schemaVersion": 1, "job": job, "workerOnline": queue.worker_online(store),
-                  **({"coveredByEquivalent": covered} if covered else {})})
+                    static_gates.load_cluster_table(),
+                )
+            emit(
+                {
+                    "schemaVersion": 1,
+                    "job": job,
+                    "workerOnline": queue.worker_online(store),
+                    **({"coveredByEquivalent": covered} if covered else {}),
+                }
+            )
             return 0
         if args.command == "cancel":
             emit({"schemaVersion": 1, "job": store.cancel(args.job)})
@@ -655,7 +815,9 @@ def main(argv: list[str] | None = None) -> int:
                 raise queue.QueueError("recover --confirm requires a nonempty --reason")
             if not args.confirm and args.reason is not None:
                 raise queue.QueueError("--reason is only valid with recover --confirm")
-            report = queue.recover(store, args.confirm or args.job, args.reason if args.confirm else None)
+            report = queue.recover(
+                store, args.confirm or args.job, args.reason if args.confirm else None
+            )
             emit({"schemaVersion": 1, **report})
             return 0 if report["safe"] else 75
         if args.command == "serve":
@@ -667,10 +829,13 @@ def main(argv: list[str] | None = None) -> int:
                     "the validation worker requires Linux (systemd user scopes and cgroup v2); "
                     "on Windows collect exact-host evidence through the packaged PowerShell "
                     "launchers (scripts/preview/README-host-validation-scheduling.md"
-                    "#native-windows-evidence-path)")
+                    "#native-windows-evidence-path)"
+                )
             stop = threading.Event()
             # A host without SIGTERM still stops on the signals it does define.
-            previous = {sig: signal.signal(sig, lambda *_: stop.set()) for sig in queue.interrupt_signals()}
+            previous = {
+                sig: signal.signal(sig, lambda *_: stop.set()) for sig in queue.interrupt_signals()
+            }
             try:
                 queue.Worker(store).serve(stop=stop)
             finally:

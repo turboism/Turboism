@@ -45,6 +45,7 @@ member devCheck checkThrowableContainment
 member devCheck checkSuppressWarnings
 member devCheck checkValidationToolsSync
 member devCheck checkPythonLint
+member devCheck checkFormattingCoverage
 member devCheck checkCompatibilityMatrix
 member devCheck checkCommandTables
 member devCheck checkCommandTablesSelfTest

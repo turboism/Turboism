@@ -14,6 +14,7 @@ namespaces, so ``prefix`` is either one namespace string (the common shape) or a
 alias must belong to exactly one declared prefix, and two aliases that derive one constant name
 across prefixes are an error like a collision inside one.
 """
+
 from __future__ import annotations
 
 import re
@@ -37,14 +38,22 @@ class VocabularyError(ValueError):
 
 def _prefixes(prefix: object) -> tuple[str, ...]:
     """Returns the declared namespaces as a tuple, accepting one string or a list of them."""
-    declared = (prefix,) if isinstance(prefix, str) else tuple(prefix) if isinstance(prefix, list) else None
+    declared = (
+        (prefix,)
+        if isinstance(prefix, str)
+        else tuple(prefix)
+        if isinstance(prefix, list)
+        else None
+    )
     if not declared:
         raise VocabularyError(
-            f"aliases prefix must be a dotted lowercase namespace ending in '.' or a non-empty list of them, got {prefix!r}")
+            f"aliases prefix must be a dotted lowercase namespace ending in '.' or a non-empty list of them, got {prefix!r}"
+        )
     for namespace in declared:
         if not isinstance(namespace, str) or not PREFIX.match(namespace):
             raise VocabularyError(
-                f"aliases prefix must be a dotted lowercase namespace ending in '.', got {namespace!r}")
+                f"aliases prefix must be a dotted lowercase namespace ending in '.', got {namespace!r}"
+            )
     if len(set(declared)) != len(declared):
         raise VocabularyError(f"aliases prefix declares a namespace twice: {prefix!r}")
     return declared
@@ -59,10 +68,13 @@ def declaration(block: object, label: str) -> tuple[str, tuple[str, ...]]:
     """
     if not isinstance(block, Mapping) or set(block) != DECLARATION_KEYS:
         raise VocabularyError(
-            f"{label}: aliases block must declare exactly {sorted(DECLARATION_KEYS)}")
+            f"{label}: aliases block must declare exactly {sorted(DECLARATION_KEYS)}"
+        )
     class_name = block["className"]
     if not isinstance(class_name, str) or not CLASS_NAME.match(class_name):
-        raise VocabularyError(f"{label}: aliases className must be a <Family>Aliases name, got {class_name!r}")
+        raise VocabularyError(
+            f"{label}: aliases className must be a <Family>Aliases name, got {class_name!r}"
+        )
     try:
         prefixes = _prefixes(block["prefix"])
     except VocabularyError as failure:
@@ -103,11 +115,13 @@ def constants(aliases: Iterable[str], prefixes: str | tuple[str, ...]) -> dict[s
         if len(owners) != 1:
             raise VocabularyError(
                 f"alias {alias!r} must belong to exactly one of the declared prefixes "
-                f"{sorted(declared)}, belongs to {sorted(owners)}")
+                f"{sorted(declared)}, belongs to {sorted(owners)}"
+            )
         name = constant_name(alias, owners[0])
         if name in table:
             raise VocabularyError(
-                f"aliases {table[name]!r} and {alias!r} both derive the constant name {name!r}")
+                f"aliases {table[name]!r} and {alias!r} both derive the constant name {name!r}"
+            )
         table[name] = alias
     if not table:
         raise VocabularyError(f"no alias of the {declared!r} prefixes was declared")

@@ -1,8 +1,20 @@
-# Repository-wide Python lint baseline. Intentionally narrow:
-# pycodestyle errors, warnings and pyflakes only. Widen the select list deliberately,
-# not by accident. Every tracked Python file in the repository is linted.
+# Python lint & format baseline for tracked Python files across the repository.
+# Lint intentionally stays narrow: pycodestyle errors, warnings and pyflakes only.
+# Widen the select list deliberately, not by accident.
+# Every tracked Python file under scripts/, packaging/, plugins/, testing/ and validation/
+# is linted; active directories (scripts/, packaging/, plugins/, testing/) are also enforced
+# with `ruff format --check`, while historical probes under validation/ stay exempt from
+# reformatting.
 target-version = "py311"
+line-length = 100
 extend-exclude = []
+
+[format]
+quote-style = "double"
+indent-style = "space"
+line-ending = "lf"
+skip-magic-trailing-comma = false
+docstring-code-format = false
 
 [lint]
 select = ["E", "F", "W"]

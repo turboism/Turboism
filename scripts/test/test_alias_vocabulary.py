@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Unit tests for the shared alias-vocabulary derivation in ``turboism_dev.alias_vocabulary``."""
+
 from __future__ import annotations
 
 import sys
@@ -23,14 +24,15 @@ class DeclarationTest(unittest.TestCase):
 
     def test_single_string_prefix_normalises_to_a_one_tuple(self):
         self.assertEqual(
-            ("FixtureAliases", ("cubism.fixture.",)),
-            declaration(aliases_block(), "fixture.json"))
+            ("FixtureAliases", ("cubism.fixture.",)), declaration(aliases_block(), "fixture.json")
+        )
 
     def test_prefix_list_normalises_to_a_tuple_in_declaration_order(self):
         block = aliases_block(prefix=["cubism.fixture.", "cubism.fixture-hint."])
         self.assertEqual(
             ("FixtureAliases", ("cubism.fixture.", "cubism.fixture-hint.")),
-            declaration(block, "fixture.json"))
+            declaration(block, "fixture.json"),
+        )
 
     def test_empty_prefix_list_fails_closed(self):
         with self.assertRaisesRegex(VocabularyError, "non-empty list"):
@@ -60,7 +62,8 @@ class ConstantsTest(unittest.TestCase):
     def test_single_prefix_keeps_the_prefix_relative_derivation(self):
         self.assertEqual(
             {"APP_CONTROLLER_INSTANCE": "cubism.fixture.app-controller.instance"},
-            constants(["cubism.fixture.app-controller.instance"], "cubism.fixture."))
+            constants(["cubism.fixture.app-controller.instance"], "cubism.fixture."),
+        )
 
     def test_alias_outside_every_declared_prefix_names_the_alias_and_prefixes(self):
         with self.assertRaisesRegex(VocabularyError, "other.alpha.*cubism.fixture.") as caught:
@@ -69,9 +72,7 @@ class ConstantsTest(unittest.TestCase):
 
     def test_alias_inside_two_declared_prefixes_fails_closed(self):
         with self.assertRaisesRegex(VocabularyError, "exactly one"):
-            constants(
-                ["cubism.fixture.a.b"],
-                ("cubism.fixture.", "cubism.fixture.a."))
+            constants(["cubism.fixture.a.b"], ("cubism.fixture.", "cubism.fixture.a."))
 
     def test_cross_prefix_collision_fails_closed(self):
         # ``cubism.a.x`` and ``cubism.b.x`` both derive ``X``; the rule is prefix-relative, so the
@@ -80,8 +81,7 @@ class ConstantsTest(unittest.TestCase):
             constants(["cubism.a.x", "cubism.b.x"], ("cubism.a.", "cubism.b."))
 
     def test_distinct_prefixes_derive_distinct_constants(self):
-        table = constants(
-            ["cubism.a.x", "cubism.b.y"], ("cubism.a.", "cubism.b."))
+        table = constants(["cubism.a.x", "cubism.b.y"], ("cubism.a.", "cubism.b."))
         self.assertEqual({"X": "cubism.a.x", "Y": "cubism.b.y"}, table)
 
     def test_empty_alias_table_fails_closed(self):

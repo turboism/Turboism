@@ -1,4 +1,5 @@
 """Manifest, catalog, and template wiring for admitted Cubism versions."""
+
 from __future__ import annotations
 
 import json
@@ -16,6 +17,7 @@ from .constants import (
     TEMPLATE_DIR,
     VERIFICATION_DIR,
 )
+
 
 def vtag(version: str) -> str:
     return version_tag(version)
@@ -36,9 +38,7 @@ def emitted_records() -> dict[str, dict[str, str]]:
 
 
 def emitted_record(family: str, version: str) -> dict:
-    return json.loads(
-        (VERIFICATION_DIR / f"cubism-{version}-{family}.json").read_text()
-    )
+    return json.loads((VERIFICATION_DIR / f"cubism-{version}-{family}.json").read_text())
 
 
 def wire_catalog_json(records: dict[str, dict[str, str]]) -> None:
@@ -100,9 +100,7 @@ def wire_slice_catalog(records: dict[str, dict[str, str]]) -> None:
     blocks = []
     arrays = []
     for slice_id in CATALOG_SLICES:
-        versions = sorted(
-            records.get(slice_id, {}), key=cubism_version_key
-        )
+        versions = sorted(records.get(slice_id, {}), key=cubism_version_key)
         names = []
         for version in versions:
             record_name = records[slice_id][version]
@@ -183,9 +181,7 @@ def wire_record_style_manifest(
     )
     text = text[: first.start()] + "\n".join(chunk) + "\n" + text[records_end.end() :]
     # reviewedCubismVersions() if present
-    match = re.search(
-        r"return Set\.of\(\n?(\s*CUBISM_VERSION_\d_\d+_\d+,?)+\n?\s*\);", text
-    )
+    match = re.search(r"return Set\.of\(\n?(\s*CUBISM_VERSION_\d_\d+_\d+,?)+\n?\s*\);", text)
     if match:
         repl = (
             "return Set.of(\n            "
@@ -207,9 +203,7 @@ def wire_arm_style_manifest(
     ``manifest(...)`` arms inside ``forArtifact``."""
     path = TEMPLATE_DIR / template
     text = path.read_text()
-    start = text.index(
-        "    static PinnedVerifiedResolverWorkflow.Manifest forArtifact("
-    )
+    start = text.index("    static PinnedVerifiedResolverWorkflow.Manifest forArtifact(")
     brace = text.index("{", start)
     depth = 0
     index = brace
@@ -264,9 +258,7 @@ def wire_autobackup(versions: list[str]) -> None:
     text = path.read_text()
     # constants region: from first VERIFICATION_ID const to the last ARTIFACT_SHA256 line before the javadoc
     start = text.index("    public static final String VERIFICATION_ID_")
-    end_marker = text.index(
-        "    /**\n     * Returns whether this JVM is the exact task-scoped"
-    )
+    end_marker = text.index("    /**\n     * Returns whether this JVM is the exact task-scoped")
     consts = []
     methods = []
     arms = []
@@ -302,9 +294,7 @@ def wire_autobackup(versions: list[str]) -> None:
         )
     text = text[:start] + "\n".join(consts) + text[end_marker:]
     # forArtifact body
-    start = text.index(
-        "    static PinnedVerifiedResolverWorkflow.Manifest forArtifact("
-    )
+    start = text.index("    static PinnedVerifiedResolverWorkflow.Manifest forArtifact(")
     brace = text.index("{", start)
     depth, index = 0, brace
     while True:
@@ -471,9 +461,7 @@ def wire_editor_model(
     for key in ("em-consts", "em-sets", "em-arms"):
         text = _strip_marked(text, key)
     # RECORD_<V> consts: insert after RECORD_5_3_03 block
-    anchor_end = text.index(
-        "    private static final List<ReviewedSliceRecord> RECORDS"
-    )
+    anchor_end = text.index("    private static final List<ReviewedSliceRecord> RECORDS")
     const_blocks = []
     blocks = []
     for version in versions:
@@ -539,7 +527,7 @@ def wire_editor_model(
     )
     # forArtifact arms: insert before the fallthrough `return record.toManifest(`
     arm_anchor = re.search(
-        r"(        return record\.toManifest\(\n            ADAPTER_SLICE_ID,\n            ObjectContextMenuVerificationManifest\.capabilities\((?:CAPABILITY_IDS|cubism5302Capabilities\(\))\),)",
+        r"(        return record\.toManifest\(\n\s+ADAPTER_SLICE_ID,\n\s+ObjectContextMenuVerificationManifest\.capabilities\((?:CAPABILITY_IDS|cubism5302Capabilities\(\))\),)",
         text,
     )
     assert arm_anchor
@@ -569,9 +557,7 @@ def wire_protected_export(versions: list[str]) -> None:
     text = path.read_text()
     for key in ("pe-consts", "pe-arms"):
         text = _strip_marked(text, key)
-    anchor_end = text.index(
-        "    private static final List<ReviewedSliceRecord> RECORDS"
-    )
+    anchor_end = text.index("    private static final List<ReviewedSliceRecord> RECORDS")
     # keep CUBISM_VERSION consts grouped first: place them before RECORD blocks
     const_blocks = []
     rec_blocks = []
@@ -663,7 +649,7 @@ def wire_bounding_box(versions: list[str]) -> None:
         + text[end:]
     )
     # forArtifact verificationId switch
-    sw = re.search(r"final String verificationId = switch \(cubismVersion\) \{\n", text)
+    sw = re.search(r"final String verificationId =\s+switch \(cubismVersion\) \{\n", text)
     assert sw
     arms = "".join(
         f'            case "${{record:cubism-{v}-ui-bounding-box-overlay.json:cubismVersion}}" -> "${{record:cubism-{v}-ui-bounding-box-overlay.json:verificationId}}";\n'
@@ -684,12 +670,8 @@ def wire_bootstrap(records: dict[str, dict[str, str]]) -> None:
     text = path.read_text()
     start = re.search(r'listOf\(\n(\s+"cubism-5\.[^"]+",?\n?)+\s*\)', text)
     assert start
-    names = sorted(
-        name for family_map in records.values() for name in family_map.values()
-    )
-    block = (
-        "listOf(\n        " + ",\n        ".join(f'"{n}"' for n in names) + "\n    )"
-    )
+    names = sorted(name for family_map in records.values() for name in family_map.values())
+    block = "listOf(\n        " + ",\n        ".join(f'"{n}"' for n in names) + "\n    )"
     text = text[: start.start()] + block + text[start.end() :]
     path.write_text(text)
 
@@ -714,8 +696,7 @@ def wire_host_validation() -> None:
         description = task.get("description", "")
         task["versions"] = (
             export_versions
-            if "protected-export" in description.lower()
-            or "export-settings" in description.lower()
+            if "protected-export" in description.lower() or "export-settings" in description.lower()
             else full
         )
     path.write_text(json.dumps(document, indent=2) + "\n")
@@ -747,9 +728,7 @@ def wire() -> None:
         "MainToolbarVerificationManifest.java": "ui-main-toolbar",
     }
     for template, family in families.items():
-        versions = sorted(
-            records.get(family, {}), key=cubism_version_key
-        )
+        versions = sorted(records.get(family, {}), key=cubism_version_key)
         wire_record_style_manifest(template, family, versions, family)
     for template, family, label, with_slice in (
         (
@@ -765,12 +744,8 @@ def wire() -> None:
             False,
         ),
     ):
-        versions = sorted(
-            records.get(family, {}), key=cubism_version_key
-        )
-        wire_arm_style_manifest(
-            template, family, versions, label, with_slice=with_slice
-        )
+        versions = sorted(records.get(family, {}), key=cubism_version_key)
+        wire_arm_style_manifest(template, family, versions, label, with_slice=with_slice)
     wire_autobackup(
         sorted(
             records.get("autobackup", {}),
@@ -779,11 +754,7 @@ def wire() -> None:
     )
     wire_bounding_box(
         sorted(
-            (
-                v
-                for v in records.get("ui-bounding-box-overlay", {})
-                if v not in REVIEWED
-            ),
+            (v for v in records.get("ui-bounding-box-overlay", {}) if v not in REVIEWED),
             key=cubism_version_key,
         )
     )

@@ -10,6 +10,7 @@ records SKIPPED, and only for contract rows the standard run owes.
 
 Runs without a host, SDK jar or network.
 """
+
 from pathlib import Path
 import re
 import unittest
@@ -17,7 +18,8 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 PBT_SOURCE = ROOT / (
     "validation/parameter-batch-transfer-host-probe/src/dev/turboism/validation/"
-    "parameterbatchtransfer/ParameterBatchTransferHostValidationPlugin.java")
+    "parameterbatchtransfer/ParameterBatchTransferHostValidationPlugin.java"
+)
 
 # Assertions that may record SKIPPED because they are contract rows the standard run owes:
 # the non-morph transferClamped source and the clamped/inverted/duplicate rows. Everything
@@ -32,11 +34,11 @@ PBT_OWED_SKIPPED = {
 # Optional or fixture-dependent steps. They must never be able to record SKIPPED.
 PBT_OPTIONAL = (
     "setup.fallback.source.parameter",  # existing-form fast path, scaffold setup follows
-    "setup.fallback.source",           # existing-form fast path, scaffold setup follows
-    "apply.destination",               # locator step; the clamped rows carry the verdict
-    "classify.morph.filter",           # nothing to filter without a morph parameter
-    "classify.combined.filter",        # nothing to filter without a combined parameter
-    "classify.normal.filter",          # nothing to filter without a normal parameter
+    "setup.fallback.source",  # existing-form fast path, scaffold setup follows
+    "apply.destination",  # locator step; the clamped rows carry the verdict
+    "classify.morph.filter",  # nothing to filter without a morph parameter
+    "classify.combined.filter",  # nothing to filter without a combined parameter
+    "classify.normal.filter",  # nothing to filter without a normal parameter
 )
 # The two fast-path rows that did not run must record evidence, never PASS.
 PBT_FAST_PATH_INFO = ("setup.fallback.source.parameter", "setup.fallback.source")

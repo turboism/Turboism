@@ -24,13 +24,10 @@ public final class EditorInspectorDrawableWriteNoAlphaCompositionSelectorContrac
     public static final Set<String> REQUIRED_ALIASES = aliases();
 
     private static Set<String> aliases() {
-        final HashSet<String> values = new HashSet<>(
-            EditorInspectorDrawableWriteSelectorContract.REQUIRED_ALIASES
-        );
+        final HashSet<String> values = new HashSet<>(EditorInspectorDrawableWriteSelectorContract.REQUIRED_ALIASES);
         values.removeAll(EditorInspectorDrawableWriteSelectorContract.ALPHA_COMPOSITION_ALIASES);
         return Set.copyOf(values);
     }
 
-    private EditorInspectorDrawableWriteNoAlphaCompositionSelectorContract() {
-    }
+    private EditorInspectorDrawableWriteNoAlphaCompositionSelectorContract() {}
 }

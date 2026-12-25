@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Audit GitHub Actions workflows for unpinned/blocked runners, non-SHA tags, and blocked Node 20 SHAs."""
+
 from __future__ import annotations
 
 import argparse
@@ -95,9 +96,7 @@ def check_runner_value(value: str, display_path: str, line_no: int, context: str
                 f"{display_path}:{line_no}: unpinned runner '{latest}' in runs-on (pin an explicit OS version)"
             )
         else:
-            violations.append(
-                f"{display_path}:{line_no}: unpinned runner '{latest}' in {context}"
-            )
+            violations.append(f"{display_path}:{line_no}: unpinned runner '{latest}' in {context}")
     for blocked in BLOCKED_RUNNER_RE.findall(value):
         detail = BLOCKED_RUNNERS[blocked.lower()]
         violations.append(
@@ -154,7 +153,9 @@ def audit_workflow_text(text: str, display_path: str) -> list[str]:
                     if len(seq_line) - len(seq_stripped) <= key_indent:
                         break
                     seq_val = strip_inline_comment(seq_stripped.lstrip("-").strip())
-                    violations.extend(check_runner_value(seq_val, display_path, index + 1, "runs-on"))
+                    violations.extend(
+                        check_runner_value(seq_val, display_path, index + 1, "runs-on")
+                    )
                     index += 1
             continue
 
@@ -180,7 +181,9 @@ def audit_workflow_text(text: str, display_path: str) -> list[str]:
                         break
                     seq_val = strip_inline_comment(seq_stripped.lstrip("-").strip())
                     violations.extend(
-                        check_runner_value(seq_val, display_path, index + 1, "matrix runner definition")
+                        check_runner_value(
+                            seq_val, display_path, index + 1, "matrix runner definition"
+                        )
                     )
                     index += 1
             continue

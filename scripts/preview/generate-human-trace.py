@@ -45,23 +45,39 @@ def emit(rows: list[str], kind: str, line: str) -> None:
     rows.append(line)
 
 
-def mouse(rows: list[str], offset_ns: int, event_id: int, x: int, y: int,
-          modifiers: int = 0, button: int = 0, clicks: int = 0) -> None:
-    emit(rows, "mouse",
-         f"M\t0\t{offset_ns}\t{event_id}\t{x}\t{y}\t0\t0\t0\t0\t0.0\t"
-         f"{modifiers}\t{button}\t{clicks}\t0\t\t{CANVAS}")
+def mouse(
+    rows: list[str],
+    offset_ns: int,
+    event_id: int,
+    x: int,
+    y: int,
+    modifiers: int = 0,
+    button: int = 0,
+    clicks: int = 0,
+) -> None:
+    emit(
+        rows,
+        "mouse",
+        f"M\t0\t{offset_ns}\t{event_id}\t{x}\t{y}\t0\t0\t0\t0\t0.0\t"
+        f"{modifiers}\t{button}\t{clicks}\t0\t\t{CANVAS}",
+    )
 
 
 def key(rows: list[str], offset_ns: int, event_id: int, code: int, char: str) -> None:
-    emit(rows, "key",
-         f"K\t0\t{offset_ns}\t{event_id}\t0\t0\t0\t0\t0\t0\t0.0\t0\t0\t0\t"
-         f"{code}\t{char}\t{CANVAS}")
+    emit(
+        rows,
+        "key",
+        f"K\t0\t{offset_ns}\t{event_id}\t0\t0\t0\t0\t0\t0\t0.0\t0\t0\t0\t{code}\t{char}\t{CANVAS}",
+    )
 
 
 def wheel(rows: list[str], offset_ns: int, x: int, y: int, rotation: int) -> None:
-    emit(rows, "wheel",
-         f"W\t0\t{offset_ns}\t507\t{x}\t{y}\t0\t0\t3\t{rotation}\t{rotation}.0"
-         f"\t0\t0\t0\t0\t\t{CANVAS}")
+    emit(
+        rows,
+        "wheel",
+        f"W\t0\t{offset_ns}\t507\t{x}\t{y}\t0\t0\t3\t{rotation}\t{rotation}.0"
+        f"\t0\t0\t0\t0\t\t{CANVAS}",
+    )
 
 
 def wheel_trace(args: argparse.Namespace) -> list[str]:
@@ -89,12 +105,18 @@ def pan_trace(args: argparse.Namespace) -> list[str]:
     offset += 40_000_000
     for step in range(1, args.steps + 1):
         fraction = step / args.steps
-        mouse(rows, offset, MOUSE_DRAGGED,
-              args.x + round(args.distance * fraction),
-              args.y + round(args.distance * fraction / 2), BUTTON1)
+        mouse(
+            rows,
+            offset,
+            MOUSE_DRAGGED,
+            args.x + round(args.distance * fraction),
+            args.y + round(args.distance * fraction / 2),
+            BUTTON1,
+        )
         offset += args.step_ms * 1_000_000
-    mouse(rows, offset, MOUSE_RELEASED,
-          args.x + args.distance, args.y + args.distance // 2, 0, 1, 1)
+    mouse(
+        rows, offset, MOUSE_RELEASED, args.x + args.distance, args.y + args.distance // 2, 0, 1, 1
+    )
     offset += 40_000_000
     key(rows, offset, KEY_RELEASED, 32, " ")
     return rows
@@ -119,15 +141,20 @@ def artmesh_trace(args: argparse.Namespace) -> list[str]:
     offset += 40_000_000
     for step in range(1, args.steps + 1):
         fraction = step / args.steps
-        mouse(rows, offset, MOUSE_DRAGGED,
-              args.x + round(args.distance * fraction),
-              args.y + round(args.distance * fraction / 2), BUTTON1)
+        mouse(
+            rows,
+            offset,
+            MOUSE_DRAGGED,
+            args.x + round(args.distance * fraction),
+            args.y + round(args.distance * fraction / 2),
+            BUTTON1,
+        )
         offset += args.step_ms * 1_000_000
-    mouse(rows, offset, MOUSE_RELEASED,
-          args.x + args.distance, args.y + args.distance // 2, 0, 1, 1)
+    mouse(
+        rows, offset, MOUSE_RELEASED, args.x + args.distance, args.y + args.distance // 2, 0, 1, 1
+    )
     offset += 40_000_000
-    mouse(rows, offset, MOUSE_CLICKED,
-          args.x + args.distance, args.y + args.distance // 2, 0, 1, 1)
+    mouse(rows, offset, MOUSE_CLICKED, args.x + args.distance, args.y + args.distance // 2, 0, 1, 1)
     return rows
 
 

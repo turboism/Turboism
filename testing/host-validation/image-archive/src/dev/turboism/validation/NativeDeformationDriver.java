@@ -4,7 +4,6 @@ import java.awt.Component;
 import java.awt.Container;
 import java.awt.Dimension;
 import java.awt.Frame;
-import java.awt.Rectangle;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -55,7 +54,8 @@ final class NativeDeformationDriver {
 
         final Frame frame = awaitTaskFrame(fixture);
         final Dimension original = onEdt(frame::getSize);
-        Files.writeString(home.resolve("state/texture-upload/fps-driver-structure.txt"), describeFrame(frame, original));
+        Files.writeString(
+                home.resolve("state/texture-upload/fps-driver-structure.txt"), describeFrame(frame, original));
         final long deadline = System.nanoTime() + seconds * 1_000_000_000L;
         int bursts = 0, resizes = 0;
         String lastFailure = "none";
@@ -125,7 +125,8 @@ final class NativeDeformationDriver {
             final Frame frame = onEdt(() -> {
                 final List<Frame> matches = new ArrayList<>();
                 for (Frame candidate : Frame.getFrames()) {
-                    if (candidate.isVisible() && candidate.getTitle() != null
+                    if (candidate.isVisible()
+                            && candidate.getTitle() != null
                             && candidate.getTitle().contains(fixture)) {
                         matches.add(candidate);
                     }
@@ -142,15 +143,25 @@ final class NativeDeformationDriver {
     static String describeFrame(final Frame frame, final Dimension original) {
         final StringBuilder text = new StringBuilder();
         text.append("frame=").append(frame.getTitle()).append('\n');
-        text.append("originalSize=").append(original.width).append('x').append(original.height).append('\n');
+        text.append("originalSize=")
+                .append(original.width)
+                .append('x')
+                .append(original.height)
+                .append('\n');
         final List<JSlider> sliders = new ArrayList<>();
         collectSliders(frame, sliders);
         text.append("sliders=").append(sliders.size()).append('\n');
         for (JSlider slider : sliders) {
-            text.append("  class=").append(slider.getClass().getName())
-                    .append(" showing=").append(slider.isShowing())
-                    .append(" value=").append(slider.getValue())
-                    .append(" size=").append(slider.getWidth()).append('x').append(slider.getHeight())
+            text.append("  class=")
+                    .append(slider.getClass().getName())
+                    .append(" showing=")
+                    .append(slider.isShowing())
+                    .append(" value=")
+                    .append(slider.getValue())
+                    .append(" size=")
+                    .append(slider.getWidth())
+                    .append('x')
+                    .append(slider.getHeight())
                     .append('\n');
         }
         return text.toString();

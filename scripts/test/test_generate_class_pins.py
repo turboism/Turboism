@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Fail-closed fixtures for the class-pin generator."""
+
 from __future__ import annotations
 
 import importlib.util
@@ -71,8 +72,14 @@ class GenerateClassPinsTest(unittest.TestCase):
 
     def _args(self, mode: str, **over):
         base = dict(
-            mode=mode, jar=str(self.jar), version="9.9.99", pin=[],
-            new=None, classes=[], allow_partial=False, dry_run=False,
+            mode=mode,
+            jar=str(self.jar),
+            version="9.9.99",
+            pin=[],
+            new=None,
+            classes=[],
+            allow_partial=False,
+            dry_run=False,
         )
         base.update(over)
         return type("Args", (), base)
@@ -98,12 +105,15 @@ class GenerateClassPinsTest(unittest.TestCase):
         self.assertEqual({"default": ["com/example/A"]}, document)
 
     def test_update_keeps_only_differing_versions_as_overrides(self):
-        write_pin_dir(self.root, {
-            "hook-three": {
-                "5.3.02": ["com/example/A"],
-                "5.3.03": ["com/example/A"],
+        write_pin_dir(
+            self.root,
+            {
+                "hook-three": {
+                    "5.3.02": ["com/example/A"],
+                    "5.3.03": ["com/example/A"],
+                },
             },
-        })
+        )
         GEN._cmd_update(self._args("update", pin=["hook-three"]))
         document = json.loads((GEN.PIN_DIR / "hook-three.json").read_text())
         # The new version declares the union of every key, so all three blocks agree
@@ -127,34 +137,38 @@ class GenerateClassPinsTest(unittest.TestCase):
         self.assertNotIn("9.9.99", two)
 
     def test_missing_class_aborts_file(self):
-        write_pin_dir(self.root, {
-            "hook-gap": {"5.3.02": ["com/example/Absent"]},
-        })
+        write_pin_dir(
+            self.root,
+            {
+                "hook-gap": {"5.3.02": ["com/example/Absent"]},
+            },
+        )
         rc = GEN._cmd_update(self._args("update", pin=["hook-gap"]))
         self.assertEqual(1, rc)
         written = self._expanded("hook-gap")
         self.assertNotIn("9.9.99", written)
 
     def test_allow_partial_writes_found_classes(self):
-        write_pin_dir(self.root, {
-            "hook-gap": {
-                "5.3.02": ["com/example/A", "com/example/Absent"],
+        write_pin_dir(
+            self.root,
+            {
+                "hook-gap": {
+                    "5.3.02": ["com/example/A", "com/example/Absent"],
+                },
             },
-        })
-        rc = GEN._cmd_update(self._args(
-            "update", pin=["hook-gap"], allow_partial=True))
+        )
+        rc = GEN._cmd_update(self._args("update", pin=["hook-gap"], allow_partial=True))
         self.assertEqual(0, rc)
         written = self._expanded("hook-gap")
         self.assertEqual(["com/example/A"], list(written["9.9.99"]))
 
     def test_new_pin_file(self):
-        rc = GEN._cmd_update(self._args(
-            "update", new="hook-fresh",
-            classes=["com/example/A", "com/example/C$D"]))
+        rc = GEN._cmd_update(
+            self._args("update", new="hook-fresh", classes=["com/example/A", "com/example/C$D"])
+        )
         self.assertEqual(0, rc)
         written = self._expanded("hook-fresh")
-        self.assertEqual(
-            ["com/example/A", "com/example/C$D"], sorted(written["9.9.99"]))
+        self.assertEqual(["com/example/A", "com/example/C$D"], sorted(written["9.9.99"]))
 
     def test_check_passes_on_matching_jar(self):
         GEN._cmd_update(self._args("update"))
@@ -176,9 +190,9 @@ class GenerateClassPinsTest(unittest.TestCase):
 
     def test_cli_end_to_end(self):
         result = subprocess.run(
-            [sys.executable, str(SCRIPT), "check",
-             "--jar", str(self.jar), "--version", "9.9.99"],
-            capture_output=True, text=True,
+            [sys.executable, str(SCRIPT), "check", "--jar", str(self.jar), "--version", "9.9.99"],
+            capture_output=True,
+            text=True,
             env={"PATH": "/usr/bin:/bin", "PYTHONPATH": ""},
             # script computes PIN_DIR from repo root; smoke-test exit code only
         )

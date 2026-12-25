@@ -19,15 +19,15 @@ import host_validation_static_gates as gates
 class StaticGateTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        cls.manifest = scheduler.load_manifest(
-            PREVIEW / "host-validation-tasks.json", {})
+        cls.manifest = scheduler.load_manifest(PREVIEW / "host-validation-tasks.json", {})
 
     def request(self, spec: str):
         return scheduler.parse_request(spec, "test-run", self.manifest)
 
     def evaluate(self, spec: str, environment=None):
-        return gates.evaluate(self.request(spec), scheduler.Request,
-                              self.manifest, environment or {})
+        return gates.evaluate(
+            self.request(spec), scheduler.Request, self.manifest, environment or {}
+        )
 
     def test_admission_refusal_without_verified_static_write_evidence(self):
         ext_task = self.manifest.tasks["cubism5-modeling-extensions"]
@@ -38,7 +38,9 @@ class StaticGateTest(unittest.TestCase):
         self.assertEqual("admission", caught.exception.reason)
         self.assertIn("cubism.editor-model.parameter-controller.read", caught.exception.detail)
 
-        with mock.patch.object(gates, "load_verified_capabilities", return_value=(set(), "synthetic")):
+        with mock.patch.object(
+            gates, "load_verified_capabilities", return_value=(set(), "synthetic")
+        ):
             with self.assertRaises(gates.StaticGateRefusal) as caught_pbt:
                 self.evaluate("parameter-batch-transfer:5002@assisted")
         self.assertEqual("SKIP_STATIC", caught_pbt.exception.skip)
@@ -92,7 +94,10 @@ class StaticGateTest(unittest.TestCase):
         self.assertEqual("assisted", ext_req.variant)
 
         # cubism5-deform-path and cubism5-moc-metadata-export are supported from 5.0.00 onward.
-        for spec in ("cubism5-deform-path:5000@assisted", "cubism5-moc-metadata-export:5000@assisted"):
+        for spec in (
+            "cubism5-deform-path:5000@assisted",
+            "cubism5-moc-metadata-export:5000@assisted",
+        ):
             with self.subTest(spec=spec):
                 req, _ = self.evaluate(spec)
                 self.assertEqual("assisted", req.variant)
@@ -154,8 +159,7 @@ class StaticGateTest(unittest.TestCase):
         request, outcome = self.evaluate("clipmask-viewer:5304", environment)
         self.assertEqual("assisted", request.variant)
         self.assertTrue(outcome.routed)
-        self.assertTrue(
-            any("startup-assistance-default" in n for n in outcome.notes))
+        self.assertTrue(any("startup-assistance-default" in n for n in outcome.notes))
 
     def test_default_startup_assistance_prefers_gl_preserving_variant(self):
         environment = self._fixture_environment()
@@ -223,14 +227,22 @@ class StaticGateTest(unittest.TestCase):
     def test_no_startup_assistance_keeps_requested_variant(self):
         environment = self._fixture_environment()
         request, outcome = gates.evaluate(
-            self.request("clipmask-viewer:5304"), scheduler.Request,
-            self.manifest, environment, startup_assistance=False)
+            self.request("clipmask-viewer:5304"),
+            scheduler.Request,
+            self.manifest,
+            environment,
+            startup_assistance=False,
+        )
         self.assertEqual("standard", request.variant)
         self.assertFalse(outcome.routed)
         # The deliberate unassisted path also skips fixture-version routing.
         request, outcome = gates.evaluate(
-            self.request("psd-clip-mask:5000@matrix"), scheduler.Request,
-            self.manifest, environment, startup_assistance=False)
+            self.request("psd-clip-mask:5000@matrix"),
+            scheduler.Request,
+            self.manifest,
+            environment,
+            startup_assistance=False,
+        )
         self.assertEqual("matrix", request.variant)
         self.assertFalse(outcome.routed)
 
@@ -240,8 +252,7 @@ class StaticGateTest(unittest.TestCase):
             with self.subTest(spec=spec):
                 request, outcome = self.evaluate(spec, environment)
                 self.assertFalse(outcome.routed)
-                self.assertFalse(
-                    any("no assisted variant" in n for n in outcome.notes))
+                self.assertFalse(any("no assisted variant" in n for n in outcome.notes))
 
     def test_clipmask_task_fixture_overrides_versioned_fixture(self):
         environment = {
@@ -249,25 +260,27 @@ class StaticGateTest(unittest.TestCase):
             "TURBOISM_HOST_VALIDATION_FIXTURE_CLIPMASK": "/mask-bearing.cmo3",
         }
         self.assertEqual(
-            "/mask-bearing.cmo3",
-            gates.fixture_path_for("clipmask-viewer", "5304", environment))
+            "/mask-bearing.cmo3", gates.fixture_path_for("clipmask-viewer", "5304", environment)
+        )
         self.assertEqual(
             "/shared.cmo3",
-            gates.fixture_path_for("clipmask-viewer", "5304",
-                                   {"TURBOISM_HOST_VALIDATION_FIXTURE_5303": "/shared.cmo3"}))
+            gates.fixture_path_for(
+                "clipmask-viewer", "5304", {"TURBOISM_HOST_VALIDATION_FIXTURE_5303": "/shared.cmo3"}
+            ),
+        )
 
     def test_mcp_task_fixture_overrides_versioned_fixture(self):
         environment = {
             "TURBOISM_HOST_VALIDATION_FIXTURE_5303": "/shared.cmo3",
             "TURBOISM_HOST_VALIDATION_FIXTURE_MCP": "/glue-bearing.cmo3",
         }
-        self.assertEqual(
-            "/glue-bearing.cmo3",
-            gates.fixture_path_for("mcp", "5304", environment))
+        self.assertEqual("/glue-bearing.cmo3", gates.fixture_path_for("mcp", "5304", environment))
         self.assertEqual(
             "/shared.cmo3",
-            gates.fixture_path_for("mcp", "5304",
-                                   {"TURBOISM_HOST_VALIDATION_FIXTURE_5303": "/shared.cmo3"}))
+            gates.fixture_path_for(
+                "mcp", "5304", {"TURBOISM_HOST_VALIDATION_FIXTURE_5303": "/shared.cmo3"}
+            ),
+        )
 
     def test_mcp_task_fixture_falls_back_to_clipmask(self):
         environment = {
@@ -275,12 +288,10 @@ class StaticGateTest(unittest.TestCase):
             "TURBOISM_HOST_VALIDATION_FIXTURE_CLIPMASK": "/mask-glue-bearing.cmo3",
         }
         self.assertEqual(
-            "/mask-glue-bearing.cmo3",
-            gates.fixture_path_for("mcp", "5304", environment))
+            "/mask-glue-bearing.cmo3", gates.fixture_path_for("mcp", "5304", environment)
+        )
         environment["TURBOISM_HOST_VALIDATION_FIXTURE_MCP"] = "/glue-bearing.cmo3"
-        self.assertEqual(
-            "/glue-bearing.cmo3",
-            gates.fixture_path_for("mcp", "5304", environment))
+        self.assertEqual("/glue-bearing.cmo3", gates.fixture_path_for("mcp", "5304", environment))
 
     def test_session_fixture_prefers_clipmask_override(self):
         environment = {
@@ -288,12 +299,16 @@ class StaticGateTest(unittest.TestCase):
             "TURBOISM_HOST_VALIDATION_FIXTURE_CLIPMASK": "/mask-bearing.cmo3",
         }
         self.assertEqual(
-            "/mask-bearing.cmo3",
-            gates.fixture_path_for("session-standard", "5304", environment))
+            "/mask-bearing.cmo3", gates.fixture_path_for("session-standard", "5304", environment)
+        )
         self.assertEqual(
             "/shared.cmo3",
-            gates.fixture_path_for("session-standard", "5304",
-                                   {"TURBOISM_HOST_VALIDATION_FIXTURE_5303": "/shared.cmo3"}))
+            gates.fixture_path_for(
+                "session-standard",
+                "5304",
+                {"TURBOISM_HOST_VALIDATION_FIXTURE_5303": "/shared.cmo3"},
+            ),
+        )
 
     def test_newer_fixture_without_assisted_variant_only_notes(self):
         environment = self._fixture_environment()
@@ -341,36 +356,54 @@ class ClusterEquivalenceTest(unittest.TestCase):
         return path
 
     def test_covered_by_strict_cluster_rep_pass(self):
-        ledger = self._ledger([
-            {"task": "core-acquisition", "version": "5.3.00", "status": "FINAL",
-             "result": {"validationStatus": "PASS"}},
-        ])
+        ledger = self._ledger(
+            [
+                {
+                    "task": "core-acquisition",
+                    "version": "5.3.00",
+                    "status": "FINAL",
+                    "result": {"validationStatus": "PASS"},
+                },
+            ]
+        )
         self.assertEqual(
-            "5.3.00",
-            gates.covered_by_equivalent("core-acquisition", "5304", self.FAMILIES, ledger))
+            "5.3.00", gates.covered_by_equivalent("core-acquisition", "5304", self.FAMILIES, ledger)
+        )
 
     def test_no_equivalence_without_member_pass(self):
-        ledger = self._ledger([
-            {"task": "core-acquisition", "version": "5.3.00", "status": "FINAL",
-             "result": {"validationStatus": "FAIL"}},
-        ])
+        ledger = self._ledger(
+            [
+                {
+                    "task": "core-acquisition",
+                    "version": "5.3.00",
+                    "status": "FINAL",
+                    "result": {"validationStatus": "FAIL"},
+                },
+            ]
+        )
         self.assertIsNone(
-            gates.covered_by_equivalent("core-acquisition", "5304", self.FAMILIES, ledger))
+            gates.covered_by_equivalent("core-acquisition", "5304", self.FAMILIES, ledger)
+        )
 
     def test_target_member_with_pass_does_not_self_annotate(self):
-        ledger = self._ledger([
-            {"task": "core-acquisition", "version": "5.0.00", "status": "FINAL",
-             "result": {"validationStatus": "PASS"}},
-        ])
+        ledger = self._ledger(
+            [
+                {
+                    "task": "core-acquisition",
+                    "version": "5.0.00",
+                    "status": "FINAL",
+                    "result": {"validationStatus": "PASS"},
+                },
+            ]
+        )
         self.assertIsNone(
-            gates.covered_by_equivalent("core-acquisition", "5000", self.FAMILIES, ledger))
+            gates.covered_by_equivalent("core-acquisition", "5000", self.FAMILIES, ledger)
+        )
 
     def test_unmapped_task_and_missing_table_are_noops(self):
         ledger = self._ledger([])
-        self.assertIsNone(
-            gates.covered_by_equivalent("mcp", "5304", self.FAMILIES, ledger))
-        self.assertIsNone(
-            gates.covered_by_equivalent("core-acquisition", "5304", {}, ledger))
+        self.assertIsNone(gates.covered_by_equivalent("mcp", "5304", self.FAMILIES, ledger))
+        self.assertIsNone(gates.covered_by_equivalent("core-acquisition", "5304", {}, ledger))
 
     def test_missing_cluster_file_loads_empty(self):
         self.assertEqual({}, gates.load_cluster_table(Path("/nonexistent/clusters.json")))
@@ -400,9 +433,17 @@ class BundleLinkageGateTest(unittest.TestCase):
     # -- minimal class-file writer ----------------------------------------
 
     @staticmethod
-    def _class_bytes(name, super_name="java/lang/Object", interfaces=(),
-                     methods=(), fields=(), refs=(), access=0x0021):
+    def _class_bytes(
+        name,
+        super_name="java/lang/Object",
+        interfaces=(),
+        methods=(),
+        fields=(),
+        refs=(),
+        access=0x0021,
+    ):
         import struct
+
         pool = []
 
         def add(raw):
@@ -426,7 +467,10 @@ class BundleLinkageGateTest(unittest.TestCase):
         field_indexes = [(utf8(n), utf8(d)) for n, d in fields]
         method_indexes = [(utf8(n), utf8(d)) for n, d in methods]
         for kind, owner, member_name, descriptor in refs:
-            add(bytes([ref_tag[kind]]) + struct.pack(">HH", cls(owner), nat(member_name, descriptor)))
+            add(
+                bytes([ref_tag[kind]])
+                + struct.pack(">HH", cls(owner), nat(member_name, descriptor))
+            )
 
         out = bytearray()
         out += b"\xca\xfe\xba\xbe" + struct.pack(">HH", 0, 52)
@@ -442,9 +486,9 @@ class BundleLinkageGateTest(unittest.TestCase):
         out += struct.pack(">H", 0)
         return bytes(out)
 
-    def jar(self, filename, classes, entry_date=(2026, 10, 9, 0, 0, 0),
-            resource_date=None):
+    def jar(self, filename, classes, entry_date=(2026, 10, 9, 0, 0, 0), resource_date=None):
         import zipfile
+
         path = self.dir / filename
         with zipfile.ZipFile(path, "w") as archive:
             for internal, data in classes.items():
@@ -460,23 +504,28 @@ class BundleLinkageGateTest(unittest.TestCase):
     def agent_jar(self, extra=(), date=(2026, 10, 9, 0, 0, 0)):
         classes = {
             "dev/turboism/sdk/PluginContext": self._class_bytes(
-                "dev/turboism/sdk/PluginContext", interfaces=("dev/turboism/sdk/ContextBase",),
-                access=0x0601, methods=(("parameters", "()Ldev/turboism/sdk/Parameters;"),)),
+                "dev/turboism/sdk/PluginContext",
+                interfaces=("dev/turboism/sdk/ContextBase",),
+                access=0x0601,
+                methods=(("parameters", "()Ldev/turboism/sdk/Parameters;"),),
+            ),
             "dev/turboism/sdk/ContextBase": self._class_bytes(
-                "dev/turboism/sdk/ContextBase", access=0x0601,
-                methods=(("log", "(Ljava/lang/String;)V"),)),
+                "dev/turboism/sdk/ContextBase",
+                access=0x0601,
+                methods=(("log", "(Ljava/lang/String;)V"),),
+            ),
             "dev/turboism/sdk/Parameters": self._class_bytes(
-                "dev/turboism/sdk/Parameters",
-                methods=(("count", "()I"),)),
+                "dev/turboism/sdk/Parameters", methods=(("count", "()I"),)
+            ),
             "dev/turboism/sdk/SubContext": self._class_bytes(
-                "dev/turboism/sdk/SubContext",
-                super_name="dev/turboism/sdk/Parameters",
-                methods=()),
+                "dev/turboism/sdk/SubContext", super_name="dev/turboism/sdk/Parameters", methods=()
+            ),
             "dev/turboism/sdk/SwingWindow": self._class_bytes(
-                "dev/turboism/sdk/SwingWindow",
-                super_name="javax/swing/JFrame", methods=()),
+                "dev/turboism/sdk/SwingWindow", super_name="javax/swing/JFrame", methods=()
+            ),
             "dev/turboism/runtime/Runtime": self._class_bytes(
-                "dev/turboism/runtime/Runtime", methods=(("boot", "()V"),)),
+                "dev/turboism/runtime/Runtime", methods=(("boot", "()V"),)
+            ),
             **{n: c for n, c in extra},
         }
         return self.jar("turboism-agent.jar", classes, entry_date=date)
@@ -485,27 +534,45 @@ class BundleLinkageGateTest(unittest.TestCase):
 
     def test_linkable_bundle_passes(self):
         agent = self.agent_jar()
-        plugin = self.jar("plugin.jar", {
-            "dev/turboism/tests/Probe": self._class_bytes(
-                "dev/turboism/tests/Probe", refs=(
-                    ("interface", "dev/turboism/sdk/PluginContext",
-                     "parameters", "()Ldev/turboism/sdk/Parameters;"),
-                    ("method", "dev/turboism/sdk/Parameters", "count", "()I"),
-                    ("method", "dev/turboism/runtime/Runtime", "boot", "()V"),
-                )),
-        })
+        plugin = self.jar(
+            "plugin.jar",
+            {
+                "dev/turboism/tests/Probe": self._class_bytes(
+                    "dev/turboism/tests/Probe",
+                    refs=(
+                        (
+                            "interface",
+                            "dev/turboism/sdk/PluginContext",
+                            "parameters",
+                            "()Ldev/turboism/sdk/Parameters;",
+                        ),
+                        ("method", "dev/turboism/sdk/Parameters", "count", "()I"),
+                        ("method", "dev/turboism/runtime/Runtime", "boot", "()V"),
+                    ),
+                ),
+            },
+        )
         notes = gates.check_bundle_jars(agent, [("plugin.jar", plugin)], "task:5302")
         self.assertEqual((), notes)
 
     def test_removed_sdk_member_refuses_with_jar_and_call(self):
         agent = self.agent_jar()
-        plugin = self.jar("mcp.jar", {
-            "dev/turboism/mcp/Server": self._class_bytes(
-                "dev/turboism/mcp/Server", refs=(
-                    ("interface", "dev/turboism/sdk/PluginContext",
-                     "parameterQuery", "()Ljava/lang/String;"),
-                )),
-        })
+        plugin = self.jar(
+            "mcp.jar",
+            {
+                "dev/turboism/mcp/Server": self._class_bytes(
+                    "dev/turboism/mcp/Server",
+                    refs=(
+                        (
+                            "interface",
+                            "dev/turboism/sdk/PluginContext",
+                            "parameterQuery",
+                            "()Ljava/lang/String;",
+                        ),
+                    ),
+                ),
+            },
+        )
         with self.assertRaises(gates.StaticGateRefusal) as caught:
             gates.check_bundle_jars(agent, [("mcp.jar", plugin)], "mcp:5302")
         refusal = caught.exception
@@ -517,19 +584,32 @@ class BundleLinkageGateTest(unittest.TestCase):
 
     def test_inherited_member_resolves_through_super_chain(self):
         agent = self.agent_jar()
-        plugin = self.jar("probe.jar", {
-            "dev/turboism/tests/Probe": self._class_bytes(
-                "dev/turboism/tests/Probe", refs=(
-                    # count() is declared on Parameters; SubContext inherits it.
-                    ("method", "dev/turboism/sdk/SubContext", "count", "()I"),
-                    # log() lives on the PluginContext super-interface.
-                    ("interface", "dev/turboism/sdk/PluginContext",
-                     "log", "(Ljava/lang/String;)V"),
-                    # Object members resolve on interfaces.
-                    ("interface", "dev/turboism/sdk/PluginContext",
-                     "toString", "()Ljava/lang/String;"),
-                )),
-        })
+        plugin = self.jar(
+            "probe.jar",
+            {
+                "dev/turboism/tests/Probe": self._class_bytes(
+                    "dev/turboism/tests/Probe",
+                    refs=(
+                        # count() is declared on Parameters; SubContext inherits it.
+                        ("method", "dev/turboism/sdk/SubContext", "count", "()I"),
+                        # log() lives on the PluginContext super-interface.
+                        (
+                            "interface",
+                            "dev/turboism/sdk/PluginContext",
+                            "log",
+                            "(Ljava/lang/String;)V",
+                        ),
+                        # Object members resolve on interfaces.
+                        (
+                            "interface",
+                            "dev/turboism/sdk/PluginContext",
+                            "toString",
+                            "()Ljava/lang/String;",
+                        ),
+                    ),
+                ),
+            },
+        )
         self.assertEqual((), gates.check_bundle_jars(agent, [("probe.jar", plugin)], "t:5302"))
 
     def test_external_ancestor_member_does_not_refuse(self):
@@ -537,126 +617,189 @@ class BundleLinkageGateTest(unittest.TestCase):
         # bundle; the gate gives out-of-bundle ancestors the benefit of the
         # doubt instead of demanding a JDK index.
         agent = self.agent_jar()
-        plugin = self.jar("window.jar", {
-            "dev/turboism/tests/Probe": self._class_bytes(
-                "dev/turboism/tests/Probe", refs=(
-                    ("method", "dev/turboism/sdk/SwingWindow", "setVisible", "(Z)V"),
-                )),
-        })
+        plugin = self.jar(
+            "window.jar",
+            {
+                "dev/turboism/tests/Probe": self._class_bytes(
+                    "dev/turboism/tests/Probe",
+                    refs=(("method", "dev/turboism/sdk/SwingWindow", "setVisible", "(Z)V"),),
+                ),
+            },
+        )
         self.assertEqual((), gates.check_bundle_jars(agent, [("window.jar", plugin)], "t:5302"))
 
     def test_missing_owner_class_refuses(self):
         agent = self.agent_jar()
-        plugin = self.jar("plugin.jar", {
-            "dev/turboism/tests/Probe": self._class_bytes(
-                "dev/turboism/tests/Probe", refs=(
-                    ("method", "dev/turboism/sdk/RemovedApi", "call", "()V"),
-                )),
-        })
+        plugin = self.jar(
+            "plugin.jar",
+            {
+                "dev/turboism/tests/Probe": self._class_bytes(
+                    "dev/turboism/tests/Probe",
+                    refs=(("method", "dev/turboism/sdk/RemovedApi", "call", "()V"),),
+                ),
+            },
+        )
         with self.assertRaises(gates.StaticGateRefusal) as caught:
             gates.check_bundle_jars(agent, [("plugin.jar", plugin)], "t:5302")
         self.assertIn("dev/turboism/sdk/RemovedApi", caught.exception.detail)
 
     def test_non_turboism_references_are_ignored(self):
         agent = self.agent_jar()
-        plugin = self.jar("plugin.jar", {
-            "dev/turboism/tests/Probe": self._class_bytes(
-                "dev/turboism/tests/Probe", refs=(
-                    ("method", "com/live2d/cubism/CEAppCtrl", "main", "()V"),
-                    ("method", "java/lang/Thread", "sleep", "(J)V"),
-                    ("field", "com/live2d/whatever/Gone", "X", "I"),
-                )),
-        })
+        plugin = self.jar(
+            "plugin.jar",
+            {
+                "dev/turboism/tests/Probe": self._class_bytes(
+                    "dev/turboism/tests/Probe",
+                    refs=(
+                        ("method", "com/live2d/cubism/CEAppCtrl", "main", "()V"),
+                        ("method", "java/lang/Thread", "sleep", "(J)V"),
+                        ("field", "com/live2d/whatever/Gone", "X", "I"),
+                    ),
+                ),
+            },
+        )
         self.assertEqual((), gates.check_bundle_jars(agent, [("plugin.jar", plugin)], "t:5302"))
 
     def test_missing_field_refuses(self):
         agent = self.agent_jar()
-        plugin = self.jar("plugin.jar", {
-            "dev/turboism/tests/Probe": self._class_bytes(
-                "dev/turboism/tests/Probe", refs=(
-                    ("field", "dev/turboism/sdk/Parameters",
-                     "registry", "Ldev/turboism/sdk/Registry;"),
-                )),
-        })
+        plugin = self.jar(
+            "plugin.jar",
+            {
+                "dev/turboism/tests/Probe": self._class_bytes(
+                    "dev/turboism/tests/Probe",
+                    refs=(
+                        (
+                            "field",
+                            "dev/turboism/sdk/Parameters",
+                            "registry",
+                            "Ldev/turboism/sdk/Registry;",
+                        ),
+                    ),
+                ),
+            },
+        )
         with self.assertRaises(gates.StaticGateRefusal):
             gates.check_bundle_jars(agent, [("plugin.jar", plugin)], "t:5302")
 
     def test_argv_drives_the_gate(self):
         agent = self.agent_jar()
-        bad = self.jar("aux.jar", {
-            "dev/turboism/tests/Aux": self._class_bytes(
-                "dev/turboism/tests/Aux", refs=(
-                    ("method", "dev/turboism/sdk/Parameters", "gone", "()V"),
-                )),
-        })
-        argv = ["--name", "t", "--agent", str(agent),
-                "--aux-agent", f"{bad}:aux.jar"]
+        bad = self.jar(
+            "aux.jar",
+            {
+                "dev/turboism/tests/Aux": self._class_bytes(
+                    "dev/turboism/tests/Aux",
+                    refs=(("method", "dev/turboism/sdk/Parameters", "gone", "()V"),),
+                ),
+            },
+        )
+        argv = ["--name", "t", "--agent", str(agent), "--aux-agent", f"{bad}:aux.jar"]
         with self.assertRaises(gates.StaticGateRefusal) as caught:
             gates.check_bundle_linkage(argv, "t:5302")
         self.assertIn("aux.jar", caught.exception.detail)
 
     def test_plugin_without_agent_refuses(self):
-        plugin = self.jar("p.jar", {
-            "dev/turboism/tests/Probe": self._class_bytes("dev/turboism/tests/Probe")})
+        plugin = self.jar(
+            "p.jar", {"dev/turboism/tests/Probe": self._class_bytes("dev/turboism/tests/Probe")}
+        )
         with self.assertRaises(gates.StaticGateRefusal):
-            gates.check_bundle_linkage(
-                ["--plugin", f"{plugin}:p.jar"], "t:5302")
+            gates.check_bundle_linkage(["--plugin", f"{plugin}:p.jar"], "t:5302")
 
     def test_freshness_skew_warns_but_does_not_refuse(self):
-        agent = self.jar("turboism-agent.jar", {
-            "dev/turboism/sdk/Parameters": self._class_bytes(
-                "dev/turboism/sdk/Parameters", methods=(("count", "()I"),)),
-        }, entry_date=(2026, 9, 1, 0, 0, 0), resource_date=(2026, 9, 1, 1, 0, 0))
-        plugin = self.jar("plugin.jar", {
-            "dev/turboism/tests/Probe": self._class_bytes(
-                "dev/turboism/tests/Probe", refs=(
-                    ("method", "dev/turboism/sdk/Parameters", "count", "()I"),
-                )),
-        }, entry_date=(2026, 10, 9, 0, 0, 0), resource_date=(2026, 10, 9, 1, 0, 0))
+        agent = self.jar(
+            "turboism-agent.jar",
+            {
+                "dev/turboism/sdk/Parameters": self._class_bytes(
+                    "dev/turboism/sdk/Parameters", methods=(("count", "()I"),)
+                ),
+            },
+            entry_date=(2026, 9, 1, 0, 0, 0),
+            resource_date=(2026, 9, 1, 1, 0, 0),
+        )
+        plugin = self.jar(
+            "plugin.jar",
+            {
+                "dev/turboism/tests/Probe": self._class_bytes(
+                    "dev/turboism/tests/Probe",
+                    refs=(("method", "dev/turboism/sdk/Parameters", "count", "()I"),),
+                ),
+            },
+            entry_date=(2026, 10, 9, 0, 0, 0),
+            resource_date=(2026, 10, 9, 1, 0, 0),
+        )
         notes = gates.check_bundle_jars(agent, [("plugin.jar", plugin)], "t:5302")
         self.assertTrue(any("bundle-freshness" in note for note in notes))
 
     def test_date_normalized_jars_fall_back_to_mtime(self):
         # Reproducible-build jars share one entry timestamp; it is not a build
         # signal, so the heuristic must not scream "weeks apart" on it.
-        agent = self.jar("turboism-agent.jar", {
-            "dev/turboism/sdk/Parameters": self._class_bytes(
-                "dev/turboism/sdk/Parameters", methods=(("count", "()I"),)),
-        }, entry_date=(2020, 1, 1, 0, 0, 0))
-        plugin = self.jar("plugin.jar", {
-            "dev/turboism/tests/Probe": self._class_bytes(
-                "dev/turboism/tests/Probe", refs=(
-                    ("method", "dev/turboism/sdk/Parameters", "count", "()I"),
-                )),
-        }, entry_date=(1980, 2, 1, 0, 0, 0))
+        agent = self.jar(
+            "turboism-agent.jar",
+            {
+                "dev/turboism/sdk/Parameters": self._class_bytes(
+                    "dev/turboism/sdk/Parameters", methods=(("count", "()I"),)
+                ),
+            },
+            entry_date=(2020, 1, 1, 0, 0, 0),
+        )
+        plugin = self.jar(
+            "plugin.jar",
+            {
+                "dev/turboism/tests/Probe": self._class_bytes(
+                    "dev/turboism/tests/Probe",
+                    refs=(("method", "dev/turboism/sdk/Parameters", "count", "()I"),),
+                ),
+            },
+            entry_date=(1980, 2, 1, 0, 0, 0),
+        )
         notes = gates.check_bundle_jars(agent, [("plugin.jar", plugin)], "t:5302")
         self.assertFalse(any("bundle-freshness" in note for note in notes))
 
     def test_same_generation_bundle_has_no_freshness_note(self):
-        agent = self.jar("turboism-agent.jar", {
-            "dev/turboism/sdk/Parameters": self._class_bytes(
-                "dev/turboism/sdk/Parameters", methods=(("count", "()I"),)),
-        }, entry_date=(2026, 10, 9, 1, 0, 0), resource_date=(2026, 10, 9, 2, 0, 0))
-        plugin = self.jar("plugin.jar", {
-            "dev/turboism/tests/Probe": self._class_bytes(
-                "dev/turboism/tests/Probe", refs=(
-                    ("method", "dev/turboism/sdk/Parameters", "count", "()I"),
-                )),
-        }, entry_date=(2026, 10, 9, 3, 0, 0), resource_date=(2026, 10, 9, 4, 0, 0))
+        agent = self.jar(
+            "turboism-agent.jar",
+            {
+                "dev/turboism/sdk/Parameters": self._class_bytes(
+                    "dev/turboism/sdk/Parameters", methods=(("count", "()I"),)
+                ),
+            },
+            entry_date=(2026, 10, 9, 1, 0, 0),
+            resource_date=(2026, 10, 9, 2, 0, 0),
+        )
+        plugin = self.jar(
+            "plugin.jar",
+            {
+                "dev/turboism/tests/Probe": self._class_bytes(
+                    "dev/turboism/tests/Probe",
+                    refs=(("method", "dev/turboism/sdk/Parameters", "count", "()I"),),
+                ),
+            },
+            entry_date=(2026, 10, 9, 3, 0, 0),
+            resource_date=(2026, 10, 9, 4, 0, 0),
+        )
         self.assertEqual((), gates.check_bundle_jars(agent, [("plugin.jar", plugin)], "t:5302"))
 
     def test_bundle_jar_inputs_parses_composite_and_input_placeholder(self):
-        agent, plugins = gates.bundle_jar_inputs([
-            "--name", "x",
-            "--agent", "@INPUT@/inputs/0/turboism-agent.jar",
-            "--plugin", "@INPUT@/inputs/1/mcp.jar:mcp.jar",
-            "--aux-agent", "@INPUT@/inputs/2/aux.jar:aux.jar",
-            "--fixture-local", "@INPUT@/inputs/3/fixture.cmo3",
-        ], Path("/prepared/abc"))
+        agent, plugins = gates.bundle_jar_inputs(
+            [
+                "--name",
+                "x",
+                "--agent",
+                "@INPUT@/inputs/0/turboism-agent.jar",
+                "--plugin",
+                "@INPUT@/inputs/1/mcp.jar:mcp.jar",
+                "--aux-agent",
+                "@INPUT@/inputs/2/aux.jar:aux.jar",
+                "--fixture-local",
+                "@INPUT@/inputs/3/fixture.cmo3",
+            ],
+            Path("/prepared/abc"),
+        )
         self.assertEqual(Path("/prepared/abc/inputs/0/turboism-agent.jar"), agent)
         self.assertEqual(
-            [("mcp.jar", Path("/prepared/abc/inputs/1/mcp.jar")),
-             ("aux.jar", Path("/prepared/abc/inputs/2/aux.jar"))],
+            [
+                ("mcp.jar", Path("/prepared/abc/inputs/1/mcp.jar")),
+                ("aux.jar", Path("/prepared/abc/inputs/2/aux.jar")),
+            ],
             plugins,
         )
 

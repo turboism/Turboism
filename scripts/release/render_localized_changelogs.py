@@ -70,8 +70,9 @@ def render(lang, check=False):
     for version, header_line, _en_body in en_sections:
         if version == "Unreleased":
             # Hand-translated work-in-progress notes; keep the committed section.
-            rendered.append(header_line + "\n\n" +
-                            (committed_by_version.get(version, ("", ""))[1] or ""))
+            rendered.append(
+                header_line + "\n\n" + (committed_by_version.get(version, ("", ""))[1] or "")
+            )
             continue
         notes = load_notes(version)
         if notes is None:
@@ -79,8 +80,7 @@ def render(lang, check=False):
             committed_entry = committed_by_version.get(version)
             if committed_entry is None:
                 missing.append(version)
-            rendered.append(
-                header_line + "\n\n" + (committed_entry[1] if committed_entry else ""))
+            rendered.append(header_line + "\n\n" + (committed_entry[1] if committed_entry else ""))
             continue
         body = notes.get("locales", {}).get(lang)
         committed_entry = committed_by_version.get(version)
@@ -88,8 +88,10 @@ def render(lang, check=False):
             # The reviewed matrix grew a locale mid-history (e.g. ko arrived in 0.44.0);
             # sections the JSON never covered stay as committed.
             if committed_entry is None:
-                raise ValueError(f"{version}: release-notes JSON has no '{lang}' locale "
-                                 "and the committed changelog has no section to keep")
+                raise ValueError(
+                    f"{version}: release-notes JSON has no '{lang}' locale "
+                    "and the committed changelog has no section to keep"
+                )
             rendered.append(header_line + "\n\n" + committed_entry[1])
             continue
         rendered.append(header_line + "\n\n" + body.strip())
@@ -99,8 +101,11 @@ def render(lang, check=False):
         print(f"warning: versions without localized sections: {missing}", file=sys.stderr)
     if check:
         if result != committed:
-            print(f"drift: {target.name} does not match the release-notes JSON; "
-                  "run scripts/release/render_localized_changelogs.py", file=sys.stderr)
+            print(
+                f"drift: {target.name} does not match the release-notes JSON; "
+                "run scripts/release/render_localized_changelogs.py",
+                file=sys.stderr,
+            )
             return 1
         return 0
     if result != committed:
@@ -112,10 +117,14 @@ def render(lang, check=False):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__,
-                                     formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--check", action="store_true",
-                        help="verify committed localized changelogs instead of rewriting (fails on drift)")
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="verify committed localized changelogs instead of rewriting (fails on drift)",
+    )
     args = parser.parse_args()
     status = 0
     for lang in LOCALES:

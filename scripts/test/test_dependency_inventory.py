@@ -136,8 +136,14 @@ class DependencyInventoryTest(unittest.TestCase):
     def test_new_cycle_fails_the_gate(self):
         self.tree.write_baseline()
         for relative, content in (
-            ("dev/turboism/alpha/A.java", "package dev.turboism.alpha;\n\nimport dev.turboism.beta.B;\n\nclass A {}\n"),
-            ("dev/turboism/beta/B.java", "package dev.turboism.beta;\n\nimport dev.turboism.alpha.A;\n\nclass B {}\n"),
+            (
+                "dev/turboism/alpha/A.java",
+                "package dev.turboism.alpha;\n\nimport dev.turboism.beta.B;\n\nclass A {}\n",
+            ),
+            (
+                "dev/turboism/beta/B.java",
+                "package dev.turboism.beta;\n\nimport dev.turboism.alpha.A;\n\nclass B {}\n",
+            ),
         ):
             target = self.tree.sources / relative
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -145,7 +151,9 @@ class DependencyInventoryTest(unittest.TestCase):
         result = self.tree.run("--check")
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn("dependency inventory drift", result.stderr)
-        self.assertIn("new :runtime package cycle: dev.turboism.alpha, dev.turboism.beta", result.stderr)
+        self.assertIn(
+            "new :runtime package cycle: dev.turboism.alpha, dev.turboism.beta", result.stderr
+        )
 
     def test_resolved_cycle_fails_the_gate(self):
         self.tree.write_baseline()

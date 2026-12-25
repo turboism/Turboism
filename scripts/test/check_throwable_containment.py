@@ -12,6 +12,7 @@ one auditable mechanism instead of re-deciding per call site. A site is complian
 
 Usage: check_throwable_containment.py [repo-root] [--report]
 """
+
 from __future__ import annotations
 
 import argparse
@@ -49,9 +50,7 @@ NON_STANDARD_FATAL_CATCH_RE = re.compile(
 PRECEDING_FATAL_RE = re.compile(
     r"catch\s*\(\s*(?:final\s+)?(?:\bThreadDeath\b\s*\|\s*\bVirtualMachineError\b|\bVirtualMachineError\b\s*\|\s*\bThreadDeath\b)\s+(\w+)\s*\)\s*\{([^}]*)\}\s*$"
 )
-LONE_VME_CATCH_RE = re.compile(
-    r"catch\s*\([^)]*\bVirtualMachineError\b[^)]*\)"
-)
+LONE_VME_CATCH_RE = re.compile(r"catch\s*\([^)]*\bVirtualMachineError\b[^)]*\)")
 EXEMPT_MARKER = "@containment-exempt"
 BLOCK_HEAD = 220
 
@@ -72,59 +71,64 @@ def mask_java_source(text: str) -> tuple[str, list[tuple[int, int, str]]]:
             start = i
             i += 3
             while i + 2 < n:
-                if text[i] == '"' and text[i + 1] == '"' and text[i + 2] == '"' and text[i - 1] != '\\':
+                if (
+                    text[i] == '"'
+                    and text[i + 1] == '"'
+                    and text[i + 2] == '"'
+                    and text[i - 1] != "\\"
+                ):
                     break
                 i += 1
             i = min(n, i + 3)
             for k in range(start, i):
-                if text[k] != '\n':
-                    out[k] = ' '
+                if text[k] != "\n":
+                    out[k] = " "
         # Regular string: "
         elif c == '"':
             start = i
             i += 1
             while i < n and text[i] != '"':
-                if text[i] == '\\':
+                if text[i] == "\\":
                     i += 1
                 i += 1
             i = min(n, i + 1)
             for k in range(start, i):
-                if text[k] != '\n':
-                    out[k] = ' '
+                if text[k] != "\n":
+                    out[k] = " "
         # Char literal: '
         elif c == "'":
             start = i
             i += 1
             while i < n and text[i] != "'":
-                if text[i] == '\\':
+                if text[i] == "\\":
                     i += 1
                 i += 1
             i = min(n, i + 1)
             for k in range(start, i):
-                if text[k] != '\n':
-                    out[k] = ' '
+                if text[k] != "\n":
+                    out[k] = " "
         # Line comment: //
-        elif c == '/' and i + 1 < n and text[i + 1] == '/':
+        elif c == "/" and i + 1 < n and text[i + 1] == "/":
             start = i
-            end = text.find('\n', i)
+            end = text.find("\n", i)
             if end == -1:
                 end = n
             comments.append((start, end, text[start:end]))
             for k in range(start, end):
-                out[k] = ' '
+                out[k] = " "
             i = end
         # Block comment: /*
-        elif c == '/' and i + 1 < n and text[i + 1] == '*':
+        elif c == "/" and i + 1 < n and text[i + 1] == "*":
             start = i
-            end = text.find('*/', i + 2)
+            end = text.find("*/", i + 2)
             if end == -1:
                 end = n
             else:
                 end += 2
             comments.append((start, end, text[start:end]))
             for k in range(start, end):
-                if text[k] != '\n':
-                    out[k] = ' '
+                if text[k] != "\n":
+                    out[k] = " "
             i = end
         else:
             i += 1
@@ -135,9 +139,9 @@ def find_block_end(masked_text: str, open_brace: int) -> int:
     """Finds matching closing brace on masked text (where strings/comments are whitespace)."""
     depth = 0
     for i in range(open_brace, len(masked_text)):
-        if masked_text[i] == '{':
+        if masked_text[i] == "{":
             depth += 1
-        elif masked_text[i] == '}':
+        elif masked_text[i] == "}":
             depth -= 1
             if depth == 0:
                 return i
@@ -165,7 +169,9 @@ def has_direct_rethrow(body_masked: str, var_name: str) -> bool:
     """
     if re.search(r"\b(?:return|if|switch|while|for|case|catch|try)\b", body_masked):
         return False
-    return bool(re.search(rf"(?:^|[;{{}}])\s*throw\s+{re.escape(var_name)}\s*;\s*$", body_masked.strip()))
+    return bool(
+        re.search(rf"(?:^|[;{{}}])\s*throw\s+{re.escape(var_name)}\s*;\s*$", body_masked.strip())
+    )
 
 
 def has_valid_preceding_fatal(preceding_masked: str) -> bool:
@@ -208,9 +214,11 @@ def findings(root: Path):
             for match in NON_STANDARD_FATAL_CATCH_RE.finditer(masked_text):
                 open_brace = match.end() - 1
                 block_end = find_block_end(masked_text, open_brace)
-                body_masked = masked_text[open_brace + 1:block_end]
+                body_masked = masked_text[open_brace + 1 : block_end]
                 first_code_rel = len(body_masked) - len(body_masked.lstrip())
-                first_code_pos = open_brace + 1 + first_code_rel if body_masked.strip() else block_end
+                first_code_pos = (
+                    open_brace + 1 + first_code_rel if body_masked.strip() else block_end
+                )
                 if get_catch_exempt_reason(open_brace, block_end, first_code_pos, comments):
                     continue
                 line = text.count("\n", 0, match.start()) + 1
@@ -232,7 +240,7 @@ def findings(root: Path):
             var_name = match.group(2).strip()
             open_brace = match.end() - 1
             block_end = find_block_end(masked_text, open_brace)
-            body_masked = masked_text[open_brace + 1:block_end]
+            body_masked = masked_text[open_brace + 1 : block_end]
 
             first_code_rel = len(body_masked) - len(body_masked.lstrip())
             first_code_pos = open_brace + 1 + first_code_rel if body_masked.strip() else block_end
@@ -244,7 +252,7 @@ def findings(root: Path):
             # 2. First top-level executable statement is FatalErrors.rethrowIfFatal(var_name);
             first_stmt_match = re.match(
                 rf"^\s*(?:dev\.turboism\.core\.runtime\.work\.)?(?:FatalErrors\.)?rethrowIfFatal\s*\(\s*{re.escape(var_name)}\s*\)\s*;",
-                body_masked
+                body_masked,
             )
             if first_stmt_match:
                 continue
@@ -256,7 +264,7 @@ def findings(root: Path):
 
             # 4. Non-runtime source preceded by a clause catching ThreadDeath and VirtualMachineError that throws
             if not is_runtime_bootstrap:
-                preceding = masked_text[:match.start()]
+                preceding = masked_text[: match.start()]
                 if has_valid_preceding_fatal(preceding):
                     continue
 

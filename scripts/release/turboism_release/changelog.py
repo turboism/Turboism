@@ -1,4 +1,5 @@
 """Structured changelog parsing, validation, range queries, and rendering."""
+
 from __future__ import annotations
 
 import json
@@ -293,9 +294,9 @@ def parse_markdown_changelogs(repo_root: Path) -> dict[str, Any]:
         for category in CATEGORIES:
             if category in en_unreleased and en_unreleased[category]:
                 by_locale = {
-                    lang: parsed_by_locale[lang].get(UNRELEASED, (None, {"sections": {}}))[1]["sections"].get(
-                        category, []
-                    )
+                    lang: parsed_by_locale[lang]
+                    .get(UNRELEASED, (None, {"sections": {}}))[1]["sections"]
+                    .get(category, [])
                     for lang in LOCALES
                 }
                 unreleased_sections[category] = _merge_localized_items(by_locale)
@@ -306,7 +307,9 @@ def parse_markdown_changelogs(repo_root: Path) -> dict[str, Any]:
         release_date, en_body = parsed_by_locale[DEFAULT_LOCALE][version]
         if release_date is None or not DATE_RE.fullmatch(release_date):
             raise ValueError(f"release {version} is missing a valid YYYY-MM-DD date")
-        previous_version = release_versions[index + 1] if index + 1 < len(release_versions) else None
+        previous_version = (
+            release_versions[index + 1] if index + 1 < len(release_versions) else None
+        )
 
         summary: dict[str, str] = {}
         for lang in LOCALES:
@@ -318,7 +321,9 @@ def parse_markdown_changelogs(repo_root: Path) -> dict[str, Any]:
         for category in CATEGORIES:
             if category in en_body["sections"] and en_body["sections"][category]:
                 by_locale = {
-                    lang: parsed_by_locale[lang].get(version, (None, {"sections": {}}))[1]["sections"].get(category, [])
+                    lang: parsed_by_locale[lang]
+                    .get(version, (None, {"sections": {}}))[1]["sections"]
+                    .get(category, [])
                     for lang in LOCALES
                 }
                 sections[category] = _merge_localized_items(by_locale)
@@ -388,7 +393,10 @@ def validate_changelog(document: dict[str, Any]) -> None:
         if channel is not None and channel != expected_channel:
             raise ValueError(f"release {version} channel {channel!r} != {expected_channel!r}")
 
-        if previous_version_seen is not None and compare_semver(version, previous_version_seen) >= 0:
+        if (
+            previous_version_seen is not None
+            and compare_semver(version, previous_version_seen) >= 0
+        ):
             raise ValueError(f"releases must be strictly descending by semver: {version}")
         previous_version_seen = version
 
@@ -425,7 +433,11 @@ def _validate_sections(sections: dict[str, Any], label: str) -> None:
 def _validate_localized_map(value: Any, label: str) -> None:
     if not isinstance(value, dict):
         raise ValueError(f"{label} must be a localized text object")
-    if DEFAULT_LOCALE not in value or not isinstance(value[DEFAULT_LOCALE], str) or not value[DEFAULT_LOCALE].strip():
+    if (
+        DEFAULT_LOCALE not in value
+        or not isinstance(value[DEFAULT_LOCALE], str)
+        or not value[DEFAULT_LOCALE].strip()
+    ):
         raise ValueError(f"{label} must include non-empty '{DEFAULT_LOCALE}' text")
     for lang, text in value.items():
         if lang not in LOCALES:
@@ -488,15 +500,25 @@ def resolve_version_range(
         included: list[dict[str, Any]] = []
         unreleased_sections = document["unreleased"]["sections"]
         if unreleased_sections:
-            included.append({"version": UNRELEASED, "channel": None, "date": None, "sections": unreleased_sections})
-        included.extend(release for release in releases if compare_semver(start, release["version"]) < 0)
+            included.append(
+                {
+                    "version": UNRELEASED,
+                    "channel": None,
+                    "date": None,
+                    "sections": unreleased_sections,
+                }
+            )
+        included.extend(
+            release for release in releases if compare_semver(start, release["version"]) < 0
+        )
         compare_url = None
         to_channel = None
     else:
         included = [
             release
             for release in releases
-            if compare_semver(start, release["version"]) < 0 and compare_semver(release["version"], end) <= 0
+            if compare_semver(start, release["version"]) < 0
+            and compare_semver(release["version"], end) <= 0
         ]
         repo = document.get("repository", REPOSITORY_URL)
         compare_url = f"{repo}/compare/v{start}...v{end}"
@@ -644,8 +666,7 @@ def render_release_notes_json(document: dict[str, Any], version: str) -> dict[st
         raise ValueError(f"unknown release version: {version!r}")
     repository = document.get("repository", REPOSITORY_URL)
     locales = {
-        lang: render_release_markdown(release, lang=lang, repository=repository)
-        for lang in LOCALES
+        lang: render_release_markdown(release, lang=lang, repository=repository) for lang in LOCALES
     }
     return {
         "schemaVersion": 1,

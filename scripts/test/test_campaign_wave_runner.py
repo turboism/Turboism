@@ -23,37 +23,41 @@ import compat_matrix  # noqa: E402
 import host_validation as scheduler  # noqa: E402
 import sync_campaign_ledger as ledger_sync  # noqa: E402
 
-PR883_SMOKE_TASKS = frozenset({
-    "artmesh-mirror",
-    "command-palette",
-    "cubism-tab-filter",
-    "demo",
-    "frame-animation-import",
-    "geometric-mesh-layout",
-    "main-view-ime-lock",
-    "palette-flyout",
-    "palette-label-style",
-    "project-inspector",
-    "project-work-time",
-    "recent-project-board",
-    "texture-atlas-stats",
-    "warp-row-column-deform",
-})
+PR883_SMOKE_TASKS = frozenset(
+    {
+        "artmesh-mirror",
+        "command-palette",
+        "cubism-tab-filter",
+        "demo",
+        "frame-animation-import",
+        "geometric-mesh-layout",
+        "main-view-ime-lock",
+        "palette-flyout",
+        "palette-label-style",
+        "project-inspector",
+        "project-work-time",
+        "recent-project-board",
+        "texture-atlas-stats",
+        "warp-row-column-deform",
+    }
+)
 
-DEDICATED_UNVERIFIED_TASKS = frozenset({
-    "atlas-nesting",
-    "atlas-folders",
-    "deformer-rename",
-    "paste-in-place",
-    "mirror-relation",
-    "physics-editor-group-batch",
-    "physics-gif-recorder",
-    "physics-runtime-parameter-monitor",
-    "parameter-sync",
-    "parameter-lock",
-    "scene-palette-enhancer",
-    "modeling-guide",
-})
+DEDICATED_UNVERIFIED_TASKS = frozenset(
+    {
+        "atlas-nesting",
+        "atlas-folders",
+        "deformer-rename",
+        "paste-in-place",
+        "mirror-relation",
+        "physics-editor-group-batch",
+        "physics-gif-recorder",
+        "physics-runtime-parameter-monitor",
+        "parameter-sync",
+        "parameter-lock",
+        "scene-palette-enhancer",
+        "modeling-guide",
+    }
+)
 
 
 class CampaignWaveRunnerTest(unittest.TestCase):
@@ -61,17 +65,11 @@ class CampaignWaveRunnerTest(unittest.TestCase):
     def setUpClass(cls) -> None:
         cls.manifest_path = PREVIEW / "host-validation-tasks.json"
         cls.reviewed_path = ROOT / "compatibility" / "cubism" / "reviewed-releases.json"
-        cls.ledger_path = (
-            ROOT / "validation" / "cubism-version-matrix" / "campaign-jobs.json"
-        )
+        cls.ledger_path = ROOT / "validation" / "cubism-version-matrix" / "campaign-jobs.json"
         cls.manifest = scheduler.load_manifest(cls.manifest_path, {})
         cls.manifest_plugins = wave.load_manifest_raw_plugins(cls.manifest_path)
-        cls.reviewed_codes, cls.reviewed_by_code = wave.load_reviewed_versions(
-            cls.reviewed_path
-        )
-        cls.ledger_states = wave.load_ledger_states(
-            cls.ledger_path, cls.reviewed_by_code
-        )
+        cls.reviewed_codes, cls.reviewed_by_code = wave.load_reviewed_versions(cls.reviewed_path)
+        cls.ledger_states = wave.load_ledger_states(cls.ledger_path, cls.reviewed_by_code)
 
     def test_unverified_plugins_profile_covers_all_26_tasks_with_assisted_variants(self) -> None:
         plan = wave.plan_wave(
@@ -102,20 +100,14 @@ class CampaignWaveRunnerTest(unittest.TestCase):
             with self.subTest(spec=item["spec"]):
                 self.assertIn("assisted", item["variant"] or "")
                 expected_kind = (
-                    "lifecycle-smoke"
-                    if item["task"] in PR883_SMOKE_TASKS
-                    else "dedicated"
+                    "lifecycle-smoke" if item["task"] in PR883_SMOKE_TASKS else "dedicated"
                 )
                 self.assertEqual(expected_kind, item["probeKind"])
 
         # mesh-edit and semantic-history-primary must flag unconfirmed '?' versions + 5305.
-        mesh_versions = {
-            item["version"] for item in plan["items"] if item["task"] == "mesh-edit"
-        }
+        mesh_versions = {item["version"] for item in plan["items"] if item["task"] == "mesh-edit"}
         history_versions = {
-            item["version"]
-            for item in plan["items"]
-            if item["task"] == "semantic-history-primary"
+            item["version"] for item in plan["items"] if item["task"] == "semantic-history-primary"
         }
         self.assertEqual({"5203", "5302", "5303", "5305"}, mesh_versions)
         self.assertEqual({"5203", "5302", "5303", "5305"}, history_versions)
@@ -144,9 +136,7 @@ class CampaignWaveRunnerTest(unittest.TestCase):
         self.assertEqual(14, plan["probeKindCounts"]["lifecycle-smoke"])
 
         # Non-runnable tasks are never submitted.
-        non_runnable = {
-            name for name, task in self.manifest.tasks.items() if not task.runnable
-        }
+        non_runnable = {name for name, task in self.manifest.tasks.items() if not task.runnable}
         self.assertTrue(planned_5305.isdisjoint(non_runnable))
 
     def test_unconfirmed_profile_flags_mesh_edit_and_semantic_history_primary(self) -> None:
@@ -249,20 +239,22 @@ class CampaignWaveRunnerTest(unittest.TestCase):
         records = {}
         for idx, item in enumerate(plan["items"], 1):
             job_id = f"synthetic-wave-job-{idx}"
-            rows.append({
-                "job_id": job_id,
-                "request_key": f"synthetic-wave:{idx:03d}:{item['spec']}",
-                "state": "succeeded",
-                "run_id": f"run-{idx}",
-                "outcome": {
-                    "runId": f"run-{idx}",
-                    "terminalState": "succeeded",
-                    "validationStatus": "PASS",
-                    "runnerExitCode": 0,
-                    "cleanup": "clean",
-                    "details": {},
-                },
-            })
+            rows.append(
+                {
+                    "job_id": job_id,
+                    "request_key": f"synthetic-wave:{idx:03d}:{item['spec']}",
+                    "state": "succeeded",
+                    "run_id": f"run-{idx}",
+                    "outcome": {
+                        "runId": f"run-{idx}",
+                        "terminalState": "succeeded",
+                        "validationStatus": "PASS",
+                        "runnerExitCode": 0,
+                        "cleanup": "clean",
+                        "details": {},
+                    },
+                }
+            )
             records[job_id] = {
                 "task": item["task"],
                 "version": item["dottedVersion"],
@@ -278,9 +270,7 @@ class CampaignWaveRunnerTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             temp_ledger = Path(tmp) / "campaign-jobs.json"
             temp_ledger.write_text(json.dumps(ledger_copy), encoding="utf-8")
-            with mock.patch.object(
-                compat_matrix.extract, "CAMPAIGN_JOBS", temp_ledger
-            ):
+            with mock.patch.object(compat_matrix.extract, "CAMPAIGN_JOBS", temp_ledger):
                 matrix = compat_matrix.build_matrix(ROOT)
             plugins_md = compat_matrix.render_plugins_doc(matrix, "en")
             capabilities_md = compat_matrix.render_capabilities_doc(matrix, "en")

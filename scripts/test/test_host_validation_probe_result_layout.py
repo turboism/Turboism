@@ -11,6 +11,7 @@ The build test drives the shared probe build helper with a synthetic probe, so w
 resolution, javac, META-INF staging, packaging and the packaged descriptor requirement are
 proven without a Cubism host or an SDK jar from a real build.
 """
+
 from pathlib import Path
 import shutil
 import subprocess
@@ -28,28 +29,50 @@ import test_host_validation_probe_wrappers as wrappers
 import test_cubism_host_validation_result as runner_tests
 
 RUNNER = (PREVIEW / "run-cubism-host-validation.sh").read_text(encoding="utf-8")
-COUNT_BODY = RUNNER.split("result_file_assertion_count() {", 1)[1].split("<<'PY'\n", 1)[1].split("\nPY\n", 1)[0]
+COUNT_BODY = (
+    RUNNER.split("result_file_assertion_count() {", 1)[1]
+    .split("<<'PY'\n", 1)[1]
+    .split("\nPY\n", 1)[0]
+)
 SHARED = ROOT / "validation/shared"
 VERDICT = SHARED / "src/dev/turboism/validation/shared/verdict"
 DUMP = SHARED / "test/dev/turboism/validation/shared/verdict/ProbeResultLayoutDump.java"
 
 # probe source -> terminal key the probe publishes last.
 PROBES = {
-    "animation-timeline": ("animationtimeline/AnimationTimelineHostValidationPlugin.java", "terminal"),
+    "animation-timeline": (
+        "animationtimeline/AnimationTimelineHostValidationPlugin.java",
+        "terminal",
+    ),
     "atlas-polygon": ("atlaspolygon/AtlasPolygonHostValidationPlugin.java", "status"),
     "clipmask-viewer": ("clipmaskviewer/ClipMaskViewerHostValidationPlugin.java", "status"),
     "cubism5-art-path": ("cubism5artpath/Cubism5ArtPathHostValidationPlugin.java", "status"),
-    "cubism5-deform-path": ("cubism5deformpath/Cubism5DeformPathHostValidationPlugin.java", "status"),
-    "cubism5-moc-metadata-export": ("cubism5mocmetadata/Cubism5MocMetadataExportHostValidationPlugin.java", "status"),
-    "cubism5-modeling-extensions": ("cubism5modelingextensions/Cubism5ModelingExtensionsHostValidationPlugin.java", "status"),
+    "cubism5-deform-path": (
+        "cubism5deformpath/Cubism5DeformPathHostValidationPlugin.java",
+        "status",
+    ),
+    "cubism5-moc-metadata-export": (
+        "cubism5mocmetadata/Cubism5MocMetadataExportHostValidationPlugin.java",
+        "status",
+    ),
+    "cubism5-modeling-extensions": (
+        "cubism5modelingextensions/Cubism5ModelingExtensionsHostValidationPlugin.java",
+        "status",
+    ),
     "mirror-relation": ("mirrorrelation/MirrorRelationHostValidationPlugin.java", "status"),
     "modeling-guide": ("modelingguide/ModelingGuideHostValidationPlugin.java", "status"),
-    "parameter-batch-transfer": ("parameterbatchtransfer/ParameterBatchTransferHostValidationPlugin.java", "status"),
+    "parameter-batch-transfer": (
+        "parameterbatchtransfer/ParameterBatchTransferHostValidationPlugin.java",
+        "status",
+    ),
     "parameter-lock": ("parameterlock/ParameterLockHostValidationPlugin.java", "status"),
     "parameter-sync": ("parametersync/ParameterSyncHostValidationPlugin.java", "status"),
     "paste-in-place": ("pasteinplace/PasteInPlaceHostValidationPlugin.java", "status"),
     "physics-editor": ("physicseditor/PhysicsEditorHostValidationPlugin.java", "status"),
-    "scene-palette-enhancer": ("scenepalette/ScenePaletteEnhancerHostValidationPlugin.java", "status"),
+    "scene-palette-enhancer": (
+        "scenepalette/ScenePaletteEnhancerHostValidationPlugin.java",
+        "status",
+    ),
 }
 
 BUILD_TOOLS = ("bash", "javac", "java", "jar")
@@ -76,9 +99,20 @@ class RecorderOutputTest(unittest.TestCase):
     def setUpClass(cls):
         cls.temp = tempfile.TemporaryDirectory()
         subprocess.run(
-            ["javac", "--release", "17", "-d", cls.temp.name,
-             str(VERDICT / "ProbeTerminal.java"), str(VERDICT / "ProbeAssertions.java"), str(DUMP)],
-            check=True, capture_output=True, text=True)
+            [
+                "javac",
+                "--release",
+                "17",
+                "-d",
+                cls.temp.name,
+                str(VERDICT / "ProbeTerminal.java"),
+                str(VERDICT / "ProbeAssertions.java"),
+                str(DUMP),
+            ],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
 
     @classmethod
     def tearDownClass(cls):
@@ -86,9 +120,19 @@ class RecorderOutputTest(unittest.TestCase):
 
     def dump(self, layout: str, key: str, *statuses: str) -> str:
         return subprocess.run(
-            ["java", "-cp", self.temp.name, "dev.turboism.validation.shared.verdict.ProbeResultLayoutDump",
-             layout, key, *statuses],
-            check=True, capture_output=True, text=True).stdout
+            [
+                "java",
+                "-cp",
+                self.temp.name,
+                "dev.turboism.validation.shared.verdict.ProbeResultLayoutDump",
+                layout,
+                key,
+                *statuses,
+            ],
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout
 
     def gate(self, text: str, key: str, require: bool = True) -> dict:
         with tempfile.TemporaryDirectory() as directory:
@@ -96,9 +140,13 @@ class RecorderOutputTest(unittest.TestCase):
             result = task / "turboism-home/state/result.properties"
             result.parent.mkdir(parents=True)
             result.write_text(text, encoding="utf-8")
-            options = {"--result-file": ["state/result.properties"],
-                       "--result-pass-line": [f"{key}=PASS"],
-                       "--result-fail-line": [f"{key}={status}" for status in ("FAIL", "BLOCKED", "SKIPPED")]}
+            options = {
+                "--result-file": ["state/result.properties"],
+                "--result-pass-line": [f"{key}=PASS"],
+                "--result-fail-line": [
+                    f"{key}={status}" for status in ("FAIL", "BLOCKED", "SKIPPED")
+                ],
+            }
             if require:
                 options["--require-assertions"] = ["true"]
             return evidence.terminal_result({"task": task, "options": options})
@@ -107,7 +155,9 @@ class RecorderOutputTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "result.properties"
             path.write_text(text, encoding="utf-8")
-            run = subprocess.run([sys.executable, "-c", COUNT_BODY, str(path)], text=True, capture_output=True)
+            run = subprocess.run(
+                [sys.executable, "-c", COUNT_BODY, str(path)], text=True, capture_output=True
+            )
         return int(run.stdout.strip()) if run.returncode == 0 else None
 
     def test_counters_precede_assertions_and_the_terminal_line_is_last(self):
@@ -127,10 +177,18 @@ class RecorderOutputTest(unittest.TestCase):
                 text = self.dump(layout, key, "PASS", "PASS", "INFO")
                 self.assertEqual(f"{key}=PASS", text.splitlines()[-1])
                 self.assertEqual(2, self.runner_count(text))
-                self.assertEqual(0, runner_tests.TerminalPublicationRace().poll(
-                    text, preexisting=True, pass_line=f"{key}=PASS",
-                    fail_lines=[f"{key}={status}" for status in wrappers.BLOCKING],
-                    require_assertions=True).returncode)
+                self.assertEqual(
+                    0,
+                    runner_tests.TerminalPublicationRace()
+                    .poll(
+                        text,
+                        preexisting=True,
+                        pass_line=f"{key}=PASS",
+                        fail_lines=[f"{key}={status}" for status in wrappers.BLOCKING],
+                        require_assertions=True,
+                    )
+                    .returncode,
+                )
                 terminal = self.gate(text, key)
                 self.assertTrue(terminal["passed"], terminal)
                 self.assertEqual("assertions.verdict", terminal["assertionCountKey"])
@@ -141,7 +199,7 @@ class RecorderOutputTest(unittest.TestCase):
         # The Runner acts on the pass line the moment it appears; everything it needs must
         # already be in the file at that point.
         text = self.dump("named", "status", "PASS")
-        before_terminal = text[:text.rindex("status=PASS")]
+        before_terminal = text[: text.rindex("status=PASS")]
         self.assertEqual(1, self.runner_count(before_terminal))
 
     def test_non_pass_runs_fail_the_gate_for_every_status(self):
@@ -156,10 +214,18 @@ class RecorderOutputTest(unittest.TestCase):
                     text = self.dump(layout, key, *statuses)
                     self.assertEqual(f"{key}={terminal_name}", text.splitlines()[-1])
                     self.assertFalse(self.gate(text, key)["passed"])
-                    self.assertEqual(23, runner_tests.TerminalPublicationRace().poll(
-                        text, preexisting=True, pass_line=f"{key}=PASS",
-                        fail_lines=[f"{key}={status}" for status in wrappers.BLOCKING],
-                        require_assertions=True).returncode)
+                    self.assertEqual(
+                        23,
+                        runner_tests.TerminalPublicationRace()
+                        .poll(
+                            text,
+                            preexisting=True,
+                            pass_line=f"{key}=PASS",
+                            fail_lines=[f"{key}={status}" for status in wrappers.BLOCKING],
+                            require_assertions=True,
+                        )
+                        .returncode,
+                    )
 
     def test_empty_and_evidence_only_runs_publish_a_zero_verdict_count(self):
         for statuses in ((), ("INFO",), ("INFO", "INFO")):
@@ -173,8 +239,10 @@ class RecorderOutputTest(unittest.TestCase):
                     self.assertFalse(terminal["passed"])
 
 
-@unittest.skipUnless(all(shutil.which(tool) for tool in BUILD_TOOLS),
-                     "probe build contract needs " + ", ".join(BUILD_TOOLS))
+@unittest.skipUnless(
+    all(shutil.which(tool) for tool in BUILD_TOOLS),
+    "probe build contract needs " + ", ".join(BUILD_TOOLS),
+)
 class SharedProbeBuildTest(unittest.TestCase):
     """The shared build helper, exercised end to end on a synthetic probe."""
 
@@ -202,7 +270,8 @@ class SharedProbeBuildTest(unittest.TestCase):
             '"id":"dev.turboism.validation.fake","version":"0.1.0",'
             '"entrypoints":["dev.fake.Fake"],"permissions":[],"capabilities":[],'
             '"environment":{"requiresCubism":true,"ui":"embedded"}}\n',
-            encoding="utf-8")
+            encoding="utf-8",
+        )
         self.build_script = self.repo / "build.sh"
         self.write_build_script()
 
@@ -213,7 +282,8 @@ class SharedProbeBuildTest(unittest.TestCase):
             f"PROBE_REQUIRED_ENTRIES=({' '.join(required_entries)})\n"
             "probe_build_plugin_jar validation/fake-probe build/fake.jar"
             " validation/fake-probe/src/dev/fake/Fake.java\n",
-            encoding="utf-8")
+            encoding="utf-8",
+        )
 
     def tearDown(self):
         self.temp.cleanup()
@@ -241,7 +311,9 @@ class SharedProbeBuildTest(unittest.TestCase):
         self.write_build_script(required_entries=("META-INF/turboism/i18n/messages.properties",))
         result = self.build()
         self.assertNotEqual(0, result.returncode)
-        self.assertIn("probe jar is missing META-INF/turboism/i18n/messages.properties", result.stderr)
+        self.assertIn(
+            "probe jar is missing META-INF/turboism/i18n/messages.properties", result.stderr
+        )
 
     def test_missing_sdk_jar_fails_instead_of_borrowing_another_worktree(self):
         other = self.repo / "build/worktree/other/sdk/libs/sdk-other.jar"
