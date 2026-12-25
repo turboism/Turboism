@@ -4,6 +4,8 @@ import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.TransformOutcome;
 import dev.turboism.core.reflect.CodeSources;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.BytecodeContractTable;
+import dev.turboism.mapping.verification.ReviewedResourceTable;
 import java.lang.instrument.ClassFileTransformer;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
@@ -16,9 +18,13 @@ import org.objectweb.asm.Opcodes;
 
 /** Observes every normal return of the exact native tool setter, including same-tool requests. */
 public final class ModelingToolLifecycleTransformer implements ClassFileTransformer {
+    private static final String CONTRACT_ID = "modeling-tool-lifecycle";
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
     private static final String BRIDGE = "dev/turboism/adapter/cubism/modeling/NativeModelingToolBridge";
-    private static final String VIEW_CHANGE_METHOD = "setCurrentViewContext";
-    private static final String VIEW_CHANGE_DESCRIPTOR = "(Lcom/live2d/cubism/view/context/CEViewContext;)V";
+    private static final String VIEW_CHANGE_METHOD =
+            ReviewedResourceTable.hostSymbol("modelingToolLifecycle.viewChangeMethod");
+    private static final String VIEW_CHANGE_DESCRIPTOR =
+            ReviewedResourceTable.hostSymbol("modelingToolLifecycle.viewChangeDescriptor");
 
     private final ModelingToolHostProfile profile;
     private final ClassLoader expectedClassLoader;

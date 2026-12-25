@@ -1,0 +1,31 @@
+{
+  "format": "turboism.bytecode.contract",
+  "schemaVersion": 1,
+  "contractId": "native-edit-begin",
+  "status": "VERIFIED",
+  "cubismVersion": "5.3.05",
+  "methods": {
+    "modelingEditBegin": {
+      "owner": "com/live2d/cubism/doc/modeling/CModelingEditMode_Main",
+      "method": "beginEdit",
+      "descriptor": "(Ljava/lang/String;)Lcom/live2d/undo/GroupUndo;",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "baseEditBegin": {
+      "owner": "com/live2d/cubism/doc/ACEditMode",
+      "method": "beginEdit",
+      "descriptor": "(Ljava/lang/String;)Lcom/live2d/undo/GroupUndo;",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    }
+  },
+  "metadata": {
+    "transformer": "NativeEditBeginTransformer",
+    "description": "Versioned bytecode method-shape contract for NativeEditBeginTransformer."
+  }
+}

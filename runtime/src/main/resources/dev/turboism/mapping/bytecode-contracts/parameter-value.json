@@ -1,0 +1,30 @@
+{
+  "format": "turboism.bytecode.contract",
+  "schemaVersion": 1,
+  "contractId": "parameter-value",
+  "status": "VERIFIED",
+  "cubismVersion": "5.3.05",
+  "methods": {
+    "setValue": {
+      "owner": "com/live2d/cubism/view/palette/parameter/s",
+      "method": "a",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/param/CParameterSource;F)V",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      },
+      "overrides": {
+        "5.0.00..5.0.02": {
+          "owner": "com/live2d/cubism/view/palette/parameter/k"
+        },
+        "5.0.03..5.1.03": {
+          "owner": "com/live2d/cubism/view/palette/parameter/m"
+        }
+      }
+    }
+  },
+  "metadata": {
+    "transformer": "ParameterNativeMethodTransformer",
+    "description": "Versioned bytecode method-shape contract for ParameterNativeMethodTransformer."
+  }
+}
