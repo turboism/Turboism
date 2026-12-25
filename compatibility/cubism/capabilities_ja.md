@@ -62,6 +62,7 @@
 - `cubism.integration.external-app-settings.edit-toggle` (外部アプリ編集トグル): 検証済みレコードなし 5.0.00–5.0.06
 - `cubism.integration.external-app.command`: 検証済みレコードなし 5.0.00–5.0.06
 - `cubism.editor-model.alias.write`: 検証済みレコードなし 5.0.00–5.2.03
+- `cubism.host-conflict-polygons.control`: 検証済みレコードなし 5.0.00–5.2.03
 - `cubism.host-conflict-polygons.read`: 検証済みレコードなし 5.0.00–5.2.03
 - `cubism.editor-model.parameter-controller.read` (パラメータコントローラー読み取り): 検証済みレコードなし 5.0.00–5.1.03
 - `cubism.editor-model.parameter-controller.write` (パラメータコントローラー書き込み): 検証済みレコードなし 5.0.00–5.1.03
@@ -101,9 +102,14 @@
 | `dev.turboism.sdk.cubism.model.AutoYureConfig#Spec()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.CubismModel#aliases()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.CubismModel#autoYure()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.CubismModel#clearHostConflictPolygons()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.CubismModel#hostConflictPolygonHighlight()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.CubismModel#hostConflictPolygons()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.CubismModel#hostConflictPolygons()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.CubismModel#parameterControllers()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.CubismModel#rotate3d()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.CubismModel#setHostConflictPolygonHighlight()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.CubismModel#updateHostConflictPolygons()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Deformer#deleteOriginalShape()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Deformer#hasOriginalShape()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Deformer#restoreOriginalShape()` | method | 5.2.00–5.3.05 |
@@ -111,6 +117,10 @@
 | `dev.turboism.sdk.cubism.model.Deformers#autoCreate()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Drawable#setAlphaComposition()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.DrawableConflictPolygonCount#DrawableConflictPolygonCount()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.DrawableConflictPolygonDiagnostic#DrawableConflictPolygonDiagnostic()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.HostConflictPolygonDiagnosticReport#HostConflictPolygonDiagnosticReport()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.HostConflictPolygonHighlightState#HostConflictPolygonHighlightState()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.HostConflictPolygonQuery#HostConflictPolygonQuery()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.HostConflictPolygonReport#HostConflictPolygonReport()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.ParameterControllerKind` | type | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.ParameterControllerMarker` | type | 5.2.00–5.3.05 |
@@ -245,6 +255,15 @@ Cubism Editor 自体に機能が存在しない確認済みホスト境界。公
 | `dev.turboism.sdk.cubism.model.CubismModel#hostConflictPolygons` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Native host ConflictPolygon drawable interface (com/live2d/cubism/doc/model/drawable/ConflictPolygon/h) was introduced in Cubism 5.3.00. |
 | `dev.turboism.sdk.cubism.model.DrawableConflictPolygonCount` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Native host ConflictPolygon drawable interface (com/live2d/cubism/doc/model/drawable/ConflictPolygon/h) was introduced in Cubism 5.3.00. |
 | `dev.turboism.sdk.cubism.model.HostConflictPolygonReport` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Native host ConflictPolygon drawable interface (com/live2d/cubism/doc/model/drawable/ConflictPolygon/h) was introduced in Cubism 5.3.00. |
+| `cubism.host-conflict-polygons.control` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Native host ConflictPolygon cache control (ConflictPolygon/h) and viewport highlight settings (ConflictPolygon/b) were introduced in Cubism 5.3.00. |
+| `dev.turboism.sdk.cubism.model.CubismModel#hostConflictPolygonHighlight` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Native host ConflictPolygon viewport highlight settings (com/live2d/cubism/doc/model/drawable/ConflictPolygon/b) were introduced in Cubism 5.3.00. |
+| `dev.turboism.sdk.cubism.model.CubismModel#updateHostConflictPolygons` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Native host ConflictPolygon cache refresh (ConflictPolygon/h#updateConflictPolygon) was introduced in Cubism 5.3.00. |
+| `dev.turboism.sdk.cubism.model.CubismModel#clearHostConflictPolygons` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Native host ConflictPolygon cache clear (ConflictPolygon/h#clearConflictPolygon) was introduced in Cubism 5.3.00. |
+| `dev.turboism.sdk.cubism.model.CubismModel#setHostConflictPolygonHighlight` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Native host ConflictPolygon viewport highlight settings (com/live2d/cubism/doc/model/drawable/ConflictPolygon/b) were introduced in Cubism 5.3.00. |
+| `dev.turboism.sdk.cubism.model.HostConflictPolygonQuery` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Native host ConflictPolygon drawable interface (com/live2d/cubism/doc/model/drawable/ConflictPolygon/h) was introduced in Cubism 5.3.00. |
+| `dev.turboism.sdk.cubism.model.DrawableConflictPolygonDiagnostic` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Native host ConflictPolygon drawable interface (com/live2d/cubism/doc/model/drawable/ConflictPolygon/h) was introduced in Cubism 5.3.00. |
+| `dev.turboism.sdk.cubism.model.HostConflictPolygonDiagnosticReport` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Native host ConflictPolygon drawable interface (com/live2d/cubism/doc/model/drawable/ConflictPolygon/h) was introduced in Cubism 5.3.00. |
+| `dev.turboism.sdk.cubism.model.HostConflictPolygonHighlightState` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Native host ConflictPolygon viewport highlight settings (com/live2d/cubism/doc/model/drawable/ConflictPolygon/b) were introduced in Cubism 5.3.00. |
 | `dev.turboism.sdk.cubism.command.EditorCreateYureRequest` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | CREATE_YURE and AutoYure authoring classes were introduced in Cubism 5.1.00. |
 | `dev.turboism.sdk.cubism.command.EditorParameterGroupSettingRequest` | 5.0.00–5.1.01 | [5.1.02](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | OPEN_PARAMETER_GROUP_SETTING command was introduced in Cubism 5.1.02. |
 | `dev.turboism.sdk.cubism.command.EditorDisplayMultiPasteShapeDialogRequest` | 5.0.00–5.1.03 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) | DISPLAY_MULTI_PASTE_SHAPE_DIALOG command and AppSetting flag were introduced in Cubism 5.2.00. |

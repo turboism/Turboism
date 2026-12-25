@@ -6722,6 +6722,56 @@
     "supportedVersions": [ "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Read-only host ConflictPolygon diagnostic report exposing per-drawable overlapping-polygon counts on Cubism 5.3.00 through 5.3.05; returns UNSUPPORTED_VERSION on Cubism 5.0.00 through 5.2.03."
   }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.CubismModel#hostConflictPolygons(Ldev/turboism/sdk/cubism/model/HostConflictPolygonQuery;)Ldev/turboism/sdk/cubism/model/HostConflictPolygonDiagnosticReport;",
+    "classification": "MCP_READ",
+    "endpoint": "turboism.validation.host_conflict_polygons",
+    "operation": "host_conflict_polygons",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Read-only host ConflictPolygon diagnostic query returning counts and optional bounded XY conflict triangle vertices on Cubism 5.3.00 through 5.3.05; returns UNSUPPORTED_VERSION on Cubism 5.0.00 through 5.2.03."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.CubismModel#hostConflictPolygonHighlight()Ldev/turboism/sdk/cubism/model/HostConflictPolygonHighlightState;",
+    "classification": "MCP_READ",
+    "endpoint": "turboism.validation.host_conflict_polygons",
+    "operation": "host_conflict_polygons",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Read-only query of Cubism Editor's global ConflictPolygon viewport highlight toggle and RGBA color on Cubism 5.3.00 through 5.3.05; returns UNSUPPORTED_VERSION on Cubism 5.0.00 through 5.2.03."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.CubismModel#updateHostConflictPolygons(Ljava/util/List;)I",
+    "classification": "MCP_COMMAND_NON_UNDOABLE",
+    "endpoint": "turboism.validation.host_conflict_polygons_control",
+    "operation": "host_conflict_polygons_control",
+    "effect": "EXTERNAL_SIDE_EFFECT",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Synchronous non-undoable ConflictPolygon cache recalculation on Cubism 5.3.00 through 5.3.05; returns UNSUPPORTED_VERSION on Cubism 5.0.00 through 5.2.03."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.CubismModel#clearHostConflictPolygons(Ljava/util/List;)I",
+    "classification": "MCP_COMMAND_NON_UNDOABLE",
+    "endpoint": "turboism.validation.host_conflict_polygons_control",
+    "operation": "host_conflict_polygons_control",
+    "effect": "EXTERNAL_SIDE_EFFECT",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Synchronous non-undoable ConflictPolygon cache clear on Cubism 5.3.00 through 5.3.05; returns UNSUPPORTED_VERSION on Cubism 5.0.00 through 5.2.03."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.CubismModel#setHostConflictPolygonHighlight(ZLdev/turboism/sdk/cubism/model/Color;)Ldev/turboism/sdk/cubism/model/HostConflictPolygonHighlightState;",
+    "classification": "MCP_COMMAND_NON_UNDOABLE",
+    "endpoint": "turboism.validation.host_conflict_polygons_control",
+    "operation": "host_conflict_polygons_control",
+    "effect": "EXTERNAL_SIDE_EFFECT",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Editor-global non-undoable ConflictPolygon viewport highlight toggle and RGBA color control (persists toggle to UUConfig) on Cubism 5.3.00 through 5.3.05; returns UNSUPPORTED_VERSION on Cubism 5.0.00 through 5.2.03."
+  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.CubismModel#id()Ldev/turboism/sdk/cubism/id/ModelId;",
     "classification": "EXCLUDED_WITH_REASON",
     "endpoint": "",

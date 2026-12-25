@@ -739,6 +739,38 @@ final class PermissionCheckedModel implements CubismModel {
     }
 
     @Override
+    public dev.turboism.sdk.cubism.model.HostConflictPolygonDiagnosticReport hostConflictPolygons(
+            final dev.turboism.sdk.cubism.model.HostConflictPolygonQuery query) {
+        facade.requireModelRead("model.hostConflictPolygons");
+        return delegate.hostConflictPolygons(query);
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.model.HostConflictPolygonHighlightState hostConflictPolygonHighlight() {
+        facade.requireModelRead("model.hostConflictPolygonHighlight");
+        return delegate.hostConflictPolygonHighlight();
+    }
+
+    @Override
+    public int updateHostConflictPolygons(final java.util.List<dev.turboism.sdk.cubism.id.ArtMeshId> drawableIds) {
+        facade.requireModelWrite("model.updateHostConflictPolygons");
+        return delegate.updateHostConflictPolygons(drawableIds);
+    }
+
+    @Override
+    public int clearHostConflictPolygons(final java.util.List<dev.turboism.sdk.cubism.id.ArtMeshId> drawableIds) {
+        facade.requireModelWrite("model.clearHostConflictPolygons");
+        return delegate.clearHostConflictPolygons(drawableIds);
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.model.HostConflictPolygonHighlightState setHostConflictPolygonHighlight(
+            final boolean enabled, final dev.turboism.sdk.cubism.model.Color color) {
+        facade.requireModelWrite("model.setHostConflictPolygonHighlight");
+        return delegate.setHostConflictPolygonHighlight(enabled, color);
+    }
+
+    @Override
     public java.util.List<dev.turboism.sdk.cubism.clipmask.PsdClipMaskDocumentSnapshot> psdDocuments() {
         facade.requireModelRead("model.psdDocuments");
         return delegate.psdDocuments();

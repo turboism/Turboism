@@ -101,6 +101,33 @@ final class SessionModel implements CubismModel {
     }
 
     @Override
+    public dev.turboism.sdk.cubism.model.HostConflictPolygonDiagnosticReport hostConflictPolygons(
+            final dev.turboism.sdk.cubism.model.HostConflictPolygonQuery query) {
+        return host.current(generation, model -> model.hostConflictPolygons(query), delegate);
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.model.HostConflictPolygonHighlightState hostConflictPolygonHighlight() {
+        return host.current(generation, CubismModel::hostConflictPolygonHighlight, delegate);
+    }
+
+    @Override
+    public int updateHostConflictPolygons(final java.util.List<dev.turboism.sdk.cubism.id.ArtMeshId> drawableIds) {
+        return host.current(generation, model -> model.updateHostConflictPolygons(drawableIds), delegate);
+    }
+
+    @Override
+    public int clearHostConflictPolygons(final java.util.List<dev.turboism.sdk.cubism.id.ArtMeshId> drawableIds) {
+        return host.current(generation, model -> model.clearHostConflictPolygons(drawableIds), delegate);
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.model.HostConflictPolygonHighlightState setHostConflictPolygonHighlight(
+            final boolean enabled, final dev.turboism.sdk.cubism.model.Color color) {
+        return host.current(generation, model -> model.setHostConflictPolygonHighlight(enabled, color), delegate);
+    }
+
+    @Override
     public java.util.List<dev.turboism.sdk.cubism.clipmask.PsdClipMaskDocumentSnapshot> psdDocuments() {
         return host.current(generation, CubismModel::psdDocuments, delegate);
     }

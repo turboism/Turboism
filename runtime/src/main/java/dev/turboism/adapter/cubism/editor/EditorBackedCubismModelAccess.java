@@ -1151,6 +1151,38 @@ public final class EditorBackedCubismModelAccess
         }
 
         @Override
+        public dev.turboism.sdk.cubism.model.HostConflictPolygonDiagnosticReport hostConflictPolygons(
+                final dev.turboism.sdk.cubism.model.HostConflictPolygonQuery query) {
+            current();
+            return conflictPolygonAccess.diagnose(identity, model, query);
+        }
+
+        @Override
+        public dev.turboism.sdk.cubism.model.HostConflictPolygonHighlightState hostConflictPolygonHighlight() {
+            current();
+            return conflictPolygonAccess.readHighlight();
+        }
+
+        @Override
+        public int updateHostConflictPolygons(final java.util.List<dev.turboism.sdk.cubism.id.ArtMeshId> drawableIds) {
+            current();
+            return conflictPolygonAccess.update(identity, model, drawableIds);
+        }
+
+        @Override
+        public int clearHostConflictPolygons(final java.util.List<dev.turboism.sdk.cubism.id.ArtMeshId> drawableIds) {
+            current();
+            return conflictPolygonAccess.clear(identity, model, drawableIds);
+        }
+
+        @Override
+        public dev.turboism.sdk.cubism.model.HostConflictPolygonHighlightState setHostConflictPolygonHighlight(
+                final boolean enabled, final dev.turboism.sdk.cubism.model.Color color) {
+            current();
+            return conflictPolygonAccess.setHighlight(enabled, color);
+        }
+
+        @Override
         public java.util.List<dev.turboism.sdk.cubism.clipmask.PsdClipMaskDocumentSnapshot> psdDocuments() {
             current();
             return psdSnapshotAccess.snapshots(identity, source, model);
