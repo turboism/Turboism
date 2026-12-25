@@ -1499,18 +1499,15 @@ def self_test_affected_selector() -> None:
     assert set(all_module_tasks).issubset(all_fallback_tasks)
     assert set(all_root_gates).issubset(all_fallback_tasks)
 
-    # Leaf plugin README stays narrowly scoped with no root gates.
+    # Leaf plugin README and Java source stay narrowly scoped (checkSdkApiCurrent runs in devCheck).
     assert select(['plugins/paste-in-place/README.md']) == [':plugins:paste-in-place:test']
-    # Leaf plugin Java source triggers its `:test` plus `checkSdkApiCurrent` (plugin consumer guard).
     assert select(['plugins/paste-in-place/src/main/java/Paste.java']) == [
         ':plugins:paste-in-place:test',
-        'checkSdkApiCurrent',
     ]
     # Direct + reverse dependent resolution.
     assert select(['plugins/demo/src/main/java/Demo.java']) == [
         ':plugins:demo:test',
         ':testing:integration-tests:test',
-        'checkSdkApiCurrent',
     ]
     assert select(['runtime/src/main/java/App.java']) == [
         ':bootstrap:test',
@@ -1529,25 +1526,21 @@ def self_test_affected_selector() -> None:
         ':plugins:atlas-folder-layout:test',
         ':plugins:atlas-maxrects-bssf:test',
         ':testing:integration-tests:test',
-        'checkSdkApiCurrent',
     ]
-    # Shared plugin source trees under plugins/shared/ map to all compiling plugins + reverse dependents + checkSdkApiCurrent.
+    # Shared plugin source trees under plugins/shared/ map to all compiling plugins + reverse dependents.
     assert select(['plugins/shared/psd/src/main/java/Foo.java']) == [
         ':plugins:mcp:test',
         ':plugins:psd-clip-mask-import:test',
         ':testing:integration-tests:test',
-        'checkSdkApiCurrent',
     ]
     assert select(['plugins/shared/declarative-mesh/src/main/java/Bar.java']) == [
         ':plugins:mcp:test',
         ':plugins:turbo-mesh:test',
         ':testing:integration-tests:test',
-        'checkSdkApiCurrent',
     ]
     assert select(['plugins/shared/settings-binding/src/main/java/Baz.java']) == [
         ':plugins:protected-export:test',
         ':plugins:webdav-backup:test',
-        'checkSdkApiCurrent',
     ]
     # External rootProject.file(...) java.srcDir consumer.
     assert select(['validation/shared/src/dev/turboism/validation/shared/Foo.java']) == [
@@ -1576,12 +1569,10 @@ def self_test_affected_selector() -> None:
     assert select(['docs/cubism-version-matrix/verification-table.md']) == ['checkHostToolingSelfTest']
     assert select(['scripts/test/test_host_validation_static_gates.py']) == ['checkHostToolingSelfTest']
     assert select(['scripts/verification-sources/model-update-targets.json']) == ['checkVerificationSources']
-    assert 'checkSdkApiCurrent' in select(['sdk/api-contracts/current.txt'])
-    assert 'checkPythonSdkApiCurrent' in select(['sdk/api-contracts/python-current.json'])
-    assert select_affected_tests.select_root_gate_tasks(['sdk/api-contracts/current.txt']) == [
-        'checkPythonSdkApiCurrent',
-        'checkSdkApiCurrent',
-    ]
+    # SDK snapshot gates are promoted into devCheck and no longer managed by ROOT_GATE_RULES.
+    assert 'checkSdkApiCurrent' not in all_root_gates
+    assert 'checkPythonSdkApiCurrent' not in all_root_gates
+    assert select_affected_tests.select_root_gate_tasks(['sdk/api-contracts/current.txt']) == []
     assert select(['scripts/test/test_sdk_api_baseline.sh']) == [
         'checkHostToolingSelfTest',
         'checkSdkApiBaselineTool',
