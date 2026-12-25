@@ -435,6 +435,17 @@ class PluginMarketScreenshotTest {
                     case "plugins.details.tags" -> "标签";
                     case "plugins.details.api" -> "Turboism API";
                     case "plugins.details.state" -> "状态";
+                    case "plugins.details.permissions" -> "权限";
+                    case "market.permissions.none" -> "未声明额外权限。";
+                    case "market.permission.risk.high" -> "高风险";
+                    case "market.permission.risk.medium" -> "中风险";
+                    case "market.permission.risk.standard" -> "常规";
+                    case "market.permission.scope.application" -> "应用级";
+                    case "market.permission.scope.user" -> "用户级";
+                    case "market.permission.name.file-read" -> "读取本地文件";
+                    case "market.permission.name.process-run" -> "运行外部进程";
+                    case "market.status.select-plugin" -> "请选择一个插件以查看详情与权限。";
+                    case "market.readme.unavailable" -> "该插件未提供说明文档。";
                     case "plugin-settings.title" -> "插件设置";
                     case "plugin-settings.no-plugins" -> "当前没有插件提供设置项。";
                     case "market.filter.quick.all" -> "全部";
@@ -471,6 +482,15 @@ class PluginMarketScreenshotTest {
                 }
                 if ("market.action.update-all.count".equals(key) && arguments.length >= 1) {
                     return "全部更新 (" + arguments[0] + ")";
+                }
+                if ("market.permissions.count".equals(key) && arguments.length >= 1) {
+                    return "权限 (" + arguments[0] + ")";
+                }
+                if ("market.permissions.toggle.show".equals(key) && arguments.length >= 1) {
+                    return "查看权限 (" + arguments[0] + ")";
+                }
+                if ("market.permissions.toggle.hide".equals(key) && arguments.length >= 1) {
+                    return "收起权限 (" + arguments[0] + ")";
                 }
                 if ("market.version.latest".equals(key) && arguments.length >= 1) {
                     return arguments[0] + " (最新)";
