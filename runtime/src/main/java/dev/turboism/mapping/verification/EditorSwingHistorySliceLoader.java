@@ -75,6 +75,8 @@ public final class EditorSwingHistorySliceLoader {
 
     /** Verified editor-swing-history constant {@code DOMAIN_ALIAS_PREFIX}. */
     public static final String DOMAIN_ALIAS_PREFIX = "cubism.editor-swing-history.domain.";
+    /** Verified editor-swing-history constant {@code SUMMARY_ALIAS_PREFIX}. */
+    public static final String SUMMARY_ALIAS_PREFIX = "cubism.editor-swing-history.summary.";
 
     // Tier-2 Physics sub-editor aliases (version-rotated across Cubism releases)
     /** Verified editor-swing-history constant {@code PHYSICS_SETTING_EDIT_CLASS_ALIAS}. */

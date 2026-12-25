@@ -1687,6 +1687,104 @@ class HistoryPanelServiceTest {
         }
     }
 
+    @Test
+    void rendersSubEditorEntriesWithAppliedAndRedoableCursorStylingAndRemainsReadOnly() {
+        final HistorySnapshot primary = available(1, 1, 0, List.of(), false, false);
+        final HistoryEntryDetail detail = new HistoryEntryDetail(
+                "SWING.PHYSICS",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(new HistoryTarget("PHYSICS_SETTINGS", Optional.of("PhysHair1"), Optional.of("Hair"))),
+                List.of(new HistoryChange(
+                        HistoryChange.Operation.SET,
+                        Optional.of(0),
+                        Optional.of("physicsSettings"),
+                        Optional.of("HairOld"),
+                        Optional.of("HairNew"),
+                        context(HistoryEditContext.Kind.OBJECT))),
+                Optional.empty(),
+                Optional.empty());
+        final List<HistoryEntry> entries = List.of(
+                new HistoryEntry(
+                        0,
+                        "SWING.PHYSICS",
+                        true,
+                        Optional.empty(),
+                        Optional.of(new HistoryEntryId("sub-0")),
+                        Optional.empty(),
+                        detail),
+                new HistoryEntry(
+                        1,
+                        "SWING.PHYSICS",
+                        true,
+                        Optional.empty(),
+                        Optional.of(new HistoryEntryId("sub-1")),
+                        Optional.empty(),
+                        detail),
+                new HistoryEntry(
+                        2,
+                        "SWING.PHYSICS",
+                        true,
+                        Optional.empty(),
+                        Optional.of(new HistoryEntryId("sub-2")),
+                        Optional.empty(),
+                        detail));
+        final HistorySnapshot subAtCursor1 = new HistorySnapshot(
+                HistorySnapshot.Availability.AVAILABLE,
+                1L,
+                1L,
+                1,
+                entries,
+                true,
+                true,
+                "swing-history-scope-1",
+                "swing-history-manager-1");
+
+        final FakeHistory fakeHistory = new FakeHistory(primary, List.of(subAtCursor1));
+        final RecordingUiHost uiHost = new RecordingUiHost();
+        final HistoryPanelService panelService = service(fakeHistory, uiHost, bundleLocalization("en"));
+
+        final PanelView viewAt1 = panelService.render(primary, List.of(subAtCursor1));
+        final PanelView.Column layout1 = (PanelView.Column) viewAt1;
+        final PanelView.Scroll scroll1 = (PanelView.Scroll) layout1.children().get(2);
+        final PanelView.Column rows1 = (PanelView.Column) scroll1.child();
+        final List<PanelView.Text> subTexts1 = rows1.children().stream()
+                .filter(PanelView.Text.class::isInstance)
+                .map(PanelView.Text.class::cast)
+                .filter(t -> !t.value().startsWith("Sub-editor History"))
+                .toList();
+        assertEquals(3, subTexts1.size(), "expected 3 sub-editor entry rows: " + subTexts1);
+        assertFalse(subTexts1.get(0).grayed(), "entry 0 (index < position 1) must be applied (not grayed)");
+        assertTrue(subTexts1.get(1).grayed(), "entry 1 (index >= position 1) must be redoable (grayed)");
+        assertTrue(subTexts1.get(2).grayed(), "entry 2 (index >= position 1) must be redoable (grayed)");
+        assertTrue(toggles(viewAt1).isEmpty(), "sub-editor rows must stay read-only without moveTo toggles");
+
+        // Moving sub-editor cursor to 2 updates entry 1 to applied and keeps entry 2 redoable
+        final HistorySnapshot subAtCursor2 = new HistorySnapshot(
+                HistorySnapshot.Availability.AVAILABLE,
+                1L,
+                2L,
+                2,
+                entries,
+                true,
+                true,
+                "swing-history-scope-1",
+                "swing-history-manager-1");
+        final PanelView viewAt2 = panelService.render(primary, List.of(subAtCursor2));
+        final PanelView.Column layout2 = (PanelView.Column) viewAt2;
+        final PanelView.Scroll scroll2 = (PanelView.Scroll) layout2.children().get(2);
+        final PanelView.Column rows2 = (PanelView.Column) scroll2.child();
+        final List<PanelView.Text> subTexts2 = rows2.children().stream()
+                .filter(PanelView.Text.class::isInstance)
+                .map(PanelView.Text.class::cast)
+                .filter(t -> !t.value().startsWith("Sub-editor History"))
+                .toList();
+        assertEquals(3, subTexts2.size());
+        assertFalse(subTexts2.get(0).grayed(), "entry 0 must remain applied");
+        assertFalse(subTexts2.get(1).grayed(), "entry 1 (index < position 2) must now be applied");
+        assertTrue(subTexts2.get(2).grayed(), "entry 2 (index >= position 2) must remain redoable");
+    }
+
     @ParameterizedTest(name = "{0}.{1} -> {2} / {3}")
     @CsvSource({
         "PHYSICS_SETTINGS, settings, Physics settings, settings",
