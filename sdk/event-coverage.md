@@ -105,7 +105,7 @@ contract catalog is by design, not missing coverage.
 ## Plugin lifecycle events
 
 `PluginLifecycleEvent` reports `LOAD`, `ENABLE`, `DISABLE` and `UNLOAD` phases
-with `SUCCEEDED`, `FAILED`, or `TIMED_OUT` outcomes, carrying only the stable
+with `SUCCEEDED`, `FAILED`, `TIMED_OUT`, or `CRASHED` outcomes, carrying only the stable
 plugin identity and the admitted generation (`NO_ADMITTED_GENERATION` when
 admission never happened). `LOAD` covers the whole construct/init/enable/commit
 sequence and `UNLOAD` the whole fenced disable/shutdown/cleanup sequence;

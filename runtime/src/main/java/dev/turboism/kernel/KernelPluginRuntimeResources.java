@@ -33,7 +33,8 @@ record KernelPluginRuntimeResources(
         dev.turboism.internal.core.CoreUpdateService updateService,
         PluginLifecyclePolicy lifecyclePolicy,
         PluginLifecycleLane lifecycleLane,
-        RetainedPluginGenerations retention) {
+        RetainedPluginGenerations retention,
+        RuntimeCrashFaultRegistry crashFaults) {
     static KernelPluginRuntimeResources create(
             final Path home,
             final RuntimeScheduler scheduler,
@@ -228,6 +229,7 @@ record KernelPluginRuntimeResources(
                 message -> log.warn("plugin-updates", message)));
         final PluginLifecycleLane lifecycleLane = new PluginLifecycleLane(lifecyclePolicy);
         final RetainedPluginGenerations retention = new RetainedPluginGenerations(lifecycleLane, lifecyclePolicy, log);
+        final RuntimeCrashFaultRegistry crashFaults = new RuntimeCrashFaultRegistry();
         // The shutdown is assembled before the coordinator so dependency rollback can reach it.
         final KernelPluginShutdown shutdown = new KernelPluginShutdown(
                 log,
@@ -253,12 +255,13 @@ record KernelPluginRuntimeResources(
                 lifecycleLane,
                 lifecyclePolicy,
                 retention,
-                shutdown);
+                shutdown,
+                crashFaults);
         pluginManagement.bindHotReloadCoordinator(coordinator.hotReloadCoordinator());
         pluginManagement.bindCubismVersion(hostAccess::cubismEditorVersion);
         contextFactory.pythonHost().setPluginCrashListener((pluginId, reason) -> {
             log.warn(pluginId, "Python plugin worker terminated unexpectedly; unloading plugin: " + reason);
-            coordinator.hotReloadCoordinator().unloadCrashedPlugin(pluginId);
+            coordinator.hotReloadCoordinator().unloadCrashedPlugin(pluginId, reason);
         });
         return new KernelPluginRuntimeResources(
                 lane,
@@ -273,7 +276,8 @@ record KernelPluginRuntimeResources(
                 updateService,
                 lifecyclePolicy,
                 lifecycleLane,
-                retention);
+                retention,
+                crashFaults);
     }
 
     /**
