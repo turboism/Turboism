@@ -32,6 +32,7 @@ final class McpPoseGridDomain {
     static final int MAX_TIME_BUDGET_MS = 120_000;
     private static final int DEFAULT_TIME_BUDGET_MS = 60_000;
     private static final String PIXEL_COORDINATES = "origin-top-left,x-right,y-down";
+    private static final PoseRenderer DEFAULT_POSE_RENDERER = McpSoftwarePoseEvaluator::renderPose;
 
     @FunctionalInterface
     interface PoseRenderer {
@@ -59,13 +60,13 @@ final class McpPoseGridDomain {
                 render,
                 System::nanoTime,
                 McpHead3dLibrary.presetsOnly(),
-                McpSoftwarePoseEvaluator::renderPose,
+                DEFAULT_POSE_RENDERER,
                 event -> {});
     }
 
     McpPoseGridDomain(
             CubismFacade cubism, McpExecutionBridge execution, McpRenderDomain render, McpHead3dLibrary head3d) {
-        this(cubism, execution, render, System::nanoTime, head3d, McpSoftwarePoseEvaluator::renderPose, event -> {});
+        this(cubism, execution, render, System::nanoTime, head3d, DEFAULT_POSE_RENDERER, event -> {});
     }
 
     McpPoseGridDomain(
@@ -74,18 +75,11 @@ final class McpPoseGridDomain {
             McpRenderDomain render,
             McpHead3dLibrary head3d,
             Consumer<McpJobEvent> jobObserver) {
-        this(cubism, execution, render, System::nanoTime, head3d, McpSoftwarePoseEvaluator::renderPose, jobObserver);
+        this(cubism, execution, render, System::nanoTime, head3d, DEFAULT_POSE_RENDERER, jobObserver);
     }
 
     McpPoseGridDomain(CubismFacade cubism, McpExecutionBridge execution, McpRenderDomain render, LongSupplier clock) {
-        this(
-                cubism,
-                execution,
-                render,
-                clock,
-                McpHead3dLibrary.presetsOnly(),
-                McpSoftwarePoseEvaluator::renderPose,
-                event -> {});
+        this(cubism, execution, render, clock, McpHead3dLibrary.presetsOnly(), DEFAULT_POSE_RENDERER, event -> {});
     }
 
     McpPoseGridDomain(
@@ -94,7 +88,7 @@ final class McpPoseGridDomain {
             McpRenderDomain render,
             LongSupplier clock,
             McpHead3dLibrary head3d) {
-        this(cubism, execution, render, clock, head3d, McpSoftwarePoseEvaluator::renderPose, event -> {});
+        this(cubism, execution, render, clock, head3d, DEFAULT_POSE_RENDERER, event -> {});
     }
 
     McpPoseGridDomain(
@@ -114,7 +108,7 @@ final class McpPoseGridDomain {
             LongSupplier clock,
             McpHead3dLibrary head3d,
             Consumer<McpJobEvent> jobObserver) {
-        this(cubism, execution, render, clock, head3d, McpSoftwarePoseEvaluator::renderPose, jobObserver);
+        this(cubism, execution, render, clock, head3d, DEFAULT_POSE_RENDERER, jobObserver);
     }
 
     McpPoseGridDomain(
@@ -358,6 +352,8 @@ final class McpPoseGridDomain {
             final int timeMs = prepared.timeMs();
             String outcome;
             try {
+                final McpSoftwarePoseEvaluator.CompiledPoseSnapshot compiledSnapshot =
+                        poseRenderer == DEFAULT_POSE_RENDERER ? McpSoftwarePoseEvaluator.compile(snapshot) : null;
                 for (int i = 0; i < poses.size(); i++) {
                     running.boundary(cancellation, clock.getAsLong() - start, timeMs);
                     running.currentPose = i;
@@ -367,12 +363,18 @@ final class McpPoseGridDomain {
                     running.phase = "RENDERING";
                     if (inspection != null) {
                         final BufferedImage rendered = renderPoseSafely(
-                                snapshot, desired, width, height, new McpRenderDomain.Crop(0, 0, width, height));
+                                snapshot,
+                                compiledSnapshot,
+                                desired,
+                                width,
+                                height,
+                                new McpRenderDomain.Crop(0, 0, width, height));
                         inspection.recordImage(rendered);
                         running.boundary(cancellation, clock.getAsLong() - start, timeMs);
                         continue;
                     }
-                    final BufferedImage rendered = renderPoseSafely(snapshot, desired, width, height, crop);
+                    final BufferedImage rendered =
+                            renderPoseSafely(snapshot, compiledSnapshot, desired, width, height, crop);
                     byte[] pngBytes = encodePosePng(rendered);
                     int outWidth = crop.width();
                     final int outHeight = crop.height();
@@ -434,12 +436,15 @@ final class McpPoseGridDomain {
 
     private BufferedImage renderPoseSafely(
             McpSoftwarePoseEvaluator.ModelPoseSnapshot snapshot,
+            McpSoftwarePoseEvaluator.CompiledPoseSnapshot compiledSnapshot,
             Map<String, Float> desired,
             int width,
             int height,
             McpRenderDomain.Crop crop) {
         try {
-            final BufferedImage rendered = poseRenderer.render(snapshot, desired, width, height, crop);
+            final BufferedImage rendered = compiledSnapshot != null
+                    ? McpSoftwarePoseEvaluator.renderPose(compiledSnapshot, desired, width, height, crop)
+                    : poseRenderer.render(snapshot, desired, width, height, crop);
             if (rendered == null) {
                 throw new ScanFailed("RENDER_FAILED");
             }
