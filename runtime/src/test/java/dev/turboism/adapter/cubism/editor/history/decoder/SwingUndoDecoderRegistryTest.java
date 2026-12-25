@@ -1376,6 +1376,233 @@ final class SwingUndoDecoderRegistryTest {
         assertFalse(registry.decode(resolver, edit).tier2());
     }
 
+    @Test
+    void hoistsSingleChildCompoundWrappersForNamelessTier2EditsAndPreservesAuditGroup() throws Exception {
+        final DynamicClassLoader loader = new DynamicClassLoader();
+        final VerifiedMemberResolver resolver =
+                EditorSwingHistorySliceLoader.loadForVersion("5.3.05", loader).orElseThrow();
+
+        final StaticSelector compoundSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.COMPOUND_EDIT_CLASS_ALIAS);
+        final StaticSelector compoundEditsFieldSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.COMPOUND_EDIT_EDITS_FIELD_ALIAS);
+        final Class<?> compoundClass = defineUndoEditWithFields(
+                loader, compoundSel.ownerInternalName(), "Auto Wrapper", List.of(compoundEditsFieldSel));
+
+        // 1) Atlas resize edit (displayName = Optional.empty()) wrapped in single-child SWING.COMPOUND
+        final StaticSelector atlasResizeClassSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.ATLAS_RESIZE_EDIT_CLASS_ALIAS);
+        final StaticSelector beforeWidthSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.ATLAS_RESIZE_EDIT_BEFORE_WIDTH_ALIAS);
+        final StaticSelector beforeHeightSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.ATLAS_RESIZE_EDIT_BEFORE_HEIGHT_ALIAS);
+        final StaticSelector afterWidthSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.ATLAS_RESIZE_EDIT_AFTER_WIDTH_ALIAS);
+        final StaticSelector afterHeightSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.ATLAS_RESIZE_EDIT_AFTER_HEIGHT_ALIAS);
+        final Class<?> atlasResizeClass = defineUndoEditWithFields(
+                loader,
+                atlasResizeClassSel.ownerInternalName(),
+                "Resize Atlas",
+                List.of(beforeWidthSel, beforeHeightSel, afterWidthSel, afterHeightSel));
+        final Object atlasResize = atlasResizeClass.getDeclaredConstructor().newInstance();
+        setField(atlasResize, beforeWidthSel.memberName(), 1024);
+        setField(atlasResize, beforeHeightSel.memberName(), 1024);
+        setField(atlasResize, afterWidthSel.memberName(), 2048);
+        setField(atlasResize, afterHeightSel.memberName(), 2048);
+
+        final Object atlasWrapper = compoundClass.getDeclaredConstructor().newInstance();
+        setField(atlasWrapper, compoundEditsFieldSel.memberName(), new ArrayList<>(List.of(atlasResize)));
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult atlasHoisted = registry.decode(resolver, atlasWrapper);
+        assertTrue(atlasHoisted.tier2());
+        assertEquals("SWING.ATLAS_EDITOR", atlasHoisted.domain());
+        assertEquals("SWING.ATLAS_EDITOR", atlasHoisted.label());
+        assertEquals(HistoryAction.DetailLevel.FULL, atlasHoisted.detail().detailLevel());
+        assertEquals(Optional.empty(), atlasHoisted.detail().degradationCode());
+        assertEquals(1, atlasHoisted.detail().targets().size());
+        assertEquals("ATLAS_CANVAS", atlasHoisted.detail().targets().get(0).type());
+        assertEquals(Optional.empty(), atlasHoisted.detail().targets().get(0).displayName());
+        assertEquals(1, atlasHoisted.detail().changes().size());
+        assertEquals(
+                Optional.of("atlasSize"), atlasHoisted.detail().changes().get(0).property());
+        assertEquals(
+                Optional.of("1024x1024"), atlasHoisted.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of("2048x2048"), atlasHoisted.detail().changes().get(0).after());
+        assertTrue(atlasHoisted.detail().group().isPresent(), "audit HistoryGroup must be retained");
+        assertEquals(1, atlasHoisted.detail().group().orElseThrow().observedChildCount());
+        assertEquals(1, atlasHoisted.detail().group().orElseThrow().children().size());
+
+        // 2) Design Layer reorder edit (displayName = Optional.empty()) wrapped in single-child SWING.COMPOUND
+        final StaticSelector dlReorderClassSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.design-layer.jp-noids-design-layer-b-m-a.class");
+        final StaticSelector dlLayerRefSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.design-layer.jp-noids-design-layer-b-m-a.layer-ref");
+        final StaticSelector dlBeforeIdxSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.design-layer.jp-noids-design-layer-b-m-a.before-index");
+        final StaticSelector dlAfterIdxSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.design-layer.jp-noids-design-layer-b-m-a.after-index");
+        final Class<?> dlReorderClass = defineUndoEditWithFields(
+                loader,
+                dlReorderClassSel.ownerInternalName(),
+                "Reorder Layer",
+                List.of(dlLayerRefSel, dlBeforeIdxSel, dlAfterIdxSel));
+        final Object dlReorder = dlReorderClass.getDeclaredConstructor().newInstance();
+        setField(dlReorder, dlBeforeIdxSel.memberName(), 0);
+        setField(dlReorder, dlAfterIdxSel.memberName(), 2);
+
+        final Object dlWrapper = compoundClass.getDeclaredConstructor().newInstance();
+        setField(dlWrapper, compoundEditsFieldSel.memberName(), new ArrayList<>(List.of(dlReorder)));
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult dlHoisted = registry.decode(resolver, dlWrapper);
+        assertTrue(dlHoisted.tier2());
+        assertEquals("SWING.DESIGN_LAYER", dlHoisted.domain());
+        assertEquals(HistoryAction.DetailLevel.FULL, dlHoisted.detail().detailLevel());
+        assertEquals("DESIGN_LAYER", dlHoisted.detail().targets().get(0).type());
+        assertEquals(Optional.empty(), dlHoisted.detail().targets().get(0).displayName());
+        assertEquals(
+                Optional.of("layerOrder"), dlHoisted.detail().changes().get(0).property());
+        assertEquals(Optional.of("0"), dlHoisted.detail().changes().get(0).before());
+        assertEquals(Optional.of("2"), dlHoisted.detail().changes().get(0).after());
+        assertTrue(dlHoisted.detail().group().isPresent());
+
+        // 3) Physics settings set edit (displayName = Optional.empty()) wrapped in single-child SWING.COMPOUND
+        final StaticSelector physSetClassSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.PHYSICS_SETTINGS_SET_EDIT_CLASS_ALIAS);
+        final StaticSelector physSetBeforeSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.PHYSICS_SETTINGS_SET_EDIT_BEFORE_ALIAS);
+        final StaticSelector physSetAfterSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.PHYSICS_SETTINGS_SET_EDIT_AFTER_ALIAS);
+        final StaticSelector physSetFpsSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.PHYSICS_SETTINGS_SET_FPS_ALIAS);
+        final StaticSelector physSetSourcesSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.PHYSICS_SETTINGS_SET_SOURCES_ALIAS);
+        final Class<?> physSetType = defineSimpleBean(
+                loader,
+                physSetFpsSel.ownerInternalName(),
+                Map.of(
+                        physSetFpsSel.memberName(),
+                        physSetFpsSel
+                                .descriptor()
+                                .substring(physSetFpsSel.descriptor().indexOf(')') + 1),
+                        physSetSourcesSel.memberName(),
+                        physSetSourcesSel
+                                .descriptor()
+                                .substring(physSetSourcesSel.descriptor().indexOf(')') + 1)));
+        final Object beforeSet = instantiateBean(
+                physSetType,
+                Map.of(physSetFpsSel.memberName(), 30, physSetSourcesSel.memberName(), new ArrayList<>(List.of("s1"))));
+        final Object afterSet = instantiateBean(
+                physSetType,
+                Map.of(
+                        physSetFpsSel.memberName(),
+                        60,
+                        physSetSourcesSel.memberName(),
+                        new ArrayList<>(List.of("s1", "s2"))));
+        final Class<?> physSetEditClass = defineUndoEditWithFields(
+                loader,
+                physSetClassSel.ownerInternalName(),
+                "Edit Settings Set",
+                List.of(physSetBeforeSel, physSetAfterSel));
+        final Object physSetEdit = physSetEditClass.getDeclaredConstructor().newInstance();
+        setField(physSetEdit, physSetBeforeSel.memberName(), beforeSet);
+        setField(physSetEdit, physSetAfterSel.memberName(), afterSet);
+
+        final Object physWrapper = compoundClass.getDeclaredConstructor().newInstance();
+        setField(physWrapper, compoundEditsFieldSel.memberName(), new ArrayList<>(List.of(physSetEdit)));
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult physHoisted = registry.decode(resolver, physWrapper);
+        assertTrue(physHoisted.tier2());
+        assertEquals("SWING.PHYSICS", physHoisted.domain());
+        assertEquals(HistoryAction.DetailLevel.FULL, physHoisted.detail().detailLevel());
+        assertEquals(
+                "PHYSICS_SETTINGS_SET", physHoisted.detail().targets().get(0).type());
+        assertEquals(Optional.empty(), physHoisted.detail().targets().get(0).displayName());
+        assertEquals(
+                Optional.of("physicsSettingsSet"),
+                physHoisted.detail().changes().get(0).property());
+        assertTrue(physHoisted.detail().changes().get(0).before().isPresent());
+        assertTrue(physHoisted.detail().changes().get(0).after().isPresent());
+        assertTrue(physHoisted.detail().group().isPresent());
+
+        // 4) Recursive nested single-child SWING.COMPOUND propagates hoisted semantics upward
+        final Object nestedOuter = compoundClass.getDeclaredConstructor().newInstance();
+        setField(nestedOuter, compoundEditsFieldSel.memberName(), new ArrayList<>(List.of(atlasWrapper)));
+        final SwingUndoDecoderRegistry.SwingDecodeResult nestedHoisted = registry.decode(resolver, nestedOuter);
+        assertTrue(nestedHoisted.tier2());
+        assertEquals("SWING.ATLAS_EDITOR", nestedHoisted.domain());
+        assertEquals("ATLAS_CANVAS", nestedHoisted.detail().targets().get(0).type());
+        assertEquals(
+                Optional.of("1024x1024"),
+                nestedHoisted.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of("2048x2048"),
+                nestedHoisted.detail().changes().get(0).after());
+        assertTrue(nestedHoisted.detail().group().isPresent());
+
+        // 5) Negative: multi-child SWING.COMPOUND must NOT hoist
+        final Object multiCompound = compoundClass.getDeclaredConstructor().newInstance();
+        setField(multiCompound, compoundEditsFieldSel.memberName(), new ArrayList<>(List.of(atlasResize, dlReorder)));
+        final SwingUndoDecoderRegistry.SwingDecodeResult multiResult = registry.decode(resolver, multiCompound);
+        assertEquals("SWING.COMPOUND", multiResult.domain());
+        assertTrue(multiResult.detail().targets().isEmpty(), "multi-child compound must not hoist root targets");
+        assertTrue(multiResult.detail().changes().isEmpty(), "multi-child compound must not hoist root changes");
+        assertEquals(2, multiResult.detail().group().orElseThrow().observedChildCount());
+
+        // 6) Negative: truncated single-child (null child) must NOT hoist
+        final Object truncatedCompound = compoundClass.getDeclaredConstructor().newInstance();
+        final ArrayList<Object> nullChild = new ArrayList<>();
+        nullChild.add(null);
+        setField(truncatedCompound, compoundEditsFieldSel.memberName(), nullChild);
+        final SwingUndoDecoderRegistry.SwingDecodeResult truncatedResult = registry.decode(resolver, truncatedCompound);
+        assertEquals("SWING.COMPOUND", truncatedResult.domain());
+        assertTrue(truncatedResult.detail().targets().isEmpty());
+        assertTrue(truncatedResult.detail().changes().isEmpty());
+        assertTrue(truncatedResult.detail().group().orElseThrow().truncated());
+
+        // 7) Negative: single-child Tier-1 edit (no structured changes) must NOT hoist
+        final AbstractUndoableEdit tier1Child = new AbstractUndoableEdit() {
+            @Override
+            public String getPresentationName() {
+                return "Tier1 Only";
+            }
+        };
+        final Object tier1Wrapper = compoundClass.getDeclaredConstructor().newInstance();
+        setField(tier1Wrapper, compoundEditsFieldSel.memberName(), new ArrayList<>(List.of(tier1Child)));
+        final SwingUndoDecoderRegistry.SwingDecodeResult tier1Result = registry.decode(resolver, tier1Wrapper);
+        assertEquals("SWING.COMPOUND", tier1Result.domain());
+        assertTrue(tier1Result.detail().targets().isEmpty());
+        assertTrue(tier1Result.detail().changes().isEmpty());
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, tier1Result.detail().detailLevel());
+
+        // 8) Negative: depth-exceeded nested single-child compound (LABEL_ONLY leaf) must NOT hoist
+        Object deepChain = atlasResize;
+        for (int i = 0; i <= SwingUndoDecoderRegistry.MAX_DEPTH; i++) {
+            final Object wrap = compoundClass.getDeclaredConstructor().newInstance();
+            setField(wrap, compoundEditsFieldSel.memberName(), new ArrayList<>(List.of(deepChain)));
+            deepChain = wrap;
+        }
+        final SwingUndoDecoderRegistry.SwingDecodeResult deepResult = registry.decode(resolver, deepChain);
+        assertEquals("SWING.COMPOUND", deepResult.domain());
+        assertTrue(deepResult.detail().targets().isEmpty());
+        assertTrue(deepResult.detail().changes().isEmpty());
+
+        // 9) Negative: decodeNestedManager with single child must NOT hoist
+        final StaticSelector managerClassSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MANAGER_CLASS_ALIAS);
+        final StaticSelector managerEditsSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MANAGER_EDITS_ALIAS);
+        final Class<?> managerClass = defineSimpleBean(
+                loader, managerClassSel.ownerInternalName(), Map.of(managerEditsSel.memberName(), "Ljava/util/List;"));
+        final Object nestedManager = instantiateBean(
+                managerClass, Map.of(managerEditsSel.memberName(), new ArrayList<>(List.of(atlasResize))));
+        final SwingUndoDecoderRegistry.SwingDecodeResult managerResult = registry.decode(resolver, nestedManager);
+        assertTrue(managerResult.detail().targets().isEmpty(), "nested manager must not hoist root targets");
+        assertTrue(managerResult.detail().changes().isEmpty(), "nested manager must not hoist root changes");
+        assertEquals(1, managerResult.detail().group().orElseThrow().observedChildCount());
+    }
+
     private static class DynamicClassLoader extends ClassLoader {
         DynamicClassLoader() {
             super(SwingUndoDecoderRegistryTest.class.getClassLoader());
