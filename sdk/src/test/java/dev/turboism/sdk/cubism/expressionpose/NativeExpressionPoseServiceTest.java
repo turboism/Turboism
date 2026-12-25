@@ -51,6 +51,25 @@ final class NativeExpressionPoseServiceTest {
         assertEquals(0, state.expressionCount());
         assertFalse(state.poseLoaded());
 
+        assertThrows(UnsupportedOperationException.class, service::openWindow);
+        assertThrows(UnsupportedOperationException.class, service::closeWindow);
+        assertThrows(UnsupportedOperationException.class, () -> service.openProject(Path.of("/tmp/model.model3.json")));
+        assertThrows(UnsupportedOperationException.class, () -> service.openProject(dummyHandle()));
+        assertThrows(UnsupportedOperationException.class, service::saveProject);
+        assertThrows(
+                UnsupportedOperationException.class, () -> service.saveProjectAs(Path.of("/tmp/model.model3.json")));
+        assertThrows(UnsupportedOperationException.class, () -> service.saveProjectAs(dummyHandle()));
+        assertThrows(UnsupportedOperationException.class, () -> service.createExpression("Smile", "Smile.exp3.json"));
+        assertThrows(
+                UnsupportedOperationException.class,
+                () -> service.importExpression("Smile", Path.of("/tmp/Smile.exp3.json")));
+        assertThrows(UnsupportedOperationException.class, () -> service.importExpression("Smile", dummyHandle()));
+        assertThrows(UnsupportedOperationException.class, () -> service.deleteExpression("Smile"));
+        assertThrows(UnsupportedOperationException.class, () -> service.createPose("model.pose3.json"));
+        assertThrows(UnsupportedOperationException.class, () -> service.importPose(Path.of("/tmp/model.pose3.json")));
+        assertThrows(UnsupportedOperationException.class, () -> service.importPose(dummyHandle()));
+        assertThrows(UnsupportedOperationException.class, service::deletePose);
+
         assertThrows(UnsupportedOperationException.class, service::listExpressions);
         assertThrows(UnsupportedOperationException.class, () -> service.expression("Smile"));
         assertThrows(
