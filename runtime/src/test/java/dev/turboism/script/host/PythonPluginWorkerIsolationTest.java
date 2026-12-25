@@ -3,6 +3,8 @@ package dev.turboism.script.host;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -32,6 +34,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -517,6 +520,417 @@ final class PythonPluginWorkerIsolationTest {
             scriptScope.close();
             scheduler.shutdown();
         }
+    }
+
+    @Test
+    void rejectsForgedLifecycleAndCallbackFramesFromSiblingWorker() throws Exception {
+        final PythonHostConfiguration config = PythonHostConfiguration.resolve(home);
+        assertTrue(config.enabled(), "Python 3.10+ interpreter is required for IPC ownership tests");
+
+        final Path pluginDirA = Files.createDirectories(home.resolve("py-spoof-a"));
+        final Path pluginDirB = Files.createDirectories(home.resolve("py-spoof-b"));
+        final Path dataDirA = home.resolve("data/py-spoof-a");
+        final Path dataDirB = home.resolve("data/py-spoof-b");
+        final Path bInEnable = dataDirB.resolve("b-in-enable.txt");
+        final Path bReleaseEnable = dataDirB.resolve("b-release-enable.txt");
+        final Path bInCb = dataDirB.resolve("b-in-cb.txt");
+        final Path bReleaseCb = dataDirB.resolve("b-release-cb.txt");
+
+        final Path entryA = pluginDirA.resolve("main.py");
+        Files.writeString(entryA, """
+                import turboism._runtime as rt
+
+                def init(ctx):
+                    pass
+
+                def enable():
+                    pass
+
+                def before_set_parameter_value(mode):
+                    conn = rt._current_connection()
+                    if mode == "spoof_pl_res":
+                        conn.send_frame({"t": "PL_RES", "id": "malformed"})
+                        for req_id in range(1, 16):
+                            conn.send_frame({
+                                "t": "PL_RES",
+                                "id": req_id,
+                                "ok": False,
+                                "code": "SPOOFED_BY_WORKER_A",
+                                "msg": "injected_lifecycle_marker",
+                            })
+                        return "PL_RES_SPOOF_SENT"
+                    if mode == "spoof_cbr":
+                        stack = getattr(rt._THREAD_STATE, "sync_callback_stack", [])
+                        own_id = stack[-1] if stack else -1
+                        conn.send_frame({"t": "CBR", "id": "malformed"})
+                        for cb_id in range(1, 24):
+                            if cb_id != own_id:
+                                conn.send_frame({
+                                    "t": "CBR",
+                                    "id": cb_id,
+                                    "ok": True,
+                                    "v": "SPOOFED_BY_WORKER_A",
+                                })
+                        return "CBR_SPOOF_SENT"
+                    return "UNKNOWN"
+
+                def disable():
+                    pass
+
+                def shutdown():
+                    pass
+                """, StandardCharsets.UTF_8);
+
+        final Path entryB = pluginDirB.resolve("main.py");
+        Files.writeString(
+                entryB,
+                """
+                import time
+                from pathlib import Path
+
+                _IN_ENABLE = Path(%s)
+                _REL_ENABLE = Path(%s)
+                _IN_CB = Path(%s)
+                _REL_CB = Path(%s)
+
+                def init(ctx):
+                    pass
+
+                def enable():
+                    _IN_ENABLE.write_text("ready", encoding="utf-8")
+                    deadline = time.monotonic() + 10.0
+                    while not _REL_ENABLE.exists() and time.monotonic() < deadline:
+                        time.sleep(0.01)
+
+                def before_set_parameter_value():
+                    _IN_CB.write_text("ready", encoding="utf-8")
+                    deadline = time.monotonic() + 10.0
+                    while not _REL_CB.exists() and time.monotonic() < deadline:
+                        time.sleep(0.01)
+                    return "LEGIT_FROM_WORKER_B"
+
+                def disable():
+                    pass
+
+                def shutdown():
+                    pass
+                """.formatted(
+                        quotePythonString(bInEnable.toAbsolutePath().toString()),
+                        quotePythonString(bReleaseEnable.toAbsolutePath().toString()),
+                        quotePythonString(bInCb.toAbsolutePath().toString()),
+                        quotePythonString(bReleaseCb.toAbsolutePath().toString())),
+                StandardCharsets.UTF_8);
+
+        final DisposableScope scopeA = new DisposableScope();
+        final DisposableScope scopeB = new DisposableScope();
+        final PluginContext ctxA = FakePluginContext.builder()
+                .disposableScope(scopeA)
+                .paths(FakePluginPaths.of(dataDirA))
+                .build();
+        final PluginContext ctxB = FakePluginContext.builder()
+                .disposableScope(scopeB)
+                .paths(FakePluginPaths.of(dataDirB))
+                .build();
+        final List<String> diagnostics = new CopyOnWriteArrayList<>();
+
+        try (PythonHostManager host = new PythonHostManager(config, diagnostics::add)) {
+            final PythonHostManager.PluginSession sessionA =
+                    host.initPlugin("test.py.spoof.a", entryA, "", Set.of(), ctxA, scopeA);
+            final PythonHostManager.PluginSession sessionB =
+                    host.initPlugin("test.py.spoof.b", entryB, "", Set.of(), ctxB, scopeB);
+            host.enablePlugin(sessionA);
+
+            final Integer cbIdA = sessionA.declaredHookCallbacks().get("beforeSetParameterValue");
+            final Integer cbIdB = sessionB.declaredHookCallbacks().get("beforeSetParameterValue");
+            assertTrue(cbIdA != null && cbIdB != null, "Both plugins must declare test hook callback");
+
+            // 1. Forged PL_RES from Worker A must not hijack Worker B's in-flight enablePlugin call.
+            final CompletableFuture<Void> enableBFuture = CompletableFuture.runAsync(() -> {
+                try {
+                    host.enablePlugin(sessionB);
+                } catch (Exception ex) {
+                    throw new RuntimeException(ex);
+                }
+            });
+            awaitFileExists(bInEnable, Duration.ofSeconds(10));
+
+            final Object spoofPlResAck = sessionA.workerSession()
+                    .sendSyncCallback(
+                            cbIdA,
+                            null,
+                            sessionA.ownerId(),
+                            sessionA.contextHandleId(),
+                            List.of("spoof_pl_res"),
+                            Duration.ofSeconds(10));
+            assertEquals("PL_RES_SPOOF_SENT", spoofPlResAck);
+            assertFalse(
+                    enableBFuture.isDone(),
+                    "Forged PL_RES from Worker A must not complete or fail Worker B's lifecycle future");
+            assertTrue(
+                    diagnostics.stream().anyMatch(d -> d.contains("PYTHON_IPC_OWNERSHIP_VIOLATION: type=PL_RES")),
+                    "Expected PL_RES ownership violation diagnostic, got: " + diagnostics);
+
+            Files.writeString(bReleaseEnable, "go", StandardCharsets.UTF_8);
+            enableBFuture.get(10, TimeUnit.SECONDS);
+
+            // 2. Forged CBR from Worker A must not hijack Worker B's in-flight synchronous callback.
+            final CompletableFuture<Object> cbBFuture = CompletableFuture.supplyAsync(() -> {
+                try {
+                    return sessionB.workerSession()
+                            .sendSyncCallback(
+                                    cbIdB,
+                                    null,
+                                    sessionB.ownerId(),
+                                    sessionB.contextHandleId(),
+                                    List.of(),
+                                    Duration.ofSeconds(10));
+                } catch (Exception ex) {
+                    throw new RuntimeException(ex);
+                }
+            });
+            awaitFileExists(bInCb, Duration.ofSeconds(10));
+
+            final Object spoofCbrAck = sessionA.workerSession()
+                    .sendSyncCallback(
+                            cbIdA,
+                            null,
+                            sessionA.ownerId(),
+                            sessionA.contextHandleId(),
+                            List.of("spoof_cbr"),
+                            Duration.ofSeconds(10));
+            assertEquals("CBR_SPOOF_SENT", spoofCbrAck);
+            assertFalse(
+                    cbBFuture.isDone(),
+                    "Forged CBR from Worker A must not complete Worker B's in-flight callback future");
+            assertTrue(
+                    diagnostics.stream().anyMatch(d -> d.contains("PYTHON_IPC_OWNERSHIP_VIOLATION: type=CBR")),
+                    "Expected CBR ownership violation diagnostic, got: " + diagnostics);
+
+            Files.writeString(bReleaseCb, "go", StandardCharsets.UTF_8);
+            assertEquals("LEGIT_FROM_WORKER_B", cbBFuture.get(10, TimeUnit.SECONDS));
+
+            host.disablePlugin(sessionA);
+            host.shutdownPlugin(sessionA);
+            host.disablePlugin(sessionB);
+            host.shutdownPlugin(sessionB);
+        } finally {
+            scopeA.close();
+            scopeB.close();
+        }
+    }
+
+    @Test
+    void rejectsForgedDoneFrameFromDifferentWorker() throws Exception {
+        final PythonHostConfiguration config = PythonHostConfiguration.resolve(home);
+        assertTrue(config.enabled(), "Python 3.10+ interpreter is required for DONE ownership tests");
+
+        final Path pluginDirA = Files.createDirectories(home.resolve("py-done-spoof-a"));
+        final Path dataDirA = home.resolve("data/py-done-spoof-a");
+        final Path entryA = pluginDirA.resolve("main.py");
+        Files.writeString(entryA, """
+                import turboism._runtime as rt
+
+                def init(ctx):
+                    pass
+
+                def enable():
+                    pass
+
+                def before_set_parameter_value(target_exec_id):
+                    conn = rt._current_connection()
+                    conn.send_frame({"t": "DONE", "execId": ""})
+                    conn.send_frame({
+                        "t": "DONE",
+                        "execId": target_exec_id,
+                        "ok": False,
+                        "code": "SPOOFED_DONE",
+                        "msg": "hijacked_by_worker_a",
+                    })
+                    return "DONE_SPOOF_SENT"
+
+                def disable():
+                    pass
+
+                def shutdown():
+                    pass
+                """, StandardCharsets.UTF_8);
+
+        final DisposableScope scopeA = new DisposableScope();
+        final DisposableScope scriptScope = new DisposableScope();
+        final PluginContext ctxA = FakePluginContext.builder()
+                .disposableScope(scopeA)
+                .paths(FakePluginPaths.of(dataDirA))
+                .build();
+        final PluginContext scriptCtx =
+                FakePluginContext.builder().disposableScope(scriptScope).build();
+        final List<String> diagnostics = new CopyOnWriteArrayList<>();
+
+        try (PythonHostManager host = new PythonHostManager(config, diagnostics::add)) {
+            final PythonHostManager.PluginSession sessionA =
+                    host.initPlugin("test.py.done.spoof.a", entryA, "", Set.of(), ctxA, scopeA);
+            host.enablePlugin(sessionA);
+            final Integer cbIdA = sessionA.declaredHookCallbacks().get("beforeSetParameterValue");
+            assertTrue(cbIdA != null, "Attacker plugin must declare test hook callback");
+
+            final ScriptDescriptor descriptor = new ScriptDescriptor(
+                    new ScriptId("test.done.victim"),
+                    "Victim script",
+                    "Waits for release file then succeeds",
+                    ScriptLanguage.PYTHON,
+                    "victim.py",
+                    List.of());
+            final String victimScript = """
+                    import time
+                    from pathlib import Path
+                    ready = Path.cwd() / "done-victim-ready.txt"
+                    release = Path.cwd() / "done-victim-release.txt"
+                    ready.write_text("ready", encoding="utf-8")
+                    deadline = time.monotonic() + 10.0
+                    while not release.exists() and time.monotonic() < deadline:
+                        time.sleep(0.01)
+                    print("LEGIT_SCRIPT_DONE")
+                    """;
+
+            final PythonHostManager.Execution exec =
+                    host.submitScript(descriptor, victimScript, null, Map.of(), scriptCtx, scriptScope);
+
+            final Path workersRoot = config.pythonWorkspaceRoot().resolve("workers");
+            final Path victimReadyFile =
+                    awaitFileInSubdirectory(workersRoot, "done-victim-ready.txt", Duration.ofSeconds(10));
+            final Path victimReleaseFile = victimReadyFile.getParent().resolve("done-victim-release.txt");
+
+            final Object ack = sessionA.workerSession()
+                    .sendSyncCallback(
+                            cbIdA,
+                            null,
+                            sessionA.ownerId(),
+                            sessionA.contextHandleId(),
+                            List.of(exec.id().value()),
+                            Duration.ofSeconds(10));
+            assertEquals("DONE_SPOOF_SENT", ack);
+            assertFalse(
+                    exec.completion().toCompletableFuture().isDone(),
+                    "Forged DONE from sibling worker must not complete another worker's script execution");
+            assertTrue(
+                    diagnostics.stream().anyMatch(d -> d.contains("PYTHON_IPC_OWNERSHIP_VIOLATION: type=DONE")),
+                    "Expected DONE ownership violation diagnostic, got: " + diagnostics);
+
+            Files.writeString(victimReleaseFile, "go", StandardCharsets.UTF_8);
+            final PythonHostManager.TransportResult result =
+                    exec.completion().toCompletableFuture().get(10, TimeUnit.SECONDS);
+            assertEquals(PythonHostManager.Status.SUCCEEDED, result.status(), result.toString());
+            assertEquals("LEGIT_SCRIPT_DONE", result.output().trim());
+
+            host.disablePlugin(sessionA);
+            host.shutdownPlugin(sessionA);
+        } finally {
+            scopeA.close();
+            scriptScope.close();
+        }
+    }
+
+    @Test
+    void resolveGatewaySessionEnforcesWorkerOwnershipAndMatchingContextHandle() throws Exception {
+        final PythonHostConfiguration config = PythonHostConfiguration.resolve(home);
+        assertTrue(config.enabled(), "Python 3.10+ interpreter is required for gateway session tests");
+
+        final Path pluginDirA = Files.createDirectories(home.resolve("py-gw-a"));
+        final Path pluginDirB = Files.createDirectories(home.resolve("py-gw-b"));
+        final String minimalPlugin = """
+                def init(ctx):
+                    pass
+
+                def enable():
+                    pass
+
+                def disable():
+                    pass
+
+                def shutdown():
+                    pass
+                """;
+        final Path entryA = pluginDirA.resolve("main.py");
+        final Path entryB = pluginDirB.resolve("main.py");
+        Files.writeString(entryA, minimalPlugin, StandardCharsets.UTF_8);
+        Files.writeString(entryB, minimalPlugin, StandardCharsets.UTF_8);
+
+        final DisposableScope scopeA = new DisposableScope();
+        final DisposableScope scopeB = new DisposableScope();
+        final PluginContext ctxA =
+                FakePluginContext.builder().disposableScope(scopeA).build();
+        final PluginContext ctxB =
+                FakePluginContext.builder().disposableScope(scopeB).build();
+        final List<String> diagnostics = new CopyOnWriteArrayList<>();
+
+        try (PythonHostManager host = new PythonHostManager(config, diagnostics::add)) {
+            final PythonHostManager.PluginSession sessionA =
+                    host.initPlugin("test.py.gw.a", entryA, "", Set.of(), ctxA, scopeA);
+            final PythonHostManager.PluginSession sessionB =
+                    host.initPlugin("test.py.gw.b", entryB, "", Set.of(), ctxB, scopeB);
+            final PythonHostManager.WorkerSession workerA = sessionA.workerSession();
+            final PythonHostManager.WorkerSession workerB = sessionB.workerSession();
+
+            assertSame(
+                    sessionA.gatewaySession(),
+                    host.resolveGatewaySession(
+                            workerA,
+                            Map.of("t", "INV", "owner", sessionA.ownerId(), "ctx", sessionA.contextHandleId())));
+            assertSame(
+                    sessionB.gatewaySession(),
+                    host.resolveGatewaySession(
+                            workerB,
+                            Map.of("t", "INV", "owner", sessionB.ownerId(), "ctx", sessionB.contextHandleId())));
+
+            // Cross-worker owner lookup must be rejected even with the victim's valid ctx handle.
+            assertNull(host.resolveGatewaySession(
+                    workerA, Map.of("t", "INV", "owner", sessionB.ownerId(), "ctx", sessionB.contextHandleId())));
+            assertTrue(
+                    diagnostics.stream().anyMatch(d -> d.contains("PYTHON_IPC_OWNERSHIP_VIOLATION: type=INV")),
+                    "Expected ownership violation diagnostic for cross-worker RPC lookup, got: " + diagnostics);
+
+            // Missing, non-numeric, or mismatched ctx handle must be rejected even for the owning worker.
+            assertNull(host.resolveGatewaySession(workerB, Map.of("t", "INV", "owner", sessionB.ownerId())));
+            assertNull(host.resolveGatewaySession(
+                    workerB, Map.of("t", "INV", "owner", sessionB.ownerId(), "ctx", "not-a-number")));
+            assertNull(host.resolveGatewaySession(
+                    workerB, Map.of("t", "INV", "owner", sessionB.ownerId(), "ctx", sessionB.contextHandleId() + 1L)));
+            assertTrue(
+                    diagnostics.stream().anyMatch(d -> d.contains("PYTHON_IPC_CONTEXT_MISMATCH: type=INV")),
+                    "Expected context mismatch diagnostic for missing/mismatched ctx, got: " + diagnostics);
+
+            host.shutdownPlugin(sessionA);
+            host.shutdownPlugin(sessionB);
+        } finally {
+            scopeA.close();
+            scopeB.close();
+        }
+    }
+
+    private static void awaitFileExists(final Path file, final Duration timeout) throws InterruptedException {
+        final long deadline = System.nanoTime() + timeout.toNanos();
+        while (!Files.isRegularFile(file) && System.nanoTime() < deadline) {
+            Thread.sleep(15L);
+        }
+        assertTrue(Files.isRegularFile(file), "Timed out waiting for file: " + file);
+    }
+
+    private static Path awaitFileInSubdirectory(final Path root, final String fileName, final Duration timeout)
+            throws IOException, InterruptedException {
+        final long deadline = System.nanoTime() + timeout.toNanos();
+        while (System.nanoTime() < deadline) {
+            if (Files.isDirectory(root)) {
+                try (var stream = Files.list(root)) {
+                    final var found = stream.map(dir -> dir.resolve(fileName))
+                            .filter(Files::isRegularFile)
+                            .findFirst();
+                    if (found.isPresent()) {
+                        return found.get();
+                    }
+                }
+            }
+            Thread.sleep(15L);
+        }
+        throw new AssertionError("Timed out waiting for " + fileName + " under " + root);
     }
 
     private static PluginPermission perm(final String id) {

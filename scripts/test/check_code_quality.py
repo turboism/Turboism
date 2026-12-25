@@ -335,7 +335,7 @@ JAVADOC_CONSTRUCTOR_BACKLOG_BY_MODULE: dict[str, int] = {
     "sdk": 0,
     "core": 0,
     "bootstrap": 0,
-    "runtime": 632,
+    "runtime": 631,
     "plugins": 141,
     "scripts": 1,
 }

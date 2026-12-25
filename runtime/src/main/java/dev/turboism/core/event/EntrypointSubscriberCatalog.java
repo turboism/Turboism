@@ -1,5 +1,6 @@
 package dev.turboism.core.event;
 
+import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.event.SubscribeEvent;
 import java.lang.reflect.Method;
@@ -51,14 +52,12 @@ public final class EntrypointSubscriberCatalog {
     }
 
     private static void validateDeclaredMethods(final Class<?> type) {
-        for (Class<?> current = type; current != null; current = current.getSuperclass()) {
-            for (Method method : current.getDeclaredMethods()) {
-                if (!method.isAnnotationPresent(SubscribeEvent.class) || method.isBridge() || method.isSynthetic()) {
-                    continue;
-                }
-                if (!Modifier.isPublic(method.getModifiers())) {
-                    throw invalid(method, "subscriber must be a public instance method");
-                }
+        for (Method method : ReflectAccess.declaredMethodsUp(type)) {
+            if (!method.isAnnotationPresent(SubscribeEvent.class) || method.isBridge() || method.isSynthetic()) {
+                continue;
+            }
+            if (!Modifier.isPublic(method.getModifiers())) {
+                throw invalid(method, "subscriber must be a public instance method");
             }
         }
     }
