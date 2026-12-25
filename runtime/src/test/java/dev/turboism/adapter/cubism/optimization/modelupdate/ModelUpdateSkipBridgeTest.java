@@ -1397,6 +1397,159 @@ public class ModelUpdateSkipBridgeTest {
         }
     }
 
+    @Test
+    void activeModeFramesShortCircuitBeforeReadFrameAndRecoverCleanly() throws Exception {
+        Loader loader = host();
+        World world = new World(loader);
+        final var appSettingField = loader.of(N + "setting/AppSetting").getField("INSTANCE");
+        try (ModelUpdateSkipBridge bridge = new ModelUpdateSkipBridge(T5303, loader)) {
+            bridge.install();
+            withProperties(
+                    ModelUpdateSkipBridge.ENABLE_PROPERTY, "true", ModelUpdateSkipBridge.TIMING_PROPERTY, "true");
+            try {
+                // 1. Without a baseline, active frames short-circuit before AppSetting and record NO_BASELINE.
+                appSettingField.set(null, null);
+                set(world.source, "editing", true);
+                assertFalse(predicate().test(world.args()), "modelEditing frame must short-circuit");
+                after().accept(world.model);
+                set(world.source, "editing", false);
+
+                Map<String, Long> stats = bridge.snapshot();
+                assertEquals(0L, (long) stats.get("failures"), "short-circuit must not touch null AppSetting");
+                assertEquals(0L, (long) stats.get("readFrameSamples"), "short-circuit must skip full readFrame");
+                assertEquals(0L, (long) stats.get("decisionSamples"), "short-circuit must skip predicate check");
+                assertEquals(1L, (long) stats.get("reject.NO_BASELINE"), "no-baseline active frame counts NO_BASELINE");
+                assertTrue(
+                        stats.get("predicateNanos") > 0L, "timing must still record predicateNanos on short-circuit");
+                assertTrue(
+                        stats.get("predicateMaxNanos") > 0L,
+                        "timing must still record predicateMaxNanos on short-circuit");
+
+                // 2. Restore AppSetting and verify no invalid baseline was promoted; next idle frame establishes one.
+                appSettingField.set(null, world.appSetting);
+                assertFalse(predicate().test(world.args()), "first idle frame after active mode establishes baseline");
+                after().accept(world.model);
+                assertTrue(predicate().test(world.args()), "second idle frame skips");
+
+                final long baselineReadSamples = bridge.snapshot().get("readFrameSamples");
+                final long baselineDecisionSamples = bridge.snapshot().get("decisionSamples");
+
+                // 3. With a valid baseline, each self-disqualifying active mode short-circuits before AppSetting
+                //    and records the matching reject.* decision, clears baseline, and recovers after exiting.
+                final List<Runnable[]> scenarios = List.of(
+                        new Runnable[] {
+                            () -> set(world.source, "editing", true), () -> set(world.source, "editing", false)
+                        },
+                        new Runnable[] {
+                            () -> set(field(world.view, "editMode"), "editing", true),
+                            () -> set(field(world.view, "editMode"), "editing", false)
+                        },
+                        new Runnable[] {() -> set(world.view, "z1", true), () -> set(world.view, "z1", false)},
+                        new Runnable[] {() -> set(world.view, "z2", true), () -> set(world.view, "z2", false)},
+                        new Runnable[] {() -> set(world.view, "z3", true), () -> set(world.view, "z3", false)},
+                        new Runnable[] {
+                            () -> set(world.formAnimation, "z", true), () -> set(world.formAnimation, "z", false)
+                        },
+                        new Runnable[] {
+                            () -> set(field(world.view, "develop"), "h", true),
+                            () -> set(field(world.view, "develop"), "h", false)
+                        },
+                        new Runnable[] {
+                            () -> set(field(world.view, "develop"), "k", true),
+                            () -> set(field(world.view, "develop"), "k", false)
+                        });
+                long expectedTemporalRejects = 0L;
+                long expectedReadSamples = baselineReadSamples;
+                long expectedDecisionSamples = baselineDecisionSamples;
+                for (Runnable[] scenario : scenarios) {
+                    appSettingField.set(null, null);
+                    scenario[0].run();
+                    assertFalse(predicate().test(world.args()), "active temporal mode must short-circuit");
+                    after().accept(world.model);
+                    scenario[1].run();
+                    expectedTemporalRejects++;
+                    stats = bridge.snapshot();
+                    assertEquals(0L, (long) stats.get("failures"), "active temporal mode must not touch AppSetting");
+                    assertEquals(expectedReadSamples, (long) stats.get("readFrameSamples"));
+                    assertEquals(expectedDecisionSamples, (long) stats.get("decisionSamples"));
+                    assertEquals(expectedTemporalRejects, (long) stats.get("reject.TEMPORAL_MODE_ACTIVE"));
+
+                    // Recover baseline and verify skip resumes cleanly.
+                    appSettingField.set(null, world.appSetting);
+                    assertFalse(predicate().test(world.args()), "first frame after active mode builds fresh baseline");
+                    after().accept(world.model);
+                    assertTrue(predicate().test(world.args()), "next idle frame skips again");
+                    expectedReadSamples += 2L;
+                    expectedDecisionSamples += 2L;
+                }
+
+                // 4. updateContextA (SELECTION_MODE_ACTIVE)
+                appSettingField.set(null, null);
+                set(world.ax, "a", true);
+                assertFalse(predicate().test(world.args()), "updateContextA must short-circuit");
+                after().accept(world.model);
+                set(world.ax, "a", false);
+                stats = bridge.snapshot();
+                assertEquals(0L, (long) stats.get("failures"));
+                assertEquals(expectedReadSamples, (long) stats.get("readFrameSamples"));
+                assertEquals(1L, (long) stats.get("reject.SELECTION_MODE_ACTIVE"));
+
+                appSettingField.set(null, world.appSetting);
+                assertFalse(predicate().test(world.args()));
+                after().accept(world.model);
+                assertTrue(predicate().test(world.args()));
+                expectedReadSamples += 2L;
+
+                // 5. contextParam != null (CONTEXT_PARAM_PRESENT)
+                appSettingField.set(null, null);
+                Object[] movieArgs = world.args();
+                movieArgs[6] = new Object();
+                assertFalse(predicate().test(movieArgs), "non-null contextParam must short-circuit");
+                after().accept(world.model);
+                stats = bridge.snapshot();
+                assertEquals(0L, (long) stats.get("failures"));
+                assertEquals(expectedReadSamples, (long) stats.get("readFrameSamples"));
+                assertEquals(1L, (long) stats.get("reject.CONTEXT_PARAM_PRESENT"));
+
+                appSettingField.set(null, world.appSetting);
+                assertFalse(predicate().test(world.args()));
+                after().accept(world.model);
+                assertTrue(predicate().test(world.args()));
+                expectedReadSamples += 2L;
+
+                // 6. Non-empty ucAliasStack and ucRenderCodes (MUTABLE_STACKS)
+                appSettingField.set(null, null);
+                set(world.ax, "l", new ArrayList<>(List.of(new Object())));
+                assertFalse(predicate().test(world.args()), "non-empty alias stack must short-circuit");
+                after().accept(world.model);
+                set(world.ax, "l", new ArrayList<>());
+                stats = bridge.snapshot();
+                assertEquals(0L, (long) stats.get("failures"));
+                assertEquals(expectedReadSamples, (long) stats.get("readFrameSamples"));
+                assertEquals(1L, (long) stats.get("reject.MUTABLE_STACKS"));
+
+                appSettingField.set(null, world.appSetting);
+                assertFalse(predicate().test(world.args()));
+                after().accept(world.model);
+                assertTrue(predicate().test(world.args()));
+                expectedReadSamples += 2L;
+
+                appSettingField.set(null, null);
+                set(world.ax, "n", new ArrayList<>(List.of(new Object())));
+                assertFalse(predicate().test(world.args()), "non-empty render codes must short-circuit");
+                after().accept(world.model);
+                set(world.ax, "n", new ArrayList<>());
+                stats = bridge.snapshot();
+                assertEquals(0L, (long) stats.get("failures"));
+                assertEquals(expectedReadSamples, (long) stats.get("readFrameSamples"));
+                assertEquals(2L, (long) stats.get("reject.MUTABLE_STACKS"));
+            } finally {
+                appSettingField.set(null, world.appSetting);
+                PropertiesBackup.revert();
+            }
+        }
+    }
+
     private static void fireProjectLifecycle(
             final ProjectFileLifecycleCoordinator lifecycle,
             final ProjectFileOperationType type,

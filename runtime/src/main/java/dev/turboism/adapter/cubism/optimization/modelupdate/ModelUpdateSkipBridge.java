@@ -587,14 +587,65 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
             final Object baselineSource = lastSource;
             final Object baselineParameters = lastParameters;
             final long readStarted = timed ? System.nanoTime() : 0L;
-            final Frame current = readFrame(args);
+            if (args == null || args.length < 7) {
+                parameterCount = -1L;
+                return shortCircuit(Decision.MISSING_REQUIRED_STATE, epoch);
+            }
+            final Object ctx = args[1];
+            final Object model = args[2];
+            final Object update = args[4];
+            final Object contextParam = args[6];
+            final Object view = modelingViewType.isInstance(ctx) ? ctx : null;
+            if (model == null || view == null || update == null) {
+                return shortCircuit(baseline == null ? Decision.NO_BASELINE : Decision.MISSING_REQUIRED_STATE, epoch);
+            }
+            if (contextParam != null) {
+                return shortCircuitActive(Decision.CONTEXT_PARAM_PRESENT, baseline, model, view, true, epoch);
+            }
+            if ((boolean) ucA.invokeExact(update)) {
+                return shortCircuitActive(Decision.SELECTION_MODE_ACTIVE, baseline, model, view, true, epoch);
+            }
+            if ((boolean) isRandomPose.invokeExact(view)
+                    || (boolean) isExternalApp.invokeExact(view)
+                    || (boolean) isRecording.invokeExact(view)) {
+                return shortCircuitActive(Decision.TEMPORAL_MODE_ACTIVE, baseline, model, view, true, epoch);
+            }
+            final Object editMode = (Object) getCurrentEditMode.invokeExact(view);
+            if (!editModeType.isInstance(editMode) || (boolean) isEditModeEditing.invokeExact(editMode)) {
+                return shortCircuitActive(Decision.TEMPORAL_MODE_ACTIVE, baseline, model, view, true, epoch);
+            }
+            final Object source = (Object) getSource.invokeExact(model);
+            final boolean sourceMatched = source == baselineSource;
+            if (source == null || (boolean) isModelEditing.invokeExact(source)) {
+                return shortCircuitActive(Decision.TEMPORAL_MODE_ACTIVE, baseline, model, view, sourceMatched, epoch);
+            }
+            if ((boolean) formAnimationGate.invokeExact((Object) getFormAnimation.invokeExact(), view)) {
+                return shortCircuitActive(Decision.TEMPORAL_MODE_ACTIVE, baseline, model, view, sourceMatched, epoch);
+            }
+            final Object developSetting = (Object) getDevelopSetting.invokeExact(view);
+            if (developSetting != null
+                    && ((boolean) developH.invokeExact(developSetting)
+                            || (boolean) developK.invokeExact(developSetting))) {
+                return shortCircuitActive(Decision.TEMPORAL_MODE_ACTIVE, baseline, model, view, sourceMatched, epoch);
+            }
+            if (ucAliasStack != null) {
+                final Object stack = (Object) ucAliasStack.invokeExact(update);
+                if (stack != null && !((List<?>) stack).isEmpty()) {
+                    return shortCircuitActive(Decision.MUTABLE_STACKS, baseline, model, view, sourceMatched, epoch);
+                }
+                final Object codes = (Object) ucRenderCodes.invokeExact(update);
+                if (codes != null && !((List<?>) codes).isEmpty()) {
+                    return shortCircuitActive(Decision.MUTABLE_STACKS, baseline, model, view, sourceMatched, epoch);
+                }
+            }
+            final Frame current = readFrame(args, view, model, update, editMode, source);
             if (timed) {
                 final long nanos = System.nanoTime() - readStarted;
                 readFrameNanos.add(nanos);
                 readFrameSamples.increment();
                 readFrameMaxNanos.accumulateAndGet(nanos, Math::max);
             }
-            parameterCount = current == null ? -1L : currentParams.size();
+            parameterCount = currentParams.size();
             if (invalidationEpoch.get() != epoch) {
                 clearBaselineState();
                 return false;
@@ -718,39 +769,57 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
         }
     }
 
-    private Frame readFrame(final Object[] args) throws Throwable {
-        if (args == null || args.length < 7) return null;
-        final Object ctx = args[1], model = args[2], update = args[4], contextParam = args[6];
-        final Object view = modelingViewType.isInstance(ctx) ? ctx : null;
+    private boolean shortCircuitActive(
+            final Decision blocker,
+            final Frame baseline,
+            final Object model,
+            final Object view,
+            final boolean sourceMatched,
+            final long epoch) {
+        final Decision decision;
+        if (baseline == null || !sourceMatched) {
+            decision = Decision.NO_BASELINE;
+        } else if (model != baseline.model() || view != baseline.modelingView()) {
+            decision = Decision.MODEL_OR_DOCUMENT_CHANGED;
+        } else {
+            decision = blocker;
+        }
+        return shortCircuit(decision, epoch);
+    }
+
+    private boolean shortCircuit(final Decision decision, final long epoch) {
+        if (invalidationEpoch.get() != epoch) {
+            clearBaselineState();
+            return false;
+        }
+        decisions[decision.ordinal()].increment();
+        lastFrame = null;
+        pendingFrame = null;
+        pendingSource = null;
+        pendingParameters = null;
+        skippedFrame.set(false);
+        return false;
+    }
+
+    private Frame readFrame(
+            final Object[] args,
+            final Object view,
+            final Object model,
+            final Object update,
+            final Object editMode,
+            final Object source)
+            throws Throwable {
         Object document = null;
         long documentModified = Long.MIN_VALUE;
-        if (ctx != null) {
-            final Object doc = (Object) getDoc.invokeExact(ctx);
-            if (modelingDocumentType.isInstance(doc)) {
-                document = doc;
-                documentModified = (long) getLastModifiedTime.invokeExact(doc);
-            }
+        final Object doc = (Object) getDoc.invokeExact(view);
+        if (modelingDocumentType.isInstance(doc)) {
+            document = doc;
+            documentModified = (long) getLastModifiedTime.invokeExact(doc);
         }
-        Object viewMode = null, editMode = null;
+        final Object viewMode = (Object) getCurrentViewMode.invokeExact(view);
         float appearance = 0f;
-        boolean randomPose = false, externalApp = false, recording = false;
-        if (view != null) {
-            viewMode = (Object) getCurrentViewMode.invokeExact(view);
-            editMode = (Object) getCurrentEditMode.invokeExact(view);
-            final Object setting = (Object) getAppearanceSetting.invokeExact(view);
-            if (setting != null) appearance = (float) appearanceD.invokeExact(setting);
-            randomPose = (boolean) isRandomPose.invokeExact(view);
-            externalApp = (boolean) isExternalApp.invokeExact(view);
-            recording = (boolean) isRecording.invokeExact(view);
-        }
-        boolean developHValue = false, developKValue = false;
-        if (ctx != null) {
-            final Object setting = (Object) getDevelopSetting.invokeExact(ctx);
-            if (setting != null) {
-                developHValue = (boolean) developH.invokeExact(setting);
-                developKValue = (boolean) developK.invokeExact(setting);
-            }
-        }
+        final Object appearanceSetting = (Object) getAppearanceSetting.invokeExact(view);
+        if (appearanceSetting != null) appearance = (float) appearanceD.invokeExact(appearanceSetting);
         boolean optArtMesh = false, optDeformer = false, optDrawOrder = false, optHierarchy = false;
         boolean maskWarn = false, blendWarn = false, hideSel = false, highLight = false;
         final Object appSettingInstance = (Object) getAppSetting.invokeExact();
@@ -778,49 +847,18 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
                 highLight = (boolean) highLightDeformerChild.invokeExact(developer);
             }
         }
-        final boolean formGate =
-                ctx != null && (boolean) formAnimationGate.invokeExact((Object) getFormAnimation.invokeExact(), ctx);
-        final Object source = model != null ? (Object) getSource.invokeExact(model) : null;
-        final boolean editModeActive = editMode != null
-                && editModeType.isInstance(editMode)
-                && (boolean) isEditModeEditing.invokeExact(editMode);
-        final boolean editing = source == null
-                || !editModeType.isInstance(editMode)
-                || (boolean) isModelEditing.invokeExact(source)
-                || editModeActive;
-        boolean ucPresent = update != null,
-                ucAValue = false,
-                ucBValue = false,
-                ucDValue = false,
-                ucEValue = false,
-                ucFValue = false,
-                stacksEmpty = true;
-        float ucCValue = 0f;
-        Object ucView = null, ucEdit = null, ucHash = null;
-        List<Object> selection = null;
-        if (update != null) {
-            ucAValue = (boolean) ucA.invokeExact(update);
-            ucBValue = (boolean) ucB.invokeExact(update);
-            ucCValue = (float) ucC.invokeExact(update);
-            ucDValue = (boolean) ucD.invokeExact(update);
-            ucEValue = (boolean) ucE.invokeExact(update);
-            ucFValue = (boolean) ucF.invokeExact(update);
-            ucView = (Object) ucG.invokeExact(update);
-            ucEdit = (Object) ucH.invokeExact(update);
-            if (view != null) {
-                final List<Object> liveSelection = castParameters((Object) ucSelection.invokeExact(update));
-                selection = liveSelection == null ? null : List.copyOf(liveSelection);
-            }
-            if (ucAliasStack != null) {
-                ucHash = (Object) ucRenderHash.invokeExact(update);
-                final Object stack = (Object) ucAliasStack.invokeExact(update);
-                final Object codes = (Object) ucRenderCodes.invokeExact(update);
-                stacksEmpty = (stack == null || ((List<?>) stack).isEmpty())
-                        && (codes == null || ((List<?>) codes).isEmpty());
-            }
-        }
-        final Object parameterSet = model != null ? (Object) getParameterSet.invokeExact(model) : null;
-        final Object lastUpdated = model != null ? (Object) getLastUpdatedParameterSet.invokeExact(model) : null;
+        final boolean ucBValue = (boolean) ucB.invokeExact(update);
+        final float ucCValue = (float) ucC.invokeExact(update);
+        final boolean ucDValue = (boolean) ucD.invokeExact(update);
+        final boolean ucEValue = (boolean) ucE.invokeExact(update);
+        final boolean ucFValue = (boolean) ucF.invokeExact(update);
+        final Object ucView = (Object) ucG.invokeExact(update);
+        final Object ucEdit = (Object) ucH.invokeExact(update);
+        final List<Object> liveSelection = castParameters((Object) ucSelection.invokeExact(update));
+        final List<Object> selection = liveSelection == null ? null : List.copyOf(liveSelection);
+        final Object ucHash = ucRenderHash != null ? (Object) ucRenderHash.invokeExact(update) : null;
+        final Object parameterSet = (Object) getParameterSet.invokeExact(model);
+        final Object lastUpdated = (Object) getLastUpdatedParameterSet.invokeExact(model);
         pendingSource = source;
         pendingParameters = parameterSet;
         currentParams.list =
@@ -850,17 +888,17 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
                 blendWarn,
                 hideSel,
                 highLight,
-                randomPose,
-                externalApp,
-                recording,
-                developHValue,
-                developKValue,
-                formGate,
-                editing,
+                false,
+                false,
+                false,
+                false,
+                false,
+                false,
+                false,
                 flagA,
                 flagB,
-                ucPresent,
-                ucAValue,
+                true,
+                false,
                 ucBValue,
                 ucCValue,
                 ucDValue,
@@ -870,9 +908,9 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
                 ucEdit,
                 selection,
                 ucHash,
-                stacksEmpty,
+                true,
                 conflict,
-                contextParam,
+                null,
                 Boolean.TRUE.equals(args[3]),
                 Boolean.TRUE.equals(args[5]),
                 ExternalMutationVersion.read());
