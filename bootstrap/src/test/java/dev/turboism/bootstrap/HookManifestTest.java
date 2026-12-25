@@ -84,6 +84,7 @@ final class HookManifestTest {
                         DeclarativeHookContributor.class,
                         DeclarativeHookContributor.class,
                         NativeEditBeginHookContributor.class,
+                        NativeUndoManagerHookContributor.class,
                         SwingUndoHookContributor.class,
                         EditApiDispatchHookContributor.class,
                         TextureAtlasDataModelHookContributor.class,

@@ -102,6 +102,7 @@ final class CubismModelGatewayPermissionExhaustiveTest {
             CubismModel.class.getName() + "#bakePhysicsAsync",
             CubismModel.class.getName() + "#replaceEffectParameterGroups",
             CubismModel.class.getName() + "#replaceMotionSyncSettings",
+            Deformer.class.getName() + "#deleteAndReflectToChildren",
             Deformers.class.getName() + "#autoCreate",
             Deformers.class.getName() + "#createRotation",
             Deformers.class.getName() + "#createWarp",

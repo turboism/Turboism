@@ -58,6 +58,47 @@ public final class EditorSwingHistorySliceLoader {
     /** Verified editor-swing-history constant {@code MANAGER_END_GROUP_ALIAS}. */
     public static final String MANAGER_END_GROUP_ALIAS = "cubism.editor-swing-history.manager.end-group";
 
+    /** Verified editor-swing-history constant {@code MANAGER_INTERFACE_CLASS_ALIAS}. */
+    public static final String MANAGER_INTERFACE_CLASS_ALIAS = "cubism.editor-swing-history.manager-interface.class";
+    /** Verified editor-swing-history constant {@code MANAGER_INTERFACE_EDITS_ALIAS}. */
+    public static final String MANAGER_INTERFACE_EDITS_ALIAS = "cubism.editor-swing-history.manager-interface.edits";
+    /** Verified editor-swing-history constant {@code MANAGER_INTERFACE_CAN_UNDO_ALIAS}. */
+    public static final String MANAGER_INTERFACE_CAN_UNDO_ALIAS =
+            "cubism.editor-swing-history.manager-interface.can-undo";
+    /** Verified editor-swing-history constant {@code MANAGER_INTERFACE_CAN_REDO_ALIAS}. */
+    public static final String MANAGER_INTERFACE_CAN_REDO_ALIAS =
+            "cubism.editor-swing-history.manager-interface.can-redo";
+
+    /** Verified editor-swing-history constant {@code ALT_MANAGER_CLASS_ALIAS}. */
+    public static final String ALT_MANAGER_CLASS_ALIAS = "cubism.editor-swing-history.alt-manager.class";
+    /** Verified editor-swing-history constant {@code ALT_MANAGER_ADD_EDIT_ALIAS}. */
+    public static final String ALT_MANAGER_ADD_EDIT_ALIAS = "cubism.editor-swing-history.alt-manager.add-edit";
+    /** Verified editor-swing-history constant {@code ALT_MANAGER_UNDO_ALIAS}. */
+    public static final String ALT_MANAGER_UNDO_ALIAS = "cubism.editor-swing-history.alt-manager.undo";
+    /** Verified editor-swing-history constant {@code ALT_MANAGER_REDO_ALIAS}. */
+    public static final String ALT_MANAGER_REDO_ALIAS = "cubism.editor-swing-history.alt-manager.redo";
+    /** Verified editor-swing-history constant {@code ALT_MANAGER_DISCARD_ALL_EDITS_ALIAS}. */
+    public static final String ALT_MANAGER_DISCARD_ALL_EDITS_ALIAS =
+            "cubism.editor-swing-history.alt-manager.discard-all-edits";
+    /** Verified editor-swing-history constant {@code ALT_MANAGER_EDITS_ALIAS}. */
+    public static final String ALT_MANAGER_EDITS_ALIAS = "cubism.editor-swing-history.alt-manager.edits";
+    /** Verified editor-swing-history constant {@code ALT_MANAGER_CAN_UNDO_ALIAS}. */
+    public static final String ALT_MANAGER_CAN_UNDO_ALIAS = "cubism.editor-swing-history.alt-manager.can-undo";
+    /** Verified editor-swing-history constant {@code ALT_MANAGER_CAN_REDO_ALIAS}. */
+    public static final String ALT_MANAGER_CAN_REDO_ALIAS = "cubism.editor-swing-history.alt-manager.can-redo";
+
+    /** Verified editor-swing-history constant {@code TABLE_CLASS_ALIAS}. */
+    public static final String TABLE_CLASS_ALIAS = "cubism.editor-swing-history.table.class";
+    /** Verified editor-swing-history constant {@code TABLE_UNDO_MANAGER_ALIAS}. */
+    public static final String TABLE_UNDO_MANAGER_ALIAS = "cubism.editor-swing-history.table.undo-manager";
+    /** Verified editor-swing-history constant {@code TABLE_PROCESS_KEY_EVENT_ALIAS}. */
+    public static final String TABLE_PROCESS_KEY_EVENT_ALIAS = "cubism.editor-swing-history.table.process-key-event";
+    /** Verified editor-swing-history constant {@code TABLE_CELL_EDITOR_CLASS_ALIAS}. */
+    public static final String TABLE_CELL_EDITOR_CLASS_ALIAS = "cubism.editor-swing-history.table-cell-editor.class";
+    /** Verified editor-swing-history constant {@code TABLE_CELL_EDITOR_STOP_CELL_EDITING_ALIAS}. */
+    public static final String TABLE_CELL_EDITOR_STOP_CELL_EDITING_ALIAS =
+            "cubism.editor-swing-history.table-cell-editor.stop-cell-editing";
+
     /** Verified editor-swing-history constant {@code BASE_EDIT_CLASS_ALIAS}. */
     public static final String BASE_EDIT_CLASS_ALIAS = "cubism.editor-swing-history.base-edit.class";
     /** Verified editor-swing-history constant {@code COMPOUND_EDIT_CLASS_ALIAS}. */
@@ -75,6 +116,8 @@ public final class EditorSwingHistorySliceLoader {
 
     /** Verified editor-swing-history constant {@code DOMAIN_ALIAS_PREFIX}. */
     public static final String DOMAIN_ALIAS_PREFIX = "cubism.editor-swing-history.domain.";
+    /** Verified editor-swing-history constant {@code SUMMARY_ALIAS_PREFIX}. */
+    public static final String SUMMARY_ALIAS_PREFIX = "cubism.editor-swing-history.summary.";
 
     // Tier-2 Physics sub-editor aliases (version-rotated across Cubism releases)
     /** Verified editor-swing-history constant {@code PHYSICS_SETTING_EDIT_CLASS_ALIAS}. */
@@ -351,6 +394,28 @@ public final class EditorSwingHistorySliceLoader {
             MANAGER_GROUP_ACTIVE_ALIAS,
             MANAGER_END_GROUP_ALIAS);
 
+    /** Verified editor-swing-history constant {@code ALT_MANAGER_HOOK_ALIASES}. */
+    public static final Set<String> ALT_MANAGER_HOOK_ALIASES = Set.of(
+            ALT_MANAGER_ADD_EDIT_ALIAS,
+            ALT_MANAGER_UNDO_ALIAS,
+            ALT_MANAGER_REDO_ALIAS,
+            ALT_MANAGER_DISCARD_ALL_EDITS_ALIAS);
+
+    /** Verified editor-swing-history constant {@code TABLE_HOOK_ALIASES}. */
+    public static final Set<String> TABLE_HOOK_ALIASES = Set.of(
+            TABLE_CLASS_ALIAS,
+            TABLE_UNDO_MANAGER_ALIAS,
+            TABLE_PROCESS_KEY_EVENT_ALIAS,
+            TABLE_CELL_EDITOR_CLASS_ALIAS,
+            TABLE_CELL_EDITOR_STOP_CELL_EDITING_ALIAS);
+
+    /** Verified editor-swing-history constant {@code MANAGER_INTERFACE_READ_ALIASES}. */
+    public static final Set<String> MANAGER_INTERFACE_READ_ALIASES = Set.of(
+            MANAGER_INTERFACE_CLASS_ALIAS,
+            MANAGER_INTERFACE_EDITS_ALIAS,
+            MANAGER_INTERFACE_CAN_UNDO_ALIAS,
+            MANAGER_INTERFACE_CAN_REDO_ALIAS);
+
     /** Verified editor-swing-history constant {@code REQUIRED_INGRESS_ALIASES}. */
     public static final Set<String> REQUIRED_INGRESS_ALIASES = Set.of(
             MANAGER_CLASS_ALIAS,
@@ -365,6 +430,23 @@ public final class EditorSwingHistorySliceLoader {
             MANAGER_RECORDING_ENABLED_ALIAS,
             MANAGER_GROUP_ACTIVE_ALIAS,
             MANAGER_END_GROUP_ALIAS,
+            MANAGER_INTERFACE_CLASS_ALIAS,
+            MANAGER_INTERFACE_EDITS_ALIAS,
+            MANAGER_INTERFACE_CAN_UNDO_ALIAS,
+            MANAGER_INTERFACE_CAN_REDO_ALIAS,
+            ALT_MANAGER_CLASS_ALIAS,
+            ALT_MANAGER_ADD_EDIT_ALIAS,
+            ALT_MANAGER_UNDO_ALIAS,
+            ALT_MANAGER_REDO_ALIAS,
+            ALT_MANAGER_DISCARD_ALL_EDITS_ALIAS,
+            ALT_MANAGER_EDITS_ALIAS,
+            ALT_MANAGER_CAN_UNDO_ALIAS,
+            ALT_MANAGER_CAN_REDO_ALIAS,
+            TABLE_CLASS_ALIAS,
+            TABLE_UNDO_MANAGER_ALIAS,
+            TABLE_PROCESS_KEY_EVENT_ALIAS,
+            TABLE_CELL_EDITOR_CLASS_ALIAS,
+            TABLE_CELL_EDITOR_STOP_CELL_EDITING_ALIAS,
             BASE_EDIT_CLASS_ALIAS,
             COMPOUND_EDIT_CLASS_ALIAS,
             COMPOUND_EDIT_EDITS_FIELD_ALIAS,

@@ -172,7 +172,9 @@ final class McpOutputSchemas {
                                 entry("retryable", constant(false)),
                                 entry("deleted", constant(true)),
                                 entry("target", modelObjectReference()),
-                                entry("policy", enumSchema(List.of("reject_referenced", "cascade"))),
+                                entry(
+                                        "policy",
+                                        enumSchema(List.of("reject_referenced", "cascade", "reflect_to_children"))),
                                 entry("readbackWarning", stringSchema()),
                                 entry("diagnosticId", stringSchema())),
                         List.of("ok", "outcome", "retryable", "deleted", "target", "policy")),

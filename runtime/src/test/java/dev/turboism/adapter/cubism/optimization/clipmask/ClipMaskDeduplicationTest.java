@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
+import java.lang.ref.WeakReference;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -283,6 +284,119 @@ final class ClipMaskDeduplicationTest {
             bridgeLoader.set(null);
             StubPool.releasedCount.set(0);
         }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void frameBoundaryReleasesMaskEntityRefsAndCollectsDroppedRenderersAndClippings() throws Exception {
+        final byte[] hostBytes = buildHostStubJar();
+        try (var bridge = instantiateBridgeWithStubs(hostBytes)) {
+            bridge.install();
+            final Class<?> renderSysClass = bridgeLoader.get().loadClass("com.live2d.graphics3d.rendering.e");
+            final Class<?> leaseClass = bridgeLoader.get().loadClass("com.live2d.graphics3d.rendering.a");
+            final Object renderSystem = renderSysClass.getDeclaredConstructor().newInstance();
+            final var leaseField = renderSysClass.getField("f");
+
+            final var consult = (java.util.function.BiPredicate<Object, Object>)
+                    System.getProperties().get(ClipMaskDeduplicationBridge.DEDUPE_PROPERTY);
+            final var record = (java.util.function.BiConsumer<Object, Object>)
+                    System.getProperties().get(ClipMaskDeduplicationBridge.RECORD_PROPERTY);
+            final var enter = (Runnable) System.getProperties().get(ClipMaskDeduplicationBridge.FRAME_ENTER_PROPERTY);
+            final var exit = (Runnable) System.getProperties().get(ClipMaskDeduplicationBridge.FRAME_PROPERTY);
+
+            // Step 1: render one frame while keeping renderer + clipping alive -> mask entity is GC'd after boundary.
+            final Object[] liveHolder = createLiveRendererGraph(bridgeLoader.get());
+            final WeakReference<Object> liveMaskRef = runFrameAndDropMaskOnly(
+                    liveHolder, renderSystem, leaseClass, leaseField, consult, record, enter, exit);
+            assertEquals(1L, bridge.snapshot().get("cachedRenderers"), "live renderer stays cached across frame");
+            assertCollected(liveMaskRef, "mask GEntity after onFrameBoundary() while AGRenderer stays alive");
+            assertEquals(1L, bridge.snapshot().get("cachedRenderers"), "live renderer remains cached after mask GC");
+
+            // Drop strong references to liveHolder's renderer/clipping and verify both are collected.
+            final WeakReference<Object> rendererRef = new WeakReference<>(liveHolder[0]);
+            final WeakReference<Object> clippingRef = new WeakReference<>(liveHolder[1]);
+            liveHolder[0] = null;
+            liveHolder[1] = null;
+            assertCollected(rendererRef, "AGRenderer after strong refs dropped");
+            assertCollected(clippingRef, "GClipping after strong refs dropped");
+
+            // Step 2: next frame boundary expunges the dead entry synchronously.
+            enter.run();
+            exit.run();
+            assertEquals(
+                    0L,
+                    bridge.snapshot().get("cachedRenderers"),
+                    "cachedRenderers must converge to 0 after GC and frame boundary");
+        } finally {
+            bridgeLoader.set(null);
+            StubPool.releasedCount.set(0);
+        }
+    }
+
+    private static Object[] createLiveRendererGraph(final ClassLoader loader) throws Exception {
+        final Class<?> clippingClass = loader.loadClass("com.live2d.graphics3d.component.GClipping");
+        final Class<?> entityClass = loader.loadClass("com.live2d.graphics3d.entity.GEntity");
+        final Class<?> materialClass = loader.loadClass("com.live2d.graphics3d.material.GMaterial");
+        final Class<?> rendererClass = loader.loadClass("com.live2d.graphics3d.component.AGRenderer");
+
+        final NoIteratorList<Object> masks = new NoIteratorList<>();
+        final NoIteratorList<Object> components = new NoIteratorList<>();
+        final Object clipping = clippingClass.getConstructor().newInstance();
+        clippingClass.getField("validMasks").set(clipping, masks);
+        components.add(clipping);
+
+        final Object entity = entityClass.getConstructor().newInstance();
+        entityClass.getField("components").set(entity, new StubComponents(components));
+        final Object material = materialClass.getConstructor().newInstance();
+        final Object renderer = rendererClass.getConstructor().newInstance();
+        rendererClass.getField("entity").set(renderer, entity);
+        rendererClass.getField("material").set(renderer, material);
+        return new Object[] {renderer, clipping, masks};
+    }
+
+    @SuppressWarnings("unchecked")
+    private static WeakReference<Object> runFrameAndDropMaskOnly(
+            final Object[] liveHolder,
+            final Object renderSystem,
+            final Class<?> leaseClass,
+            final java.lang.reflect.Field leaseField,
+            final java.util.function.BiPredicate<Object, Object> consult,
+            final java.util.function.BiConsumer<Object, Object> record,
+            final Runnable enter,
+            final Runnable exit)
+            throws Exception {
+        final Object renderer = liveHolder[0];
+        final NoIteratorList<Object> masks = (NoIteratorList<Object>) liveHolder[2];
+        final Object maskEntity = new Object();
+        masks.add(maskEntity);
+
+        final Object lease = leaseClass.getDeclaredConstructor().newInstance();
+        enter.run();
+        assertFalse(consult.test(renderSystem, renderer));
+        leaseField.set(renderSystem, lease);
+        record.accept(renderSystem, renderer);
+        leaseField.set(renderSystem, null);
+        assertTrue(consult.test(renderSystem, renderer));
+        leaseField.set(renderSystem, null);
+        exit.run();
+
+        // Clear masks list while renderer and clipping remain strongly held:
+        // onFrameBoundary() must already have nulled out resolved.masks[0..maskCount-1].
+        masks.clear();
+        return new WeakReference<>(maskEntity);
+    }
+
+    private static void assertCollected(final WeakReference<?> reference, final String label) {
+        for (int attempt = 0; attempt < 40 && reference.get() != null; attempt++) {
+            System.gc();
+            try {
+                Thread.sleep(10L);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+        }
+        assertNull(reference.get(), label + " should be garbage-collected");
     }
 
     private static final ThreadLocal<ClassLoader> bridgeLoader = new ThreadLocal<>();

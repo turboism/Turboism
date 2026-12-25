@@ -13122,6 +13122,36 @@
         "versions": "5.2.00-5.3.05",
         "template": 10
       }
+    ],
+    "cubism.editor-history.document.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 3
+      }
+    ],
+    "cubism.editor-history.manager.add-edit": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 2
+      }
+    ],
+    "cubism.editor-history.manager.clear": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 2
+      }
+    ],
+    "cubism.editor-history.manager.redo": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 2
+      }
+    ],
+    "cubism.editor-history.manager.undo": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 2
+      }
     ]
   },
   "envelopes": [
