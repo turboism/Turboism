@@ -2,21 +2,18 @@ package dev.turboism.plugin.mcp;
 
 import static dev.turboism.plugin.mcp.McpDomainSupport.optionalBoolean;
 import static dev.turboism.plugin.mcp.McpDomainSupport.requireObject;
+import static dev.turboism.plugin.mcp.McpDomainSupport.requiredFiniteDouble;
 import static dev.turboism.plugin.mcp.McpDomainSupport.requiredFiniteFloat;
 import static dev.turboism.plugin.mcp.McpDomainSupport.requiredText;
 import static dev.turboism.plugin.mcp.McpDomainSupport.wave1Error;
-import static dev.turboism.plugin.mcp.McpExpectedState.matchesStrictWave1State;
-import static dev.turboism.plugin.mcp.McpExpectedState.parseStrictWave1State;
 import static dev.turboism.plugin.mcp.McpExpectedState.strictWave1Schema;
 import static dev.turboism.plugin.mcp.McpSchemas.*;
-import static dev.turboism.plugin.mcp.McpWriteResults.envelope;
 
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.AutoYure;
 import dev.turboism.sdk.cubism.model.AutoYureBinding;
 import dev.turboism.sdk.cubism.model.AutoYureConfig;
-import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.YureDeformConfig;
 import dev.turboism.sdk.cubism.model.YureRootDirection;
 import java.util.ArrayList;
@@ -110,34 +107,21 @@ final class McpAutoYureDomain {
     }
 
     private Map<String, Object> read(final Map<String, Object> args) {
-        try {
-            if (!READ_KEYS.containsAll(args.keySet())) {
-                throw new IllegalArgumentException("Unknown argument in auto_yure.read");
-            }
-            final McpStoredAuthoringDomain.Context active = contextSupplier.get();
-            final List<Map<String, Object>> bindings =
-                    projectBindings(active.model().autoYure().bindings());
-            final Map<String, Object> output = new LinkedHashMap<>();
-            output.put("ok", true);
-            output.put("state", active.binding());
-            output.put("bindingCount", bindings.size());
-            output.put("bindings", bindings);
-            return envelope(Collections.unmodifiableMap(output));
-        } catch (RuntimeException failure) {
-            return error(failure);
-        }
+        return McpExtensionToolSupport.read(
+                args,
+                READ_KEYS,
+                "auto_yure.read",
+                contextSupplier,
+                (model, output) -> McpExtensionToolSupport.putBindings(
+                        output, projectBindings(model.autoYure().bindings())),
+                McpAutoYureDomain::error);
     }
 
     private Map<String, Object> apply(final Map<String, Object> args) {
         try {
-            if (!APPLY_KEYS.containsAll(args.keySet())) {
-                throw new IllegalArgumentException("Unknown argument in auto_yure.apply");
-            }
-            final Map<String, Object> expectedState = parseStrictWave1State(args.get("expectedState"));
-            final String operation = requiredText(args, "operation");
-            if (!OPERATIONS.contains(operation)) {
-                throw new IllegalArgumentException("operation must be one of " + String.join(", ", OPERATIONS));
-            }
+            final var header =
+                    McpExtensionToolSupport.parseApplyHeader(args, APPLY_KEYS, "auto_yure.apply", OPERATIONS);
+            final String operation = header.operation();
             final DeformerId deformerId = new DeformerId(requiredText(args, "deformerId"));
             final ParameterId parameterId = new ParameterId(requiredText(args, "parameterId"));
             final AutoYureConfig.Spec configSpec;
@@ -153,38 +137,22 @@ final class McpAutoYureDomain {
                 configSpec = null;
             }
 
-            final McpStoredAuthoringDomain.Context active = contextSupplier.get();
-            if (!matchesStrictWave1State(expectedState, active.binding())) {
-                return wave1Error(
-                        "STALE_STATE",
-                        "Document, model, or history state changed since expectedState was captured; re-read auto_yure.read.");
-            }
-
-            final CubismModel model = active.model();
-            final AutoYure autoYure = model.autoYure();
-            if (OP_APPLY_BINDING.equals(operation)) {
-                autoYure.applyBinding(new AutoYure.BindingSpec(deformerId, parameterId, configSpec));
-            } else {
-                autoYure.removeBinding(deformerId, parameterId);
-            }
-
-            final Map<String, Object> output = new LinkedHashMap<>();
-            output.put("ok", true);
-            output.put("operation", operation);
-            output.put("deformerId", deformerId.value());
-            output.put("parameterId", parameterId.value());
-            output.put("undoEnvelope", "STANDALONE_NATIVE_UNDO");
-            try {
-                final McpStoredAuthoringDomain.Context after = contextSupplier.get();
-                output.put("state", after.binding());
-                final List<Map<String, Object>> bindings =
-                        projectBindings(after.model().autoYure().bindings());
-                output.put("bindingCount", bindings.size());
-                output.put("bindings", bindings);
-            } catch (RuntimeException readbackFailure) {
-                output.put("readbackUnavailable", true);
-            }
-            return envelope(Collections.unmodifiableMap(output));
+            return McpExtensionToolSupport.executeStrictApply(
+                    contextSupplier,
+                    header.expectedState(),
+                    "auto_yure.read",
+                    operation,
+                    linked(entry("deformerId", deformerId.value()), entry("parameterId", parameterId.value())),
+                    model -> {
+                        if (OP_APPLY_BINDING.equals(operation)) {
+                            model.autoYure()
+                                    .applyBinding(new AutoYure.BindingSpec(deformerId, parameterId, configSpec));
+                        } else {
+                            model.autoYure().removeBinding(deformerId, parameterId);
+                        }
+                    },
+                    (model, output) -> McpExtensionToolSupport.putBindings(
+                            output, projectBindings(model.autoYure().bindings())));
         } catch (RuntimeException failure) {
             return error(failure);
         }
@@ -245,18 +213,6 @@ final class McpAutoYureDomain {
         return new YureDeformConfig.Spec(scalePercentX, scalePercentY, expandScale, decayLevel);
     }
 
-    private static double requiredFiniteDouble(final Map<String, Object> map, final String key, final String owner) {
-        final Object raw = map.get(key);
-        if (!(raw instanceof Number number)) {
-            throw new IllegalArgumentException(owner + "." + key + " must be a finite number");
-        }
-        final double value = number.doubleValue();
-        if (!Double.isFinite(value)) {
-            throw new IllegalArgumentException(owner + "." + key + " must be finite");
-        }
-        return value;
-    }
-
     private static Map<String, Object> error(final RuntimeException failure) {
         return wave1Error(
                 failure,
@@ -298,32 +254,14 @@ final class McpAutoYureDomain {
     }
 
     private static Map<String, Object> readOutputSchema() {
-        return object(
-                linked(
-                        entry("ok", Map.of("type", "boolean")),
-                        entry("state", strictWave1Schema()),
-                        entry("bindingCount", nonNegativeInteger()),
-                        entry("bindings", Map.of("type", "array", "items", bindingSchema())),
-                        entry("error", Map.of("type", "string")),
-                        entry("message", Map.of("type", "string"))),
-                List.of("ok"));
+        return wave1BindingReadOutputSchema(bindingSchema());
     }
 
     private static Map<String, Object> applyOutputSchema() {
-        return object(
-                linked(
-                        entry("ok", Map.of("type", "boolean")),
-                        entry("operation", Map.of("type", "string", "enum", OPERATIONS)),
-                        entry("deformerId", text(MAX_ID_LENGTH)),
-                        entry("parameterId", text(MAX_ID_LENGTH)),
-                        entry("undoEnvelope", Map.of("type", "string")),
-                        entry("state", strictWave1Schema()),
-                        entry("bindingCount", nonNegativeInteger()),
-                        entry("bindings", Map.of("type", "array", "items", bindingSchema())),
-                        entry("readbackUnavailable", Map.of("type", "boolean")),
-                        entry("error", Map.of("type", "string")),
-                        entry("message", Map.of("type", "string"))),
-                List.of("ok"));
+        return wave1BindingApplyOutputSchema(
+                OPERATIONS,
+                List.of(entry("deformerId", text(MAX_ID_LENGTH)), entry("parameterId", text(MAX_ID_LENGTH))),
+                bindingSchema());
     }
 
     private static Map<String, Object> readDefinition() {
