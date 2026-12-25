@@ -274,6 +274,13 @@ class PermissionCheckedDeformer implements dev.turboism.sdk.cubism.model.Deforme
         facade.runSemanticConfirmed(
                 CubismOperation.UPDATE_DEFORMER_PROPERTIES, delegate.id().value(), delegate::deleteOriginalShape);
     }
+
+    @Override
+    public dev.turboism.sdk.cubism.model.DeformerDeleteAndReflectResult deleteAndReflectToChildren() {
+        facade.requireModelWrite("deformer.deleteAndReflectToChildren");
+        return facade.runSemanticWithOutcome(
+                CubismOperation.MANAGE_DEFORMERS, delegate.id().value(), delegate::deleteAndReflectToChildren);
+    }
 }
 
 final class PermissionCheckedWarpDeformer extends PermissionCheckedDeformer

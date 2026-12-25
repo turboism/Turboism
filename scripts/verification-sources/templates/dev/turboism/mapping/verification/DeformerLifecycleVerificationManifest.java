@@ -213,8 +213,10 @@ public final class DeformerLifecycleVerificationManifest {
     public static final String ADAPTER_SLICE_ID = "${record:cubism-5.3.05-deformer-lifecycle.json:adapterSliceId}";
 
     /** Base capabilities exposed by all reviewed releases (5.0.00+). */
-    public static final Set<String> CAPABILITY_IDS =
-            Set.of("cubism.deformer.lifecycle.reshape", "cubism.deformer.lifecycle.rotation-param");
+    public static final Set<String> CAPABILITY_IDS = Set.of(
+            "cubism.deformer.lifecycle.reshape",
+            "cubism.deformer.lifecycle.rotation-param",
+            "cubism.deformer.lifecycle.delete-and-reflect");
 
     /** Base selector aliases every reviewed version (5.0.00+) must authorise in full. */
     public static final Set<String> REQUIRED_ALIASES = Set.of(
@@ -228,7 +230,26 @@ public final class DeformerLifecycleVerificationManifest {
             "cubism.deformer-lifecycle.warp-reshape.helper.instance",
             "cubism.deformer-lifecycle.warp-reshape.helper.reshape",
             "cubism.deformer-lifecycle.param-utils.class",
-            "cubism.deformer-lifecycle.param-utils.instance");
+            "cubism.deformer-lifecycle.param-utils.instance",
+            "cubism.deformer-lifecycle.model-handler.class",
+            "cubism.deformer-lifecycle.model-handler.delete-and-reflect",
+            "cubism.deformer-lifecycle.model-handler.undo-add-or-remove-deformer.class",
+            "cubism.deformer-lifecycle.deformer-helper.class",
+            "cubism.deformer-lifecycle.deformer-helper.instance",
+            "cubism.deformer-lifecycle.deformer-helper.delete-and-reflect");
+
+    /** Selector aliases for selection-free deformer delete-and-reflect on Cubism 5.0.00+. */
+    public static final Set<String> DELETE_AND_REFLECT_ALIASES = Set.of(
+            "cubism.deformer-lifecycle.model-handler.class",
+            "cubism.deformer-lifecycle.model-handler.delete-and-reflect",
+            "cubism.deformer-lifecycle.model-handler.undo-add-or-remove-deformer.class",
+            "cubism.deformer-lifecycle.deformer-helper.class",
+            "cubism.deformer-lifecycle.deformer-helper.instance",
+            "cubism.deformer-lifecycle.deformer-helper.delete-and-reflect");
+
+    /** Selector alias for ModelHandler empty-deformer cleanup by GUID on Cubism 5.1.00+. */
+    public static final Set<String> DELETE_EMPTY_DEFORMER_V51_ALIASES =
+            Set.of("cubism.deformer-lifecycle.model-handler.delete-empty-deformer-v51");
 
     /** Selector alias for 6-argument rotation-parameter addition on Cubism 5.0.00-5.2.03. */
     public static final Set<String> ROTATION_PARAM_V50_ALIASES =
@@ -289,12 +310,14 @@ public final class DeformerLifecycleVerificationManifest {
             capabilities.add("cubism.deformer.lifecycle.auto-create");
             aliases.addAll(ROTATION_PARAM_V50_ALIASES);
             aliases.addAll(AUTO_CREATE_ALIASES);
+            aliases.addAll(DELETE_EMPTY_DEFORMER_V51_ALIASES);
         } else if (RECORDS_5_2.contains(record)) {
             capabilities.add("cubism.deformer.lifecycle.auto-create");
             capabilities.add("cubism.deformer.lifecycle.original-shape");
             aliases.addAll(ROTATION_PARAM_V50_ALIASES);
             aliases.addAll(AUTO_CREATE_ALIASES);
             aliases.addAll(ORIGINAL_SHAPE_ALIASES);
+            aliases.addAll(DELETE_EMPTY_DEFORMER_V51_ALIASES);
         } else {
             capabilities.add("cubism.deformer.lifecycle.auto-create");
             capabilities.add("cubism.deformer.lifecycle.original-shape");
@@ -303,6 +326,7 @@ public final class DeformerLifecycleVerificationManifest {
             aliases.addAll(AUTO_CREATE_ALIASES);
             aliases.addAll(ORIGINAL_SHAPE_ALIASES);
             aliases.addAll(SMART_EXPAND_ALIASES);
+            aliases.addAll(DELETE_EMPTY_DEFORMER_V51_ALIASES);
         }
         return record.toManifest(ADAPTER_SLICE_ID, Set.copyOf(capabilities), Set.copyOf(aliases));
     }
