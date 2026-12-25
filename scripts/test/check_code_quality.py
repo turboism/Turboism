@@ -357,7 +357,7 @@ RUNTIME_JAVADOC_SUBDOMAINS = (*RUNTIME_JAVADOC_NAMED_SUBDOMAINS, "other")
 
 JAVADOC_RUNTIME_CONSTRUCTOR_BACKLOG_BY_SUBDOMAIN: dict[str, int] = {
     "adapter": 247,
-    "ui": 127,
+    "ui": 126,
     "core": 37,
     "exportsettings": 20,
     "pluginmanagement": 23,
