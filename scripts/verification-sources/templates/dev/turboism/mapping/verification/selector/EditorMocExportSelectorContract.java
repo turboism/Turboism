@@ -109,14 +109,59 @@ public final class EditorMocExportSelectorContract {
             PHYSICS_JSON_CREATE_ALIAS,
             PHYSICS_JSON_FORMAT_ALIAS);
 
+    /** Selector alias for downscaling an exported texture image via {@code CWritableImage.createReduced(int, int)}. */
+    public static final String WRITABLE_IMAGE_CREATE_REDUCED_ALIAS =
+            "cubism.editor-model.writable-image.create-reduced";
+    /** Selector alias for releasing a newly allocated reduced {@code CWritableImage}. */
+    public static final String WRITABLE_IMAGE_FLUSH_ALIAS = "cubism.editor-model.writable-image.flush";
+    /** Selector aliases required when {@code textureScale > 1} is requested. */
+    public static final Set<String> TEXTURE_SCALE_ALIASES =
+            Set.of(WRITABLE_IMAGE_CREATE_REDUCED_ALIAS, WRITABLE_IMAGE_FLUSH_ALIAS);
+
+    /** Selector alias for {@code CMocExportType.SDK}. */
+    public static final String EXPORT_TYPE_SDK_ALIAS = "cubism.editor-model.official-export.export-type-sdk";
+    /** Selector alias for {@code CMocExportType.NIZIMA}. */
+    public static final String EXPORT_TYPE_NIZIMA_ALIAS = "cubism.editor-model.official-export.export-type-nizima";
+    /** Selector aliases for official {@code CMocExportType} constants. */
+    public static final Set<String> EXPORT_TYPE_ALIASES = Set.of(EXPORT_TYPE_SDK_ALIAS, EXPORT_TYPE_NIZIMA_ALIAS);
+
+    /** Selector alias for {@code CModelSource.getModelViewerSetting()}. */
+    public static final String MODEL_VIEWER_SETTING_ALIAS = "cubism.editor-model.official-export.model-viewer-setting";
+    /** Selector alias for {@code ModelViewerSetting.getTrackCursorSettingList()}. */
+    public static final String TRACK_CURSOR_SETTINGS_ALIAS =
+            "cubism.editor-model.official-export.track-cursor-settings";
+    /** Selector alias for {@code TrackCursorSetting.getGuid()}. */
+    public static final String TRACK_CURSOR_GUID_ALIAS = "cubism.editor-model.official-export.track-cursor-guid";
+    /** Selector alias for {@code TrackCursorSetting.getValue()}. */
+    public static final String TRACK_CURSOR_VALUE_ALIAS = "cubism.editor-model.official-export.track-cursor-value";
+    /** Selector alias for {@code TrackCursorSetting.getWeight()}. */
+    public static final String TRACK_CURSOR_WEIGHT_ALIAS = "cubism.editor-model.official-export.track-cursor-weight";
+    /** Selector alias for {@code CModelSource.getParameterSourceSet()}. */
+    public static final String PARAMETER_SOURCE_SET_ALIAS = "cubism.editor-model.model-source.parameter-source-set";
+    /** Selector alias for {@code CParameterSourceSet.get(CParameterGuid)}. */
+    public static final String PARAMETER_SOURCE_SET_GET_ALIAS = "cubism.editor-model.parameter-source-set.get";
+    /** Selector alias for {@code CParameterSource.getId()}. */
+    public static final String PARAMETER_SOURCE_ID_ALIAS = "cubism.editor-model.parameter-source.id";
+    /** Selector aliases required to export {@code .ctc3.json} cursor-tracking metadata. */
+    public static final Set<String> TRACK_CURSOR_JSON_ALIASES = Set.of(
+            MODEL_VIEWER_SETTING_ALIAS,
+            TRACK_CURSOR_SETTINGS_ALIAS,
+            TRACK_CURSOR_GUID_ALIAS,
+            TRACK_CURSOR_VALUE_ALIAS,
+            TRACK_CURSOR_WEIGHT_ALIAS,
+            PARAMETER_SOURCE_SET_ALIAS,
+            PARAMETER_SOURCE_SET_GET_ALIAS,
+            PARAMETER_SOURCE_ID_ALIAS,
+            HIT_AREAS_ID_VALUE_ALIAS);
+
     /**
      * All reviewed Cubism 5.x generations supporting official MOC export.
      *
      * <p>Version-specific capabilities are gated per host:
      * {@code CMocExportSetting.setEnableExtendEdgeColor} is present from {@code 5.0.03} on;
      * {@code CMocExportFormat.V5_03_00} and {@code CMocExportSetting.setExportInvisibleAlias}
-     * are present from {@code 5.3.00} on; ArtMesh display info, UserData, and HitAreas export
-     * are verified across all reviewed releases from {@code 5.0.00} on.</p>
+     * are present from {@code 5.3.00} on; ArtMesh display info, UserData, HitAreas, texture scaling,
+     * export type, and cursor tracking export are verified across all reviewed releases from {@code 5.0.00} on.</p>
      */
     public static final Set<String> SUPPORTED_CUBISM_VERSIONS = ReviewedVersions.since("5.0.00");
 
@@ -159,6 +204,9 @@ public final class EditorMocExportSelectorContract {
         aliases.addAll(USER_DATA_JSON_ALIASES);
         aliases.addAll(PHYSICS_JSON_ALIASES);
         aliases.addAll(MOTION_SYNC_JSON_ALIASES);
+        aliases.addAll(TEXTURE_SCALE_ALIASES);
+        aliases.addAll(EXPORT_TYPE_ALIASES);
+        aliases.addAll(TRACK_CURSOR_JSON_ALIASES);
         NEW_ALIASES = Set.copyOf(aliases);
     }
 

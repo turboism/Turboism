@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.modelinstances;
 
+import dev.turboism.adapter.cubism.optimization.OptimizationRuntimeSignals;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
@@ -200,6 +201,7 @@ public final class ModelInstanceCoalesceBridge implements AutoCloseable {
 
     /** Commits the token captured at entry only after the native body returned normally. */
     void afterUpdate(final Object source) {
+        OptimizationRuntimeSignals.bumpPaletteModelEpoch();
         final ThreadState state = states.get();
         final Token pending = state.pending;
         state.pending = null;
@@ -226,6 +228,7 @@ public final class ModelInstanceCoalesceBridge implements AutoCloseable {
 
     /** Publishes the committed token after the significant-edit timestamp update returns. */
     void afterCommit(final Object editMode) {
+        OptimizationRuntimeSignals.bumpPaletteModelEpoch();
         final ThreadState state = states.get();
         final Token pending = state.pendingCommit;
         state.pendingCommit = null;
@@ -251,6 +254,7 @@ public final class ModelInstanceCoalesceBridge implements AutoCloseable {
 
     /** Undo/redo restore an older model state; no cached token may survive them. */
     void invalidate() {
+        OptimizationRuntimeSignals.bumpPaletteModelEpoch();
         final ThreadState state = states.get();
         state.pending = null;
         state.pendingCommit = null;
@@ -306,6 +310,7 @@ public final class ModelInstanceCoalesceBridge implements AutoCloseable {
      * coalescing is not installed.</p>
      */
     public static void invalidateCurrentThread() {
+        OptimizationRuntimeSignals.bumpPaletteModelEpoch();
         final ModelInstanceCoalesceBridge bridge = ACTIVE.get();
         if (bridge != null) {
             bridge.invalidate();

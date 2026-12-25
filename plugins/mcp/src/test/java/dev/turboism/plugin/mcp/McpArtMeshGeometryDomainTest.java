@@ -12,6 +12,9 @@ import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.ModelId;
 import dev.turboism.sdk.cubism.id.ModelObjectId;
 import dev.turboism.sdk.cubism.id.TextureAtlasId;
+import dev.turboism.sdk.cubism.mesh.automesh.AutoMeshAlgorithm;
+import dev.turboism.sdk.cubism.mesh.automesh.AutoMeshAlgorithmRegistry;
+import dev.turboism.sdk.cubism.mesh.automesh.AutoMeshResult;
 import dev.turboism.sdk.cubism.model.ArtMeshAuthoringSnapshot;
 import dev.turboism.sdk.cubism.model.ArtMeshGeometry;
 import dev.turboism.sdk.cubism.model.ArtMeshTextureInput;
@@ -42,6 +45,7 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Deque;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
@@ -879,15 +883,212 @@ final class McpArtMeshGeometryDomainTest {
         }
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void applyDeclarativeDeduplicatesSharedAtlasReadsWithinRequestAndFallsBackWhenTexturesUnavailable() {
+        final ArtMeshGeometry quad = new ArtMeshGeometry(
+                List.of(new Point2(0, 0), new Point2(160, 0), new Point2(160, 160), new Point2(0, 160)),
+                List.of(new Point2(0, 0), new Point2(1, 0), new Point2(1, 1), new Point2(0, 1)),
+                List.of(0, 1, 2, 0, 2, 3));
+        final TexturePixels atlas0 = syntheticFlowerTexture(160);
+        final TexturePixels atlas1 = syntheticRibbonTexture(160);
+
+        final FakeDrawable dedupA = new FakeDrawable("ArtMeshFlowerA", quad, true, atlas0);
+        final FakeDrawable dedupB = new FakeDrawable("ArtMeshFlowerB", quad, true, atlas0);
+        final FakeDrawable dedupC = new FakeDrawable("ArtMeshRibbonC", quad, true, atlas1);
+        final Map<String, String> atlasByMesh = Map.of(
+                "ArtMeshFlowerA", "atlas-0",
+                "ArtMeshFlowerB", "atlas-0",
+                "ArtMeshRibbonC", "atlas-1");
+        final McpToolCatalog dedupCatalog = domainFor(
+                        List.of(dedupA, dedupB, dedupC),
+                        SelectionQueryService.unavailable(),
+                        null,
+                        atlasByMesh,
+                        AutoMeshAlgorithmRegistry.unavailable())
+                .tools();
+
+        final FakeDrawable fallbackA = new FakeDrawable("ArtMeshFlowerA", quad, true, atlas0);
+        final FakeDrawable fallbackB = new FakeDrawable("ArtMeshFlowerB", quad, true, atlas0);
+        final FakeDrawable fallbackC = new FakeDrawable("ArtMeshRibbonC", quad, true, atlas1);
+        final McpToolCatalog fallbackCatalog = domainFor(
+                        List.of(fallbackA, fallbackB, fallbackC),
+                        SelectionQueryService.unavailable(),
+                        null,
+                        null,
+                        AutoMeshAlgorithmRegistry.unavailable())
+                .tools();
+
+        final Map<String, Object> args = Map.of("applyToAll", true, "dry_run", false);
+        final Map<String, Object> dedupData = (Map<String, Object>) dedupCatalog
+                .call(McpArtMeshGeometryDomain.APPLY_DECLARATIVE, args)
+                .get("structuredContent");
+        final Map<String, Object> fallbackData = (Map<String, Object>) fallbackCatalog
+                .call(McpArtMeshGeometryDomain.APPLY_DECLARATIVE, args)
+                .get("structuredContent");
+
+        assertEquals(Boolean.TRUE, dedupData.get("ok"), dedupData::toString);
+        assertEquals(Boolean.TRUE, dedupData.get("applied"));
+        assertEquals(3, dedupData.get("processedCount"));
+        assertEquals(Boolean.TRUE, fallbackData.get("ok"), fallbackData::toString);
+        assertEquals(3, fallbackData.get("processedCount"));
+
+        assertEquals(
+                1,
+                dedupA.textureReads.get() + dedupB.textureReads.get(),
+                "shared atlas-0 must be read once across both ArtMeshes in one apply_declarative_artmesh call");
+        assertEquals(1, dedupC.textureReads.get(), "distinct atlas-1 must be read once");
+
+        assertEquals(1, fallbackA.textureReads.get(), "fallback must read each mesh independently");
+        assertEquals(1, fallbackB.textureReads.get(), "fallback must read each mesh independently");
+        assertEquals(1, fallbackC.textureReads.get(), "fallback must read each mesh independently");
+
+        assertNotNull(dedupA.replacedGeometry);
+        assertEquals(fallbackA.replacedGeometry, dedupA.replacedGeometry);
+        assertEquals(fallbackB.replacedGeometry, dedupB.replacedGeometry);
+        assertEquals(fallbackC.replacedGeometry, dedupC.replacedGeometry);
+
+        // A second independent request must not retain cached rasters from the previous call.
+        final Map<String, Object> secondCall = (Map<String, Object>) dedupCatalog
+                .call(McpArtMeshGeometryDomain.APPLY_DECLARATIVE, args)
+                .get("structuredContent");
+        assertEquals(Boolean.TRUE, secondCall.get("ok"), secondCall::toString);
+        assertEquals(
+                2,
+                dedupA.textureReads.get() + dedupB.textureReads.get(),
+                "second independent apply_declarative_artmesh call must re-read atlas-0 once");
+        assertEquals(2, dedupC.textureReads.get(), "second independent call must re-read atlas-1 once");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void autoMeshBatchDeduplicatesSharedAtlasReadsAcrossTransactionChunksAndFallsBackWhenTexturesUnavailable() {
+        final ArtMeshGeometry quad = new ArtMeshGeometry(
+                List.of(new Point2(0, 0), new Point2(10, 0), new Point2(10, 10), new Point2(0, 10)),
+                List.of(new Point2(0, 0), new Point2(1, 0), new Point2(1, 1), new Point2(0, 1)),
+                List.of(0, 1, 2, 0, 2, 3));
+        final TexturePixels atlas0 = syntheticFlowerTexture(64);
+        final TexturePixels atlas1 = syntheticRibbonTexture(64);
+
+        final AutoMeshAlgorithm testAlgorithm = new AutoMeshAlgorithm(
+                "test-dedup-algo",
+                "Test Dedup Algo",
+                "Deterministic test algorithm reading texture pixels",
+                List.of(),
+                List.of(),
+                (request, cancel) -> {
+                    final TexturePixels pixels = request.texture().orElseThrow();
+                    final float offset = (pixels.width() + (pixels.argb()[0] & 0xFF)) * 0.01F;
+                    final List<Point2> shifted = request.geometry().positions().stream()
+                            .map(p -> new Point2(p.x() + offset, p.y() + offset))
+                            .toList();
+                    return new AutoMeshResult.Success(
+                            new ArtMeshGeometry(
+                                    shifted,
+                                    request.geometry().uvs(),
+                                    request.geometry().triangleIndices()),
+                            "ok");
+                });
+        final AutoMeshAlgorithmRegistry registry = registryOf(testAlgorithm);
+
+        // Use 35 targets (> AUTO_MESH_BATCH_SIZE = 32) so shared atlases span multiple transaction chunks.
+        final int totalMeshes = 35;
+        final List<FakeDrawable> dedupDrawables = new ArrayList<>(totalMeshes);
+        final List<FakeDrawable> fallbackDrawables = new ArrayList<>(totalMeshes);
+        final Map<String, String> atlasByMesh = new LinkedHashMap<>(totalMeshes);
+        for (int i = 0; i < totalMeshes; i++) {
+            final String id = "ArtMeshBatch_" + i;
+            final boolean isAtlas0 = i % 5 != 4;
+            final TexturePixels tex = isAtlas0 ? atlas0 : atlas1;
+            dedupDrawables.add(new FakeDrawable(id, quad, true, tex));
+            fallbackDrawables.add(new FakeDrawable(id, quad, true, tex));
+            atlasByMesh.put(id, isAtlas0 ? "atlas-0" : "atlas-1");
+        }
+
+        final McpToolCatalog dedupCatalog = domainFor(
+                        dedupDrawables, SelectionQueryService.unavailable(), null, atlasByMesh, registry)
+                .tools();
+        final McpToolCatalog fallbackCatalog = domainFor(
+                        fallbackDrawables, SelectionQueryService.unavailable(), null, null, registry)
+                .tools();
+
+        final Map<String, Object> args = Map.of("applyToAll", true, "algorithmId", "test-dedup-algo");
+        final Map<String, Object> dedupData = (Map<String, Object>)
+                dedupCatalog.call(McpArtMeshGeometryDomain.AUTO_MESH, args).get("structuredContent");
+        final Map<String, Object> fallbackData = (Map<String, Object>)
+                fallbackCatalog.call(McpArtMeshGeometryDomain.AUTO_MESH, args).get("structuredContent");
+
+        assertEquals(Boolean.TRUE, dedupData.get("ok"), dedupData::toString);
+        assertEquals(totalMeshes, dedupData.get("processedCount"));
+        assertEquals(0, dedupData.get("skippedCount"));
+        assertEquals(Boolean.TRUE, fallbackData.get("ok"), fallbackData::toString);
+        assertEquals(totalMeshes, fallbackData.get("processedCount"));
+
+        final int atlas0Reads = dedupDrawables.stream()
+                .filter(d -> "atlas-0".equals(atlasByMesh.get(d.id.value())))
+                .mapToInt(d -> d.textureReads.get())
+                .sum();
+        final int atlas1Reads = dedupDrawables.stream()
+                .filter(d -> "atlas-1".equals(atlasByMesh.get(d.id.value())))
+                .mapToInt(d -> d.textureReads.get())
+                .sum();
+        assertEquals(1, atlas0Reads, "shared atlas-0 must be read once across all transaction chunks");
+        assertEquals(1, atlas1Reads, "shared atlas-1 must be read once across all transaction chunks");
+
+        final int fallbackTotalReads =
+                fallbackDrawables.stream().mapToInt(d -> d.textureReads.get()).sum();
+        assertEquals(totalMeshes, fallbackTotalReads, "fallback must read every mesh independently");
+
+        for (int i = 0; i < totalMeshes; i++) {
+            assertNotNull(dedupDrawables.get(i).replacedGeometry);
+            assertEquals(fallbackDrawables.get(i).replacedGeometry, dedupDrawables.get(i).replacedGeometry);
+        }
+
+        // A second independent request must re-read each atlas once.
+        final Map<String, Object> secondCall = (Map<String, Object>)
+                dedupCatalog.call(McpArtMeshGeometryDomain.AUTO_MESH, args).get("structuredContent");
+        assertEquals(Boolean.TRUE, secondCall.get("ok"), secondCall::toString);
+        final int atlas0ReadsAfterSecond = dedupDrawables.stream()
+                .filter(d -> "atlas-0".equals(atlasByMesh.get(d.id.value())))
+                .mapToInt(d -> d.textureReads.get())
+                .sum();
+        final int atlas1ReadsAfterSecond = dedupDrawables.stream()
+                .filter(d -> "atlas-1".equals(atlasByMesh.get(d.id.value())))
+                .mapToInt(d -> d.textureReads.get())
+                .sum();
+        assertEquals(2, atlas0ReadsAfterSecond, "second independent auto_mesh_batch call must re-read atlas-0 once");
+        assertEquals(2, atlas1ReadsAfterSecond, "second independent auto_mesh_batch call must re-read atlas-1 once");
+    }
+
+    private static AutoMeshAlgorithmRegistry registryOf(final AutoMeshAlgorithm algorithm) {
+        return (AutoMeshAlgorithmRegistry) Proxy.newProxyInstance(
+                AutoMeshAlgorithmRegistry.class.getClassLoader(),
+                new Class<?>[] {AutoMeshAlgorithmRegistry.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "isAvailable" -> true;
+                    case "find" -> algorithm.id().equals(args[0]) ? Optional.of(algorithm) : Optional.empty();
+                    case "parameterValues" -> Map.<String, String>of();
+                    case "algorithms" -> List.of(algorithm);
+                    case "close" -> null;
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
+    }
+
     private static McpArtMeshGeometryDomain domainFor(final List<FakeDrawable> fakeDrawables) {
-        return domainFor(fakeDrawables, SelectionQueryService.unavailable(), null, null);
+        return domainFor(
+                fakeDrawables,
+                SelectionQueryService.unavailable(),
+                null,
+                null,
+                AutoMeshAlgorithmRegistry.unavailable());
     }
 
     private static McpArtMeshGeometryDomain domainFor(
             final List<FakeDrawable> fakeDrawables,
             final SelectionQueryService selectionQuery,
             final AuthoringTransactionService customTransactions) {
-        return domainFor(fakeDrawables, selectionQuery, customTransactions, null);
+        return domainFor(
+                fakeDrawables, selectionQuery, customTransactions, null, AutoMeshAlgorithmRegistry.unavailable());
     }
 
     private static McpArtMeshGeometryDomain domainFor(
@@ -895,6 +1096,20 @@ final class McpArtMeshGeometryDomainTest {
             final SelectionQueryService selectionQuery,
             final AuthoringTransactionService customTransactions,
             final Map<String, String> atlasByMesh) {
+        return domainFor(
+                fakeDrawables,
+                selectionQuery,
+                customTransactions,
+                atlasByMesh,
+                AutoMeshAlgorithmRegistry.unavailable());
+    }
+
+    private static McpArtMeshGeometryDomain domainFor(
+            final List<FakeDrawable> fakeDrawables,
+            final SelectionQueryService selectionQuery,
+            final AuthoringTransactionService customTransactions,
+            final Map<String, String> atlasByMesh,
+            final AutoMeshAlgorithmRegistry autoMeshAlgorithms) {
         final List<Drawable> drawables =
                 fakeDrawables.stream().map(FakeDrawable::proxy).toList();
         final Drawables drawablesProxy = (Drawables) Proxy.newProxyInstance(
@@ -988,7 +1203,11 @@ final class McpArtMeshGeometryDomainTest {
         };
         final McpExecutionBridge execution = new McpExecutionBridge(ui);
         return new McpArtMeshGeometryDomain(
-                facade, selectionQuery, execution, () -> new McpStoredAuthoringDomain.Context(modelProxy, Map.of()));
+                facade,
+                selectionQuery,
+                autoMeshAlgorithms,
+                execution,
+                () -> new McpStoredAuthoringDomain.Context(modelProxy, Map.of()));
     }
 
     private static final class UndoableTransactionHarness implements AuthoringTransactionService {

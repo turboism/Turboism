@@ -1562,6 +1562,283 @@ class ProtectedExportOrchestratorTest {
     }
 
     // ------------------------------------------------------------------
+    // Hash indexing and bounded chunked EDT batching
+    // ------------------------------------------------------------------
+
+    @Test
+    void obfuscatesLargeModelWithSinglePassIndexAndBoundedEdtChunks() throws Exception {
+        final Fixture fixture = new Fixture(tempDir);
+        final FakePart part = fixture.host.original.model.parts.get(0);
+        final int extraMeshes = 260;
+        for (int i = 0; i < extraMeshes; i++) {
+            final String guid = "m-large-" + i;
+            fixture.host.original.model.artMeshes.add(new FakeArtMesh(guid, "meshLarge" + i, "id-large-" + i));
+            part.childGuids.add(guid);
+        }
+        for (int i = 0; i < 6; i++) {
+            final FakePhysicsSettings physics =
+                    new FakePhysicsSettings("phys-guid-" + i, "PhysicsSetting" + i, "Physics Name " + i);
+            physics.inputs.add(new FakePhysicsInput("param-1-guid", 100f, "Angle", false));
+            physics.outputs.add(new FakePhysicsOutput("param-1-guid", 1, 100f, "Angle", false));
+            physics.vertices.add(new FakePhysicsVertex(0f, 0f, 1f, 1f, 1f, 0f));
+            physics.vertices.add(new FakePhysicsVertex(0f, 10f, 0.9f, 0.9f, 1.5f, 10f));
+            fixture.host.original.model.physicsSettings.add(physics);
+            fixture.host.original.model.motionSyncSettings.add(
+                    new FakeMotionSyncSettings("ms-guid-" + i, "MotionSync" + i, "Motion Sync " + i, 100 + i));
+        }
+
+        final ProtectedExportOrchestrator orchestrator = fixture.orchestrator();
+        assertTrue(orchestrator.requestExport(fixture.outerDialog, fixture.planner));
+        final ProtectedExportOrchestrator.Report report = fixture.awaitReport();
+
+        assertTrue(
+                report.published(), "expected published report: " + report.failureKey() + " " + report.failureDetail());
+        assertTrue(report.originalRestored());
+        assertTrue(report.cleanupErrors().isEmpty());
+
+        final int totalMeshes = fixture.host.copy.model.artMeshes.size();
+        assertEquals(2 + extraMeshes, totalMeshes);
+        // allArtMeshes must stay O(1) across the whole export (preflight census, copy census,
+        // obfuscate index build, obfuscate post-check, post-mutation census), never O(M).
+        assertTrue(
+                fixture.host.allArtMeshesCalls.get() <= 10,
+                "expected O(1) allArtMeshes calls, got " + fixture.host.allArtMeshesCalls.get());
+        // Settings lists are indexed once during obfuscation rather than once per setting.
+        assertTrue(
+                fixture.host.allPhysicsSettingsCalls.get() <= 6,
+                "expected O(1) allPhysicsSettings calls, got " + fixture.host.allPhysicsSettingsCalls.get());
+        assertTrue(
+                fixture.host.allMotionSyncSettingsCalls.get() <= 6,
+                "expected O(1) allMotionSyncSettings calls, got " + fixture.host.allMotionSyncSettingsCalls.get());
+        // Total EDT calls must be bounded by chunk count rather than scaling linearly with M.
+        assertTrue(
+                fixture.edtCallCount.get() < 60,
+                "expected bounded EDT calls for " + totalMeshes + " meshes, got " + fixture.edtCallCount.get());
+
+        assertTrue(fixture.host.copy.model.artMeshes.stream()
+                .allMatch(mesh ->
+                        mesh.name.matches("ArtMesh_[0-9a-f]{16,}") && mesh.drawableId.matches("@[0-9a-f]{16,}")));
+        assertTrue(fixture.host.copy.model.physicsSettings.stream()
+                .map(FakePhysicsSettings.class::cast)
+                .allMatch(s -> s.name.matches("Physics_[0-9a-f]{16,}") && s.id.matches("PhysicsId_[0-9a-f]{16,}")));
+        assertTrue(fixture.host.copy.model.motionSyncSettings.stream()
+                .map(FakeMotionSyncSettings.class::cast)
+                .allMatch(
+                        s -> s.name.matches("MotionSync_[0-9a-f]{16,}") && s.id.matches("MotionSyncId_[0-9a-f]{16,}")));
+        orchestrator.close();
+    }
+
+    @Test
+    void capturesBehaviorSnapshotWithSingleParameterIndexAndChunkedEquivalence() throws Exception {
+        final Path chunkedDir = Files.createDirectories(tempDir.resolve("chunked"));
+        final Path unchunkedDir = Files.createDirectories(tempDir.resolve("unchunked"));
+
+        final Fixture chunked = new Fixture(chunkedDir);
+        final Fixture unchunked = new Fixture(unchunkedDir);
+        populateMultiParameterModel(chunked);
+        populateMultiParameterModel(unchunked);
+        chunked.behaviorSampleChunkSize = 8;
+        unchunked.behaviorSampleChunkSize = 1000;
+
+        final ProtectedExportOrchestrator chunkedOrch = chunked.orchestrator();
+        assertTrue(chunkedOrch.requestExport(chunked.outerDialog, chunked.planner));
+        final ProtectedExportOrchestrator.Report chunkedReport = chunked.awaitReport();
+        assertTrue(
+                chunkedReport.published(),
+                "expected chunked publish: " + chunkedReport.failureKey() + " " + chunkedReport.failureDetail());
+
+        final ProtectedExportOrchestrator unchunkedOrch = unchunked.orchestrator();
+        assertTrue(unchunkedOrch.requestExport(unchunked.outerDialog, unchunked.planner));
+        final ProtectedExportOrchestrator.Report unchunkedReport = unchunked.awaitReport();
+        assertTrue(
+                unchunkedReport.published(),
+                "expected unchunked publish: " + unchunkedReport.failureKey() + " " + unchunkedReport.failureDetail());
+
+        // host.liveParameters must be called exactly once per captureBehaviorSnapshot (2 total).
+        assertEquals(2, chunked.host.liveParametersCalls.get());
+        assertEquals(2, unchunked.host.liveParametersCalls.get());
+        // Chunked execution (64 samples / 8 = 8 chunks per snapshot vs 1 chunk) uses 14 more EDT calls.
+        assertEquals(unchunked.edtCallCount.get() + 14, chunked.edtCallCount.get());
+
+        final ProtectedExportStaging.BehaviorSnapshot chunkedSnap = chunkedOrch.lastCapturedBehaviorForTest();
+        final ProtectedExportStaging.BehaviorSnapshot unchunkedSnap = unchunkedOrch.lastCapturedBehaviorForTest();
+        assertNotNull(chunkedSnap);
+        assertNotNull(unchunkedSnap);
+        assertEquals(64, chunkedSnap.samples().size());
+        assertEquals(unchunkedSnap.samples(), chunkedSnap.samples());
+        assertEquals(unchunkedSnap.baseline().keySet(), chunkedSnap.baseline().keySet());
+        for (String key : unchunkedSnap.baseline().keySet()) {
+            org.junit.jupiter.api.Assertions.assertArrayEquals(
+                    unchunkedSnap.baseline().get(key), chunkedSnap.baseline().get(key));
+        }
+        assertEquals(unchunkedSnap.frames().size(), chunkedSnap.frames().size());
+        for (int i = 0; i < unchunkedSnap.frames().size(); i++) {
+            final var expectedFrame = unchunkedSnap.frames().get(i);
+            final var actualFrame = chunkedSnap.frames().get(i);
+            assertEquals(expectedFrame.keySet(), actualFrame.keySet());
+            for (String key : expectedFrame.keySet()) {
+                org.junit.jupiter.api.Assertions.assertArrayEquals(expectedFrame.get(key), actualFrame.get(key));
+            }
+        }
+        chunkedOrch.close();
+        unchunkedOrch.close();
+    }
+
+    @Test
+    void abortsObfuscationMidChunkAndPreservesOriginalInvariants() throws Exception {
+        final Fixture fixture = new Fixture(tempDir);
+        addExtraArtMeshes(fixture, 10);
+        fixture.obfuscateChunkSize = 3;
+        final ProtectedExportOrchestrator orchestrator = fixture.orchestrator();
+        fixture.host.onSetDrawableId = call -> {
+            if (call == 3) {
+                orchestrator.abortActiveSessionForTest();
+            }
+        };
+
+        assertTrue(orchestrator.requestExport(fixture.outerDialog, fixture.planner));
+        final ProtectedExportOrchestrator.Report report = fixture.awaitReport();
+
+        assertEquals(ProtectedExportOrchestrator.NOT_ADMITTED_KEY, report.failureKey());
+        assertFalse(report.published());
+        assertEquals(3, fixture.host.setDrawableIdCalls.get(), "subsequent obfuscation chunks must not run");
+        assertTrue(report.originalRestored());
+        assertTrue(report.cleanupErrors().isEmpty());
+        orchestrator.close();
+    }
+
+    @Test
+    void abortsObfuscationOnHostGenerationChangeMidChunk() throws Exception {
+        final Fixture fixture = new Fixture(tempDir);
+        addExtraArtMeshes(fixture, 10);
+        fixture.obfuscateChunkSize = 3;
+        fixture.host.onSetDrawableId = call -> {
+            if (call == 3) {
+                fixture.hostGeneration.incrementAndGet();
+            }
+        };
+
+        final ProtectedExportOrchestrator orchestrator = fixture.orchestrator();
+        assertTrue(orchestrator.requestExport(fixture.outerDialog, fixture.planner));
+        final ProtectedExportOrchestrator.Report report = fixture.awaitReport();
+
+        assertEquals(ProtectedExportOrchestrator.NOT_ADMITTED_KEY, report.failureKey());
+        assertFalse(report.published());
+        assertEquals(3, fixture.host.setDrawableIdCalls.get(), "subsequent obfuscation chunks must not run");
+        assertTrue(report.originalRestored());
+        assertTrue(report.cleanupErrors().isEmpty());
+        orchestrator.close();
+    }
+
+    @Test
+    void abortsBehaviorCaptureMidChunkRestoresPriorValuesAndEvaluates() throws Exception {
+        final Fixture fixture = new Fixture(tempDir);
+        populateMultiParameterModel(fixture);
+        fixture.host.copyParameterStartsOffDefault = true;
+        fixture.behaviorSampleChunkSize = 4;
+        final ProtectedExportOrchestrator orchestrator = fixture.orchestrator();
+        // Call 1 = baseline, calls 2..5 = chunk 1 (4 samples). Abort after chunk 1.
+        fixture.host.onEvaluateModelInstance = call -> {
+            if (call == 5) {
+                orchestrator.abortActiveSessionForTest();
+            }
+        };
+
+        assertTrue(orchestrator.requestExport(fixture.outerDialog, fixture.planner));
+        final ProtectedExportOrchestrator.Report report = fixture.awaitReport();
+
+        assertEquals(ProtectedExportOrchestrator.NOT_ADMITTED_KEY, report.failureKey());
+        assertFalse(report.published());
+        // 1 baseline + 4 chunk-1 samples + 1 finally recovery evaluation = 6.
+        assertEquals(6, fixture.host.evaluateModelInstanceCalls.get());
+        for (FakeParameter parameter : fixture.host.copy.model.parameters) {
+            assertEquals(
+                    parameter.max,
+                    parameter.currentValue,
+                    "parameter " + parameter.id + " must be restored to priorValue after abort");
+        }
+        assertTrue(report.originalRestored());
+        assertTrue(report.cleanupErrors().isEmpty());
+        orchestrator.close();
+    }
+
+    @Test
+    void abortsBehaviorCaptureOnHostGenerationChangeMidChunkWithoutStaleRestore() throws Exception {
+        final Fixture fixture = new Fixture(tempDir);
+        populateMultiParameterModel(fixture);
+        fixture.host.copyParameterStartsOffDefault = true;
+        fixture.behaviorSampleChunkSize = 4;
+        fixture.host.onEvaluateModelInstance = call -> {
+            if (call == 5) {
+                fixture.hostGeneration.incrementAndGet();
+            }
+        };
+
+        final ProtectedExportOrchestrator orchestrator = fixture.orchestrator();
+        assertTrue(orchestrator.requestExport(fixture.outerDialog, fixture.planner));
+        final ProtectedExportOrchestrator.Report report = fixture.awaitReport();
+
+        assertEquals(ProtectedExportOrchestrator.NOT_ADMITTED_KEY, report.failureKey());
+        assertFalse(report.published());
+        // Generation changed at call 5; subsequent chunks and stale finally restore must not evaluate.
+        assertEquals(5, fixture.host.evaluateModelInstanceCalls.get());
+        assertTrue(report.originalRestored());
+        assertTrue(report.cleanupErrors().isEmpty());
+        orchestrator.close();
+    }
+
+    @Test
+    void restoresPriorValuesAndEvaluatesWhenBehaviorSampleEvaluationThrows() throws Exception {
+        final Fixture fixture = new Fixture(tempDir);
+        populateMultiParameterModel(fixture);
+        fixture.host.copyParameterStartsOffDefault = true;
+        fixture.behaviorSampleChunkSize = 4;
+        // Call 1 = baseline, calls 2..5 = chunk 1, call 6 = first sample of chunk 2 -> throw.
+        fixture.host.onEvaluateModelInstance = call -> {
+            if (call == 6) {
+                throw new IllegalStateException("injected-eval-failure");
+            }
+        };
+
+        final ProtectedExportOrchestrator orchestrator = fixture.orchestrator();
+        assertTrue(orchestrator.requestExport(fixture.outerDialog, fixture.planner));
+        final ProtectedExportOrchestrator.Report report = fixture.awaitReport();
+
+        assertEquals(ProtectedExportOrchestrator.Phase.FAILED, report.reached());
+        assertFalse(report.published());
+        // 1 baseline + 4 chunk-1 samples + 1 throwing chunk-2 sample + 1 finally recovery evaluation = 7.
+        assertEquals(7, fixture.host.evaluateModelInstanceCalls.get());
+        for (FakeParameter parameter : fixture.host.copy.model.parameters) {
+            assertEquals(
+                    parameter.max,
+                    parameter.currentValue,
+                    "parameter " + parameter.id + " must be restored to priorValue after exception");
+        }
+        assertTrue(report.originalRestored());
+        assertTrue(report.cleanupErrors().isEmpty());
+        orchestrator.close();
+    }
+
+    private static void addExtraArtMeshes(final Fixture fixture, final int count) {
+        final FakePart part = fixture.host.original.model.parts.get(0);
+        for (int i = 0; i < count; i++) {
+            final String guid = "m-extra-" + i;
+            fixture.host.original.model.artMeshes.add(new FakeArtMesh(guid, "meshExtra" + i, "id-extra-" + i));
+            part.childGuids.add(guid);
+        }
+    }
+
+    private static void populateMultiParameterModel(final Fixture fixture) {
+        final List<FakeBinding> extraBindings = new ArrayList<>();
+        for (int p = 2; p <= 20; p++) {
+            final String paramId = String.format("param-%02d", p);
+            fixture.host.original.model.parameters.add(new FakeParameter(paramId, -1f, 1f, 0f, false));
+            extraBindings.add(new FakeBinding(paramId, List.of(-0.5f, 0f, 0.5f)));
+        }
+        fixture.host.original.model.artMeshes.get(0).bindings.addAll(extraBindings);
+    }
+
+    // ------------------------------------------------------------------
     // Fixture: fake host, inline EDT, blocking report queue
     // ------------------------------------------------------------------
 
