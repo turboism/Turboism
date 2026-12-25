@@ -113,7 +113,17 @@ final class MeshEditTopologyPatcher {
 
     private static final int UNSET = -1;
 
+    private static volatile boolean editableMeshPatched;
+
     private MeshEditTopologyPatcher() {}
+
+    static boolean isEditableMeshPatched() {
+        return editableMeshPatched;
+    }
+
+    static void setEditableMeshPatched(final boolean patched) {
+        editableMeshPatched = patched;
+    }
 
     static boolean supports(final String internalName) {
         return TRIANGULATION_G_INTERNAL.equals(internalName)
@@ -341,7 +351,9 @@ final class MeshEditTopologyPatcher {
                     }
                 },
                 ClassReader.SKIP_FRAMES);
-        return writer.toByteArray();
+        final byte[] patched = writer.toByteArray();
+        editableMeshPatched = true;
+        return patched;
     }
 
     private static EditableMesh2Survey surveyGEditableMesh2(final ClassReader reader) {

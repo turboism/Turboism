@@ -67,13 +67,12 @@ public final class ArchiveReadBridge {
     private static final int SHIFT_TWO_BYTES = 16;
     private static final int SHIFT_THREE_BYTES = 24;
     private static final int ONE_BYTE_PROBE = 1;
-    private static final int MIN_RAW_INFLATER_POOL_CAPACITY = 1;
-    private static final int MAX_RAW_INFLATER_POOL_CAPACITY = 8;
+    private static final int MIN_INFLATER_POOL_CAPACITY = 1;
+    private static final int MAX_INFLATER_POOL_CAPACITY = 8;
 
     static final int RAW_INFLATER_POOL_CAPACITY = Math.max(
-            MIN_RAW_INFLATER_POOL_CAPACITY,
-            Math.min(MAX_RAW_INFLATER_POOL_CAPACITY, Runtime.getRuntime().availableProcessors()));
-
+            MIN_INFLATER_POOL_CAPACITY,
+            Math.min(MAX_INFLATER_POOL_CAPACITY, Runtime.getRuntime().availableProcessors()));
     private static final ArrayBlockingQueue<Inflater> RAW_INFLATER_POOL =
             new ArrayBlockingQueue<>(RAW_INFLATER_POOL_CAPACITY);
     private static final Map<Object, ArchivePrefetchSession> PREFETCH_SESSIONS =

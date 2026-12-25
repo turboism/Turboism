@@ -1397,6 +1397,229 @@ public class ModelUpdateSkipBridgeTest {
         }
     }
 
+    @Test
+    void activeFramesShortCircuitBeforeReadingAppSettingAndRecoverImmediately() throws Exception {
+        Loader loader = host();
+        World world = new World(loader);
+        var appSettingInstanceField = loader.of(N + "setting/AppSetting").getField("INSTANCE");
+        try (ModelUpdateSkipBridge bridge = new ModelUpdateSkipBridge(T5303, loader)) {
+            bridge.install();
+            withProperties(
+                    ModelUpdateSkipBridge.ENABLE_PROPERTY, "true", ModelUpdateSkipBridge.TIMING_PROPERTY, "true");
+            try {
+                // Verify each self-disqualifying active condition short-circuits before AppSetting,
+                // records the expected reject counter on transition from a valid baseline,
+                // records NO_BASELINE on subsequent active frames without promoting pendingFrame,
+                // maintains predicateNanos/predicateMaxNanos, and recovers immediately when inactive.
+                record ActiveCase(
+                        String name,
+                        String expectedRejectKey,
+                        Runnable activate,
+                        Runnable deactivate,
+                        java.util.function.Supplier<Object[]> argsSupplier) {}
+
+                Object editMode = field(world.view, "editMode");
+                Object develop = field(world.view, "develop");
+                List<ActiveCase> cases = List.of(
+                        new ActiveCase(
+                                "modelEditing",
+                                "reject.TEMPORAL_MODE_ACTIVE",
+                                () -> set(world.source, "editing", true),
+                                () -> set(world.source, "editing", false),
+                                world::args),
+                        new ActiveCase(
+                                "editModeEditing",
+                                "reject.TEMPORAL_MODE_ACTIVE",
+                                () -> set(editMode, "editing", true),
+                                () -> set(editMode, "editing", false),
+                                world::args),
+                        new ActiveCase(
+                                "randomPoseAnimation",
+                                "reject.TEMPORAL_MODE_ACTIVE",
+                                () -> set(world.view, "z1", true),
+                                () -> set(world.view, "z1", false),
+                                world::args),
+                        new ActiveCase(
+                                "externalAppAnimation",
+                                "reject.TEMPORAL_MODE_ACTIVE",
+                                () -> set(world.view, "z2", true),
+                                () -> set(world.view, "z2", false),
+                                world::args),
+                        new ActiveCase(
+                                "recording",
+                                "reject.TEMPORAL_MODE_ACTIVE",
+                                () -> set(world.view, "z3", true),
+                                () -> set(world.view, "z3", false),
+                                world::args),
+                        new ActiveCase(
+                                "formAnimationGate",
+                                "reject.TEMPORAL_MODE_ACTIVE",
+                                () -> set(world.formAnimation, "z", true),
+                                () -> set(world.formAnimation, "z", false),
+                                world::args),
+                        new ActiveCase(
+                                "developSettingH",
+                                "reject.TEMPORAL_MODE_ACTIVE",
+                                () -> set(develop, "h", true),
+                                () -> set(develop, "h", false),
+                                world::args),
+                        new ActiveCase(
+                                "developSettingK",
+                                "reject.TEMPORAL_MODE_ACTIVE",
+                                () -> set(develop, "k", true),
+                                () -> set(develop, "k", false),
+                                world::args),
+                        new ActiveCase(
+                                "updateContextA",
+                                "reject.SELECTION_MODE_ACTIVE",
+                                () -> set(world.ax, "a", true),
+                                () -> set(world.ax, "a", false),
+                                world::args),
+                        new ActiveCase(
+                                "contextParamPresent", "reject.CONTEXT_PARAM_PRESENT", () -> {}, () -> {}, () -> {
+                                    Object[] args = world.args();
+                                    args[6] = new Object();
+                                    return args;
+                                }),
+                        new ActiveCase(
+                                "mutableAliasStack",
+                                "reject.MUTABLE_STACKS",
+                                () -> set(world.ax, "l", new ArrayList<>(List.of(new Object()))),
+                                () -> set(world.ax, "l", new ArrayList<>()),
+                                world::args),
+                        new ActiveCase(
+                                "mutableRenderCodes",
+                                "reject.MUTABLE_STACKS",
+                                () -> set(world.ax, "n", new ArrayList<>(List.of(new Object()))),
+                                () -> set(world.ax, "n", new ArrayList<>()),
+                                world::args));
+
+                // Establish initial baseline.
+                assertFalse(predicate().test(world.args()));
+                after().accept(world.model);
+                assertTrue(predicate().test(world.args()));
+
+                for (ActiveCase activeCase : cases) {
+                    Map<String, Long> before = bridge.snapshot();
+                    long beforeReadSamples = before.get("readFrameSamples");
+                    long beforeDecisionSamples = before.get("decisionSamples");
+                    long beforeReject = before.get(activeCase.expectedRejectKey());
+                    long beforeNoBaseline = before.get("reject.NO_BASELINE");
+                    long beforePredicateNanos = before.get("predicateNanos");
+
+                    // Poison AppSetting.INSTANCE so reaching readFrame's AppSetting reads would fail.
+                    appSettingInstanceField.set(null, null);
+                    activeCase.activate().run();
+                    try {
+                        // First active frame transitions from valid baseline -> specific blocker reject.
+                        assertFalse(
+                                predicate().test(activeCase.argsSupplier().get()),
+                                activeCase.name() + ": active frame must not skip");
+                        after().accept(world.model);
+
+                        Map<String, Long> afterFirst = bridge.snapshot();
+                        assertEquals(
+                                0L,
+                                (long) afterFirst.get("failures"),
+                                activeCase.name() + ": short-circuit must not dereference AppSetting");
+                        assertEquals(
+                                beforeReadSamples,
+                                (long) afterFirst.get("readFrameSamples"),
+                                activeCase.name() + ": short-circuit must bypass full readFrame");
+                        assertEquals(
+                                beforeDecisionSamples,
+                                (long) afterFirst.get("decisionSamples"),
+                                activeCase.name() + ": short-circuit must bypass UnchangedFramePredicate.check");
+                        assertEquals(
+                                beforeReject + 1L,
+                                (long) afterFirst.get(activeCase.expectedRejectKey()),
+                                activeCase.name() + ": must record expected reject reason when baseline existed");
+                        assertTrue(
+                                afterFirst.get("predicateNanos") > beforePredicateNanos,
+                                activeCase.name() + ": timing must still record predicateNanos on short-circuit");
+                        assertTrue(
+                                afterFirst.get("predicateMaxNanos") > 0L,
+                                activeCase.name() + ": timing must still record predicateMaxNanos on short-circuit");
+
+                        // Second active frame after updateCompleted: no invalid baseline was promoted -> NO_BASELINE.
+                        assertFalse(
+                                predicate().test(activeCase.argsSupplier().get()),
+                                activeCase.name() + ": consecutive active frame must not skip");
+                        after().accept(world.model);
+
+                        Map<String, Long> afterSecond = bridge.snapshot();
+                        assertEquals(0L, (long) afterSecond.get("failures"), activeCase.name());
+                        assertEquals(beforeReadSamples, (long) afterSecond.get("readFrameSamples"), activeCase.name());
+                        assertEquals(
+                                beforeNoBaseline + 1L,
+                                (long) afterSecond.get("reject.NO_BASELINE"),
+                                activeCase.name() + ": active frame must not promote invalid baseline");
+                    } finally {
+                        activeCase.deactivate().run();
+                        appSettingInstanceField.set(null, world.appSetting);
+                    }
+
+                    // Exiting active mode immediately re-establishes baseline on first idle frame and skips on next.
+                    assertFalse(
+                            predicate().test(world.args()),
+                            activeCase.name() + ": first idle frame after active mode establishes baseline");
+                    after().accept(world.model);
+                    assertTrue(
+                            predicate().test(world.args()),
+                            activeCase.name() + ": second idle frame after active mode skips");
+                }
+            } finally {
+                appSettingInstanceField.set(null, world.appSetting);
+                PropertiesBackup.revert();
+            }
+        }
+    }
+
+    @Test
+    void shortCircuitPreservesMalformedAndMissingRequiredStateSemantics() throws Exception {
+        Loader loader = host();
+        World world = new World(loader);
+        var appSettingInstanceField = loader.of(N + "setting/AppSetting").getField("INSTANCE");
+        try (ModelUpdateSkipBridge bridge = new ModelUpdateSkipBridge(T5303, loader)) {
+            bridge.install();
+            withProperties(ModelUpdateSkipBridge.ENABLE_PROPERTY, "true");
+            try {
+                // Malformed args without baseline still record MISSING_REQUIRED_STATE and reset parameterCount.
+                appSettingInstanceField.set(null, null);
+                assertFalse(predicate().test(null));
+                assertFalse(predicate().test(new Object[] {world.updater}));
+                Map<String, Long> malformedStats = bridge.snapshot();
+                assertEquals(0L, (long) malformedStats.get("failures"));
+                assertEquals(2L, (long) malformedStats.get("reject.MISSING_REQUIRED_STATE"));
+                assertEquals(-1L, (long) malformedStats.get("parameterCount"));
+
+                // Missing required references without baseline record NO_BASELINE without touching AppSetting.
+                Object[] missingModel = world.args();
+                missingModel[2] = null;
+                assertFalse(predicate().test(missingModel));
+                assertEquals(0L, (long) bridge.snapshot().get("failures"));
+                assertEquals(1L, (long) bridge.snapshot().get("reject.NO_BASELINE"));
+
+                // Establish a valid baseline, then verify missing required references record MISSING_REQUIRED_STATE.
+                appSettingInstanceField.set(null, world.appSetting);
+                assertFalse(predicate().test(world.args()));
+                after().accept(world.model);
+                assertTrue(predicate().test(world.args()));
+
+                appSettingInstanceField.set(null, null);
+                Object[] missingUpdate = world.args();
+                missingUpdate[4] = null;
+                assertFalse(predicate().test(missingUpdate));
+                Map<String, Long> missingWithBaseline = bridge.snapshot();
+                assertEquals(0L, (long) missingWithBaseline.get("failures"));
+                assertEquals(3L, (long) missingWithBaseline.get("reject.MISSING_REQUIRED_STATE"));
+            } finally {
+                appSettingInstanceField.set(null, world.appSetting);
+                PropertiesBackup.revert();
+            }
+        }
+    }
+
     private static void fireProjectLifecycle(
             final ProjectFileLifecycleCoordinator lifecycle,
             final ProjectFileOperationType type,

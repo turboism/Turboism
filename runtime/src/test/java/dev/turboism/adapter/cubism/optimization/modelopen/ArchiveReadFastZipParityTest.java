@@ -134,18 +134,20 @@ final class ArchiveReadFastZipParityTest {
     @Test
     void doesNotRetainThreadLocalInflaterField() {
         for (final Field field : ArchiveReadBridge.class.getDeclaredFields()) {
-            assertFalse(
-                    ThreadLocal.class.isAssignableFrom(field.getType()),
-                    "ArchiveReadBridge must not retain a static ThreadLocal Inflater: " + field.getName());
+            if (ThreadLocal.class.isAssignableFrom(field.getType())) {
+                assertFalse(
+                        field.getGenericType().getTypeName().contains("Inflater"),
+                        "ArchiveReadBridge must not retain a ThreadLocal<Inflater> field: " + field.getName());
+            }
         }
     }
 
     @Test
-    void concurrentDeflatedExtractionsKeepRawInflaterPoolBoundedAndByteIdentical() throws Exception {
-        final byte[] payload = "CubismConcurrentInflate_0123456789ABCDEF\n"
+    void concurrentDeflatedExtractionsReuseBoundedRawInflaterPoolAndStayByteIdentical() throws Exception {
+        final byte[] payload = "ConcurrentRawInflate_0123456789ABCDEF\n"
                 .repeat(PAYLOAD_REPEAT_COUNT)
                 .getBytes(StandardCharsets.UTF_8);
-        final byte[] zipBytes = buildDeflatedZip("concurrent.xml", payload, null);
+        final byte[] zipBytes = buildDeflatedZip("concurrent.xml", payload, "pool-test");
 
         final int callers = Math.max(16, ArchiveReadBridge.RAW_INFLATER_POOL_CAPACITY * 2);
         final ExecutorService executor = Executors.newFixedThreadPool(callers);
@@ -163,16 +165,16 @@ final class ArchiveReadFastZipParityTest {
                 }));
             }
             for (final Future<byte[]> future : futures) {
-                assertArrayEquals(payload, future.get(), "Concurrent ZIP extractions must stay byte-identical");
+                assertArrayEquals(payload, future.get(), "Concurrent deflated ZIP extraction must stay byte-identical");
             }
         } finally {
             executor.shutdownNow();
         }
 
-        final int pooledAfterBurst = ArchiveReadBridge.pooledRawInflaterCount();
-        assertTrue(pooledAfterBurst >= 1, "Raw inflater pool must retain reusable instances after burst");
+        final int pooled = ArchiveReadBridge.pooledRawInflaterCount();
+        assertTrue(pooled >= 1, "Raw inflater pool must retain reusable instances after concurrent burst");
         assertTrue(
-                pooledAfterBurst <= ArchiveReadBridge.RAW_INFLATER_POOL_CAPACITY,
+                pooled <= ArchiveReadBridge.RAW_INFLATER_POOL_CAPACITY,
                 "Raw inflater pool must stay capped at RAW_INFLATER_POOL_CAPACITY");
     }
 
@@ -207,7 +209,7 @@ final class ArchiveReadFastZipParityTest {
         final Inflater failingReset = new Inflater(true) {
             @Override
             public void reset() {
-                throw new IllegalStateException("simulated reset failure");
+                throw new IllegalStateException("simulated raw reset failure");
             }
 
             @Override

@@ -926,8 +926,8 @@ final class PythonSdkEndToEndIntegrationTest {
 
             final PythonHostConfiguration config = PythonHostConfiguration.resolve(home);
             try (PythonHostManager host = new PythonHostManager(config, ignored -> {})) {
-                assertNull(host.resolveGatewaySession(Map.of("t", "TXB")));
-                assertNull(host.resolveGatewaySession(Map.of("t", "INV", "owner", "exec:unknown")));
+                assertNull(host.resolveGatewaySession(null, Map.of("t", "TXB")));
+                assertNull(host.resolveGatewaySession(null, Map.of("t", "INV", "owner", "exec:unknown")));
             }
         } finally {
             scope.close();
