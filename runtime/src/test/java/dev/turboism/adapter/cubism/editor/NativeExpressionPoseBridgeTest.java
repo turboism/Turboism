@@ -297,6 +297,184 @@ final class NativeExpressionPoseBridgeTest {
         assertEquals(0, NativeOwWindowController.lifecycleWaiterCountForTest());
     }
 
+    @Test
+    void windowAndProjectLifecycleAreEventDrivenAndLeakFree() {
+        final OwExpressionPoseHostProfile profile = OwExpressionPoseHostProfile.requireVersion("5.3.05");
+        final AtomicReference<NativeOwWindowController.LiveOwSession> ref = new AtomicReference<>();
+        final FakeV2AppProject appProject = new FakeV2AppProject(new ArrayList<>(), null);
+        final FakeV2Project project = new FakeV2Project("/tmp/initial.model3.json", appProject);
+        final NativeOwWindowController.LiveOwSession openNoProject =
+                new NativeOwWindowController.LiveOwSession(new Object(), new Object(), null, null, null, null);
+        final NativeOwWindowController.LiveOwSession loadedSession =
+                new NativeOwWindowController.LiveOwSession(new Object(), new Object(), project, null, null, null);
+
+        final NativeExpressionPoseBridge.LifecycleDriver driver = new NativeExpressionPoseBridge.LifecycleDriver() {
+            @Override
+            public void openWindow(final NativeOwWindowController.LiveOwSession existingSession) {
+                CompletableFuture.runAsync(() -> {
+                    ref.set(openNoProject);
+                    NativeOwWindowController.notifyLifecycleWaiters();
+                });
+            }
+
+            @Override
+            public void closeWindow(final NativeOwWindowController.LiveOwSession existingSession) {
+                CompletableFuture.runAsync(() -> {
+                    ref.set(null);
+                    NativeOwWindowController.notifyLifecycleWaiters();
+                });
+            }
+
+            @Override
+            public void openProject(final File model3JsonFile) {
+                CompletableFuture.runAsync(() -> {
+                    project.setModel3JsonFilePath(model3JsonFile.getPath());
+                    ref.set(loadedSession);
+                    NativeOwWindowController.notifyLifecycleWaiters();
+                });
+            }
+        };
+
+        final NativeExpressionPoseService service = NativeExpressionPoseBridge.forTesting(
+                        profile, ref::get, driver, 2_000L)
+                .asService();
+
+        assertFalse(service.windowState().open());
+        final ViewerWindowState opened = service.openWindow();
+        assertTrue(opened.open());
+        assertFalse(opened.projectLoaded());
+        assertEquals(0, NativeOwWindowController.lifecycleWaiterCountForTest());
+
+        final ViewerWindowState loaded = service.openProject(Path.of("/tmp/demo.model3.json"));
+        assertTrue(loaded.open());
+        assertTrue(loaded.projectLoaded());
+        assertEquals("/tmp/demo.model3.json", loaded.projectPath());
+        assertEquals(0, NativeOwWindowController.lifecycleWaiterCountForTest());
+
+        service.saveProject();
+        assertEquals(new File("/tmp/demo.model3.json"), project.lastSavedFile);
+
+        final ViewerWindowState savedAs = service.saveProjectAs(Path.of("/tmp/demo_copy.model3.json"));
+        assertEquals("/tmp/demo_copy.model3.json", savedAs.projectPath());
+        assertEquals(new File("/tmp/demo_copy.model3.json"), project.lastSavedFile);
+
+        final ViewerWindowState closed = service.closeWindow();
+        assertFalse(closed.open());
+        assertFalse(closed.projectLoaded());
+        assertEquals(0, NativeOwWindowController.lifecycleWaiterCountForTest());
+    }
+
+    @Test
+    void v1AssetLifecycleSupportsCreateImportAndDeleteForExpressionsAndPose() {
+        for (final String version : List.of("5.0.00", "5.1.03")) {
+            final OwExpressionPoseHostProfile profile = OwExpressionPoseHostProfile.requireVersion(version);
+            final FakeV1Project project = new FakeV1Project("/tmp/v1.model3.json", new ArrayList<>(), null);
+            final FakeV1UiModel uiModel = new FakeV1UiModel(project);
+            final NativeOwWindowController.LiveOwSession session =
+                    new NativeOwWindowController.LiveOwSession(uiModel, new Object(), project, null, null, null);
+            final NativeExpressionPoseBridge.LifecycleDriver driver = new NativeExpressionPoseBridge.LifecycleDriver() {
+                @Override
+                public void openWindow(final NativeOwWindowController.LiveOwSession existingSession) {}
+
+                @Override
+                public void closeWindow(final NativeOwWindowController.LiveOwSession existingSession) {}
+
+                @Override
+                public void openProject(final File model3JsonFile) {}
+
+                @Override
+                public Object newHostInstance(final String className, final ClassLoader fallbackLoader) {
+                    if (className.equals(profile.exprClass())) {
+                        return new FakeV1Expression("", null, 500, 500);
+                    }
+                    if (className.equals(profile.poseClass())) {
+                        return new FakeV1Pose(null, 500, new ArrayList<>());
+                    }
+                    throw new AssertionError("Unexpected host class: " + className);
+                }
+            };
+            final NativeExpressionPoseService service = NativeExpressionPoseBridge.forTesting(
+                            profile, () -> session, driver, 1_000L)
+                    .asService();
+
+            final ExpressionSnapshot created = service.createExpression("Blush", "Blush.exp3.json");
+            assertEquals("Blush", created.name());
+            assertTrue(project.dirty);
+            assertThrows(IllegalArgumentException.class, () -> service.createExpression("Blush", null));
+
+            final ExpressionSnapshot imported = service.importExpression("Wink", Path.of("/tmp/Wink.exp3.json"));
+            assertEquals("Wink", imported.name());
+            assertEquals(2, service.listExpressions().size());
+
+            final ViewerWindowState afterDeleteExpr = service.deleteExpression("Blush");
+            assertEquals(1, afterDeleteExpr.expressionCount());
+
+            final PoseSnapshot createdPose = service.createPose("model.pose3.json");
+            assertTrue(createdPose.available());
+            assertTrue(service.windowState().poseLoaded());
+
+            final PoseSnapshot importedPose = service.importPose(Path.of("/tmp/imported.pose3.json"));
+            assertTrue(importedPose.available());
+            assertTrue(importedPose.filePath().endsWith("imported.pose3.json"));
+
+            final ViewerWindowState afterDeletePose = service.deletePose();
+            assertFalse(afterDeletePose.poseLoaded());
+        }
+    }
+
+    @Test
+    void v2AssetLifecycleSupportsCreateImportAndDeleteAcrossPre5304And5304Plus() {
+        for (final String version : List.of("5.2.00", "5.3.03", "5.3.05")) {
+            final OwExpressionPoseHostProfile profile = OwExpressionPoseHostProfile.requireVersion(version);
+            final FakeV2AppProject appProject = new FakeV2AppProject(new ArrayList<>(), null);
+            final FakeV2Project project = new FakeV2Project("/tmp/v2.model3.json", appProject);
+            final NativeOwWindowController.LiveOwSession session =
+                    new NativeOwWindowController.LiveOwSession(new Object(), new Object(), project, null, null, null);
+            final Object fakeReader = new Object();
+            final NativeExpressionPoseBridge.LifecycleDriver driver = new NativeExpressionPoseBridge.LifecycleDriver() {
+                @Override
+                public void openWindow(final NativeOwWindowController.LiveOwSession existingSession) {}
+
+                @Override
+                public void closeWindow(final NativeOwWindowController.LiveOwSession existingSession) {}
+
+                @Override
+                public void openProject(final File model3JsonFile) {}
+
+                @Override
+                public Object resolveAssetIoReader(
+                        final OwExpressionPoseHostProfile p, final ClassLoader fallbackLoader) {
+                    return fakeReader;
+                }
+            };
+            final NativeExpressionPoseService service = NativeExpressionPoseBridge.forTesting(
+                            profile, () -> session, driver, 1_000L)
+                    .asService();
+
+            final ExpressionSnapshot created = service.createExpression("Smile", "Smile.exp3.json");
+            assertEquals("Smile", created.name());
+
+            final ExpressionSnapshot imported = service.importExpression("Wink", Path.of("/tmp/Wink.exp3.json"));
+            assertEquals("Wink", imported.name());
+            assertEquals(2, service.listExpressions().size());
+
+            final ViewerWindowState afterDeleteExpr = service.deleteExpression("Smile");
+            assertEquals(1, afterDeleteExpr.expressionCount());
+
+            final PoseSnapshot createdPose = service.createPose("model.pose3.json");
+            assertTrue(createdPose.available());
+
+            final PoseSnapshot importedPose = service.importPose(Path.of("/tmp/imported.pose3.json"));
+            assertTrue(importedPose.available());
+
+            final ViewerWindowState afterDeletePose = service.deletePose();
+            assertFalse(afterDeletePose.poseLoaded());
+            if ("5.3.05".equals(version)) {
+                assertSame(fakeReader, appProject.lastReaderUsed);
+            }
+        }
+    }
+
     // ---- Fake Gen v1 host objects ----
 
     enum FakeV1BlendEnum {
@@ -338,7 +516,7 @@ final class NativeExpressionPoseBridgeTest {
     }
 
     static final class FakeV1Expression {
-        private final String name;
+        private String name;
         private File file;
         private Integer fadeIn;
         private Integer fadeOut;
@@ -347,6 +525,25 @@ final class NativeExpressionPoseBridgeTest {
         final List<FakeV1ExprParam> inactive = new ArrayList<>();
         int saveCount;
         File lastSavedFile;
+        boolean deleted;
+        boolean initialized;
+        boolean setupDone;
+
+        public void setExprName(final String name) {
+            this.name = name;
+        }
+
+        public void init(final FakeV1Project project) {
+            this.initialized = project != null;
+        }
+
+        public void setup() {
+            this.setupDone = true;
+        }
+
+        public void delete() {
+            this.deleted = true;
+        }
 
         FakeV1Expression(final String name, final File file, final int fadeIn, final int fadeOut) {
             this.name = name;
@@ -511,21 +708,48 @@ final class NativeExpressionPoseBridgeTest {
             dirty = false;
             return true;
         }
+
+        public void init(final FakeV1Project project) {}
+
+        public void setup() {}
+
+        public void delete() {}
     }
 
     static final class FakeV1Project {
-        private final String modelPath;
+        private String modelPath;
         private final List<FakeV1Expression> expressions;
-        private final FakeV1Pose pose;
+        private FakeV1Pose pose;
+        boolean dirty;
+        File lastSavedFile;
 
         FakeV1Project(final String modelPath, final List<FakeV1Expression> expressions, final FakeV1Pose pose) {
             this.modelPath = modelPath;
-            this.expressions = expressions;
+            this.expressions = new ArrayList<>(expressions);
             this.pose = pose;
         }
 
         public String getModel3JsonFilePath() {
             return modelPath;
+        }
+
+        public void setModel3JsonFilePath(final String path) {
+            this.modelPath = path;
+        }
+
+        public boolean isDirty() {
+            return dirty;
+        }
+
+        public void setDirty(final boolean dirty) {
+            this.dirty = dirty;
+        }
+
+        @SuppressWarnings("unused")
+        private boolean saveModel3Json_exe(final File target) {
+            this.lastSavedFile = target;
+            this.dirty = false;
+            return true;
         }
 
         public List<FakeV1Expression> getExpressions() {
@@ -534,6 +758,30 @@ final class NativeExpressionPoseBridgeTest {
 
         public FakeV1Pose getPose() {
             return pose;
+        }
+
+        public void setPose(final FakeV1Pose pose) {
+            this.pose = pose;
+        }
+    }
+
+    static final class FakeV1UiModel {
+        private final FakeV1Project project;
+
+        FakeV1UiModel(final FakeV1Project project) {
+            this.project = project;
+        }
+
+        @SuppressWarnings("unused")
+        private void c(final File baseDir, final String relativePath) {
+            final FakeV1Expression imported =
+                    new FakeV1Expression(relativePath, new File(baseDir, relativePath), 500, 500);
+            project.getExpressions().add(imported);
+        }
+
+        @SuppressWarnings("unused")
+        private void d(final File baseDir, final String relativePath) {
+            project.setPose(new FakeV1Pose(new File(baseDir, relativePath), 500, new ArrayList<>()));
         }
     }
 
@@ -835,10 +1083,11 @@ final class NativeExpressionPoseBridgeTest {
 
     static final class FakeV2AppProject {
         private final List<FakeV2ExprHolder> exprs;
-        private final FakeV2PoseHolder poseHolder;
+        private FakeV2PoseHolder poseHolder;
+        Object lastReaderUsed;
 
         FakeV2AppProject(final List<FakeV2ExprHolder> exprs, final FakeV2PoseHolder poseHolder) {
-            this.exprs = exprs;
+            this.exprs = new ArrayList<>(exprs);
             this.poseHolder = poseHolder;
         }
 
@@ -859,11 +1108,62 @@ final class NativeExpressionPoseBridgeTest {
         public FakeV2PoseHolder d() {
             return poseHolder;
         }
+
+        // Create expression (all v2)
+        public void a(final String name, final String fileName) {
+            exprs.add(new FakeV2ExprHolder(
+                    new FakeV2ExpressionEntry(name, new File(fileName), 500, 500, new FakeV2SdkWrapper(List.of()))));
+        }
+
+        // Import expression (5.2.00..5.3.03)
+        public void a(final String name, final File file) {
+            exprs.add(new FakeV2ExprHolder(
+                    new FakeV2ExpressionEntry(name, file, 500, 500, new FakeV2SdkWrapper(List.of()))));
+        }
+
+        // Import expression (5.3.04..5.3.05)
+        public void a(final String name, final File file, final Object reader) {
+            this.lastReaderUsed = reader;
+            a(name, file);
+        }
+
+        // Delete expression (all v2)
+        public void e(final String name) {
+            exprs.removeIf(h -> name.equals(h.b().getName()));
+        }
+
+        // Create pose (all v2)
+        public void f(final String fileName) {
+            this.poseHolder = new FakeV2PoseHolder(new FakeV2PoseEntry(new File(fileName), true, 500, List.of()));
+        }
+
+        // Import pose (5.2.00..5.3.03)
+        public void b(final File file) {
+            this.poseHolder = new FakeV2PoseHolder(new FakeV2PoseEntry(file, true, 500, List.of()));
+        }
+
+        // Import pose (5.3.04..5.3.05)
+        public void a(final File file, final Object reader) {
+            this.lastReaderUsed = reader;
+            b(file);
+        }
+
+        // Delete pose (5.2.00..5.3.03)
+        public void n() {
+            this.poseHolder = null;
+        }
+
+        // Delete pose (5.3.04..5.3.05)
+        public void o() {
+            this.poseHolder = null;
+        }
     }
 
     static final class FakeV2Project {
-        private final String modelPath;
+        private String modelPath;
         private final FakeV2AppProject appProject;
+        boolean dirty;
+        File lastSavedFile;
 
         FakeV2Project(final String modelPath, final FakeV2AppProject appProject) {
             this.modelPath = modelPath;
@@ -872,6 +1172,25 @@ final class NativeExpressionPoseBridgeTest {
 
         public String getModel3JsonFilePath() {
             return modelPath;
+        }
+
+        public void setModel3JsonFilePath(final String path) {
+            this.modelPath = path;
+        }
+
+        public boolean isDirty() {
+            return dirty;
+        }
+
+        public void setDirty(final boolean dirty) {
+            this.dirty = dirty;
+        }
+
+        @SuppressWarnings("unused")
+        private boolean saveModel3Json_exe(final File target) {
+            this.lastSavedFile = target;
+            this.dirty = false;
+            return true;
         }
 
         public FakeV2AppProject getOwProject() {
