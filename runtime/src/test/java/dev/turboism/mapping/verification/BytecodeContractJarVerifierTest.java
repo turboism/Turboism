@@ -124,12 +124,85 @@ final class BytecodeContractJarVerifierTest {
                 }
                 """);
 
-        final var result =
-                BytecodeContractJarVerifier.verifyInventories(jars, List.of(mixedContract, contractLevelSince));
+        final var result = BytecodeContractJarVerifier.verifyInventories(
+                jars, List.of(mixedContract, contractLevelSince), Set.of("mixed-valid#wildcardEntry"));
         assertTrue(result.isSuccess(), result.formatFailureSummary());
         assertEquals(2, result.versionsChecked());
         assertEquals(2, result.contractsChecked());
         assertEquals(7, result.concreteChecksPerformed());
+        assertEquals(2, result.wildcardOwnerSkipped());
+        assertEquals(0, result.wildcardMemberSkipped());
+        assertEquals(2, result.wildcardDescriptorSkipped());
+        assertEquals(2, result.nonHostEntriesSkipped());
+        assertEquals(Set.of("mixed-valid#wildcardEntry"), result.observedFullWildcardEntries());
+        assertEquals(Set.of(), result.observedWildcardOwnerEntries());
+        assertEquals(Set.of(), result.observedWildcardMemberEntries());
+        assertEquals(Set.of("mixed-valid#wildcardDescriptor"), result.observedWildcardDescriptorEntries());
+
+        final var exactBaseline = new BytecodeContractJarVerifier.CoverageBaseline(
+                Set.of("mixed-valid#wildcardEntry"), Set.of(), Set.of(), Set.of("mixed-valid#wildcardDescriptor"));
+        assertTrue(BytecodeContractJarVerifier.verifyAgainstBaseline(result, exactBaseline)
+                .isSuccess());
+
+        final var missingNewWildcardBaseline = new BytecodeContractJarVerifier.CoverageBaseline(
+                Set.of(), Set.of(), Set.of(), Set.of("mixed-valid#wildcardDescriptor"));
+        final var addedFailure = BytecodeContractJarVerifier.verifyAgainstBaseline(result, missingNewWildcardBaseline);
+        assertFalse(addedFailure.isSuccess());
+        assertEquals(List.of("fullWildcard: mixed-valid#wildcardEntry"), addedFailure.addedExemptions());
+
+        final var staleBaseline = new BytecodeContractJarVerifier.CoverageBaseline(
+                Set.of("mixed-valid#wildcardEntry"),
+                Set.of("stale-contract#fixed"),
+                Set.of(),
+                Set.of("mixed-valid#wildcardDescriptor"));
+        final var staleFailure = BytecodeContractJarVerifier.verifyAgainstBaseline(result, staleBaseline);
+        assertFalse(staleFailure.isSuccess());
+        assertEquals(List.of("wildcardOwner: stale-contract#fixed"), staleFailure.staleExemptions());
+    }
+
+    @Test
+    void verifiesJpNoidsPrefixAndReportsDescriptorDrift() throws Exception {
+        final Map<String, HostTableJarVerifier.JarInventory> jars = new LinkedHashMap<>();
+        jars.put(
+                "5.3.00",
+                HostTableJarVerifier.JarInventory.fromClassesAndMembers(
+                        Set.of("jp/noids/ui/NoidsPanel"),
+                        Map.of(
+                                "jp/noids/ui/NoidsPanel",
+                                HostTableJarVerifier.parseClassMembers(
+                                        generateClassBytes("jp/noids/ui/NoidsPanel", Map.of("paint", "(I)V"))))));
+
+        final Path noidsContract = writeFile("noids-contract.json", """
+                {
+                  "format": "turboism.bytecode.contract",
+                  "schemaVersion": 1,
+                  "contractId": "noids-contract",
+                  "status": "VERIFIED",
+                  "cubismVersion": "5.3",
+                  "methods": {
+                    "ok": {
+                      "owner": "jp/noids/ui/NoidsPanel",
+                      "method": "paint",
+                      "descriptor": "(I)V"
+                    },
+                    "drifted": {
+                      "owner": "jp/noids/ui/NoidsPanel",
+                      "method": "paint",
+                      "descriptor": "(Ljava/lang/String;)V"
+                    }
+                  }
+                }
+                """);
+
+        final var result = BytecodeContractJarVerifier.verifyInventories(jars, List.of(noidsContract), Set.of());
+        assertFalse(result.isSuccess());
+        assertEquals(2, result.concreteChecksPerformed());
+        assertEquals(0, result.nonHostEntriesSkipped());
+        assertTrue(
+                result.formatFailureSummary()
+                        .contains(
+                                "noids-contract.json [drifted] -> jp/noids/ui/NoidsPanel.paint(Ljava/lang/String;)V missing in [5.3.00]"),
+                result.formatFailureSummary());
     }
 
     @Test

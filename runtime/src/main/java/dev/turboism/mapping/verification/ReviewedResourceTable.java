@@ -355,6 +355,52 @@ public final class ReviewedResourceTable {
         return value(name, classes.keySet().iterator().next(), id);
     }
 
+    /** Returns all reviewed Cubism Editor versions in canonical ascending order. */
+    static List<String> reviewedVersions() {
+        return reviewedVersionsInOrder();
+    }
+
+    /**
+     * Returns the per-version class mapping declared for {@code symbolId} in
+     * {@code host-class-catalog.json}, failing closed when {@code symbolId} is unknown.
+     */
+    static Map<String, String> catalogSymbolByVersion(final String symbolId) {
+        Objects.requireNonNull(symbolId, "symbolId");
+        final Map<String, String> byVersion =
+                hostClassCatalog(reviewedVersionsInOrder()).get(symbolId);
+        if (byVersion == null) {
+            throw new IllegalStateException("unknown host class catalog symbol '@" + symbolId + "'");
+        }
+        return byVersion;
+    }
+
+    /**
+     * Returns the per-version value mapping declared for {@code valueKey} in target-class table
+     * {@code tableId}, failing closed when the table is missing or never declares {@code valueKey}.
+     */
+    static Map<String, String> targetTableValueByVersion(final String tableId, final String valueKey) {
+        Objects.requireNonNull(tableId, "tableId");
+        Objects.requireNonNull(valueKey, "valueKey");
+        final Table loaded = table(tableId);
+        final Map<String, String> resolved = new LinkedHashMap<>();
+        boolean declared = false;
+        for (final String version : loaded.supportedVersions()) {
+            final Map<String, String> byKey = loaded.values().get(version);
+            if (byKey != null && byKey.containsKey(valueKey)) {
+                final String val = byKey.get(valueKey);
+                if (val != null) {
+                    declared = true;
+                    resolved.put(version, val);
+                }
+            }
+        }
+        if (!declared) {
+            throw new IllegalStateException(
+                    "target class table '" + tableId + "' declares no value '" + valueKey + "'");
+        }
+        return Collections.unmodifiableMap(resolved);
+    }
+
     private static Table table(final String name) {
         Objects.requireNonNull(name, "name");
         final Table cached = CACHE.get(name);

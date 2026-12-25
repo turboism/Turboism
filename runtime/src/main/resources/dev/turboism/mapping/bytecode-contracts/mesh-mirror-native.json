@@ -6,9 +6,10 @@
   "cubismVersion": "5.0-5.3",
   "methods": {
     "drawAxis": {
-      "owner": "*",
-      "method": "*",
-      "descriptor": "*",
+      "owner": "@targetTable:mesh-mirror#guideContextOwner",
+      "method": "a",
+      "descriptor": "(FZFLcom/live2d/type/CColor;)V",
+      "supportedSince": "5.2.00",
       "hostSlots": {
         "arg4": 4
       },

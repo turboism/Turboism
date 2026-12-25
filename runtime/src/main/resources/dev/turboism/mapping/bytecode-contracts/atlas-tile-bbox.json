@@ -6,8 +6,8 @@
   "cubismVersion": "5.2-5.3",
   "methods": {
     "draw": {
-      "owner": "*",
-      "method": "*",
+      "owner": "@util.tileHelper",
+      "method": "a",
       "descriptor": "(Ljava/awt/image/BufferedImage;Ljava/awt/Graphics2D;Ljava/awt/image/BufferedImage;II)V",
       "hostSlots": {
         "arg4": 4,

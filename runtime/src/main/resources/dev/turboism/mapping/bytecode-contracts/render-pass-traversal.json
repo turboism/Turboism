@@ -6,9 +6,9 @@
   "cubismVersion": "*",
   "methods": {
     "renderImpl": {
-      "owner": "*",
+      "owner": "@targetTable:render-pass-traversal#renderSystemOwner",
       "method": "b",
-      "descriptor": "*",
+      "descriptor": "@targetTable:render-pass-traversal#renderImplDescriptor",
       "hostSlots": {
         "this": 0,
         "export53": 4,
@@ -21,9 +21,10 @@
       }
     },
     "traverse": {
-      "owner": "*",
+      "owner": "@targetTable:render-pass-traversal#renderSystemOwner",
       "method": "a",
       "descriptor": "(Lcom/live2d/graphics3d/entity/GEntity;ZZZLjava/util/ArrayList;)V",
+      "supportedSince": "5.3.00",
       "hostSlots": {
         "this": 0,
         "entity": 1,

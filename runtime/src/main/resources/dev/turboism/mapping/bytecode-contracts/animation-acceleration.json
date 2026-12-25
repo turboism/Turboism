@@ -21,15 +21,15 @@
     },
     "movieInfoSubframe": {
       "owner": "com/live2d/cubism/doc/animation/movie/core/CMvMovieInfo",
-      "method": "*",
-      "descriptor": "*",
+      "method": "getDisplayTimeSubFrameString",
+      "descriptor": "(I)Ljava/lang/String;",
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0
       }
     },
     "timelineStatusTimecode": {
-      "owner": "*",
+      "owner": "@cubism.view.palette.timeline.utils",
       "method": "*",
       "descriptor": "()V",
       "scratchSlots": {
@@ -39,9 +39,9 @@
       }
     },
     "headerRowEdit": {
-      "owner": "*",
-      "method": "*",
-      "descriptor": "*",
+      "owner": "com/live2d/cubism/view/palette/timeline/insidePanel/headerPanel/HeaderRowEditPanel",
+      "method": "paint_exe",
+      "descriptor": "(Lcom/live2d/ui/g;)V",
       "scratchSlots": {
         "budget": 2,
         "safetyMargin": 2,
@@ -49,9 +49,9 @@
       }
     },
     "graphPaint": {
-      "owner": "*",
-      "method": "*",
-      "descriptor": "*",
+      "owner": "com/live2d/cubism/view/palette/timeline/insidePanel/graphEditor/GraphEditor",
+      "method": "paint_exe",
+      "descriptor": "(Lcom/live2d/ui/g;)V",
       "scratchSlots": {
         "budget": 3,
         "safetyMargin": 2,
@@ -59,9 +59,9 @@
       }
     },
     "drawCurve": {
-      "owner": "*",
-      "method": "*",
-      "descriptor": "*",
+      "owner": "com/live2d/cubism/view/palette/timeline/insidePanel/graphEditor/GraphEditor",
+      "method": "drawCurve",
+      "descriptor": "(Lcom/live2d/ui/g;Lcom/live2d/cubism/doc/animation/movie/effect/attr/value/CMutableSequence;Z)V",
       "hostSlots": {
         "graphicsWrapper": 1,
         "sequence": 2,

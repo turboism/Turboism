@@ -163,6 +163,108 @@ class BytecodeContractTableTest {
         assertThrows(
                 IllegalStateException.class,
                 () -> BytecodeContractTable.parse(vacuousVerifiedJson, "vacuous-verified"));
+
+        final String slottedFullWildcardVerifiedJson = """
+                {
+                  "format": "turboism.bytecode.contract",
+                  "schemaVersion": 1,
+                  "contractId": "slotted-wildcard-verified",
+                  "status": "VERIFIED",
+                  "cubismVersion": "5.3.02",
+                  "methods": {
+                    "default": {
+                      "owner": "*",
+                      "method": "*",
+                      "descriptor": "*",
+                      "hostSlots": { "self": 0 },
+                      "scratchSlots": { "budget": 4, "safetyMargin": 2 },
+                      "expectedShape": ["access:1"]
+                    }
+                  }
+                }
+                """;
+        assertThrows(
+                IllegalStateException.class,
+                () -> BytecodeContractTable.parse(slottedFullWildcardVerifiedJson, "slotted-wildcard-verified"));
+    }
+
+    @Test
+    void expandsCatalogAliasAndTargetTableReferencesPerVersionAndFailsClosedOnUnknownReference() {
+        final BytecodeContractTable.ReferenceResolver resolver = new BytecodeContractTable.ReferenceResolver() {
+            @Override
+            public List<String> reviewedVersions() {
+                return List.of("5.2.03", "5.3.00");
+            }
+
+            @Override
+            public java.util.Map<String, String> resolveCatalogAlias(final String alias) {
+                if ("demo.host".equals(alias)) {
+                    return java.util.Map.of(
+                            "5.2.03", "com/live2d/cubism/LegacyHost",
+                            "5.3.00", "com/live2d/cubism/NewHost");
+                }
+                throw new IllegalStateException("Unknown catalog alias: " + alias);
+            }
+
+            @Override
+            public java.util.Map<String, String> resolveTargetTableValue(final String tableId, final String key) {
+                if ("demo-targets".equals(tableId) && "entryMethod".equals(key)) {
+                    return java.util.Map.of("5.2.03", "oldRun", "5.3.00", "newRun");
+                }
+                if ("demo-targets".equals(tableId) && "entryDesc".equals(key)) {
+                    return java.util.Map.of("5.2.03", "(I)V", "5.3.00", "(J)V");
+                }
+                throw new IllegalStateException("Unknown target table ref: " + tableId + "#" + key);
+            }
+        };
+
+        final String json = """
+                {
+                  "format": "turboism.bytecode.contract",
+                  "schemaVersion": 1,
+                  "contractId": "symbolic-ref-test",
+                  "status": "VERIFIED",
+                  "cubismVersion": "5.2-5.3",
+                  "methods": {
+                    "entry": {
+                      "owner": "@demo.host",
+                      "method": "@targetTable:demo-targets#entryMethod",
+                      "descriptor": "@targetTable:demo-targets#entryDesc"
+                    }
+                  }
+                }
+                """;
+        final BytecodeContractTable.BytecodeContract contract =
+                BytecodeContractTable.parse(json, "symbolic-ref-test", resolver, java.util.Set.of());
+        final BytecodeContractTable.MethodContract v52 = contract.method("entry", "5.2.03");
+        assertEquals("com/live2d/cubism/LegacyHost", v52.owner());
+        assertEquals("oldRun", v52.method());
+        assertEquals("(I)V", v52.descriptor());
+
+        final BytecodeContractTable.MethodContract v53 = contract.method("entry", "5.3.00");
+        assertEquals("com/live2d/cubism/NewHost", v53.owner());
+        assertEquals("newRun", v53.method());
+        assertEquals("(J)V", v53.descriptor());
+
+        final String unknownRefJson = """
+                {
+                  "format": "turboism.bytecode.contract",
+                  "schemaVersion": 1,
+                  "contractId": "unknown-ref-test",
+                  "status": "VERIFIED",
+                  "cubismVersion": "5.3",
+                  "methods": {
+                    "entry": {
+                      "owner": "@does.not.exist",
+                      "method": "run",
+                      "descriptor": "()V"
+                    }
+                  }
+                }
+                """;
+        assertThrows(
+                IllegalStateException.class,
+                () -> BytecodeContractTable.parse(unknownRefJson, "unknown-ref-test", resolver, java.util.Set.of()));
     }
 
     @Test
@@ -180,6 +282,7 @@ class BytecodeContractTableTest {
                 Files.exists(contractsDir.resolve("reviewed-host-contract.json")),
                 "Retired unused placeholder contract reviewed-host-contract.json must not exist");
         final BytecodeContractValidator validator = new BytecodeContractValidator();
+        final java.util.Set<String> baselineFullWildcards = BytecodeContractTable.defaultFullWildcardBaseline();
         final List<Path> files;
         try (Stream<Path> stream = Files.list(contractsDir)) {
             files = stream.filter(p -> p.toString().endsWith(".json")).sorted().toList();
@@ -200,12 +303,14 @@ class BytecodeContractTableTest {
             assertEquals(contractId, loaded.contractId());
             assertEquals(BytecodeContractTable.VERIFIED_STATUS, loaded.status());
             assertFalse(loaded.methods().isEmpty());
-            final boolean hasConcreteOrConstrained =
-                    loaded.methods().values().stream().anyMatch(m -> !BytecodeContractTable.isVacuous(m));
-            assertTrue(
-                    hasConcreteOrConstrained,
-                    "VERIFIED contract " + fileName
-                            + " must declare at least one concrete target signature or explicit slot constraint");
+            for (final BytecodeContractTable.MethodContract method :
+                    loaded.methods().values()) {
+                final String entryId = contractId + "#" + method.id();
+                assertTrue(
+                        !BytecodeContractTable.isVacuous(method) || baselineFullWildcards.contains(entryId),
+                        "VERIFIED contract method " + entryId
+                                + " must not be a full wildcard unless explicitly registered in ratchet baseline");
+            }
         }
     }
 }

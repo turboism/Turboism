@@ -86,7 +86,7 @@ public final class SkippedFrameUploadElisionTransformer implements ClassFileTran
         this.owner = owner;
         shape = ReviewedMethodShape.resolveExpected(
                 CONTRACT_ID,
-                "default",
+                contractMethodKey(owner),
                 reference,
                 owner,
                 SkippedFrameUploadElisionTarget.METHOD,
@@ -94,6 +94,10 @@ public final class SkippedFrameUploadElisionTransformer implements ClassFileTran
         if (shape == null) {
             throw new IllegalArgumentException("reviewed upload method absent: " + owner);
         }
+    }
+
+    private static String contractMethodKey(final String owner) {
+        return SkippedFrameUploadElisionTarget.FLOAT_OWNER.equals(owner) ? "floatBuffer" : "indexBuffer";
     }
 
     /** Returns the latest rejection, or null. */
@@ -125,7 +129,7 @@ public final class SkippedFrameUploadElisionTransformer implements ClassFileTran
             }
             if (!shape.equals(ReviewedMethodShape.readObserved(
                     CONTRACT_ID,
-                    "default",
+                    contractMethodKey(owner),
                     bytes,
                     owner,
                     SkippedFrameUploadElisionTarget.METHOD,

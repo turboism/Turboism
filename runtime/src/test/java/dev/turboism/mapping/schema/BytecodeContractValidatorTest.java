@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.turboism.core.schema.SchemaValidationError;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class BytecodeContractValidatorTest {
@@ -201,5 +202,84 @@ class BytecodeContractValidatorTest {
                                 .count()
                         >= 4,
                 "Expected 4+ BYTECODE_CONTRACT_BAD_VERSION_BOUNDARY errors but got: " + invalidErrors);
+    }
+
+    @Test
+    void acceptsValidSymbolicReferencesAndRejectsMalformedReferences() throws Exception {
+        final JsonNode valid = MAPPER.readTree("""
+                {
+                  "format": "turboism.bytecode.contract",
+                  "schemaVersion": 1,
+                  "contractId": "symbolic-valid",
+                  "status": "VERIFIED",
+                  "cubismVersion": "5.3",
+                  "methods": {
+                    "entry": {
+                      "owner": "@render.pass.traversal",
+                      "method": "@targetTable:render-pass-traversal#drawMethod",
+                      "descriptor": "@targetTable:render-pass-traversal#drawDescriptor"
+                    }
+                  }
+                }
+                """);
+        final List<SchemaValidationError> validErrors = validator.validate(valid, "symbolic-valid.json");
+        assertTrue(validErrors.isEmpty(), "Expected no errors but got: " + validErrors);
+
+        final JsonNode invalid = MAPPER.readTree("""
+                {
+                  "format": "turboism.bytecode.contract",
+                  "schemaVersion": 1,
+                  "contractId": "symbolic-invalid",
+                  "status": "VERIFIED",
+                  "cubismVersion": "5.3",
+                  "methods": {
+                    "entry": {
+                      "owner": "@",
+                      "method": "@targetTable:missing-hash",
+                      "descriptor": "@targetTable:bad#key#extra"
+                    }
+                  }
+                }
+                """);
+        final List<SchemaValidationError> invalidErrors = validator.validate(invalid, "symbolic-invalid.json");
+        assertTrue(
+                invalidErrors.stream()
+                                .filter(e -> e.code().equals("BYTECODE_CONTRACT_BAD_REFERENCE"))
+                                .count()
+                        == 3,
+                "Expected 3 BYTECODE_CONTRACT_BAD_REFERENCE errors but got: " + invalidErrors);
+    }
+
+    @Test
+    void rejectsFullWildcardVerifiedEvenWithSlotsUnlessAllowlisted() throws Exception {
+        final JsonNode slottedWildcard = MAPPER.readTree("""
+                {
+                  "format": "turboism.bytecode.contract",
+                  "schemaVersion": 1,
+                  "contractId": "slotted-wildcard",
+                  "status": "VERIFIED",
+                  "cubismVersion": "5.3",
+                  "methods": {
+                    "default": {
+                      "owner": "*",
+                      "method": "*",
+                      "descriptor": "*",
+                      "hostSlots": { "self": 0 },
+                      "scratchSlots": { "budget": 4, "safetyMargin": 1 },
+                      "expectedShape": ["access:1"]
+                    }
+                  }
+                }
+                """);
+        final List<SchemaValidationError> rejected = validator.validate(slottedWildcard, "slotted-wildcard.json");
+        assertTrue(
+                rejected.stream().anyMatch(e -> e.code().equals("BYTECODE_CONTRACT_VACUOUS")),
+                "Expected BYTECODE_CONTRACT_VACUOUS but got: " + rejected);
+
+        final BytecodeContractValidator allowlistedValidator =
+                new BytecodeContractValidator(Set.of("slotted-wildcard#default"));
+        final List<SchemaValidationError> allowed =
+                allowlistedValidator.validate(slottedWildcard, "slotted-wildcard.json");
+        assertTrue(allowed.isEmpty(), "Expected allowlisted full-wildcard to pass but got: " + allowed);
     }
 }

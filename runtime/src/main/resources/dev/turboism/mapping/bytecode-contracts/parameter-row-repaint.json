@@ -6,8 +6,8 @@
   "cubismVersion": "5.3.02",
   "methods": {
     "default": {
-      "owner": "*",
-      "method": "*",
+      "owner": "@cubism.view.palette.parameter.rowRepaintOwner",
+      "method": "a",
       "descriptor": "(Z)V",
       "scratchSlots": {
         "budget": 0,

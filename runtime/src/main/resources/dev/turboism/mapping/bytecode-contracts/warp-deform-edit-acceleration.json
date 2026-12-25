@@ -21,7 +21,7 @@
     "reinit": {
       "owner": "com/live2d/cubism/doc/model/deformer/warp/CWarpDeformerForm",
       "method": "reinit",
-      "descriptor": "*",
+      "descriptor": "(Lcom/live2d/core/ICopyable;Lcom/live2d/core/a;)V",
       "scratchSlots": {
         "budget": 3,
         "safetyMargin": 0,
@@ -31,7 +31,7 @@
     "drawSelectedPoint": {
       "owner": "com/live2d/cubism/doc/model/deformer/warp/WarpDeformer_Draw",
       "method": "drawSelectedPoint",
-      "descriptor": "*",
+      "descriptor": "(Z)V",
       "scratchSlots": {
         "budget": 2,
         "safetyMargin": 0,
@@ -69,8 +69,8 @@
       }
     },
     "coreUpdate": {
-      "owner": "*",
-      "method": "*",
+      "owner": "@cubism.view.updater",
+      "method": "@targetTable:optimization-host-names#updateModelMethod",
       "descriptor": "*",
       "hostSlots": {
         "this": 0,
@@ -86,9 +86,9 @@
       }
     },
     "overlayHelper": {
-      "owner": "*",
+      "owner": "@targetTable:warp-deform-edit-acceleration#overlayOwner",
       "method": "*",
-      "descriptor": "*",
+      "descriptor": "@targetTable:warp-deform-edit-acceleration#overlayMethodDescriptor",
       "hostSlots": {
         "arg1": 1,
         "arg2": 2,
@@ -103,9 +103,9 @@
       }
     },
     "get01ExQuad": {
-      "owner": "*",
-      "method": "*",
-      "descriptor": "*",
+      "owner": "com/live2d/cubism/doc/model/deformer/warp/bezier/CSimpleGrid",
+      "method": "get01_ex_quad",
+      "descriptor": "(FFLcom/live2d/graphics3d/type/GVector2;[F)[F",
       "hostSlots": {
         "this": 0,
         "u": 1,
