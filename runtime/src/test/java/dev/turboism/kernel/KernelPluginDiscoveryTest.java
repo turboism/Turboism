@@ -360,6 +360,27 @@ class KernelPluginDiscoveryTest {
         return bytes.toByteArray();
     }
 
+    @Test
+    void readCandidateClosesPluginJarImmediatelyAndReportsCorruptArchiveFailure() throws Exception {
+        final Path home = temporary.resolve("close-and-corrupt");
+        final Path plugins = home.resolve("plugins");
+        final Path valid = plugins.resolve("valid.jar");
+        writePlugin(valid, "1.0.0");
+        final Path corrupt = plugins.resolve("corrupt.jar");
+        Files.writeString(corrupt, "truncated-not-a-jar", StandardCharsets.UTF_8);
+
+        final List<LocalPluginRuntime.PluginFailure> failures = new ArrayList<>();
+        try (KernelLog log = new KernelLog(home.resolve("logs/turboism.log"))) {
+            final var candidates = new KernelPluginDiscovery(plugins, log).discover(failures);
+            assertNotNull(candidates.get(PLUGIN_ID));
+            assertEquals(1, failures.size());
+            assertEquals("PLUGIN_JAR_READ_FAILED", failures.get(0).code());
+            assertEquals("corrupt.jar", failures.get(0).jar().getFileName().toString());
+        }
+        Files.delete(valid);
+        assertTrue(Files.notExists(valid), "discovery must close plugin JAR handle immediately");
+    }
+
     private static List<String> failureFilenames(final List<LocalPluginRuntime.PluginFailure> failures) {
         return failures.stream()
                 .map(LocalPluginRuntime.PluginFailure::jar)
