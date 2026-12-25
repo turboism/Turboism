@@ -42,6 +42,7 @@ final class ClipMaskScissorBridgeTest {
     @AfterEach
     void clearPreference() {
         System.clearProperty(ClipMaskScissorBridge.ENABLE_PROPERTY);
+        ClipMaskScissorBridge.setConfiguredDefault(true);
     }
 
     @Test
@@ -75,6 +76,61 @@ final class ClipMaskScissorBridgeTest {
         bridge.install();
         assertTrue(bridge.snapshot().get("enabled") == 0L);
         bridge.close();
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void eventDrivenConfigRefreshUpdatesLiveBridgesWithoutPollingOnFrameBoundary() throws Exception {
+        final Loader loader = syntheticHost();
+        final ClipMaskScissorBridge bridge = new ClipMaskScissorBridge(loader, "5.3.04");
+        bridge.install();
+        try {
+            final Function<Object, Consumer<Boolean>> clearSlot = (Function<Object, Consumer<Boolean>>)
+                    System.getProperties().get(ClipMaskScissorBridge.CLEAR_PROPERTY);
+            final Object gl = newSyntheticGl(loader, 1000, 1000);
+            final Object texture = newSyntheticTexture(loader, 1000, 1000, 7);
+            final SyntheticScene scene = newSyntheticScene(loader, gl, texture);
+
+            assertEquals(1L, bridge.snapshot().get("enabled"));
+
+            // setConfiguredDefault(false) updates active bridges immediately.
+            ClipMaskScissorBridge.setConfiguredDefault(false);
+            assertEquals(0L, bridge.snapshot().get("enabled"));
+            bridge.beganPass(scene.renderSystem(), scene.clippedRenderer());
+            assertNull(clearSlot.apply(scene.context()), "disabled bridge must skip scissor clear immediately");
+            bridge.endedPass();
+
+            // setConfiguredDefault(true) re-enables active bridges immediately.
+            ClipMaskScissorBridge.setConfiguredDefault(true);
+            assertEquals(1L, bridge.snapshot().get("enabled"));
+            bridge.beganPass(scene.renderSystem(), scene.clippedRenderer());
+            final Consumer<Boolean> enabledRestore = clearSlot.apply(scene.context());
+            assertNotNull(enabledRestore, "re-enabled bridge must resume scissor clear immediately");
+            enabledRestore.accept(Boolean.TRUE);
+            bridge.endedPass();
+
+            // Mutating ENABLE_PROPERTY without refreshEnabled() is NOT polled by endedFrame().
+            System.setProperty(ClipMaskScissorBridge.ENABLE_PROPERTY, "false");
+            bridge.endedFrame();
+            assertEquals(
+                    1L,
+                    bridge.snapshot().get("enabled"),
+                    "endedFrame() must not poll System.getProperty(ENABLE_PROPERTY)");
+
+            // Calling refreshEnabled() propagates the property override immediately to live bridges.
+            assertFalse(ClipMaskScissorBridge.refreshEnabled());
+            assertEquals(0L, bridge.snapshot().get("enabled"));
+            bridge.beganPass(scene.renderSystem(), scene.clippedRenderer());
+            assertNull(clearSlot.apply(scene.context()), "refreshEnabled() must disable live bridge");
+            bridge.endedPass();
+
+            // Clearing ENABLE_PROPERTY and refreshing restores enabled state.
+            System.clearProperty(ClipMaskScissorBridge.ENABLE_PROPERTY);
+            assertTrue(ClipMaskScissorBridge.refreshEnabled());
+            assertEquals(1L, bridge.snapshot().get("enabled"));
+        } finally {
+            bridge.close();
+        }
     }
 
     @Test

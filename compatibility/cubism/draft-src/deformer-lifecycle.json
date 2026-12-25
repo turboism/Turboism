@@ -120,6 +120,48 @@
         "template": 1
       }
     ],
+    "cubism.deformer-lifecycle.deformer-helper.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.deformer-lifecycle.deformer-helper.delete-and-reflect": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.deformer-lifecycle.deformer-helper.instance": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.deformer-lifecycle.model-handler.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.deformer-lifecycle.model-handler.delete-and-reflect": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.deformer-lifecycle.model-handler.delete-empty-deformer-v51": [
+      {
+        "versions": "5.1.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.deformer-lifecycle.model-handler.undo-add-or-remove-deformer.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
     "cubism.deformer-lifecycle.original-shape.helper.class": [
       {
         "versions": "5.2.00-5.3.05",

@@ -363,6 +363,22 @@ public interface Deformer {
         throw unavailable("Deformer original shape deletion");
     }
 
+    /**
+     * Reflects this Deformer's deformation and bound parameter keyforms onto its direct child
+     * objects, reparents those children to this Deformer's parent, and deletes this Deformer
+     * inside one native Undo entry without mutating editor selection state (Cubism 5.0.00+).
+     *
+     * @return immutable summary of the deleted deformer, affected child objects, and reflected
+     *     parameters
+     * @throws IllegalStateException when this Deformer is locked in hierarchy or an uncommitted
+     *     active edit blocks authoring
+     * @throws java.util.NoSuchElementException when this Deformer is no longer present in the model
+     */
+    @CubismEditor(from = "5.0.00")
+    default DeformerDeleteAndReflectResult deleteAndReflectToChildren() {
+        throw unavailable("Deformer delete and reflect to children");
+    }
+
     private static UnsupportedOperationException unavailable(final String feature) {
         return new UnsupportedOperationException(feature + " is unavailable.");
     }

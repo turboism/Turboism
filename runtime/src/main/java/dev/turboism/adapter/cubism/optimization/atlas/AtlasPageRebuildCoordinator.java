@@ -13,6 +13,8 @@ import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReferenceArray;
 
 /**
  * Coordinates safe 3-phase multi-page atlas rebuilds across {@code TextureManagerHandler} and
@@ -159,37 +161,54 @@ public final class AtlasPageRebuildCoordinator {
             return true;
         }
 
-        // The owner thread only prewarms inputs here: no hashing and no pixel blits.
-        final Object[] prewarmedPages = new Object[pages.size()];
-        for (int i = 0; i < pages.size(); i++) {
-            final PageWork page = pages.get(i);
-            prewarmedPages[i] = AtlasTilePageCompositor.prewarmAtlasInputs(atlasClass, page.atlas, page.edgeFill);
-        }
-
         final boolean cacheReuseActive = AtlasCacheReusePatcher.isPatched();
         final AtlasCacheReuseDelegate.BatchDigestCache digestCache =
                 cacheReuseActive ? AtlasCacheReuseDelegate.newBatchDigestCache() : null;
         final AtlasCacheReuseDelegate.BatchDigestCache postEdgeFillDigestCache =
                 cacheReuseActive ? AtlasCacheReuseDelegate.newBatchDigestCache() : null;
-        final AtlasCacheReuseDelegate.PreparedPageReuse[] preparedReuses =
-                new AtlasCacheReuseDelegate.PreparedPageReuse[pages.size()];
-        final Object[] bakedBuffers = new Object[pages.size()];
+        final AtomicReferenceArray<AtlasCacheReuseDelegate.PreparedPageReuse> preparedReuses =
+                new AtomicReferenceArray<>(pages.size());
+        final AtomicReferenceArray<Object> bakedBuffers = new AtomicReferenceArray<>(pages.size());
+        final AtomicBoolean batchClosed = new AtomicBoolean(false);
+        final AtlasTilePageCompositor.PrewarmCache prewarmCache = AtlasTilePageCompositor.newPrewarmCache();
+        final AtlasPageScheduler.BatchSession batch = AtlasPageScheduler.forPolicy(
+                        AtlasPageScheduler.Policy.PARALLEL_UNIFORM)
+                .openBatch();
         try {
-            // Workers keep reuse checks, image copies, tile compositing and output digests off the EDT.
-            final List<Runnable> workerTasks = new ArrayList<>(pages.size());
+            // Pipeline owner-thread prewarm with background workers: each page submits immediately
+            // after its host inputs are prewarmed, without waiting for remaining pages.
             for (int i = 0; i < pages.size(); i++) {
+                if (h.isCanceled(outerProgress)) {
+                    batch.cancelAll();
+                    return true;
+                }
                 final int idx = i;
                 final PageWork page = pages.get(idx);
-                final Object prewarmed = prewarmedPages[idx];
-                workerTasks.add(() -> {
-                    if (h.isCanceled(outerProgress)) {
+                final Object prewarmed =
+                        AtlasTilePageCompositor.prewarmAtlasInputs(atlasClass, page.atlas, page.edgeFill, prewarmCache);
+                if (h.isCanceled(outerProgress)) {
+                    batch.cancelAll();
+                    return true;
+                }
+                batch.submit(() -> {
+                    if (batchClosed.get() || h.isCanceled(outerProgress)) {
                         return;
                     }
                     AtlasCacheReuseDelegate.PreparedPageReuse decision = null;
                     if (cacheReuseActive) {
                         decision = AtlasCacheReuseDelegate.prepareReuseOffEdt(
                                 atlasClass, page.atlas, page.edgeFill, digestCache);
-                        preparedReuses[idx] = decision;
+                        preparedReuses.set(idx, decision);
+                        if (batchClosed.get() || h.isCanceled(outerProgress)) {
+                            final AtlasCacheReuseDelegate.PreparedPageReuse stale = preparedReuses.getAndSet(idx, null);
+                            if (stale != null) {
+                                final Object unusedCopy = stale.takeSuppliedWritable();
+                                if (unusedCopy != null) {
+                                    AtlasTilePageCompositor.flushWritableImage(atlasClass, unusedCopy);
+                                }
+                            }
+                            return;
+                        }
                         if (decision != null && decision.isReuse()) {
                             return;
                         }
@@ -200,18 +219,19 @@ public final class AtlasPageRebuildCoordinator {
                                 ? AtlasTilePageCompositor.bakePrewarmedWritableImage(atlasClass, prewarmed, false)
                                 : AtlasTilePageCompositor.bakeAtlasWritableImage(
                                         atlasClass, page.atlas, page.edgeFill, null, false);
-                        bakedBuffers[idx] = baked;
-                        if (cacheReuseActive && decision != null && baked != null) {
-                            AtlasCacheReuseDelegate.prepareBakedOutputOffEdt(
-                                    atlasClass, decision, baked, postEdgeFillDigestCache);
+                        bakedBuffers.set(idx, baked);
+                        if (baked != null && (batchClosed.get() || h.isCanceled(outerProgress))) {
+                            final Object stale = bakedBuffers.getAndSet(idx, null);
+                            if (stale != null) {
+                                AtlasTilePageCompositor.flushWritableImage(atlasClass, stale);
+                            }
                         }
                     } finally {
                         AtlasTilePageCompositor.exitMultiPageWorker();
                     }
                 });
             }
-            AtlasPageScheduler.forPolicy(AtlasPageScheduler.Policy.PARALLEL_UNIFORM)
-                    .runPages(workerTasks);
+            batch.awaitAll();
 
             // Commit runs on the owner thread because host resources and Swing progress mutate only there.
             for (int i = 0; i < pages.size(); i++) {
@@ -220,12 +240,11 @@ public final class AtlasPageRebuildCoordinator {
                 }
                 final PageWork page = pages.get(i);
                 final Object targetProgress = page.progress != null ? page.progress : outerProgress;
-                final AtlasCacheReuseDelegate.PreparedPageReuse prep = preparedReuses[i];
+                final AtlasCacheReuseDelegate.PreparedPageReuse prep = preparedReuses.getAndSet(i, null);
                 final boolean reused = prep != null && prep.isReuse();
-                final Object baked = bakedBuffers[i];
-                bakedBuffers[i] = null;
+                final Object baked = bakedBuffers.getAndSet(i, null);
                 if (prep != null) {
-                    AtlasCacheReuseDelegate.beginPreparedCommit(prep);
+                    AtlasCacheReuseDelegate.beginPreparedCommit(prep, postEdgeFillDigestCache);
                 }
                 try {
                     if (baked != null && !reused) {
@@ -250,12 +269,14 @@ public final class AtlasPageRebuildCoordinator {
             }
             return true;
         } finally {
-            for (final Object leftover : bakedBuffers) {
+            batchClosed.set(true);
+            batch.cancelAll();
+            for (int i = 0; i < pages.size(); i++) {
+                final Object leftover = bakedBuffers.getAndSet(i, null);
                 if (leftover != null) {
                     AtlasTilePageCompositor.flushWritableImage(atlasClass, leftover);
                 }
-            }
-            for (final AtlasCacheReuseDelegate.PreparedPageReuse leftoverReuse : preparedReuses) {
+                final AtlasCacheReuseDelegate.PreparedPageReuse leftoverReuse = preparedReuses.getAndSet(i, null);
                 if (leftoverReuse != null) {
                     final Object unusedCopy = leftoverReuse.takeSuppliedWritable();
                     if (unusedCopy != null) {
