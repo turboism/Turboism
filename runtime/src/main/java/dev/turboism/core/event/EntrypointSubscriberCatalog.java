@@ -81,11 +81,14 @@ public final class EntrypointSubscriberCatalog {
         @SuppressWarnings("unchecked")
         final Class<? extends EventBus.TurboismEvent> eventType =
                 (Class<? extends EventBus.TurboismEvent>) parameterType;
+        final SubscribeEvent annotation = method.getAnnotation(SubscribeEvent.class);
+        RuntimeEventContractCatalog.requireThreadAffinityAllowed(eventType, annotation.thread());
         return new EventSubscriberDescriptor(
                 entrypoint,
                 method,
                 eventType,
-                method.getAnnotation(SubscribeEvent.class).priority(),
+                annotation.priority(),
+                annotation.thread(),
                 entrypointOrdinal,
                 methodOrdinal,
                 signature(method));

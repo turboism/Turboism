@@ -107,6 +107,13 @@ final class PluginMarketWindow {
         NOT_INSTALLED
     }
 
+    enum DetailEmptyState {
+        LOADING,
+        LOAD_FAILED,
+        NO_SELECTION,
+        FILTER_EMPTY
+    }
+
     private final PluginLocalization i18n;
     private final PluginMarketService marketService;
     private final Locale currentLocale;
@@ -138,7 +145,9 @@ final class PluginMarketWindow {
     private JEditorPane readmePane;
     private CatalogPlugin selectedPlugin;
     private MarketSnapshot snapshot;
+    private boolean catalogLoading;
     private boolean catalogLoadFailed;
+    private String catalogLoadErrorDetail;
     private long refreshGeneration;
     private long detailGeneration;
     private long windowGeneration;
@@ -151,6 +160,7 @@ final class PluginMarketWindow {
     private QueuedOperation currentOperation;
     private BulkBatchState activeBulkBatch;
     private final Map<String, String> selectedVersionByPlugin = new HashMap<>();
+    private final Set<String> expandedOfficialPermissions = new HashSet<>();
     private final Map<String, MetricCounts> metricsById = new HashMap<>();
     private final Set<String> likedPluginIds = new HashSet<>();
     private final Set<String> togglingLikes = new HashSet<>();
@@ -466,7 +476,12 @@ final class PluginMarketWindow {
 
     private void refreshCatalog(final boolean forceNetwork) {
         final long generation = ++refreshGeneration;
+        catalogLoading = true;
         catalogLoadFailed = false;
+        catalogLoadErrorDetail = null;
+        if (snapshot == null && detailContainer != null) {
+            updateDetailPane(null);
+        }
         if (actionFeedback != null) {
             actionFeedback.showBusy(i18n.text("market.status.loading"));
         }
@@ -479,16 +494,21 @@ final class PluginMarketWindow {
                 .exceptionally(err -> {
                     CoreDialogs.onEdt(() -> {
                         if (generation != refreshGeneration) return;
+                        catalogLoading = false;
                         catalogLoadFailed = true;
+                        catalogLoadErrorDetail = UpdateFailureFormatter.format(i18n, err);
                         if (actionFeedback != null) {
                             actionFeedback.showFailure("market.status.error", err, () -> refreshCatalog(true));
                         }
                         if (tableEmptyState != null && (tableModel == null || tableModel.getRowCount() == 0)) {
                             tableEmptyState.showError(
                                     i18n.text("market.status.error"),
-                                    UpdateFailureFormatter.format(i18n, err),
+                                    catalogLoadErrorDetail,
                                     i18n.text("updates.install.retry"),
                                     () -> refreshCatalog(true));
+                        }
+                        if (snapshot == null && detailContainer != null) {
+                            updateDetailPane(null);
                         }
                     });
                     return null;
@@ -497,7 +517,9 @@ final class PluginMarketWindow {
 
     private void applySnapshot(final MarketSnapshot value, final String feedback, final boolean successTone) {
         final String selection = selectedPlugin == null ? null : selectedPlugin.id();
+        catalogLoading = false;
         catalogLoadFailed = false;
+        catalogLoadErrorDetail = null;
         snapshot = value;
         tableModel.setSnapshot(value);
         populateFilterDropdowns(value.catalog());
@@ -1019,6 +1041,9 @@ final class PluginMarketWindow {
         });
         updateStatsLabel();
         updateTableEmptyState();
+        if (selectedPlugin == null && detailContainer != null) {
+            updateDetailPane(null);
+        }
     }
 
     private void updateTableEmptyState() {
@@ -1057,16 +1082,79 @@ final class PluginMarketWindow {
         }
     }
 
+    DetailEmptyState resolveDetailEmptyState() {
+        if (catalogLoading && snapshot == null) {
+            return DetailEmptyState.LOADING;
+        }
+        if (catalogLoadFailed && snapshot == null) {
+            return DetailEmptyState.LOAD_FAILED;
+        }
+        if (table != null && table.getRowCount() > 0) {
+            return DetailEmptyState.NO_SELECTION;
+        }
+        return DetailEmptyState.FILTER_EMPTY;
+    }
+
+    private JComponent createDetailEmptyView(final DetailEmptyState state) {
+        final boolean dark = ShellThemeTokens.isDark();
+        if (state == DetailEmptyState.LOAD_FAILED) {
+            final JPanel stack = new JPanel();
+            stack.setOpaque(false);
+            stack.setLayout(new BoxLayout(stack, BoxLayout.Y_AXIS));
+            stack.setBorder(BorderFactory.createEmptyBorder(24, 24, 24, 24));
+
+            final JLabel title = new JLabel(i18n.text("market.status.error"), SwingConstants.CENTER);
+            title.setName("market.detail.empty-state");
+            title.setAlignmentX(Component.CENTER_ALIGNMENT);
+            title.setFont(title.getFont().deriveFont(Font.BOLD, 13f));
+            title.setForeground(ShellThemeTokens.errorForeground(dark));
+            stack.add(title);
+
+            if (catalogLoadErrorDetail != null && !catalogLoadErrorDetail.isBlank()) {
+                stack.add(Box.createVerticalStrut(6));
+                final JLabel detail = new JLabel(
+                        "<html><div style='text-align:center;width:320px;'>"
+                                + ShellHtml.escape(catalogLoadErrorDetail)
+                                + "</div></html>",
+                        SwingConstants.CENTER);
+                detail.setAlignmentX(Component.CENTER_ALIGNMENT);
+                detail.setForeground(ShellThemeTokens.mutedForeground(dark));
+                stack.add(detail);
+            }
+
+            stack.add(Box.createVerticalStrut(12));
+            final JButton retryBtn = new JButton(i18n.text("updates.install.retry"));
+            retryBtn.setName("market.detail.retry");
+            retryBtn.setAlignmentX(Component.CENTER_ALIGNMENT);
+            retryBtn.addActionListener(ignored -> refreshCatalog(true));
+            stack.add(retryBtn);
+
+            final JPanel centered = new JPanel(new GridBagLayout());
+            centered.setOpaque(false);
+            centered.add(stack, new GridBagConstraints());
+            return centered;
+        }
+        final String key =
+                switch (state) {
+                    case LOADING -> "market.status.loading";
+                    case NO_SELECTION -> "market.status.select-plugin";
+                    case FILTER_EMPTY -> "market.status.empty";
+                    case LOAD_FAILED -> "market.status.error";
+                };
+        final JLabel empty = new JLabel(i18n.text(key), SwingConstants.CENTER);
+        empty.setName("market.detail.empty-state");
+        empty.setForeground(ShellThemeTokens.mutedForeground(dark));
+        empty.setBorder(BorderFactory.createEmptyBorder(24, 24, 24, 24));
+        return empty;
+    }
+
     private void updateDetailPane(final CatalogPlugin plugin) {
         selectedPlugin = plugin;
         final long generation = ++detailGeneration;
         if (pendingReadme != null) pendingReadme.cancel(false);
         detailContainer.removeAll();
         if (plugin == null) {
-            final JLabel empty = new JLabel(i18n.text("market.status.empty"), SwingConstants.CENTER);
-            empty.setForeground(ShellThemeTokens.mutedForeground());
-            empty.setBorder(BorderFactory.createEmptyBorder(24, 24, 24, 24));
-            detailContainer.add(empty, BorderLayout.CENTER);
+            detailContainer.add(createDetailEmptyView(resolveDetailEmptyState()), BorderLayout.CENTER);
             detailContainer.revalidate();
             detailContainer.repaint();
             return;
@@ -1285,6 +1373,9 @@ final class PluginMarketWindow {
                         topStack.add(pythonBanner);
                     });
         }
+        final JComponent permissionsSection = createPermissionsSection(plugin, targetRel, dark);
+        permissionsSection.setAlignmentX(Component.LEFT_ALIGNMENT);
+        topStack.add(permissionsSection);
         if (targetRel.hasTruncatedReasons()) {
             final JEditorPane notice =
                     PluginMarketReasonView.truncationNotice(i18n, MARKET_BASE_URL + plugin.slug(), this::openUrl);
@@ -1309,14 +1400,15 @@ final class PluginMarketWindow {
         readmeHeader.add(readmeTitle, BorderLayout.WEST);
         readmeHeader.add(openBrowserLink, BorderLayout.EAST);
 
-        final String fallbackMarkdown = "# " + loc.name() + "\n\n" + loc.summary() + "\n\n" + "["
-                + i18n.text("market.action.open-browser") + "](" + MARKET_BASE_URL + plugin.slug() + ")";
+        final String fallbackMarkdown = "# " + loc.name() + "\n\n" + loc.summary() + "\n\n> "
+                + i18n.text("market.readme.unavailable") + "\n\n[" + i18n.text("market.action.open-browser") + "]("
+                + MARKET_BASE_URL + plugin.slug() + ")";
         if (!activeOperations.contains(plugin.id())) {
             readmePane.setText(renderReadmeHtml(i18n.text("market.readme.loading")));
             readmePane.setCaretPosition(0);
             final long catalogVersion = snapshot != null ? snapshot.catalog().catalogVersion() : 0L;
             final var readmeRequest = marketService
-                    .loadReadme(catalogVersion, plugin.id(), targetRel.version(), currentLocale)
+                    .loadReadme(catalogVersion, plugin, targetRel, currentLocale)
                     .toCompletableFuture();
             pendingReadme = readmeRequest;
             readmeRequest
@@ -1349,6 +1441,109 @@ final class PluginMarketWindow {
         detailContainer.add(readmeSection, BorderLayout.CENTER);
         detailContainer.revalidate();
         detailContainer.repaint();
+    }
+
+    private JComponent createPermissionsSection(
+            final CatalogPlugin plugin, final CatalogRelease targetRel, final boolean dark) {
+        final List<PluginCatalog.CatalogPermission> perms = targetRel.permissions();
+        final JPanel section = new JPanel();
+        section.setName("market.detail.permissions");
+        section.setLayout(new BoxLayout(section, BoxLayout.Y_AXIS));
+        section.setBackground(ShellThemeTokens.cardSubtleBackground(dark));
+        section.setOpaque(true);
+        section.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(0, 0, 1, 0, ShellThemeTokens.borderColor(dark)),
+                BorderFactory.createEmptyBorder(8, 14, 8, 14)));
+
+        final JPanel header = new JPanel(new WrapFlowLayout(FlowLayout.LEFT, DETAIL_META_HGAP, 2));
+        header.setOpaque(false);
+        header.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+        final String titleText = perms.isEmpty()
+                ? i18n.text("plugins.details.permissions")
+                : i18n.format("market.permissions.count", perms.size());
+        final JLabel title = new JLabel(titleText);
+        title.setFont(title.getFont().deriveFont(Font.BOLD, 12f));
+        header.add(title);
+
+        if (perms.isEmpty()) {
+            final JLabel noneLabel = new JLabel(i18n.text("market.permissions.none"));
+            noneLabel.setName("market.detail.permissions.empty");
+            noneLabel.setForeground(ShellThemeTokens.mutedForeground(dark));
+            header.add(noneLabel);
+            section.add(header);
+            return section;
+        }
+
+        long highCount = 0;
+        long mediumCount = 0;
+        for (PluginCatalog.CatalogPermission perm : perms) {
+            final var risk = PluginMarketReasonView.classifyRisk(perm.id());
+            if (risk == PluginMarketReasonView.PermissionRiskLevel.HIGH) {
+                highCount++;
+            } else if (risk == PluginMarketReasonView.PermissionRiskLevel.MEDIUM) {
+                mediumCount++;
+            }
+        }
+        if (highCount > 0) {
+            final JLabel highPill = createPill(
+                    i18n.text("market.permission.risk.high") + " · " + highCount,
+                    ShellThemeTokens.thirdPartyBadge(dark));
+            highPill.setName("market.detail.permissions.high-badge");
+            header.add(highPill);
+        }
+        if (mediumCount > 0) {
+            final JLabel mediumPill = createPill(
+                    i18n.text("market.permission.risk.medium") + " · " + mediumCount,
+                    ShellThemeTokens.hotReloadRestartBadge(dark));
+            mediumPill.setName("market.detail.permissions.medium-badge");
+            header.add(mediumPill);
+        }
+
+        final boolean showList;
+        if (plugin.isOfficial()) {
+            final boolean expanded = expandedOfficialPermissions.contains(plugin.id());
+            final JButton toggle = new JButton(i18n.format(
+                    expanded ? "market.permissions.toggle.hide" : "market.permissions.toggle.show", perms.size()));
+            toggle.setName("market.detail.permissions.toggle");
+            toggle.setMargin(new Insets(0, 4, 0, 4));
+            toggle.setBorderPainted(false);
+            toggle.setContentAreaFilled(false);
+            toggle.setFocusPainted(false);
+            toggle.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+            toggle.setForeground(ShellThemeTokens.linkForeground(dark));
+            toggle.addActionListener(ignored -> {
+                if (expandedOfficialPermissions.contains(plugin.id())) {
+                    expandedOfficialPermissions.remove(plugin.id());
+                } else {
+                    expandedOfficialPermissions.add(plugin.id());
+                }
+                if (selectedPlugin != null && selectedPlugin.id().equals(plugin.id())) {
+                    updateDetailPane(selectedPlugin);
+                }
+            });
+            header.add(toggle);
+            showList = expanded;
+        } else {
+            showList = true;
+        }
+
+        section.add(header);
+        if (showList) {
+            final JEditorPane listPane = PluginMarketReasonView.detailPermissions(
+                    i18n, targetRel, MARKET_BASE_URL + plugin.slug(), this::openUrl, section.getBackground());
+            listPane.setName("market.detail.permissions.list");
+            final JScrollPane permScroll = new JScrollPane(listPane);
+            permScroll.setBorder(BorderFactory.createEmptyBorder(4, 0, 0, 0));
+            permScroll.setOpaque(false);
+            permScroll.getViewport().setOpaque(false);
+            final int prefHeight = Math.min(120, Math.max(44, perms.size() * 26 + 14));
+            permScroll.setPreferredSize(new Dimension(380, prefHeight));
+            permScroll.setMaximumSize(new Dimension(Integer.MAX_VALUE, 120));
+            permScroll.setAlignmentX(Component.LEFT_ALIGNMENT);
+            section.add(permScroll);
+        }
+        return section;
     }
 
     private CatalogRelease resolveSelectedRelease(final CatalogPlugin plugin, final PluginMarketStatus status) {
@@ -1429,7 +1624,7 @@ final class PluginMarketWindow {
                     if (!confirmRollback(loc.name(), installedVersion, targetRel.version(), warnings)) {
                         return;
                     }
-                    if (!plugin.isOfficial() && !confirmPermissions(plugin, targetRel)) {
+                    if (!plugin.isOfficial() && !permissionConfirmer.test(plugin, targetRel)) {
                         return;
                     }
                     enqueueInstallOrUpdate(plugin, loc, targetRel, true, false);
@@ -1633,31 +1828,43 @@ final class PluginMarketWindow {
         panel.add(valLabel, gbc);
     }
 
+    Object[] permissionConfirmOptions() {
+        return new Object[] {i18n.text("market.permission.confirm.continue"), i18n.text("common.cancel")};
+    }
+
     private boolean confirmPermissions(final CatalogPlugin plugin, final CatalogRelease release) {
         final JEditorPane permissions =
                 PluginMarketReasonView.permissions(i18n, release, MARKET_BASE_URL + plugin.slug(), this::openUrl);
         final JScrollPane scroll = new JScrollPane(permissions);
         scroll.setPreferredSize(new Dimension(560, 320));
-        final int choice = JOptionPane.showConfirmDialog(
+        final Object[] options = permissionConfirmOptions();
+        final int choice = JOptionPane.showOptionDialog(
                 dialog,
                 scroll,
                 i18n.text("market.permission.confirm.title"),
                 JOptionPane.OK_CANCEL_OPTION,
-                JOptionPane.WARNING_MESSAGE);
-        return choice == JOptionPane.OK_OPTION;
+                JOptionPane.WARNING_MESSAGE,
+                null,
+                options,
+                options[1]);
+        return choice == 0;
     }
 
     boolean confirmBulkPermissions(final List<PluginMarketReasonView.BulkPermissionItem> items) {
         final JEditorPane permissions = PluginMarketReasonView.bulkPermissions(i18n, items, this::openUrl);
         final JScrollPane scroll = new JScrollPane(permissions);
         scroll.setPreferredSize(new Dimension(560, 340));
-        final int choice = JOptionPane.showConfirmDialog(
+        final Object[] options = permissionConfirmOptions();
+        final int choice = JOptionPane.showOptionDialog(
                 dialog,
                 scroll,
                 i18n.text("market.permission.confirm.title"),
                 JOptionPane.OK_CANCEL_OPTION,
-                JOptionPane.WARNING_MESSAGE);
-        return choice == JOptionPane.OK_OPTION;
+                JOptionPane.WARNING_MESSAGE,
+                null,
+                options,
+                options[1]);
+        return choice == 0;
     }
 
     private void handleOperationResult(final OperationResult result) {

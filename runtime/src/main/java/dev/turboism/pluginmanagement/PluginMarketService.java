@@ -464,6 +464,22 @@ public final class PluginMarketService implements AutoCloseable {
     }
 
     /**
+     * Reads documentation off the UI thread for a specific catalog plugin release and generation.
+     *
+     * @param catalogVersion verified catalog generation number ({@code >= 1} for remote fetch)
+     * @param plugin catalog plugin entry
+     * @param release target catalog release
+     * @param locale preferred display locale
+     * @return completion stage yielding Markdown text when available
+     */
+    public CompletionStage<Optional<String>> loadReadme(
+            final long catalogVersion, final CatalogPlugin plugin, final CatalogRelease release, final Locale locale) {
+        Objects.requireNonNull(plugin, "plugin");
+        Objects.requireNonNull(release, "release");
+        return loadReadme(catalogVersion, plugin.id(), release.version(), locale);
+    }
+
+    /**
      * Reads documentation off the UI thread using an explicit catalog generation version for remote lookup.
      *
      * @param catalogVersion verified catalog generation number ({@code >= 1} for remote fetch)

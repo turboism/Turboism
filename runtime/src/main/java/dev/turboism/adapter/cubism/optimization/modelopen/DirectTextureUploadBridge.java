@@ -146,6 +146,7 @@ public final class DirectTextureUploadBridge {
     private static final byte[][] PREMUL_LUT = buildPremulLut();
     private static final Object POOL_LOCK = new Object();
     private static final ArrayDeque<ByteBuffer> DIRECT_BUFFER_POOL = new ArrayDeque<>(MAX_POOLED_BUFFERS);
+    private static final AtomicLong POOL_RELEASE_GENERATION = new AtomicLong();
     private static final Object FALLBACK_LOCK = new Object();
     private static SoftReference<ByteBuffer> transientFallbackBuffer;
     private static final Object PREPACK_CACHE_LOCK = new Object();
@@ -796,6 +797,7 @@ public final class DirectTextureUploadBridge {
             throws Throwable {
         enterGlUpload();
         try {
+            final long poolGeneration = POOL_RELEASE_GENERATION.get();
             final int requiredBytes = dstW * dstH * BYTES_PER_PIXEL;
             final boolean directGl3 = canUseStripedGl3(handles, gl3);
             final ByteBuffer prepacked = tryConsumePrepackedRgba(image, dstW, dstH, flipY);
@@ -810,7 +812,7 @@ public final class DirectTextureUploadBridge {
                         }
                         return uploadViaTextureIo(handles, shader, gl3, dstW, dstH, mipmap, view);
                     } finally {
-                        returnDirectBuffer(prepacked);
+                        returnDirectBuffer(prepacked, poolGeneration);
                     }
                 }
                 final ByteBuffer pooled = borrowDirectBuffer(requiredBytes);
@@ -826,7 +828,7 @@ public final class DirectTextureUploadBridge {
                     }
                     return uploadViaTextureIo(handles, shader, gl3, dstW, dstH, mipmap, view);
                 } finally {
-                    returnDirectBuffer(pooled);
+                    returnDirectBuffer(pooled, poolGeneration);
                 }
             }
             if (requiredBytes > MAX_POOLED_BUFFER_BYTES && directGl3) {
@@ -845,7 +847,7 @@ public final class DirectTextureUploadBridge {
                 }
                 return uploadViaTextureIo(handles, shader, gl3, dstW, dstH, mipmap, view);
             } finally {
-                returnDirectBuffer(pooled);
+                returnDirectBuffer(pooled, poolGeneration);
             }
         } finally {
             exitGlUpload();
@@ -1066,6 +1068,7 @@ public final class DirectTextureUploadBridge {
             handles.glGetIntegerv.invoke(gl3, GL_UNPACK_SKIP_ROWS, prevSkipRows, ZERO_OFFSET);
             handles.glGetIntegerv.invoke(gl3, GL_UNPACK_SKIP_PIXELS, prevSkipPixels, ZERO_OFFSET);
         }
+        final long poolGeneration = POOL_RELEASE_GENERATION.get();
         final ByteBuffer stripBuffer = borrowDirectBuffer(stripBufferBytes);
         try {
             handles.glPixelStorei.invoke(gl3, GL_UNPACK_ALIGNMENT, UNPACK_ALIGNMENT_ONE);
@@ -1095,7 +1098,7 @@ public final class DirectTextureUploadBridge {
                         (Buffer) view);
             }
         } finally {
-            returnDirectBuffer(stripBuffer);
+            returnDirectBuffer(stripBuffer, poolGeneration);
             restoreUnpackState(handles, gl3, prevAlignment[0], isGl2Gl3, prevRowLength, prevSkipRows, prevSkipPixels);
         }
     }
@@ -1225,9 +1228,11 @@ public final class DirectTextureUploadBridge {
         final PrepackKey lookupKey = new PrepackKey(image, dstW, dstH, flipY, null);
         final List<ByteBuffer> staleBeforeReserve;
         final long reservedGeneration;
+        final long poolGeneration;
         boolean reserved = false;
         synchronized (PREPACK_CACHE_LOCK) {
             staleBeforeReserve = expungeStalePrepackEntries();
+            poolGeneration = POOL_RELEASE_GENERATION.get();
             if (!PREPACK_CACHE.containsKey(lookupKey)
                     && prepackedCacheBytes + requiredBytes <= MAX_PREPACKED_CACHE_BYTES) {
                 prepackedCacheBytes += requiredBytes;
@@ -1237,7 +1242,7 @@ public final class DirectTextureUploadBridge {
                 reservedGeneration = 0L;
             }
         }
-        returnDirectBuffers(staleBeforeReserve);
+        returnDirectBuffers(staleBeforeReserve, poolGeneration);
         if (!reserved) {
             return;
         }
@@ -1253,7 +1258,9 @@ public final class DirectTextureUploadBridge {
                 return;
             }
             List<ByteBuffer> staleOnCommit = null;
+            final long commitPoolGeneration;
             synchronized (PREPACK_CACHE_LOCK) {
+                commitPoolGeneration = POOL_RELEASE_GENERATION.get();
                 if (prepackCacheGeneration == reservedGeneration) {
                     staleOnCommit = expungeStalePrepackEntries();
                     if (!PREPACK_CACHE.containsKey(lookupKey)) {
@@ -1264,7 +1271,7 @@ public final class DirectTextureUploadBridge {
                     }
                 }
             }
-            returnDirectBuffers(staleOnCommit);
+            returnDirectBuffers(staleOnCommit, commitPoolGeneration);
         } catch (final OutOfMemoryError ignored) {
             PREPACK_OOM_SKIPS.incrementAndGet();
         } catch (final Throwable failure) {
@@ -1277,7 +1284,7 @@ public final class DirectTextureUploadBridge {
                     }
                 }
                 if (buffer != null && buffer.isDirect()) {
-                    returnDirectBuffer(buffer);
+                    returnDirectBuffer(buffer, poolGeneration);
                 }
             }
         }
@@ -1301,8 +1308,10 @@ public final class DirectTextureUploadBridge {
         }
         final PrepackEntry entry;
         final List<ByteBuffer> staleBuffers;
+        final long poolGeneration;
         synchronized (PREPACK_CACHE_LOCK) {
             staleBuffers = expungeStalePrepackEntries();
+            poolGeneration = POOL_RELEASE_GENERATION.get();
             if (PREPACK_CACHE.isEmpty()) {
                 entry = null;
             } else {
@@ -1312,7 +1321,7 @@ public final class DirectTextureUploadBridge {
                 }
             }
         }
-        returnDirectBuffers(staleBuffers);
+        returnDirectBuffers(staleBuffers, poolGeneration);
         if (entry == null) {
             return null;
         }
@@ -1323,19 +1332,41 @@ public final class DirectTextureUploadBridge {
     }
 
     /**
-     * Drops all unconsumed pre-packed RGBA buffers and resets the pre-pack cache byte budget.
+     * Drops all unconsumed pre-packed RGBA buffers, recycles them into the bounded direct buffer
+     * pool for subsequent model opens, and resets the pre-pack cache byte budget.
      */
     public static void clearPrepackedCache() {
+        clearPrepackedCache(true);
+    }
+
+    /**
+     * Releases all retained off-heap texture buffers across the pre-packed RGBA cache, direct
+     * buffer pool, and oversized fallback slot without recycling evicted buffers back into the
+     * pool.
+     */
+    public static void releaseRetainedState() {
+        clearPrepackedCache(false);
+        clearDirectBufferPool();
+        clearTransientFallbackBuffer();
+    }
+
+    private static void clearPrepackedCache(final boolean recycleToPool) {
         final List<ByteBuffer> evictedBuffers;
+        final long poolGeneration;
         synchronized (PREPACK_CACHE_LOCK) {
+            poolGeneration = POOL_RELEASE_GENERATION.get();
             if (PREPACK_CACHE.isEmpty()) {
                 evictedBuffers = null;
             } else {
-                evictedBuffers = new ArrayList<>(PREPACK_CACHE.size());
-                for (final PrepackEntry entry : PREPACK_CACHE.values()) {
-                    if (entry.buffer().isDirect()) {
-                        evictedBuffers.add(entry.buffer());
+                if (recycleToPool) {
+                    evictedBuffers = new ArrayList<>(PREPACK_CACHE.size());
+                    for (final PrepackEntry entry : PREPACK_CACHE.values()) {
+                        if (entry.buffer().isDirect()) {
+                            evictedBuffers.add(entry.buffer());
+                        }
                     }
+                } else {
+                    evictedBuffers = null;
                 }
                 PREPACK_CACHE.clear();
             }
@@ -1345,7 +1376,9 @@ public final class DirectTextureUploadBridge {
             prepackedCacheBytes = 0L;
             prepackCacheGeneration++;
         }
-        returnDirectBuffers(evictedBuffers);
+        if (recycleToPool) {
+            returnDirectBuffers(evictedBuffers, poolGeneration);
+        }
     }
 
     private static List<ByteBuffer> expungeStalePrepackEntries() {
@@ -1366,12 +1399,12 @@ public final class DirectTextureUploadBridge {
         return removedBuffers;
     }
 
-    private static void returnDirectBuffers(final List<ByteBuffer> buffers) {
+    private static void returnDirectBuffers(final List<ByteBuffer> buffers, final long expectedPoolGeneration) {
         if (buffers == null) {
             return;
         }
         for (final ByteBuffer buffer : buffers) {
-            returnDirectBuffer(buffer);
+            returnDirectBuffer(buffer, expectedPoolGeneration);
         }
     }
 
@@ -1380,7 +1413,19 @@ public final class DirectTextureUploadBridge {
      */
     public static void clearTransientFallbackBuffer() {
         synchronized (FALLBACK_LOCK) {
+            POOL_RELEASE_GENERATION.incrementAndGet();
             transientFallbackBuffer = null;
+        }
+    }
+
+    /**
+     * Clears all idle direct buffers held in the bounded 64 MiB direct buffer pool and advances
+     * the release generation so concurrent uploads or pre-packs do not repopulate the pool.
+     */
+    public static void clearDirectBufferPool() {
+        synchronized (POOL_LOCK) {
+            POOL_RELEASE_GENERATION.incrementAndGet();
+            DIRECT_BUFFER_POOL.clear();
         }
     }
 
@@ -1407,11 +1452,13 @@ public final class DirectTextureUploadBridge {
     static long prepackedCacheBytes() {
         final List<ByteBuffer> staleBuffers;
         final long bytes;
+        final long poolGeneration;
         synchronized (PREPACK_CACHE_LOCK) {
             staleBuffers = expungeStalePrepackEntries();
+            poolGeneration = POOL_RELEASE_GENERATION.get();
             bytes = prepackedCacheBytes;
         }
-        returnDirectBuffers(staleBuffers);
+        returnDirectBuffers(staleBuffers, poolGeneration);
         return bytes;
     }
 
@@ -1430,12 +1477,6 @@ public final class DirectTextureUploadBridge {
     static int pooledBufferCount() {
         synchronized (POOL_LOCK) {
             return DIRECT_BUFFER_POOL.size();
-        }
-    }
-
-    static void clearDirectBufferPool() {
-        synchronized (POOL_LOCK) {
-            DIRECT_BUFFER_POOL.clear();
         }
     }
 
@@ -1485,13 +1526,16 @@ public final class DirectTextureUploadBridge {
         return ByteBuffer.allocateDirect(requiredBytes).order(ByteOrder.nativeOrder());
     }
 
-    private static void returnDirectBuffer(final ByteBuffer buffer) {
+    private static void returnDirectBuffer(final ByteBuffer buffer, final long expectedPoolGeneration) {
         if (buffer == null) {
             return;
         }
         buffer.clear();
         if (buffer.capacity() > MAX_POOLED_BUFFER_BYTES) {
             synchronized (FALLBACK_LOCK) {
+                if (POOL_RELEASE_GENERATION.get() != expectedPoolGeneration) {
+                    return;
+                }
                 final ByteBuffer current = transientFallbackBuffer == null ? null : transientFallbackBuffer.get();
                 if (current == null || current.capacity() < buffer.capacity()) {
                     transientFallbackBuffer = new SoftReference<>(buffer);
@@ -1500,6 +1544,9 @@ public final class DirectTextureUploadBridge {
             return;
         }
         synchronized (POOL_LOCK) {
+            if (POOL_RELEASE_GENERATION.get() != expectedPoolGeneration) {
+                return;
+            }
             if (DIRECT_BUFFER_POOL.size() < MAX_POOLED_BUFFERS) {
                 DIRECT_BUFFER_POOL.offerLast(buffer);
             } else {

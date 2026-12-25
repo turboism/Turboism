@@ -312,6 +312,307 @@ class PluginMarketWindowAsyncTest {
         }
     }
 
+    @Test
+    void detailEmptyStateMachineDistinguishesLoadingFailureNoSelectionAndFilterEmpty() throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing dialog test requires a display");
+        final CatalogPlugin sample = new CatalogPlugin(
+                "dev.turboism.sample",
+                "sample",
+                "Sample Plugin",
+                "Sample summary",
+                "official",
+                "Turboism",
+                "MIT",
+                "https://github.com/turboism/sample",
+                "https://github.com/turboism/sample/issues",
+                Map.of(),
+                List.of(release("1.0.0")));
+        final PluginCatalog catalog = new PluginCatalog(
+                PluginCatalog.FORMAT, 2, 1L, Instant.now(), "0".repeat(64), "test-key", List.of(sample));
+        try (var mgmt = new RuntimePluginManagementService(home, Optional::empty, List::of)) {
+            final var market = mgmt.marketService();
+            final var snap = market.snapshot(catalog).toCompletableFuture().get(5, TimeUnit.SECONDS);
+            final var window = new PluginMarketWindow(localization(), market, mgmt, Locale.ENGLISH);
+            final JDialog[] dialogRef = new JDialog[1];
+            try {
+                SwingUtilities.invokeAndWait(() -> {
+                    dialogRef[0] = (JDialog) invokeReturn(window, "createDialog");
+
+                    // 1. Loading state
+                    set(window, "catalogLoading", true);
+                    set(window, "catalogLoadFailed", false);
+                    set(window, "snapshot", null);
+                    invoke(window, "updateDetailPane", CatalogPlugin.class, null);
+                    assertEquals(PluginMarketWindow.DetailEmptyState.LOADING, window.resolveDetailEmptyState());
+                    final JLabel loadingLabel = findByName(dialogRef[0], "market.detail.empty-state", JLabel.class);
+                    assertEquals("market.status.loading", loadingLabel.getText());
+
+                    // 2. Load failed state with retry button
+                    set(window, "catalogLoading", false);
+                    set(window, "catalogLoadFailed", true);
+                    set(window, "catalogLoadErrorDetail", "offline");
+                    invoke(window, "updateDetailPane", CatalogPlugin.class, null);
+                    assertEquals(PluginMarketWindow.DetailEmptyState.LOAD_FAILED, window.resolveDetailEmptyState());
+                    final JLabel errorLabel = findByName(dialogRef[0], "market.detail.empty-state", JLabel.class);
+                    final JButton retryBtn = findByName(dialogRef[0], "market.detail.retry", JButton.class);
+                    assertEquals("market.status.error", errorLabel.getText());
+                    assertTrue(retryBtn != null && "updates.install.retry".equals(retryBtn.getText()));
+
+                    // 3. Loaded with visible rows but no selection -> market.status.select-plugin
+                    set(window, "catalogLoadFailed", false);
+                    final var model = get(window, "tableModel");
+                    invoke(model, "setSnapshot", PluginMarketService.MarketSnapshot.class, snap);
+                    set(window, "snapshot", snap);
+                    final JTable table = (JTable) get(window, "table");
+                    table.clearSelection();
+                    invoke(window, "updateDetailPane", CatalogPlugin.class, null);
+                    assertEquals(PluginMarketWindow.DetailEmptyState.NO_SELECTION, window.resolveDetailEmptyState());
+                    final JLabel selectLabel = findByName(dialogRef[0], "market.detail.empty-state", JLabel.class);
+                    assertEquals("market.status.select-plugin", selectLabel.getText());
+
+                    // 4. Filter yields 0 rows -> market.status.empty
+                    final javax.swing.JTextField search = (javax.swing.JTextField) get(window, "searchField");
+                    search.setText("nonexistent-filter-xyz");
+                    assertEquals(0, table.getRowCount());
+                    assertEquals(PluginMarketWindow.DetailEmptyState.FILTER_EMPTY, window.resolveDetailEmptyState());
+                    final JLabel emptyLabel = findByName(dialogRef[0], "market.detail.empty-state", JLabel.class);
+                    assertEquals("market.status.empty", emptyLabel.getText());
+
+                    // Confirm dialog options use market.permission.confirm.continue and common.cancel
+                    final Object[] options = window.permissionConfirmOptions();
+                    assertEquals(2, options.length);
+                    assertEquals("market.permission.confirm.continue", options[0]);
+                    assertEquals("common.cancel", options[1]);
+                });
+            } finally {
+                window.close();
+                if (dialogRef[0] != null) {
+                    SwingUtilities.invokeAndWait(() -> dialogRef[0].dispose());
+                }
+            }
+        }
+    }
+
+    @Test
+    void detailPaneDisplaysStructuredPermissionsBeforeInstallAndDiscardsStaleRemoteReadme() throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing dialog test requires a display");
+        final CountDownLatch slowStarted = new CountDownLatch(1);
+        final CountDownLatch releaseSlow = new CountDownLatch(1);
+        final PluginCatalogClient client = new PluginCatalogClient(
+                PluginCatalogClient.CATALOG_URI, PluginCatalogClient.SIGNATURE_URI, Duration.ofSeconds(5), uri -> {
+                    final String path = uri.getPath();
+                    if (path.contains("dev.turboism.slow")) {
+                        slowStarted.countDown();
+                        try {
+                            releaseSlow.await(5, TimeUnit.SECONDS);
+                        } catch (InterruptedException ignored) {
+                            Thread.currentThread().interrupt();
+                        }
+                        return simpleHttpResponse(uri, 200, "# Stale Slow README");
+                    }
+                    if (path.contains("dev.turboism.fast")) {
+                        return simpleHttpResponse(uri, 200, "# Fast Selected README");
+                    }
+                    return simpleHttpResponse(uri, 404, "");
+                });
+        final CatalogRelease thirdPartyRelease = new CatalogRelease(
+                "1.0.0",
+                "stable",
+                "active",
+                Instant.parse("2026-10-13T10:00:00Z"),
+                "workflow",
+                List.of("test"),
+                "[0.1.0,2.0.0)",
+                false,
+                List.of(),
+                List.of("windows-x64"),
+                List.of(),
+                List.of(
+                        new CatalogPermission("turboism.process.run", "application", "Run CLI"),
+                        new CatalogPermission("turboism.file.read", "user", "Read config")),
+                "https://github.com/turboism/test/releases/tag/v1.0.0",
+                Optional.empty(),
+                new CatalogArtifact(
+                        "application/java-archive",
+                        "third-1.0.0.jar",
+                        "https://github.com/turboism/test/releases/download/v1.0.0/third-1.0.0.jar",
+                        "0".repeat(64),
+                        "1".repeat(64),
+                        1024L),
+                true);
+        final CatalogRelease noPermRelease = new CatalogRelease(
+                "1.0.0",
+                "stable",
+                "active",
+                Instant.parse("2026-10-13T10:00:00Z"),
+                "workflow",
+                List.of("test"),
+                "[0.1.0,2.0.0)",
+                false,
+                List.of(),
+                List.of("windows-x64"),
+                List.of(),
+                List.of(),
+                "https://github.com/turboism/test/releases/tag/v1.0.0",
+                Optional.empty(),
+                new CatalogArtifact(
+                        "application/java-archive",
+                        "noperm-1.0.0.jar",
+                        "https://github.com/turboism/test/releases/download/v1.0.0/noperm-1.0.0.jar",
+                        "0".repeat(64),
+                        "1".repeat(64),
+                        1024L),
+                true);
+        final CatalogPlugin thirdParty = new CatalogPlugin(
+                "dev.turboism.slow",
+                "slow",
+                "Third Party Plugin",
+                "Third party summary",
+                "third-party",
+                "Community",
+                "MIT",
+                "https://github.com/turboism/slow",
+                "https://github.com/turboism/slow/issues",
+                Map.of(),
+                List.of(thirdPartyRelease));
+        final CatalogPlugin official = new CatalogPlugin(
+                "dev.turboism.fast",
+                "fast",
+                "Official Plugin",
+                "Official summary",
+                "official",
+                "Turboism",
+                "MIT",
+                "https://github.com/turboism/fast",
+                "https://github.com/turboism/fast/issues",
+                Map.of(),
+                List.of(release("1.0.0")));
+        final CatalogPlugin emptyPerms = new CatalogPlugin(
+                "dev.turboism.noperm",
+                "noperm",
+                "No Perm Plugin",
+                "No perm summary",
+                "third-party",
+                "Community",
+                "MIT",
+                "https://github.com/turboism/noperm",
+                "https://github.com/turboism/noperm/issues",
+                Map.of(),
+                List.of(noPermRelease));
+        final PluginCatalog catalog = new PluginCatalog(
+                PluginCatalog.FORMAT,
+                2,
+                5L,
+                Instant.now(),
+                "0".repeat(64),
+                "test-key",
+                List.of(thirdParty, official, emptyPerms));
+
+        try (var mgmt = new RuntimePluginManagementService(home, Optional::empty, List::of);
+                var market = new PluginMarketService(
+                        home,
+                        client,
+                        new PluginCatalogVerifier(),
+                        new PluginCatalogStateStore(home),
+                        new PendingPluginOperations(home),
+                        mgmt,
+                        Optional::empty,
+                        dev.turboism.core.FrameworkBuildInfo.current().apiVersion(),
+                        ignored -> {})) {
+            final var snap = market.snapshot(catalog).toCompletableFuture().get(5, TimeUnit.SECONDS);
+            final var window = new PluginMarketWindow(localization(), market, mgmt, Locale.ENGLISH);
+            final JDialog[] dialogRef = new JDialog[1];
+            try {
+                SwingUtilities.invokeAndWait(() -> {
+                    dialogRef[0] = (JDialog) invokeReturn(window, "createDialog");
+                    final var model = get(window, "tableModel");
+                    invoke(model, "setSnapshot", PluginMarketService.MarketSnapshot.class, snap);
+                    set(window, "snapshot", snap);
+
+                    // Empty permissions plugin shows no-permissions hint
+                    invoke(window, "updateDetailPane", CatalogPlugin.class, emptyPerms);
+                    assertTrue(findByName(dialogRef[0], "market.detail.permissions.empty", JLabel.class) != null);
+
+                    // Third-party plugin expands permissions immediately with high-risk badge
+                    invoke(window, "updateDetailPane", CatalogPlugin.class, thirdParty);
+                    final JEditorPane thirdPartyPerms =
+                            findByName(dialogRef[0], "market.detail.permissions.list", JEditorPane.class);
+                    assertTrue(thirdPartyPerms != null);
+                    assertTrue(thirdPartyPerms.getText().contains("turboism.process.run"));
+                    assertTrue(findByName(dialogRef[0], "market.detail.permissions.high-badge", JLabel.class) != null);
+                });
+
+                assertTrue(slowStarted.await(5, TimeUnit.SECONDS));
+
+                // Switch rapidly to official plugin while thirdParty's README is still in flight
+                SwingUtilities.invokeAndWait(() -> {
+                    invoke(window, "updateDetailPane", CatalogPlugin.class, official);
+                    // Official plugin starts collapsed with compact toggle button
+                    final JButton toggle = findByName(dialogRef[0], "market.detail.permissions.toggle", JButton.class);
+                    assertTrue(toggle != null);
+                    assertEquals(null, findByName(dialogRef[0], "market.detail.permissions.list", JEditorPane.class));
+                    toggle.doClick();
+                    assertTrue(findByName(dialogRef[0], "market.detail.permissions.list", JEditorPane.class) != null);
+                });
+
+                // Release slow response after switching; detailGeneration must discard it
+                releaseSlow.countDown();
+                final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+                final String[] readmeText = new String[1];
+                while (System.nanoTime() < deadline) {
+                    SwingUtilities.invokeAndWait(() -> {
+                        final JEditorPane pane = (JEditorPane) get(window, "readmePane");
+                        readmeText[0] = pane.getText();
+                    });
+                    if (readmeText[0] != null && readmeText[0].contains("Fast Selected README")) {
+                        break;
+                    }
+                    Thread.sleep(25);
+                }
+                assertTrue(readmeText[0] != null && readmeText[0].contains("Fast Selected README"));
+                assertFalse(readmeText[0].contains("Stale Slow README"));
+            } finally {
+                releaseSlow.countDown();
+                window.close();
+                if (dialogRef[0] != null) {
+                    SwingUtilities.invokeAndWait(() -> dialogRef[0].dispose());
+                }
+            }
+        }
+    }
+
+    private static HttpURLConnection simpleHttpResponse(final java.net.URI uri, final int status, final String body)
+            throws IOException {
+        final byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+        return new HttpURLConnection(uri.toURL()) {
+            @Override
+            public void disconnect() {}
+
+            @Override
+            public boolean usingProxy() {
+                return false;
+            }
+
+            @Override
+            public void connect() {}
+
+            @Override
+            public int getResponseCode() {
+                return status;
+            }
+
+            @Override
+            public InputStream getInputStream() {
+                return new ByteArrayInputStream(bytes);
+            }
+
+            @Override
+            public InputStream getErrorStream() {
+                return new ByteArrayInputStream(bytes);
+            }
+        };
+    }
+
     private static CatalogRelease release(final String version) {
         return new CatalogRelease(
                 version,

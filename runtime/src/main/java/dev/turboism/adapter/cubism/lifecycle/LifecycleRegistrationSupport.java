@@ -78,7 +78,7 @@ final class LifecycleRegistrationSupport<H> implements AutoCloseable {
     void attachEventBroker(final RuntimeEventBroker broker) {
         final RuntimeEventBroker value = Objects.requireNonNull(broker, "broker");
         synchronized (registrationLock) {
-            if (eventBroker != null && eventBroker != value) {
+            if (eventBroker != null && eventBroker != value && !eventBroker.isSynchronousOnly()) {
                 throw new IllegalStateException(brokerConflictMessage);
             }
             eventBroker = value;

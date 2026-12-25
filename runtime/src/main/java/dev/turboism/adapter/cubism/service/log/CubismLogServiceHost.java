@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.service.log;
 
+import dev.turboism.core.event.PluginEventOwnerKey;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.reflect.MethodHandleCache;
 import dev.turboism.core.runtime.RuntimeScheduler;
@@ -7,6 +8,8 @@ import dev.turboism.core.runtime.RuntimeTimerHandle;
 import dev.turboism.core.runtime.RuntimeTimerSubmission;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
+import dev.turboism.sdk.event.EventBus;
+import dev.turboism.sdk.event.EventPriority;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.runtime.CubismLogBatchEvent;
 import dev.turboism.sdk.runtime.CubismLogService;
@@ -63,7 +66,8 @@ public final class CubismLogServiceHost implements CubismLogService, AutoCloseab
     private static final Pattern SECRET_ASSIGNMENT =
             Pattern.compile("(?i)\\b(?:token|secret|password)\\s*[:=]\\s*[A-Za-z0-9._~+/=-]+");
 
-    private final List<Consumer<LogEntry>> listeners = new CopyOnWriteArrayList<>();
+    private static final String INTERNAL_OWNER_ID = "turboism.runtime.cubism-log";
+    private final List<ListenerBinding> listenerBindings = new CopyOnWriteArrayList<>();
     private final AtomicReference<LogFilter> filter = new AtomicReference<>(LogFilter.all());
     private final AtomicBoolean closed = new AtomicBoolean();
     private final ThreadLocal<Boolean> forwardingHostError = ThreadLocal.withInitial(() -> Boolean.FALSE);
@@ -72,6 +76,9 @@ public final class CubismLogServiceHost implements CubismLogService, AutoCloseab
     private final int eventQueueCapacity;
     private final int eventBatchSize;
     private final Duration eventFlushDelay;
+    private RuntimeEventBroker subscriptionBroker = RuntimeEventBroker.synchronousOnly();
+    private PluginEventOwnerKey internalOwner = subscriptionBroker.pluginOwner(INTERNAL_OWNER_ID);
+    private Registration observationRegistration;
     private RuntimeEventBroker eventBroker;
     private RuntimeScheduler eventScheduler;
     private RuntimeTimerHandle eventFlushTimer;
@@ -79,6 +86,10 @@ public final class CubismLogServiceHost implements CubismLogService, AutoCloseab
     private volatile Object wrappedAppender;
     private volatile Object originalAppender;
     private volatile ClassLoader hostClassLoader;
+
+    private record LogEntryEvent(LogEntry entry) implements EventBus.TurboismEvent {}
+
+    private record ListenerBinding(Consumer<LogEntry> listener, Registration registration) {}
 
     public CubismLogServiceHost() {
         this(DEFAULT_EVENT_QUEUE_CAPACITY, DEFAULT_EVENT_BATCH_SIZE, DEFAULT_EVENT_FLUSH_DELAY);
@@ -101,17 +112,44 @@ public final class CubismLogServiceHost implements CubismLogService, AutoCloseab
     }
 
     /**
-     * Attaches the session event broker used for privacy-safe batched observations.
-     * Reattachment discards queued entries owned by the previous composition.
+     * Attaches the session event broker used for both direct log listeners and privacy-safe
+     * batched observations. Reattachment migrates active listeners and discards queued entries
+     * owned by the previous composition.
      */
     public void attachEventBroker(final RuntimeEventBroker broker, final RuntimeScheduler scheduler) {
+        final RuntimeEventBroker targetBroker = Objects.requireNonNull(broker, "broker");
+        final RuntimeScheduler targetScheduler = Objects.requireNonNull(scheduler, "scheduler");
+        final List<Registration> previousRegistrations = new ArrayList<>();
         synchronized (eventLock) {
             requireOpen();
             cancelEventFlushLocked();
             eventQueue.clear();
             droppedEventEntries = 0L;
-            eventBroker = Objects.requireNonNull(broker, "broker");
-            eventScheduler = Objects.requireNonNull(scheduler, "scheduler");
+            if (observationRegistration != null) {
+                previousRegistrations.add(observationRegistration);
+                observationRegistration = null;
+            }
+            eventBroker = targetBroker;
+            eventScheduler = targetScheduler;
+            if (subscriptionBroker != targetBroker) {
+                final PluginEventOwnerKey owner = targetBroker.pluginOwner(INTERNAL_OWNER_ID);
+                subscriptionBroker = targetBroker;
+                internalOwner = owner;
+                final List<ListenerBinding> existing = List.copyOf(listenerBindings);
+                listenerBindings.clear();
+                for (ListenerBinding binding : existing) {
+                    previousRegistrations.add(binding.registration());
+                    listenerBindings.add(bindListenerLocked(binding.listener()));
+                }
+            }
+            observationRegistration = subscriptionBroker.subscribeInternal(
+                    internalOwner,
+                    LogEntryEvent.class,
+                    EventPriority.LOWEST,
+                    event -> enqueueEventObservation(event.entry()));
+        }
+        for (Registration previous : previousRegistrations) {
+            previous.close();
         }
     }
 
@@ -338,9 +376,36 @@ public final class CubismLogServiceHost implements CubismLogService, AutoCloseab
 
     @Override
     public Registration subscribe(final Consumer<LogEntry> listener) {
-        Objects.requireNonNull(listener, "listener");
-        listeners.add(listener);
-        return () -> listeners.remove(listener);
+        final Consumer<LogEntry> target = Objects.requireNonNull(listener, "listener");
+        final ListenerBinding binding;
+        synchronized (eventLock) {
+            if (closed.get()) {
+                return () -> {};
+            }
+            binding = bindListenerLocked(target);
+            listenerBindings.add(binding);
+        }
+        return () -> {
+            final Registration toClose;
+            synchronized (eventLock) {
+                toClose = listenerBindings.remove(binding) ? binding.registration() : null;
+            }
+            if (toClose != null) {
+                toClose.close();
+            }
+        };
+    }
+
+    private ListenerBinding bindListenerLocked(final Consumer<LogEntry> listener) {
+        final Registration registration = subscriptionBroker.subscribeInternal(
+                internalOwner, LogEntryEvent.class, EventPriority.NORMAL, event -> {
+                    try {
+                        listener.accept(event.entry());
+                    } catch (RuntimeException ignored) {
+                        // A misbehaving subscriber must not break the log stream.
+                    }
+                });
+        return new ListenerBinding(listener, registration);
     }
 
     @Override
@@ -353,20 +418,22 @@ public final class CubismLogServiceHost implements CubismLogService, AutoCloseab
         return filter.get();
     }
 
-    /** Publishes one entry to subscribers (unfiltered stream). */
+    /** Publishes one entry to subscribers and batched observations via the single event broker. */
     public void publish(final LogLevel level, final String message, final long timestampNanos) {
         if (closed.get()) {
             return;
         }
         final LogEntry entry = new LogEntry(level, message, timestampNanos);
-        for (Consumer<LogEntry> listener : listeners) {
-            try {
-                listener.accept(entry);
-            } catch (RuntimeException ignored) {
-                // A misbehaving subscriber must not break the log stream.
+        final RuntimeEventBroker broker;
+        synchronized (eventLock) {
+            if (closed.get()) {
+                return;
             }
+            broker = subscriptionBroker;
         }
-        enqueueEventObservation(entry);
+        if (broker != null) {
+            broker.publishRuntimeSync(new LogEntryEvent(entry));
+        }
     }
 
     private void enqueueEventObservation(final LogEntry entry) {
@@ -524,13 +591,26 @@ public final class CubismLogServiceHost implements CubismLogService, AutoCloseab
         if (!closed.compareAndSet(false, true)) {
             return;
         }
-        listeners.clear();
+        final List<Registration> toClose = new ArrayList<>();
         synchronized (eventLock) {
+            for (ListenerBinding binding : listenerBindings) {
+                toClose.add(binding.registration());
+            }
+            listenerBindings.clear();
+            if (observationRegistration != null) {
+                toClose.add(observationRegistration);
+                observationRegistration = null;
+            }
             cancelEventFlushLocked();
             eventQueue.clear();
             droppedEventEntries = 0L;
             eventBroker = null;
             eventScheduler = null;
+            subscriptionBroker = null;
+            internalOwner = null;
+        }
+        for (Registration registration : toClose) {
+            registration.close();
         }
         if (wrappedAppender != null && originalAppender != null && hostClassLoader != null) {
             try {

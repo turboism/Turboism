@@ -52,6 +52,53 @@ final class HostConflictPolygonReportTest {
     }
 
     @Test
+    void enforcesQueryDiagnosticAndHighlightInvariants() {
+        final HostConflictPolygonQuery countsOnly = HostConflictPolygonQuery.countsOnly();
+        assertFalse(countsOnly.includeVertices());
+        assertTrue(countsOnly.includeZeroCounts());
+        assertTrue(countsOnly.drawableIds().isEmpty());
+
+        final HostConflictPolygonQuery withVertices = HostConflictPolygonQuery.withVertices();
+        assertTrue(withVertices.includeVertices());
+        assertFalse(withVertices.includeZeroCounts());
+        assertEquals(HostConflictPolygonQuery.DEFAULT_MAX_VERTICES_PER_DRAWABLE, withVertices.maxVerticesPerDrawable());
+        assertEquals(HostConflictPolygonQuery.DEFAULT_MAX_TOTAL_VERTICES, withVertices.maxTotalVertices());
+
+        assertThrows(IllegalArgumentException.class, () -> new HostConflictPolygonQuery(true, true, List.of(), 0, 100));
+        assertThrows(IllegalArgumentException.class, () -> new HostConflictPolygonQuery(true, true, List.of(), 100, 0));
+        assertThrows(IllegalArgumentException.class, () -> new HostConflictPolygonQuery(false, true, List.of(), -1, 0));
+
+        final List<Point2> tri = List.of(new Point2(0f, 0f), new Point2(1f, 0f), new Point2(0f, 1f));
+        final DrawableConflictPolygonDiagnostic truncated =
+                new DrawableConflictPolygonDiagnostic(new ArtMeshId("ArtMesh1"), 2, tri, 6, true);
+        final HostConflictPolygonDiagnosticReport report =
+                HostConflictPolygonDiagnosticReport.fromDrawables(List.of(truncated));
+        assertTrue(report.hasConflictPolygons());
+        assertEquals(2, report.totalConflictPolygonCount());
+        assertTrue(report.verticesTruncated());
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new DrawableConflictPolygonDiagnostic(new ArtMeshId("A"), 1, tri, 6, false));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new DrawableConflictPolygonDiagnostic(new ArtMeshId("A"), 1, tri, 2, false));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new HostConflictPolygonDiagnosticReport(true, 2, false, List.of(truncated)));
+
+        final HostConflictPolygonHighlightState highlight =
+                new HostConflictPolygonHighlightState(true, new Color(1.0f, 0.0f, 1.0f, 0.8f));
+        assertTrue(highlight.enabled());
+        assertEquals(0.8f, highlight.color().alpha());
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new HostConflictPolygonHighlightState(true, new Color(1.1f, 0.0f, 0.0f, 1.0f)));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new HostConflictPolygonHighlightState(true, new Color(0.0f, -0.1f, 0.0f, 1.0f)));
+    }
+
+    @Test
     void validatesAllThirteenNewWave2Wave3AndResolvedParameterizedRequests() {
         assertEquals(EditorParameterizedCommand.CREATE_YURE, new EditorCreateYureRequest(true, "TOP", false).command());
         assertThrows(IllegalArgumentException.class, () -> new EditorCreateYureRequest(true, " ", false));

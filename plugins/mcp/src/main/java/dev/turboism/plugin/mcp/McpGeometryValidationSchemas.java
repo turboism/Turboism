@@ -34,18 +34,25 @@ final class McpGeometryValidationSchemas {
         inputFields.put("documentId", id());
         inputFields.put("modelId", id());
         inputFields.put("includeZeroCounts", Map.of("type", "boolean"));
+        inputFields.put("includeVertices", Map.of("type", "boolean"));
+        inputFields.put("drawableIds", boundedArray(id(), 1024));
+        inputFields.put("maxVerticesPerDrawable", Map.of("type", "integer", "minimum", 1, "maximum", 6000));
+        inputFields.put("maxTotalVertices", Map.of("type", "integer", "minimum", 1, "maximum", 24000));
+        inputFields.put("includeHighlightState", Map.of("type", "boolean"));
         var inputSchema = new LinkedHashMap<>(object(inputFields));
         inputSchema.put("required", List.of("documentId", "modelId"));
 
-        var state = new LinkedHashMap<String, Object>();
-        for (String key : List.of("documentId", "modelId", "historyDocumentBinding", "historyManagerBinding"))
-            state.put(key, Map.of("type", "string"));
-        state.put("historyGeneration", nonNegativeInteger());
-        state.put("historyRevision", nonNegativeInteger());
+        var state = documentStateSchema();
+        var point = object(Map.of("x", Map.of("type", "number"), "y", Map.of("type", "number")));
 
-        var drawableEntry = object(Map.of(
-                "drawableId", id(),
-                "conflictPolygonCount", nonNegativeInteger()));
+        var drawableFields = new LinkedHashMap<String, Object>();
+        drawableFields.put("drawableId", id());
+        drawableFields.put("conflictPolygonCount", nonNegativeInteger());
+        drawableFields.put("vertices", boundedArray(point, 6000));
+        drawableFields.put("totalVertexCount", nonNegativeInteger());
+        drawableFields.put("verticesTruncated", Map.of("type", "boolean"));
+        var drawableEntry = new LinkedHashMap<>(object(drawableFields));
+        drawableEntry.put("required", List.of("drawableId", "conflictPolygonCount"));
 
         var outputFields = new LinkedHashMap<String, Object>();
         outputFields.put("ok", Map.of("const", true));
@@ -53,7 +60,14 @@ final class McpGeometryValidationSchemas {
         outputFields.put("state", object(state));
         outputFields.put("hasConflictPolygons", Map.of("type", "boolean"));
         outputFields.put("totalConflictPolygonCount", nonNegativeInteger());
+        outputFields.put("verticesTruncated", Map.of("type", "boolean"));
+        outputFields.put("vertexCoordinateLayout", Map.of("const", "xy_triangle_list"));
+        outputFields.put("highlight", highlightStateSchema());
         outputFields.put("drawables", boundedArray(drawableEntry, 16384));
+        var outputSchema = new LinkedHashMap<>(object(outputFields));
+        outputSchema.put(
+                "required",
+                List.of("ok", "operation", "state", "hasConflictPolygons", "totalConflictPolygonCount", "drawables"));
 
         return Map.of(
                 "name",
@@ -61,14 +75,14 @@ final class McpGeometryValidationSchemas {
                 "title",
                 "Read host conflict-polygon diagnostics",
                 "description",
-                "Read-only snapshot of Cubism Editor's native ConflictPolygon counts per drawable on Cubism 5.3.00..5.3.05. Fails closed with UNSUPPORTED_VERSION on Cubism 5.0.00..5.2.03 without mutating the model.",
+                "Read-only snapshot of Cubism Editor's native ConflictPolygon counts, optional bounded XY conflict triangle vertices (2 floats per vertex, 3 vertices per triangle, capped by per-drawable/total vertex limits and a 240KiB response byte budget with explicit verticesTruncated flag), and optional editor-global viewport highlight state on Cubism 5.3.00..5.3.05. Fails closed with UNSUPPORTED_VERSION on Cubism 5.0.00..5.2.03 without mutating the model or editor preferences.",
                 "inputSchema",
                 inputSchema,
                 "outputSchema",
                 Map.of(
                         "oneOf",
                         List.of(
-                                object(outputFields),
+                                outputSchema,
                                 object(Map.of(
                                         "ok",
                                         Map.of("const", false),
@@ -76,6 +90,79 @@ final class McpGeometryValidationSchemas {
                                         object(Map.of("code", id(), "message", id())))))),
                 "annotations",
                 Map.of("readOnlyHint", true, "destructiveHint", false, "idempotentHint", true, "openWorldHint", false));
+    }
+
+    static Map<String, Object> hostConflictPolygonsControlDefinition() {
+        var inputFields = new LinkedHashMap<String, Object>();
+        inputFields.put("documentId", id());
+        inputFields.put("modelId", id());
+        inputFields.put("action", Map.of("enum", List.of("update", "clear", "set_highlight")));
+        inputFields.put("drawableIds", boundedArray(id(), 1024));
+        inputFields.put("highlightEnabled", Map.of("type", "boolean"));
+        inputFields.put("highlightColor", unitColorSchema());
+        var inputSchema = new LinkedHashMap<>(object(inputFields));
+        inputSchema.put("required", List.of("documentId", "modelId", "action"));
+
+        var state = documentStateSchema();
+        var outputFields = new LinkedHashMap<String, Object>();
+        outputFields.put("ok", Map.of("const", true));
+        outputFields.put("operation", Map.of("const", "host_conflict_polygons_control"));
+        outputFields.put("action", Map.of("enum", List.of("update", "clear", "set_highlight")));
+        outputFields.put("state", object(state));
+        outputFields.put(
+                "scope", Map.of("enum", List.of("model_runtime_cache_non_undoable", "editor_global_non_undoable")));
+        outputFields.put("affectedDrawableCount", nonNegativeInteger());
+        outputFields.put("highlight", highlightStateSchema());
+        var outputSchema = new LinkedHashMap<>(object(outputFields));
+        outputSchema.put("required", List.of("ok", "operation", "action", "state", "scope"));
+
+        return Map.of(
+                "name",
+                McpGeometryValidationDomain.HOST_CONFLICT_POLYGONS_CONTROL,
+                "title",
+                "Control host conflict-polygon cache and viewport highlight",
+                "description",
+                "Synchronously updates or clears native ConflictPolygon caches for specified or all drawables, or updates Cubism Editor's global viewport ConflictPolygon highlight toggle and RGBA color ([0, 1] per channel) on Cubism 5.3.00..5.3.05. Highlight visibility persists to editor-global UUConfig(\"conflictPolygon.highlightEnabled\"); neither cache updates nor highlight changes enter the document undo stack. Fails closed with UNSUPPORTED_VERSION on Cubism 5.0.00..5.2.03.",
+                "inputSchema",
+                inputSchema,
+                "outputSchema",
+                Map.of(
+                        "oneOf",
+                        List.of(
+                                outputSchema,
+                                object(Map.of(
+                                        "ok",
+                                        Map.of("const", false),
+                                        "error",
+                                        object(Map.of("code", id(), "message", id())))))),
+                "annotations",
+                Map.of(
+                        "readOnlyHint",
+                        false,
+                        "destructiveHint",
+                        false,
+                        "idempotentHint",
+                        false,
+                        "openWorldHint",
+                        false));
+    }
+
+    private static Map<String, Object> documentStateSchema() {
+        var state = new LinkedHashMap<String, Object>();
+        for (String key : List.of("documentId", "modelId", "historyDocumentBinding", "historyManagerBinding"))
+            state.put(key, Map.of("type", "string"));
+        state.put("historyGeneration", nonNegativeInteger());
+        state.put("historyRevision", nonNegativeInteger());
+        return state;
+    }
+
+    private static Map<String, Object> unitColorSchema() {
+        var channel = Map.of("type", "number", "minimum", 0, "maximum", 1);
+        return object(Map.of("red", channel, "green", channel, "blue", channel, "alpha", channel));
+    }
+
+    private static Map<String, Object> highlightStateSchema() {
+        return object(Map.of("enabled", Map.of("type", "boolean"), "color", unitColorSchema()));
     }
 
     private static Map<String, Object> input() {

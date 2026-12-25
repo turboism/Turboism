@@ -74,13 +74,45 @@ public final class HostConflictPolygonsVerificationManifest {
 
     /** Adapter slice identifier for host conflict-polygon diagnostics. */
     public static final String ADAPTER_SLICE_ID = "${record:cubism-5.3.00-host-conflict-polygons.json:adapterSliceId}";
-    /** Capability identifier owned by this verification slice. */
+    /** Read-only capability identifier owned by this verification slice. */
     public static final String CAPABILITY_ID = "cubism.host-conflict-polygons.read";
+    /** Read-only capability identifier alias for clarity alongside {@link #CONTROL_CAPABILITY_ID}. */
+    public static final String READ_CAPABILITY_ID = CAPABILITY_ID;
+    /** Control capability identifier for cache refresh/clear and viewport highlight writes. */
+    public static final String CONTROL_CAPABILITY_ID = "cubism.host-conflict-polygons.control";
     /** Capability identifiers owned by this verification slice. */
-    public static final Set<String> CAPABILITY_IDS = Set.of(CAPABILITY_ID);
-    /** Selector aliases required for host conflict-polygon diagnostics. */
-    public static final Set<String> REQUIRED_ALIASES =
-            Set.of("cubism.host-conflict-polygons.interface", "cubism.host-conflict-polygons.get-calc-count");
+    public static final Set<String> CAPABILITY_IDS = Set.of(READ_CAPABILITY_ID, CONTROL_CAPABILITY_ID);
+    /** Selector aliases required for read-only conflict-polygon diagnostics and highlight reads. */
+    public static final Set<String> READ_REQUIRED_ALIASES = Set.of(
+            "cubism.host-conflict-polygons.interface",
+            "cubism.host-conflict-polygons.get-calc-count",
+            "cubism.host-conflict-polygons.get-vertices",
+            "cubism.host-conflict-polygons.highlight-settings.class",
+            "cubism.host-conflict-polygons.highlight-settings.instance",
+            "cubism.host-conflict-polygons.highlight-settings.is-enabled",
+            "cubism.host-conflict-polygons.highlight-settings.get-color");
+    /** Selector aliases required for conflict-polygon cache control and viewport highlight writes. */
+    public static final Set<String> CONTROL_REQUIRED_ALIASES = Set.of(
+            "cubism.host-conflict-polygons.interface",
+            "cubism.host-conflict-polygons.update",
+            "cubism.host-conflict-polygons.clear",
+            "cubism.host-conflict-polygons.highlight-settings.class",
+            "cubism.host-conflict-polygons.highlight-settings.instance",
+            "cubism.host-conflict-polygons.highlight-settings.set-enabled",
+            "cubism.host-conflict-polygons.highlight-settings.set-color");
+    /** Selector aliases required for the complete host conflict-polygon verification slice. */
+    public static final Set<String> REQUIRED_ALIASES = Set.of(
+            "cubism.host-conflict-polygons.interface",
+            "cubism.host-conflict-polygons.get-calc-count",
+            "cubism.host-conflict-polygons.get-vertices",
+            "cubism.host-conflict-polygons.update",
+            "cubism.host-conflict-polygons.clear",
+            "cubism.host-conflict-polygons.highlight-settings.class",
+            "cubism.host-conflict-polygons.highlight-settings.instance",
+            "cubism.host-conflict-polygons.highlight-settings.is-enabled",
+            "cubism.host-conflict-polygons.highlight-settings.set-enabled",
+            "cubism.host-conflict-polygons.highlight-settings.get-color",
+            "cubism.host-conflict-polygons.highlight-settings.set-color");
 
     static PinnedVerifiedResolverWorkflow.Manifest forArtifact(final HostArtifactDigest artifact) {
         final ReviewedSliceRecord record =

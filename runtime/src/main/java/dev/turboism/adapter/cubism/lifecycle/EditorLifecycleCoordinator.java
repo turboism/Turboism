@@ -106,7 +106,13 @@ public final class EditorLifecycleCoordinator implements AutoCloseable {
         if (!startupPublished.compareAndSet(false, true)) return;
         final RuntimeEventBroker broker = registrations.eventBroker();
         if (broker != null) {
-            broker.publishRuntimeSync(new EditorStartupEvent.Before(editor));
+            broker.publishRuntimeSyncRetained(new EditorStartupEvent.Before(editor));
+            for (final Consumer<EditorLifecycleSnapshot> listener : startupListeners) {
+                notifyStartupListener(listener, editor);
+            }
+            broker.publishRuntimeRetained(new EditorStartupEvent.On(editor));
+            broker.publishRuntimeRetained(new EditorStartupEvent.After(editor));
+            return;
         }
         for (final Consumer<EditorLifecycleSnapshot> listener : startupListeners) {
             notifyStartupListener(listener, editor);
@@ -115,19 +121,18 @@ public final class EditorLifecycleCoordinator implements AutoCloseable {
             final PluginHooks plugin = registration.plugin();
             if (plugin.observeAllowed()) publishStartupTo(registration, editor);
         }
-        if (broker != null) {
-            broker.publishRuntime(new EditorStartupEvent.On(editor));
-            broker.publishRuntimeRetained(new EditorStartupEvent.After(editor));
-        }
     }
 
     /** Synchronous before phase invoked at the beginning of Cubism's exit command. */
+    @SuppressWarnings("deprecation") // Dispatches legacy EditorLifecycleHooks in standalone mode
     public ExitInvocation beginExit(final String hostVersion) {
         final EditorLifecycleSnapshot editor =
                 Optional.ofNullable(current).orElseGet(() -> new EditorLifecycleSnapshot(hostVersion, Instant.now()));
         final RuntimeEventBroker broker = registrations.eventBroker();
         if (broker != null) {
+            broker.awaitPendingDeliveries(java.time.Duration.ofSeconds(1));
             broker.publishRuntimeSync(new EditorExitEvent.Before(editor));
+            return new ExitInvocation(editor);
         }
         for (LifecycleRegistrationSupport.Registration<PluginHooks> registration : registrations.registrations()) {
             final PluginHooks plugin = registration.plugin();
@@ -151,6 +156,7 @@ public final class EditorLifecycleCoordinator implements AutoCloseable {
      * {@code command_exit()} returns, so queued callbacks would not be guaranteed to run before
      * process shutdown. Plugin failures remain isolated and cannot cancel the host exit.</p>
      */
+    @SuppressWarnings("deprecation") // Dispatches legacy EditorLifecycleHooks in standalone mode
     public void completeExit(final ExitInvocation invocation, final boolean accepted, final Throwable failure) {
         final ExitInvocation currentExit = Objects.requireNonNull(invocation, "invocation");
         final EditorExitResult result = new EditorExitResult(
@@ -159,6 +165,14 @@ public final class EditorLifecycleCoordinator implements AutoCloseable {
                 failure == null
                         ? Optional.empty()
                         : Optional.of(failure.getClass().getName()));
+        final RuntimeEventBroker broker = registrations.eventBroker();
+        if (broker != null) {
+            if (accepted) {
+                broker.publishRuntimeSync(new EditorExitEvent.On(currentExit.editor()));
+            }
+            broker.publishRuntimeSync(new EditorExitEvent.After(result));
+            return;
+        }
         for (LifecycleRegistrationSupport.Registration<PluginHooks> registration : registrations.registrations()) {
             final PluginHooks plugin = registration.plugin();
             if (!plugin.observeAllowed()) continue;
@@ -178,13 +192,6 @@ public final class EditorLifecycleCoordinator implements AutoCloseable {
                     registrations.logHookFailure(plugin, "afterEditorExit", callbackFailure);
                 }
             }
-        }
-        final RuntimeEventBroker broker = registrations.eventBroker();
-        if (broker != null) {
-            if (accepted) {
-                broker.publishRuntimeSync(new EditorExitEvent.On(currentExit.editor()));
-            }
-            broker.publishRuntimeSync(new EditorExitEvent.After(result));
         }
     }
 
@@ -218,6 +225,7 @@ public final class EditorLifecycleCoordinator implements AutoCloseable {
         }
     }
 
+    @SuppressWarnings("deprecation") // Dispatches legacy EditorLifecycleHooks in standalone mode
     private void publishStartupTo(
             final LifecycleRegistrationSupport.Registration<PluginHooks> registration,
             final EditorLifecycleSnapshot editor) {
@@ -270,6 +278,8 @@ public final class EditorLifecycleCoordinator implements AutoCloseable {
      */
     public record PluginHooks(
             PluginDescriptor descriptor,
+            @SuppressWarnings(
+                    "deprecation") // Retains legacy EditorLifecycleHooks entrypoints for standalone compatibility
             List<? extends EditorLifecycleHooks> entrypoints,
             PluginLogger logger,
             boolean observeAllowed) {

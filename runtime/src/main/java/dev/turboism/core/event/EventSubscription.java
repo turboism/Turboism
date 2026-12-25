@@ -2,18 +2,22 @@ package dev.turboism.core.event;
 
 import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.event.EventPriority;
+import dev.turboism.sdk.event.EventThreadAffinity;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 
 /**
  * One registered callback route owned by an exact plugin generation.
  *
  * <p>The sequence number is assigned once at registration and never reused, so ordering stays
- * deterministic when a generation resubscribes. Route activity and retained sequence claims are
- * the only mutable state: a closed {@link dev.turboism.sdk.plugin.Registration} deactivates the
- * route instead of removing it from an in-flight publication snapshot, which keeps an
- * already-started publish consistent.
+ * deterministic when a generation resubscribes. Route activity, retained sequence claims, and
+ * slow-delivery quarantine are the only mutable state: a closed
+ * {@link dev.turboism.sdk.plugin.Registration} deactivates the route instead of removing it from
+ * an in-flight publication snapshot, which keeps an already-started publish consistent.
  */
 final class EventSubscription<T extends EventBus.TurboismEvent> {
 
@@ -21,11 +25,14 @@ final class EventSubscription<T extends EventBus.TurboismEvent> {
     private final PluginEventOwnerKey owner;
     private final Class<T> type;
     private final EventPriority priority;
+    private final EventThreadAffinity threadAffinity;
     private final int entrypointOrdinal;
     private final int methodOrdinal;
     private final boolean deliverWhileEnabling;
     private final boolean permissionFiltered;
     private final Consumer<T> listener;
+    private final AtomicInteger consecutiveSlowDeliveries = new AtomicInteger();
+    private final AtomicBoolean quarantined = new AtomicBoolean();
     private Map<Class<?>, Long> retainedSequences;
     private volatile boolean active = true;
 
@@ -34,6 +41,7 @@ final class EventSubscription<T extends EventBus.TurboismEvent> {
             final PluginEventOwnerKey owner,
             final Class<T> type,
             final EventPriority priority,
+            final EventThreadAffinity threadAffinity,
             final int entrypointOrdinal,
             final int methodOrdinal,
             final boolean deliverWhileEnabling,
@@ -43,6 +51,7 @@ final class EventSubscription<T extends EventBus.TurboismEvent> {
         this.owner = owner;
         this.type = type;
         this.priority = priority;
+        this.threadAffinity = Objects.requireNonNull(threadAffinity, "threadAffinity");
         this.entrypointOrdinal = entrypointOrdinal;
         this.methodOrdinal = methodOrdinal;
         this.deliverWhileEnabling = deliverWhileEnabling;
@@ -66,6 +75,10 @@ final class EventSubscription<T extends EventBus.TurboismEvent> {
         return priority;
     }
 
+    EventThreadAffinity threadAffinity() {
+        return threadAffinity;
+    }
+
     int entrypointOrdinal() {
         return entrypointOrdinal;
     }
@@ -80,6 +93,27 @@ final class EventSubscription<T extends EventBus.TurboismEvent> {
 
     boolean permissionFiltered() {
         return permissionFiltered;
+    }
+
+    boolean quarantined() {
+        return quarantined.get();
+    }
+
+    void resetSlowStreak() {
+        consecutiveSlowDeliveries.set(0);
+    }
+
+    int incrementSlowStreak() {
+        return consecutiveSlowDeliveries.incrementAndGet();
+    }
+
+    boolean quarantine() {
+        return quarantined.compareAndSet(false, true);
+    }
+
+    boolean clearQuarantine() {
+        consecutiveSlowDeliveries.set(0);
+        return quarantined.getAndSet(false);
     }
 
     /**
