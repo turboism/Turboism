@@ -1,5 +1,9 @@
 package dev.turboism.adapter.cubism.editor;
 
+import dev.turboism.adapter.cubism.editor.EditorKeyformSelectionSupport.AxisView;
+import dev.turboism.adapter.cubism.editor.EditorKeyformSelectionSupport.CellView;
+import dev.turboism.adapter.cubism.editor.EditorKeyformSelectionSupport.CoordinateView;
+import dev.turboism.adapter.cubism.editor.EditorKeyformSelectionSupport.Selection;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorGlueKeyformSelectorContract;
@@ -10,12 +14,10 @@ import dev.turboism.sdk.cubism.model.GlueAuthoringSnapshot.Form;
 import dev.turboism.sdk.cubism.model.GlueId;
 import dev.turboism.sdk.cubism.model.GlueKeyform;
 import dev.turboism.sdk.cubism.model.GlueKeyformValues;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -25,6 +27,10 @@ import java.util.stream.Collectors;
 
 /** Stored-form Glue targeting; native transaction ownership remains with EditorObjectWriteAccess. */
 final class EditorGlueKeyformAccess implements GlueKeyform {
+    private static final String KEYFORMS_ALIAS = "cubism.editor-model.glue-source.keyforms";
+    private static final String WRITE_UNAVAILABLE = "verified stored Glue keyform editing is unavailable";
+    private static final String DEFAULT_EDIT_DENIED =
+            "default Glue keyform cannot be edited through ordinary keyform writes";
 
     @FunctionalInterface
     interface Writer {
@@ -80,7 +86,7 @@ final class EditorGlueKeyformAccess implements GlueKeyform {
             throw new IllegalArgumentException("Glue keyform batch exceeds form budget");
         }
         EditorHostThread.dispatch("Glue ordinary stored values batch", () -> {
-            requireWriteAuthorized(resolver);
+            authorizeWrite(resolver);
             requireTransaction.run();
             final Object source = currentSource.get();
             if (!new EditorGlueAuthoringReadAccess(resolver).read(id, source).equals(expected)) {
@@ -109,9 +115,10 @@ final class EditorGlueKeyformAccess implements GlueKeyform {
         this.requireTransaction = Objects.requireNonNull(requireTransaction);
         this.writer = Objects.requireNonNull(writer);
         this.layout = read();
-        this.selection = select(layout, coordinates);
+        this.selection = EditorKeyformSelectionSupport.select(
+                axisViews(layout), cellViews(layout), Set.of(), coordinateViews(coordinates), "Glue", false);
         this.defaultFormGuid = selection.defaultFormGuid();
-        this.form = nativeForm(selection.formGuid());
+        this.form = formByGuid(selection.formGuid());
     }
 
     private EditorGlueKeyformAccess(
@@ -128,7 +135,8 @@ final class EditorGlueKeyformAccess implements GlueKeyform {
         this.writer = Objects.requireNonNull(writer);
         this.layout = read();
         this.selection = null;
-        this.defaultFormGuid = optionalDefaultFormGuid(layout);
+        this.defaultFormGuid =
+                EditorKeyformSelectionSupport.optionalDefaultFormGuid(axisViews(layout), cellViews(layout), false);
         this.form = null;
     }
 
@@ -136,7 +144,7 @@ final class EditorGlueKeyformAccess implements GlueKeyform {
     public List<Coordinate> coordinates() {
         return EditorHostThread.dispatch("Glue keyform coordinates", () -> {
             checked();
-            return selection.coordinates();
+            return toCoordinates(selection.coordinates());
         });
     }
 
@@ -149,7 +157,7 @@ final class EditorGlueKeyformAccess implements GlueKeyform {
     public boolean defaultKeyform() {
         return EditorHostThread.dispatch("Glue default keyform identity", () -> {
             checked();
-            return isDefaultForm(selection.formGuid());
+            return EditorKeyformSelectionSupport.isDefaultForm(defaultFormGuid, selection.formGuid());
         });
     }
 
@@ -159,10 +167,11 @@ final class EditorGlueKeyformAccess implements GlueKeyform {
             throw new IllegalArgumentException("ordinary Glue intensity outside 0..1");
         }
         EditorHostThread.dispatch("Glue stored keyform intensity edit", () -> {
-            requireWriteAuthorized();
+            authorizeWrite(resolver);
             requireTransaction.run();
             final GlueAuthoringSnapshot before = checked();
-            requireNotDefaultForm(selection.formGuid());
+            EditorKeyformSelectionSupport.requireNotDefaultForm(
+                    defaultFormGuid, selection.formGuid(), DEFAULT_EDIT_DENIED);
             final Form old = target(before);
             if (Float.compare(old.intensity(), intensity) == 0) {
                 return null;
@@ -207,7 +216,8 @@ final class EditorGlueKeyformAccess implements GlueKeyform {
         final var cells = new HashMap<Map<String, Float>, Cell>();
         final var references = new HashMap<String, Integer>();
         for (final var cell : layout.cells()) {
-            final var coords = tuple(cell.coordinates());
+            final var coords = EditorKeyformSelectionSupport.tuple(
+                    coordinateViews(cell.coordinates()), "duplicate ordinary coordinate dimension");
             if (cells.put(coords, cell) != null) {
                 throw new IllegalArgumentException("duplicate grid tuple");
             }
@@ -221,7 +231,8 @@ final class EditorGlueKeyformAccess implements GlueKeyform {
         final var intensities = new HashMap<String, Float>();
 
         for (final var entry : entries) {
-            final var coordinates = tuple(entry.coordinates());
+            final var coordinates = EditorKeyformSelectionSupport.tuple(
+                    coordinateViews(entry.coordinates()), "duplicate ordinary coordinate dimension");
             if (coordinates.size() != layout.axes().size()
                     || layout.axes().stream()
                             .anyMatch(a -> !coordinates.containsKey(a.parameterGuid())
@@ -238,7 +249,7 @@ final class EditorGlueKeyformAccess implements GlueKeyform {
             if (references.getOrDefault(entry.formGuid(), 0) != 1) {
                 throw new IllegalArgumentException("ordinary Glue keyform aliases another cell");
             }
-            requireNotDefaultForm(entry.formGuid());
+            EditorKeyformSelectionSupport.requireNotDefaultForm(defaultFormGuid, entry.formGuid(), DEFAULT_EDIT_DENIED);
             if (!formsByGuid.containsKey(entry.formGuid())) {
                 throw new IllegalArgumentException("missing stored Glue form");
             }
@@ -263,7 +274,8 @@ final class EditorGlueKeyformAccess implements GlueKeyform {
         if (expected.equals(layout)) {
             return;
         }
-        final Map<String, Object> nativeForms = nativeForms();
+        final Map<String, Object> nativeForms = EditorKeyformSelectionSupport.nativeForms(
+                resolver, currentSource, source, KEYFORMS_ALIAS, true, EditorGlueKeyformAccess::stale);
         if (!nativeForms
                 .keySet()
                 .equals(layout.forms().stream().map(Form::formGuid).collect(Collectors.toSet()))) {
@@ -279,7 +291,7 @@ final class EditorGlueKeyformAccess implements GlueKeyform {
                     if (!read().equals(layout)) {
                         throw stale();
                     }
-                    requireFormIdentities(nativeForms);
+                    verifyIdentities(nativeForms);
                     for (final var old : layout.forms()) {
                         final var intensity = intensities.get(old.formGuid());
                         if (intensity != null && Float.compare(intensity, old.intensity()) != 0) {
@@ -288,11 +300,11 @@ final class EditorGlueKeyformAccess implements GlueKeyform {
                     }
                 },
                 () -> {
-                    requireFormIdentities(nativeForms);
+                    verifyIdentities(nativeForms);
                     return read().equals(expected);
                 },
                 () -> {
-                    requireFormIdentities(nativeForms);
+                    verifyIdentities(nativeForms);
                     restoreSnapshot(layout, admittedTargets);
                 },
                 () -> read().equals(layout));
@@ -308,7 +320,8 @@ final class EditorGlueKeyformAccess implements GlueKeyform {
         final Set<String> restorable = new HashSet<>();
         for (final var entry : references.entrySet()) {
             final String guid = entry.getKey();
-            final boolean independentNonDefault = entry.getValue() == 1 && !isDefaultForm(guid);
+            final boolean independentNonDefault =
+                    entry.getValue() == 1 && !EditorKeyformSelectionSupport.isDefaultForm(defaultFormGuid, guid);
             if (independentNonDefault || admittedTargets.contains(guid)) {
                 restorable.add(guid);
             }
@@ -325,60 +338,36 @@ final class EditorGlueKeyformAccess implements GlueKeyform {
             final Form old = before.forms().get(i);
             final Form current = now.forms().get(i);
             if (Float.compare(old.intensity(), current.intensity()) != 0) {
-                setNativeIntensity(nativeForm(old.formGuid()), old.intensity());
+                setNativeIntensity(formByGuid(old.formGuid()), old.intensity());
             }
         }
     }
 
-    private boolean isDefaultForm(final String formGuid) {
-        return defaultFormGuid.map(formGuid::equals).orElse(false);
+    private static void authorizeWrite(final VerifiedMemberResolver resolver) {
+        EditorKeyformSelectionSupport.requireWriteAuthorized(
+                resolver,
+                EditorGlueKeyformSelectorContract.ADAPTER_SLICE_ID,
+                EditorGlueKeyformSelectorContract.CAPABILITY_ID,
+                EditorGlueKeyformSelectorContract.REQUIRED_ALIASES,
+                WRITE_UNAVAILABLE);
     }
 
-    private void requireNotDefaultForm(final String formGuid) {
-        if (isDefaultForm(formGuid)) {
-            throw new UnsupportedOperationException(
-                    "default Glue keyform cannot be edited through ordinary keyform writes");
-        }
+    private Object formByGuid(final String formGuid) {
+        return EditorKeyformSelectionSupport.nativeForm(
+                resolver, source, KEYFORMS_ALIAS, formGuid, EditorGlueKeyformAccess::stale);
     }
 
-    private Map<String, Object> nativeForms() {
-        if (currentSource.get() != source) {
-            throw stale();
-        }
-        final Object grid = resolver.invoke("cubism.editor-model.parameter-controllable.keyform-grid", source);
-        final Object raw = resolver.invoke("cubism.editor-model.glue-source.keyforms", source);
-        if (!(raw instanceof List<?> forms)) {
-            throw stale();
-        }
-        final var result = new HashMap<String, Object>();
-        for (final var candidate : forms) {
-            final Object nativeGuid = resolver.invoke("cubism.editor-history.semantic.form.guid", candidate);
-            final Object gridRows =
-                    resolver.invoke("cubism.editor-history.semantic.keyform-grid.forms-for-guid", grid, nativeGuid);
-            if (!(gridRows instanceof List<?> rows) || rows.isEmpty()) {
-                continue;
-            }
-            final Object value = resolver.invoke("cubism.editor-model.form-guid.value", nativeGuid);
-            if (!(value instanceof String text) || result.putIfAbsent(text, candidate) != null) {
-                throw stale();
-            }
-        }
-        return result;
-    }
-
-    private void requireFormIdentities(final Map<String, Object> expected) {
-        final var current = nativeForms();
-        if (!current.keySet().equals(expected.keySet())
-                || expected.entrySet().stream().anyMatch(e -> current.get(e.getKey()) != e.getValue())) {
-            throw stale();
-        }
+    private void verifyIdentities(final Map<String, Object> expected) {
+        EditorKeyformSelectionSupport.requireFormIdentities(
+                resolver, currentSource, source, KEYFORMS_ALIAS, true, expected, EditorGlueKeyformAccess::stale);
     }
 
     private GlueAuthoringSnapshot checked() {
         final GlueAuthoringSnapshot now = read();
         if (!sameLayout(layout, now)
-                || !selection.equals(select(now, selection.coordinates()))
-                || nativeForm(selection.formGuid()) != form) {
+                || !selection.equals(EditorKeyformSelectionSupport.select(
+                        axisViews(now), cellViews(now), Set.of(), selection.coordinates(), "Glue", false))
+                || formByGuid(selection.formGuid()) != form) {
             throw stale();
         }
         return now;
@@ -391,44 +380,8 @@ final class EditorGlueKeyformAccess implements GlueKeyform {
         return new EditorGlueAuthoringReadAccess(resolver).read(id, source);
     }
 
-    private Object nativeForm(final String guid) {
-        final Object raw = resolver.invoke("cubism.editor-model.glue-source.keyforms", source);
-        if (!(raw instanceof List<?> forms)) {
-            throw stale();
-        }
-        Object found = null;
-        for (final Object candidate : forms) {
-            final Object nativeGuid = resolver.invoke("cubism.editor-history.semantic.form.guid", candidate);
-            final Object value = resolver.invoke("cubism.editor-model.form-guid.value", nativeGuid);
-            if (guid.equals(value)) {
-                if (found != null) {
-                    throw stale();
-                }
-                found = candidate;
-            }
-        }
-        if (found == null) {
-            throw stale();
-        }
-        return found;
-    }
-
     private void setNativeIntensity(final Object target, final float intensity) {
         resolver.invoke("cubism.editor-model.glue-form.set-intensity", target, Float.valueOf(intensity));
-    }
-
-    private void requireWriteAuthorized() {
-        requireWriteAuthorized(resolver);
-    }
-
-    private static void requireWriteAuthorized(final VerifiedMemberResolver resolver) {
-        if (!EditorReviewedGeneration.admits(resolver)
-                || !resolver.authorizesFeature(
-                        EditorGlueKeyformSelectorContract.ADAPTER_SLICE_ID,
-                        EditorGlueKeyformSelectorContract.CAPABILITY_ID,
-                        EditorGlueKeyformSelectorContract.REQUIRED_ALIASES)) {
-            throw new UnsupportedOperationException("verified stored Glue keyform editing is unavailable");
-        }
     }
 
     private Form target(final GlueAuthoringSnapshot snapshot) {
@@ -438,74 +391,28 @@ final class EditorGlueKeyformAccess implements GlueKeyform {
                 .orElseThrow(EditorGlueKeyformAccess::stale);
     }
 
-    static Selection select(final GlueAuthoringSnapshot snapshot, final List<Coordinate> coordinates) {
-        final Map<String, Float> requested = tuple(coordinates);
-        if (requested.size() != snapshot.axes().size()) {
-            throw new IllegalArgumentException("ordinary Glue keyform requires every bound dimension");
-        }
-        for (final var axis : snapshot.axes()) {
-            if (new HashSet<>(axis.keys()).size() != axis.keys().size()) {
-                throw new IllegalArgumentException("ambiguous declared keys");
-            }
-            final Float key = requested.get(axis.parameterGuid());
-            if (key == null || !axis.keys().contains(key)) {
-                throw new IllegalArgumentException("ordinary coordinate is not a declared key");
-            }
-        }
-        final Map<Map<String, Float>, Cell> cells = new HashMap<>();
-        final Map<String, Integer> references = new HashMap<>();
-        for (final Cell cell : snapshot.cells()) {
-            if (cells.put(tuple(cell.coordinates()), cell) != null) {
-                throw new IllegalArgumentException("duplicate ordinary keyform tuple");
-            }
-            references.merge(cell.formGuid(), 1, Integer::sum);
-        }
-        final Cell target = cells.get(requested);
-        if (target == null) {
-            throw new NoSuchElementException("ordinary Glue keyform cell is missing");
-        }
-        if (references.get(target.formGuid()) != 1) {
-            throw new IllegalArgumentException("ordinary Glue keyform aliases another cell");
-        }
-        return new Selection(
-                coordinates.stream()
-                        .sorted(Comparator.comparing(Coordinate::parameterGuid))
-                        .toList(),
-                target.formGuid(),
-                optionalDefaultFormGuid(snapshot, cells));
+    private static List<AxisView> axisViews(final GlueAuthoringSnapshot snapshot) {
+        return snapshot.axes().stream()
+                .map(a -> new AxisView(a.parameterGuid(), a.defaultValue(), a.keys()))
+                .toList();
     }
 
-    private static Optional<String> optionalDefaultFormGuid(final GlueAuthoringSnapshot snapshot) {
-        final Map<Map<String, Float>, Cell> cells = new HashMap<>();
-        for (final Cell cell : snapshot.cells()) {
-            if (cells.put(tuple(cell.coordinates()), cell) != null) {
-                throw new IllegalArgumentException("duplicate ordinary keyform tuple");
-            }
-        }
-        return optionalDefaultFormGuid(snapshot, cells);
+    private static List<CellView> cellViews(final GlueAuthoringSnapshot snapshot) {
+        return snapshot.cells().stream()
+                .map(c -> new CellView(c.formGuid(), coordinateViews(c.coordinates())))
+                .toList();
     }
 
-    private static Optional<String> optionalDefaultFormGuid(
-            final GlueAuthoringSnapshot snapshot, final Map<Map<String, Float>, Cell> cells) {
-        final Map<String, Float> defaults = new HashMap<>();
-        for (final var axis : snapshot.axes()) {
-            if (!axis.keys().contains(axis.defaultValue())) {
-                return Optional.empty();
-            }
-            defaults.put(axis.parameterGuid(), axis.defaultValue());
-        }
-        final Cell base = cells.get(defaults);
-        return base == null ? Optional.empty() : Optional.of(base.formGuid());
+    private static List<CoordinateView> coordinateViews(final List<Coordinate> coordinates) {
+        return coordinates.stream()
+                .map(c -> new CoordinateView(c.parameterGuid(), c.value()))
+                .toList();
     }
 
-    private static Map<String, Float> tuple(final List<Coordinate> coordinates) {
-        final Map<String, Float> result = new HashMap<>();
-        for (final Coordinate coordinate : List.copyOf(coordinates)) {
-            if (result.put(coordinate.parameterGuid(), coordinate.value()) != null) {
-                throw new IllegalArgumentException("duplicate ordinary coordinate dimension");
-            }
-        }
-        return Map.copyOf(result);
+    private static List<Coordinate> toCoordinates(final List<CoordinateView> coordinates) {
+        return coordinates.stream()
+                .map(c -> new Coordinate(c.parameterGuid(), c.value()))
+                .toList();
     }
 
     static boolean sameLayout(final GlueAuthoringSnapshot before, final GlueAuthoringSnapshot after) {
@@ -526,6 +433,4 @@ final class EditorGlueKeyformAccess implements GlueKeyform {
     private static IllegalStateException stale() {
         return new IllegalStateException("stored Glue keyform reference or layout is stale");
     }
-
-    record Selection(List<Coordinate> coordinates, String formGuid, Optional<String> defaultFormGuid) {}
 }
