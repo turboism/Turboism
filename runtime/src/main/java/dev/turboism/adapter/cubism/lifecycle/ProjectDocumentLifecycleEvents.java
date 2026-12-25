@@ -30,8 +30,7 @@ public final class ProjectDocumentLifecycleEvents {
      * this thread. The host reports a file completion on the thread that started it, mirroring the
      * per-thread invocation stack the project-file coordinator keeps.
      */
-    private final ThreadLocal<EnumMap<CubismOperation, Long>> pendingSemantic =
-            ThreadLocal.withInitial(() -> new EnumMap<>(CubismOperation.class));
+    private final ThreadLocal<EnumMap<CubismOperation, Long>> pendingSemantic = new ThreadLocal<>();
 
     private volatile RuntimeEventBroker eventBroker;
 
@@ -49,6 +48,9 @@ public final class ProjectDocumentLifecycleEvents {
     /** Announces synchronously that the project-file operation is starting. */
     public void before(final ProjectFileOperation operation) {
         Objects.requireNonNull(operation, "operation");
+        if (eventBroker == null) {
+            return;
+        }
         final Optional<String> contentId = operation.contentId();
         publishSync(new ProjectDocumentLifecycleEvent.Before(operationOf(operation), contentId, kindOf(operation)));
         // A controllable document operation is bracketed by a synchronous semantic Before, so a
@@ -57,7 +59,12 @@ public final class ProjectDocumentLifecycleEvents {
         // completion on the same thread that started it.
         semanticOperationOf(operation).ifPresent(semantic -> {
             final long sequence = semanticSequence.incrementAndGet();
-            pendingSemantic.get().put(semantic, sequence);
+            EnumMap<CubismOperation, Long> pending = pendingSemantic.get();
+            if (pending == null) {
+                pending = new EnumMap<>(CubismOperation.class);
+                pendingSemantic.set(pending);
+            }
+            pending.put(semantic, sequence);
             publishSync(new CubismOperationLifecycleEvent.Before(new CubismOperationEvent(
                     sequence, semantic, CubismOperationOrigin.TURBOISM_API, contentId, Optional.empty())));
         });
@@ -154,6 +161,9 @@ public final class ProjectDocumentLifecycleEvents {
      */
     private long settledSequence(final CubismOperation operation) {
         final EnumMap<CubismOperation, Long> pending = pendingSemantic.get();
+        if (pending == null) {
+            return semanticSequence.incrementAndGet();
+        }
         final Long announced = pending.remove(operation);
         if (pending.isEmpty()) {
             pendingSemantic.remove();
