@@ -88,6 +88,8 @@ final class SettingsWindows {
     private static final String SETTINGS_TAB_MAINTENANCE_KEY = "settings.tab.maintenance";
     private static final String SETTINGS_CLEAN_EMPTY_DOCKS_KEY = "settings.clean-empty-docks";
     static final String OPEN_HOME_LABEL_KEY = "settings.open-home";
+    static final String EXPORT_PROFILE_LABEL_KEY = ProfileTransferController.EXPORT_PROFILE_LABEL_KEY;
+    static final String IMPORT_PROFILE_LABEL_KEY = ProfileTransferController.IMPORT_PROFILE_LABEL_KEY;
     private static final String SETTINGS_OPEN_HOME_FAILED_KEY = "settings.open-home-failed";
     private static final String[] LOG_LEVEL_OPTIONS = {"TRACE", "DEBUG", "INFO", "WARN", "ERROR", "FATAL"};
 
@@ -126,6 +128,7 @@ final class SettingsWindows {
     private final ShellWindowHost.DialogSlot settingsSlot;
     private final KeybindingsWindow keybindingsWindow;
     private final SettingsControlRenderer controlRenderer;
+    private final ProfileTransferController profileTransfer;
 
     SettingsWindows(
             final ShellWindowHost windowHost,
@@ -135,7 +138,16 @@ final class SettingsWindows {
             final CorePluginManagement plugins,
             final KeybindingService keybindings,
             final Runnable openGuide) {
-        this(windowHost, i18n, settings, settingsContributions, plugins, keybindings, openGuide, Optional.empty());
+        this(
+                windowHost,
+                i18n,
+                settings,
+                settingsContributions,
+                plugins,
+                keybindings,
+                openGuide,
+                Optional.empty(),
+                () -> ShellWindowHost.openHttpLink(PluginManagementWindows.PLUGIN_MARKET_PAGE));
     }
 
     SettingsWindows(
@@ -147,6 +159,28 @@ final class SettingsWindows {
             final KeybindingService keybindings,
             final Runnable openGuide,
             final Optional<java.nio.file.Path> homeDirectory) {
+        this(
+                windowHost,
+                i18n,
+                settings,
+                settingsContributions,
+                plugins,
+                keybindings,
+                openGuide,
+                homeDirectory,
+                () -> ShellWindowHost.openHttpLink(PluginManagementWindows.PLUGIN_MARKET_PAGE));
+    }
+
+    SettingsWindows(
+            final ShellWindowHost windowHost,
+            final PluginLocalization i18n,
+            final RuntimeSettingsService settings,
+            final SettingsContributionSource settingsContributions,
+            final CorePluginManagement plugins,
+            final KeybindingService keybindings,
+            final Runnable openGuide,
+            final Optional<java.nio.file.Path> homeDirectory,
+            final Runnable openPluginMarket) {
         this.windowHost = Objects.requireNonNull(windowHost, "windowHost");
         this.i18n = Objects.requireNonNull(i18n, "i18n");
         this.settings = Objects.requireNonNull(settings, "settings");
@@ -159,6 +193,23 @@ final class SettingsWindows {
         windowHost.onCloseEdt(keybindingsWindow::close);
         this.controlRenderer =
                 new SettingsControlRenderer(windowHost, i18n, settingsSlot::current, this::reloadSettingsDialogIfOwner);
+        this.profileTransfer = new ProfileTransferController(
+                i18n,
+                plugins,
+                keybindings,
+                homeDirectory,
+                Objects.requireNonNull(openPluginMarket, "openPluginMarket"),
+                this::reloadSettingsDialogAfterImport);
+    }
+
+    /** Opens the interactive profile import flow parented to {@code owner}. */
+    void importProfileInteractive(final java.awt.Window owner) {
+        profileTransfer.importProfileInteractive(owner);
+    }
+
+    /** Package-private test seam exposing the profile transfer controller. */
+    ProfileTransferController profileTransferController() {
+        return profileTransfer;
     }
 
     /** Exposes the control renderer so plugin settings pages reuse identical control semantics. */
@@ -312,6 +363,14 @@ final class SettingsWindows {
         openHome.addActionListener(ignored -> CoreDialogs.openDirectory(
                 owner, text(COMMON_TURBOISM_KEY), homeDirectory.orElse(null), text(SETTINGS_OPEN_HOME_FAILED_KEY)));
         maintenance.add(openHome);
+        final JButton exportProfile = new JButton(text(EXPORT_PROFILE_LABEL_KEY));
+        controlRenderer.setControlTooltip(EXPORT_PROFILE_LABEL_KEY + TOOLTIP_SUFFIX, exportProfile);
+        exportProfile.addActionListener(ignored -> profileTransfer.exportProfileInteractive(owner));
+        maintenance.add(exportProfile);
+        final JButton importProfile = new JButton(text(IMPORT_PROFILE_LABEL_KEY));
+        controlRenderer.setControlTooltip(IMPORT_PROFILE_LABEL_KEY + TOOLTIP_SUFFIX, importProfile);
+        importProfile.addActionListener(ignored -> profileTransfer.importProfileInteractive(owner));
+        maintenance.add(importProfile);
         builtins.put(
                 MAINTENANCE_TAB_ID,
                 new BuiltinTab(text(SETTINGS_TAB_MAINTENANCE_KEY), MAINTENANCE_TAB_INDEX, maintenance));
@@ -547,6 +606,13 @@ final class SettingsWindows {
 
     private void reloadSettingsDialogIfOwner(final JDialog owner) {
         if (settingsSlot.current() == owner) {
+            settingsSlot.replaceNow(createSettingsDialog());
+        }
+    }
+
+    private void reloadSettingsDialogAfterImport(final java.awt.Window owner) {
+        final JDialog current = settingsSlot.current();
+        if (current != null && (owner == null || current == owner || current.isShowing())) {
             settingsSlot.replaceNow(createSettingsDialog());
         }
     }

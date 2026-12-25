@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.modelopen;
 
+import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.ReflectHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import java.awt.image.BufferedImage;
@@ -1477,17 +1479,13 @@ public final class ImageDecodeBridge {
         } catch (final ClassNotFoundException ignored) {
             return null;
         }
-        for (Class<?> current = inputDataClass;
-                current != null && current != Object.class;
-                current = current.getSuperclass()) {
-            for (final Field field : current.getDeclaredFields()) {
-                if (modelImageClass.isAssignableFrom(field.getType())) {
-                    try {
-                        field.setAccessible(true);
-                        return MethodHandles.lookup().unreflectGetter(field);
-                    } catch (final IllegalAccessException | RuntimeException ignored) {
-                        // Continue scanning remaining fields and getters.
-                    }
+        for (final Field field : ReflectAccess.declaredFieldsUp(inputDataClass)) {
+            if (modelImageClass.isAssignableFrom(field.getType())) {
+                try {
+                    ReflectAccess.open(field);
+                    return MethodHandles.lookup().unreflectGetter(field);
+                } catch (final IllegalAccessException | RuntimeException ignored) {
+                    // Continue scanning remaining fields and getters.
                 }
             }
         }
@@ -1526,20 +1524,8 @@ public final class ImageDecodeBridge {
     }
 
     private static MethodHandle resolveDeclaredFieldGetter(final Class<?> targetClass, final String fieldName) {
-        for (Class<?> current = targetClass;
-                current != null && current != Object.class;
-                current = current.getSuperclass()) {
-            try {
-                final Field field = current.getDeclaredField(fieldName);
-                field.setAccessible(true);
-                return MethodHandles.lookup().unreflectGetter(field);
-            } catch (final NoSuchFieldException ignored) {
-                // Continue walking superclass hierarchy.
-            } catch (final IllegalAccessException | RuntimeException ignored) {
-                return null;
-            }
-        }
-        return null;
+        return ReflectHandles.optionalDeclaredFieldGetterUp(targetClass, fieldName)
+                .orElse(null);
     }
 
     private record ActiveTextureSpec(int mipmapLevel, boolean premultiplied) {}

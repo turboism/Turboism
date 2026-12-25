@@ -1069,6 +1069,55 @@ class CoordinatedPluginUpdateTest {
                 service.commitStagedBatch(List.of(prepDowngrade), PluginVersion.parse("0.44.0"), List.of());
         assertFalse(res3.succeeded());
         assertTrue(res3.message().contains("Cannot downgrade plugin"));
+
+        // Case 4: Explicit allowDowngrade=true permits valid rollback when dependencies are satisfied
+        final Path rollbackHome = tempHome.resolve("rollback-home");
+        final Path rollbackPackages =
+                Files.createDirectories(rollbackHome.resolve("state/runtime/plugin-management/packages"));
+        Files.createDirectories(rollbackHome.resolve("plugins"));
+        final String rollbackId = "dev.turboism.plugin.rollbackok";
+        final BuiltArtifact v2Art =
+                buildArtifact(rollbackId, "rollbackok", "2.0.0", "[0.43.0,0.45.0)", false, List.of());
+        Files.write(rollbackHome.resolve("plugins").resolve(rollbackId + ".jar"), v2Art.bytes());
+        final BuiltArtifact v1Art =
+                buildArtifact(rollbackId, "rollbackok", "1.0.0", "[0.43.0,0.45.0)", false, List.of());
+        final Path tempRollback = Files.createTempFile(rollbackPackages, "rollback-", ".jar");
+        Files.write(tempRollback, v1Art.bytes());
+        final PreparedPluginJar prepRollback = ((dev.turboism.distribution.LocalPluginJarPreparer.Prepared)
+                        preparer.prepare(tempRollback, rollbackPackages))
+                .value();
+        Files.deleteIfExists(tempRollback);
+
+        final PendingPluginOperations rollbackPending = new PendingPluginOperations(rollbackHome);
+        final CoordinatedPluginUpdateService rollbackService = new CoordinatedPluginUpdateService(
+                rollbackHome,
+                new PluginCatalogClient(),
+                rollbackPending,
+                FrameworkBuildInfo.Channel.STABLE,
+                Optional::empty,
+                PluginVersion.parse("0.43.0"));
+        final List<CorePluginManagement.PluginInfo> rollbackInstalled = List.of(new CorePluginManagement.PluginInfo(
+                rollbackId,
+                "RollbackOk",
+                "2.0.0",
+                "",
+                "LIVE",
+                "LIVE",
+                false,
+                Optional.empty(),
+                "integration",
+                List.of()));
+
+        final CommitResult blockedByDefault = rollbackService.commitStagedBatch(
+                List.of(prepRollback), PluginVersion.parse("0.43.0"), rollbackInstalled);
+        assertFalse(blockedByDefault.succeeded());
+        assertTrue(blockedByDefault.message().contains("Cannot downgrade plugin"));
+
+        final CommitResult allowedRollback = rollbackService.commitStagedBatch(
+                List.of(prepRollback), PluginVersion.parse("0.43.0"), rollbackInstalled, true);
+        assertTrue(
+                allowedRollback.succeeded(),
+                "Explicit allowDowngrade=true should permit valid rollback: " + allowedRollback.message());
     }
 
     @Test

@@ -3,20 +3,15 @@ package dev.turboism.plugin.mcp;
 import static dev.turboism.plugin.mcp.McpWriteResults.*;
 
 import dev.turboism.sdk.cubism.CubismFacade;
-import dev.turboism.sdk.cubism.id.ArtMeshId;
-import dev.turboism.sdk.cubism.id.ArtPathId;
-import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.BlendShapeOperations;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.Parameter;
 import dev.turboism.sdk.cubism.model.ParameterBinding;
 import dev.turboism.sdk.cubism.model.ParameterBindingTarget;
-import dev.turboism.sdk.cubism.model.ParameterBindingTargetType;
 import dev.turboism.sdk.cubism.model.ParameterInterpolation;
 import dev.turboism.sdk.cubism.model.ParameterInterpolationDiagnostics;
 import dev.turboism.sdk.cubism.model.ParameterType;
-import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions;
 import java.util.*;
 import java.util.function.Supplier;
 
@@ -32,10 +27,6 @@ final class McpParameterInterpolationDomain {
     private static final int MAX_INSERT_POINTS = 64;
     private static final int ID_LIMIT = 4096;
     private static final float DEFAULT_ANGLE_SCALE = 1.0F;
-    private static final String ART_MESH = "art_mesh";
-    private static final String ART_PATH = "art_path";
-    private static final String WARP_DEFORMER = "warp_deformer";
-    private static final String ROTATION_DEFORMER = "rotation_deformer";
     private static final String LABEL = "MCP author parameter interpolation";
 
     private final CubismFacade cubism;
@@ -95,8 +86,8 @@ final class McpParameterInterpolationDomain {
 
     private Map<String, Object> read(final Map<String, Object> args) {
         try {
-            final var current = scope(args);
-            final List<ParameterBindingTarget> targets = resolveReadTargets(args);
+            final var current = McpDomainSupport.requireAuthoringScope(context, args);
+            final List<ParameterBindingTarget> targets = McpDomainSupport.resolveReadTargets(args, MAX_READ_TARGETS);
             final Optional<Set<String>> parameterFilter = resolveParameterFilter(args);
             final List<Parameter> matchingParams = current.model().parameters().all().stream()
                     .filter(p ->
@@ -112,61 +103,28 @@ final class McpParameterInterpolationDomain {
             McpDomainSupport.addReadTargets(result, args, objects);
             return envelope(result);
         } catch (RuntimeException failure) {
-            return failureEnvelope(failure);
+            return McpDomainSupport.preflightFailureEnvelope(failure);
         }
     }
 
     private Map<String, Object> apply(final Map<String, Object> args) {
         try {
-            scope(args);
-            if (!(args.get("operations") instanceof List<?> rawOps)
-                    || rawOps.isEmpty()
-                    || rawOps.size() > MAX_APPLY_OPERATIONS) {
-                throw new IllegalArgumentException("operations must contain 1.." + MAX_APPLY_OPERATIONS + " items");
-            }
-            final List<ParsedOperation> ops = new ArrayList<>(rawOps.size());
-            for (Object item : rawOps) {
-                if (!(item instanceof Map<?, ?> raw)) {
-                    throw new IllegalArgumentException("Each operation must be an object");
-                }
-                ops.add(parseOperation(raw));
-            }
-            final int[] appliedCount = new int[1];
-            final int[] currentIndex = new int[] {-1};
-            final RuntimeException[] innerFailure = new RuntimeException[1];
-            final var tx = cubism.authoringTransactions().execute(AuthoringTransactionOptions.of(LABEL), () -> {
-                try {
-                    final CubismModel model = scope(args).model();
-                    for (int idx = 0; idx < ops.size(); idx++) {
-                        currentIndex[0] = idx;
-                        applyOne(model, ops.get(idx));
-                        appliedCount[0]++;
-                    }
-                    return Boolean.TRUE;
-                } catch (RuntimeException ex) {
-                    innerFailure[0] = ex;
-                    throw ex;
-                }
-            });
-            final LinkedHashMap<String, Object> result = new LinkedHashMap<>();
-            result.put("ok", tx.successful());
-            result.put("appliedCount", appliedCount[0]);
-            result.put("transactionOutcome", tx.outcome().name());
-            result.put("state", context.get().binding());
-            if (!tx.successful()) {
-                result.put("error", tx.outcome().name());
-                final String detail = innerFailure[0] != null
-                        ? "op[" + currentIndex[0] + "] "
-                                + innerFailure[0].getClass().getSimpleName() + ": " + innerFailure[0].getMessage()
-                        : tx.outcome().name();
-                result.put(
-                        "message",
-                        "Parameter interpolation transaction did not commit ("
-                                + tx.outcome().name() + "): " + detail);
-            }
-            return envelope(result);
+            McpDomainSupport.requireAuthoringScope(context, args);
+            final List<Map<String, Object>> rawOps =
+                    McpDomainSupport.requireBatchOperations(args, MAX_APPLY_OPERATIONS);
+            final List<ParsedOperation> ops = rawOps.stream()
+                    .map(McpParameterInterpolationDomain::parseOperation)
+                    .toList();
+            return McpDomainSupport.executeBatchAuthoringTransaction(
+                    cubism,
+                    context,
+                    args,
+                    LABEL,
+                    "Parameter interpolation transaction did not commit",
+                    ops,
+                    McpParameterInterpolationDomain::applyOne);
         } catch (RuntimeException failure) {
-            return failureEnvelope(failure);
+            return McpDomainSupport.preflightFailureEnvelope(failure);
         }
     }
 
@@ -243,7 +201,7 @@ final class McpParameterInterpolationDomain {
             rows.add(toParameterRow(param, binding.get().points().size(), diagnostics));
         }
         final LinkedHashMap<String, Object> objectRow = new LinkedHashMap<>();
-        objectRow.put("kind", kindName(target.type()));
+        objectRow.put("kind", McpDomainSupport.kindName(target.type()));
         objectRow.put("objectId", target.id());
         objectRow.put("parameters", List.copyOf(rows));
         return objectRow;
@@ -295,7 +253,7 @@ final class McpParameterInterpolationDomain {
     private record ParsedOperation(ParameterBindingTarget target, boolean batchMode, List<AxisMutation> axes) {}
 
     private static ParsedOperation parseOperation(final Map<?, ?> raw) {
-        final ParameterBindingTarget target = targetOf(raw);
+        final ParameterBindingTarget target = McpDomainSupport.targetOf(raw);
         final boolean hasAxes = raw.containsKey("axes");
         final boolean hasSingle =
                 raw.containsKey("parameterId") || raw.containsKey("method") || raw.containsKey("remove");
@@ -395,24 +353,6 @@ final class McpParameterInterpolationDomain {
         return value;
     }
 
-    private static List<ParameterBindingTarget> resolveReadTargets(final Map<String, Object> args) {
-        if (args.get("targets") instanceof List<?> rawList) {
-            if (rawList.isEmpty() || rawList.size() > MAX_READ_TARGETS) {
-                throw new IllegalArgumentException("targets must contain 1.." + MAX_READ_TARGETS + " entries");
-            }
-            final List<ParameterBindingTarget> result = new ArrayList<>(rawList.size());
-            for (Object item : rawList) {
-                if (!(item instanceof Map<?, ?> map)) throw new IllegalArgumentException("target must be an object");
-                result.add(targetOf(map));
-            }
-            return result;
-        }
-        if (args.containsKey("kind") && args.containsKey("objectId")) {
-            return List.of(targetOf(args));
-        }
-        throw new IllegalArgumentException("Specify either (kind + objectId) or targets");
-    }
-
     private static Optional<Set<String>> resolveParameterFilter(final Map<String, Object> args) {
         if (!args.containsKey("parameterIds") || args.get("parameterIds") == null) {
             return Optional.empty();
@@ -426,61 +366,4 @@ final class McpParameterInterpolationDomain {
         }
         return Optional.of(Set.copyOf(ids));
     }
-
-    private McpStoredAuthoringDomain.Context scope(final Map<String, Object> args) {
-        final var current = context.get();
-        if (args.containsKey("documentId")
-                && !McpDomainSupport.text(args.get("documentId"), ID_LIMIT)
-                        .equals(current.binding().get("documentId"))) {
-            throw new Stale();
-        }
-        if (args.containsKey("modelId")
-                && !McpDomainSupport.text(args.get("modelId"), ID_LIMIT)
-                        .equals(current.binding().get("modelId"))) {
-            throw new Stale();
-        }
-        return current;
-    }
-
-    private static ParameterBindingTarget targetOf(final Map<?, ?> map) {
-        final String id = McpDomainSupport.text(map.get("objectId"), ID_LIMIT);
-        return switch (McpDomainSupport.text(map.get("kind"), ID_LIMIT)) {
-            case ART_MESH -> ParameterBindingTarget.artMesh(new ArtMeshId(id));
-            case ART_PATH -> ParameterBindingTarget.artPath(new ArtPathId(id));
-            case WARP_DEFORMER -> ParameterBindingTarget.warpDeformer(new DeformerId(id));
-            case ROTATION_DEFORMER -> ParameterBindingTarget.rotationDeformer(new DeformerId(id));
-            default -> throw new IllegalArgumentException("Unsupported kind: " + map.get("kind"));
-        };
-    }
-
-    private static String kindName(final ParameterBindingTargetType type) {
-        return switch (type) {
-            case ART_MESH -> ART_MESH;
-            case ART_PATH -> ART_PATH;
-            case WARP_DEFORMER -> WARP_DEFORMER;
-            case ROTATION_DEFORMER -> ROTATION_DEFORMER;
-            default -> type.name().toLowerCase(Locale.ROOT);
-        };
-    }
-
-    private static Map<String, Object> failureEnvelope(final RuntimeException failure) {
-        final String code = failure instanceof Stale
-                ? "STALE_STATE"
-                : failure instanceof NoSuchElementException
-                        ? "NOT_FOUND"
-                        : failure instanceof UnsupportedOperationException
-                                ? "UNAVAILABLE"
-                                : failure instanceof IllegalArgumentException
-                                        ? "INVALID_ARGUMENT"
-                                        : failure instanceof SecurityException
-                                                        || failure
-                                                                instanceof
-                                                                dev.turboism.sdk.permission.CubismPermissionException
-                                                ? "PERMISSION_DENIED"
-                                                : "PREFLIGHT_FAILED";
-        final String message = failure.getMessage() == null ? code : failure.getMessage();
-        return envelope(Map.of("ok", false, "error", code, "message", message));
-    }
-
-    private static final class Stale extends IllegalStateException {}
 }

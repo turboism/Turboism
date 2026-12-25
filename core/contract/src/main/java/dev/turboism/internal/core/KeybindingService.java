@@ -24,6 +24,9 @@ import java.util.Objects;
  */
 public interface KeybindingService {
 
+    /** Maximum accepted byte size (UTF-8) for an imported or persisted keybinding profile. */
+    long MAX_PROFILE_BYTES = 256L * 1024L;
+
     /**
      * Returns every known row in stable display order: plugin rows first (sorted by owner and
      * action id), then native rows (seeded rows followed by custom rows in insertion order).
@@ -89,6 +92,31 @@ public interface KeybindingService {
      * @param rowId the row ID
      */
     void removeRow(String rowId);
+
+    /**
+     * Resets every user keybinding customization: clears all plugin binding overrides, resets all
+     * built-in native rows to their host defaults, and removes all custom native rows.
+     */
+    void resetAll();
+
+    /**
+     * Serializes the current keybinding profile (user overrides and custom native rows) to a
+     * versioned JSON document suitable for export and later import.
+     *
+     * @return the serialized JSON keybinding profile
+     */
+    String exportProfileJson();
+
+    /**
+     * Replaces the current keybinding customizations with the bindings described by {@code json}.
+     * The payload is validated completely before any active binding is modified; malformed,
+     * oversized, or unsupported profiles are rejected without side effects.
+     *
+     * @param json the serialized JSON keybinding profile
+     * @throws IllegalArgumentException if {@code json} is null, blank, oversized, malformed,
+     *     uses an unsupported version, or contains invalid keystrokes or entries
+     */
+    void importProfileJson(String json);
 
     /**
      * Suspends global interception until the returned registration is closed — used by the
@@ -255,6 +283,17 @@ public interface KeybindingService {
 
             @Override
             public void removeRow(final String rowId) {}
+
+            @Override
+            public void resetAll() {}
+
+            @Override
+            public String exportProfileJson() {
+                return "";
+            }
+
+            @Override
+            public void importProfileJson(final String json) {}
 
             @Override
             public Registration suspendInterception() {

@@ -227,6 +227,58 @@ final class McpSchemas {
                 List.of("documentId", "modelId", "historyGeneration", "historyRevision"));
     }
 
+    /** Standard Wave 1 read/status output schema with {@code ok}, {@code state}, domain payload, and error fields. */
+    static Map<String, Object> wave1ReadOutputSchema(final List<Map.Entry<String, Object>> payloadEntries) {
+        final LinkedHashMap<String, Object> properties = new LinkedHashMap<>();
+        properties.put("ok", booleanSchema());
+        properties.put("state", strictWave1AuthoringState());
+        for (final Map.Entry<String, Object> entry : payloadEntries) {
+            properties.put(entry.getKey(), entry.getValue());
+        }
+        properties.putIfAbsent("error", stringSchema());
+        properties.putIfAbsent("message", stringSchema());
+        return object(properties, List.of("ok"));
+    }
+
+    /** Standard Wave 1 apply output schema with {@code ok}, {@code operation}, identifiers, {@code undoEnvelope}, {@code state}, payload, and error fields. */
+    static Map<String, Object> wave1ApplyOutputSchema(
+            final List<String> operations,
+            final List<Map.Entry<String, Object>> identifierEntries,
+            final List<Map.Entry<String, Object>> payloadEntries) {
+        final LinkedHashMap<String, Object> properties = new LinkedHashMap<>();
+        properties.put("ok", booleanSchema());
+        properties.put("operation", enumSchema(operations));
+        for (final Map.Entry<String, Object> entry : identifierEntries) {
+            properties.put(entry.getKey(), entry.getValue());
+        }
+        properties.put("undoEnvelope", stringSchema());
+        properties.put("state", strictWave1AuthoringState());
+        for (final Map.Entry<String, Object> entry : payloadEntries) {
+            properties.put(entry.getKey(), entry.getValue());
+        }
+        properties.put("readbackUnavailable", booleanSchema());
+        properties.putIfAbsent("error", stringSchema());
+        properties.putIfAbsent("message", stringSchema());
+        return object(properties, List.of("ok"));
+    }
+
+    /** Standard Wave 1 binding-list read output schema containing {@code bindingCount} and {@code bindings}. */
+    static Map<String, Object> wave1BindingReadOutputSchema(final Map<String, Object> bindingSchema) {
+        return wave1ReadOutputSchema(
+                List.of(entry("bindingCount", nonNegativeInteger()), entry("bindings", array(bindingSchema))));
+    }
+
+    /** Standard Wave 1 binding-list apply output schema containing domain identifiers, {@code bindingCount}, and {@code bindings}. */
+    static Map<String, Object> wave1BindingApplyOutputSchema(
+            final List<String> operations,
+            final List<Map.Entry<String, Object>> identifierEntries,
+            final Map<String, Object> bindingSchema) {
+        return wave1ApplyOutputSchema(
+                operations,
+                identifierEntries,
+                List.of(entry("bindingCount", nonNegativeInteger()), entry("bindings", array(bindingSchema))));
+    }
+
     /** Standard read-only MCP tool definition map with fixed annotations. */
     static Map<String, Object> readToolDefinition(
             final String name,

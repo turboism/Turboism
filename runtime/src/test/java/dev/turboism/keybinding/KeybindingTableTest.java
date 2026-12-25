@@ -291,4 +291,28 @@ class KeybindingTableTest {
         assertTrue(loser.conflict());
         assertEquals("Export Model", loser.conflictWinner());
     }
+
+    @Test
+    void resetAllClearsPluginBindingsResetsNativeRowsAndRemovesCustoms() {
+        final KeybindingTable table = new KeybindingTable();
+        table.setPluginRows(Map.of(KEY, pluginRow(KEY, "Ctrl+T")));
+        table.putNativeRow(nativeRow("save", "Ctrl+S"));
+        table.putNativeRow(new KeybindingTable.NativeRow(
+                "custom.1", "Custom", "Ctrl+Alt+1", KeybindingTable.State.UNSET, "", true, 1));
+        table.setPluginBinding(KEY, KeybindingTable.State.BOUND, "F6");
+        table.setNativeBinding("save", KeybindingTable.State.BOUND, "F2");
+        table.setNativeBinding("custom.1", KeybindingTable.State.DISABLED, "");
+
+        table.resetAll();
+
+        assertTrue(table.pluginBindingStates().isEmpty());
+        assertFalse(table.nativeRows().containsKey("custom.1"));
+        assertEquals(KeybindingTable.State.UNSET, table.nativeRow("save").state());
+        assertEquals("", table.nativeRow("save").boundStroke());
+        assertEquals("Ctrl+T", row(table, KeybindingTable.pluginRowId(KEY)).effectiveStroke());
+        assertEquals("Ctrl+S", row(table, KeybindingTable.nativeRowId("save")).effectiveStroke());
+        assertTrue(table.view().nativeByStroke().isEmpty());
+        assertTrue(table.view().suppressed().isEmpty());
+        assertTrue(table.view().pluginByStroke().containsKey(stroke("Ctrl+T")));
+    }
 }
