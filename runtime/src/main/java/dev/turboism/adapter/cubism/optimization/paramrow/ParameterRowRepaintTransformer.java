@@ -49,6 +49,9 @@ public final class ParameterRowRepaintTransformer implements ClassFileTransforme
     private static final String INVOKE_EXACT_METHOD = "invokeExact";
     private static final String MORPH_KEYS_DESCRIPTOR = "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Z";
     private static final String VOID_METHOD_DESCRIPTOR = "()V";
+    private static final String ATOMIC_LONG_OWNER = "java/util/concurrent/atomic/AtomicLong";
+    private static final String ATOMIC_INCREMENT_METHOD = "incrementAndGet";
+    private static final String ATOMIC_INCREMENT_DESCRIPTOR = "()J";
 
     private static final Set<String> MORPH_SET_MUTATORS = Set.of(
             "add(Lcom/live2d/cubism/doc/model/morphTarget/KeyFormMorphTarget;)V",
@@ -144,7 +147,7 @@ public final class ParameterRowRepaintTransformer implements ClassFileTransforme
         return transformedOwners.contains(internalName) ? 1 : 0;
     }
 
-    /** Returns the total expected weave site count across all four owners for this host version. */
+    /** Returns the total expected weave site count across all seven owners for this host version. */
     public int expectedTotalSites() {
         return target.expectedSites();
     }
@@ -226,7 +229,19 @@ public final class ParameterRowRepaintTransformer implements ClassFileTransforme
         if (ParameterRowRepaintTarget.MORPH_TARGET_SET_IMPL_OWNER.equals(name)) {
             return MORPH_SET_EXPECTED_SITES;
         }
-        return target.morphTargetExpectedSites();
+        if (ParameterRowRepaintTarget.MORPH_TARGET_IMPL_OWNER.equals(name)) {
+            return target.morphTargetExpectedSites();
+        }
+        if (ParameterRowRepaintTarget.KEYFORM_GRID_SOURCE_OWNER.equals(name)) {
+            return target.keyformGridExpectedSites();
+        }
+        if (ParameterRowRepaintTarget.KEYFORM_BINDING_SOURCE_OWNER.equals(name)) {
+            return target.keyformBindingExpectedSites();
+        }
+        if (ParameterRowRepaintTarget.EXT_MORPH_TARGET_SET_IMPL_OWNER.equals(name)) {
+            return target.extendedMorphTargetSetExpectedSites();
+        }
+        return 0;
     }
 
     private MethodVisitor selectMethodVisitor(
@@ -261,7 +276,47 @@ public final class ParameterRowRepaintTransformer implements ClassFileTransforme
                     target.usesLegacyMorphTargetBind() ? MORPH_TARGET_LEGACY_MUTATORS : MORPH_TARGET_MODERN_MUTATORS;
             return mutators.contains(key) ? wrapMorphInvalidateMethod(delegate, localSites) : delegate;
         }
+        if (ParameterRowRepaintTarget.KEYFORM_GRID_SOURCE_OWNER.equals(owner)) {
+            return descriptor.equals(ParameterRowRepaintTarget.KEYFORM_GRID_MUTATOR_DESCRIPTORS.get(methodName))
+                    ? wrapKeyformGridEpochMethod(delegate, localSites)
+                    : delegate;
+        }
+        if (ParameterRowRepaintTarget.KEYFORM_BINDING_SOURCE_OWNER.equals(owner)) {
+            return descriptor.equals(ParameterRowRepaintTarget.KEYFORM_BINDING_MUTATOR_DESCRIPTORS.get(methodName))
+                    ? wrapKeyformGridEpochMethod(delegate, localSites)
+                    : delegate;
+        }
+        if (ParameterRowRepaintTarget.EXT_MORPH_TARGET_SET_IMPL_OWNER.equals(owner)) {
+            return descriptor.equals(ParameterRowRepaintTarget.EXT_MORPH_TARGET_SET_MUTATOR_DESCRIPTORS.get(methodName))
+                    ? wrapKeyformGridEpochMethod(delegate, localSites)
+                    : delegate;
+        }
         return delegate;
+    }
+
+    private static MethodVisitor wrapKeyformGridEpochMethod(final MethodVisitor delegate, final int[] localSites) {
+        return new MethodVisitor(Opcodes.ASM9, delegate) {
+            @Override
+            public void visitCode() {
+                super.visitCode();
+                final Label skipPop = new Label();
+                final Label done = new Label();
+                SlotBridgeEmitter.emitTypedConsult(
+                        mv, ParameterRowRepaintBridge.KEYFORM_GRID_EPOCH_PROPERTY, ATOMIC_LONG_OWNER, skipPop);
+                mv.visitMethodInsn(
+                        Opcodes.INVOKEVIRTUAL,
+                        ATOMIC_LONG_OWNER,
+                        ATOMIC_INCREMENT_METHOD,
+                        ATOMIC_INCREMENT_DESCRIPTOR,
+                        false);
+                mv.visitInsn(Opcodes.POP2);
+                mv.visitJumpInsn(Opcodes.GOTO, done);
+                mv.visitLabel(skipPop);
+                mv.visitInsn(Opcodes.POP);
+                mv.visitLabel(done);
+                localSites[0]++;
+            }
+        };
     }
 
     private static MethodVisitor wrapMorphRowInfoMethod(final MethodVisitor delegate, final int[] localSites) {
