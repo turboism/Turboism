@@ -803,29 +803,26 @@ final class EditModelTopologyCache {
         }
         meshParentDeformerIdx = new int[parentIndices.size()];
         final int nDef = deformers == null ? 0 : deformers.length;
-        @SuppressWarnings({"unchecked", "rawtypes"}) // Generic array creation requires raw List[]
-        final List<Integer>[] childMeshLists = new List[nDef];
+        final int[] childMeshCounts = new int[nDef];
         for (int i = 0; i < parentIndices.size(); i++) {
             final int pIdx = parentIndices.get(i);
             meshParentDeformerIdx[i] = pIdx;
             if (pIdx >= 0 && pIdx < nDef) {
-                if (childMeshLists[pIdx] == null) {
-                    childMeshLists[pIdx] = new ArrayList<>(INITIAL_LIST_CAPACITY);
-                }
-                childMeshLists[pIdx].add(i);
+                childMeshCounts[pIdx]++;
             }
         }
         deformerChildMeshes = new int[nDef][];
+        final int[] childMeshOffsets = new int[nDef];
         for (int d = 0; d < nDef; d++) {
-            final List<Integer> list = childMeshLists[d];
-            if (list == null) {
-                deformerChildMeshes[d] = null;
-            } else {
-                final int[] arr = new int[list.size()];
-                for (int k = 0; k < list.size(); k++) {
-                    arr[k] = list.get(k);
-                }
-                deformerChildMeshes[d] = arr;
+            final int count = childMeshCounts[d];
+            if (count > 0) {
+                deformerChildMeshes[d] = new int[count];
+            }
+        }
+        for (int i = 0; i < meshParentDeformerIdx.length; i++) {
+            final int pIdx = meshParentDeformerIdx[i];
+            if (pIdx >= 0 && pIdx < nDef) {
+                deformerChildMeshes[pIdx][childMeshOffsets[pIdx]++] = i;
             }
         }
 
