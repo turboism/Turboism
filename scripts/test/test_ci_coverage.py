@@ -502,8 +502,9 @@ def check_workflow(root: Path, gates: dict[str, set[str]]) -> None:
     check_history_gate(root)
     check_plugin_version_bump_workflow(root)
     release_workflow = workflow_document(root, 'release.yml')
+    host_table_reusable = workflow_document(root, 'host-table-jar-verification.yml')
     check_windows_release_gate(release_workflow)
-    check_host_table_jar_verification_gate(workflow, release_workflow)
+    check_host_table_jar_verification_gate(workflow, release_workflow, host_table_reusable)
     check_fast_stable_promotion(release_workflow)
 
 
@@ -748,9 +749,33 @@ def check_windows_release_gate(workflow: dict) -> None:
         assert verification in commands, f'Windows release gate lost {verification}'
 
 
-def check_host_table_jar_verification_gate(ci_workflow: dict, release_workflow: dict) -> None:
-    """Ensure the 21-JAR host table verification job is wired into CI while release.yml stays secretless."""
+def check_host_table_jar_verification_gate(
+    ci_workflow: dict, release_workflow: dict, reusable_workflow: dict
+) -> None:
+    """Ensure the 21-JAR host table verification reusable workflow is fail-closed and wired into CI and release."""
     name = 'host-table-jar-verification'
+    reusable_ref = './.github/workflows/host-table-jar-verification.yml'
+
+    reusable_on = reusable_workflow.get('on', reusable_workflow.get(True)) or {}
+    assert 'workflow_call' in reusable_on, 'host-table-jar-verification.yml must be a workflow_call reusable workflow'
+    reusable_job = reusable_workflow['jobs'].get('verify-host-tables')
+    assert reusable_job is not None, 'host-table-jar-verification.yml is missing verify-host-tables job'
+    reusable_if = str(reusable_job.get('if', ''))
+    assert "github.repository == 'turboism/Turboism'" in reusable_if, \
+        'host-table-jar-verification.yml must be restricted to turboism/Turboism'
+    assert 'inputs.source_sha == github.sha' in reusable_if, \
+        'host-table-jar-verification.yml must bind inputs.source_sha to github.sha'
+    reusable_runs = job_runs(reusable_job)
+    for marker in (':runtime:hostTableArtifactTest', 'checkCubismVersionCoverage', '-PturboismRequireCubismJars=true'):
+        assert marker in reusable_runs, f'host-table-jar-verification.yml lost {marker}'
+    assert 'exit 1' in reusable_runs and 'skipping 21-JAR host table verification' not in reusable_runs, \
+        'host-table-jar-verification.yml must fail closed when CUBISM_HOST_ARTIFACTS_TOKEN is missing'
+    assert any(
+        step.get('uses', '').startswith('actions/checkout@')
+        and (step.get('with') or {}).get('repository') == 'turboism/cubism-host-artifacts'
+        for step in reusable_job.get('steps', [])
+    ), 'host-table-jar-verification.yml must check out turboism/cubism-host-artifacts'
+
     ci_job = ci_workflow['jobs'].get(name)
     assert ci_job is not None, f'ci.yml is missing {name}'
     ci_if = str(ci_job.get('if', ''))
@@ -758,16 +783,27 @@ def check_host_table_jar_verification_gate(ci_workflow: dict, release_workflow: 
         'ci.yml host-table-jar-verification must be restricted to turboism/Turboism'
     assert 'github.event.pull_request.head.repo.full_name == github.repository' in ci_if, \
         'ci.yml host-table-jar-verification must skip fork pull requests'
-    ci_runs = job_runs(ci_job)
-    for marker in (':runtime:hostTableArtifactTest', 'checkCubismVersionCoverage', '-PturboismRequireCubismJars=true'):
-        assert marker in ci_runs, f'ci.yml {name} lost {marker}'
-    assert any(
-        step.get('uses', '').startswith('actions/checkout@')
-        and (step.get('with') or {}).get('repository') == 'turboism/cubism-host-artifacts'
-        for step in ci_job.get('steps', [])
-    ), f'ci.yml {name} must check out turboism/cubism-host-artifacts'
-    assert name not in release_workflow['jobs'], \
-        'release.yml must remain secretless and must not embed CUBISM_HOST_ARTIFACTS_TOKEN'
+    assert ci_job.get('uses') == reusable_ref, f'ci.yml {name} must call {reusable_ref}'
+    assert ci_job.get('secrets') == 'inherit', f'ci.yml {name} must use secrets: inherit'
+    assert (ci_job.get('with') or {}).get('source_sha') == '${{ github.sha }}', \
+        f'ci.yml {name} must pass source_sha: ${{{{ github.sha }}}}'
+
+    release_jobs = release_workflow['jobs']
+    assert name in release_jobs, f'release.yml is missing {name}'
+    assert name not in release_jobs['build']['needs'], \
+        'host-table-jar-verification must run beside the candidate build, not serialize it'
+    for gated in ('sign-framework-update', 'verify-release-candidate', 'publish-nightly'):
+        assert name in release_jobs[gated]['needs'], f'{gated} must wait for {name}'
+        condition = release_jobs[gated].get('if', '')
+        assert f'needs.{name}.result' in condition, \
+            f'{gated} must fail closed when {name} fails'
+    rel_job = release_jobs[name]
+    assert rel_job['needs'] == 'preflight' and rel_job['if'] == release_jobs['build']['if'], \
+        f'release.yml {name} must test every channel that produces a candidate'
+    assert rel_job.get('uses') == reusable_ref, f'release.yml {name} must call {reusable_ref}'
+    assert rel_job.get('secrets') == 'inherit', f'release.yml {name} must use secrets: inherit'
+    assert (rel_job.get('with') or {}).get('source_sha') == '${{ github.sha }}', \
+        f'release.yml {name} must pass source_sha: ${{{{ github.sha }}}}'
 
 
 def check_channel_topology(document: dict) -> None:

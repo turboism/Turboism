@@ -97,6 +97,22 @@
         "owner": "@value:unitPanelOwner",
         "memberKind": "field"
       },
+      "editLayerShapeRebuildDescriptor": {
+        "kind": "non_host_descriptor"
+      },
+      "editLayerShapeRebuildMethod": {
+        "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/TAE__EditLayer_ModelImage",
+        "memberKind": "method",
+        "descriptor": "@value:editLayerShapeRebuildDescriptor"
+      },
+      "editLayerShapeSetterDescriptor": {
+        "kind": "non_host_descriptor"
+      },
+      "editLayerShapeSetterMethod": {
+        "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/TAE__EditLayer_ModelImage",
+        "memberKind": "method",
+        "descriptor": "@value:editLayerShapeSetterDescriptor"
+      },
       "hiDpiRobotHelper": {
         "kind": "literal"
       },
@@ -261,6 +277,15 @@
     "file-chooser-history.json": {
       "dialogClass": {
         "kind": "class"
+      }
+    },
+    "host-conflict-polygons.json": {
+      "conflictPolyCountMethod": {
+        "owner": "@value:conflictPolyOwner",
+        "memberKind": "method"
+      },
+      "supportsConflictPolygons": {
+        "kind": "literal"
       }
     },
     "host-identity.json": {
@@ -5033,6 +5058,271 @@
       },
       "xmlStringMethodName": {
         "owner": "@value:bufferedRandomAccessTarget",
+        "memberKind": "method"
+      }
+    },
+    "ow-expression-pose.json": {
+      "appProjectExprListGetter": {
+        "owner": "@value:appProjectClass",
+        "memberKind": "method",
+        "overrides": {
+          "5.0.00..5.1.03": {
+            "owner": "@value:projectClass"
+          }
+        }
+      },
+      "appProjectPoseHolderGetter": {
+        "owner": "@value:appProjectClass",
+        "memberKind": "method",
+        "overrides": {
+          "5.0.00..5.1.03": {
+            "owner": "@value:projectClass"
+          }
+        }
+      },
+      "blendAddName": {
+        "kind": "literal"
+      },
+      "blendMultiplyName": {
+        "kind": "literal"
+      },
+      "blendOverwriteName": {
+        "kind": "literal"
+      },
+      "cFrameSwingGetter": {
+        "owner": "com/live2d/ui/window/CFrame",
+        "memberKind": "method"
+      },
+      "dropFrameSingletonGetter": {
+        "owner": "@value:dropFrameClass",
+        "memberKind": "method"
+      },
+      "dropFrameUiModelListGetter": {
+        "owner": "@value:dropFrameClass",
+        "memberKind": "method"
+      },
+      "exprBlendTypeGetter": {
+        "owner": "@value:exprClass",
+        "memberKind": "method"
+      },
+      "exprBlendTypeSetter": {
+        "owner": "@value:exprClass",
+        "memberKind": "method"
+      },
+      "exprDirtyGetter": {
+        "owner": "@value:exprClass",
+        "memberKind": "method"
+      },
+      "exprEntryGetter": {
+        "owner": "@value:appProjectExprEntryClass",
+        "memberKind": "method"
+      },
+      "exprExcludeParamMethod": {
+        "owner": "@value:exprClass",
+        "memberKind": "method"
+      },
+      "exprFadeInGetter": {
+        "owner": "@value:exprClass",
+        "memberKind": "method"
+      },
+      "exprFadeInSetter": {
+        "owner": "@value:exprClass",
+        "memberKind": "method"
+      },
+      "exprFadeOutGetter": {
+        "owner": "@value:exprClass",
+        "memberKind": "method"
+      },
+      "exprFadeOutSetter": {
+        "owner": "@value:exprClass",
+        "memberKind": "method"
+      },
+      "exprFileGetter": {
+        "owner": "@value:exprClass",
+        "memberKind": "method",
+        "overrides": {
+          "5.0.00..5.1.03": {
+            "owner": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/motion/a"
+          }
+        }
+      },
+      "exprIncludeParamMethod": {
+        "owner": "@value:exprClass",
+        "memberKind": "method"
+      },
+      "exprIsIncludedParamMethod": {
+        "owner": "@value:exprClass",
+        "memberKind": "method"
+      },
+      "exprNameGetter": {
+        "owner": "@value:exprClass",
+        "memberKind": "method"
+      },
+      "exprParamBlendGetter": {
+        "owner": "@value:sdkWrapperParamClass",
+        "memberKind": "method"
+      },
+      "exprParamBlendSetter": {
+        "owner": "@value:sdkWrapperParamClass",
+        "memberKind": "method"
+      },
+      "exprParamIdGetter": {
+        "owner": "@value:sdkWrapperParamClass",
+        "memberKind": "method"
+      },
+      "exprParamValueGetter": {
+        "owner": "@value:sdkWrapperParamClass",
+        "memberKind": "method"
+      },
+      "exprParamValueSetter": {
+        "owner": "@value:sdkWrapperParamClass",
+        "memberKind": "method"
+      },
+      "exprSaveMethod": {
+        "owner": "@value:exprClass",
+        "memberKind": "method"
+      },
+      "exprSaveToMethod": {
+        "owner": "@value:exprClass",
+        "memberKind": "method"
+      },
+      "exprSdkWrapperGetter": {
+        "owner": "@value:exprClass",
+        "memberKind": "method"
+      },
+      "exprTargetValueGetter": {
+        "owner": "@value:exprClass",
+        "memberKind": "method"
+      },
+      "exprTargetValueSetter": {
+        "owner": "@value:exprClass",
+        "memberKind": "method"
+      },
+      "generation": {
+        "kind": "literal"
+      },
+      "mainFrameCFrameGetter": {
+        "owner": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/OWViewer$LWViewerMainFrame",
+        "memberKind": "method"
+      },
+      "mainFramePreviewGetter": {
+        "owner": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/OWViewer$LWViewerMainFrame",
+        "memberKind": "method"
+      },
+      "poseDirtyGetter": {
+        "owner": "@value:poseClass",
+        "memberKind": "method"
+      },
+      "poseEnableGetter": {
+        "owner": "@value:poseClass",
+        "memberKind": "method"
+      },
+      "poseEnableSetter": {
+        "owner": "@value:poseClass",
+        "memberKind": "method"
+      },
+      "poseFadeInGetter": {
+        "owner": "@value:poseClass",
+        "memberKind": "method"
+      },
+      "poseFadeInSetter": {
+        "owner": "@value:poseClass",
+        "memberKind": "method"
+      },
+      "poseFadeSliderGetter": {
+        "owner": "@value:poseWidgetClass",
+        "memberKind": "method"
+      },
+      "poseFileGetter": {
+        "owner": "@value:poseClass",
+        "memberKind": "method"
+      },
+      "poseHolderEntryGetter": {
+        "owner": "@value:appProjectPoseHolderClass",
+        "memberKind": "method"
+      },
+      "poseRowGroupGetter": {
+        "owner": "@value:poseRowClass",
+        "memberKind": "method"
+      },
+      "poseRowGroupSetter": {
+        "owner": "@value:poseRowClass",
+        "memberKind": "method"
+      },
+      "poseRowLinkGetter": {
+        "owner": "@value:poseRowClass",
+        "memberKind": "method"
+      },
+      "poseRowLinkSetter": {
+        "owner": "@value:poseRowClass",
+        "memberKind": "method"
+      },
+      "poseRowPartIdGetter": {
+        "owner": "@value:poseRowClass",
+        "memberKind": "method"
+      },
+      "poseRowsGetter": {
+        "owner": "@value:poseClass",
+        "memberKind": "method"
+      },
+      "poseSaveMethod": {
+        "owner": "@value:poseClass",
+        "memberKind": "method"
+      },
+      "poseSaveToMethod": {
+        "owner": "@value:poseClass",
+        "memberKind": "method"
+      },
+      "poseSyncMethod": {
+        "owner": "@value:poseClass",
+        "memberKind": "method"
+      },
+      "previewControllerSetExpr": {
+        "owner": "@value:previewControllerClass",
+        "memberKind": "method"
+      },
+      "previewExpressionMode": {
+        "kind": "literal"
+      },
+      "previewWidgetSetExpr": {
+        "owner": "@value:previewWidgetClass",
+        "memberKind": "method",
+        "overrides": {
+          "5.2.03..5.3.05": {
+            "kind": "literal"
+          }
+        }
+      },
+      "projectAppProjectGetter": {
+        "owner": "@value:projectClass",
+        "memberKind": "method"
+      },
+      "projectModelPathGetter": {
+        "owner": "@value:projectClass",
+        "memberKind": "method"
+      },
+      "sdkWrapperParamsGetter": {
+        "owner": "@value:exprSdkWrapperClass",
+        "memberKind": "method"
+      },
+      "uiModelPreviewControllerGetter": {
+        "owner": "@value:uiModelClass",
+        "memberKind": "method"
+      },
+      "uiModelProjectGetter": {
+        "owner": "@value:uiModelClass",
+        "memberKind": "method"
+      },
+      "uiModelViewerGetter": {
+        "owner": "@value:uiModelClass",
+        "memberKind": "method"
+      },
+      "viewerMainFrameGetter": {
+        "owner": "@value:viewerClass",
+        "memberKind": "method"
+      },
+      "viewerUiModelGetter": {
+        "owner": "@value:viewerClass",
         "memberKind": "method"
       }
     },

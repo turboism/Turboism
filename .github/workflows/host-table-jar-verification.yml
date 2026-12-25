@@ -1,0 +1,90 @@
+# Protected reusable 21-JAR host table verification workflow.
+#
+# Called from ci.yml (same-repo push and PR) and release.yml (full candidate builds) so that
+# CUBISM_HOST_ARTIFACTS_TOKEN stays isolated outside secretless caller workflows while still
+# enforcing fail-closed 21-JAR static verification against the exact immutable commit.
+
+name: Host table JAR verification
+
+on:
+  workflow_call:
+    inputs:
+      source_sha:
+        description: Exact commit SHA to verify against all 21 reviewed Cubism Editor JARs
+        required: true
+        type: string
+    secrets:
+      CUBISM_HOST_ARTIFACTS_TOKEN:
+        description: Read-only token for turboism/cubism-host-artifacts
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  verify-host-tables:
+    name: Verify host tables across 21 Cubism JARs
+    if: >-
+      github.repository == 'turboism/Turboism' &&
+      inputs.source_sha == github.sha
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Require host artifact token
+        env:
+          CUBISM_HOST_ARTIFACTS_TOKEN: ${{ secrets.CUBISM_HOST_ARTIFACTS_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "$CUBISM_HOST_ARTIFACTS_TOKEN" ]; then
+            echo '::error::CUBISM_HOST_ARTIFACTS_TOKEN is required for 21-JAR host table verification.'
+            exit 1
+          fi
+
+      - name: Check out exact source commit
+        uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a
+        with:
+          ref: ${{ inputs.source_sha }}
+          persist-credentials: false
+
+      - name: Verify immutable source commit binding
+        env:
+          SOURCE_SHA: ${{ inputs.source_sha }}
+        run: |
+          set -euo pipefail
+          test "$SOURCE_SHA" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+
+      - name: Check out reviewed Cubism host artifacts
+        uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a
+        with:
+          repository: turboism/cubism-host-artifacts
+          token: ${{ secrets.CUBISM_HOST_ARTIFACTS_TOKEN }}
+          path: build/cubism-host-artifacts
+          persist-credentials: false
+
+      - name: Set up Java 17
+        uses: actions/setup-java@d2bb5a81bf6132351ee9adcc0bba8261a8d34d48
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+
+      - name: Restore Gradle build and SDK reference caches
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches/build-cache-1
+            ~/.gradle/caches/turboism-sdk-reference-v1
+          key: turboism-gradle-build-cache-v1-${{ github.workflow }}-host-tables-${{ inputs.source_sha }}
+          restore-keys: |
+            turboism-gradle-build-cache-v1-${{ github.workflow }}-${{ inputs.source_sha }}-
+            turboism-gradle-build-cache-v1-${{ github.workflow }}-
+            turboism-gradle-build-cache-v1-
+
+      - name: Verify host tables and Cubism version coverage across all 21 JARs
+        env:
+          TURBOISM_CUBISM_REF_ROOT: ${{ github.workspace }}/build/cubism-host-artifacts
+          TURBOISM_CUBISM_REF: ${{ github.workspace }}/build/cubism-host-artifacts
+        run: >-
+          ./gradlew --no-daemon :runtime:hostTableArtifactTest checkCubismVersionCoverage
+          -PturboismRequireCubismJars=true --console=plain
