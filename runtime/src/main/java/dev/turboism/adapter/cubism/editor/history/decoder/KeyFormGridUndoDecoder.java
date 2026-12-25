@@ -22,6 +22,10 @@ final class KeyFormGridUndoDecoder implements NativeHistoryDecoder {
     private static final String DIAGNOSTIC_TARGET_UNRESOLVED = "history.target-unresolved";
     private static final String DIAGNOSTIC_POST_UNAVAILABLE = "history.detail.post-state-unavailable";
 
+    void registerExactRoutes(final NativeHistoryDecoderRegistry.ExactRouteRegistrar registrar) {
+        registrar.register(CLASS_ALIAS, EditorHistorySemanticSelectorContract.KEYFORM_GRID_REQUIRED_ALIASES, this);
+    }
+
     boolean supports(final VerifiedMemberResolver resolver, final Object entry) {
         return NativeHistoryDecoderRegistry.authorized(
                         resolver, EditorHistorySemanticSelectorContract.KEYFORM_GRID_REQUIRED_ALIASES)

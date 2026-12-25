@@ -107,6 +107,73 @@ final class SwingMovieTrackUndoDecoder {
                 "history.swing.movie.attr-partial");
     }
 
+    void registerExactRoutes(final SwingUndoDecoderRegistry.Tier2RouteRegistrar registrar) {
+        registrar.register(
+                EditorSwingHistorySliceLoader.MOVIE_START_EDIT_CLASS_ALIAS,
+                START_ALIASES,
+                (resolver, edit, label) -> Optional.of(decodeTrackScalarChange(
+                        resolver,
+                        edit,
+                        label,
+                        EditorSwingHistorySliceLoader.MOVIE_START_EDIT_TRACK_ALIAS,
+                        EditorSwingHistorySliceLoader.MOVIE_START_EDIT_BEFORE_ALIAS,
+                        EditorSwingHistorySliceLoader.MOVIE_START_EDIT_AFTER_ALIAS,
+                        "trackStart",
+                        HistoryChange.Operation.MOVE,
+                        "history.swing.movie.start-partial")));
+        registrar.register(
+                EditorSwingHistorySliceLoader.MOVIE_DURATION_EDIT_CLASS_ALIAS,
+                DURATION_ALIASES,
+                (resolver, edit, label) -> Optional.of(decodeTrackScalarChange(
+                        resolver,
+                        edit,
+                        label,
+                        EditorSwingHistorySliceLoader.MOVIE_DURATION_EDIT_TRACK_ALIAS,
+                        EditorSwingHistorySliceLoader.MOVIE_DURATION_EDIT_BEFORE_ALIAS,
+                        EditorSwingHistorySliceLoader.MOVIE_DURATION_EDIT_AFTER_ALIAS,
+                        "trackDuration",
+                        HistoryChange.Operation.SET,
+                        "history.swing.movie.duration-partial")));
+        registrar.register(
+                EditorSwingHistorySliceLoader.MOVIE_BOUNDS_EDIT_CLASS_ALIAS,
+                BOUNDS_ALIASES,
+                (resolver, edit, label) -> Optional.of(decodeBounds(resolver, edit, label)));
+        registrar.register(
+                EditorSwingHistorySliceLoader.MOVIE_MEMBERSHIP_EDIT_CLASS_ALIAS,
+                MEMBERSHIP_ALIASES,
+                (resolver, edit, label) -> Optional.of(decodeMembership(resolver, edit, label)));
+        registrar.register(
+                EditorSwingHistorySliceLoader.MOVIE_RENAME_EDIT_CLASS_ALIAS,
+                RENAME_ALIASES,
+                (resolver, edit, label) -> Optional.of(decodeTrackScalarChange(
+                        resolver,
+                        edit,
+                        label,
+                        EditorSwingHistorySliceLoader.MOVIE_RENAME_EDIT_TRACK_ALIAS,
+                        EditorSwingHistorySliceLoader.MOVIE_RENAME_EDIT_BEFORE_ALIAS,
+                        EditorSwingHistorySliceLoader.MOVIE_RENAME_EDIT_AFTER_ALIAS,
+                        "trackName",
+                        HistoryChange.Operation.SET,
+                        "history.swing.movie.rename-partial")));
+        registrar.register(
+                EditorSwingHistorySliceLoader.MOVIE_MARKER_EDIT_CLASS_ALIAS,
+                MARKER_ALIASES,
+                (resolver, edit, label) -> Optional.of(decodeTrackScalarChange(
+                        resolver,
+                        edit,
+                        label,
+                        EditorSwingHistorySliceLoader.MOVIE_MARKER_EDIT_TRACK_ALIAS,
+                        EditorSwingHistorySliceLoader.MOVIE_MARKER_EDIT_BEFORE_ALIAS,
+                        EditorSwingHistorySliceLoader.MOVIE_MARKER_EDIT_AFTER_ALIAS,
+                        "trackMarker",
+                        HistoryChange.Operation.SET,
+                        "history.swing.movie.marker-partial")));
+        registrar.register(
+                EditorSwingHistorySliceLoader.MOVIE_ATTR_EDIT_CLASS_ALIAS,
+                ATTR_ALIASES,
+                (resolver, edit, label) -> Optional.of(decodeAttr(resolver, edit, label)));
+    }
+
     Optional<HistoryEntryDetail> decode(final VerifiedMemberResolver resolver, final Object edit, final String label) {
         if (authorized(resolver, START_ALIASES)
                 && isExactInstance(resolver, EditorSwingHistorySliceLoader.MOVIE_START_EDIT_CLASS_ALIAS, edit)) {

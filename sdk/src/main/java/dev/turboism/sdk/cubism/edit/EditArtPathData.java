@@ -30,7 +30,7 @@ import java.util.Optional;
  * @param screenColor optional screen (effect) color
  * @param userData optional user data text
  */
-@CubismEditor(from = "5.1.00", to = "5.3.99")
+@CubismEditor(from = "5.0.00", to = "5.3.99")
 public record EditArtPathData(
         String name,
         Optional<PartId> parentId,

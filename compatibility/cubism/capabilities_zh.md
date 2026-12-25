@@ -62,9 +62,6 @@
 - `cubism.integration.external-app-settings.edit-toggle` (外部应用编辑开关): 无已验证记录 5.0.00–5.0.06
 - `cubism.integration.external-app.command`: 无已验证记录 5.0.00–5.0.06
 - `cubism.editor-model.alias.write`: 无已验证记录 5.0.00–5.2.03
-- `cubism.editor-model.motion-sync.bake`: 无已验证记录 5.0.00–5.0.06
-- `cubism.editor-model.motion-sync.read`: 无已验证记录 5.0.00–5.0.06
-- `cubism.editor-model.motion-sync.write`: 无已验证记录 5.0.00–5.0.06
 - `cubism.host-conflict-polygons.read`: 无已验证记录 5.0.00–5.2.03
 - `cubism.editor-model.parameter-controller.read` (参数控制器读取): 无已验证记录 5.0.00–5.1.03
 - `cubism.editor-model.parameter-controller.write` (参数控制器写入): 无已验证记录 5.0.00–5.1.03
@@ -80,47 +77,10 @@
 
 | API | 种类 | 版本 |
 |---|---|---|
-| `dev.turboism.sdk.cubism.CubismFacade#edit()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.command.EditorCreateYureRequest#EditorCreateYureRequest()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.command.EditorDisplayMultiPasteShapeDialogRequest#EditorDisplayMultiPasteShapeDialogRequest()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.command.EditorParamControllerDisplaySettingsRequest#EditorParamControllerDisplaySettingsRequest()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.command.EditorParameterGroupSettingRequest#EditorParameterGroupSettingRequest()` | method | 5.1.02–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.CancelSource` | type | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.DeformerOps` | type | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditAlphaBlend` | type | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditArtMeshData#EditArtMeshData()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditArtPathData#EditArtPathData()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditCancelledException` | type | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditColorBlend` | type | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditDeformerAttachMode` | type | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditGlueData#EditGlueData()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditLabelColor#EditLabelColor()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditLabelColorType` | type | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditObjectData` | type | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditObjectKind` | type | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditObjectNode#EditObjectNode()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditObjectSnapshot#EditObjectSnapshot()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditParameterGroupNode#EditParameterGroupNode()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditParameterKeyCondition#EditParameterKeyCondition()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditParameterNode#EditParameterNode()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditParameterStructureEntry` | type | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditPartData#EditPartData()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditRectangle#EditRectangle()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditRotationDeformerData#EditRotationDeformerData()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditSession` | type | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditSessionCloseOutcome` | type | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditSessionCloseResult#EditSessionCloseResult()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditSessionException` | type | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditSessionOpenResult#EditSessionOpenResult()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditSessionOptions#EditSessionOptions()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditSessionService` | type | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditSessionState` | type | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditUnavailableException` | type | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditWarpDeformerData#EditWarpDeformerData()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.ParameterKeyOps` | type | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.ParameterStructureOps` | type | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.PartObjectOps` | type | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.SelectionOps` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Alias` | type | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AliasAuthoringSnapshot#AliasAuthoringSnapshot()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AliasId#AliasId()` | method | 5.3.00–5.3.05 |
@@ -139,14 +99,8 @@
 | `dev.turboism.sdk.cubism.model.AutoYureConfig#Spec()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.CubismModel#aliases()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.CubismModel#autoYure()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.CubismModel#bakeMotionSync()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.CubismModel#bakeMotionSync()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.CubismModel#bakeMotionSyncAsync()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.CubismModel#bakeMotionSyncAsync()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.CubismModel#hostConflictPolygons()` | method | 5.3.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.CubismModel#motionSyncSettings()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.CubismModel#parameterControllers()` | method | 5.2.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.CubismModel#replaceMotionSyncSettings()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.CubismModel#rotate3d()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Deformer#deleteOriginalShape()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Deformer#hasOriginalShape()` | method | 5.2.00–5.3.05 |
@@ -156,26 +110,6 @@
 | `dev.turboism.sdk.cubism.model.Drawable#setAlphaComposition()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.DrawableConflictPolygonCount#DrawableConflictPolygonCount()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.HostConflictPolygonReport#HostConflictPolygonReport()` | method | 5.3.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.MotionSyncSettings` | type | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.MotionSyncSettings#AudioParameter()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.MotionSyncSettings#BakeOptions()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.MotionSyncSettings#BakeRequest()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.MotionSyncSettings#BakeResult()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.MotionSyncSettings#BakeTarget()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.MotionSyncSettings#BakedKeyframe()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.MotionSyncSettings#CubismParameter()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.MotionSyncSettings#DocumentSpec()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.MotionSyncSettings#InfluencyDetail()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.MotionSyncSettings#Mapping()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.MotionSyncSettings#MappingItem()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.MotionSyncSettings#PostProcessing()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.MotionSyncSettings#Setting()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.MotionSyncSettings#ShapeDetail()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.MotionSyncSettings#UserFileBakeRequest()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.MotionSyncSettings.MappingDetail` | type | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.MotionSyncSettings.MappingType` | type | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.MotionSyncSettings.SyncType` | type | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.MotionSyncSettings.UseCaseType` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.ParameterControllerKind` | type | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.ParameterControllerMarker` | type | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.ParameterControllerPoint#ParameterControllerPoint()` | method | 5.2.00–5.3.05 |
@@ -346,7 +280,6 @@ Cubism Editor 本身缺少相应功能的已确认宿主边界，均经官方更
 | `dev.turboism.sdk.cubism.model.AutoYureBinding` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | Auto sway (Yure) was introduced in Cubism 5.1.00. |
 | `dev.turboism.sdk.cubism.model.AutoYureConfig` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | Auto sway (Yure) was introduced in Cubism 5.1.00. |
 | `dev.turboism.sdk.cubism.model.YureDeformConfig` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | Auto sway (Yure) was introduced in Cubism 5.1.00. |
-| `dev.turboism.sdk.cubism.CubismFacade#edit` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | External application edit API was introduced in Cubism 5.1.00. |
 | `dev.turboism.sdk.cubism.model.Drawable#setAlphaComposition` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Alpha composition (blend modes) was introduced in Cubism 5.3.00. |
 | `dev.turboism.sdk.cubism.model.Part#setMaskIds` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Part clipping masks (offscreen drawing) were introduced in Cubism 5.3.00. |
 | `command:HIDE_OR_RESTORE_PALETTE` | 5.0.00–5.0.02 | [5.0.03](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates5/) | Command added in Cubism 5.0.03 (replacing 5.0.00–5.0.02 CMD_HIDE_PALETTE). |
@@ -385,14 +318,6 @@ Cubism Editor 本身缺少相应功能的已确认宿主边界，均经官方更
 | `dev.turboism.sdk.cubism.model.CubismMocExport` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Official MOC 5.3 export requires the MOC3 V5_03_00 format enum and invisible-alias export setting introduced in Cubism Editor 5.3. |
 | `dev.turboism.sdk.cubism.model.CubismMocExportSettings` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Official MOC 5.3 export requires the MOC3 V5_03_00 format enum and invisible-alias export setting introduced in Cubism Editor 5.3. |
 | `dev.turboism.sdk.cubism.model.CubismExportTexture` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Official MOC 5.3 export requires the MOC3 V5_03_00 format enum and invisible-alias export setting introduced in Cubism Editor 5.3. |
-| `dev.turboism.sdk.cubism.model.MotionSyncSettings` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | MotionSync (audio-driven lip-sync / motion synchronization) was introduced in Cubism Editor 5.1.00. |
-| `dev.turboism.sdk.cubism.model.CubismModel#motionSyncSettings` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | MotionSync settings were introduced in Cubism Editor 5.1.00. |
-| `dev.turboism.sdk.cubism.model.CubismModel#replaceMotionSyncSettings` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | MotionSync settings were introduced in Cubism Editor 5.1.00. |
-| `dev.turboism.sdk.cubism.model.CubismModel#bakeMotionSync` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | MotionSync analysis and baking were introduced in Cubism Editor 5.1.00. |
-| `dev.turboism.sdk.cubism.model.CubismModel#bakeMotionSyncAsync` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | MotionSync analysis and baking were introduced in Cubism Editor 5.1.00. |
-| `cubism.editor-model.motion-sync.read` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | CMotionSyncSettingSourceSet and MotionSync classes were introduced in Cubism Editor 5.1.00. |
-| `cubism.editor-model.motion-sync.write` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | CMotionSyncSettingSourceSet and MotionSync classes were introduced in Cubism Editor 5.1.00. |
-| `cubism.editor-model.motion-sync.bake` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | MotionSync processor and analysis classes were introduced in Cubism Editor 5.1.00. |
 | `cubism.editor-model.deformer.auto-create` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | Auto-create deformers (autoDeformerCreate) was introduced in Cubism Editor 5.1.00. |
 | `dev.turboism.sdk.cubism.model.AutoDeformerSlot` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | Auto-create deformers slot taxonomy was introduced in Cubism Editor 5.1.00. |
 | `dev.turboism.sdk.cubism.model.AutoCreateDeformersResult` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | Auto-create deformers was introduced in Cubism Editor 5.1.00. |

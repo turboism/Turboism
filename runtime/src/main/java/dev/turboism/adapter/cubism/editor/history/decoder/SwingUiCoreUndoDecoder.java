@@ -49,6 +49,12 @@ final class SwingUiCoreUndoDecoder {
     private static final String CORE_STATE_AFTER =
             "cubism.editor-swing-history.domain.swing-core.jp-noids-ui-l-e.after";
 
+    private static final Set<String> TABLE_CELL_ALIASES =
+            Set.of(TABLE_CELL_CLASS, TABLE_CELL_ROW, TABLE_CELL_COL, TABLE_CELL_BEFORE, TABLE_CELL_AFTER);
+    private static final Set<String> TABLE_BATCH_ALIASES = Set.of(TABLE_BATCH_CLASS, TABLE_BATCH_EDITS);
+    private static final Set<String> CORE_STATE_ALIASES =
+            Set.of(CORE_STATE_CLASS, CORE_STATE_TARGET, CORE_STATE_BEFORE, CORE_STATE_AFTER);
+
     static Set<String> declaredTargetTypes() {
         return Set.of("SWING_TABLE_CELL", "SWING_TABLE", "SWING_STATE");
     }
@@ -62,6 +68,12 @@ final class SwingUiCoreUndoDecoder {
                 "history.swing.swing-ui.cell-partial",
                 "history.swing.swing-ui.batch-partial",
                 "history.swing.swing-core.state-partial");
+    }
+
+    void registerExactRoutes(final SwingUndoDecoderRegistry.Tier2RouteRegistrar registrar) {
+        registrar.register(TABLE_CELL_CLASS, TABLE_CELL_ALIASES, this::decodeTableCell);
+        registrar.register(TABLE_BATCH_CLASS, TABLE_BATCH_ALIASES, this::decodeTableBatch);
+        registrar.register(CORE_STATE_CLASS, CORE_STATE_ALIASES, this::decodeCoreState);
     }
 
     Optional<HistoryEntryDetail> decode(final VerifiedMemberResolver resolver, final Object edit, final String label) {
@@ -79,9 +91,7 @@ final class SwingUiCoreUndoDecoder {
 
     private Optional<HistoryEntryDetail> decodeTableCell(
             final VerifiedMemberResolver resolver, final Object edit, final String label) {
-        if (!authorized(
-                resolver,
-                Set.of(TABLE_CELL_CLASS, TABLE_CELL_ROW, TABLE_CELL_COL, TABLE_CELL_BEFORE, TABLE_CELL_AFTER))) {
+        if (!authorized(resolver, TABLE_CELL_ALIASES)) {
             return Optional.empty();
         }
         final Optional<Object> row = readField(resolver, TABLE_CELL_ROW, edit);
@@ -122,7 +132,7 @@ final class SwingUiCoreUndoDecoder {
 
     private Optional<HistoryEntryDetail> decodeTableBatch(
             final VerifiedMemberResolver resolver, final Object edit, final String label) {
-        if (!authorized(resolver, Set.of(TABLE_BATCH_CLASS, TABLE_BATCH_EDITS))) {
+        if (!authorized(resolver, TABLE_BATCH_ALIASES)) {
             return Optional.empty();
         }
         final HistoryTarget target = new HistoryTarget("SWING_TABLE", Optional.empty(), Optional.empty());
@@ -155,7 +165,7 @@ final class SwingUiCoreUndoDecoder {
 
     private Optional<HistoryEntryDetail> decodeCoreState(
             final VerifiedMemberResolver resolver, final Object edit, final String label) {
-        if (!authorized(resolver, Set.of(CORE_STATE_CLASS, CORE_STATE_TARGET, CORE_STATE_BEFORE, CORE_STATE_AFTER))) {
+        if (!authorized(resolver, CORE_STATE_ALIASES)) {
             return Optional.empty();
         }
         final Optional<String> id =

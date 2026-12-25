@@ -28,11 +28,15 @@ class VerifiedMatrixScratchInstallerTest {
     private static final String CALLBACK = MatrixScratchTransformer.CALLBACK_PROPERTY;
     private static final String RENDER_CALLBACK = MatrixScratchBridge.RENDER_CALLBACK_PROPERTY;
     private static final String SORTING_CALLBACK = MatrixScratchBridge.SORTING_CALLBACK_PROPERTY;
+    private static final String SORT_BATCH_BEGIN = MatrixScratchBridge.SORT_BATCH_BEGIN_PROPERTY;
+    private static final String SORT_BATCH_END = MatrixScratchBridge.SORT_BATCH_END_PROPERTY;
     private static final String STATS = MatrixScratchBridge.STATS_PROPERTY;
     private final Object previousGate = System.getProperties().get(GATE);
     private final Object previousCallback = System.getProperties().get(CALLBACK);
     private final Object previousRenderCallback = System.getProperties().get(RENDER_CALLBACK);
     private final Object previousSortingCallback = System.getProperties().get(SORTING_CALLBACK);
+    private final Object previousSortBatchBegin = System.getProperties().get(SORT_BATCH_BEGIN);
+    private final Object previousSortBatchEnd = System.getProperties().get(SORT_BATCH_END);
     private final Object previousStats = System.getProperties().get(STATS);
 
     @AfterEach
@@ -41,6 +45,8 @@ class VerifiedMatrixScratchInstallerTest {
         restoreProperty(CALLBACK, previousCallback);
         restoreProperty(RENDER_CALLBACK, previousRenderCallback);
         restoreProperty(SORTING_CALLBACK, previousSortingCallback);
+        restoreProperty(SORT_BATCH_BEGIN, previousSortBatchBegin);
+        restoreProperty(SORT_BATCH_END, previousSortBatchEnd);
         restoreProperty(STATS, previousStats);
     }
 
@@ -99,6 +105,8 @@ class VerifiedMatrixScratchInstallerTest {
         System.getProperties().remove(CALLBACK);
         System.getProperties().remove(RENDER_CALLBACK);
         System.getProperties().remove(SORTING_CALLBACK);
+        System.getProperties().remove(SORT_BATCH_BEGIN);
+        System.getProperties().remove(SORT_BATCH_END);
         System.getProperties().remove(STATS);
         try (Fixture f = fixture();
                 var installer = new VerifiedMatrixScratchInstaller(f.context())) {
@@ -106,6 +114,8 @@ class VerifiedMatrixScratchInstallerTest {
             assertFalse(System.getProperties().containsKey(CALLBACK));
             assertFalse(System.getProperties().containsKey(RENDER_CALLBACK));
             assertFalse(System.getProperties().containsKey(SORTING_CALLBACK));
+            assertFalse(System.getProperties().containsKey(SORT_BATCH_BEGIN));
+            assertFalse(System.getProperties().containsKey(SORT_BATCH_END));
             assertFalse(System.getProperties().containsKey(STATS));
             installer.install();
             AtomicBoolean gate = (AtomicBoolean) System.getProperties().get(GATE);
@@ -113,6 +123,8 @@ class VerifiedMatrixScratchInstallerTest {
             assertTrue(System.getProperties().containsKey(CALLBACK));
             assertTrue(System.getProperties().containsKey(RENDER_CALLBACK));
             assertTrue(System.getProperties().containsKey(SORTING_CALLBACK));
+            assertTrue(System.getProperties().containsKey(SORT_BATCH_BEGIN));
+            assertTrue(System.getProperties().containsKey(SORT_BATCH_END));
             assertTrue(System.getProperties().containsKey(STATS));
             assertNotNull(f.transformedTransformBytes);
             assertFalse(Arrays.equals(f.originalTransformBytes, f.transformedTransformBytes));
@@ -129,6 +141,8 @@ class VerifiedMatrixScratchInstallerTest {
             assertFalse(System.getProperties().containsKey(CALLBACK));
             assertFalse(System.getProperties().containsKey(RENDER_CALLBACK));
             assertFalse(System.getProperties().containsKey(SORTING_CALLBACK));
+            assertFalse(System.getProperties().containsKey(SORT_BATCH_BEGIN));
+            assertFalse(System.getProperties().containsKey(SORT_BATCH_END));
             assertFalse(System.getProperties().containsKey(STATS));
             installer.close();
             assertThrows(IllegalStateException.class, installer::install);

@@ -3,7 +3,7 @@ package dev.turboism.sdk.cubism.edit;
 import dev.turboism.sdk.CubismEditor;
 
 /** Lifecycle state of an {@link EditSession}. */
-@CubismEditor(from = "5.1.00", to = "5.3.99")
+@CubismEditor(from = "5.0.00", to = "5.3.99")
 public enum EditSessionState {
     /** The session is admitted and may run edit operations. */
     OPEN,

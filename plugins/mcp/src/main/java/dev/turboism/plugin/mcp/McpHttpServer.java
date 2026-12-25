@@ -82,6 +82,9 @@ final class McpHttpServer implements AutoCloseable {
 
     private static final int HOST_WORK_SLOTS = HTTP_THREADS - 1;
 
+    /** Maximum concurrent long-polling job-await requests offloaded from {@link #HTTP_THREADS}. */
+    static final int MAX_AWAIT_REQUESTS = 16;
+
     /** Short grace wait before returning 503 so normal concurrent bursts succeed. */
     private static final long HOST_WORK_ACQUIRE_TIMEOUT_MILLIS = 1500L;
 
@@ -130,6 +133,7 @@ final class McpHttpServer implements AutoCloseable {
     private final HttpServer server;
     private final ExecutorService executor;
     private final ExecutorService sseExecutor;
+    private final ExecutorService awaitExecutor;
     private final PluginLogger logger;
     /**
      * Tool surface, installed by {@link #installGraph} on a warm-up thread after the server is
@@ -161,6 +165,7 @@ final class McpHttpServer implements AutoCloseable {
     private volatile McpEventBroker eventBroker;
     private volatile McpEventBusBridge eventBusBridge;
     private final McpHostWorkLane hostWork;
+    private final McpHostWorkLane awaitLane;
     /**
      * Session-scoped state released when a session closes or idles out. Every stateful domain
      * registers one callback here, so a new session starts with the full retention budget and a
@@ -176,6 +181,7 @@ final class McpHttpServer implements AutoCloseable {
             final HttpServer server,
             final ExecutorService executor,
             final ExecutorService sseExecutor,
+            final ExecutorService awaitExecutor,
             final PluginLogger logger,
             final McpProtocol protocol,
             final McpToolCatalog tools,
@@ -195,6 +201,7 @@ final class McpHttpServer implements AutoCloseable {
         this.server = server;
         this.executor = executor;
         this.sseExecutor = sseExecutor;
+        this.awaitExecutor = awaitExecutor;
         this.logger = logger;
         this.protocol = protocol;
         this.tools = Objects.requireNonNull(tools, "tools");
@@ -213,6 +220,7 @@ final class McpHttpServer implements AutoCloseable {
         this.history = Objects.requireNonNull(history, "history");
         this.sessionCleanups = List.copyOf(Objects.requireNonNull(sessionCleanups, "sessionCleanups"));
         this.hostWork = new McpHostWorkLane(HOST_WORK_SLOTS);
+        this.awaitLane = new McpHostWorkLane(MAX_AWAIT_REQUESTS);
         graphReady.countDown();
     }
 
@@ -225,6 +233,7 @@ final class McpHttpServer implements AutoCloseable {
             final HttpServer server,
             final ExecutorService executor,
             final ExecutorService sseExecutor,
+            final ExecutorService awaitExecutor,
             final PluginLogger logger,
             final McpAccessToken accessToken,
             final Path connectionFile,
@@ -237,6 +246,7 @@ final class McpHttpServer implements AutoCloseable {
         this.server = server;
         this.executor = executor;
         this.sseExecutor = sseExecutor;
+        this.awaitExecutor = awaitExecutor;
         this.logger = logger;
         this.accessToken = Objects.requireNonNull(accessToken, "accessToken");
         this.connectionFile = connectionFile;
@@ -248,6 +258,7 @@ final class McpHttpServer implements AutoCloseable {
         this.sessionIdleTimeout = Objects.requireNonNull(sessionIdleTimeout, "sessionIdleTimeout");
         this.sessionCleanups = List.of();
         this.hostWork = new McpHostWorkLane(HOST_WORK_SLOTS);
+        this.awaitLane = new McpHostWorkLane(MAX_AWAIT_REQUESTS);
     }
 
     /** Installs the deferred tool surface and releases any handler waiting for it. */
@@ -451,6 +462,7 @@ final class McpHttpServer implements AutoCloseable {
         HttpServer server = null;
         ExecutorService executor = null;
         ExecutorService sseExecutor = null;
+        ExecutorService awaitExecutor = null;
         McpHttpServer transport = null;
         try {
             stage.enter("numeric loopback resolution");
@@ -464,6 +476,8 @@ final class McpHttpServer implements AutoCloseable {
             executor = Executors.newFixedThreadPool(HTTP_THREADS, new DaemonThreadFactory("turboism-mcp-http-"));
             sseExecutor = Executors.newFixedThreadPool(
                     McpEventBroker.MAX_TOTAL_STREAMS, new DaemonThreadFactory("turboism-mcp-sse-"));
+            awaitExecutor =
+                    Executors.newFixedThreadPool(MAX_AWAIT_REQUESTS, new DaemonThreadFactory("turboism-mcp-await-"));
             server.setExecutor(executor);
             final int actualPort = server.getAddress().getPort();
             final URI endpoint = URI.create("http://127.0.0.1:" + actualPort + "/mcp");
@@ -479,6 +493,7 @@ final class McpHttpServer implements AutoCloseable {
                     server,
                     executor,
                     sseExecutor,
+                    awaitExecutor,
                     logger,
                     accessToken,
                     connectionFile,
@@ -510,6 +525,15 @@ final class McpHttpServer implements AutoCloseable {
             if (sseExecutor != null) {
                 try {
                     sseExecutor.shutdownNow();
+                } catch (RuntimeException cleanup) {
+                    if (cleanup != failure) {
+                        failure.addSuppressed(cleanup);
+                    }
+                }
+            }
+            if (awaitExecutor != null) {
+                try {
+                    awaitExecutor.shutdownNow();
                 } catch (RuntimeException cleanup) {
                     if (cleanup != failure) {
                         failure.addSuppressed(cleanup);
@@ -1075,6 +1099,10 @@ final class McpHttpServer implements AutoCloseable {
                 return;
             }
             history.record(McpConnectionHistory.Event.REQUEST, "", requestMethod(request));
+            if (awaitsJob(request)) {
+                handedOff = handOffJobAwait(exchange, request, session.id(), portable);
+                return;
+            }
             final boolean hostWork = waitsOnHost(request);
             if (hostWork && !this.hostWork.tryEnter(HOST_WORK_ACQUIRE_TIMEOUT_MILLIS)) {
                 // The host-work lane stayed saturated past the grace wait: fail explicitly
@@ -1259,6 +1287,83 @@ final class McpHttpServer implements AutoCloseable {
     }
 
     /**
+     * Hands off a long-polling {@code DIRECT} + {@code READ} job-status query with a positive
+     * {@code awaitTimeoutMs} to {@link #awaitExecutor} so the bounded {@link #HTTP_THREADS} pool
+     * stays available for {@code ping}, {@code notifications/cancelled}, {@code DELETE /mcp}, and
+     * instant status queries.
+     */
+    private boolean handOffJobAwait(
+            final HttpExchange exchange, final Object request, final String sessionId, final boolean portable)
+            throws IOException {
+        if (closed.get() || !awaitLane.tryEnter()) {
+            exchange.getResponseHeaders().set(RETRY_AFTER_HEADER, "1");
+            sendEmpty(exchange, 503);
+            return false;
+        }
+        try {
+            awaitExecutor.execute(() -> runJobAwait(exchange, request, sessionId, portable));
+            return true;
+        } catch (RejectedExecutionException rejected) {
+            awaitLane.exit();
+            exchange.getResponseHeaders().set(RETRY_AFTER_HEADER, "1");
+            sendEmpty(exchange, 503);
+            return false;
+        }
+    }
+
+    private void runJobAwait(
+            final HttpExchange exchange, final Object request, final String sessionId, final boolean portable) {
+        try (exchange) {
+            final McpProtocol.Outcome outcome = protocol.handle(request, sessionId, portable);
+            if (outcome.body() == null) {
+                sendEmpty(exchange, outcome.status());
+            } else {
+                sendJson(exchange, outcome.status(), outcome.body());
+            }
+        } catch (IOException ignored) {
+            // The client disconnected or the server is shutting down; try-with-resources closes exchange.
+        } catch (RuntimeException failure) {
+            logger.error("Unhandled Turboism MCP await transport failure", failure);
+            if (exchange.getResponseCode() < 0) {
+                try {
+                    sendEmpty(exchange, 500);
+                } catch (IOException ignored) {
+                    // The client may already have disconnected.
+                }
+            }
+        } finally {
+            awaitLane.exit();
+        }
+    }
+
+    /**
+     * Reports whether this request is a {@code DIRECT} + {@code READ} tool call that declares
+     * {@link McpJobAwait#PARAM} and supplies a valid positive {@code awaitTimeoutMs}.
+     */
+    private boolean awaitsJob(final Object request) {
+        if (!(request instanceof Map<?, ?> values)) return false;
+        if (!values.containsKey("id")) return false;
+        if (!METHOD_TOOLS_CALL.equals(values.get("method"))) return false;
+        final Object params = values.get("params");
+        if (!(params instanceof Map<?, ?> paramValues)) return false;
+        final Object name = paramValues.get("name");
+        if (!(name instanceof String toolName)) return false;
+        final Object arguments = paramValues.get("arguments");
+        if (!(arguments instanceof Map<?, ?> argValues)) return false;
+        if (!McpJobAwait.hasPositiveTimeout(argValues)) return false;
+        final McpToolCatalog current = tools;
+        if (current == null) return false;
+        try {
+            final McpRegisteredTool registration = current.registration(toolName);
+            return registration.affinity() == McpExecutionAffinity.DIRECT
+                    && registration.effect() == McpOperationEffect.READ
+                    && registration.supportsJobAwait();
+        } catch (IllegalArgumentException unknownTool) {
+            return false;
+        }
+    }
+
+    /**
      * Reports whether serving this request may block on host execution.
      *
      * <p>Every {@code tools/call} handler may submit work to the host thread through
@@ -1335,6 +1440,21 @@ final class McpHttpServer implements AutoCloseable {
     /** @return maximum concurrent host-work waits; test and diagnostics support only */
     int hostWorkBound() {
         return hostWork.bound();
+    }
+
+    /** @return job-await admissions currently held; test and diagnostics support only */
+    int awaitRequestsInFlight() {
+        return awaitLane.inFlight();
+    }
+
+    /** @return maximum concurrent job-await requests; test and diagnostics support only */
+    int awaitRequestBound() {
+        return awaitLane.bound();
+    }
+
+    /** @return installed tool catalog; test support only */
+    McpToolCatalog toolCatalog() {
+        return tools;
     }
 
     private byte[] readBounded(final HttpExchange exchange) throws IOException {
@@ -1579,6 +1699,7 @@ final class McpHttpServer implements AutoCloseable {
         if (currentGrants != null) currentGrants.close();
         final McpLabelStyleSupport currentLabelStyles = labelStyles;
         if (currentLabelStyles != null) currentLabelStyles.close();
+        awaitExecutor.shutdownNow();
         sseExecutor.shutdownNow();
         executor.shutdownNow();
         try {

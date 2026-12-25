@@ -26,6 +26,19 @@ final class ParamCtrlElementUndoDecoder implements NativeHistoryDecoder {
         return java.util.Set.of("history.detail.param-ctrl-shape-invalid", "history.detail.native-target-unavailable");
     }
 
+    void registerExactRoutes(final NativeHistoryDecoderRegistry.ExactRouteRegistrar registrar) {
+        registrar.register(
+                MARKER_CLASS,
+                EditorHistorySemanticSelectorContract.PARAM_CTRL_MARKER_REQUIRED_ALIASES,
+                (entry, label, context, depth, registry) ->
+                        decodeElement(context.resolver(), entry, context.boundedLabel(label), "PARAM_CTRL_MARKER"));
+        registrar.register(
+                POINT_CLASS,
+                EditorHistorySemanticSelectorContract.PARAM_CTRL_POINT_REQUIRED_ALIASES,
+                (entry, label, context, depth, registry) ->
+                        decodeElement(context.resolver(), entry, context.boundedLabel(label), "PARAM_CTRL_POINT"));
+    }
+
     boolean supports(final VerifiedMemberResolver resolver, final Object entry) {
         return isMarker(resolver, entry) || isPoint(resolver, entry);
     }
@@ -39,6 +52,14 @@ final class ParamCtrlElementUndoDecoder implements NativeHistoryDecoder {
             final NativeHistoryDecoderRegistry registry) {
         final VerifiedMemberResolver resolver = context.resolver();
         final String targetType = isMarker(resolver, entry) ? "PARAM_CTRL_MARKER" : "PARAM_CTRL_POINT";
+        return decodeElement(resolver, entry, context.boundedLabel(label), targetType);
+    }
+
+    private static NativeHistoryDecodeResult decodeElement(
+            final VerifiedMemberResolver resolver,
+            final Object entry,
+            final String boundedLabel,
+            final String targetType) {
         final Object rawAdd = resolver.invoke(IS_ADD, entry);
         if (!(rawAdd instanceof Boolean isAdd)) {
             return NativeHistoryDecodeResult.failed("history.detail.param-ctrl-shape-invalid");
@@ -52,7 +73,7 @@ final class ParamCtrlElementUndoDecoder implements NativeHistoryDecoder {
                 Optional.empty(),
                 new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of()));
         return NativeHistoryDecodeResult.decoded(new HistoryEntryDetail(
-                context.boundedLabel(label),
+                boundedLabel,
                 HistoryAction.DetailLevel.PARTIAL,
                 HistoryOrigin.hostUnattributed(),
                 List.of(target),
