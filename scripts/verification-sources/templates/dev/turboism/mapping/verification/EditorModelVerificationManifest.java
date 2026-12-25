@@ -2659,14 +2659,18 @@ public final class EditorModelVerificationManifest {
                                 "cubism.editor-model.texture-input-extension.current-texture-input-data",
                                 "cubism.editor-model.texture-input-extension.inputs",
                                 "cubism.editor-model.texture-input-extension.model-image-input",
+                                "cubism.editor-model.texture-input-extension.remove-input",
                                 "cubism.editor-model.texture-input-extension.set-current-input",
+                                "cubism.editor-model.texture-input-extension.texture-atlas-input",
                                 "cubism.editor-model.texture-input-extension.texture-inputs",
+                                "cubism.editor-model.texture-input-extension.update-art-mesh-source-uvs",
                                 "cubism.editor-model.texture-input-model-image.cached-image",
                                 "cubism.editor-model.texture-input-model-image.class",
                                 "cubism.editor-model.texture-input-model-image.create",
                                 "cubism.editor-model.texture-input-model-image.model-image",
                                 "cubism.editor-model.texture-input-model-image.model-image-guid",
                                 "cubism.editor-model.texture-input-texture-atlas-region.class",
+                                "cubism.editor-model.texture-input-texture-atlas-region.create",
                                 "cubism.editor-model.texture-input-texture-atlas-region.texture-atlas-guid",
                                 "cubism.editor-model.texture-input.cached-image",
                                 "cubism.editor-model.texture-manager.all-model-images",
@@ -2676,6 +2680,7 @@ public final class EditorModelVerificationManifest {
                                 "cubism.editor-model.texture-manager.raw-images",
                                 "cubism.editor-model.texture-manager.texture-atlases",
                                 "cubism.editor-model.texture-state.model-image",
+                                "cubism.editor-model.texture-state.texture-atlas",
                                 "cubism.editor-model.texture-undo.force-redo",
                                 "cubism.editor-model.texture-undo.layer-input.create",
                                 "cubism.editor-model.texture-undo.raw-image.create",
@@ -3640,6 +3645,7 @@ public final class EditorModelVerificationManifest {
         values.addAll(EditorTextureSelectorContract.REGISTER_BIND_REQUIRED_ALIASES);
         values.addAll(EditorTextureSelectorContract.DECODE_ORACLE_ALIASES);
         values.addAll(EditorTextureSelectorContract.TEXTURE_INPUT_OBSERVE_ALIASES);
+        values.addAll(EditorTextureSelectorContract.REBIND_REQUIRED_ALIASES);
         values.addAll(EditorSourceTriangulationSelectorContract.NEW_ALIASES);
         values.addAll(EditorRenderPixelsSelectorContract.NEW_ALIASES);
         values.addAll(EditorMocExportSelectorContract.NEW_ALIASES);
@@ -3697,6 +3703,7 @@ public final class EditorModelVerificationManifest {
         values.addAll(EditorTextureSelectorContract.REGISTER_BIND_REQUIRED_ALIASES);
         values.addAll(EditorTextureSelectorContract.DECODE_ORACLE_ALIASES);
         values.addAll(EditorTextureSelectorContract.TEXTURE_INPUT_OBSERVE_ALIASES);
+        values.addAll(EditorTextureSelectorContract.REBIND_REQUIRED_ALIASES);
         values.addAll(EditorSourceTriangulationSelectorContract.NEW_ALIASES);
         values.addAll(EditorRenderPixelsSelectorContract.NEW_ALIASES);
         values.addAll(EditorMocExportSelectorContract.NEW_ALIASES);
@@ -4107,7 +4114,9 @@ public final class EditorModelVerificationManifest {
                                     EditorTextureSelectorContract.DECODE_ORACLE_ALIASES),
                             union(
                                     union(
-                                            EditorTextureSelectorContract.TEXTURE_INPUT_OBSERVE_ALIASES,
+                                            union(
+                                                    EditorTextureSelectorContract.TEXTURE_INPUT_OBSERVE_ALIASES,
+                                                    EditorTextureSelectorContract.REBIND_REQUIRED_ALIASES),
                                             EditorSourceTriangulationSelectorContract.NEW_ALIASES),
                                     union(
                                             union(

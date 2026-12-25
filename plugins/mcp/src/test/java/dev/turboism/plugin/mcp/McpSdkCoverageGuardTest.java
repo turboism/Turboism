@@ -159,7 +159,8 @@ final class McpSdkCoverageGuardTest {
                                         "append_texture_atlas_pages",
                                         "resize_texture_atlas",
                                         "remove_texture_atlas",
-                                        "remove_raw_image")),
+                                        "remove_raw_image",
+                                        "rebind_artmesh_texture_input")),
                         Map.entry(
                                 McpAutoYureDomain.APPLY,
                                 Set.of(McpAutoYureDomain.OP_APPLY_BINDING, McpAutoYureDomain.OP_REMOVE_BINDING)),
