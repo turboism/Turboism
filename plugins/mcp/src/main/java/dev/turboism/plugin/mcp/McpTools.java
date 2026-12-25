@@ -31,6 +31,8 @@ import dev.turboism.sdk.cubism.id.DocumentId;
 import dev.turboism.sdk.cubism.id.ModelObjectId;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.id.ProjectId;
+import dev.turboism.sdk.cubism.model.Alias;
+import dev.turboism.sdk.cubism.model.AliasId;
 import dev.turboism.sdk.cubism.model.ArtMeshGeometry;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.ModelObjectCreateRequest;
@@ -41,6 +43,7 @@ import dev.turboism.sdk.cubism.model.ModelObjectOperationException;
 import dev.turboism.sdk.cubism.model.ModelObjectReference;
 import dev.turboism.sdk.cubism.model.ModelObjectService;
 import dev.turboism.sdk.cubism.model.Parameter;
+import dev.turboism.sdk.cubism.model.PartId;
 import dev.turboism.sdk.cubism.model.Point2;
 import dev.turboism.sdk.cubism.model.RotationDeformerForm;
 import dev.turboism.sdk.cubism.model.WarpGrid;
@@ -916,6 +919,8 @@ final class McpTools {
                 "kind",
                 "name",
                 "parent",
+                "parentPartId",
+                "referenceObject",
                 "positions",
                 "uvs",
                 "triangleIndices",
@@ -939,6 +944,9 @@ final class McpTools {
         final ModelObjectKind kind = kind(requiredString(arguments, "kind", 64));
         final String name = requiredString(arguments, "name", 256);
         final Optional<ModelObjectReference> parent = optionalParent(arguments);
+        if (kind == ModelObjectKind.ALIAS) {
+            return createAliasOnUi(name, parent, arguments);
+        }
         final Map<String, Object> resolvedArgs = resolveAutoFitBounds(kind, arguments);
         final ModelObjectCreateRequest request =
                 switch (kind) {
@@ -951,9 +959,67 @@ final class McpTools {
                     case GLUE -> throw new ToolInputException("Creating glue objects is not supported by this tool");
                     case ART_PATH ->
                         throw new ToolInputException("Creating art_path objects is not supported by this tool");
-                    case ALIAS -> throw new ToolInputException("Creating alias objects is not supported by this tool");
+                    case ALIAS -> throw new AssertionError("Handled above");
                 };
         return linked(entry("ok", true), entry("object", descriptor(service.create(request))));
+    }
+
+    private Map<String, Object> createAliasOnUi(
+            final String name, final Optional<ModelObjectReference> parent, final Map<String, Object> arguments) {
+        only(arguments, "kind", "name", "parent", "parentPartId", "referenceObject");
+        final Object rawReference = arguments.get("referenceObject");
+        if (rawReference == null) {
+            throw new ToolInputException("referenceObject is required for alias creation");
+        }
+        final ModelObjectReference referenceObject = reference(object(rawReference, "referenceObject"));
+        final Optional<String> rawParentPartId = optionalString(arguments, "parentPartId");
+        if (parent.isPresent() && rawParentPartId.isPresent()) {
+            throw new ToolInputException("Specify either parent or parentPartId, not both");
+        }
+        final Optional<PartId> parentPartId;
+        if (rawParentPartId.isPresent()) {
+            parentPartId = Optional.of(new PartId(rawParentPartId.orElseThrow()));
+        } else if (parent.isPresent()) {
+            if (parent.orElseThrow().kind() != ModelObjectKind.PART) {
+                throw new ToolInputException("alias parent must be a part");
+            }
+            parentPartId = Optional.of(new PartId(parent.orElseThrow().id()));
+        } else {
+            parentPartId = Optional.empty();
+        }
+        final CubismModel model = activeModel()
+                .orElseThrow(() -> new ModelObjectOperationException(
+                        ModelObjectOperationException.Code.UNAVAILABLE, "No active Cubism model"));
+        final Alias created;
+        try {
+            created = parentPartId.isPresent()
+                    ? model.aliases().create(name, parentPartId, referenceObject)
+                    : model.aliases().create(name, referenceObject);
+        } catch (IllegalArgumentException failure) {
+            throw new ToolInputException(
+                    failure.getMessage() == null ? "Invalid alias reference or parent" : failure.getMessage());
+        } catch (java.util.NoSuchElementException failure) {
+            throw new ModelObjectOperationException(
+                    ModelObjectOperationException.Code.NOT_FOUND,
+                    failure.getMessage() == null ? "Referenced object or parent part not found" : failure.getMessage(),
+                    failure);
+        } catch (UnsupportedOperationException failure) {
+            throw new ModelObjectOperationException(
+                    ModelObjectOperationException.Code.UNAVAILABLE,
+                    failure.getMessage() == null ? "Model Alias creation is unavailable" : failure.getMessage(),
+                    failure);
+        }
+        Optional<PartId> resolvedParent;
+        try {
+            resolvedParent = created.parentPartId();
+        } catch (UnsupportedOperationException ignored) {
+            resolvedParent = parentPartId;
+        }
+        final ModelObjectDescriptor createdDescriptor = new ModelObjectDescriptor(
+                new ModelObjectReference(ModelObjectKind.ALIAS, created.id().value()),
+                created.name(),
+                resolvedParent.map(id -> new ModelObjectReference(ModelObjectKind.PART, id.value())));
+        return linked(entry("ok", true), entry("object", descriptor(createdDescriptor)));
     }
 
     /** Auto-computes deformer bounds or pivot from {@code fitPartIds} when requested. */
@@ -1021,7 +1087,28 @@ final class McpTools {
                     default -> throw new ToolInputException("policy must be reject_referenced or cascade");
                 })
                 .orElse(ModelObjectDeletePolicy.REJECT_REFERENCED);
-        service.delete(target, policy);
+        if (target.kind() == ModelObjectKind.ALIAS) {
+            final CubismModel model = activeModel()
+                    .orElseThrow(() -> new ModelObjectOperationException(
+                            ModelObjectOperationException.Code.UNAVAILABLE, "No active Cubism model"));
+            try {
+                model.aliases().remove(new AliasId(target.id()));
+            } catch (IllegalArgumentException failure) {
+                throw new ToolInputException(failure.getMessage() == null ? "Invalid alias id" : failure.getMessage());
+            } catch (java.util.NoSuchElementException failure) {
+                throw new ModelObjectOperationException(
+                        ModelObjectOperationException.Code.NOT_FOUND,
+                        failure.getMessage() == null ? "Alias not found: " + target.id() : failure.getMessage(),
+                        failure);
+            } catch (UnsupportedOperationException failure) {
+                throw new ModelObjectOperationException(
+                        ModelObjectOperationException.Code.UNAVAILABLE,
+                        failure.getMessage() == null ? "Model Alias deletion is unavailable" : failure.getMessage(),
+                        failure);
+            }
+        } else {
+            service.delete(target, policy);
+        }
         return linked(
                 entry("ok", true),
                 entry("deleted", true),
@@ -1539,6 +1626,16 @@ final class McpTools {
                                                 entry("kind", kindSchema("Parent object family.")),
                                                 entry("id", stringSchema("Parent object ID.", 1, 256))),
                                         List.of("kind", "id"))),
+                        entry("parentPartId", stringSchema("Optional parent Part ID for alias creation.", 1, 256)),
+                        entry(
+                                "referenceObject",
+                                McpSchemas.object(
+                                        properties(
+                                                entry(
+                                                        "kind",
+                                                        kindSchema("Referenced object family for alias creation.")),
+                                                entry("id", stringSchema("Referenced object ID.", 1, 256))),
+                                        List.of("kind", "id"))),
                         entry("positions", pointArraySchema("ArtMesh vertex positions.")),
                         entry("uvs", pointArraySchema("ArtMesh UV coordinates.")),
                         entry(
@@ -1574,7 +1671,8 @@ final class McpTools {
     }
 
     private static Map<String, Object> kindSchema(final String description) {
-        return enumSchema(description, List.of("part", "art_mesh", "warp_deformer", "rotation_deformer", "art_path"));
+        return enumSchema(
+                description, List.of("part", "art_mesh", "warp_deformer", "rotation_deformer", "art_path", "alias"));
     }
 
     private static Map<String, Object> enumSchema(final String description, final List<String> values) {
