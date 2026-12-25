@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.optimization.atlas.image;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.atlas.DirectArgbTileBlitter;
+import dev.turboism.adapter.cubism.optimization.atlas.DirectEdgeFillOp;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.awt.Graphics;
@@ -64,47 +65,9 @@ public final class AtlasTileBboxDelegate {
     /** Host helper owners and members, as the reviewed atlas-tile-bbox table declares them. */
     private static final Map<String, Set<String>> REQUIRED_HELPER_SIGNATURES = requiredHelperSignatures();
 
-    private static final ThreadLocal<BufferedImage> PRE_EDGE_FILLED_SOURCE = new ThreadLocal<>();
-
     private static volatile Helpers helpers;
 
     private AtlasTileBboxDelegate() {}
-
-    /**
-     * Marks {@code src} as already edge-filled on the current thread for the duration of a single
-     * host draw call so {@link #draw} skips redundant {@code edgeFill(s7, 3)} while preserving
-     * RGB/Alpha separation and resampling.
-     *
-     * @param src pre-edge-filled source image, or {@code null} to clear
-     * @return previously active source marker to pass to {@link #exitPreEdgeFilledSource}
-     */
-    public static BufferedImage enterPreEdgeFilledSource(final BufferedImage src) {
-        final BufferedImage previous = PRE_EDGE_FILLED_SOURCE.get();
-        if (src == null) {
-            PRE_EDGE_FILLED_SOURCE.remove();
-        } else {
-            PRE_EDGE_FILLED_SOURCE.set(src);
-        }
-        return previous;
-    }
-
-    /**
-     * Restores the pre-edge-filled source marker previously returned by
-     * {@link #enterPreEdgeFilledSource}.
-     *
-     * @param previous previous marker to restore, or {@code null} to clear the thread-local
-     */
-    public static void exitPreEdgeFilledSource(final BufferedImage previous) {
-        if (previous == null) {
-            PRE_EDGE_FILLED_SOURCE.remove();
-        } else {
-            PRE_EDGE_FILLED_SOURCE.set(previous);
-        }
-    }
-
-    static boolean isPreEdgeFilledSource(final BufferedImage src) {
-        return src != null && PRE_EDGE_FILLED_SOURCE.get() == src;
-    }
 
     /**
      * Verifies all host helper methods exist on {@code hostLoader} without defining host classes.
@@ -221,7 +184,7 @@ public final class AtlasTileBboxDelegate {
             // When the compositor already pre-applied edgeFill(3) to this exact non-downscaling
             // source image, skip the redundant scanline edge fill while preserving s7/s8 split.
             host.rasterCopy(src, s7, 0); // raw raster copy
-            if (!isPreEdgeFilledSource(src)) {
+            if (!DirectEdgeFillOp.isPreEdgeFilledSource(src)) {
                 host.edgeFill(s7, 3); // scanline edge fill, a<=3 threshold
             }
 

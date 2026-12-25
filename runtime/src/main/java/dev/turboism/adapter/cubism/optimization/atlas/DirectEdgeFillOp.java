@@ -25,7 +25,52 @@ public final class DirectEdgeFillOp {
     private static final int ROW_CHUNK_SIZE = 64;
     private static final int COL_STRIP_WIDTH = 512;
 
+    private static final ThreadLocal<BufferedImage> PRE_EDGE_FILLED_SOURCE = new ThreadLocal<>();
+
     private DirectEdgeFillOp() {}
+
+    /**
+     * Marks {@code src} as already edge-filled on the current thread for the duration of a single
+     * host draw call so downstream tile-bbox delegates can skip redundant {@code edgeFill(s7, 3)}
+     * while preserving RGB/Alpha separation and resampling.
+     *
+     * @param src pre-edge-filled source image, or {@code null} to clear
+     * @return previously active source marker to pass to {@link #exitPreEdgeFilledSource}
+     */
+    public static BufferedImage enterPreEdgeFilledSource(final BufferedImage src) {
+        final BufferedImage previous = PRE_EDGE_FILLED_SOURCE.get();
+        if (src == null) {
+            PRE_EDGE_FILLED_SOURCE.remove();
+        } else {
+            PRE_EDGE_FILLED_SOURCE.set(src);
+        }
+        return previous;
+    }
+
+    /**
+     * Restores the pre-edge-filled source marker previously returned by
+     * {@link #enterPreEdgeFilledSource}.
+     *
+     * @param previous previous marker to restore, or {@code null} to clear the thread-local
+     */
+    public static void exitPreEdgeFilledSource(final BufferedImage previous) {
+        if (previous == null) {
+            PRE_EDGE_FILLED_SOURCE.remove();
+        } else {
+            PRE_EDGE_FILLED_SOURCE.set(previous);
+        }
+    }
+
+    /**
+     * Returns whether {@code src} is the exact source image instance marked as pre-edge-filled on
+     * the current thread.
+     *
+     * @param src candidate source image
+     * @return {@code true} when {@code src} matches the active pre-edge-filled marker by identity
+     */
+    public static boolean isPreEdgeFilledSource(final BufferedImage src) {
+        return src != null && PRE_EDGE_FILLED_SOURCE.get() == src;
+    }
 
     /**
      * Executes bit-identical horizontal and vertical edge fill in row-major memory order.

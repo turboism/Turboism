@@ -169,16 +169,23 @@ final class AtlasTilePageCompositorTest {
     void preEdgeFilledSourceThreadLocalRestoresNestedScopesCleanly() {
         final BufferedImage first = new BufferedImage(8, 8, BufferedImage.TYPE_INT_ARGB);
         final BufferedImage second = new BufferedImage(8, 8, BufferedImage.TYPE_INT_ARGB);
-        final BufferedImage prev0 = AtlasTileBboxDelegate.enterPreEdgeFilledSource(first);
+        assertFalse(DirectEdgeFillOp.isPreEdgeFilledSource(first));
+        final BufferedImage prev0 = DirectEdgeFillOp.enterPreEdgeFilledSource(first);
         assertNull(prev0);
+        assertTrue(DirectEdgeFillOp.isPreEdgeFilledSource(first));
+        assertFalse(DirectEdgeFillOp.isPreEdgeFilledSource(second));
         try {
-            final BufferedImage prev1 = AtlasTileBboxDelegate.enterPreEdgeFilledSource(second);
+            final BufferedImage prev1 = DirectEdgeFillOp.enterPreEdgeFilledSource(second);
             assertSame(first, prev1);
-            AtlasTileBboxDelegate.exitPreEdgeFilledSource(prev1);
+            assertTrue(DirectEdgeFillOp.isPreEdgeFilledSource(second));
+            assertFalse(DirectEdgeFillOp.isPreEdgeFilledSource(first));
+            DirectEdgeFillOp.exitPreEdgeFilledSource(prev1);
+            assertTrue(DirectEdgeFillOp.isPreEdgeFilledSource(first));
         } finally {
-            AtlasTileBboxDelegate.exitPreEdgeFilledSource(prev0);
+            DirectEdgeFillOp.exitPreEdgeFilledSource(prev0);
         }
-        assertNull(AtlasTileBboxDelegate.enterPreEdgeFilledSource(null));
+        assertFalse(DirectEdgeFillOp.isPreEdgeFilledSource(first));
+        assertNull(DirectEdgeFillOp.enterPreEdgeFilledSource(null));
     }
 
     @Test

@@ -1,7 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.atlas;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
-import dev.turboism.adapter.cubism.optimization.atlas.image.AtlasTileBboxDelegate;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.awt.AlphaComposite;
 import java.awt.Graphics;
@@ -560,12 +559,12 @@ public final class AtlasTilePageCompositor {
                         if (edgeFill) {
                             final boolean preFilled = !work.downscales && edgeFilledSources.containsKey(work.srcBi);
                             final BufferedImage previous =
-                                    preFilled ? AtlasTileBboxDelegate.enterPreEdgeFilledSource(work.srcBi) : null;
+                                    preFilled ? DirectEdgeFillOp.enterPreEdgeFilledSource(work.srcBi) : null;
                             try {
                                 h.invokeHostDrawViaG(dstBi, tileG, work.srcBi, CUBISM_DOWNSCALE_THRESHOLD, true);
                             } finally {
                                 if (preFilled) {
-                                    AtlasTileBboxDelegate.exitPreEdgeFilledSource(previous);
+                                    DirectEdgeFillOp.exitPreEdgeFilledSource(previous);
                                 }
                             }
                         } else {
@@ -608,13 +607,12 @@ public final class AtlasTilePageCompositor {
         h.setUiGTransform(uiG, work.cAffine);
         if (edgeFill) {
             final boolean preFilled = !work.downscales && edgeFilledSources.containsKey(work.srcBi);
-            final BufferedImage previous =
-                    preFilled ? AtlasTileBboxDelegate.enterPreEdgeFilledSource(work.srcBi) : null;
+            final BufferedImage previous = preFilled ? DirectEdgeFillOp.enterPreEdgeFilledSource(work.srcBi) : null;
             try {
                 h.invokeHostHelperDraw(targetWritable, uiG, work.srcWritable);
             } finally {
                 if (preFilled) {
-                    AtlasTileBboxDelegate.exitPreEdgeFilledSource(previous);
+                    DirectEdgeFillOp.exitPreEdgeFilledSource(previous);
                 }
             }
         } else {
