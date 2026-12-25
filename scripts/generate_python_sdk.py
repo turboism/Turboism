@@ -1196,6 +1196,7 @@ _MUTATING_VERBS = (
     "push",
     "put",
     "quantize",
+    "rebind",
     "rebuild",
     "record",
     "redo",
