@@ -868,6 +868,215 @@ final class WebDavBackupWindowTest {
         }
     }
 
+    @Test
+    void remoteBackupsTabRefreshesFiltersNewestFirstAndRestoresCopyAsynchronously() throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing UI test requires a display");
+
+        final java.time.Instant older = java.time.Instant.parse("2026-08-08T10:00:00Z");
+        final java.time.Instant newer = java.time.Instant.parse("2026-08-08T14:30:00Z");
+        final java.time.Instant newest = java.time.Instant.parse("2026-08-09T09:15:00Z");
+
+        final AtomicReference<Consumer<WebDavBackupWindow.RemoteListResult>> pendingList = new AtomicReference<>();
+        final AtomicReference<Consumer<WebDavBackupWindow.RestoreResult>> pendingRestore = new AtomicReference<>();
+        final AtomicReference<String> restoredFileName = new AtomicReference<>();
+        final AtomicReference<WebDavBackupWindow> ref = new AtomicReference<>();
+
+        SwingUtilities.invokeAndWait(() -> {
+            final WebDavBackupWindow window = new WebDavBackupWindow(
+                    englishLocalization(),
+                    new WebDavSyncHistory(),
+                    new WebDavBackupWindow.HostActions() {
+                        @Override
+                        public void loadConfig(final Consumer<WebDavConfig> onLoaded) {
+                            onLoaded.accept(sampleConfig("studio_artist", "stored-secret"));
+                        }
+
+                        @Override
+                        public void saveConfig(
+                                final boolean enabled,
+                                final String url,
+                                final String username,
+                                final WebDavConfigWriter.PasswordUpdate passwordUpdate,
+                                final String newPassword,
+                                final String remotePath,
+                                final boolean verifyTls,
+                                final WebDavConfig.RemoteTrigger remoteTrigger,
+                                final int timeoutSeconds,
+                                final Consumer<Boolean> onResult) {
+                            onResult.accept(true);
+                        }
+
+                        @Override
+                        public void testConnection(
+                                final WebDavConfig candidate,
+                                final Consumer<WebDavBackupWindow.ProbeResult> onResult) {}
+
+                        @Override
+                        public void retryEvent(final long eventId) {}
+
+                        @Override
+                        public void retryAllFailed() {}
+
+                        @Override
+                        public void listRemoteBackups(
+                                final WebDavConfig candidate,
+                                final Consumer<WebDavBackupWindow.RemoteListResult> onResult) {
+                            pendingList.set(onResult);
+                        }
+
+                        @Override
+                        public void restoreRemoteBackup(
+                                final WebDavConfig candidate,
+                                final dev.turboism.plugin.webdavbackup.webdav.RemoteBackupEntry entry,
+                                final Consumer<WebDavBackupWindow.RestoreResult> onResult) {
+                            restoredFileName.set(entry.fileName());
+                            pendingRestore.set(onResult);
+                        }
+                    },
+                    EDT_SCHEDULER);
+            ref.set(window);
+            window.reloadFromHost();
+            window.dialogForTests().setSize(960, 560);
+            window.dialogForTests().doLayout();
+
+            final javax.swing.JTabbedPane tabs =
+                    find(window.dialogForTests(), "webdav.rightTabs", javax.swing.JTabbedPane.class);
+            tabs.setSelectedIndex(1);
+
+            final JButton refreshBtn = find(window.dialogForTests(), "webdav.remoteBackups.refresh", JButton.class);
+            final JButton restoreBtn = find(window.dialogForTests(), "webdav.remoteBackups.restore", JButton.class);
+            final JProgressBar spinner =
+                    find(window.dialogForTests(), "webdav.remoteBackups.spinner", JProgressBar.class);
+
+            assertFalse(restoreBtn.isEnabled(), "Restore button must be disabled before a snapshot is selected");
+            refreshBtn.doClick();
+            assertFalse(refreshBtn.isEnabled(), "Refresh button must disable while listing is in flight");
+            assertTrue(spinner.isVisible(), "Remote list spinner must show while listing is in flight");
+        });
+
+        // Deliver unsorted entries off-EDT; window must sort newest first.
+        pendingList
+                .get()
+                .accept(new WebDavBackupWindow.RemoteListResult(
+                        true,
+                        java.util.List.of(
+                                new dev.turboism.plugin.webdavbackup.webdav.RemoteBackupEntry(
+                                        "haru_v4_2026_08_08.cmo3", 19_293_798L, java.util.Optional.of(older)),
+                                new dev.turboism.plugin.webdavbackup.webdav.RemoteBackupEntry(
+                                        "miku_rig_03_2026_08_09.cmo3", 25_270_681L, java.util.Optional.of(newest)),
+                                new dev.turboism.plugin.webdavbackup.webdav.RemoteBackupEntry(
+                                        "miku_rig_02_2026_08_08.cmo3", 24_117_248L, java.util.Optional.of(newer))),
+                        ""));
+
+        awaitEdtCondition(() -> find(ref.get().dialogForTests(), "webdav.remoteBackups.refresh", JButton.class)
+                .isEnabled());
+
+        SwingUtilities.invokeAndWait(() -> {
+            final WebDavBackupWindow window = ref.get();
+            @SuppressWarnings("unchecked")
+            final javax.swing.JList<dev.turboism.plugin.webdavbackup.webdav.RemoteBackupEntry> list =
+                    find(window.dialogForTests(), "webdav.remoteBackups.list", javax.swing.JList.class);
+            final JTextField filter = find(window.dialogForTests(), "webdav.remoteBackups.filter", JTextField.class);
+            final JButton restoreBtn = find(window.dialogForTests(), "webdav.remoteBackups.restore", JButton.class);
+
+            assertEquals(3, list.getModel().getSize());
+            assertEquals(
+                    "miku_rig_03_2026_08_09.cmo3",
+                    list.getModel().getElementAt(0).fileName());
+            assertEquals(
+                    "miku_rig_02_2026_08_08.cmo3",
+                    list.getModel().getElementAt(1).fileName());
+            assertEquals(
+                    "haru_v4_2026_08_08.cmo3", list.getModel().getElementAt(2).fileName());
+
+            // Event-driven filename filter narrows rows immediately without timers.
+            filter.setText("miku");
+            assertEquals(2, list.getModel().getSize());
+            assertEquals(
+                    "miku_rig_03_2026_08_09.cmo3",
+                    list.getModel().getElementAt(0).fileName());
+            assertEquals(
+                    "miku_rig_02_2026_08_08.cmo3",
+                    list.getModel().getElementAt(1).fileName());
+
+            // Clear filter and select newest snapshot.
+            filter.setText("");
+            assertEquals(3, list.getModel().getSize());
+            list.setSelectedIndex(0);
+            assertTrue(restoreBtn.isEnabled(), "Selecting a snapshot must enable Restore as Copy");
+
+            // Optional Light/Dark visual capture when requested via system property
+            captureThemedScreenshot(
+                    window,
+                    dev.turboism.sdk.ui.UiHostColorMode.LIGHT,
+                    System.getProperty("webdav.remote.screenshot.light"));
+            captureThemedScreenshot(
+                    window,
+                    dev.turboism.sdk.ui.UiHostColorMode.DARK,
+                    System.getProperty("webdav.remote.screenshot.dark"));
+
+            // Trigger async restore.
+            restoreBtn.doClick();
+            assertFalse(restoreBtn.isEnabled(), "Restore button must disable while download is in flight");
+            assertEquals("miku_rig_03_2026_08_09.cmo3", restoredFileName.get());
+        });
+
+        pendingRestore
+                .get()
+                .accept(new WebDavBackupWindow.RestoreResult(
+                        true,
+                        "miku_rig_03_2026_08_09.cmo3",
+                        "Restored copy saved as miku_rig_03_2026_08_09.cmo3 in restored folder."));
+
+        awaitEdtCondition(() -> find(ref.get().dialogForTests(), "webdav.remoteBackups.restore", JButton.class)
+                .isEnabled());
+
+        SwingUtilities.invokeAndWait(() -> {
+            final WebDavBackupWindow window = ref.get();
+            assertTrue(window.statusBannerTextForTests().contains("miku_rig_03_2026_08_09.cmo3"));
+
+            // Verify error banner on failed refresh.
+            find(window.dialogForTests(), "webdav.remoteBackups.refresh", JButton.class)
+                    .doClick();
+        });
+
+        pendingList
+                .get()
+                .accept(new WebDavBackupWindow.RemoteListResult(
+                        false, java.util.List.of(), "Authentication failed (HTTP 401). Check username and password."));
+
+        awaitEdtCondition(() -> find(ref.get().dialogForTests(), "webdav.remoteBackups.refresh", JButton.class)
+                .isEnabled());
+
+        SwingUtilities.invokeAndWait(() -> {
+            final WebDavBackupWindow window = ref.get();
+            assertTrue(window.statusBannerTextForTests().contains("401"));
+            window.dispose();
+        });
+    }
+
+    private static void captureThemedScreenshot(
+            final WebDavBackupWindow window, final dev.turboism.sdk.ui.UiHostColorMode mode, final String path) {
+        if (path == null || path.isBlank()) {
+            return;
+        }
+        try {
+            window.applyTheme(mode);
+            window.dialogForTests().setSize(980, 620);
+            window.dialogForTests().setVisible(true);
+            window.dialogForTests().validate();
+            final Component content = window.dialogForTests().getContentPane();
+            final BufferedImage img = new BufferedImage(
+                    Math.max(1, content.getWidth()), Math.max(1, content.getHeight()), BufferedImage.TYPE_INT_ARGB);
+            final Graphics2D g = img.createGraphics();
+            content.paintAll(g);
+            g.dispose();
+            ImageIO.write(img, "png", new File(path));
+        } catch (Exception ignored) {
+            // Best-effort visual capture
+        }
+    }
+
     private static WebDavConfig sampleConfig(final String username, final String password) {
         return new WebDavConfig(
                 true,

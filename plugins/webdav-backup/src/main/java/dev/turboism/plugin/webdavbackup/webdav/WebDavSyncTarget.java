@@ -2,8 +2,11 @@ package dev.turboism.plugin.webdavbackup.webdav;
 
 import dev.turboism.sdk.cubism.backup.BackupArtifactHandle;
 import dev.turboism.sdk.cubism.backup.BackupSyncTarget;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -12,32 +15,73 @@ import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.security.cert.X509Certificate;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.TrustManager;
 import javax.net.ssl.X509TrustManager;
+import javax.xml.XMLConstants;
+import javax.xml.parsers.DocumentBuilder;
+import javax.xml.parsers.DocumentBuilderFactory;
+import javax.xml.parsers.ParserConfigurationException;
+import org.w3c.dom.Document;
+import org.w3c.dom.Element;
+import org.w3c.dom.Node;
+import org.w3c.dom.NodeList;
+import org.xml.sax.SAXException;
 
 /**
  * Minimal JDK-only WebDAV {@link BackupSyncTarget}: MKCOL collection creation,
- * PROPFIND existence probe, PUT upload and DELETE, with bounded retry and
- * backoff for 5xx/network failures.
+ * PROPFIND existence probe and Depth 1 listing, PUT upload, streaming GET
+ * download, and DELETE, with bounded retry and backoff for 5xx/network
+ * failures.
  *
  * <p>Safety: credentials are only ever sent in the {@code Authorization}
  * header; URLs, status codes, and file names may be logged, but never the
  * password (see {@link WebDavConfig#toString()}). Redirects are never
  * followed, so the Authorization header can never be re-issued to another
  * origin; a 3xx response is a fail-closed diagnostic. Zero third-party
- * dependencies ({@code java.net.http} only).</p>
+ * dependencies ({@code java.net.http} and JDK XML parsers with XXE disabled).</p>
  */
 public final class WebDavSyncTarget implements BackupSyncTarget, AutoCloseable {
 
-    private static final String DAV_DEPTH_1 =
+    private static final String DAV_NAMESPACE = "DAV:";
+
+    private static final String DAV_DEPTH_0_PROBE =
             "<?xml version=\"1.0\"?>" + "<d:propfind xmlns:d=\"DAV:\"><d:prop><d:resourcetype/></d:prop></d:propfind>";
+
+    private static final String DAV_DEPTH_1_LIST = "<?xml version=\"1.0\" encoding=\"utf-8\"?>"
+            + "<d:propfind xmlns:d=\"DAV:\"><d:prop>"
+            + "<d:resourcetype/><d:getcontentlength/><d:getlastmodified/>"
+            + "</d:prop></d:propfind>";
+
+    private static final int DOWNLOAD_BUFFER_BYTES = 16 * 1024;
+
+    /**
+     * Supplies a fresh {@link OutputStream} for each streaming {@link #download}
+     * attempt so retries never append onto a partial previous attempt.
+     */
+    @FunctionalInterface
+    public interface StreamSink {
+        /**
+         * Opens a fresh destination stream for one download attempt.
+         *
+         * @return an open output stream that the caller will close
+         * @throws IOException if the destination stream cannot be opened
+         */
+        OutputStream open() throws IOException;
+    }
 
     /** Bound on waiting for an owned reader pool to drain after close. */
     private static final Duration OWNED_POOL_SHUTDOWN_BOUND = Duration.ofSeconds(5);
@@ -189,6 +233,148 @@ public final class WebDavSyncTarget implements BackupSyncTarget, AutoCloseable {
         }
     }
 
+    /**
+     * Lists direct child backup files in the configured remote collection via
+     * WebDAV {@code PROPFIND} ({@code Depth: 1}). Collections, self-references,
+     * and unsafe/path-traversing hrefs are filtered out; returned entries are
+     * sorted newest first. Redirects are never followed and XML external
+     * entities are disabled.
+     *
+     * @return immutable list of remote backup entries sorted newest first
+     */
+    public List<RemoteBackupEntry> listSnapshots() {
+        final URI collectionUri = targetUri(config.remotePath(), null);
+        final HttpRequest propfind = request(
+                        "PROPFIND", collectionUri, HttpRequest.BodyPublishers.ofString(DAV_DEPTH_1_LIST))
+                .header("Depth", "1")
+                .header("Content-Type", "application/xml; charset=utf-8")
+                .build();
+        final HttpResponse<byte[]> response;
+        try {
+            response = client.send(propfind, HttpResponse.BodyHandlers.ofByteArray());
+            rejectRedirect("PROPFIND", response);
+        } catch (IOException failure) {
+            throw new IllegalStateException("webdav propfind failed", failure);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("webdav propfind interrupted", interrupted);
+        }
+        final int status = response.statusCode();
+        if (status != 207 && status / 100 != 2) {
+            throw new IllegalStateException("webdav propfind failed: " + status);
+        }
+        final byte[] body = response.body();
+        if (body == null || body.length == 0) {
+            throw new IllegalStateException("webdav propfind invalid xml: empty response body");
+        }
+        final List<RemoteBackupEntry> entries = parseMultistatus(body, collectionUri);
+        diagnostics.accept("webdav:list-ok count=" + entries.size());
+        return entries;
+    }
+
+    /**
+     * Downloads one remote file via HTTP {@code GET} into the streaming output
+     * supplied by {@code sink}, with bounded retry and exponential backoff on
+     * transient 5xx, 429, or network failures. Rejects path-traversing
+     * filenames and HTTP 3xx redirects, and verifies {@code Content-Length}
+     * completeness when reported by the server.
+     *
+     * @param remoteFileName validated single-segment remote filename
+     * @param sink opens a fresh output stream for each attempt
+     * @return total bytes streamed to the destination
+     */
+    public long download(final String remoteFileName, final StreamSink sink) {
+        final String safeName = validateRemoteFileName(remoteFileName);
+        Objects.requireNonNull(sink, "sink");
+        final URI target = targetUri(config.remotePath(), safeName);
+        final int maxAttempts = 1 + config.retryMax();
+        IOException lastNetwork = null;
+        for (int attempt = 1; attempt <= maxAttempts; attempt++) {
+            try {
+                final HttpResponse<InputStream> response = client.send(
+                        request("GET", target, HttpRequest.BodyPublishers.noBody())
+                                .build(),
+                        HttpResponse.BodyHandlers.ofInputStream());
+                try (InputStream body = response.body()) {
+                    rejectRedirect("GET", response);
+                    final int status = response.statusCode();
+                    if (status == 200) {
+                        final OptionalLong expectedLength = response.headers().firstValueAsLong("Content-Length");
+                        final long copied = copyToSink(body, sink);
+                        if (expectedLength.isPresent()
+                                && expectedLength.getAsLong() >= 0L
+                                && copied != expectedLength.getAsLong()) {
+                            throw new IOException("webdav get incomplete stream: expected=" + expectedLength.getAsLong()
+                                    + " actual=" + copied + " file=" + safeName);
+                        }
+                        diagnostics.accept(
+                                "webdav:get-ok file=" + safeName + " bytes=" + copied + " attempts=" + attempt);
+                        return copied;
+                    }
+                    if (status / 100 != 5 && status != 429) {
+                        throw new IllegalStateException("webdav get failed: " + status + " file=" + safeName);
+                    }
+                    lastNetwork = new IOException("webdav get status " + status);
+                }
+            } catch (IOException failure) {
+                lastNetwork = failure;
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException("webdav get interrupted: " + safeName, interrupted);
+            }
+            if (attempt < maxAttempts) {
+                backoff(attempt);
+            }
+        }
+        diagnostics.accept("webdav:get-exhausted file=" + safeName);
+        throw new IllegalStateException("webdav get exhausted retries: " + safeName, lastNetwork);
+    }
+
+    /**
+     * Validates that {@code fileName} is a single, safe filename segment with
+     * no path traversal ({@code ..}, {@code .}), path separators ({@code /},
+     * {@code \}), NUL bytes, or ASCII control characters.
+     *
+     * @param fileName candidate filename
+     * @return the validated filename
+     * @throws IllegalArgumentException when the filename is blank or unsafe
+     */
+    public static String validateRemoteFileName(final String fileName) {
+        if (fileName == null || fileName.isBlank()) {
+            throw new IllegalArgumentException("invalid remote file name: blank");
+        }
+        if (".".equals(fileName) || "..".equals(fileName)) {
+            throw new IllegalArgumentException("invalid remote file name: dot segment");
+        }
+        if (fileName.contains("/") || fileName.contains("\\") || fileName.indexOf('\0') >= 0) {
+            throw new IllegalArgumentException("invalid remote file name: path separator");
+        }
+        for (int i = 0; i < fileName.length(); i++) {
+            final char c = fileName.charAt(i);
+            if (c < 0x20 || c == 0x7F) {
+                throw new IllegalArgumentException("invalid remote file name: control character");
+            }
+        }
+        return fileName;
+    }
+
+    private static long copyToSink(final InputStream in, final StreamSink sink) throws IOException {
+        try (OutputStream out = Objects.requireNonNull(sink.open(), "sink.open()")) {
+            final byte[] buffer = new byte[DOWNLOAD_BUFFER_BYTES];
+            long total = 0L;
+            int read;
+            while ((read = in.read(buffer)) != -1) {
+                if (Thread.currentThread().isInterrupted()) {
+                    throw new IOException("webdav get stream interrupted");
+                }
+                out.write(buffer, 0, read);
+                total += read;
+            }
+            out.flush();
+            return total;
+        }
+    }
+
     /** Deletes one remote resource (used for cleanup and tests). */
     public void delete(final String remotePath) {
         final HttpResponse<Void> response =
@@ -242,7 +428,8 @@ public final class WebDavSyncTarget implements BackupSyncTarget, AutoCloseable {
         // 405 (already exists) and other 4xx codes are confirmed with a PROPFIND
         // probe before uploading (RFC 4918 servers may answer 409/403 for an
         // existing collection).
-        final int probed = send(request("PROPFIND", collectionUri, HttpRequest.BodyPublishers.ofString(DAV_DEPTH_1))
+        final int probed = send(request(
+                                "PROPFIND", collectionUri, HttpRequest.BodyPublishers.ofString(DAV_DEPTH_0_PROBE))
                         .header("Depth", "0")
                         .header("Content-Type", "application/xml")
                         .build())
@@ -402,7 +589,7 @@ public final class WebDavSyncTarget implements BackupSyncTarget, AutoCloseable {
      * never the full {@code Location} value, which may embed server-issued
      * tokens.
      */
-    private void rejectRedirect(final String method, final HttpResponse<Void> response) {
+    private void rejectRedirect(final String method, final HttpResponse<?> response) {
         final int status = response.statusCode();
         if (status < 300 || status > 399) {
             return;
@@ -459,5 +646,229 @@ public final class WebDavSyncTarget implements BackupSyncTarget, AutoCloseable {
         } catch (Exception failure) {
             throw new IllegalStateException("webdav permissive TLS context unavailable", failure);
         }
+    }
+
+    static List<RemoteBackupEntry> parseMultistatus(final byte[] xmlBytes, final URI collectionUri) {
+        final Document document = parseXmlSecurely(xmlBytes);
+        final String normalizedCollectionPath = normalizeCollectionRawPath(collectionUri.getRawPath());
+        final List<RemoteBackupEntry> entries = new ArrayList<>();
+        final NodeList responseNodes = document.getElementsByTagNameNS("*", "response");
+        for (int i = 0; i < responseNodes.getLength(); i++) {
+            final Node node = responseNodes.item(i);
+            if (!(node instanceof Element responseElement)) {
+                continue;
+            }
+            final String href = firstDirectChildText(responseElement, "href");
+            if (href == null || href.isBlank()) {
+                continue;
+            }
+            final Element okProp = findOkPropElement(responseElement);
+            if (okProp != null && isCollectionResource(okProp)) {
+                continue;
+            }
+            final String fileName = extractSafeDirectChildFileName(href, normalizedCollectionPath);
+            if (fileName == null) {
+                continue;
+            }
+            final long sizeBytes = okProp == null ? -1L : parseContentLength(okProp);
+            final Optional<Instant> lastModified = okProp == null ? Optional.empty() : parseLastModified(okProp);
+            entries.add(new RemoteBackupEntry(fileName, sizeBytes, lastModified));
+        }
+        entries.sort(RemoteBackupEntry.NEWEST_FIRST);
+        return List.copyOf(entries);
+    }
+
+    private static Document parseXmlSecurely(final byte[] xmlBytes) {
+        try {
+            final DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+            factory.setNamespaceAware(true);
+            factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+            factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+            factory.setFeature("http://xml.org/sax/features/external-general-entities", false);
+            factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+            factory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
+            factory.setXIncludeAware(false);
+            factory.setExpandEntityReferences(false);
+            try {
+                factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
+                factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
+            } catch (IllegalArgumentException ignored) {
+                // Some JAXP implementations reject optional attributes when disallow-doctype-decl is already set.
+            }
+            final DocumentBuilder builder = factory.newDocumentBuilder();
+            builder.setErrorHandler(null);
+            return builder.parse(new ByteArrayInputStream(xmlBytes));
+        } catch (ParserConfigurationException | SAXException | IOException failure) {
+            throw new IllegalStateException("webdav propfind invalid xml", failure);
+        }
+    }
+
+    private static Element findOkPropElement(final Element responseElement) {
+        Element fallbackProp = null;
+        final NodeList children = responseElement.getChildNodes();
+        for (int i = 0; i < children.getLength(); i++) {
+            final Node child = children.item(i);
+            if (!(child instanceof Element propstat) || !isDavElement(propstat, "propstat")) {
+                continue;
+            }
+            final Element prop = firstDirectChildElement(propstat, "prop");
+            if (prop == null) {
+                continue;
+            }
+            final String status = firstDirectChildText(propstat, "status");
+            if (status == null || status.isBlank()) {
+                if (fallbackProp == null) {
+                    fallbackProp = prop;
+                }
+            } else if (status.contains(" 200 ") || status.endsWith(" 200")) {
+                return prop;
+            }
+        }
+        return fallbackProp;
+    }
+
+    private static boolean isCollectionResource(final Element propElement) {
+        final Element resourceType = firstDirectChildElement(propElement, "resourcetype");
+        return resourceType != null && firstDirectChildElement(resourceType, "collection") != null;
+    }
+
+    private static long parseContentLength(final Element propElement) {
+        final String text = firstDirectChildText(propElement, "getcontentlength");
+        if (text == null || text.isBlank()) {
+            return -1L;
+        }
+        try {
+            final long parsed = Long.parseLong(text.trim());
+            return parsed >= 0L ? parsed : -1L;
+        } catch (NumberFormatException ignored) {
+            return -1L;
+        }
+    }
+
+    private static Optional<Instant> parseLastModified(final Element propElement) {
+        final String text = firstDirectChildText(propElement, "getlastmodified");
+        if (text == null || text.isBlank()) {
+            return Optional.empty();
+        }
+        final String trimmed = text.trim();
+        try {
+            return Optional.of(ZonedDateTime.parse(trimmed, DateTimeFormatter.RFC_1123_DATE_TIME)
+                    .toInstant());
+        } catch (DateTimeParseException ignored) {
+            try {
+                return Optional.of(Instant.parse(trimmed));
+            } catch (DateTimeParseException ignoredIso) {
+                return Optional.empty();
+            }
+        }
+    }
+
+    private static String extractSafeDirectChildFileName(final String href, final String normalizedCollectionPath) {
+        final String rawPath = extractRawPath(href);
+        if (rawPath == null || rawPath.isEmpty() || rawPath.endsWith("/")) {
+            return null;
+        }
+        final String normalizedItemPath = normalizeCollectionRawPath(rawPath);
+        if (normalizedItemPath.equals(normalizedCollectionPath)) {
+            return null;
+        }
+        final int lastSlash = normalizedItemPath.lastIndexOf('/');
+        if (lastSlash < 0 || lastSlash == normalizedItemPath.length() - 1) {
+            return null;
+        }
+        final String parentPath = lastSlash == 0 ? "/" : normalizedItemPath.substring(0, lastSlash);
+        final String decodedParent = decodePercentUtf8(parentPath);
+        final String decodedCollection = decodePercentUtf8(normalizedCollectionPath);
+        if (decodedParent == null || !decodedParent.equals(decodedCollection)) {
+            return null;
+        }
+        final String rawSegment = normalizedItemPath.substring(lastSlash + 1);
+        final String decoded = decodePercentUtf8(rawSegment);
+        if (decoded == null) {
+            return null;
+        }
+        try {
+            return validateRemoteFileName(decoded);
+        } catch (IllegalArgumentException unsafe) {
+            return null;
+        }
+    }
+
+    private static String extractRawPath(final String href) {
+        final String trimmed = href.trim();
+        try {
+            final URI parsed = URI.create(trimmed);
+            return parsed.getRawPath();
+        } catch (IllegalArgumentException invalidUri) {
+            final int query = trimmed.indexOf('?');
+            final String noQuery = query >= 0 ? trimmed.substring(0, query) : trimmed;
+            final int fragment = noQuery.indexOf('#');
+            final String clean = fragment >= 0 ? noQuery.substring(0, fragment) : noQuery;
+            return clean.startsWith("/") ? clean : null;
+        }
+    }
+
+    private static String normalizeCollectionRawPath(final String rawPath) {
+        if (rawPath == null || rawPath.isEmpty() || "/".equals(rawPath)) {
+            return "/";
+        }
+        int end = rawPath.length();
+        while (end > 1 && rawPath.charAt(end - 1) == '/') {
+            end--;
+        }
+        final String trimmed = rawPath.substring(0, end);
+        return trimmed.startsWith("/") ? trimmed : "/" + trimmed;
+    }
+
+    /**
+     * Decodes RFC 3986 percent-encoded UTF-8 bytes without turning {@code '+'}
+     * into space. Returns {@code null} on malformed {@code '%'} escapes.
+     */
+    private static String decodePercentUtf8(final String encoded) {
+        final ByteArrayOutputStream out = new ByteArrayOutputStream(encoded.length());
+        for (int i = 0; i < encoded.length(); i++) {
+            final char c = encoded.charAt(i);
+            if (c == '%') {
+                if (i + 2 >= encoded.length()) {
+                    return null;
+                }
+                final int hi = Character.digit(encoded.charAt(i + 1), 16);
+                final int lo = Character.digit(encoded.charAt(i + 2), 16);
+                if (hi < 0 || lo < 0) {
+                    return null;
+                }
+                out.write((hi << 4) | lo);
+                i += 2;
+            } else {
+                final byte[] bytes = String.valueOf(c).getBytes(StandardCharsets.UTF_8);
+                out.write(bytes, 0, bytes.length);
+            }
+        }
+        return out.toString(StandardCharsets.UTF_8);
+    }
+
+    private static boolean isDavElement(final Element element, final String localName) {
+        final String actualLocal = element.getLocalName() != null ? element.getLocalName() : element.getNodeName();
+        if (!localName.equals(actualLocal)) {
+            return false;
+        }
+        final String ns = element.getNamespaceURI();
+        return ns == null || DAV_NAMESPACE.equals(ns);
+    }
+
+    private static Element firstDirectChildElement(final Element parent, final String localName) {
+        final NodeList children = parent.getChildNodes();
+        for (int i = 0; i < children.getLength(); i++) {
+            final Node child = children.item(i);
+            if (child instanceof Element element && isDavElement(element, localName)) {
+                return element;
+            }
+        }
+        return null;
+    }
+
+    private static String firstDirectChildText(final Element parent, final String localName) {
+        final Element child = firstDirectChildElement(parent, localName);
+        return child == null ? null : child.getTextContent();
     }
 }
