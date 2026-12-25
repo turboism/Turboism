@@ -113,19 +113,19 @@ final class McpMeshEditDomain {
             if (args.containsKey("artMeshId") && args.get("artMeshId") != null) {
                 final String artMeshId = McpDomainSupport.text(args.get("artMeshId"), MAX_ID_LENGTH);
                 final Drawable drawable = context.get().model().drawables().find(new ArtMeshId(artMeshId));
-                final ArtMeshGeometry geom = drawable.geometry();
+                final MeshSnapshot snap = drawable.meshSnapshot();
                 final var points =
-                        new ArrayList<Map<String, Object>>(geom.positions().size());
-                for (int i = 0; i < geom.positions().size(); i++) {
-                    final Point2 p = geom.positions().get(i);
-                    points.add(Map.of("id", i, "x", p.x(), "y", p.y()));
+                        new ArrayList<Map<String, Object>>(snap.points().size());
+                for (final MeshPointRef p : snap.points()) {
+                    points.add(Map.of("id", p.id(), "x", p.x(), "y", p.y()));
                 }
-                final var edges = extractUniqueEdges(geom.triangleIndices());
-                final var edgeRows = new ArrayList<Map<String, Object>>(edges.size());
-                for (final long key : edges) {
-                    final int u = (int) (key >>> 32);
-                    final int v = (int) key;
-                    edgeRows.add(Map.of("startPointId", u, "endPointId", v, "kind", MeshEdgeKind.INNER.name()));
+                final var edgeRows =
+                        new ArrayList<Map<String, Object>>(snap.edges().size());
+                for (final MeshEdgeRef e : snap.edges()) {
+                    edgeRows.add(Map.of(
+                            "startPointId", e.startPointId(),
+                            "endPointId", e.endPointId(),
+                            "kind", e.kind().name()));
                 }
                 final var out = new LinkedHashMap<String, Object>();
                 out.put("ok", true);

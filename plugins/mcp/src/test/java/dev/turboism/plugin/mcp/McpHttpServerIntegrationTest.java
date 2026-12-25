@@ -223,7 +223,7 @@ final class McpHttpServerIntegrationTest {
             assertEquals(200, tools.statusCode());
             final List<Object> toolDefinitions =
                     new ArrayList<>(array(result(tools).get("tools")));
-            assertEquals(178, toolDefinitions.size());
+            assertEquals(184, toolDefinitions.size());
             Object toolCursor = result(tools).get("nextCursor");
             assertNull(toolCursor, "the full catalog must fit one tools/list page");
             while (toolCursor != null) {
@@ -246,7 +246,7 @@ final class McpHttpServerIntegrationTest {
                 toolDefinitions.addAll(array(result(page).get("tools")));
                 toolCursor = result(page).get("nextCursor");
             }
-            assertEquals(178, toolDefinitions.size());
+            assertEquals(184, toolDefinitions.size());
             assertEquals(
                     McpProductionDomainCatalog.READ,
                     object(toolDefinitions.get(0)).get("name"));
@@ -328,6 +328,12 @@ final class McpHttpServerIntegrationTest {
                     McpArtMeshGeometryDomain.APPLY_DECLARATIVE,
                     McpArtMeshGeometryDomain.REPLACE_GEOMETRY,
                     McpArtMeshGeometryDomain.AUTO_MESH,
+                    McpArtMeshGeometryDomain.GET_EXTENSIONS,
+                    McpArtMeshGeometryDomain.SET_SMOOTHING,
+                    McpArtMeshGeometryDomain.SET_MESH_LOCK,
+                    McpArtMeshGeometryDomain.SET_STORED_AUTO_MESH_OPTIONS,
+                    McpArtMeshGeometryDomain.LIST_AUTO_MESH_PRESETS,
+                    McpArtMeshGeometryDomain.APPLY_AUTO_MESH_PRESET,
                     McpStoredAuthoringDomain.WARPS_READ,
                     McpStoredAuthoringDomain.ROTATIONS_READ,
                     McpKeyformWriteDomain.MANAGE,

@@ -6,6 +6,7 @@ import dev.turboism.mapping.verification.selector.EditorAnimationSceneOperationS
 import dev.turboism.mapping.verification.selector.EditorAnimationTimelineEditSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorAnimationTimelineReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorArtMeshEvaluationReadSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorArtMeshExtensionsSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorArtMeshMorphSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorArtPathAuthoringSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorArtPathBrushCatalogSelectorContract;
@@ -568,7 +569,7 @@ public final class EditorModelVerificationManifest {
             EditorHistorySemanticSelectorContract.TRACK_FORM_ANIMATION_REQUIRED_ALIASES);
 
     public static final Set<String> REQUIRED_ALIASES = union(
-            SIMPLE_UNDO_50_ALIASES,
+            union(SIMPLE_UNDO_50_ALIASES, EditorArtMeshExtensionsSelectorContract.REQUIRED_ALIASES),
             union(
                     EditorGlueWeightsSelectorContract.REQUIRED_ALIASES,
                     union(
@@ -3135,7 +3136,9 @@ public final class EditorModelVerificationManifest {
                                 EditorArtPathKeyformSelectorContract.COLOR_REQUIRED_ALIASES),
                         union(
                                 EditorArtPathBrushCatalogSelectorContract.DETAIL_READ_ALIASES,
-                                EditorArtPathBrushCatalogSelectorContract.WRITE_REQUIRED_ALIASES)));
+                                union(
+                                        EditorArtPathBrushCatalogSelectorContract.WRITE_REQUIRED_ALIASES,
+                                        EditorArtMeshExtensionsSelectorContract.REQUIRED_ALIASES))));
     }
 
     private static Set<String> cubism5_0_01Aliases() {
