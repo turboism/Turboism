@@ -3,6 +3,7 @@ package dev.turboism.plugin.mcp;
 import static dev.turboism.plugin.mcp.McpDomainSupport.optionalBoolean;
 import static dev.turboism.plugin.mcp.McpDomainSupport.optionalText;
 import static dev.turboism.plugin.mcp.McpDomainSupport.requireObject;
+import static dev.turboism.plugin.mcp.McpDomainSupport.requiredFiniteDouble;
 import static dev.turboism.plugin.mcp.McpDomainSupport.requiredFiniteFloat;
 import static dev.turboism.plugin.mcp.McpDomainSupport.requiredText;
 import static dev.turboism.plugin.mcp.McpDomainSupport.wave1Error;
@@ -685,15 +686,6 @@ final class McpParameterControllerDomain {
             throw new IllegalArgumentException(parentField + "." + key + " must be a non-negative integer");
         }
         return number.intValue();
-    }
-
-    private static double requiredFiniteDouble(
-            final Map<String, Object> map, final String key, final String parentField) {
-        final Object raw = map.get(key);
-        if (!(raw instanceof Number number) || !Double.isFinite(number.doubleValue())) {
-            throw new IllegalArgumentException(parentField + "." + key + " must be a finite number");
-        }
-        return number.doubleValue();
     }
 
     private static String requiredJson(final Map<String, Object> map, final String key) {

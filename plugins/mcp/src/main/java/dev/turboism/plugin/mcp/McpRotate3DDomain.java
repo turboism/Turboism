@@ -6,14 +6,10 @@ import static dev.turboism.plugin.mcp.McpDomainSupport.requireObject;
 import static dev.turboism.plugin.mcp.McpDomainSupport.requiredFiniteFloat;
 import static dev.turboism.plugin.mcp.McpDomainSupport.requiredText;
 import static dev.turboism.plugin.mcp.McpDomainSupport.wave1Error;
-import static dev.turboism.plugin.mcp.McpExpectedState.matchesStrictWave1State;
-import static dev.turboism.plugin.mcp.McpExpectedState.parseStrictWave1State;
 import static dev.turboism.plugin.mcp.McpExpectedState.strictWave1Schema;
 import static dev.turboism.plugin.mcp.McpSchemas.*;
-import static dev.turboism.plugin.mcp.McpWriteResults.envelope;
 
 import dev.turboism.sdk.cubism.id.ParameterId;
-import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.Rotate3D;
 import dev.turboism.sdk.cubism.model.Rotate3DBinding;
 import dev.turboism.sdk.cubism.model.Rotate3DConfig;
@@ -127,34 +123,21 @@ final class McpRotate3DDomain {
     }
 
     private Map<String, Object> read(final Map<String, Object> args) {
-        try {
-            if (!READ_KEYS.containsAll(args.keySet())) {
-                throw new IllegalArgumentException("Unknown argument in rotate_3d.read");
-            }
-            final McpStoredAuthoringDomain.Context active = contextSupplier.get();
-            final List<Map<String, Object>> bindings =
-                    projectBindings(active.model().rotate3d().bindings());
-            final Map<String, Object> output = new LinkedHashMap<>();
-            output.put("ok", true);
-            output.put("state", active.binding());
-            output.put("bindingCount", bindings.size());
-            output.put("bindings", bindings);
-            return envelope(Collections.unmodifiableMap(output));
-        } catch (RuntimeException failure) {
-            return error(failure);
-        }
+        return McpExtensionToolSupport.read(
+                args,
+                READ_KEYS,
+                "rotate_3d.read",
+                contextSupplier,
+                (model, output) -> McpExtensionToolSupport.putBindings(
+                        output, projectBindings(model.rotate3d().bindings())),
+                McpRotate3DDomain::error);
     }
 
     private Map<String, Object> apply(final Map<String, Object> args) {
         try {
-            if (!APPLY_KEYS.containsAll(args.keySet())) {
-                throw new IllegalArgumentException("Unknown argument in rotate_3d.apply");
-            }
-            final Map<String, Object> expectedState = parseStrictWave1State(args.get("expectedState"));
-            final String operation = requiredText(args, "operation");
-            if (!OPERATIONS.contains(operation)) {
-                throw new IllegalArgumentException("operation must be one of " + String.join(", ", OPERATIONS));
-            }
+            final var header =
+                    McpExtensionToolSupport.parseApplyHeader(args, APPLY_KEYS, "rotate_3d.apply", OPERATIONS);
+            final String operation = header.operation();
             final String targetId = requiredText(args, "targetId");
             final Rotate3D.BindingSpec spec;
             if (OP_APPLY_BINDING.equals(operation)) {
@@ -179,38 +162,21 @@ final class McpRotate3DDomain {
                 spec = null;
             }
 
-            final McpStoredAuthoringDomain.Context active = contextSupplier.get();
-            if (!matchesStrictWave1State(expectedState, active.binding())) {
-                return wave1Error(
-                        "STALE_STATE",
-                        "Document, model, or history state changed since expectedState was captured; re-read "
-                                + "rotate_3d.read.");
-            }
-
-            final CubismModel model = active.model();
-            final Rotate3D rotate3d = model.rotate3d();
-            if (OP_APPLY_BINDING.equals(operation)) {
-                rotate3d.applyBinding(spec);
-            } else {
-                rotate3d.removeBinding(targetId);
-            }
-
-            final Map<String, Object> output = new LinkedHashMap<>();
-            output.put("ok", true);
-            output.put("operation", operation);
-            output.put("targetId", targetId);
-            output.put("undoEnvelope", "STANDALONE_NATIVE_UNDO");
-            try {
-                final McpStoredAuthoringDomain.Context after = contextSupplier.get();
-                output.put("state", after.binding());
-                final List<Map<String, Object>> bindings =
-                        projectBindings(after.model().rotate3d().bindings());
-                output.put("bindingCount", bindings.size());
-                output.put("bindings", bindings);
-            } catch (RuntimeException readbackFailure) {
-                output.put("readbackUnavailable", true);
-            }
-            return envelope(Collections.unmodifiableMap(output));
+            return McpExtensionToolSupport.executeStrictApply(
+                    contextSupplier,
+                    header.expectedState(),
+                    "rotate_3d.read",
+                    operation,
+                    Map.of("targetId", targetId),
+                    model -> {
+                        if (OP_APPLY_BINDING.equals(operation)) {
+                            model.rotate3d().applyBinding(spec);
+                        } else {
+                            model.rotate3d().removeBinding(targetId);
+                        }
+                    },
+                    (model, output) -> McpExtensionToolSupport.putBindings(
+                            output, projectBindings(model.rotate3d().bindings())));
         } catch (RuntimeException failure) {
             return error(failure);
         }
@@ -342,31 +308,12 @@ final class McpRotate3DDomain {
     }
 
     private static Map<String, Object> readOutputSchema() {
-        return object(
-                linked(
-                        entry("ok", Map.of("type", "boolean")),
-                        entry("state", strictWave1Schema()),
-                        entry("bindingCount", nonNegativeInteger()),
-                        entry("bindings", Map.of("type", "array", "items", bindingSchema())),
-                        entry("error", Map.of("type", "string")),
-                        entry("message", Map.of("type", "string"))),
-                List.of("ok"));
+        return wave1BindingReadOutputSchema(bindingSchema());
     }
 
     private static Map<String, Object> applyOutputSchema() {
-        return object(
-                linked(
-                        entry("ok", Map.of("type", "boolean")),
-                        entry("operation", Map.of("type", "string", "enum", OPERATIONS)),
-                        entry("targetId", text(MAX_ID_LENGTH)),
-                        entry("undoEnvelope", Map.of("type", "string")),
-                        entry("state", strictWave1Schema()),
-                        entry("bindingCount", nonNegativeInteger()),
-                        entry("bindings", Map.of("type", "array", "items", bindingSchema())),
-                        entry("readbackUnavailable", Map.of("type", "boolean")),
-                        entry("error", Map.of("type", "string")),
-                        entry("message", Map.of("type", "string"))),
-                List.of("ok"));
+        return wave1BindingApplyOutputSchema(
+                OPERATIONS, List.of(entry("targetId", text(MAX_ID_LENGTH))), bindingSchema());
     }
 
     private static Map<String, Object> readDefinition() {
