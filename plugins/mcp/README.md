@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.35
+version: 0.68.36
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,9 +20,9 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.35` |
+| Version | `0.68.36` |
 | Plugin ID | `dev.turboism.plugin.mcp` |
-| Public catalog | 136 tools · 23 resources · 2 templates · 11 prompts |
+| Public catalog | 141 tools · 23 resources · 2 templates · 11 prompts |
 | Requires Cubism | Yes |
 | Interface | `swing` |
 
@@ -202,6 +202,11 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.history.undo` | Performs guarded Undo with generation, revision, and optional entry identities. |
 | `turboism.history.redo` | Performs guarded Redo with generation, revision, and optional entry identities. |
 | `turboism.transaction.execute` | Groups eligible reads and Undo-aware writes into one authoring transaction. |
+| `turboism.draft.create` | Opens a session-owned staging draft pinned to the current document/model/history revision without mutating the model. |
+| `turboism.draft.stage` | Validates and stages ordered transaction-eligible steps onto an open draft, incrementing its monotonic `draftSequence`. |
+| `turboism.draft.preview` | Computes non-mutating candidate diffs (parameter, model-object, snapshot, and target summaries) and staleness status for a staged draft. |
+| `turboism.draft.publish` | Re-verifies pinned document/model/history state and atomically commits all staged steps in a single Undo-wrapped authoring transaction (rejecting stale drafts with `STALE_STATE`). |
+| `turboism.draft.cancel` | Discards an open draft and releases its session-local staging state without touching Cubism Undo history. |
 | `turboism.authoring.meshes.read` | Read paged immutable ArtMesh source geometry, GUID axes/cells/forms and morph identities. |
 | `turboism.authoring.meshes.evaluated.read` | Observe native last-calculated positions and GUID parameter consumption without asserting freshness. |
 | `turboism.authoring.warps.read` | Read stored Warp grids, complete GUID axes/cells/forms and control points. |
@@ -523,8 +528,8 @@ Prompts accept no arguments. The two diagnostic prompts explicitly prohibit muta
 | `turboism.ui.settings.contribute` | `application` | Adds MCP server controls to Plugin Settings. |
 | `turboism.ui.menu.contribute` | `application` | Adds **MCP Connection** to the Turboism menu. |
 | `turboism.ui.appearance.modify` | `application` | Applies optional palette label text color overrides through the Cubism UI palette API. |
-| `turboism.event.subscribe` | `application` | Subscribes to Cubism document, history, model update, selection, and texture atlas lifecycle events to push MCP resource subscription notifications over SSE without polling. |
-| `turboism.cubism.model.observe` | `application` | Observes Cubism history, model update, selection, and texture atlas lifecycle events to push MCP resource subscription notifications over SSE without polling. |
+| `turboism.event.subscribe` | `application` | Subscribes to Cubism document, history, model update, selection, and texture atlas lifecycle events to push MCP resource subscription notifications over SSE and invalidate open MCP draft sessions when the model or active document changes without polling. |
+| `turboism.cubism.model.observe` | `application` | Observes Cubism history, model update, selection, and texture atlas lifecycle events to push MCP resource subscription notifications over SSE and invalidate open MCP draft sessions on Undo, Redo, or model edits without polling. |
 | `turboism.cubism.selection.observe` | `application` | Observes Cubism selection changes to push MCP resource subscription notifications over SSE without polling. |
 
 The diagnostic expansion adds no `host.unsafe`, performance, file-read, config, event, or UI-mutation permission.
@@ -566,6 +571,10 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 | Resource returns permission denied | Check the plugin descriptor grant and the specific runtime permission named above. |
 
 ## Changelog
+
+### 0.68.36
+
+- Add session-owned, event-driven MCP draft sessions (`turboism.draft.create`, `turboism.draft.stage`, `turboism.draft.preview`, `turboism.draft.publish`, `turboism.draft.cancel`) with non-mutating candidate preview diffs, optimistic revision pinning (`STALE_STATE`), and single-Undo-step atomic publishing.
 
 ### 0.68.35
 

@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.35
+version: 0.68.36
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 詳細 | 値 |
 |---|---|
-| バージョン | `0.68.35` |
+| バージョン | `0.68.36` |
 | プラグイン ID | `dev.turboism.plugin.mcp` |
 | 公開カタログ | 136 ツール · 23 リソース · 2 テンプレート · 11 プロンプト |
 | Cubism が必要 | はい |
@@ -312,6 +312,8 @@ url = "http://127.0.0.1:43123/mcp"
 
 | 権限 | スコープ | 要求する理由 |
 |---|---|---|
+| `turboism.event.subscribe` | `application` | 履歴およびプロジェクトドキュメントのライフサイクルイベントを購読し、ポーリングせずにモデルまたはアクティブドキュメント変更時に開いている MCP ドラフトセッションを即時無効化します。 |
+| `turboism.cubism.model.observe` | `application` | Undo・Redo やモデル編集時に開いている MCP ドラフトセッションを無効化するため、履歴ライフサイクルイベントを受信します。 |
 | `turboism.cubism.model.read` | `application` | アクティブなモデルオブジェクト、Core メタデータ、統計、テクスチャメタデータを読み取ります。 |
 | `turboism.cubism.parameter.read` | `application` | ツール面でのパラメーター読み取り意図を宣言します。実際のパラメーター読み取りは実行時に上記のモデル読み取り権限によって強制されます。 |
 | `turboism.cubism.project.read` | `application` | アクティブなプロジェクト、ワークスペース、レイアウト、テーマ状態を読み取ります。 |
@@ -365,6 +367,10 @@ url = "http://127.0.0.1:43123/mcp"
 | リソースが権限拒否を返す | プラグインディスクリプターの許可と、上記で指定した特定のランタイム権限を確認します。 |
 
 ## 変更履歴
+
+### 0.68.36
+
+- セッション所有のイベント駆動 MCP ドラフトセッション（`turboism.draft.create`、`turboism.draft.stage`、`turboism.draft.preview`、`turboism.draft.publish`、`turboism.draft.cancel`）を追加し、非破壊の候補プレビュー差分、楽観的リビジョン固定（`STALE_STATE`）、および単一 Undo ステップでのアトミック公開に対応しました。
 
 ### 0.68.35
 
