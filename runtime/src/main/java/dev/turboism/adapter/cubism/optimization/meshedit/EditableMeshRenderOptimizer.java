@@ -139,7 +139,7 @@ public final class EditableMeshRenderOptimizer {
         }
     }
 
-    private static long currentMutationEpoch(final Object mesh) {
+    static long currentMutationEpoch(final Object mesh) {
         final AtomicLong epoch = MESH_MUTATION_EPOCH.get(mesh);
         return epoch != null ? epoch.get() : 0L;
     }
