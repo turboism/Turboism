@@ -30,7 +30,7 @@ final class SwingUndoDecoderSupport {
     static final int MAX_PROPERTY_LENGTH = 128;
     static final int MAX_VALUE_LENGTH = 256;
 
-    private static final String SUMMARY_ALIAS_PREFIX = "cubism.editor-swing-history.summary.";
+    private static final String SUMMARY_ALIAS_PREFIX = EditorSwingHistorySliceLoader.SUMMARY_ALIAS_PREFIX;
     private static final Map<VerifiedMemberResolver, Map<String, SummaryGroup>> SUMMARY_CACHE = new WeakHashMap<>();
 
     private record SummaryGroup(String typeSlug, Map<String, StaticSelector> members, Set<String> requiredAliases) {}

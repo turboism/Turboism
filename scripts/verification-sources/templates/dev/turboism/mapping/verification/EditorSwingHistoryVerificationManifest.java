@@ -633,7 +633,6 @@ public final class EditorSwingHistoryVerificationManifest {
             "cubism.editor-swing-history.random-pose.param-data.set-enable",
             "cubism.editor-swing-history.random-pose.setting.do-execute",
             "cubism.editor-swing-history.random-pose.setting.groups",
-            "cubism.editor-swing-history.random-pose.setting.is-execute",
             "cubism.editor-swing-history.random-pose.setting.parameters",
             "cubism.editor-swing-history.random-pose.setting.scroll-position",
             "cubism.editor-swing-history.random-pose.setting.set-scroll-position",
