@@ -11,7 +11,6 @@ import dev.turboism.sdk.cubism.model.Rotate3DKeyformScope;
 import dev.turboism.sdk.cubism.model.Rotate3DMethod;
 import dev.turboism.sdk.cubism.model.Rotate3DTargetKind;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
@@ -34,44 +33,12 @@ final class NativeRotate3DBridge {
     private static final String REMOVE_ACTION_NAME = "Turboism: Remove 3D Rotation";
     private static final String REMOVE_REFUSAL_LABEL = "Rotate3D.removeBinding";
 
-    private static final String ALIAS_APP_INSTANCE = "cubism.editor-model.app-controller.instance";
-    private static final String ALIAS_CURRENT_DOCUMENT = "cubism.editor-model.app-controller.current-document";
-    private static final String ALIAS_MODELING_DOCUMENT_CLASS = "cubism.editor-model.modeling-document.class";
-    private static final String ALIAS_MODELING_LAST_ACTIVE_VIEW =
-            "cubism.editor-model.modeling-document.last-active-view";
-    private static final String ALIAS_VIEW_COMPLETE_PACK = "cubism.editor-model.view.complete-pack";
-
     private static final String ALIAS_ALL_DEFORMERS = "cubism.editor-model.model-source.all-deformers";
     private static final String ALIAS_ALL_ART_MESHES = "cubism.editor-model.model-source.all-art-meshes";
     private static final String ALIAS_ALL_ART_PATHS = "cubism.editor-model.model-source.all-art-paths";
-    private static final String ALIAS_WARP_SOURCE_CLASS = "cubism.editor-model.warp-source.class";
     private static final String ALIAS_ROTATION_SOURCE_CLASS = "cubism.editor-model.rotation-source.class";
     private static final String ALIAS_ART_MESH_SOURCE_CLASS = "cubism.editor-model.art-mesh-source.class";
     private static final String ALIAS_ART_PATH_SOURCE_CLASS = "cubism.editor-model.art-path-source.class";
-    private static final String ALIAS_UPDATE_INSTANCES = "cubism.editor-model.model-source.update-instances";
-
-    private static final String ALIAS_PARAMETER_SET = "cubism.editor-model.model.parameter-set";
-    private static final String ALIAS_PARAMETERS = "cubism.editor-model.parameter-set.parameters";
-    private static final String ALIAS_PARAMETER_CLASS = "cubism.editor-model.parameter.class";
-    private static final String ALIAS_PARAMETER_SOURCE = "cubism.editor-model.parameter.source";
-    private static final String ALIAS_PARAMETER_ID = "cubism.editor-model.parameter.id";
-    private static final String ALIAS_PARAM_GUID = "cubism.editor-model.parameter-source.guid";
-
-    private static final String ALIAS_SOURCE_ID = "cubism.editor-model.parameter-controllable-source.id";
-    private static final String ALIAS_EXTENSIONS = "cubism.editor-model.parameter-controllable-source.extensions";
-    private static final String ALIAS_ADD_EXTENSION = "cubism.editor-model.parameter-controllable-source.add-extension";
-    private static final String ALIAS_REMOVE_EXTENSION =
-            "cubism.editor-model.parameter-controllable-source.remove-extension";
-    private static final String ALIAS_HANDLER = "cubism.editor-model.parameter-controllable-source.handler";
-    private static final String ALIAS_KEYFORM_UNDO =
-            "cubism.editor-model.parameter-controllable-handler.create-undo-for-keyform-edit";
-    private static final String ALIAS_UNDO_ADD_REMOVE_EXTENSION =
-            "cubism.editor-model.undo-add-remove-extension.create";
-    private static final String ALIAS_UNDO_ADD = "cubism.editor-model.undo.add";
-    private static final String ALIAS_UNDO_ADD_LISTENER = "cubism.editor-model.undo.add-listener";
-    private static final String ALIAS_UNDO_LISTENER_CLASS = "cubism.editor-model.undo-listener.class";
-    private static final String ALIAS_ID_VALUE = "cubism.editor-model.id.value";
-    private static final String ALIAS_GUID_VALUE = "cubism.editor-model.guid.value";
 
     private static final String ALIAS_EXT_CLASS = "cubism.editor-model.rotate-3d-extension.class";
     private static final String ALIAS_EXT_CREATE = "cubism.editor-model.rotate-3d-extension.create";
@@ -127,7 +94,8 @@ final class NativeRotate3DBridge {
 
     static List<Rotate3DBinding> readBindings(
             final VerifiedMemberResolver resolver, final Object modelSource, final Object model) {
-        final Map<String, ParameterId> paramByGuid = indexParametersByGuid(resolver, model);
+        final Map<String, ParameterId> paramByGuid =
+                NativeExtensionBridgeSupport.indexParametersByGuid(resolver, model);
         final List<Rotate3DBinding> bindings = new ArrayList<>();
         collectBindings(resolver, modelSource, ALIAS_ALL_DEFORMERS, paramByGuid, bindings);
         collectBindings(resolver, modelSource, ALIAS_ALL_ART_MESHES, paramByGuid, bindings);
@@ -153,16 +121,18 @@ final class NativeRotate3DBridge {
             final TargetSource target = resolveTargetSource(resolver, modelSource, binding.targetId());
             final Object paramGuid0 = binding.xParameterId() == null
                     ? null
-                    : resolveParameterGuid(resolver, model, binding.xParameterId());
+                    : NativeExtensionBridgeSupport.resolveParameterGuid(resolver, model, binding.xParameterId());
             final Object paramGuid1 = binding.yParameterId() == null
                     ? null
-                    : resolveParameterGuid(resolver, model, binding.yParameterId());
-            final Object completePack = resolveCompletePack(resolver);
+                    : NativeExtensionBridgeSupport.resolveParameterGuid(resolver, model, binding.yParameterId());
+            final Object completePack = NativeExtensionBridgeSupport.resolveCompletePack(
+                    resolver, "Editor modeling context for 3D Rotation is unavailable.");
             final Object nativeMethod =
                     toNativeMethod(resolver, binding.config().rotationMethod());
             final Object nativeFilter =
                     toNativeFilter(resolver, binding.config().keyformScope());
-            final ExtensionMatch existing = findExtension(resolver, target.source());
+            final NativeExtensionBridgeSupport.ExtensionMatch existing =
+                    NativeExtensionBridgeSupport.findExtension(resolver, target.source(), ALIAS_EXT_CLASS);
             final Object[] createdExtension = new Object[1];
             final String subjectId = identity + ":rotate-3d:" + binding.targetId();
 
@@ -172,14 +142,19 @@ final class NativeRotate3DBridge {
                             .subject(subjectId)
                             .refusalLabel(APPLY_REFUSAL_LABEL)
                             .admit((edit, transactionLabel) -> {
-                                admitKeyformUndo(resolver, edit, transactionLabel, target.source());
+                                NativeExtensionBridgeSupport.admitKeyformUndo(
+                                        resolver,
+                                        edit,
+                                        transactionLabel,
+                                        target.source(),
+                                        "Editor target handler is unavailable for 3D Rotation Undo.");
                                 if (existing == null) {
                                     createdExtension[0] = resolver.construct(ALIAS_EXT_CREATE, target.source());
                                     if (!resolver.isInstance(ALIAS_EXT_CLASS, createdExtension[0])) {
                                         throw new IllegalStateException(
                                                 "Editor returned an invalid CRotate3DExtension instance.");
                                     }
-                                    admitExtensionUndo(
+                                    NativeExtensionBridgeSupport.admitExtensionUndo(
                                             resolver,
                                             edit,
                                             transactionLabel,
@@ -187,13 +162,13 @@ final class NativeRotate3DBridge {
                                             createdExtension[0],
                                             -1,
                                             true,
-                                            () -> refreshModel(resolver, modelSource));
+                                            () -> NativeExtensionBridgeSupport.refreshModel(resolver, modelSource));
                                 } else {
                                     authoringRuntime.admitSimpleUndo(
                                             edit,
                                             transactionLabel,
                                             existing.extension(),
-                                            () -> refreshModel(resolver, modelSource));
+                                            () -> NativeExtensionBridgeSupport.refreshModel(resolver, modelSource));
                                 }
                             })
                             .mutate(() -> {
@@ -217,13 +192,18 @@ final class NativeRotate3DBridge {
                                         ALIAS_EXT_SET_DEPTH, ext, Boolean.valueOf(config.depthEstimationEnabled()));
                                 resolver.invoke(ALIAS_EXT_SET_FILTER, ext, nativeFilter);
                                 if (createdExtension[0] != null) {
-                                    resolver.invoke(ALIAS_ADD_EXTENSION, target.source(), createdExtension[0]);
+                                    resolver.invoke(
+                                            NativeExtensionBridgeSelectors.ALIAS_ADD_EXTENSION,
+                                            target.source(),
+                                            createdExtension[0]);
                                 }
                                 resolver.invoke(ALIAS_EXT_RESET_DEPTH, ext);
                                 resolver.invoke(ALIAS_EXT_UPDATE_KEYFORMS, ext, completePack);
-                                refreshModel(resolver, modelSource);
+                                NativeExtensionBridgeSupport.refreshModel(resolver, modelSource);
                             })
-                            .verifyApplied(() -> findExtension(resolver, target.source()) != null)
+                            .verifyApplied(() -> NativeExtensionBridgeSupport.findExtension(
+                                            resolver, target.source(), ALIAS_EXT_CLASS)
+                                    != null)
                             .refresh(PhysicsAuthoringRuntime.PHYSICS_REFRESH_REQUIREMENTS)
                             .afterCommit(() -> authoringRuntime.notifyCommitted(subjectId, APPLY_ACTION_NAME))
                             .build());
@@ -251,7 +231,8 @@ final class NativeRotate3DBridge {
         EditorHostThread.dispatch(REMOVE_WRITE_LABEL, () -> {
             modelGuard.requireCurrent(identity, model);
             final TargetSource target = resolveTargetSource(resolver, modelSource, targetId);
-            final ExtensionMatch existing = findExtension(resolver, target.source());
+            final NativeExtensionBridgeSupport.ExtensionMatch existing =
+                    NativeExtensionBridgeSupport.findExtension(resolver, target.source(), ALIAS_EXT_CLASS);
             if (existing == null) {
                 return null;
             }
@@ -261,7 +242,7 @@ final class NativeRotate3DBridge {
                     .apply(EditorAuthoringWrite.of(REMOVE_OPERATION_ID, REMOVE_ACTION_NAME)
                             .subject(subjectId)
                             .refusalLabel(REMOVE_REFUSAL_LABEL)
-                            .admit((edit, transactionLabel) -> admitExtensionUndo(
+                            .admit((edit, transactionLabel) -> NativeExtensionBridgeSupport.admitExtensionUndo(
                                     resolver,
                                     edit,
                                     transactionLabel,
@@ -269,12 +250,17 @@ final class NativeRotate3DBridge {
                                     existing.extension(),
                                     existing.index(),
                                     false,
-                                    () -> refreshModel(resolver, modelSource)))
+                                    () -> NativeExtensionBridgeSupport.refreshModel(resolver, modelSource)))
                             .mutate(() -> {
-                                resolver.invoke(ALIAS_REMOVE_EXTENSION, target.source(), existing.extension());
-                                refreshModel(resolver, modelSource);
+                                resolver.invoke(
+                                        NativeExtensionBridgeSelectors.ALIAS_REMOVE_EXTENSION,
+                                        target.source(),
+                                        existing.extension());
+                                NativeExtensionBridgeSupport.refreshModel(resolver, modelSource);
                             })
-                            .verifyApplied(() -> findExtension(resolver, target.source()) == null)
+                            .verifyApplied(() -> NativeExtensionBridgeSupport.findExtension(
+                                            resolver, target.source(), ALIAS_EXT_CLASS)
+                                    == null)
                             .refresh(PhysicsAuthoringRuntime.PHYSICS_REFRESH_REQUIREMENTS)
                             .afterCommit(() -> authoringRuntime.notifyCommitted(subjectId, REMOVE_ACTION_NAME))
                             .build());
@@ -295,14 +281,18 @@ final class NativeRotate3DBridge {
         }
         for (final Object source : sources) {
             if (source == null) continue;
-            final ExtensionMatch match = findExtension(resolver, source);
+            final NativeExtensionBridgeSupport.ExtensionMatch match =
+                    NativeExtensionBridgeSupport.findExtension(resolver, source, ALIAS_EXT_CLASS);
             if (match == null) continue;
-            final String id = idValue(resolver, resolver.invoke(ALIAS_SOURCE_ID, source));
+            final String id = NativeExtensionBridgeSupport.idValue(
+                    resolver, resolver.invoke(NativeExtensionBridgeSelectors.ALIAS_SOURCE_ID, source));
             if (id == null) continue;
             final Rotate3DTargetKind kind = classifyTarget(resolver, source);
             final Object ext = match.extension();
-            final String guid0 = guidValue(resolver, resolver.invoke(ALIAS_EXT_PARAM_0, ext));
-            final String guid1 = guidValue(resolver, resolver.invoke(ALIAS_EXT_PARAM_1, ext));
+            final String guid0 =
+                    NativeExtensionBridgeSupport.guidValue(resolver, resolver.invoke(ALIAS_EXT_PARAM_0, ext));
+            final String guid1 =
+                    NativeExtensionBridgeSupport.guidValue(resolver, resolver.invoke(ALIAS_EXT_PARAM_1, ext));
             final ParameterId xParam = guid0 == null ? null : paramByGuid.get(guid0);
             final ParameterId yParam = guid1 == null ? null : paramByGuid.get(guid1);
             final Rotate3DConfig config = new Rotate3DConfig.Spec(
@@ -325,7 +315,9 @@ final class NativeRotate3DBridge {
     }
 
     private static Rotate3DTargetKind classifyTarget(final VerifiedMemberResolver resolver, final Object source) {
-        if (resolver.isInstance(ALIAS_WARP_SOURCE_CLASS, source)) return Rotate3DTargetKind.WARP_DEFORMER;
+        if (resolver.isInstance(NativeExtensionBridgeSelectors.ALIAS_WARP_SOURCE_CLASS, source)) {
+            return Rotate3DTargetKind.WARP_DEFORMER;
+        }
         if (resolver.isInstance(ALIAS_ROTATION_SOURCE_CLASS, source)) return Rotate3DTargetKind.ROTATION_DEFORMER;
         if (resolver.isInstance(ALIAS_ART_MESH_SOURCE_CLASS, source)) return Rotate3DTargetKind.ART_MESH;
         if (resolver.isInstance(ALIAS_ART_PATH_SOURCE_CLASS, source)) return Rotate3DTargetKind.ART_PATH;
@@ -339,68 +331,14 @@ final class NativeRotate3DBridge {
             if (!(raw instanceof List<?> sources)) continue;
             for (final Object source : sources) {
                 if (source == null) continue;
-                final String id = idValue(resolver, resolver.invoke(ALIAS_SOURCE_ID, source));
+                final String id = NativeExtensionBridgeSupport.idValue(
+                        resolver, resolver.invoke(NativeExtensionBridgeSelectors.ALIAS_SOURCE_ID, source));
                 if (targetId.equals(id)) {
                     return new TargetSource(source, id);
                 }
             }
         }
         throw new NoSuchElementException("3D Rotation target not found: " + targetId);
-    }
-
-    private static Map<String, ParameterId> indexParametersByGuid(
-            final VerifiedMemberResolver resolver, final Object model) {
-        final Map<String, ParameterId> map = new HashMap<>();
-        final Object parameterSet = resolver.invoke(ALIAS_PARAMETER_SET, model);
-        final Object rawParameters = parameterSet == null ? null : resolver.invoke(ALIAS_PARAMETERS, parameterSet);
-        if (!(rawParameters instanceof List<?> parameters)) {
-            return map;
-        }
-        for (final Object parameter : parameters) {
-            if (parameter == null || !resolver.isInstance(ALIAS_PARAMETER_CLASS, parameter)) continue;
-            final String id = idValue(resolver, resolver.invoke(ALIAS_PARAMETER_ID, parameter));
-            final Object source = resolver.invoke(ALIAS_PARAMETER_SOURCE, parameter);
-            final String guid = source == null ? null : guidValue(resolver, resolver.invoke(ALIAS_PARAM_GUID, source));
-            if (id != null && guid != null) {
-                map.put(guid, new ParameterId(id));
-            }
-        }
-        return map;
-    }
-
-    private static Object resolveParameterGuid(
-            final VerifiedMemberResolver resolver, final Object model, final ParameterId parameterId) {
-        final Object parameterSet = resolver.invoke(ALIAS_PARAMETER_SET, model);
-        final Object rawParameters = parameterSet == null ? null : resolver.invoke(ALIAS_PARAMETERS, parameterSet);
-        if (!(rawParameters instanceof List<?> parameters)) {
-            throw new IllegalStateException("Editor model parameter list is unavailable.");
-        }
-        for (final Object parameter : parameters) {
-            if (parameter == null || !resolver.isInstance(ALIAS_PARAMETER_CLASS, parameter)) continue;
-            final String id = idValue(resolver, resolver.invoke(ALIAS_PARAMETER_ID, parameter));
-            if (!parameterId.value().equals(id)) continue;
-            final Object source = resolver.invoke(ALIAS_PARAMETER_SOURCE, parameter);
-            final Object guid = source == null ? null : resolver.invoke(ALIAS_PARAM_GUID, source);
-            if (guid == null) {
-                throw new IllegalStateException("Editor parameter GUID is unavailable for: " + parameterId.value());
-            }
-            return guid;
-        }
-        throw new NoSuchElementException("Parameter not found: " + parameterId.value());
-    }
-
-    private static Object resolveCompletePack(final VerifiedMemberResolver resolver) {
-        final Object app = resolver.invokeStatic(ALIAS_APP_INSTANCE);
-        final Object document = app == null ? null : resolver.invoke(ALIAS_CURRENT_DOCUMENT, app);
-        if (document == null || !resolver.isInstance(ALIAS_MODELING_DOCUMENT_CLASS, document)) {
-            throw new IllegalStateException("The active Cubism document is not a modeling document.");
-        }
-        final Object view = resolver.invoke(ALIAS_MODELING_LAST_ACTIVE_VIEW, document);
-        final Object completePack = view == null ? null : resolver.invoke(ALIAS_VIEW_COMPLETE_PACK, view);
-        if (completePack == null) {
-            throw new IllegalStateException("Editor modeling context for 3D Rotation is unavailable.");
-        }
-        return completePack;
     }
 
     private static Object toNativeMethod(final VerifiedMemberResolver resolver, final Rotate3DMethod method) {
@@ -451,58 +389,6 @@ final class NativeRotate3DBridge {
         return Rotate3DKeyformScope.ALL_KEYFORMS;
     }
 
-    private static void admitKeyformUndo(
-            final VerifiedMemberResolver resolver,
-            final Object edit,
-            final String transactionLabel,
-            final Object targetSource) {
-        final Object handler = resolver.invoke(ALIAS_HANDLER, targetSource);
-        if (handler == null) {
-            throw new IllegalStateException("Editor target handler is unavailable for 3D Rotation Undo.");
-        }
-        final Object keyformUndo = resolver.invoke(ALIAS_KEYFORM_UNDO, handler, transactionLabel);
-        EditorAuthoringWrite.requireUndoAccepted(
-                resolver.invoke(ALIAS_UNDO_ADD, edit, keyformUndo, Boolean.TRUE), transactionLabel);
-    }
-
-    private static void admitExtensionUndo(
-            final VerifiedMemberResolver resolver,
-            final Object edit,
-            final String transactionLabel,
-            final Object targetSource,
-            final Object extension,
-            final int index,
-            final boolean isAdd,
-            final Runnable onUndoReplay) {
-        final Object undo = resolver.construct(
-                ALIAS_UNDO_ADD_REMOVE_EXTENSION,
-                targetSource,
-                extension,
-                Integer.valueOf(index),
-                Boolean.valueOf(isAdd));
-        EditorAuthoringWrite.requireUndoAccepted(
-                resolver.invoke(ALIAS_UNDO_ADD, edit, undo, Boolean.TRUE), transactionLabel);
-        final Object listener = resolver.createFunctionalProxy(ALIAS_UNDO_LISTENER_CLASS, ignored -> {
-            onUndoReplay.run();
-            return null;
-        });
-        resolver.invoke(ALIAS_UNDO_ADD_LISTENER, undo, listener);
-    }
-
-    private static ExtensionMatch findExtension(final VerifiedMemberResolver resolver, final Object source) {
-        final Object rawExtensions = resolver.invoke(ALIAS_EXTENSIONS, source);
-        if (!(rawExtensions instanceof List<?> extensions)) {
-            return null;
-        }
-        for (int i = 0; i < extensions.size(); i++) {
-            final Object extension = extensions.get(i);
-            if (extension != null && resolver.isInstance(ALIAS_EXT_CLASS, extension)) {
-                return new ExtensionMatch(extension, i);
-            }
-        }
-        return null;
-    }
-
     private static float readFloat(final VerifiedMemberResolver resolver, final String alias, final Object target) {
         final Object raw = resolver.invoke(alias, target);
         return raw instanceof Number n ? n.floatValue() : 0f;
@@ -511,22 +397,6 @@ final class NativeRotate3DBridge {
     private static boolean readBoolean(final VerifiedMemberResolver resolver, final String alias, final Object target) {
         final Object raw = resolver.invoke(alias, target);
         return raw instanceof Boolean b && b;
-    }
-
-    private static void refreshModel(final VerifiedMemberResolver resolver, final Object modelSource) {
-        resolver.invoke(ALIAS_UPDATE_INSTANCES, modelSource);
-    }
-
-    private static String idValue(final VerifiedMemberResolver resolver, final Object idObject) {
-        if (idObject == null) return null;
-        final Object raw = resolver.invoke(ALIAS_ID_VALUE, idObject);
-        return raw instanceof String s && !s.isBlank() ? s : null;
-    }
-
-    private static String guidValue(final VerifiedMemberResolver resolver, final Object guidObject) {
-        if (guidObject == null) return null;
-        final Object raw = resolver.invoke(ALIAS_GUID_VALUE, guidObject);
-        return raw instanceof String s && !s.isBlank() ? s : null;
     }
 
     private record BindingRecord(
@@ -538,6 +408,4 @@ final class NativeRotate3DBridge {
             implements Rotate3DBinding {}
 
     private record TargetSource(Object source, String id) {}
-
-    private record ExtensionMatch(Object extension, int index) {}
 }

@@ -380,6 +380,7 @@ url = "http://127.0.0.1:43123/mcp"
 ### 0.68.31
 
 - 在 MCP SDK 覆盖账本（`mcp-sdk-coverage.json`）中登记新增的 `NativeExpressionPoseService` `UserFileHandle` 另存为重载（`saveExpressionTo`、`savePoseTo`）。
+- 统一 BlendShape、Parameter Interpolation、Rotate3D、AutoYure、AutoFace 与 Parameter Controller 等 MCP 工具域的共享基础原语与 Wave 1 原生扩展工具骨架，并对齐 `McpParameterInterpolationDomain` 的错误码映射，使无活动模型和超预算错误分别返回 `NO_ACTIVE_MODEL` 与 `BUDGET_EXCEEDED`。
 
 ### 0.68.30
 

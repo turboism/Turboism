@@ -41,6 +41,70 @@ final class PluginMarketReasonView {
         return htmlPane(body.append("</ul>").toString(), readmeUrl, openUrl);
     }
 
+    /** One third-party plugin release whose permissions require confirmation in a bulk update. */
+    record BulkPermissionItem(String pluginName, String version, CatalogRelease release, String readmeUrl) {}
+
+    /** Builds a combined scrollable permission summary for all third-party updates in a bulk batch. */
+    static JEditorPane bulkPermissions(
+            final PluginLocalization i18n,
+            final java.util.List<BulkPermissionItem> items,
+            final Consumer<String> openUrl) {
+        final StringBuilder body = new StringBuilder("<p>")
+                .append(escape(i18n.text("market.bulk.permissions.message")))
+                .append("</p>");
+        final java.util.Set<String> allowedUrls = new java.util.HashSet<>();
+        for (BulkPermissionItem item : items) {
+            allowedUrls.add(item.readmeUrl());
+            body.append("<h3>")
+                    .append(escape(item.pluginName()))
+                    .append(" (v")
+                    .append(escape(item.version()))
+                    .append(")</h3><ul>");
+            if (item.release().permissions().isEmpty()) {
+                body.append("<li>").append(escape(i18n.text("common.none"))).append("</li>");
+            }
+            for (CatalogPermission permission : item.release().permissions()) {
+                body.append("<li>")
+                        .append(escape(permission.id()))
+                        .append(" (")
+                        .append(escape(permission.scope()))
+                        .append(")");
+                if (!permission.reason().isBlank()) {
+                    body.append(": ").append(escape(permission.reason()));
+                }
+                if (permission.reasonTruncated()) {
+                    body.append(" ").append(onlineLink(i18n, item.readmeUrl()));
+                }
+                body.append("</li>");
+            }
+            body.append("</ul>");
+        }
+        final JEditorPane pane = new JEditorPane("text/html", "");
+        pane.setEditable(false);
+        pane.putClientProperty(JEditorPane.HONOR_DISPLAY_PROPERTIES, true);
+        pane.setFont(new JLabel().getFont());
+        if (UIManager.getColor("Panel.background") != null) {
+            pane.setBackground(UIManager.getColor("Panel.background"));
+        }
+        final String htmlBody = body.toString();
+        final Runnable render = () -> {
+            pane.setText(PluginReadmeRenderer.render("", pane.getForeground(), pane.getBackground())
+                    .replace("<body>", "<body>" + htmlBody));
+            pane.setCaretPosition(0);
+        };
+        pane.addPropertyChangeListener("foreground", ignored -> render.run());
+        pane.addPropertyChangeListener("background", ignored -> render.run());
+        render.run();
+        pane.addHyperlinkListener(event -> {
+            if (event.getEventType() == HyperlinkEvent.EventType.ACTIVATED
+                    && event.getURL() != null
+                    && allowedUrls.contains(event.getURL().toExternalForm())) {
+                openUrl.accept(event.getURL().toExternalForm());
+            }
+        });
+        return pane;
+    }
+
     static JEditorPane truncationNotice(
             final PluginLocalization i18n, final String readmeUrl, final Consumer<String> openUrl) {
         return htmlPane(onlineLink(i18n, readmeUrl), readmeUrl, openUrl);

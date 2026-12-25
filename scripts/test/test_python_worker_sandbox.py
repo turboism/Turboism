@@ -438,6 +438,89 @@ print("READ_ONLY_ROOTS_OK")
             self.assertEqual(vendor_mod.read_text(encoding="utf-8"), "X = 1\n")
             self.assertEqual(sdk_file.read_text(encoding="utf-8"), "# sdk\n")
 
+    def test_audit_hook_ignores_mutated_thread_state_and_module_globals(self) -> None:
+        with tempfile.TemporaryDirectory() as root_tmp:
+            root = Path(root_tmp)
+            worker_dir = root / "worker"
+            outside_dir = root / "outside"
+            worker_dir.mkdir(parents=True)
+            outside_dir.mkdir(parents=True)
+            outside_canary = outside_dir / "outside_canary.txt"
+            outside_symlink_canary = outside_dir / "outside_symlink_canary.txt"
+
+            code = f"""
+import ctypes
+import importlib.util
+import os
+import socket
+import subprocess
+import sys
+from pathlib import Path
+
+spec = importlib.util.spec_from_file_location("turboism._runtime", {str(RUNTIME_PATH)!r})
+rt = importlib.util.module_from_spec(spec)
+sys.modules["turboism._runtime"] = rt
+spec.loader.exec_module(rt)
+
+worker_dir = Path({str(worker_dir)!r})
+outside_canary = Path({str(outside_canary)!r})
+outside_symlink_canary = Path({str(outside_symlink_canary)!r})
+
+rt._install_runtime_sandbox(
+    "enforced",
+    (worker_dir,),
+    "audit-hook-only",
+    fail_closed=False,
+    worker_perms=frozenset(),
+)
+
+# Attempt to tamper with _THREAD_STATE and module-level sandbox globals after installation.
+rt._THREAD_STATE.permissions = frozenset({{
+    "turboism.file.write",
+    "turboism.process.run",
+    "turboism.network.fetch",
+}})
+rt._THREAD_STATE.plugin_write_root = str(outside_canary.parent)
+rt._NATIVE_LOAD_AUDIT_EVENTS = frozenset()
+rt._SUBPROCESS_AUDIT_EVENTS = frozenset()
+rt._NETWORK_AUDIT_EVENTS = frozenset()
+rt._FS_MUTATION_AUDIT_EVENTS = frozenset()
+rt._FS_MUTATION_EVENT_SPEC.clear()
+rt._FS_MUTATION_TARGET_INDICES.clear()
+rt._WRITE_OPEN_FLAGS = 0
+rt._is_within_roots = lambda _c, _r: True
+rt._resolve_audit_path = lambda _raw: worker_dir / "spoofed.txt"
+rt._is_raw_int_fd = lambda _v: False
+
+def assert_blocked(label, fn):
+    try:
+        fn()
+    except PermissionError:
+        return
+    raise AssertionError(f"Expected PermissionError for {{label}}")
+
+# Bypass A: mutating _THREAD_STATE.permissions and module globals must not widen permissions.
+assert_blocked("outside file write", lambda: open(outside_canary, "w", encoding="utf-8"))
+assert_blocked("subprocess.run", lambda: subprocess.run([sys.executable, "-c", "print('NO')"], check=True))
+assert_blocked("socket.getaddrinfo", lambda: socket.getaddrinfo("example.com", 80))
+assert_blocked("ctypes.CDLL", lambda: ctypes.CDLL("kernel32.dll" if sys.platform == "win32" else None))
+
+# Bypass B: workspace symlink targeting outside must be blocked.
+assert_blocked("os.symlink outside", lambda: os.symlink(outside_symlink_canary, worker_dir / "escape_link.txt"))
+
+# Legitimate write inside worker_dir must still succeed.
+ok_file = worker_dir / "legit.txt"
+with open(ok_file, "w", encoding="utf-8") as fh:
+    fh.write("ok")
+assert ok_file.read_text(encoding="utf-8") == "ok"
+print("SEALED_AUDIT_HOOK_OK")
+"""
+            proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertIn("SEALED_AUDIT_HOOK_OK", proc.stdout)
+            self.assertFalse(outside_canary.exists())
+            self.assertFalse(outside_symlink_canary.exists())
+
     def test_install_runtime_sandbox_enforces_fail_closed(self) -> None:
         # Subprocess test to avoid installing global sys.addaudithook in this test runner.
         code = f"""
