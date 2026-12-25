@@ -893,5 +893,29 @@
     "targetType": "EXTENSION",
     "changeOperation": "REMOVE",
     "operation": "UPDATE_MODEL_SETTINGS"
+  }, {
+    "targetType": "DEFORM_PATH",
+    "changeOperation": "ADD",
+    "operation": "MANAGE_PARAMETERS"
+  }, {
+    "targetType": "DEFORM_PATH",
+    "changeOperation": "REMOVE",
+    "operation": "MANAGE_PARAMETERS"
+  }, {
+    "targetType": "AUTO_YURE",
+    "changeOperation": "ADD",
+    "operation": "UPDATE_AUTO_YURE_BINDING"
+  }, {
+    "targetType": "AUTO_YURE",
+    "changeOperation": "REMOVE",
+    "operation": "UPDATE_AUTO_YURE_BINDING"
+  }, {
+    "targetType": "ROTATE_3D",
+    "changeOperation": "ADD",
+    "operation": "UPDATE_DEFORMER_PROPERTIES"
+  }, {
+    "targetType": "ROTATE_3D",
+    "changeOperation": "REMOVE",
+    "operation": "UPDATE_DEFORMER_PROPERTIES"
   } ]
 }

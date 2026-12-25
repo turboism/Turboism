@@ -183,6 +183,9 @@ final class AddOrRemoveDecoder implements NativeHistoryDecoder {
         types.add(ModelTargetProjection.TYPE_ART_PATH);
         types.add(ModelTargetProjection.TYPE_WARP_DEFORMER);
         types.add(ModelTargetProjection.TYPE_ROTATION_DEFORMER);
+        types.add("DEFORM_PATH");
+        types.add("AUTO_YURE");
+        types.add("ROTATE_3D");
         return Set.copyOf(types);
     }
 
@@ -323,6 +326,12 @@ final class AddOrRemoveDecoder implements NativeHistoryDecoder {
         if (item == null) {
             return Optional.empty();
         }
+        if ("EXTENSION".equals(descriptor.targetType())) {
+            final Optional<HistoryTarget> domainTarget = safeResolveDomainTarget(resolver, item);
+            if (domainTarget.isPresent()) {
+                return domainTarget;
+            }
+        }
         final Optional<String> id = resolveId(resolver, item, descriptor);
         final String targetType = refineTargetType(resolver, item, descriptor.targetType());
         final Optional<String> displayName = descriptor.nameAlias() != null
@@ -410,6 +419,15 @@ final class AddOrRemoveDecoder implements NativeHistoryDecoder {
             return Optional.empty();
         }
         return resolveNameByAlias(resolver, item, nameAlias);
+    }
+
+    private static Optional<HistoryTarget> safeResolveDomainTarget(
+            final VerifiedMemberResolver resolver, final Object item) {
+        try {
+            return ModelTargetProjection.resolveDomain(resolver, item);
+        } catch (RuntimeException unavailable) {
+            return Optional.empty();
+        }
     }
 
     private static boolean safeExactInstance(

@@ -17,6 +17,10 @@ final class FormAnimationUndoDecoder implements NativeHistoryDecoder {
     private static final String FRAME_CLASS = "cubism.editor-history.semantic.form-animation.class";
     private static final String FRAME_POS = "cubism.editor-history.semantic.form-animation.frame-pos";
     private static final String FRAME_LOCAL = "cubism.editor-history.semantic.form-animation.is-local";
+    private static final String FRAME_SELECTED_OBJECTS =
+            "cubism.editor-history.semantic.form-animation.selected-objects";
+    private static final String CONTROLLABLE_ID = "cubism.editor-model.parameter-controllable-source.id";
+    private static final String ID_VALUE = "cubism.editor-model.id.value";
     private static final String ALL_FRAMES_CLASS = "cubism.editor-history.semantic.form-animation-all.class";
 
     private static final String TYPE_FORM_ANIMATION = "FORM_ANIMATION";
@@ -60,7 +64,8 @@ final class FormAnimationUndoDecoder implements NativeHistoryDecoder {
                 rawPos instanceof Integer pos ? Optional.of(Integer.toString(pos)) : Optional.empty();
         final Optional<String> displayName =
                 rawLocal instanceof Boolean local ? Optional.of(local ? "local" : "global") : Optional.empty();
-        final HistoryTarget target = new HistoryTarget(TYPE_FORM_ANIMATION, Optional.empty(), displayName);
+        final Optional<String> targetId = resolveSelectedObjectId(resolver, entry);
+        final HistoryTarget target = new HistoryTarget(TYPE_FORM_ANIMATION, targetId, displayName);
         final HistoryChange change = new HistoryChange(
                 HistoryChange.Operation.SET,
                 Optional.of(0),
@@ -95,6 +100,36 @@ final class FormAnimationUndoDecoder implements NativeHistoryDecoder {
                 List.of(change),
                 Optional.empty(),
                 Optional.of("history.before-value-unavailable")));
+    }
+
+    private static Optional<String> resolveSelectedObjectId(final VerifiedMemberResolver resolver, final Object entry) {
+        if (!resolver.hasAlias(FRAME_SELECTED_OBJECTS)
+                || !resolver.hasAlias(CONTROLLABLE_ID)
+                || !resolver.hasAlias(ID_VALUE)) {
+            return Optional.empty();
+        }
+        try {
+            final Object selected = resolver.invoke(FRAME_SELECTED_OBJECTS, entry);
+            if (!(selected instanceof List<?> list)) {
+                return Optional.empty();
+            }
+            for (final Object obj : list) {
+                if (obj == null) {
+                    continue;
+                }
+                final Object rawId = resolver.invoke(CONTROLLABLE_ID, obj);
+                if (rawId == null) {
+                    continue;
+                }
+                final String id = ModelTargetProjection.semanticString(resolver.invoke(ID_VALUE, rawId));
+                if (!id.isEmpty()) {
+                    return Optional.of(id);
+                }
+            }
+        } catch (RuntimeException unavailable) {
+            return Optional.empty();
+        }
+        return Optional.empty();
     }
 
     private static boolean isSingleFrame(final VerifiedMemberResolver resolver, final Object entry) {
