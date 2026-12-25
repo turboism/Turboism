@@ -63,6 +63,65 @@ class ParameterNativeMethodTransformerTest {
         }
     }
 
+    @Test
+    void vetoedBeforeEventShortCircuitsTransformedNativeMethodWithoutMutatingHost() throws Exception {
+        final byte[] original = fixtureClass();
+        final ParameterNativeMethodTransformer transformer = new ParameterNativeMethodTransformer(
+                "fixture/PaletteOperation",
+                "set",
+                "(Lfixture/ParameterSource;F)V",
+                null,
+                "fixture/ParameterSource",
+                "getIdString",
+                "()Ljava/lang/String;",
+                "java/lang/String",
+                "toString",
+                "()Ljava/lang/String;");
+
+        final byte[] transformed = transformer.transform(null, null, "fixture/PaletteOperation", null, null, original);
+        assertNotNull(transformed);
+        final FixtureLoader loader = new FixtureLoader();
+        final Class<?> sourceType = loader.define("fixture.ParameterSource", sourceClass());
+        final Class<?> operationType = loader.define("fixture.PaletteOperation", transformed);
+        final Object source = sourceType.getConstructor(String.class).newInstance("ParamA");
+        final Object operation = operationType.getConstructor().newInstance();
+        final Method set = operationType.getMethod("set", sourceType, float.class);
+
+        final dev.turboism.core.runtime.RuntimeScheduler scheduler = dev.turboism.testkit.RuntimeTestKit.scheduler();
+        final dev.turboism.core.event.RuntimeEventBroker broker =
+                new dev.turboism.core.event.RuntimeEventBroker(scheduler);
+        final dev.turboism.core.event.RuntimeEventBroker.Owner owner = broker.admit("dev.example.param.veto");
+        final java.util.concurrent.atomic.AtomicBoolean shouldVeto =
+                new java.util.concurrent.atomic.AtomicBoolean(true);
+        broker.subscribe(owner.key(), dev.turboism.sdk.cubism.event.ParameterValueEvent.Before.class, event -> {
+            if (shouldVeto.get()) {
+                event.cancel("locked by policy");
+            }
+        });
+        owner.activate();
+
+        final RecordingBridgeLifecycle lifecycle = new RecordingBridgeLifecycle(operationType, operation, broker);
+        NativeParameterLifecycleBridge.install(lifecycle.bridge());
+        try {
+            operationType.getField("value").setFloat(operation, 1.5F);
+            set.invoke(operation, source, 9.0F);
+            lifecycle.coordinator().awaitIdle();
+            assertEquals(1.5F, operationType.getField("value").getFloat(operation));
+            assertEquals(java.util.List.of(), lifecycle.events());
+
+            // Non-vetoed subsequent call proceeds normally.
+            shouldVeto.set(false);
+            set.invoke(operation, source, 4.0F);
+            lifecycle.coordinator().awaitIdle();
+            assertEquals(8.0F, operationType.getField("value").getFloat(operation));
+            assertEquals(java.util.List.of("on:1.5->8.0", "after:8.0"), lifecycle.events());
+        } finally {
+            NativeParameterLifecycleBridge.uninstall(lifecycle.bridge());
+            lifecycle.coordinator().close();
+            scheduler.shutdown();
+        }
+    }
+
     private static byte[] fixtureClass() {
         final ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
         writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "fixture/PaletteOperation", null, "java/lang/Object", null);
@@ -179,8 +238,18 @@ class ParameterNativeMethodTransformerTest {
         private final NativeParameterLifecycleBridge bridge;
 
         private RecordingBridgeLifecycle(final Class<?> operationType, final Object operation) {
+            this(operationType, operation, null);
+        }
+
+        private RecordingBridgeLifecycle(
+                final Class<?> operationType,
+                final Object operation,
+                final dev.turboism.core.event.RuntimeEventBroker broker) {
             this.operationType = operationType;
             this.operation = operation;
+            if (broker != null) {
+                coordinator.attachEventBroker(broker);
+            }
             coordinator.register(new ParameterLifecycleCoordinator.PluginHooks(
                     descriptor(),
                     java.util.List.of(new dev.turboism.sdk.cubism.CubismPlugin() {

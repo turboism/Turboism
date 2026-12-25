@@ -1,9 +1,11 @@
 package dev.turboism.sdk.cubism.backup;
 
 import dev.turboism.sdk.CubismEditor;
+import dev.turboism.sdk.event.CancellableEvent;
 import dev.turboism.sdk.event.TurboismEvent;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Typed lifecycle states of one host auto-backup pass.
@@ -19,7 +21,10 @@ import java.util.Objects;
  */
 @CubismEditor(from = "5.0.00")
 public sealed interface BackupLifecycleEvent extends TurboismEvent
-        permits BackupLifecycleEvent.Before, BackupLifecycleEvent.On, BackupLifecycleEvent.After {
+        permits BackupLifecycleEvent.Before,
+                BackupLifecycleEvent.BeforeVeto,
+                BackupLifecycleEvent.On,
+                BackupLifecycleEvent.After {
 
     /**
      * State published when the runtime starts one backup pass.
@@ -37,6 +42,126 @@ public sealed interface BackupLifecycleEvent extends TurboismEvent
             Objects.requireNonNull(trigger, "trigger");
             if (trigger.isBlank()) {
                 throw new IllegalArgumentException("trigger must not be blank");
+            }
+        }
+    }
+
+    /**
+     * Synchronous pre-backup veto state. Subscribers granted backup-intercept permission may call
+     * {@link #cancel(String)} within the callback scope to abort the backup pass before host
+     * execution.
+     */
+    final class BeforeVeto implements BackupLifecycleEvent, CancellableEvent {
+
+        private final String trigger;
+        private final CallbackScope callbackScope;
+        private volatile String cancellationReason;
+
+        /**
+         * Creates a new {@code BeforeVeto} instance.
+         *
+         * @param trigger the pass trigger identity, never blank
+         */
+        public BeforeVeto(final String trigger) {
+            this(trigger, null);
+        }
+
+        private BeforeVeto(final String trigger, final CallbackScope callbackScope) {
+            Objects.requireNonNull(trigger, "trigger");
+            if (trigger.isBlank()) {
+                throw new IllegalArgumentException("trigger must not be blank");
+            }
+            this.trigger = trigger;
+            this.callbackScope = callbackScope;
+        }
+
+        /**
+         * Opens one Runtime-controlled callback scope for a synchronous backup veto.
+         *
+         * @param trigger the pass trigger identity, never blank
+         * @return the callback scope and its event
+         */
+        public static Callback openCallback(final String trigger) {
+            return new Callback(trigger);
+        }
+
+        /**
+         * Returns the pass trigger identity.
+         *
+         * @return the trigger
+         */
+        public String trigger() {
+            return trigger;
+        }
+
+        @Override
+        public void cancel(final String reason) {
+            if (callbackScope != null) {
+                callbackScope.requireOpen();
+            }
+            if (cancellationReason != null) {
+                return;
+            }
+            Objects.requireNonNull(reason, "reason");
+            if (reason.isBlank()) {
+                throw new IllegalArgumentException("reason must not be blank");
+            }
+            cancellationReason = reason;
+        }
+
+        @Override
+        public boolean isCancelled() {
+            return cancellationReason != null;
+        }
+
+        @Override
+        public Optional<String> cancellationReason() {
+            return Optional.ofNullable(cancellationReason);
+        }
+
+        /** One Runtime-owned mutable callback scope. */
+        @CubismEditor(from = "5.0.00")
+        public static final class Callback implements AutoCloseable {
+            private final CallbackScope scope = new CallbackScope(Thread.currentThread());
+            private final BeforeVeto event;
+
+            private Callback(final String trigger) {
+                event = new BeforeVeto(trigger, scope);
+            }
+
+            /**
+             * Returns the cancellable event while this callback scope remains open.
+             *
+             * @return the event
+             */
+            public BeforeVeto event() {
+                scope.requireOpen();
+                return event;
+            }
+
+            @Override
+            public void close() {
+                scope.close();
+            }
+        }
+
+        private static final class CallbackScope {
+            private final Thread ownerThread;
+            private boolean open = true;
+
+            private CallbackScope(final Thread ownerThread) {
+                this.ownerThread = ownerThread;
+            }
+
+            private void requireOpen() {
+                if (!open || Thread.currentThread() != ownerThread) {
+                    throw new IllegalStateException("Backup before-veto cancellation is outside its callback scope.");
+                }
+            }
+
+            private void close() {
+                requireOpen();
+                open = false;
             }
         }
     }

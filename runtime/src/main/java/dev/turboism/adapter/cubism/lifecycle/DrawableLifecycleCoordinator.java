@@ -115,7 +115,7 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
             final RuntimeEventBroker broker = registrations.eventBroker();
             if (broker != null) {
                 final Drawable detached = DetachedDrawable.capture(drawable, drawable.getOpacity());
-                effective = broker.publishRuntimeTransform(
+                final RuntimeEventBroker.TransformResult<Float> result = broker.publishRuntimeCancellableTransform(
                         DrawableOpacityEvent.Before.class,
                         effective,
                         candidate -> {
@@ -134,6 +134,10 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
                             };
                         },
                         event -> ((DrawableOpacityEvent.Before) event).opacity());
+                if (result.isCancelled()) {
+                    return;
+                }
+                effective = result.value();
             }
             if (!Float.isFinite(effective)) throw new IllegalArgumentException("Drawable opacity must be finite.");
             final float oldValue = drawable.getOpacity();
@@ -182,7 +186,7 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
             final RuntimeEventBroker broker = registrations.eventBroker();
             if (broker != null) {
                 final Drawable detached = DetachedDrawable.capture(drawable, drawable.getOpacity());
-                effective = broker.publishRuntimeTransform(
+                final RuntimeEventBroker.TransformResult<Boolean> result = broker.publishRuntimeCancellableTransform(
                         DrawableVisibilityEvent.Before.class,
                         effective,
                         candidate -> {
@@ -202,6 +206,10 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
                         },
                         event -> ((DrawableVisibilityEvent.Before) event).visible(),
                         ignored -> true);
+                if (result.isCancelled()) {
+                    return;
+                }
+                effective = result.value();
             }
             final boolean oldValue = drawable.visible();
             nativeOperation.accept(effective);
@@ -249,7 +257,7 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
             final RuntimeEventBroker broker = registrations.eventBroker();
             if (broker != null) {
                 final Drawable detached = DetachedDrawable.capture(drawable, drawable.getOpacity());
-                effective = broker.publishRuntimeTransform(
+                final RuntimeEventBroker.TransformResult<Boolean> result = broker.publishRuntimeCancellableTransform(
                         DrawableLockEvent.Before.class,
                         effective,
                         candidate -> {
@@ -269,6 +277,10 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
                         },
                         event -> ((DrawableLockEvent.Before) event).locked(),
                         ignored -> true);
+                if (result.isCancelled()) {
+                    return;
+                }
+                effective = result.value();
             }
             final boolean oldValue = drawable.locked();
             nativeOperation.accept(effective);
@@ -320,26 +332,31 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
             final RuntimeEventBroker broker = registrations.eventBroker();
             if (broker != null) {
                 final Drawable detached = DetachedDrawable.capture(drawable, drawable.getOpacity());
-                effective = broker.publishRuntimeTransform(
-                        DrawableGeometryEvent.Before.class,
-                        effective,
-                        candidate -> {
-                            final DrawableGeometryEvent.Before.Callback callback =
-                                    DrawableGeometryEvent.Before.openCallback(detached, requested, candidate);
-                            return new RuntimeEventBroker.TransformCallback() {
-                                @Override
-                                public DrawableGeometryEvent.Before event() {
-                                    return callback.event();
-                                }
+                final RuntimeEventBroker.TransformResult<ArtMeshGeometry> result =
+                        broker.publishRuntimeCancellableTransform(
+                                DrawableGeometryEvent.Before.class,
+                                effective,
+                                candidate -> {
+                                    final DrawableGeometryEvent.Before.Callback callback =
+                                            DrawableGeometryEvent.Before.openCallback(detached, requested, candidate);
+                                    return new RuntimeEventBroker.TransformCallback() {
+                                        @Override
+                                        public DrawableGeometryEvent.Before event() {
+                                            return callback.event();
+                                        }
 
-                                @Override
-                                public void close() {
-                                    callback.close();
-                                }
-                            };
-                        },
-                        event -> ((DrawableGeometryEvent.Before) event).geometry(),
-                        Objects::nonNull);
+                                        @Override
+                                        public void close() {
+                                            callback.close();
+                                        }
+                                    };
+                                },
+                                event -> ((DrawableGeometryEvent.Before) event).geometry(),
+                                Objects::nonNull);
+                if (result.isCancelled()) {
+                    return;
+                }
+                effective = result.value();
             }
             final ArtMeshGeometry oldValue = drawable.geometry();
             nativeOperation.accept(effective);

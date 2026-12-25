@@ -78,6 +78,7 @@ final class RuntimeEventContractCatalog {
             CubismLogBatchEvent.class,
             PerformanceSampleEvent.class,
             ActionInvocationEvent.class,
+            ActionInvocationEvent.BeforeVeto.class,
             PluginLifecycleEvent.class,
             PluginConfigChangedEvent.class);
 

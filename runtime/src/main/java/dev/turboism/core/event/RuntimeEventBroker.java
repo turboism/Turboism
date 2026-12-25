@@ -35,6 +35,7 @@ public final class RuntimeEventBroker {
     private static final int DEFAULT_MAILBOX_CAPACITY = 64;
     private static final Duration DEFAULT_SLOW_DELIVERY = Duration.ofSeconds(5);
     private static final long FIRST_RETAINED_SEQUENCE = 1L;
+    private static final int MAX_SYNC_VETO_REENTRANCY_DEPTH = 16;
 
     private final EventSubscriptionRegistry registry = new EventSubscriptionRegistry();
     private final EventOwnerGenerations generations;
@@ -48,6 +49,7 @@ public final class RuntimeEventBroker {
     private final ConcurrentMap<Class<?>, AtomicReference<?>> runtimeObservationBaselines = new ConcurrentHashMap<>();
     private final ConcurrentMap<Class<?>, RetainedRuntimeEvent> retainedRuntimeEvents = new ConcurrentHashMap<>();
     private final CopyOnWriteArrayList<Consumer<Class<?>>> subscriptionDemandListeners = new CopyOnWriteArrayList<>();
+    private final ThreadLocal<Integer> syncVetoDepth = ThreadLocal.withInitial(() -> 0);
 
     public RuntimeEventBroker(final RuntimeScheduler scheduler) {
         this(scheduler, DEFAULT_MAILBOX_CAPACITY, ignored -> {}, ignored -> {});
@@ -394,16 +396,138 @@ public final class RuntimeEventBroker {
     }
 
     /**
+     * Invokes Runtime-owned synchronous cancellable float transforms in deterministic order.
+     *
+     * <p>Subscribers may either replace the candidate value or veto the write via
+     * {@link dev.turboism.sdk.event.CancellableEvent#cancel(String)}. On the first valid veto,
+     * delivery short-circuits immediately and returns the retained cancellation reason. Non-finite
+     * candidate values restore the preceding checkpoint.</p>
+     *
+     * @param eventType concrete transform event state to route
+     * @param initialValue initial candidate before subscribers
+     * @param eventFactory opens one callback-scoped event from the current candidate
+     * @param candidate extracts the candidate after a successful callback
+     * @return the final valid candidate or retained cancellation reason
+     */
+    public TransformResult<Float> publishRuntimeCancellableTransform(
+            final Class<? extends EventBus.TurboismEvent> eventType,
+            final float initialValue,
+            final java.util.function.Function<Float, ? extends TransformCallback> eventFactory,
+            final java.util.function.Function<EventBus.TurboismEvent, Float> candidate) {
+        Objects.requireNonNull(eventType, "eventType");
+        Objects.requireNonNull(eventFactory, "eventFactory");
+        Objects.requireNonNull(candidate, "candidate");
+        return publishRuntimeCancellableTransform(
+                eventType, Float.valueOf(initialValue), eventFactory, candidate, Float::isFinite);
+    }
+
+    /**
+     * Invokes Runtime-owned synchronous cancellable reference transforms with checkpoint and veto
+     * semantics.
+     *
+     * <p>Each subscriber is checked for active registration before invocation. On the first valid
+     * veto, delivery short-circuits immediately. A veto recorded before a subscriber throws a
+     * non-fatal exception is retained; fatal VM errors propagate. A thread-local reentrancy depth
+     * limit prevents infinite synchronous veto cycles.</p>
+     *
+     * @param eventType concrete transform event state to route
+     * @param initialValue initial candidate before subscribers
+     * @param eventFactory opens one callback-scoped event from the current candidate
+     * @param candidate extracts the candidate after a successful callback
+     * @param validator accepts or rejects extracted candidate values
+     * @param <T> candidate value type
+     * @return the final valid candidate or retained cancellation reason
+     */
+    public <T> TransformResult<T> publishRuntimeCancellableTransform(
+            final Class<? extends EventBus.TurboismEvent> eventType,
+            final T initialValue,
+            final java.util.function.Function<T, ? extends TransformCallback> eventFactory,
+            final java.util.function.Function<EventBus.TurboismEvent, T> candidate,
+            final java.util.function.Predicate<T> validator) {
+        Objects.requireNonNull(eventType, "eventType");
+        Objects.requireNonNull(initialValue, "initialValue");
+        Objects.requireNonNull(eventFactory, "eventFactory");
+        Objects.requireNonNull(candidate, "candidate");
+        Objects.requireNonNull(validator, "validator");
+        final int depth = syncVetoDepth.get();
+        if (depth >= MAX_SYNC_VETO_REENTRANCY_DEPTH) {
+            diagnostics.report(
+                    EventDeliveryDiagnostics.internalOwner(),
+                    eventType.getName(),
+                    DeliveryDiagnostic.Code.SUBSCRIBER_FAILED);
+            return new TransformResult<>(initialValue, java.util.Optional.empty());
+        }
+        syncVetoDepth.set(depth + 1);
+        try {
+            T current = initialValue;
+            for (EventSubscription<? extends EventBus.TurboismEvent> subscription : registry.dispatchPlan(eventType)) {
+                if (!subscription.active()) {
+                    continue;
+                }
+                final EventOwnerGenerations.OwnerMailbox owner = generations.find(subscription.owner());
+                if (owner == null
+                        || !pipeline.mayDeliver(subscription, eventType)
+                        || !owner.beginSynchronousDeliverySnapshot(subscription)) {
+                    continue;
+                }
+                final long startedNanos = System.nanoTime();
+                String retainedVeto = null;
+                try {
+                    try (TransformCallback callback =
+                            Objects.requireNonNull(eventFactory.apply(current), "eventFactory result")) {
+                        final EventBus.TurboismEvent event =
+                                Objects.requireNonNull(callback.event(), "transform event");
+                        requireCompatibleTransformEvent(eventType, subscription, event);
+                        try {
+                            subscription.deliverDispatched(event);
+                            if (event instanceof dev.turboism.sdk.event.CancellableEvent cancellable
+                                    && cancellable.isCancelled()) {
+                                retainedVeto = cancellable.cancellationReason().orElse(eventType.getName());
+                            } else {
+                                final T transformed = candidate.apply(event);
+                                if (transformed != null && validator.test(transformed)) {
+                                    current = transformed;
+                                }
+                            }
+                        } catch (Throwable failure) {
+                            FatalErrors.rethrowIfFatal(failure);
+                            diagnostics.report(
+                                    owner.key(), eventType.getName(), DeliveryDiagnostic.Code.SUBSCRIBER_FAILED);
+                            if (event instanceof dev.turboism.sdk.event.CancellableEvent cancellable
+                                    && cancellable.isCancelled()) {
+                                retainedVeto = cancellable.cancellationReason().orElse(eventType.getName());
+                            }
+                        }
+                    }
+                } finally {
+                    owner.deliveryFinished();
+                    diagnostics.reportSlowDeliveryIfOverrun(owner.key(), eventType, startedNanos);
+                }
+                if (retainedVeto != null) {
+                    return new TransformResult<>(current, java.util.Optional.of(retainedVeto));
+                }
+            }
+            return new TransformResult<>(current, java.util.Optional.empty());
+        } finally {
+            if (depth == 0) {
+                syncVetoDepth.remove();
+            } else {
+                syncVetoDepth.set(depth);
+            }
+        }
+    }
+
+    /**
      * Invokes Runtime-owned synchronous cancellable subscribers and returns the retained veto.
      *
      * <p>Each subscriber receives its own event instance created by {@code eventFactory} and is
      * delivered on the caller's thread, so a veto is observed before the protected operation runs.
-     * The first retained cancellation reason wins; a later veto cannot replace it. Ordinary
-     * subscriber failures are diagnosed and never abort the operation, so a broken observer cannot
-     * veto a write by throwing.</p>
+     * Delivery short-circuits on the first valid veto, skips subscriptions closed during delivery,
+     * preserves a veto recorded before a non-fatal subscriber failure, and enforces a thread-local
+     * reentrancy depth limit.</p>
      *
      * @param eventType concrete cancellable event state to route
-     * @param eventFactory creates one callback-scoped event per subscriber
+     * @param eventFactory creates one event per subscriber
      * @return the retained cancellation reason, or empty when no subscriber vetoed
      */
     public java.util.Optional<String> publishRuntimeCancellable(
@@ -411,32 +535,96 @@ public final class RuntimeEventBroker {
             final java.util.function.Supplier<? extends dev.turboism.sdk.event.CancellableEvent> eventFactory) {
         Objects.requireNonNull(eventType, "eventType");
         Objects.requireNonNull(eventFactory, "eventFactory");
-        String reason = null;
-        for (EventSubscription<? extends EventBus.TurboismEvent> subscription : registry.dispatchPlan(eventType)) {
-            final EventOwnerGenerations.OwnerMailbox owner = generations.find(subscription.owner());
-            if (owner == null
-                    || !pipeline.mayDeliver(subscription, eventType)
-                    || !owner.beginSynchronousDeliverySnapshot(subscription)) {
-                continue;
-            }
-            final long startedNanos = System.nanoTime();
-            try {
-                final dev.turboism.sdk.event.CancellableEvent event =
-                        Objects.requireNonNull(eventFactory.get(), "eventFactory result");
-                requireCompatibleTransformEvent(eventType, subscription, event);
-                subscription.deliverDispatched(event);
-                if (reason == null && event.isCancelled()) {
-                    reason = event.cancellationReason().orElse(eventType.getName());
+        return publishRuntimeCancellableScoped(eventType, () -> {
+            final dev.turboism.sdk.event.CancellableEvent event =
+                    Objects.requireNonNull(eventFactory.get(), "eventFactory result");
+            return new CancellableCallback() {
+                @Override
+                public dev.turboism.sdk.event.CancellableEvent event() {
+                    return event;
                 }
-            } catch (Throwable failure) {
-                FatalErrors.rethrowIfFatal(failure);
-                diagnostics.report(owner.key(), eventType.getName(), DeliveryDiagnostic.Code.SUBSCRIBER_FAILED);
-            } finally {
-                owner.deliveryFinished();
-                diagnostics.reportSlowDeliveryIfOverrun(owner.key(), eventType, startedNanos);
+
+                @Override
+                public void close() {}
+            };
+        });
+    }
+
+    /**
+     * Invokes Runtime-owned synchronous cancellable subscribers using a Runtime-owned
+     * {@link CancellableCallback} scope per subscriber.
+     *
+     * <p>Each callback scope is closed immediately after the subscriber returns or throws,
+     * preventing retained event references from mutating cancellation state outside the callback
+     * window. Delivery short-circuits on the first valid veto, checks {@code subscription.active()}
+     * before each subscriber, preserves any veto recorded before a non-fatal exception, and
+     * enforces a thread-local reentrancy depth limit.</p>
+     *
+     * @param eventType concrete cancellable event state to route
+     * @param callbackFactory opens one callback scope per subscriber
+     * @return the retained cancellation reason, or empty when no subscriber vetoed
+     */
+    public java.util.Optional<String> publishRuntimeCancellableScoped(
+            final Class<? extends EventBus.TurboismEvent> eventType,
+            final java.util.function.Supplier<? extends CancellableCallback> callbackFactory) {
+        Objects.requireNonNull(eventType, "eventType");
+        Objects.requireNonNull(callbackFactory, "callbackFactory");
+        final int depth = syncVetoDepth.get();
+        if (depth >= MAX_SYNC_VETO_REENTRANCY_DEPTH) {
+            diagnostics.report(
+                    EventDeliveryDiagnostics.internalOwner(),
+                    eventType.getName(),
+                    DeliveryDiagnostic.Code.SUBSCRIBER_FAILED);
+            return java.util.Optional.empty();
+        }
+        syncVetoDepth.set(depth + 1);
+        try {
+            for (EventSubscription<? extends EventBus.TurboismEvent> subscription : registry.dispatchPlan(eventType)) {
+                if (!subscription.active()) {
+                    continue;
+                }
+                final EventOwnerGenerations.OwnerMailbox owner = generations.find(subscription.owner());
+                if (owner == null
+                        || !pipeline.mayDeliver(subscription, eventType)
+                        || !owner.beginSynchronousDeliverySnapshot(subscription)) {
+                    continue;
+                }
+                final long startedNanos = System.nanoTime();
+                String retainedVeto = null;
+                try {
+                    try (CancellableCallback callback =
+                            Objects.requireNonNull(callbackFactory.get(), "callbackFactory result")) {
+                        final dev.turboism.sdk.event.CancellableEvent event =
+                                Objects.requireNonNull(callback.event(), "cancellable event");
+                        requireCompatibleTransformEvent(eventType, subscription, event);
+                        try {
+                            subscription.deliverDispatched(event);
+                        } catch (Throwable failure) {
+                            FatalErrors.rethrowIfFatal(failure);
+                            diagnostics.report(
+                                    owner.key(), eventType.getName(), DeliveryDiagnostic.Code.SUBSCRIBER_FAILED);
+                        } finally {
+                            if (event.isCancelled()) {
+                                retainedVeto = event.cancellationReason().orElse(eventType.getName());
+                            }
+                        }
+                    }
+                } finally {
+                    owner.deliveryFinished();
+                    diagnostics.reportSlowDeliveryIfOverrun(owner.key(), eventType, startedNanos);
+                }
+                if (retainedVeto != null) {
+                    return java.util.Optional.of(retainedVeto);
+                }
+            }
+            return java.util.Optional.empty();
+        } finally {
+            if (depth == 0) {
+                syncVetoDepth.remove();
+            } else {
+                syncVetoDepth.set(depth);
             }
         }
-        return java.util.Optional.ofNullable(reason);
     }
 
     /**
@@ -463,6 +651,46 @@ public final class RuntimeEventBroker {
 
         @Override
         void close();
+    }
+
+    /** One callback-scoped Runtime cancellable event. */
+    public interface CancellableCallback extends AutoCloseable {
+        /**
+         * @return the cancellable event valid only while the callback scope is open
+         */
+        dev.turboism.sdk.event.CancellableEvent event();
+
+        @Override
+        void close();
+    }
+
+    /**
+     * Outcome of a synchronous cancellable transform chain.
+     *
+     * @param value the latest valid candidate value before completion or veto
+     * @param cancellationReason the retained veto reason, or empty if allowed to proceed
+     * @param <T> candidate value type
+     */
+    public record TransformResult<T>(T value, java.util.Optional<String> cancellationReason) {
+        /**
+         * Validates non-null components for a transform result.
+         *
+         * @param value the latest valid candidate value
+         * @param cancellationReason the retained veto reason, or empty if allowed
+         */
+        public TransformResult {
+            value = Objects.requireNonNull(value, "value");
+            cancellationReason = Objects.requireNonNull(cancellationReason, "cancellationReason");
+        }
+
+        /**
+         * Returns whether any subscriber vetoed the transform.
+         *
+         * @return {@code true} if cancelled, {@code false} otherwise
+         */
+        public boolean isCancelled() {
+            return cancellationReason.isPresent();
+        }
     }
 
     private Registration subscribeDescriptor(

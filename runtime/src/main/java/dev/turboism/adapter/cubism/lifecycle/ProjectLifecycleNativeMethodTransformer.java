@@ -116,6 +116,14 @@ public final class ProjectLifecycleNativeMethodTransformer implements ClassFileT
             public void visitCode() {
                 super.visitCode();
                 emitBegin(this, binding);
+                visitJumpInsn(Opcodes.IFNE, start);
+                if (binding.shape() == HookShape.MODEL_OPEN || binding.shape() == HookShape.ANIMATION_OPEN) {
+                    super.visitInsn(Opcodes.ACONST_NULL);
+                    super.visitInsn(Opcodes.ARETURN);
+                } else {
+                    super.visitInsn(Opcodes.ICONST_0);
+                    super.visitInsn(Opcodes.IRETURN);
+                }
                 visitLabel(start);
             }
 
@@ -159,7 +167,7 @@ public final class ProjectLifecycleNativeMethodTransformer implements ClassFileT
                 visitor.visitVarInsn(Opcodes.ALOAD, 1);
                 visitor.visitVarInsn(Opcodes.ALOAD, 3);
                 visitor.visitMethodInsn(
-                        Opcodes.INVOKESTATIC, BRIDGE, "beginModelOpen", "(Ljava/lang/String;Ljava/io/File;)V", false);
+                        Opcodes.INVOKESTATIC, BRIDGE, "beginModelOpen", "(Ljava/lang/String;Ljava/io/File;)Z", false);
             }
             case ANIMATION_OPEN -> {
                 visitor.visitVarInsn(Opcodes.ALOAD, 1);
@@ -168,16 +176,16 @@ public final class ProjectLifecycleNativeMethodTransformer implements ClassFileT
                         Opcodes.INVOKESTATIC,
                         BRIDGE,
                         "beginAnimationOpen",
-                        "(Ljava/lang/Object;Ljava/io/File;)V",
+                        "(Ljava/lang/Object;Ljava/io/File;)Z",
                         false);
             }
             case CONTENT_BOOLEAN -> {
                 visitor.visitVarInsn(Opcodes.ALOAD, 0);
                 pushInt(visitor, binding.kind().ordinal());
                 pushInt(visitor, binding.operation().ordinal());
-                visitor.visitMethodInsn(Opcodes.INVOKESTATIC, BRIDGE, "beginContent", "(Ljava/lang/Object;II)V", false);
+                visitor.visitMethodInsn(Opcodes.INVOKESTATIC, BRIDGE, "beginContent", "(Ljava/lang/Object;II)Z", false);
             }
-            case EDITOR_EXIT -> visitor.visitMethodInsn(Opcodes.INVOKESTATIC, BRIDGE, "beforeEditorExit", "()V", false);
+            case EDITOR_EXIT -> visitor.visitMethodInsn(Opcodes.INVOKESTATIC, BRIDGE, "beforeEditorExit", "()Z", false);
         }
     }
 

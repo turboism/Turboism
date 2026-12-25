@@ -117,6 +117,27 @@ public final class RuntimeActionRegistry implements ActionRegistry {
         }
 
         final ActionInvocationEvent invocation = invocationOf(key, context);
+        if (eventBroker != null) {
+            final java.util.Optional<String> veto =
+                    eventBroker.publishRuntimeCancellableScoped(ActionInvocationEvent.BeforeVeto.class, () -> {
+                        final ActionInvocationEvent.BeforeVeto.Callback callback =
+                                ActionInvocationEvent.BeforeVeto.openCallback(invocation);
+                        return new RuntimeEventBroker.CancellableCallback() {
+                            @Override
+                            public ActionInvocationEvent.BeforeVeto event() {
+                                return callback.event();
+                            }
+
+                            @Override
+                            public void close() {
+                                callback.close();
+                            }
+                        };
+                    });
+            if (veto.isPresent()) {
+                return;
+            }
+        }
         final Action handler = registered.action();
         PluginTask task = new PluginTask("action.handle", ownerPluginId, "action:" + key, "none");
         scheduler.dispatchAction(task, () -> runHandler(invocation, handler, context), () -> {});

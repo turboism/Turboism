@@ -79,6 +79,76 @@ class AutoBackupCoordinatorTest {
     }
 
     @Test
+    void beforeVetoAbortsBackupNowAndBackupAfterSaveBeforeHostInvocation() throws Exception {
+        final dev.turboism.core.runtime.RuntimeScheduler scheduler = dev.turboism.testkit.RuntimeTestKit.scheduler();
+        final dev.turboism.core.event.RuntimeEventBroker broker =
+                new dev.turboism.core.event.RuntimeEventBroker(scheduler);
+        final dev.turboism.core.event.RuntimeEventBroker.Owner owner = broker.admit("dev.example.backup.veto");
+        final List<String> seenKinds = new CopyOnWriteArrayList<>();
+        broker.subscribe(owner.key(), dev.turboism.sdk.cubism.backup.BackupLifecycleEvent.BeforeVeto.class, event -> {
+            seenKinds.add(event.trigger());
+            event.cancel("backup blocked by policy");
+        });
+        owner.activate();
+
+        final AtomicInteger triggerCalls = new AtomicInteger();
+        final AtomicInteger saveDocumentCalls = new AtomicInteger();
+        final AutoBackupCoordinator coordinator = new AutoBackupCoordinator(
+                new AutoBackupAdapter() {
+                    @Override
+                    public Snapshot settings() {
+                        return new Snapshot(true, 10, 5, temporary.toFile());
+                    }
+
+                    @Override
+                    public Snapshot applySettings(final Snapshot target) {
+                        return target;
+                    }
+
+                    @Override
+                    public List<Document> documents() {
+                        return List.of();
+                    }
+
+                    @Override
+                    public void triggerBackupNow() {
+                        triggerCalls.incrementAndGet();
+                    }
+
+                    @Override
+                    public File saveDocumentFor(
+                            final File matchFile, final List<String> documentUids, final long timestampMillis) {
+                        saveDocumentCalls.incrementAndGet();
+                        return null;
+                    }
+
+                    @Override
+                    public boolean available() {
+                        return true;
+                    }
+                },
+                broker,
+                Clock.fixed(Instant.ofEpochMilli(123_456L), ZoneId.of("UTC")),
+                60_000L);
+        try {
+            final BackupRunResult nowResult =
+                    coordinator.backupNow().toCompletableFuture().get(5, TimeUnit.SECONDS);
+            assertTrue(nowResult.artifacts().isEmpty());
+            assertEquals(0, triggerCalls.get(), "vetoed backupNow must not invoke host triggerBackupNow");
+
+            final ProjectContentSnapshot content = snapshot("ModelA");
+            final BackupRunResult afterSaveResult =
+                    coordinator.backupAfterSave(content).toCompletableFuture().get(5, TimeUnit.SECONDS);
+            assertTrue(afterSaveResult.artifacts().isEmpty());
+            assertEquals(0, saveDocumentCalls.get(), "vetoed backupAfterSave must not invoke host saveDocumentFor");
+            assertEquals(List.of("backupNow", "backupAfterSave"), seenKinds);
+        } finally {
+            coordinator.close();
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
     void anInFlightAvailabilityProbeDoesNotBlockLifecycleOperations() throws Exception {
         final CountDownLatch probeEntered = new CountDownLatch(1);
         final CountDownLatch releaseProbe = new CountDownLatch(1);

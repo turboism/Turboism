@@ -120,6 +120,9 @@ public final class ParameterNativeMethodTransformer implements ClassFileTransfor
                 visitVarInsn(Opcodes.FLOAD, 2);
                 visitMethodInsn(Opcodes.INVOKESTATIC, BRIDGE, "beforeNative", "(Ljava/lang/String;F)F", false);
                 visitVarInsn(Opcodes.FSTORE, 2);
+                visitMethodInsn(Opcodes.INVOKESTATIC, BRIDGE, "consumeVetoedNative", "()Z", false);
+                visitJumpInsn(Opcodes.IFEQ, start);
+                super.visitInsn(Opcodes.RETURN);
                 visitLabel(start);
             }
 

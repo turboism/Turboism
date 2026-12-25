@@ -124,16 +124,16 @@ public final class ParameterLifecycleCoordinator implements AutoCloseable {
         Objects.requireNonNull(parameter, "parameter");
         if (parameterWriteActive.get()) {
             final NativeInvocation correlated =
-                    new NativeInvocation(parameter, requestedValue, parameter.getValue(), true);
+                    new NativeInvocation(parameter, requestedValue, parameter.getValue(), true, false);
             nativeInvocation.set(correlated);
             return correlated;
         }
         if (nativeInvocation.get() != null) {
             throw new IllegalStateException("Recursive native parameter lifecycle is not allowed.");
         }
-        final float effectiveValue = transformBefore(parameter, requestedValue);
+        final RuntimeEventBroker.TransformResult<Float> result = transformBefore(parameter, requestedValue);
         final NativeInvocation invocation =
-                new NativeInvocation(parameter, effectiveValue, parameter.getValue(), false);
+                new NativeInvocation(parameter, result.value(), parameter.getValue(), false, result.isCancelled());
         nativeInvocation.set(invocation);
         return invocation;
     }
@@ -145,7 +145,7 @@ public final class ParameterLifecycleCoordinator implements AutoCloseable {
             throw new IllegalStateException("Native parameter lifecycle token is not current.");
         }
         nativeInvocation.remove();
-        if (!succeeded || invocation.correlated()) {
+        if (!succeeded || invocation.correlated() || invocation.vetoed()) {
             return;
         }
         publishCompletion(
@@ -156,14 +156,19 @@ public final class ParameterLifecycleCoordinator implements AutoCloseable {
 
     private void setValueGuarded(
             final Parameter parameter, final float requestedValue, final Consumer<Float> nativeOperation) {
-        final float effectiveValue = transformBefore(parameter, requestedValue);
+        final RuntimeEventBroker.TransformResult<Float> result = transformBefore(parameter, requestedValue);
+        if (result.isCancelled()) {
+            return;
+        }
+        final float effectiveValue = result.value();
         final float oldValue = parameter.getValue();
         nativeOperation.accept(effectiveValue);
         final float finalValue = parameter.getValue();
         publishCompletion(parameter, oldValue, finalValue);
     }
 
-    private float transformBefore(final Parameter parameter, final float requestedValue) {
+    private RuntimeEventBroker.TransformResult<Float> transformBefore(
+            final Parameter parameter, final float requestedValue) {
         float effectiveValue = requestedValue;
         for (LifecycleRegistrationSupport.Registration<PluginHooks> registration : registrations.registrations()) {
             final PluginHooks plugin = registration.plugin();
@@ -186,10 +191,10 @@ public final class ParameterLifecycleCoordinator implements AutoCloseable {
         }
         final RuntimeEventBroker broker = registrations.eventBroker();
         if (broker == null || !broker.hasObserversFor(ParameterValueEvent.Before.class)) {
-            return effectiveValue;
+            return new RuntimeEventBroker.TransformResult<>(effectiveValue, java.util.Optional.empty());
         }
         final Parameter detached = DetachedParameter.capture(parameter, parameter.getValue());
-        return broker.publishRuntimeTransform(
+        return broker.publishRuntimeCancellableTransform(
                 ParameterValueEvent.Before.class,
                 effectiveValue,
                 candidate -> {
@@ -342,7 +347,8 @@ public final class ParameterLifecycleCoordinator implements AutoCloseable {
         }
     }
 
-    record NativeInvocation(Parameter parameter, float effectiveValue, float oldValue, boolean correlated) {
+    record NativeInvocation(
+            Parameter parameter, float effectiveValue, float oldValue, boolean correlated, boolean vetoed) {
         NativeInvocation {
             parameter = Objects.requireNonNull(parameter, "parameter");
         }

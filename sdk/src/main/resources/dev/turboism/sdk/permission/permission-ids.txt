@@ -27,6 +27,8 @@ turboism.ui.appearance.observe
 turboism.config.plugin.read
 turboism.config.plugin.write
 turboism.cubism.project.read
+turboism.cubism.project.intercept
+turboism.cubism.editor.intercept
 turboism.cubism.model.read
 turboism.cubism.model.write
 turboism.cubism.edit
@@ -36,11 +38,13 @@ turboism.cubism.mesh.automesh.contribute
 turboism.cubism.model.observe
 turboism.cubism.model.intercept
 turboism.cubism.backup.observe
+turboism.cubism.backup.intercept
 turboism.cubism.selection.observe
 turboism.ui.scene-table.observe
 turboism.cubism.log.observe
 turboism.performance.sample.observe
 turboism.action.invocation.observe
+turboism.action.invocation.intercept
 turboism.plugin.lifecycle.observe
 turboism.cubism.recent-file.read
 turboism.ui.recent-preview.contribute

@@ -35,6 +35,7 @@ public sealed interface PluginConfigChangedEvent extends TurboismEvent
         private final String pluginId;
         private final String documentPath;
         private final Optional<String> key;
+        private final CallbackScope callbackScope;
         private volatile String cancellationReason;
 
         /**
@@ -43,9 +44,34 @@ public sealed interface PluginConfigChangedEvent extends TurboismEvent
          * @param key the written key, empty for a whole-document write
          */
         public Before(final String pluginId, final String documentPath, final Optional<String> key) {
+            this(pluginId, documentPath, key, null);
+        }
+
+        private Before(
+                final String pluginId,
+                final String documentPath,
+                final Optional<String> key,
+                final CallbackScope callbackScope) {
             this.pluginId = ConfigContracts.requireText(pluginId, "pluginId");
             this.documentPath = ConfigContracts.requireText(documentPath, "documentPath");
             this.key = Objects.requireNonNull(key, "key");
+            this.callbackScope = callbackScope;
+        }
+
+        /**
+         * Opens one Runtime-controlled callback scope for a synchronous configuration veto.
+         *
+         * <p>Each subscriber receives a distinct event instance. {@link #cancel(String)} is valid
+         * only on the opening thread and only until the returned scope is closed.</p>
+         *
+         * @param pluginId the plugin whose configuration is being written, never blank
+         * @param documentPath the document-relative configuration path, never blank
+         * @param key the written key, empty for a whole-document write
+         * @return the callback scope and its event
+         */
+        public static Callback openCallback(
+                final String pluginId, final String documentPath, final Optional<String> key) {
+            return new Callback(pluginId, documentPath, key);
         }
 
         @Override
@@ -65,6 +91,9 @@ public sealed interface PluginConfigChangedEvent extends TurboismEvent
 
         @Override
         public void cancel(final String reason) {
+            if (callbackScope != null) {
+                callbackScope.requireOpen();
+            }
             if (cancellationReason != null) {
                 return;
             }
@@ -79,6 +108,52 @@ public sealed interface PluginConfigChangedEvent extends TurboismEvent
         @Override
         public Optional<String> cancellationReason() {
             return Optional.ofNullable(cancellationReason);
+        }
+
+        /** One Runtime-owned mutable callback scope. */
+        public static final class Callback implements AutoCloseable {
+            private final CallbackScope scope = new CallbackScope(Thread.currentThread());
+            private final Before event;
+
+            private Callback(final String pluginId, final String documentPath, final Optional<String> key) {
+                event = new Before(pluginId, documentPath, key, scope);
+            }
+
+            /**
+             * Returns the cancellable event while this callback scope remains open.
+             *
+             * @return the event
+             */
+            public Before event() {
+                scope.requireOpen();
+                return event;
+            }
+
+            @Override
+            public void close() {
+                scope.close();
+            }
+        }
+
+        private static final class CallbackScope {
+            private final Thread ownerThread;
+            private boolean open = true;
+
+            private CallbackScope(final Thread ownerThread) {
+                this.ownerThread = ownerThread;
+            }
+
+            private void requireOpen() {
+                if (!open || Thread.currentThread() != ownerThread) {
+                    throw new IllegalStateException(
+                            "Plugin config before-event cancellation is outside its callback scope.");
+                }
+            }
+
+            private void close() {
+                requireOpen();
+                open = false;
+            }
         }
     }
 

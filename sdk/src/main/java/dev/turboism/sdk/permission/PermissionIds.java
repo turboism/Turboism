@@ -67,6 +67,10 @@ public final class PermissionIds {
     public static final String TURBOISM_CONFIG_PLUGIN_WRITE = "turboism.config.plugin.write";
     /** Constant for turboism cubism project read. */
     public static final String TURBOISM_CUBISM_PROJECT_READ = "turboism.cubism.project.read";
+    /** Constant for turboism cubism project intercept. */
+    public static final String TURBOISM_CUBISM_PROJECT_INTERCEPT = "turboism.cubism.project.intercept";
+    /** Constant for turboism cubism editor intercept. */
+    public static final String TURBOISM_CUBISM_EDITOR_INTERCEPT = "turboism.cubism.editor.intercept";
     /** Constant for turboism cubism model read. */
     public static final String TURBOISM_CUBISM_MODEL_READ = "turboism.cubism.model.read";
     /** Constant for turboism cubism model write. */
@@ -85,6 +89,8 @@ public final class PermissionIds {
     public static final String TURBOISM_CUBISM_MODEL_INTERCEPT = "turboism.cubism.model.intercept";
     /** Constant for turboism cubism backup observe. */
     public static final String TURBOISM_CUBISM_BACKUP_OBSERVE = "turboism.cubism.backup.observe";
+    /** Constant for turboism cubism backup intercept. */
+    public static final String TURBOISM_CUBISM_BACKUP_INTERCEPT = "turboism.cubism.backup.intercept";
     /** Constant for turboism cubism selection observe. */
     public static final String TURBOISM_CUBISM_SELECTION_OBSERVE = "turboism.cubism.selection.observe";
     /** Constant for turboism UI scene table observe. */
@@ -95,6 +101,8 @@ public final class PermissionIds {
     public static final String TURBOISM_PERFORMANCE_SAMPLE_OBSERVE = "turboism.performance.sample.observe";
     /** Constant for turboism action invocation observe. */
     public static final String TURBOISM_ACTION_INVOCATION_OBSERVE = "turboism.action.invocation.observe";
+    /** Constant for turboism action invocation intercept. */
+    public static final String TURBOISM_ACTION_INVOCATION_INTERCEPT = "turboism.action.invocation.intercept";
     /** Constant for turboism plugin lifecycle observe. */
     public static final String TURBOISM_PLUGIN_LIFECYCLE_OBSERVE = "turboism.plugin.lifecycle.observe";
     /** Constant for turboism cubism recent file read. */

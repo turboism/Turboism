@@ -105,6 +105,7 @@ public final class AutoBackupCoordinator implements EditorAutoBackupService, Aut
     private final AutoBackupAdapter adapter;
     private final Consumer<BackupCompletedEvent> eventSink;
     private final Consumer<dev.turboism.sdk.event.TurboismEvent> lifecycleSink;
+    private final RuntimeEventBroker eventBroker;
     private final PermissionChecker permissions;
     private final Clock clock;
     private final long pollTimeoutMillis;
@@ -144,7 +145,9 @@ public final class AutoBackupCoordinator implements EditorAutoBackupService, Aut
                 null,
                 PermissionChecker.allowAll(),
                 RuntimeThreads.serialLane(RuntimeThreads.daemonThreadsWithFixedName(BACKUP_HOST_THREAD_NAME)),
-                Objects.requireNonNull(eventBroker, "eventBroker")::publishRuntime);
+                Objects.requireNonNull(eventBroker, "eventBroker")::publishRuntime,
+                AutoBackupCoordinator::defaultWatchService,
+                eventBroker);
     }
 
     public AutoBackupCoordinator(
@@ -164,7 +167,9 @@ public final class AutoBackupCoordinator implements EditorAutoBackupService, Aut
                 pluginTasks,
                 permissions,
                 RuntimeThreads.serialLane(RuntimeThreads.daemonThreadsWithFixedName(BACKUP_HOST_THREAD_NAME)),
-                Objects.requireNonNull(eventBroker, "eventBroker")::publishRuntime);
+                Objects.requireNonNull(eventBroker, "eventBroker")::publishRuntime,
+                AutoBackupCoordinator::defaultWatchService,
+                eventBroker);
     }
 
     AutoBackupCoordinator(
@@ -278,9 +283,36 @@ public final class AutoBackupCoordinator implements EditorAutoBackupService, Aut
             final ExecutorService hostThread,
             final Consumer<dev.turboism.sdk.event.TurboismEvent> lifecycleSink,
             final WatchServiceFactory watchServiceFactory) {
+        this(
+                adapter,
+                eventSink,
+                clock,
+                pollTimeoutMillis,
+                diagnostics,
+                pluginTasks,
+                permissions,
+                hostThread,
+                lifecycleSink,
+                watchServiceFactory,
+                null);
+    }
+
+    private AutoBackupCoordinator(
+            final AutoBackupAdapter adapter,
+            final Consumer<BackupCompletedEvent> eventSink,
+            final Clock clock,
+            final long pollTimeoutMillis,
+            final Consumer<String> diagnostics,
+            final RuntimePluginTaskScheduler pluginTasks,
+            final PermissionChecker permissions,
+            final ExecutorService hostThread,
+            final Consumer<dev.turboism.sdk.event.TurboismEvent> lifecycleSink,
+            final WatchServiceFactory watchServiceFactory,
+            final RuntimeEventBroker eventBroker) {
         this.adapter = Objects.requireNonNull(adapter, "adapter");
         this.eventSink = Objects.requireNonNull(eventSink, "eventSink");
         this.lifecycleSink = lifecycleSink;
+        this.eventBroker = eventBroker;
         this.permissions = Objects.requireNonNull(permissions, "permissions");
         this.clock = Objects.requireNonNull(clock, "clock");
         if (pollTimeoutMillis <= 0) {
@@ -505,8 +537,34 @@ public final class AutoBackupCoordinator implements EditorAutoBackupService, Aut
         }
     }
 
+    private java.util.Optional<String> checkBackupVeto(final String trigger) {
+        if (eventBroker == null) {
+            return java.util.Optional.empty();
+        }
+        return eventBroker.publishRuntimeCancellableScoped(BackupLifecycleEvent.BeforeVeto.class, () -> {
+            final BackupLifecycleEvent.BeforeVeto.Callback callback =
+                    BackupLifecycleEvent.BeforeVeto.openCallback(trigger);
+            return new RuntimeEventBroker.CancellableCallback() {
+                @Override
+                public BackupLifecycleEvent.BeforeVeto event() {
+                    return callback.event();
+                }
+
+                @Override
+                public void close() {
+                    callback.close();
+                }
+            };
+        });
+    }
+
     private BackupRunResult runBackupNow() {
         final long startedAt = clock.millis();
+        final java.util.Optional<String> veto = checkBackupVeto(TRIGGER_BACKUP_NOW);
+        if (veto.isPresent()) {
+            diagnostics.accept("backupNow:vetoed " + veto.get());
+            return new BackupRunResult(clock.millis(), List.of(), List.of());
+        }
         publishLifecycle(new BackupLifecycleEvent.Before(TRIGGER_BACKUP_NOW));
         final AutoBackupAdapter.Snapshot before = adapter.settings();
         final List<AutoBackupAdapter.Document> beforeDocuments = adapter.documents();
@@ -548,6 +606,11 @@ public final class AutoBackupCoordinator implements EditorAutoBackupService, Aut
 
     private BackupRunResult runBackupAfterSave(final ProjectContentSnapshot saved) {
         final long startedAt = clock.millis();
+        final java.util.Optional<String> veto = checkBackupVeto(TRIGGER_AFTER_SAVE);
+        if (veto.isPresent()) {
+            diagnostics.accept("backupAfterSave:vetoed " + veto.get());
+            return new BackupRunResult(clock.millis(), List.of(), List.of());
+        }
         publishLifecycle(new BackupLifecycleEvent.Before(TRIGGER_AFTER_SAVE));
         final AutoBackupAdapter.Snapshot before = adapter.settings();
         if (before.backupDir() == null) {
