@@ -11,6 +11,7 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.LongAdder;
+import java.util.function.BooleanSupplier;
 
 /**
  * Edit-mode dirty-subtree incremental evaluator and single-dispatch DAG parallel transform coordinator.
@@ -38,6 +39,8 @@ final class EditSubtreeCoordinator {
     private final AtomicLong gridMutationEpoch;
     private final AtomicLong localMeshEpoch;
     private final AtomicLong directLocalMeshEpoch;
+    private final AtomicLong topologyMutationEpoch;
+    private final BooleanSupplier topologyEpochGatingReady;
     final MutatedDeformerRegistry deformerMutationRegistry;
     final WeakIdentityMap<Object, EditModelTopologyCache> modelCaches = new WeakIdentityMap<>();
     private final ThreadLocal<Boolean> inFastPath = ThreadLocal.withInitial(() -> Boolean.FALSE);
@@ -58,6 +61,8 @@ final class EditSubtreeCoordinator {
     final LongAdder fullArrayHashes = new LongAdder();
     final LongAdder parallelDeformerLevels = new LongAdder();
     final LongAdder parallelMeshBatches = new LongAdder();
+    final LongAdder topologyEpochHits = new LongAdder();
+    final LongAdder topologyFullValidationFallbacks = new LongAdder();
 
     EditSubtreeCoordinator(final EditSubtreeHandles handles, final SubtreeParallelExecutor parallelExecutor) {
         this(
@@ -93,17 +98,78 @@ final class EditSubtreeCoordinator {
             final AtomicLong localMeshEpoch,
             final AtomicLong directLocalMeshEpoch,
             final ThreadLocal<Boolean> fastMeshTransformThread) {
+        this(
+                handles,
+                parallelExecutor,
+                meshKeyformEpoch,
+                gridMutationEpoch,
+                localMeshEpoch,
+                directLocalMeshEpoch,
+                new AtomicLong(),
+                fastMeshTransformThread,
+                () -> false);
+    }
+
+    EditSubtreeCoordinator(
+            final EditSubtreeHandles handles,
+            final SubtreeParallelExecutor parallelExecutor,
+            final AtomicLong meshKeyformEpoch,
+            final AtomicLong gridMutationEpoch,
+            final AtomicLong localMeshEpoch,
+            final AtomicLong directLocalMeshEpoch,
+            final AtomicLong topologyMutationEpoch,
+            final ThreadLocal<Boolean> fastMeshTransformThread,
+            final BooleanSupplier topologyEpochGatingReady) {
         this.h = handles;
         this.parallelExecutor = parallelExecutor;
         this.meshKeyformEpoch = meshKeyformEpoch;
         this.gridMutationEpoch = gridMutationEpoch;
         this.localMeshEpoch = localMeshEpoch;
         this.directLocalMeshEpoch = directLocalMeshEpoch;
+        this.topologyMutationEpoch = topologyMutationEpoch;
         this.fastMeshTransformThread = fastMeshTransformThread;
+        this.topologyEpochGatingReady = topologyEpochGatingReady == null ? () -> false : topologyEpochGatingReady;
         this.deformerMutationRegistry = new MutatedDeformerRegistry();
         if (parallelExecutor != null) {
             parallelExecutor.setMeshThreadMarker(fastMeshTransformThread);
         }
+    }
+
+    boolean isTopologyEpochGatingReady() {
+        try {
+            return topologyEpochGatingReady.getAsBoolean();
+        } catch (final Throwable t) {
+            FatalErrors.rethrowIfFatal(t);
+            return false;
+        }
+    }
+
+    /**
+     * Tier-2 topology validation gate: skips {@link EditModelTopologyCache#matchesFullTopology}
+     * in O(1) when topology hooks are active and neither {@code topologyMutationEpoch} nor
+     * {@code localMeshEpoch} changed since the baseline.
+     */
+    boolean validateTopologyGate(
+            final EditModelTopologyCache cache,
+            final Object model,
+            final List<?> visibleMeshesList,
+            final long startTopologyEpoch,
+            final long startLocalMeshEpoch)
+            throws Throwable {
+        if (!isTopologyEpochGatingReady()) {
+            topologyFullValidationFallbacks.increment();
+            return cache.matchesFullTopology(model, visibleMeshesList, h);
+        }
+        if (startTopologyEpoch != cache.lastTopologyMutationEpoch) {
+            topologyFullValidationFallbacks.increment();
+            return false;
+        }
+        if (startLocalMeshEpoch != cache.lastLocalMeshEpoch) {
+            topologyFullValidationFallbacks.increment();
+            return cache.matchesFullTopology(model, visibleMeshesList, h);
+        }
+        topologyEpochHits.increment();
+        return true;
     }
 
     private volatile WeakReference<EditModelTopologyCache> latestCacheRef;
@@ -209,10 +275,17 @@ final class EditSubtreeCoordinator {
                 fallbackModelUpdates.increment();
                 return false;
             }
+            final long startTopologyEpoch = topologyMutationEpoch.get();
+            final long startLocalMeshEpoch = localMeshEpoch.get();
             if (ExternalMutationVersion.read() != cache.lastExternalMutationVersion
                     || !cache.parametersUnchanged(paramSet, h)
-                    || !cache.matchesTopologyAndGlobals(
+                    || !cache.matchesGlobalsAndBoundary(
                             model, modelSource, doc, viewCtx, updCtx, ctx5, visibleMeshesList, h)) {
+                cache.validBaseline = false;
+                fallbackModelUpdates.increment();
+                return false;
+            }
+            if (!validateTopologyGate(cache, model, visibleMeshesList, startTopologyEpoch, startLocalMeshEpoch)) {
                 cache.validBaseline = false;
                 fallbackModelUpdates.increment();
                 return false;
@@ -283,6 +356,7 @@ final class EditSubtreeCoordinator {
             final long startGridEpoch = gridMutationEpoch.get();
             final long startLocalMeshEpoch = localMeshEpoch.get();
             final long startDirectMeshEpoch = directLocalMeshEpoch.get();
+            final long startTopologyEpoch = topologyMutationEpoch.get();
             final long startExternalMutationVersion = ExternalMutationVersion.read();
             cache.captureFullBaseline(
                     model,
@@ -301,6 +375,7 @@ final class EditSubtreeCoordinator {
             cache.lastGridMutationEpoch = startGridEpoch;
             cache.lastLocalMeshEpoch = startLocalMeshEpoch;
             cache.lastDirectLocalMeshEpoch = startDirectMeshEpoch;
+            cache.lastTopologyMutationEpoch = startTopologyEpoch;
             cache.lastExternalMutationVersion = startExternalMutationVersion;
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
