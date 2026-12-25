@@ -112,9 +112,9 @@ final class McpSourcePropertiesSchemas {
                 entry(
                         "description",
                         "Reads name, shortName, visibility, lock, culling, opacity, drawOrder, defaultOrder, sketch, "
-                                + "editColor, invertedMask, blendMode, alphaComposition, maskIds, multiplyColor, "
-                                + "screenColor, Part compositing flags (useOffscreen, invertClippingMask, "
-                                + "enableDrawOrderGroup on Cubism 5.3+), native labelColor, and optional palette "
+                                + "enableDrawOrderGroup, editColor, invertedMask, blendMode, alphaComposition, maskIds, "
+                                + "multiplyColor, screenColor, Part compositing flags (useOffscreen, invertClippingMask "
+                                + "on Cubism 5.3+), native labelColor, and optional palette "
                                 + "labelTextColor for up to 64 objects. Deformers also expose parents, Rotation angles "
                                 + "and scale, or Warp divisions and bezierLevels."),
                 entry("inputSchema", input),
@@ -209,9 +209,10 @@ final class McpSourcePropertiesSchemas {
                 entry("title", "Batch write object properties"),
                 entry(
                         "description",
-                        "Updates name, id (ArtMesh, Deformer, Part), shortName/defaultOrder/sketch/editColor (Part), "
+                        "Updates name, id (ArtMesh, Deformer, Part), "
+                                + "shortName/defaultOrder/sketch/enableDrawOrderGroup/editColor (Part), "
                                 + "visibility, lock, culling, opacity, drawOrder, invertedMask, Part compositing "
-                                + "(useOffscreen, invertClippingMask, enableDrawOrderGroup, colorComposition, alphaComposition, maskIds, "
+                                + "(useOffscreen, invertClippingMask, colorComposition, alphaComposition, maskIds, "
                                 + "multiplyColor, screenColor on Cubism 5.3+), Model Alias properties (Cubism 5.3+), "
                                 + "ArtMesh colorComposition and "
                                 + "alphaComposition (Cubism 5.3+), multiplyColor, screenColor, "

@@ -171,6 +171,27 @@ final class SessionModelTextures
     }
 
     @Override
+    public dev.turboism.sdk.cubism.model.ArtMeshTextureInputs rebindModelImage(
+            final dev.turboism.sdk.cubism.id.ArtMeshId target,
+            final dev.turboism.sdk.cubism.id.ModelImageId image,
+            final boolean syncSourceUvs,
+            final boolean removePreviousInputs) {
+        return host.guarded(
+                generation, () -> delegate.rebindModelImage(target, image, syncSourceUvs, removePreviousInputs));
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.model.ArtMeshTextureInputs rebindTextureAtlasRegion(
+            final dev.turboism.sdk.cubism.id.ArtMeshId target,
+            final dev.turboism.sdk.cubism.id.TextureAtlasId atlas,
+            final boolean syncSourceUvs,
+            final boolean removePreviousInputs) {
+        return host.guarded(
+                generation,
+                () -> delegate.rebindTextureAtlasRegion(target, atlas, syncSourceUvs, removePreviousInputs));
+    }
+
+    @Override
     public java.util.Optional<dev.turboism.sdk.cubism.model.ArtMeshTextureInput> textureInput(
             final dev.turboism.sdk.cubism.id.ArtMeshId target) {
         return host.guarded(generation, () -> delegate.textureInput(target));

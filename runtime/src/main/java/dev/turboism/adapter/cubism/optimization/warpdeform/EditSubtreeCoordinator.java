@@ -40,7 +40,9 @@ final class EditSubtreeCoordinator {
     private final AtomicLong localMeshEpoch;
     private final AtomicLong directLocalMeshEpoch;
     private final AtomicLong topologyMutationEpoch;
+    private final AtomicLong localDeformerEpoch;
     private final BooleanSupplier topologyEpochGatingReady;
+    private final BooleanSupplier deformerEpochGatingReady;
     final MutatedDeformerRegistry deformerMutationRegistry;
     final WeakIdentityMap<Object, EditModelTopologyCache> modelCaches = new WeakIdentityMap<>();
     private final ThreadLocal<Boolean> inFastPath = ThreadLocal.withInitial(() -> Boolean.FALSE);
@@ -63,6 +65,8 @@ final class EditSubtreeCoordinator {
     final LongAdder parallelMeshBatches = new LongAdder();
     final LongAdder topologyEpochHits = new LongAdder();
     final LongAdder topologyFullValidationFallbacks = new LongAdder();
+    final LongAdder deformerEpochFastPathHits = new LongAdder();
+    final LongAdder deformerFullScanFallbacks = new LongAdder();
 
     EditSubtreeCoordinator(final EditSubtreeHandles handles, final SubtreeParallelExecutor parallelExecutor) {
         this(
@@ -120,6 +124,32 @@ final class EditSubtreeCoordinator {
             final AtomicLong topologyMutationEpoch,
             final ThreadLocal<Boolean> fastMeshTransformThread,
             final BooleanSupplier topologyEpochGatingReady) {
+        this(
+                handles,
+                parallelExecutor,
+                meshKeyformEpoch,
+                gridMutationEpoch,
+                localMeshEpoch,
+                directLocalMeshEpoch,
+                topologyMutationEpoch,
+                new AtomicLong(),
+                fastMeshTransformThread,
+                topologyEpochGatingReady,
+                () -> false);
+    }
+
+    EditSubtreeCoordinator(
+            final EditSubtreeHandles handles,
+            final SubtreeParallelExecutor parallelExecutor,
+            final AtomicLong meshKeyformEpoch,
+            final AtomicLong gridMutationEpoch,
+            final AtomicLong localMeshEpoch,
+            final AtomicLong directLocalMeshEpoch,
+            final AtomicLong topologyMutationEpoch,
+            final AtomicLong localDeformerEpoch,
+            final ThreadLocal<Boolean> fastMeshTransformThread,
+            final BooleanSupplier topologyEpochGatingReady,
+            final BooleanSupplier deformerEpochGatingReady) {
         this.h = handles;
         this.parallelExecutor = parallelExecutor;
         this.meshKeyformEpoch = meshKeyformEpoch;
@@ -127,8 +157,10 @@ final class EditSubtreeCoordinator {
         this.localMeshEpoch = localMeshEpoch;
         this.directLocalMeshEpoch = directLocalMeshEpoch;
         this.topologyMutationEpoch = topologyMutationEpoch;
+        this.localDeformerEpoch = localDeformerEpoch;
         this.fastMeshTransformThread = fastMeshTransformThread;
         this.topologyEpochGatingReady = topologyEpochGatingReady == null ? () -> false : topologyEpochGatingReady;
+        this.deformerEpochGatingReady = deformerEpochGatingReady == null ? () -> false : deformerEpochGatingReady;
         this.deformerMutationRegistry = new MutatedDeformerRegistry();
         if (parallelExecutor != null) {
             parallelExecutor.setMeshThreadMarker(fastMeshTransformThread);
@@ -138,6 +170,15 @@ final class EditSubtreeCoordinator {
     boolean isTopologyEpochGatingReady() {
         try {
             return topologyEpochGatingReady.getAsBoolean();
+        } catch (final Throwable t) {
+            FatalErrors.rethrowIfFatal(t);
+            return false;
+        }
+    }
+
+    boolean isDeformerEpochGatingReady() {
+        try {
+            return deformerEpochGatingReady.getAsBoolean();
         } catch (final Throwable t) {
             FatalErrors.rethrowIfFatal(t);
             return false;
@@ -357,6 +398,7 @@ final class EditSubtreeCoordinator {
             final long startLocalMeshEpoch = localMeshEpoch.get();
             final long startDirectMeshEpoch = directLocalMeshEpoch.get();
             final long startTopologyEpoch = topologyMutationEpoch.get();
+            final long startLocalDeformerEpoch = localDeformerEpoch.get();
             final long startExternalMutationVersion = ExternalMutationVersion.read();
             cache.captureFullBaseline(
                     model,
@@ -376,6 +418,7 @@ final class EditSubtreeCoordinator {
             cache.lastLocalMeshEpoch = startLocalMeshEpoch;
             cache.lastDirectLocalMeshEpoch = startDirectMeshEpoch;
             cache.lastTopologyMutationEpoch = startTopologyEpoch;
+            cache.lastLocalDeformerEpoch = startLocalDeformerEpoch;
             cache.lastExternalMutationVersion = startExternalMutationVersion;
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
@@ -486,6 +529,7 @@ final class EditSubtreeCoordinator {
         final long startGridEpoch = gridMutationEpoch.get();
         final long startLocalMeshEpoch = localMeshEpoch.get();
         final long startDirectMeshEpoch = directLocalMeshEpoch.get();
+        final long startLocalDeformerEpoch = localDeformerEpoch.get();
         final boolean gridMutated = startGridEpoch != c.lastGridMutationEpoch;
         final boolean meshKfMutated = gridMutated || startMeshKfEpoch != c.lastMeshKeyformEpoch;
         IdentityHashMap<Object, Boolean> mutatedDefSources = null;
@@ -505,7 +549,14 @@ final class EditSubtreeCoordinator {
         final boolean[] dirtyDef = new boolean[nDef];
 
         if (!detectDirtyRootDeformers(
-                c, activeEditSources, checkAllDefKf, mutatedDefSources, rootDirty, needsReinterp, dirtyDef)) {
+                c,
+                activeEditSources,
+                checkAllDefKf,
+                mutatedDefSources,
+                startLocalDeformerEpoch,
+                rootDirty,
+                needsReinterp,
+                dirtyDef)) {
             return false;
         }
 
@@ -637,22 +688,21 @@ final class EditSubtreeCoordinator {
         // Update model timestamp without clearing clean siblings' parameter-outside flags.
         acc.modelSetLastUpdatedTime(model, System.currentTimeMillis());
 
-        // Canvas translations can preserve both keyform versions and position hashes.
-        for (int i = 0; i < nDef; i++) {
-            if (needsReinterp[i]) {
-                reinterpolateDeformer(
-                        resolvedDeformers[i],
-                        c.deformerParentIdx[i] >= 0,
-                        c.isWarp[i],
-                        c.isRotation[i],
-                        paramSet,
-                        updCtx);
-            }
-        }
-
         final Object canvasCoordType = h.canvasCoordType.get();
         fastMeshTransformThread.set(Boolean.TRUE);
         try {
+            // Canvas translations can preserve both keyform versions and position hashes.
+            for (int i = 0; i < nDef; i++) {
+                if (needsReinterp[i]) {
+                    reinterpolateDeformer(
+                            resolvedDeformers[i],
+                            c.deformerParentIdx[i] >= 0,
+                            c.isWarp[i],
+                            c.isRotation[i],
+                            paramSet,
+                            updCtx);
+                }
+            }
             if (dirtyDefIndices.length > 0 || dirtyMeshIndices.length > 0) {
                 if (parallelExecutor.isParallelCapable()
                         && dirtyDefIndices.length >= SubtreeParallelExecutor.MIN_PARALLEL_DEFORMERS) {
@@ -777,6 +827,7 @@ final class EditSubtreeCoordinator {
         c.lastGridMutationEpoch = startGridEpoch;
         c.lastLocalMeshEpoch = startLocalMeshEpoch;
         c.lastDirectLocalMeshEpoch = startDirectMeshEpoch;
+        c.lastLocalDeformerEpoch = startLocalDeformerEpoch;
         if (mutatedDefSources != null) {
             mutatedDefSources.clear();
         }
@@ -788,70 +839,176 @@ final class EditSubtreeCoordinator {
             final IdentityHashMap<Object, Boolean> activeEditSources,
             final boolean checkAllDefKeyforms,
             final IdentityHashMap<Object, Boolean> mutatedDefSources,
+            final long startLocalDeformerEpoch,
             final boolean[] rootDirty,
             final boolean[] needsReinterp,
             final boolean[] dirtyDef)
             throws Throwable {
-        final EditSubtreeCompiledAccessors.HostOps acc = h.acc;
-        pruneUnselected(c.selectedDeformerBaselines, activeEditSources);
-        for (int i = 0; i < c.deformers.length; i++) {
-            final Object d = EditModelTopologyCache.deref(c.deformers[i]);
-            final Object src = EditModelTopologyCache.deref(c.deformerSources[i]);
-            if (d == null || src == null) {
-                return false;
-            }
-            if (acc.deformerGetAnimatedForm(d) != null || acc.deformerGetLocalAnimatedForm(d) != null) {
-                return false;
-            }
-            if (!c.isWarp[i] && !c.isRotation[i]) {
-                return false;
-            }
-            if (c.deformerParentIdx[i] >= 0 && acc.deformerGetDeformedForm(d) == null) {
-                return false;
-            }
-            final int srcVer = acc.sourceGetUpdateVersion(src);
-            final int copiedVer = acc.deformerGetCopiedUpdateVersion(d);
-            final boolean mutatedHook = mutatedDefSources != null && mutatedDefSources.containsKey(src);
-            final boolean checkKf = checkAllDefKeyforms || activeEditSources.containsKey(src) || mutatedHook;
-            final int kfStamp = checkKf
-                    ? EditModelTopologyCache.computeKeyformVersionStamp(src, h)
-                    : c.lastDefKeyformVersionStamp[i];
-            boolean versionOrKeyformChanged = mutatedHook
-                    || srcVer != c.lastDefSourceUpdateVer[i]
-                    || copiedVer != srcVer
-                    || kfStamp != c.lastDefKeyformVersionStamp[i];
+        return detectDirtyRootDeformers(
+                c,
+                activeEditSources,
+                checkAllDefKeyforms,
+                mutatedDefSources,
+                startLocalDeformerEpoch,
+                h.acc,
+                rootDirty,
+                needsReinterp,
+                dirtyDef);
+    }
 
-            boolean formMutated = versionOrKeyformChanged || acc.deformerGetDirtyDeformedForm(d);
-            final Object form = acc.deformerGetInterpolatedForm(d);
-            if (!formMutated
-                    && (!EditModelTopologyCache.matchesWeakRef(c.lastDefInterpForm[i], form)
-                            || (form != null && acc.formGetEditVersion(form) != c.lastDefInterpEditVer[i]))) {
-                formMutated = true;
-            }
-            if (!versionOrKeyformChanged && activeEditSources.containsKey(src)) {
-                final EditModelTopologyCache.SelectedDeformerBaseline sb = c.selectedDeformerBaselines.get(src);
-                if (sb == null) {
-                    // First frame seeing this selected deformer evaluates its subtree once and records baseline.
-                    versionOrKeyformChanged = true;
-                    formMutated = true;
-                } else {
-                    final int diff = sb.diff(src, form, c.isWarp[i], c.isRotation[i], h, fullArrayHashes);
-                    if (diff == EditModelTopologyCache.SelectedDeformerBaseline.DIFF_KEYFORM) {
-                        versionOrKeyformChanged = true;
-                        formMutated = true;
-                    } else if (diff == EditModelTopologyCache.SelectedDeformerBaseline.DIFF_LOCAL) {
-                        formMutated = true;
+    boolean detectDirtyRootDeformers(
+            final EditModelTopologyCache c,
+            final IdentityHashMap<Object, Boolean> activeEditSources,
+            final boolean checkAllDefKeyforms,
+            final IdentityHashMap<Object, Boolean> mutatedDefSources,
+            final long startLocalDeformerEpoch,
+            final EditSubtreeCompiledAccessors.HostOps acc,
+            final boolean[] rootDirty,
+            final boolean[] needsReinterp,
+            final boolean[] dirtyDef)
+            throws Throwable {
+        pruneUnselected(c.selectedDeformerBaselines, activeEditSources);
+        final boolean canPrune = isDeformerEpochGatingReady()
+                && c.unsupportedDeformerCount == 0
+                && c.missingChildDeformedFormCount == 0
+                && c.animatedDeformerCount == 0
+                && !checkAllDefKeyforms
+                && startLocalDeformerEpoch == c.lastLocalDeformerEpoch;
+        if (canPrune) {
+            deformerEpochFastPathHits.increment();
+            if (!activeEditSources.isEmpty()) {
+                for (final Object activeSrc : activeEditSources.keySet()) {
+                    final int[] indices = c.deformerIndicesBySource.get(activeSrc);
+                    if (indices == null) {
+                        continue;
+                    }
+                    for (final int i : indices) {
+                        if (!detectSingleDeformerDirty(
+                                c,
+                                i,
+                                activeEditSources,
+                                false,
+                                mutatedDefSources,
+                                acc,
+                                rootDirty,
+                                needsReinterp,
+                                dirtyDef)) {
+                            return false;
+                        }
                     }
                 }
             }
-            // Canvas edits can change descendant geometry without changing local forms or keyform versions.
-            final boolean refreshCanvas = c.lastEditing && c.isWarp[i] && activeEditSources.containsKey(src);
-            if (formMutated || refreshCanvas) {
-                rootDirty[i] = true;
-                dirtyDef[i] = true;
-                needsReinterp[i] = versionOrKeyformChanged
-                        || !(boolean) h.updaterOptimizeUpdateParam.invokeExact(h.updaterInstance.get());
+            if (mutatedDefSources != null && !mutatedDefSources.isEmpty()) {
+                for (final Object mutatedSrc : mutatedDefSources.keySet()) {
+                    if (activeEditSources.containsKey(mutatedSrc)) {
+                        continue;
+                    }
+                    final int[] indices = c.deformerIndicesBySource.get(mutatedSrc);
+                    if (indices == null) {
+                        continue;
+                    }
+                    for (final int i : indices) {
+                        if (!detectSingleDeformerDirty(
+                                c,
+                                i,
+                                activeEditSources,
+                                false,
+                                mutatedDefSources,
+                                acc,
+                                rootDirty,
+                                needsReinterp,
+                                dirtyDef)) {
+                            return false;
+                        }
+                    }
+                }
             }
+            return true;
+        }
+        deformerFullScanFallbacks.increment();
+        for (int i = 0; i < c.deformers.length; i++) {
+            if (!detectSingleDeformerDirty(
+                    c,
+                    i,
+                    activeEditSources,
+                    checkAllDefKeyforms,
+                    mutatedDefSources,
+                    acc,
+                    rootDirty,
+                    needsReinterp,
+                    dirtyDef)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private boolean detectSingleDeformerDirty(
+            final EditModelTopologyCache c,
+            final int i,
+            final IdentityHashMap<Object, Boolean> activeEditSources,
+            final boolean checkAllDefKeyforms,
+            final IdentityHashMap<Object, Boolean> mutatedDefSources,
+            final EditSubtreeCompiledAccessors.HostOps acc,
+            final boolean[] rootDirty,
+            final boolean[] needsReinterp,
+            final boolean[] dirtyDef)
+            throws Throwable {
+        final Object d = EditModelTopologyCache.deref(c.deformers[i]);
+        final Object src = EditModelTopologyCache.deref(c.deformerSources[i]);
+        if (d == null || src == null) {
+            return false;
+        }
+        if (acc.deformerGetAnimatedForm(d) != null || acc.deformerGetLocalAnimatedForm(d) != null) {
+            return false;
+        }
+        if (!c.isWarp[i] && !c.isRotation[i]) {
+            return false;
+        }
+        if (c.deformerParentIdx[i] >= 0 && acc.deformerGetDeformedForm(d) == null) {
+            return false;
+        }
+        final int srcVer = acc.sourceGetUpdateVersion(src);
+        final int copiedVer = acc.deformerGetCopiedUpdateVersion(d);
+        final boolean mutatedHook = mutatedDefSources != null && mutatedDefSources.containsKey(src);
+        final boolean checkKf = checkAllDefKeyforms || activeEditSources.containsKey(src) || mutatedHook;
+        final int kfStamp =
+                checkKf ? EditModelTopologyCache.computeKeyformVersionStamp(src, acc) : c.lastDefKeyformVersionStamp[i];
+        boolean versionOrKeyformChanged = mutatedHook
+                || srcVer != c.lastDefSourceUpdateVer[i]
+                || copiedVer != srcVer
+                || kfStamp != c.lastDefKeyformVersionStamp[i];
+
+        boolean formMutated = versionOrKeyformChanged || acc.deformerGetDirtyDeformedForm(d);
+        final Object form = acc.deformerGetInterpolatedForm(d);
+        if (!formMutated
+                && (!EditModelTopologyCache.matchesWeakRef(c.lastDefInterpForm[i], form)
+                        || (form != null && acc.formGetEditVersion(form) != c.lastDefInterpEditVer[i]))) {
+            formMutated = true;
+        }
+        if (!versionOrKeyformChanged && activeEditSources.containsKey(src)) {
+            final EditModelTopologyCache.SelectedDeformerBaseline sb = c.selectedDeformerBaselines.get(src);
+            if (sb == null) {
+                // First frame seeing this selected deformer evaluates its subtree once and records baseline.
+                versionOrKeyformChanged = true;
+                formMutated = true;
+            } else {
+                final int diff = sb.diff(src, form, c.isWarp[i], c.isRotation[i], h, fullArrayHashes);
+                if (diff == EditModelTopologyCache.SelectedDeformerBaseline.DIFF_KEYFORM) {
+                    versionOrKeyformChanged = true;
+                    formMutated = true;
+                } else if (diff == EditModelTopologyCache.SelectedDeformerBaseline.DIFF_LOCAL) {
+                    formMutated = true;
+                }
+            }
+        }
+        // Canvas edits can change descendant geometry without changing local forms or keyform versions.
+        final boolean refreshCanvas = c.lastEditing && c.isWarp[i] && activeEditSources.containsKey(src);
+        if (formMutated || refreshCanvas) {
+            rootDirty[i] = true;
+            dirtyDef[i] = true;
+            needsReinterp[i] = versionOrKeyformChanged
+                    || (h != null && !(boolean) h.updaterOptimizeUpdateParam.invokeExact(h.updaterInstance.get()));
         }
         return true;
     }

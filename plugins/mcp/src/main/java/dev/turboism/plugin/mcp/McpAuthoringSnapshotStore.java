@@ -1,8 +1,10 @@
 package dev.turboism.plugin.mcp;
 
+import dev.turboism.sdk.cubism.model.AliasAuthoringSnapshot;
 import dev.turboism.sdk.cubism.model.ArtMeshAuthoringSnapshot;
 import dev.turboism.sdk.cubism.model.ArtMeshEvaluationSnapshot;
 import dev.turboism.sdk.cubism.model.ArtPathAuthoringSnapshot;
+import dev.turboism.sdk.cubism.model.PartAuthoringSnapshot;
 import dev.turboism.sdk.cubism.model.RotationAuthoringSnapshot;
 import dev.turboism.sdk.cubism.model.WarpAuthoringSnapshot;
 import dev.turboism.sdk.cubism.model.WarpEvaluationSnapshot;
@@ -59,6 +61,8 @@ final class McpAuthoringSnapshotStore {
                 || nativeSnapshot instanceof ArtPathAuthoringSnapshot
                 || nativeSnapshot instanceof WarpAuthoringSnapshot
                 || nativeSnapshot instanceof RotationAuthoringSnapshot
+                || nativeSnapshot instanceof PartAuthoringSnapshot
+                || nativeSnapshot instanceof AliasAuthoringSnapshot
                 || nativeSnapshot instanceof ArtMeshEvaluationSnapshot
                 || nativeSnapshot instanceof WarpEvaluationSnapshot))
             throw new IllegalArgumentException("Unsupported native authoring snapshot type");

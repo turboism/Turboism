@@ -8,9 +8,11 @@ import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.DocumentSnapshot;
 import dev.turboism.sdk.cubism.ModelSnapshot;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
+import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.ModelImageId;
 import dev.turboism.sdk.cubism.id.RawImageId;
 import dev.turboism.sdk.cubism.id.TextureAtlasId;
+import dev.turboism.sdk.cubism.model.ArtMeshTextureInputs;
 import dev.turboism.sdk.cubism.model.AtlasPageAppendPlan;
 import dev.turboism.sdk.cubism.model.AtlasTexture;
 import dev.turboism.sdk.cubism.model.CubismModel;
@@ -19,10 +21,12 @@ import dev.turboism.sdk.cubism.model.ModelImageGroup;
 import dev.turboism.sdk.cubism.model.ModelImagePlacement;
 import dev.turboism.sdk.cubism.model.ModelTextures;
 import dev.turboism.sdk.cubism.model.RawTexture;
+import dev.turboism.sdk.cubism.model.TextureInputBinding;
 import dev.turboism.sdk.json.Json;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -63,6 +67,7 @@ final class McpTextureDomain {
     private static final String OP_RESIZE_TEXTURE_ATLAS = "resize_texture_atlas";
     private static final String OP_REMOVE_TEXTURE_ATLAS = "remove_texture_atlas";
     private static final String OP_REMOVE_RAW_IMAGE = "remove_raw_image";
+    private static final String OP_REBIND_ARTMESH_TEXTURE_INPUT = "rebind_artmesh_texture_input";
 
     private final CubismFacade cubism;
 
@@ -298,6 +303,7 @@ final class McpTextureDomain {
                 case OP_RESIZE_TEXTURE_ATLAS -> executeResizeTextureAtlas(arguments, current);
                 case OP_REMOVE_TEXTURE_ATLAS -> executeRemoveTextureAtlas(arguments, current);
                 case OP_REMOVE_RAW_IMAGE -> executeRemoveRawImage(arguments, current);
+                case OP_REBIND_ARTMESH_TEXTURE_INPUT -> executeRebindArtMeshTextureInput(arguments, current);
                 default ->
                     writeFailure(
                             "INVALID_ARGUMENT",
@@ -308,7 +314,8 @@ final class McpTextureDomain {
                                     + OP_APPEND_TEXTURE_ATLAS_PAGES + ", "
                                     + OP_RESIZE_TEXTURE_ATLAS + ", "
                                     + OP_REMOVE_TEXTURE_ATLAS + ", "
-                                    + OP_REMOVE_RAW_IMAGE);
+                                    + OP_REMOVE_RAW_IMAGE + ", "
+                                    + OP_REBIND_ARTMESH_TEXTURE_INPUT);
             };
         } catch (TextureWriteException rejected) {
             return writeFailure(rejected.code, rejected.getMessage());
@@ -339,6 +346,9 @@ final class McpTextureDomain {
         ok.put("outcome", "APPLIED");
         ok.put("retryable", false);
         ok.put("postState", refreshed);
+        if (OP_REBIND_ARTMESH_TEXTURE_INPUT.equals(operation)) {
+            ok.put("stateToken", UUID.randomUUID().toString());
+        }
         return ok;
     }
 
@@ -662,6 +672,130 @@ final class McpTextureDomain {
         return preview;
     }
 
+    private Map<String, Object> executeRebindArtMeshTextureInput(
+            final Map<String, Object> arguments, final CurrentSnapshot current) {
+        only(
+                arguments,
+                "expectedState",
+                "operation",
+                "artMeshId",
+                "targetKind",
+                "modelImageId",
+                "textureAtlasId",
+                "syncSourceUvs",
+                "removePreviousInputs");
+        final String artMeshId = boundedString(arguments, "artMeshId", MAX_ID_LENGTH, "artMeshId");
+        if (artMeshId.isBlank()) {
+            throw new TextureWriteException("INVALID_ARGUMENT", "artMeshId must not be blank");
+        }
+        final String targetKind = boundedString(arguments, "targetKind", MAX_NAME_LENGTH, "targetKind");
+        final boolean syncSourceUvs = optionalBoolean(arguments, "syncSourceUvs", true);
+        final boolean removePreviousInputs = optionalBoolean(arguments, "removePreviousInputs", false);
+        final String receipt = UUID.randomUUID().toString();
+        final ArtMeshTextureInputs updated;
+        switch (targetKind) {
+            case "model_image" -> {
+                if (arguments.get("textureAtlasId") != null) {
+                    throw new TextureWriteException(
+                            "INVALID_ARGUMENT", "textureAtlasId must not be provided when targetKind is model_image");
+                }
+                final String modelImageId = boundedString(arguments, "modelImageId", MAX_ID_LENGTH, "modelImageId");
+                if (modelImageId.isBlank()) {
+                    throw new TextureWriteException("INVALID_ARGUMENT", "modelImageId must not be blank");
+                }
+                if (locateModelImage(current, modelImageId).isEmpty()) {
+                    throw new TextureWriteException("UNKNOWN_TARGET", "No model image with id '" + modelImageId + "'");
+                }
+                try {
+                    updated = current.textures()
+                            .rebindModelImage(
+                                    new ArtMeshId(artMeshId),
+                                    new ModelImageId(modelImageId),
+                                    syncSourceUvs,
+                                    removePreviousInputs);
+                } catch (NoSuchElementException missing) {
+                    throw new TextureWriteException("UNKNOWN_TARGET", missing.getMessage());
+                } catch (IllegalArgumentException invalid) {
+                    throw new TextureWriteException("INVALID_ARGUMENT", invalid.getMessage());
+                } catch (RuntimeException failure) {
+                    throw new TextureWriteException(
+                            nativeFailureCode(failure),
+                            "Native rebindModelImage did not complete normally; do not retry automatically");
+                }
+            }
+            case "texture_atlas_region" -> {
+                if (arguments.get("modelImageId") != null) {
+                    throw new TextureWriteException(
+                            "INVALID_ARGUMENT",
+                            "modelImageId must not be provided when targetKind is texture_atlas_region");
+                }
+                final String textureAtlasId =
+                        boundedString(arguments, "textureAtlasId", MAX_ID_LENGTH, "textureAtlasId");
+                if (textureAtlasId.isBlank()) {
+                    throw new TextureWriteException("INVALID_ARGUMENT", "textureAtlasId must not be blank");
+                }
+                if (locateAtlas(current, textureAtlasId).isEmpty()) {
+                    throw new TextureWriteException(
+                            "UNKNOWN_TARGET", "No texture atlas with id '" + textureAtlasId + "'");
+                }
+                try {
+                    updated = current.textures()
+                            .rebindTextureAtlasRegion(
+                                    new ArtMeshId(artMeshId),
+                                    new TextureAtlasId(textureAtlasId),
+                                    syncSourceUvs,
+                                    removePreviousInputs);
+                } catch (NoSuchElementException missing) {
+                    throw new TextureWriteException("UNKNOWN_TARGET", missing.getMessage());
+                } catch (IllegalArgumentException invalid) {
+                    throw new TextureWriteException("INVALID_ARGUMENT", invalid.getMessage());
+                } catch (RuntimeException failure) {
+                    throw new TextureWriteException(
+                            nativeFailureCode(failure),
+                            "Native rebindTextureAtlasRegion did not complete normally; do not retry automatically");
+                }
+            }
+            default ->
+                throw new TextureWriteException(
+                        "INVALID_ARGUMENT", "targetKind must be either model_image or texture_atlas_region");
+        }
+        final Map<String, Object> preview = new LinkedHashMap<>();
+        preview.put("ok", true);
+        preview.put("operation", OP_REBIND_ARTMESH_TEXTURE_INPUT);
+        preview.put("receipt", receipt);
+        preview.put("artMeshId", updated.id().value());
+        preview.put("textureInputs", projectArtMeshTextureInputs(updated));
+        preview.put("diagnosticId", "mcp.textures.write.applied");
+        return preview;
+    }
+
+    private static Map<String, Object> projectArtMeshTextureInputs(final ArtMeshTextureInputs snapshot) {
+        final List<Map<String, Object>> projectedInputs = snapshot.inputs().stream()
+                .map(McpTextureDomain::projectTextureInputBinding)
+                .toList();
+        final Map<String, Object> projected = new LinkedHashMap<>();
+        projected.put("artMeshId", snapshot.id().value());
+        projected.put(
+                "currentInputIndex",
+                snapshot.currentInputIndex().isPresent()
+                        ? snapshot.currentInputIndex().getAsInt()
+                        : null);
+        projected.put("inputs", projectedInputs);
+        return projected;
+    }
+
+    private static Map<String, Object> projectTextureInputBinding(final TextureInputBinding binding) {
+        final Map<String, Object> projected = new LinkedHashMap<>();
+        projected.put("kind", binding.kind().name());
+        projected.put(
+                "modelImageId", binding.modelImageId().map(ModelImageId::value).orElse(null));
+        projected.put(
+                "textureAtlasId",
+                binding.textureAtlasId().map(TextureAtlasId::value).orElse(null));
+        projected.put("resolutionState", binding.resolutionState().name());
+        return projected;
+    }
+
     private static Optional<ResolvedModelImage> locateModelImage(final CurrentSnapshot current, final String id) {
         for (ModelImageGroup group : current.textures().modelImageGroups()) {
             for (ModelImageEntry entry : group.modelImages()) {
@@ -912,7 +1046,8 @@ final class McpTextureDomain {
                                 OP_APPEND_TEXTURE_ATLAS_PAGES,
                                 OP_RESIZE_TEXTURE_ATLAS,
                                 OP_REMOVE_TEXTURE_ATLAS,
-                                OP_REMOVE_RAW_IMAGE)
+                                OP_REMOVE_RAW_IMAGE,
+                                OP_REBIND_ARTMESH_TEXTURE_INPUT)
                         .stream()
                         .map(operation -> McpVersionSupport.OperationSupport.available(
                                 operation,
@@ -1008,6 +1143,17 @@ final class McpTextureDomain {
                         entry("id", idField),
                         entry("confirmDelete", confirmDelete)),
                 List.of("operation", "expectedState", "id"));
+        final Map<String, Object> rebindArtMesh = object(
+                linked(
+                        entry("operation", enumSchema(List.of(OP_REBIND_ARTMESH_TEXTURE_INPUT))),
+                        entry("expectedState", state),
+                        entry("artMeshId", idField),
+                        entry("targetKind", enumSchema(List.of("model_image", "texture_atlas_region"))),
+                        entry("modelImageId", idField),
+                        entry("textureAtlasId", idField),
+                        entry("syncSourceUvs", linked(entry("type", "boolean"))),
+                        entry("removePreviousInputs", linked(entry("type", "boolean")))),
+                List.of("operation", "expectedState", "artMeshId", "targetKind"));
         return linked(
                 entry("type", "object"),
                 entry(
@@ -1027,7 +1173,8 @@ final class McpTextureDomain {
                                                                 OP_APPEND_TEXTURE_ATLAS_PAGES,
                                                                 OP_RESIZE_TEXTURE_ATLAS,
                                                                 OP_REMOVE_TEXTURE_ATLAS,
-                                                                OP_REMOVE_RAW_IMAGE)))))),
+                                                                OP_REMOVE_RAW_IMAGE,
+                                                                OP_REBIND_ARTMESH_TEXTURE_INPUT)))))),
                 entry("required", List.of("expectedState", "operation")),
                 entry(
                         "oneOf",
@@ -1038,7 +1185,8 @@ final class McpTextureDomain {
                                 appendAtlasPages,
                                 resizeAtlas,
                                 removeAtlas,
-                                removeRaw)));
+                                removeRaw,
+                                rebindArtMesh)));
     }
 
     private static Map<String, Object> readOutputSchema() {
@@ -1167,7 +1315,12 @@ final class McpTextureDomain {
                         entry("pageCount", linked(entry("type", "integer"), entry("minimum", 1))),
                         entry("pageWidth", linked(entry("type", "integer"), entry("minimum", 1))),
                         entry("pageHeight", linked(entry("type", "integer"), entry("minimum", 1))),
-                        entry("placementCount", linked(entry("type", "integer"), entry("minimum", 0)))),
+                        entry("placementCount", linked(entry("type", "integer"), entry("minimum", 0))),
+                        entry("artMeshId", idField),
+                        entry(
+                                "stateToken",
+                                linked(entry("type", "string"), entry("minLength", 1), entry("maxLength", 256))),
+                        entry("textureInputs", artMeshTextureInputsSchema())),
                 List.of("ok", "operation", "receipt", "outcome", "retryable", "postState"));
         final Map<String, Object> okWithWarning = object(
                 linked(
@@ -1192,7 +1345,9 @@ final class McpTextureDomain {
                         entry("pageCount", linked(entry("type", "integer"), entry("minimum", 1))),
                         entry("pageWidth", linked(entry("type", "integer"), entry("minimum", 1))),
                         entry("pageHeight", linked(entry("type", "integer"), entry("minimum", 1))),
-                        entry("placementCount", linked(entry("type", "integer"), entry("minimum", 0)))),
+                        entry("placementCount", linked(entry("type", "integer"), entry("minimum", 0))),
+                        entry("artMeshId", idField),
+                        entry("textureInputs", artMeshTextureInputsSchema())),
                 List.of("ok", "operation", "receipt", "outcome", "retryable", "postState", "readbackWarning"));
         final Map<String, Object> failure = object(
                 linked(
@@ -1323,6 +1478,34 @@ final class McpTextureDomain {
                         entry("atlasVersion", linked(entry("type", "integer"))),
                         entry("modelImageCount", linked(entry("type", "integer"), entry("minimum", 0)))),
                 List.of("id", "name", "width", "height", "atlasVersion", "modelImageCount"));
+    }
+
+    private static Map<String, Object> artMeshTextureInputsSchema() {
+        final Map<String, Object> nullableId =
+                linked(entry("type", List.of("string", "null")), entry("maxLength", MAX_ID_LENGTH));
+        final Map<String, Object> inputItem = object(
+                linked(
+                        entry("kind", enumSchema(List.of("MODEL_IMAGE", "ATLAS", "UNKNOWN"))),
+                        entry("modelImageId", nullableId),
+                        entry("textureAtlasId", nullableId),
+                        entry("resolutionState", enumSchema(List.of("RESOLVED", "UNKNOWN", "UNAVAILABLE")))),
+                List.of("kind", "modelImageId", "textureAtlasId", "resolutionState"));
+        return object(
+                linked(
+                        entry(
+                                "artMeshId",
+                                linked(
+                                        entry("type", "string"),
+                                        entry("minLength", 1),
+                                        entry("maxLength", MAX_ID_LENGTH))),
+                        entry("currentInputIndex", linked(entry("type", List.of("integer", "null")))),
+                        entry(
+                                "inputs",
+                                linked(
+                                        entry("type", "array"),
+                                        entry("maxItems", MAX_ITEMS),
+                                        entry("items", inputItem)))),
+                List.of("artMeshId", "currentInputIndex", "inputs"));
     }
 
     // ---- state helpers ------------------------------------------------------
