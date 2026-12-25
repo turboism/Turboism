@@ -37,14 +37,16 @@ import java.util.function.Consumer;
  *       {@code workersRoot}, blocking external outbound network access unless
  *       {@code turboism.network.fetch} is declared, and denying {@code process-fork} and
  *       {@code process-exec} unless {@code turboism.process.run} is declared.</li>
- *   <li>Linux: enforces kernel Landlock + {@code PR_SET_NO_NEW_PRIVS} in {@code turboism._runtime}
- *       or wraps with {@code bwrap} (hiding sibling workers under {@code workersRoot}, mounting
- *       {@code sdkDir} read-only, binding only the isolated per-worker directory and declared
- *       {@code extraWriteRoots} read-write, and passing {@code --unshare-net} for Unix domain
- *       socket IPC when {@code turboism.network.fetch} is absent). Reports {@code osConfined=false}
- *       whenever outbound network access remains open without {@code turboism.network.fetch} (such
- *       as Landlock ABI &lt; v4 without {@code bwrap} or loopback TCP fallback without Landlock
- *       ABI &gt;= v4 port-scoped TCP rules).</li>
+ *   <li>Linux: prefers {@code bwrap} mount namespace isolation when available (hiding sibling
+ *       workers under {@code workersRoot}, mounting {@code sdkDir} and
+ *       {@code readOnlyProtectedRoots} read-only, binding only the isolated per-worker directory
+ *       and declared {@code extraWriteRoots} read-write, and passing {@code --unshare-net} for
+ *       Unix domain socket IPC when {@code turboism.network.fetch} is absent), and falls back to
+ *       kernel Landlock + {@code PR_SET_NO_NEW_PRIVS} in {@code turboism._runtime} (or uses
+ *       Landlock ABI &gt;= v4 port-scoped TCP rules for loopback TCP IPC). Reports
+ *       {@code osConfined=false} whenever outbound network access remains open without
+ *       {@code turboism.network.fetch} (such as Landlock ABI &lt; v4 without {@code bwrap} or
+ *       loopback TCP fallback without Landlock ABI &gt;= v4 port-scoped TCP rules).</li>
  *   <li>Windows: restricts per-worker directory ACLs to the current user via
  *       {@link AclFileAttributeView} and attaches the worker to a host-owned Win32 Job Object
  *       ({@code JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE} and {@code JOB_OBJECT_LIMIT_ACTIVE_PROCESS=1}
@@ -605,10 +607,6 @@ final class PythonWorkerSandbox {
         final boolean networkIsolationRequired = !effective.allowNetworkFetch();
 
         if (!networkIsolationRequired) {
-            if (landlockListed) {
-                env.put(ENV_OS_SANDBOX_BACKEND, "linux-landlock");
-                return new PreparedLaunch(baseCommand, Map.copyOf(env), "linux-landlock", true);
-            }
             if (bwrap.isPresent()) {
                 final List<String> wrapped = buildLinuxBwrapCommand(
                         bwrap.get(),
@@ -621,6 +619,10 @@ final class PythonWorkerSandbox {
                         effective);
                 env.put(ENV_OS_SANDBOX_BACKEND, "linux-bwrap");
                 return new PreparedLaunch(wrapped, Map.copyOf(env), "linux-bwrap", true);
+            }
+            if (landlockListed) {
+                env.put(ENV_OS_SANDBOX_BACKEND, "linux-landlock");
+                return new PreparedLaunch(baseCommand, Map.copyOf(env), "linux-landlock", true);
             }
             return handleUnavailable(
                     baseCommand,
@@ -647,10 +649,6 @@ final class PythonWorkerSandbox {
             diagnostics.accept(
                     "SECURITY WARNING: " + reason
                             + "; enforcing available filesystem confinement with PEP 578 audit hook and reporting osConfined=false.");
-            if (landlockListed) {
-                env.put(ENV_OS_SANDBOX_BACKEND, "linux-landlock");
-                return new PreparedLaunch(baseCommand, Map.copyOf(env), "linux-landlock", false);
-            }
             if (bwrap.isPresent()) {
                 final List<String> wrapped = buildLinuxBwrapCommand(
                         bwrap.get(),
@@ -664,20 +662,25 @@ final class PythonWorkerSandbox {
                 env.put(ENV_OS_SANDBOX_BACKEND, "linux-bwrap");
                 return new PreparedLaunch(wrapped, Map.copyOf(env), "linux-bwrap", false);
             }
+            if (landlockListed) {
+                env.put(ENV_OS_SANDBOX_BACKEND, "linux-landlock");
+                return new PreparedLaunch(baseCommand, Map.copyOf(env), "linux-landlock", false);
+            }
             env.put(ENV_OS_SANDBOX_BACKEND, "audit-hook-only");
             return new PreparedLaunch(baseCommand, Map.copyOf(env), "audit-hook-only", false);
         }
 
-        // Unix domain socket IPC with network isolation required.
-        if (landlockListed && landlockSupportsNetwork) {
-            env.put(ENV_OS_SANDBOX_BACKEND, "linux-landlock");
-            return new PreparedLaunch(baseCommand, Map.copyOf(env), "linux-landlock", true);
-        }
+        // Unix domain socket IPC with network isolation required: prefer bwrap mount+net namespace
+        // isolation so sibling workers are hidden and read-only roots are kernel-mounted read-only.
         if (bwrap.isPresent()) {
             final List<String> wrapped = buildLinuxBwrapCommand(
                     bwrap.get(), baseCommand, workspace, sdkDir, unixSocketDir, workersRoot, endpointUri, effective);
             env.put(ENV_OS_SANDBOX_BACKEND, "linux-bwrap");
             return new PreparedLaunch(wrapped, Map.copyOf(env), "linux-bwrap", true);
+        }
+        if (landlockListed && landlockSupportsNetwork) {
+            env.put(ENV_OS_SANDBOX_BACKEND, "linux-landlock");
+            return new PreparedLaunch(baseCommand, Map.copyOf(env), "linux-landlock", true);
         }
         if (landlockListed) {
             final String reason = "Linux Landlock ABI < v4 does not restrict TCP connections and bwrap is unavailable";

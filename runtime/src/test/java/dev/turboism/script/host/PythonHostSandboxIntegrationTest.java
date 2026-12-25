@@ -1502,6 +1502,304 @@ final class PythonHostSandboxIntegrationTest {
         }
     }
 
+    @Test
+    void linuxPreparePrefersBwrapMountNamespaceIsolationOverLandlockWhenAvailable() throws Exception {
+        final Path workspace = home.resolve("workers/worker-1");
+        final Path workersRoot = home.resolve("workers");
+        final Path sdkDir = home.resolve("sdk-pkg");
+        final Path sockDir = workspace;
+        final Path pluginDir = home.resolve("plugins/my-plugin");
+        final Path vendorDir = pluginDir.resolve("vendor");
+        final Path bwrap = Path.of("/usr/bin/bwrap");
+        final List<String> baseCmd = List.of("python3", "-u", "-m", "turboism._runtime", "unix:///tmp/ipc.sock");
+        final PythonWorkerSandbox.SandboxPolicy readOnlyPolicy = new PythonWorkerSandbox.SandboxPolicy(
+                Set.of(PythonWorkerSandbox.PERM_FILE_WRITE), List.of(), List.of(pluginDir, vendorDir));
+
+        // 1. Unix domain socket IPC with network isolation required and BOTH Landlock v4 and bwrap available -> bwrap
+        final PythonWorkerSandbox.PreparedLaunch unixWithBoth = PythonWorkerSandbox.prepareLinux(
+                baseCmd,
+                new java.util.LinkedHashMap<>(),
+                workspace,
+                sdkDir,
+                sockDir,
+                workersRoot,
+                "unix:///tmp/ipc.sock",
+                readOnlyPolicy,
+                true,
+                true,
+                true,
+                Optional.of(bwrap),
+                ignored -> {});
+        assertEquals("linux-bwrap", unixWithBoth.backend());
+        assertTrue(unixWithBoth.osConfined());
+        assertTrue(unixWithBoth.command().contains("--unshare-net"));
+        assertTrue(unixWithBoth.command().contains("--tmpfs"));
+        assertTrue(containsArgTriple(
+                unixWithBoth.command(),
+                "--ro-bind",
+                sdkDir.toAbsolutePath().normalize().toString(),
+                sdkDir.toAbsolutePath().normalize().toString()));
+        assertTrue(containsArgTriple(
+                unixWithBoth.command(),
+                "--ro-bind",
+                pluginDir.toAbsolutePath().normalize().toString(),
+                pluginDir.toAbsolutePath().normalize().toString()));
+
+        // 2. Network fetch declared and BOTH Landlock and bwrap available -> bwrap (mount isolation without
+        // --unshare-net)
+        final PythonWorkerSandbox.SandboxPolicy netPolicy = new PythonWorkerSandbox.SandboxPolicy(
+                Set.of(PythonWorkerSandbox.PERM_NETWORK_FETCH), List.of(), List.of(pluginDir));
+        final PythonWorkerSandbox.PreparedLaunch netWithBoth = PythonWorkerSandbox.prepareLinux(
+                baseCmd,
+                new java.util.LinkedHashMap<>(),
+                workspace,
+                sdkDir,
+                sockDir,
+                workersRoot,
+                "unix:///tmp/ipc.sock",
+                netPolicy,
+                true,
+                true,
+                true,
+                Optional.of(bwrap),
+                ignored -> {});
+        assertEquals("linux-bwrap", netWithBoth.backend());
+        assertTrue(netWithBoth.osConfined());
+        assertFalse(netWithBoth.command().contains("--unshare-net"));
+
+        // 3. When bwrap is absent and Landlock v4 is available -> falls back to linux-landlock
+        final PythonWorkerSandbox.PreparedLaunch unixLandlockOnly = PythonWorkerSandbox.prepareLinux(
+                baseCmd,
+                new java.util.LinkedHashMap<>(),
+                workspace,
+                sdkDir,
+                sockDir,
+                workersRoot,
+                "unix:///tmp/ipc.sock",
+                readOnlyPolicy,
+                true,
+                true,
+                true,
+                Optional.empty(),
+                ignored -> {});
+        assertEquals("linux-landlock", unixLandlockOnly.backend());
+        assertTrue(unixLandlockOnly.osConfined());
+    }
+
+    @Test
+    void realWorkerBlocksDirFdSiblingShmReadAndRawFdOrDirFdReadOnlyRootMutation() throws Exception {
+        final PythonHostConfiguration config = PythonHostConfiguration.resolve(home);
+        assertTrue(config.enabled(), "Python 3.10+ interpreter is required for real worker bypass verification");
+
+        final TurboismHomeLayout layout = TurboismHomeLayout.create(home);
+        final Path pluginDirA = Files.createDirectories(layout.pluginsDir().resolve("dirfd-sibling-a"));
+        final Path entryA = pluginDirA.resolve("main.py");
+        Files.writeString(entryA, """
+                def init(ctx):
+                    pass
+
+                def enable():
+                    pass
+
+                def disable():
+                    pass
+
+                def shutdown():
+                    pass
+                """, StandardCharsets.UTF_8);
+
+        final Path pluginDirB = Files.createDirectories(layout.pluginsDir().resolve("dirfd-filewrite-b"));
+        final Path vendorDirB = Files.createDirectories(pluginDirB.resolve("vendor"));
+        final Path roSentinel = pluginDirB.resolve("sentinel.py");
+        final Path vendorSentinel = vendorDirB.resolve("dep.py");
+        final Path entryB = pluginDirB.resolve("main.py");
+        final Path externalOk = outsideDir.resolve("dirfd-external-ok.txt");
+        Files.writeString(roSentinel, "SENTINEL = 'immutable'\n", StandardCharsets.UTF_8);
+        Files.writeString(vendorSentinel, "DEP = 1\n", StandardCharsets.UTF_8);
+
+        final DisposableScope scopeA = new DisposableScope();
+        final DisposableScope scopeB = new DisposableScope();
+        final DisposableScope scriptScope = new DisposableScope();
+        final PluginContext ctxA =
+                FakePluginContext.builder().disposableScope(scopeA).build();
+        final PluginContext ctxB = FakePluginContext.builder()
+                .disposableScope(scopeB)
+                .paths(layout.plugin("test.py.dirfd.b"))
+                .permissions(List.of(new PluginPermission() {
+                    @Override
+                    public String id() {
+                        return PythonWorkerSandbox.PERM_FILE_WRITE;
+                    }
+
+                    @Override
+                    public String scope() {
+                        return "global";
+                    }
+
+                    @Override
+                    public String reason() {
+                        return "test";
+                    }
+                }))
+                .build();
+        final PluginContext scriptCtx =
+                FakePluginContext.builder().disposableScope(scriptScope).build();
+
+        try (PythonHostManager host = new PythonHostManager(config, ignored -> {})) {
+            final Path sdkFile = host.ensureSdkMaterialized().resolve("turboism/_runtime.py");
+
+            // Start sibling worker A so its SharedMemoryArena exists under workersRoot
+            final PythonHostManager.PluginSession sessionA =
+                    host.initPlugin("test.py.dirfd.a", entryA, "", Set.of(), ctxA, scopeA);
+            final Path siblingShm = sessionA.workerSharedMemoryFile();
+            final Path workersRoot = sessionA.workerDir().getParent();
+            final Path siblingRelFromWorkersParent = workersRoot.getParent().relativize(siblingShm);
+
+            // Path A: Zero-permission script tries to read sibling worker's SharedMemoryArena via dir_fd
+            writeScript("sandbox-dirfd-path-a", "sandbox.dirfd.path.a", List.of(), """
+                    import os
+                    from pathlib import Path
+                    from turboism import script_args
+
+                    args = script_args()
+                    workers_parent = Path(args["workers_parent"])
+                    sibling_rel = args["sibling_rel"]
+
+                    blocked = False
+                    if hasattr(os, "O_RDONLY"):
+                        parent_fd = os.open(str(workers_parent), os.O_RDONLY)
+                        try:
+                            try:
+                                fd = os.open(sibling_rel, os.O_RDONLY, dir_fd=parent_fd)
+                                os.close(fd)
+                            except PermissionError:
+                                blocked = True
+                        finally:
+                            os.close(parent_fd)
+                    else:
+                        blocked = True
+
+                    assert blocked, "Expected PermissionError for dir_fd cross-worker SHM read"
+                    # Legitimate own-workspace write still succeeds
+                    own = Path.cwd() / "path-a-ok.txt"
+                    own.write_text("ok", encoding="utf-8")
+                    assert own.read_text(encoding="utf-8") == "ok"
+                    print("REAL_WORKER_PATH_A_BLOCKED")
+                    """);
+
+            final RuntimeScriptService service =
+                    new RuntimeScriptService(home, scriptCtx, scriptScope, host, ignored -> {});
+            final ScriptRunResult resultA = service.run(new ScriptRunRequest(
+                            new ScriptId("sandbox.dirfd.path.a"),
+                            Map.of(
+                                    "workers_parent",
+                                    workersRoot.getParent().toAbsolutePath().toString(),
+                                    "sibling_rel",
+                                    siblingRelFromWorkersParent.toString().replace('\\', '/'))))
+                    .completion()
+                    .toCompletableFuture()
+                    .get(15, TimeUnit.SECONDS);
+            assertEquals(
+                    ScriptRunStatus.SUCCEEDED, resultA.status(), () -> resultA.failure() + " / " + resultA.output());
+            assertTrue(resultA.output().contains("REAL_WORKER_PATH_A_BLOCKED"), resultA.output());
+
+            // Path B: turboism.file.write plugin tries raw-fd os.chmod/os.truncate and dir_fd
+            // os.open/os.chmod/os.remove/os.rename
+            // on plugin install dir, vendor dir, and sdk-pkg
+            Files.writeString(
+                    entryB,
+                    """
+                    import os
+                    from pathlib import Path
+
+                    PLUGIN_DIR = Path(__file__).resolve().parent
+                    RO_SENTINEL = PLUGIN_DIR / "sentinel.py"
+                    VENDOR_DIR = PLUGIN_DIR / "vendor"
+                    SDK_FILE = Path(%s)
+                    EXTERNAL_OK = Path(%s)
+
+                    def assert_blocked(label, fn):
+                        try:
+                            fn()
+                        except PermissionError:
+                            return
+                        raise AssertionError(f"Expected PermissionError for {label}")
+
+                    def init(ctx):
+                        if hasattr(os, "O_RDONLY"):
+                            ro_fd = os.open(str(RO_SENTINEL), os.O_RDONLY)
+                            parent_fd = os.open(str(PLUGIN_DIR.parent), os.O_RDONLY)
+                            plugin_fd = os.open(str(PLUGIN_DIR), os.O_RDONLY)
+                            vendor_fd = os.open(str(VENDOR_DIR), os.O_RDONLY)
+                            sdk_parent_fd = os.open(str(SDK_FILE.parent), os.O_RDONLY)
+                            try:
+                                assert_blocked("os.chmod(ro_fd)", lambda: os.chmod(ro_fd, 0o644))
+                                assert_blocked("os.truncate(ro_fd)", lambda: os.truncate(ro_fd, 0))
+                                assert_blocked(
+                                    "os.open plugin sentinel via dir_fd",
+                                    lambda: os.open(f"{PLUGIN_DIR.name}/sentinel.py", os.O_WRONLY | os.O_TRUNC, dir_fd=parent_fd),
+                                )
+                                assert_blocked(
+                                    "os.open vendor dep via dir_fd",
+                                    lambda: os.open("dep.py", os.O_WRONLY | os.O_TRUNC, dir_fd=vendor_fd),
+                                )
+                                assert_blocked(
+                                    "os.open sdk _runtime.py via dir_fd",
+                                    lambda: os.open("_runtime.py", os.O_WRONLY | os.O_TRUNC, dir_fd=sdk_parent_fd),
+                                )
+                                assert_blocked(
+                                    "os.chmod plugin sentinel via dir_fd",
+                                    lambda: os.chmod("sentinel.py", 0o644, dir_fd=plugin_fd),
+                                )
+                                assert_blocked(
+                                    "os.remove plugin sentinel via dir_fd",
+                                    lambda: os.remove("sentinel.py", dir_fd=plugin_fd),
+                                )
+                                assert_blocked(
+                                    "os.rename plugin sentinel via dir_fd",
+                                    lambda: os.rename("sentinel.py", "moved.py", src_dir_fd=plugin_fd, dst_dir_fd=plugin_fd),
+                                )
+                            finally:
+                                for fd in (ro_fd, parent_fd, plugin_fd, vendor_fd, sdk_parent_fd):
+                                    os.close(fd)
+
+                        EXTERNAL_OK.write_text("path-b-external-ok", encoding="utf-8")
+                        assert EXTERNAL_OK.read_text(encoding="utf-8") == "path-b-external-ok"
+
+                    def enable():
+                        pass
+
+                    def disable():
+                        pass
+
+                    def shutdown():
+                        pass
+                    """.formatted(
+                            quotePythonString(sdkFile.toAbsolutePath().toString()),
+                            quotePythonString(externalOk.toAbsolutePath().toString())),
+                    StandardCharsets.UTF_8);
+
+            final PythonHostManager.PluginSession sessionB = host.initPlugin(
+                    "test.py.dirfd.b",
+                    entryB,
+                    "",
+                    Set.of(PythonWorkerSandbox.PERM_FILE_WRITE),
+                    ctxB,
+                    scopeB,
+                    vendorDirB);
+            assertEquals("path-b-external-ok", Files.readString(externalOk, StandardCharsets.UTF_8));
+            assertEquals("SENTINEL = 'immutable'\n", Files.readString(roSentinel, StandardCharsets.UTF_8));
+            assertEquals("DEP = 1\n", Files.readString(vendorSentinel, StandardCharsets.UTF_8));
+
+            host.shutdownPlugin(sessionB);
+            host.shutdownPlugin(sessionA);
+        } finally {
+            scopeA.close();
+            scopeB.close();
+            scriptScope.close();
+        }
+    }
+
     private static boolean containsArgTriple(
             final List<String> args, final String flag, final String src, final String dst) {
         for (int i = 0; i + 2 < args.size(); i++) {
