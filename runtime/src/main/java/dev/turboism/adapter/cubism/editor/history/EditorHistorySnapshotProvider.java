@@ -404,6 +404,7 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
         final List<?> values;
         final boolean canUndo;
         final boolean canRedo;
+        final boolean groupActive;
         final int position;
         if (isVerifiedInterfaceManager(swingUndoManager, swingResolver)) {
             final Object rawEdits =
@@ -416,6 +417,7 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
                     EditorSwingHistorySliceLoader.MANAGER_INTERFACE_CAN_UNDO_ALIAS, swingUndoManager));
             canRedo = flag(swingResolver.invoke(
                     EditorSwingHistorySliceLoader.MANAGER_INTERFACE_CAN_REDO_ALIAS, swingUndoManager));
+            groupActive = readSwingGroupActive(swingUndoManager, swingResolver);
             position = -1;
         } else if (isVerifiedLegacyManager(swingUndoManager, swingResolver)) {
             final Object rawEdits =
@@ -428,6 +430,7 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
                     flag(swingResolver.invoke(EditorSwingHistorySliceLoader.MANAGER_CAN_UNDO_ALIAS, swingUndoManager));
             canRedo =
                     flag(swingResolver.invoke(EditorSwingHistorySliceLoader.MANAGER_CAN_REDO_ALIAS, swingUndoManager));
+            groupActive = readSwingGroupActive(swingUndoManager, swingResolver);
             position = -1;
         } else if (swingUndoManager instanceof javax.swing.undo.UndoManager standardManager
                 && swingResolver.authorizesFeature(
@@ -439,6 +442,7 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
             // reflection on JDK CompoundEdit.edits.
             canUndo = standardManager.canUndo();
             canRedo = standardManager.canRedo();
+            groupActive = false;
             final ShadowSnapshot shadow = swingManagers.shadowSnapshot(standardManager, canUndo, canRedo);
             values = shadow.edits();
             position = shadow.position();
@@ -466,7 +470,7 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
         }
         final int resolvedPosition = position >= 0
                 ? Math.min(position, entries.size())
-                : resolveSwingPosition(values, entries.size(), canUndo, canRedo);
+                : resolveSwingPosition(values, entries.size(), canUndo, canRedo, groupActive);
         final String scopeId = swingScopeIdentities.idFor(swingUndoManager);
         final String managerId = swingManagerIdentities.idFor(swingUndoManager);
         return swingManagers.snapshotFor(
@@ -549,12 +553,33 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
         }
     }
 
+    private static boolean readSwingGroupActive(
+            final Object swingUndoManager, final VerifiedMemberResolver swingResolver) {
+        if (!swingResolver.hasAlias(EditorSwingHistorySliceLoader.MANAGER_GROUP_ACTIVE_ALIAS)) {
+            return false;
+        }
+        try {
+            if (swingResolver.hasAlias(EditorSwingHistorySliceLoader.MANAGER_CLASS_ALIAS)
+                    && !swingResolver.isInstance(EditorSwingHistorySliceLoader.MANAGER_CLASS_ALIAS, swingUndoManager)) {
+                return false;
+            }
+            return flag(swingResolver.readField(
+                    EditorSwingHistorySliceLoader.MANAGER_GROUP_ACTIVE_ALIAS, swingUndoManager));
+        } catch (RuntimeException unavailable) {
+            return false;
+        }
+    }
+
     private static int resolveSwingPosition(
-            final List<?> rawEdits, final int entryCount, final boolean canUndo, final boolean canRedo) {
-        if (entryCount == 0 || !canUndo) {
+            final List<?> rawEdits,
+            final int entryCount,
+            final boolean canUndo,
+            final boolean canRedo,
+            final boolean groupActive) {
+        if (entryCount == 0 || (!canUndo && !groupActive)) {
             return 0;
         }
-        if (!canRedo) {
+        if (!canRedo && !groupActive) {
             return entryCount;
         }
         int position = 0;

@@ -15358,6 +15358,96 @@
     },
     {
       "base": {
+        "alias": "cubism.editor-swing-history.manager.recording-enabled",
+        "kind": "field",
+        "ownerInternalName": "jp/noids/ui/l/n",
+        "memberName": "c",
+        "descriptor": "Z",
+        "requiredAccessFlags": 0,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.editor_swing_history.field.manager_recording_enabled"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-swing-history.manager.group-active",
+        "kind": "field",
+        "ownerInternalName": "jp/noids/ui/l/n",
+        "memberName": "a",
+        "descriptor": "Z",
+        "requiredAccessFlags": 0,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.editor_swing_history.field.manager_group_active"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-swing-history.manager.end-group",
+        "kind": "method",
+        "ownerInternalName": "jp/noids/ui/l/n",
+        "memberName": "c",
+        "descriptor": "()V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.editor_swing_history.method.manager_end_group"
+        }
+      ]
+    },
+    {
+      "base": {
         "alias": "cubism.editor-swing-history.manager-interface.class",
         "kind": "class",
         "ownerInternalName": "jp/noids/ui/l/c",
@@ -16342,7 +16432,10 @@
         524,
         525,
         526,
-        527
+        527,
+        528,
+        529,
+        530
       ]
     },
     {
@@ -16819,7 +16912,10 @@
         524,
         525,
         526,
-        527
+        527,
+        528,
+        529,
+        530
       ]
     },
     {
@@ -17297,7 +17393,10 @@
         524,
         525,
         526,
-        527
+        527,
+        528,
+        529,
+        530
       ]
     },
     {
@@ -17775,7 +17874,10 @@
         524,
         525,
         526,
-        527
+        527,
+        528,
+        529,
+        530
       ]
     },
     {
@@ -18253,7 +18355,10 @@
         524,
         525,
         526,
-        527
+        527,
+        528,
+        529,
+        530
       ]
     },
     {
@@ -18731,7 +18836,10 @@
         524,
         525,
         526,
-        527
+        527,
+        528,
+        529,
+        530
       ]
     },
     {
@@ -19209,7 +19317,10 @@
         524,
         525,
         526,
-        527
+        527,
+        528,
+        529,
+        530
       ]
     }
   ],

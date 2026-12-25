@@ -2084,6 +2084,24 @@
         "template": 1
       }
     ],
+    "cubism.editor-swing-history.manager.end-group": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.manager.group-active": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.manager.recording-enabled": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-swing-history.manager.redo": [
       {
         "versions": "5.0.00-5.3.05",

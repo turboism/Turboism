@@ -47,6 +47,7 @@ public final class VerifiedSwingUndoHookInstaller implements AutoCloseable {
     private static final String VOID_NO_ARGS_DESC = "()V";
     private static final String KEY_EVENT_VOID_DESC = "(Ljava/awt/event/KeyEvent;)V";
     private static final String BOOLEAN_NO_ARGS_DESC = "()Z";
+    private static final String BOOLEAN_DESC = "Z";
 
     private final Instrumentation instrumentation;
     private final ClassLoader hostClassLoader;
@@ -93,7 +94,7 @@ public final class VerifiedSwingUndoHookInstaller implements AutoCloseable {
         final List<SwingUndoTransformer.ClassTarget> classTargets = new ArrayList<>(4);
 
         // 1. Primary Swing UndoManager subclass (jp/noids/ui/l/n)
-        final List<SwingUndoTransformer.MethodTarget> primaryTargets = new ArrayList<>(5);
+        final List<SwingUndoTransformer.MethodTarget> primaryTargets = new ArrayList<>(6);
         final String primaryOwner = validateMethodSelector(
                 verified, EditorSwingHistorySliceLoader.MANAGER_ADD_EDIT_ALIAS, ADD_EDIT_NAME, ADD_EDIT_DESC, null);
         primaryTargets.add(
@@ -127,7 +128,20 @@ public final class VerifiedSwingUndoHookInstaller implements AutoCloseable {
         primaryTargets.add(new SwingUndoTransformer.MethodTarget(
                 DISCARD_ALL_EDITS_NAME, VOID_NO_ARGS_DESC, SwingUndoBridge.OP_DISCARD_ALL_EDITS));
 
-        classTargets.add(new SwingUndoTransformer.ClassTarget(primaryOwner, primaryTargets, List.of()));
+        final StaticSelector endGroupSelector = validateVerifiedMethodSelector(
+                verified, EditorSwingHistorySliceLoader.MANAGER_END_GROUP_ALIAS, VOID_NO_ARGS_DESC, primaryOwner);
+        primaryTargets.add(new SwingUndoTransformer.MethodTarget(
+                endGroupSelector.memberName(), VOID_NO_ARGS_DESC, SwingUndoBridge.OP_END_GROUP));
+
+        final StaticSelector recordingFieldSelector = validateVerifiedFieldSelector(
+                verified, EditorSwingHistorySliceLoader.MANAGER_RECORDING_ENABLED_ALIAS, BOOLEAN_DESC, primaryOwner);
+
+        classTargets.add(new SwingUndoTransformer.ClassTarget(
+                primaryOwner,
+                primaryTargets,
+                List.of(),
+                recordingFieldSelector.memberName(),
+                recordingFieldSelector.descriptor()));
 
         // 2. Parallel non-Swing undo manager (jp/noids/ui/l/g) when authorized
         if (verified.authorizesFeature(
@@ -135,23 +149,23 @@ public final class VerifiedSwingUndoHookInstaller implements AutoCloseable {
                 EditorSwingHistorySliceLoader.CAPABILITY_SWING_INGRESS,
                 EditorSwingHistorySliceLoader.ALT_MANAGER_HOOK_ALIASES)) {
             final List<SwingUndoTransformer.MethodTarget> altTargets = new ArrayList<>(4);
-            final StaticSelector altAddEdit = validateDescriptorMethodSelector(
+            final StaticSelector altAddEdit = validateVerifiedMethodSelector(
                     verified, EditorSwingHistorySliceLoader.ALT_MANAGER_ADD_EDIT_ALIAS, ADD_EDIT_DESC, null);
             final String altOwner = altAddEdit.ownerInternalName();
             altTargets.add(new SwingUndoTransformer.MethodTarget(
                     altAddEdit.memberName(), altAddEdit.descriptor(), SwingUndoBridge.OP_ADD_EDIT));
 
-            final StaticSelector altUndo = validateDescriptorMethodSelector(
+            final StaticSelector altUndo = validateVerifiedMethodSelector(
                     verified, EditorSwingHistorySliceLoader.ALT_MANAGER_UNDO_ALIAS, VOID_NO_ARGS_DESC, altOwner);
             altTargets.add(new SwingUndoTransformer.MethodTarget(
                     altUndo.memberName(), altUndo.descriptor(), SwingUndoBridge.OP_UNDO));
 
-            final StaticSelector altRedo = validateDescriptorMethodSelector(
+            final StaticSelector altRedo = validateVerifiedMethodSelector(
                     verified, EditorSwingHistorySliceLoader.ALT_MANAGER_REDO_ALIAS, VOID_NO_ARGS_DESC, altOwner);
             altTargets.add(new SwingUndoTransformer.MethodTarget(
                     altRedo.memberName(), altRedo.descriptor(), SwingUndoBridge.OP_REDO));
 
-            final StaticSelector altDiscard = validateDescriptorMethodSelector(
+            final StaticSelector altDiscard = validateVerifiedMethodSelector(
                     verified,
                     EditorSwingHistorySliceLoader.ALT_MANAGER_DISCARD_ALL_EDITS_ALIAS,
                     VOID_NO_ARGS_DESC,
@@ -167,7 +181,7 @@ public final class VerifiedSwingUndoHookInstaller implements AutoCloseable {
                 EditorSwingHistorySliceLoader.ADAPTER_SLICE_ID,
                 EditorSwingHistorySliceLoader.CAPABILITY_SWING_INGRESS,
                 EditorSwingHistorySliceLoader.TABLE_HOOK_ALIASES)) {
-            final StaticSelector processKeyEvent = validateDescriptorMethodSelector(
+            final StaticSelector processKeyEvent = validateVerifiedMethodSelector(
                     verified, EditorSwingHistorySliceLoader.TABLE_PROCESS_KEY_EVENT_ALIAS, KEY_EVENT_VOID_DESC, null);
             classTargets.add(new SwingUndoTransformer.ClassTarget(
                     processKeyEvent.ownerInternalName(),
@@ -190,7 +204,7 @@ public final class VerifiedSwingUndoHookInstaller implements AutoCloseable {
                                     SwingUndoBridge.OP_REDO,
                                     false))));
 
-            final StaticSelector stopCellEditing = validateDescriptorMethodSelector(
+            final StaticSelector stopCellEditing = validateVerifiedMethodSelector(
                     verified,
                     EditorSwingHistorySliceLoader.TABLE_CELL_EDITOR_STOP_CELL_EDITING_ALIAS,
                     BOOLEAN_NO_ARGS_DESC,
@@ -233,13 +247,15 @@ public final class VerifiedSwingUndoHookInstaller implements AutoCloseable {
         return selector.ownerInternalName();
     }
 
-    private static StaticSelector validateDescriptorMethodSelector(
+    private static StaticSelector validateVerifiedMethodSelector(
             final VerifiedMemberResolver verified,
             final String alias,
             final String expectedDescriptor,
             final String expectedOwner) {
         final StaticSelector selector = verified.verifiedSelector(alias);
         if (selector.kind() != StaticSelector.Kind.METHOD
+                || selector.memberName() == null
+                || selector.memberName().isBlank()
                 || !expectedDescriptor.equals(selector.descriptor())
                 || (selector.forbiddenAccessFlags() & StaticSelector.ACCESS_STATIC) == 0) {
             throw new IllegalArgumentException("Verified Swing undo method selector is invalid: " + alias);
@@ -250,6 +266,24 @@ public final class VerifiedSwingUndoHookInstaller implements AutoCloseable {
         return selector;
     }
 
+    private static StaticSelector validateVerifiedFieldSelector(
+            final VerifiedMemberResolver verified,
+            final String alias,
+            final String expectedDescriptor,
+            final String expectedOwner) {
+        final StaticSelector selector = verified.verifiedSelector(alias);
+        if (selector.kind() != StaticSelector.Kind.FIELD
+                || selector.memberName() == null
+                || selector.memberName().isBlank()
+                || !expectedDescriptor.equals(selector.descriptor())
+                || (selector.forbiddenAccessFlags() & StaticSelector.ACCESS_STATIC) == 0) {
+            throw new IllegalArgumentException("Verified Swing undo field selector is invalid: " + alias);
+        }
+        if (!expectedOwner.equals(selector.ownerInternalName())) {
+            throw new IllegalArgumentException("Swing undo field selectors must share one owner: " + alias);
+        }
+        return selector;
+    }
     /**
      * Publishes the loader-neutral callback and retransforms all verified host target classes.
      *

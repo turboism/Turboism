@@ -54,6 +54,13 @@ final class McpAnimationSchemas {
                                 "rename",
                                 "activate",
                                 "setDefaultCurveType",
+                                "setDefaultPartCurveType",
+                                "setLockMarker",
+                                "setFreezeMode",
+                                "setFreezePos",
+                                "setFixAspect",
+                                "setExportMotionFile",
+                                "setLoopMotionEditAssist",
                                 "create",
                                 "duplicate",
                                 "reorder",
@@ -95,6 +102,12 @@ final class McpAnimationSchemas {
         input.put("width", integer(1, Integer.MAX_VALUE));
         input.put("height", integer(1, Integer.MAX_VALUE));
         input.put("loopMotion", Map.of("type", "boolean"));
+        input.put("lockMarker", Map.of("type", "boolean"));
+        input.put("freezeMode", Map.of("type", "boolean"));
+        input.put("freezePos", integer(Integer.MIN_VALUE, Integer.MAX_VALUE));
+        input.put("fixAspect", Map.of("type", "boolean"));
+        input.put("exportMotionFile", Map.of("type", "boolean"));
+        input.put("loopMotionEditAssist", Map.of("type", "boolean"));
         input.put("tag", nullable(text(256)));
         input.put("frame", integer(Integer.MIN_VALUE, Integer.MAX_VALUE));
         input.put("label", text(256));
@@ -102,13 +115,18 @@ final class McpAnimationSchemas {
         input.put("editable", Map.of("type", "boolean"));
         input.put("muted", Map.of("type", "boolean"));
         input.put("repeat", Map.of("type", "boolean"));
+        input.put("soloSwitch", Map.of("type", "boolean"));
+        input.put("internalOffset", integer(Integer.MIN_VALUE, Integer.MAX_VALUE));
+        input.put(
+                "originPoint",
+                object(Map.of("x", Map.of("type", "number"), "y", Map.of("type", "number")), List.of("x", "y")));
         return Map.of(
                 "name",
                 McpAnimationDomain.SCENE_WRITE,
                 "title",
                 "Write animation scenes and tracks",
                 "description",
-                "Mutates animation scene lifecycle (create, duplicate, reorder, delete), scene settings (rename, activate, default curve type, timing, canvas, looping, work area, tag, markers), and track hierarchy/properties using verified host operations inside a native Undo envelope.",
+                "Mutates animation scene lifecycle (create, duplicate, reorder, delete), scene settings (rename, activate, default parameter/part curve types, timing, canvas, aspect ratio lock, looping, loop motion edit assist on 5.2+, work area, tag, markers, marker lock, freeze frame mode/position, motion export flag), and track hierarchy/properties (including solo switch, internal offset, and origin point) using verified host operations inside a native Undo envelope.",
                 "inputSchema",
                 object(input, List.of("operationId", "action")),
                 "outputSchema",

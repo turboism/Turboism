@@ -50,6 +50,13 @@ public final class EditorSwingHistorySliceLoader {
     public static final String MANAGER_CAN_UNDO_ALIAS = "cubism.editor-swing-history.manager.can-undo";
     /** Verified editor-swing-history constant {@code MANAGER_CAN_REDO_ALIAS}. */
     public static final String MANAGER_CAN_REDO_ALIAS = "cubism.editor-swing-history.manager.can-redo";
+    /** Verified editor-swing-history constant {@code MANAGER_RECORDING_ENABLED_ALIAS}. */
+    public static final String MANAGER_RECORDING_ENABLED_ALIAS =
+            "cubism.editor-swing-history.manager.recording-enabled";
+    /** Verified editor-swing-history constant {@code MANAGER_GROUP_ACTIVE_ALIAS}. */
+    public static final String MANAGER_GROUP_ACTIVE_ALIAS = "cubism.editor-swing-history.manager.group-active";
+    /** Verified editor-swing-history constant {@code MANAGER_END_GROUP_ALIAS}. */
+    public static final String MANAGER_END_GROUP_ALIAS = "cubism.editor-swing-history.manager.end-group";
 
     /** Verified editor-swing-history constant {@code MANAGER_INTERFACE_CLASS_ALIAS}. */
     public static final String MANAGER_INTERFACE_CLASS_ALIAS = "cubism.editor-swing-history.manager-interface.class";
@@ -380,7 +387,10 @@ public final class EditorSwingHistorySliceLoader {
             MANAGER_UNDO_ALIAS,
             MANAGER_REDO_ALIAS,
             MANAGER_UNDO_OR_REDO_ALIAS,
-            MANAGER_DISCARD_ALL_EDITS_ALIAS);
+            MANAGER_DISCARD_ALL_EDITS_ALIAS,
+            MANAGER_RECORDING_ENABLED_ALIAS,
+            MANAGER_GROUP_ACTIVE_ALIAS,
+            MANAGER_END_GROUP_ALIAS);
 
     /** Verified editor-swing-history constant {@code ALT_MANAGER_HOOK_ALIASES}. */
     public static final Set<String> ALT_MANAGER_HOOK_ALIASES = Set.of(
@@ -415,6 +425,9 @@ public final class EditorSwingHistorySliceLoader {
             MANAGER_EDITS_ALIAS,
             MANAGER_CAN_UNDO_ALIAS,
             MANAGER_CAN_REDO_ALIAS,
+            MANAGER_RECORDING_ENABLED_ALIAS,
+            MANAGER_GROUP_ACTIVE_ALIAS,
+            MANAGER_END_GROUP_ALIAS,
             MANAGER_INTERFACE_CLASS_ALIAS,
             MANAGER_INTERFACE_EDITS_ALIAS,
             MANAGER_INTERFACE_CAN_UNDO_ALIAS,

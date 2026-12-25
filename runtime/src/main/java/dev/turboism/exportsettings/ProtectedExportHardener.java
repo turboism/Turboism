@@ -182,7 +182,7 @@ final class ProtectedExportHardener {
                 exportedAt,
                 modelName,
                 List.of(),
-                ProtectedExportTextureEncoder.IMAGE_IO_WRITER);
+                ProtectedExportTextureEncoder.FAST_PNG_WRITER);
     }
 
     /**
@@ -216,7 +216,7 @@ final class ProtectedExportHardener {
                 exportedAt,
                 modelName,
                 preloadedTextures,
-                ProtectedExportTextureEncoder.IMAGE_IO_WRITER);
+                ProtectedExportTextureEncoder.FAST_PNG_WRITER);
     }
 
     /** Test seam accepting a custom {@link ProtectedExportTextureEncoder.PngWriter}. */

@@ -530,6 +530,98 @@ class EditorHistorySnapshotProviderTest {
     }
 
     @Test
+    void swingSnapshotPreservesCursorDuringActiveGroupTransactionIncludingEmptyGroup() throws Exception {
+        final class SwingLoader extends ClassLoader {
+            SwingLoader() {
+                super(EditorHistorySnapshotProviderTest.class.getClassLoader());
+            }
+
+            Class<?> define(final String name, final byte[] bytes) {
+                return defineClass(name, bytes, 0, bytes.length);
+            }
+        }
+        final String prevDir = System.getProperty("turboism.test.verificationDir");
+        try {
+            if (prevDir == null || prevDir.isBlank()) {
+                java.nio.file.Path dir = java.nio.file.Path.of("build/generated/verification")
+                        .toAbsolutePath()
+                        .normalize();
+                if (!java.nio.file.Files.isDirectory(dir)) {
+                    dir = java.nio.file.Path.of("../build/generated/verification")
+                            .toAbsolutePath()
+                            .normalize();
+                }
+                System.setProperty("turboism.test.verificationDir", dir.toString());
+            }
+            final SwingLoader loader = new SwingLoader();
+            final VerifiedMemberResolver swingResolver = EditorSwingHistorySliceLoader.loadForVersion("5.3.05", loader)
+                    .orElseThrow();
+            final String managerInternal = swingResolver
+                    .verifiedSelector(EditorSwingHistorySliceLoader.MANAGER_CLASS_ALIAS)
+                    .ownerInternalName();
+            final String groupActiveFieldName = swingResolver
+                    .verifiedSelector(EditorSwingHistorySliceLoader.MANAGER_GROUP_ACTIVE_ALIAS)
+                    .memberName();
+            final Class<?> managerClass = loader.define(
+                    managerInternal.replace('/', '.'),
+                    SwingUndoTransformerTest.generateSwingUndoManagerClass(managerInternal));
+            final UndoManager swingManager =
+                    (UndoManager) managerClass.getDeclaredConstructor().newInstance();
+            final java.lang.reflect.Field groupActiveField = managerClass.getDeclaredField(groupActiveFieldName);
+            groupActiveField.setAccessible(true);
+
+            final EditorHistorySnapshotProvider provider =
+                    new EditorHistorySnapshotProvider(Optional::empty, () -> 21L);
+
+            swingManager.addEdit(new AbstractUndoableEdit() {});
+            final HistorySnapshot beforeGroup = provider.swingSnapshot(swingManager, swingResolver);
+            assertEquals(1, beforeGroup.position());
+            assertTrue(beforeGroup.canUndo());
+
+            // Enter group with an empty group edit (canUndo() == false when empty, true once children are added,
+            // matching host jp.noids.ui.l.a)
+            final List<UndoableEdit> groupChildren = new ArrayList<>();
+            final UndoableEdit groupEdit = new AbstractUndoableEdit() {
+                @Override
+                public boolean addEdit(final UndoableEdit anEdit) {
+                    return groupChildren.add(anEdit);
+                }
+
+                @Override
+                public boolean canUndo() {
+                    return !groupChildren.isEmpty() && super.canUndo();
+                }
+            };
+            swingManager.addEdit(groupEdit);
+            groupActiveField.setBoolean(swingManager, true);
+
+            final HistorySnapshot emptyGroupSnap = provider.swingSnapshot(swingManager, swingResolver);
+            assertFalse(emptyGroupSnap.canUndo());
+            assertFalse(emptyGroupSnap.canRedo());
+            assertEquals(2, emptyGroupSnap.entries().size());
+            assertEquals(1, emptyGroupSnap.position(), "empty group must stop cursor at existing undoable prefix");
+
+            // Add a child edit to the open group -> groupEdit.canUndo() becomes true
+            groupEdit.addEdit(new AbstractUndoableEdit() {});
+            final HistorySnapshot populatedGroupSnap = provider.swingSnapshot(swingManager, swingResolver);
+            assertFalse(populatedGroupSnap.canUndo());
+            assertEquals(2, populatedGroupSnap.position(), "populated open group must advance cursor to 2");
+
+            // Commit group (a = false) -> canUndo restored and cursor remains 2
+            groupActiveField.setBoolean(swingManager, false);
+            final HistorySnapshot committedSnap = provider.swingSnapshot(swingManager, swingResolver);
+            assertTrue(committedSnap.canUndo());
+            assertEquals(2, committedSnap.position());
+        } finally {
+            if (prevDir == null) {
+                System.clearProperty("turboism.test.verificationDir");
+            } else {
+                System.setProperty("turboism.test.verificationDir", prevDir);
+            }
+        }
+    }
+
+    @Test
     void rejectsStaleAndInvalidRequestsBeforeCallingTheHost() {
         final Manager manager = managerAt(3);
         Host.document = new Document(manager);

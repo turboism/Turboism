@@ -1,6 +1,9 @@
 package dev.turboism.exportsettings;
 
+import dev.turboism.adapter.cubism.optimization.modelopen.FastPngDecoder;
 import java.awt.image.BufferedImage;
+import java.awt.image.DataBufferInt;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -90,7 +93,18 @@ final class ProtectedExportTexturePage {
         if (!Files.isRegularFile(path)) {
             return false;
         }
-        final BufferedImage source = ImageIO.read(path.toFile());
+        final byte[] rawBytes = Files.readAllBytes(path);
+        final BufferedImage fastDecoded = FastPngDecoder.tryDecodeToIntArgb(rawBytes);
+        if (fastDecoded != null
+                && fastDecoded.getWidth() > 0
+                && fastDecoded.getHeight() > 0
+                && fastDecoded.getRaster().getDataBuffer() instanceof DataBufferInt dataBuffer) {
+            this.width = fastDecoded.getWidth();
+            this.height = fastDecoded.getHeight();
+            this.argb = dataBuffer.getData();
+            return true;
+        }
+        final BufferedImage source = ImageIO.read(new ByteArrayInputStream(rawBytes));
         if (source == null || source.getWidth() <= 0 || source.getHeight() <= 0) {
             return false;
         }

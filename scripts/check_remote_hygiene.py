@@ -28,7 +28,8 @@ Modes (exactly one):
                        each push range; malformed non-empty input fails closed
   --all                check all reachable history
   --commit-msg FILE    check a commit message file for assistant attribution
-                       trailers (used by the local commit-msg hook)
+                       trailers and check the current Git author/committer
+                       identities (used by the local commit-msg hook)
   --install-hooks      write local untracked pre-commit / commit-msg / pre-push
                        hooks that invoke this checker and fail closed; refuses
                        to overwrite a pre-existing differing hook
@@ -247,6 +248,8 @@ ASSISTANT_COAUTHOR_DOMAIN_PATTERN = re.compile(
     re.IGNORECASE,
 )
 ASSISTANT_COAUTHOR_RULE = "assistant-coauthor-trailer"
+ASSISTANT_AUTHOR_RULE = "assistant-author-identity"
+ASSISTANT_COMMITTER_RULE = "assistant-committer-identity"
 GIT_SCISSORS_LINE = "# ------------------------ >8 ------------------------"
 
 # Private-key and keystore files are credential material by path alone, even when
@@ -393,12 +396,19 @@ def _split_commit_msg_scissors(message):
     return message, ""
 
 
-def _is_assistant_coauthor_line(line):
-    """Return True if one commit-message line is a forbidden assistant Co-authored-by trailer."""
-    match = COAUTHOR_TRAILER_LINE.match(line)
-    if not match:
+def _strip_ident_timestamp(ident):
+    """Drop trailing '<unix-ts> <tz>' from a Git ident line, keeping 'Name <email>'."""
+    text = ident.strip()
+    if ">" in text:
+        return text[: text.rfind(">") + 1].strip()
+    return text
+
+
+def _is_assistant_identity(identity_value):
+    """Return True if an identity value ('Name <email>' or Git ident) names a disallowed AI."""
+    value = _strip_ident_timestamp(identity_value)
+    if not value:
         return False
-    value = match.group(1).strip()
     name = value.split("<", 1)[0].strip().strip('"').strip().lower()
     if name in ACCEPTED_COAUTHOR_BOTS:
         return False
@@ -406,6 +416,91 @@ def _is_assistant_coauthor_line(line):
         ASSISTANT_COAUTHOR_IDENTITY_PATTERN.search(value)
         or ASSISTANT_COAUTHOR_DOMAIN_PATTERN.search(value)
     )
+
+
+def _is_assistant_coauthor_line(line):
+    """Return True if one commit-message line is a forbidden assistant Co-authored-by trailer."""
+    match = COAUTHOR_TRAILER_LINE.match(line)
+    if not match:
+        return False
+    return _is_assistant_identity(match.group(1))
+
+
+def scan_commit_headers(header_text):
+    """Rule names for disallowed AI identities in commit author/committer headers."""
+    rules = []
+    for line in header_text.splitlines():
+        if line.startswith("author "):
+            if ASSISTANT_AUTHOR_RULE not in rules and _is_assistant_identity(
+                line[len("author ") :]
+            ):
+                rules.append(ASSISTANT_AUTHOR_RULE)
+        elif line.startswith("committer "):
+            if ASSISTANT_COMMITTER_RULE not in rules and _is_assistant_identity(
+                line[len("committer ") :]
+            ):
+                rules.append(ASSISTANT_COMMITTER_RULE)
+    return rules
+
+
+def _is_git_repo(repo):
+    probe = subprocess.run(
+        ["git", "rev-parse", "--git-dir"],
+        cwd=repo,
+        capture_output=True,
+    )
+    return probe.returncode == 0
+
+
+def scan_current_git_identities(repo):
+    """Check current Git author/committer identities via `git var`.
+
+    Inside a Git repository, `git var GIT_AUTHOR_IDENT` and
+    `git var GIT_COMMITTER_IDENT` are required and fail closed on error.
+    Outside a Git repository (standalone `--commit-msg` file checks), explicit
+    `GIT_AUTHOR_*`/`GIT_COMMITTER_*` env vars are still checked, while missing
+    global Git identity is ignored.
+    """
+    rules = []
+    if _is_git_repo(repo):
+        author_ident = _git_bytes(repo, ["var", "GIT_AUTHOR_IDENT"]).decode(
+            "utf-8", errors="replace"
+        )
+        committer_ident = _git_bytes(repo, ["var", "GIT_COMMITTER_IDENT"]).decode(
+            "utf-8", errors="replace"
+        )
+        if _is_assistant_identity(author_ident):
+            rules.append(ASSISTANT_AUTHOR_RULE)
+        if _is_assistant_identity(committer_ident):
+            rules.append(ASSISTANT_COMMITTER_RULE)
+        return rules
+
+    for var_name, name_env, email_env, rule in (
+        ("GIT_AUTHOR_IDENT", "GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", ASSISTANT_AUTHOR_RULE),
+        (
+            "GIT_COMMITTER_IDENT",
+            "GIT_COMMITTER_NAME",
+            "GIT_COMMITTER_EMAIL",
+            ASSISTANT_COMMITTER_RULE,
+        ),
+    ):
+        probe = subprocess.run(
+            ["git", "var", var_name],
+            cwd=repo,
+            capture_output=True,
+        )
+        if probe.returncode == 0:
+            ident = probe.stdout.decode("utf-8", errors="replace")
+            if _is_assistant_identity(ident):
+                rules.append(rule)
+        else:
+            env_name = os.environ.get(name_env, "").strip()
+            env_email = os.environ.get(email_env, "").strip()
+            if env_name or env_email:
+                candidate = f"{env_name} <{env_email}>" if env_email else env_name
+                if _is_assistant_identity(candidate):
+                    rules.append(rule)
+    return rules
 
 
 def scan_commit_message(message):
@@ -461,23 +556,30 @@ def strip_assistant_coauthor_trailers(message):
     return cleaned_effective + tail, removed
 
 
-def scan_commit_msg_file(path, strip=False):
-    """Check (or strip) assistant co-author trailers in a commit message file.
+def scan_commit_msg_file(path, strip=False, repo=None):
+    """Check (or strip) assistant co-author trailers in a commit message file
+    and validate current Git author/committer identities.
 
     Returns (violations, stripped_count). Raises on unreadable/missing files so
-    the CLI fails closed (exit 2).
+    the CLI fails closed (exit 2). Even when strip=True removes Co-authored-by
+    trailers, disallowed AI author/committer identities still fail closed.
     """
     with open(path, "rb") as fh:
         raw = fh.read()
     message, _ = _decode_text(raw)
+    removed = 0
     if strip:
         cleaned, removed = strip_assistant_coauthor_trailers(message)
         if removed > 0:
             with open(path, "w", encoding="utf-8") as fh:
                 fh.write(cleaned)
-        remaining = scan_commit_message(cleaned)
-        return [(path, rule) for rule in remaining], removed
-    return [(path, rule) for rule in scan_commit_message(message)], 0
+        message_rules = scan_commit_message(cleaned)
+    else:
+        message_rules = scan_commit_message(message)
+
+    identity_rules = scan_current_git_identities(repo) if repo is not None else []
+    violations = [(path, rule) for rule in identity_rules + message_rules]
+    return violations, removed
 
 
 def scan_content(data):
@@ -703,7 +805,11 @@ def scan_commits(repo, shas):
         for sha in shas:
             objtype, data = reader.read_object(sha)
             if objtype == b"commit":
-                message = data.partition(b"\n\n")[2].decode("utf-8", errors="replace")
+                header_bytes, _sep, message_bytes = data.partition(b"\n\n")
+                header_text = header_bytes.decode("utf-8", errors="replace")
+                message = message_bytes.decode("utf-8", errors="replace")
+                for rule in scan_commit_headers(header_text):
+                    violations.append((sha, rule))
                 for rule in scan_commit_message(message):
                     violations.append((sha, rule))
             for p in changed_paths(repo, sha):
@@ -935,9 +1041,9 @@ if [ ! -f "$repo/scripts/check_remote_hygiene.py" ]; then
   exit 1
 fi
 if [ "${TURBOISM_STRIP_COAUTHOR:-0}" = "1" ]; then
-  exec python3 "$repo/scripts/check_remote_hygiene.py" --commit-msg "$1" --strip-coauthor
+  exec python3 "$repo/scripts/check_remote_hygiene.py" -C "$repo" --commit-msg "$1" --strip-coauthor
 fi
-exec python3 "$repo/scripts/check_remote_hygiene.py" --commit-msg "$1"
+exec python3 "$repo/scripts/check_remote_hygiene.py" -C "$repo" --commit-msg "$1"
 """
 
 
@@ -1083,7 +1189,7 @@ def run(argv, repo=None):
 
         if args.commit_msg:
             violations, stripped_count = scan_commit_msg_file(
-                args.commit_msg, strip=args.strip_coauthor
+                args.commit_msg, strip=args.strip_coauthor, repo=args.repo
             )
         elif args.staged:
             violations = scan_staged(args.repo)
@@ -1125,6 +1231,14 @@ def run(argv, repo=None):
     if violations:
         for path, rule in sorted(set(violations)):
             print("%s: %s" % (redact(path), rule))
+        if any(rule in (ASSISTANT_AUTHOR_RULE, ASSISTANT_COMMITTER_RULE) for _, rule in violations):
+            print(
+                "remote-hygiene: disallowed AI author/committer identity detected; "
+                "set git user.name / user.email (or unset GIT_AUTHOR_* / GIT_COMMITTER_*) "
+                "and retry (for existing commits, rewrite with "
+                "`git commit --amend --reset-author --no-edit`).",
+                file=sys.stderr,
+            )
         return 1
     if args.boundary_file:
         print("remote-hygiene: clean (scanned %d, skipped %d)" % (scanned_count, skipped_count))

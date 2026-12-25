@@ -46,6 +46,11 @@ public final class EditorAnimationSceneOperationSelectorContract {
     public static final String SCENE_EDIT_CAPABILITY_ID = "cubism.editor-model.animation-scene-edit";
     public static final String EVAL_CAPABILITY_ID = "cubism.editor-model.animation-eval";
 
+    /** Optional 5.2+ extension aliases for scene loop-motion edit assist; absent on 5.0-5.1. */
+    public static final Set<String> LOOP_MOTION_EDIT_ASSIST_EXTENSION_ALIASES = Set.of(
+            "cubism.editor-model.scene-source.loop-motion-edit-assist",
+            "cubism.editor-model.scene-source.set-loop-motion-edit-assist");
+
     /** Record aliases consumed by playhead read + seek. */
     public static final Set<String> PLAYBACK_RECORD_ALIASES = Set.of(
             "cubism.editor-model.scene-source.scene-instances",
@@ -67,6 +72,18 @@ public final class EditorAnimationSceneOperationSelectorContract {
             "cubism.editor-model.scene-handler.basic-undo",
             "cubism.editor-model.scene-source.default-curve-type",
             "cubism.editor-model.scene-source.set-default-curve-type",
+            "cubism.editor-model.scene-source.default-part-curve-type",
+            "cubism.editor-model.scene-source.set-default-part-curve-type",
+            "cubism.editor-model.scene-source.lock-marker",
+            "cubism.editor-model.scene-source.set-lock-marker",
+            "cubism.editor-model.scene-source.freeze-mode",
+            "cubism.editor-model.scene-source.set-freeze-mode",
+            "cubism.editor-model.scene-source.freeze-pos",
+            "cubism.editor-model.scene-source.set-freeze-pos",
+            "cubism.editor-model.scene-source.fix-aspect",
+            "cubism.editor-model.scene-source.set-fix-aspect",
+            "cubism.editor-model.scene-source.export-motion-file",
+            "cubism.editor-model.scene-source.set-export-motion-file",
             "cubism.editor-model.scene-source.set-tag",
             "cubism.editor-model.scene-source.set-marker",
             "cubism.editor-model.scene-source.create",
