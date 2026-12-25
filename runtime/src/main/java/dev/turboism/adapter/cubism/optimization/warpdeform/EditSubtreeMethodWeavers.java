@@ -821,11 +821,12 @@ final class EditSubtreeMethodWeavers {
             final Label done = new Label();
             final Label runtimeInstance = new Label();
             final Label runtimePartForm = new Label();
+            final Label runtimeDeformerForm = new Label();
             final Label deformerKeyform = new Label();
             final Label keyformPartForm = new Label();
             final Label popSkip = new Label();
 
-            // Fast-skip runtime deformer instances (_instance != null && !(this instanceof CArtMeshForm | CPartForm)).
+            // Dispatch runtime instances (_instance != null) to mesh, part, or deformer local epoch.
             mv.visitVarInsn(Opcodes.ALOAD, 0);
             mv.visitFieldInsn(
                     Opcodes.GETFIELD,
@@ -873,9 +874,15 @@ final class EditSubtreeMethodWeavers {
             mv.visitLabel(runtimePartForm);
             mv.visitVarInsn(Opcodes.ALOAD, 0);
             mv.visitTypeInsn(Opcodes.INSTANCEOF, WarpDeformEditTarget.PART_FORM_OWNER);
-            mv.visitJumpInsn(Opcodes.IFEQ, done);
+            mv.visitJumpInsn(Opcodes.IFEQ, runtimeDeformerForm);
             emitActiveGuard(mv, done);
             emitAtomicSlotIncrement(mv, EditSubtreeBridge.TOPOLOGY_MUTATION_EPOCH_PROPERTY);
+            mv.visitJumpInsn(Opcodes.GOTO, done);
+
+            mv.visitLabel(runtimeDeformerForm);
+            emitActiveGuard(mv, done);
+            emitNotFastMeshTransformGuard(mv, done);
+            emitAtomicSlotIncrement(mv, EditSubtreeBridge.LOCAL_DEFORMER_EPOCH_PROPERTY);
             mv.visitJumpInsn(Opcodes.GOTO, done);
 
             mv.visitLabel(popSkip);
@@ -951,6 +958,35 @@ final class EditSubtreeMethodWeavers {
             if (alsoTopologyEpoch) {
                 emitAtomicSlotIncrement(mv, EditSubtreeBridge.TOPOLOGY_MUTATION_EPOCH_PROPERTY);
             }
+            mv.visitLabel(done);
+        }
+    }
+
+    /**
+     * Increments {@code localDeformerEpoch} on entry into runtime deformer mutation hooks.
+     *
+     * <p>When {@code guardFastMeshTransform} is true, self-mutations executed inside incremental
+     * coordinator evaluation (EDT re-interpolation and DAG evaluation on EDT/workers) are suppressed
+     * via {@link EditSubtreeBridge#FAST_MESH_TRANSFORM_THREAD_PROPERTY}.</p>
+     */
+    static final class LocalDeformerEpochEntryAdapter extends MethodVisitor {
+
+        private final boolean guardFastMeshTransform;
+
+        LocalDeformerEpochEntryAdapter(final MethodVisitor delegate, final boolean guardFastMeshTransform) {
+            super(Opcodes.ASM9, delegate);
+            this.guardFastMeshTransform = guardFastMeshTransform;
+        }
+
+        @Override
+        public void visitCode() {
+            super.visitCode();
+            final Label done = new Label();
+            emitActiveGuard(mv, done);
+            if (guardFastMeshTransform) {
+                AcFormMutationAdapter.emitNotFastMeshTransformGuard(mv, done);
+            }
+            emitAtomicSlotIncrement(mv, EditSubtreeBridge.LOCAL_DEFORMER_EPOCH_PROPERTY);
             mv.visitLabel(done);
         }
     }

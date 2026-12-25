@@ -26,6 +26,12 @@ public record WarpDeformEditTarget(HostArtifactDigest digest, String version, Li
     /** Startup toggle property gating edit-mode warp and deform-brush acceleration. */
     public static final String ENABLE_PROPERTY = "turboism.optimization.warpDeformEditAcceleration";
 
+    /** Internal name of {@code ACParameterControllable}. */
+    public static final String AC_PARAMETER_CONTROLLABLE_OWNER = "com/live2d/cubism/doc/model/ACParameterControllable";
+
+    /** Internal name of {@code ACDeformer}. */
+    public static final String AC_DEFORMER_OWNER = "com/live2d/cubism/doc/model/deformer/ACDeformer";
+
     /** Internal name of {@code CWarpDeformerForm}. */
     public static final String WARP_FORM_OWNER = "com/live2d/cubism/doc/model/deformer/warp/CWarpDeformerForm";
 
@@ -37,6 +43,9 @@ public record WarpDeformEditTarget(HostArtifactDigest digest, String version, Li
 
     /** Internal name of {@code CRotationDeformerForm}. */
     public static final String ROT_FORM_OWNER = "com/live2d/cubism/doc/model/deformer/rotation/CRotationDeformerForm";
+
+    /** Internal name of {@code CRotationDeformer}. */
+    public static final String ROT_DEFORMER_OWNER = "com/live2d/cubism/doc/model/deformer/rotation/CRotationDeformer";
 
     /** Internal name of {@code CRotationDeformer$a} vector transform helper. */
     public static final String ROT_HELPER_OWNER = OptimizationHostNames.ROT_HELPER_OWNER;
@@ -320,6 +329,18 @@ public record WarpDeformEditTarget(HostArtifactDigest digest, String version, Li
     /** JVM descriptor accepting {@code CArtMeshForm}. */
     public static final String ART_MESH_FORM_PARAM_DESCRIPTOR = "(L" + CART_MESH_FORM_OWNER + ";)V";
 
+    /** JVM descriptor accepting {@code CWarpDeformerForm}. */
+    public static final String WARP_FORM_PARAM_DESCRIPTOR = "(L" + WARP_FORM_OWNER + ";)V";
+
+    /** JVM descriptor accepting {@code CRotationDeformerForm}. */
+    public static final String ROT_FORM_PARAM_DESCRIPTOR = "(L" + ROT_FORM_OWNER + ";)V";
+
+    /** Method name of {@code ACDeformer.setDirtyDeformedForm}. */
+    public static final String SET_DIRTY_DEFORMED_FORM_METHOD = "setDirtyDeformedForm";
+
+    /** Method name of {@code ACDeformer.setCopiedUpdateVersion}. */
+    public static final String SET_COPIED_UPDATE_VERSION_METHOD = "setCopiedUpdateVersion";
+
     /** Method name of {@code CArtMesh.setCopiedMeshVersion}. */
     public static final String SET_COPIED_MESH_VERSION_METHOD = "setCopiedMeshVersion";
 
@@ -550,6 +571,15 @@ public record WarpDeformEditTarget(HostArtifactDigest digest, String version, Li
     /** Returns whether {@code owner} contributes to topology/visibility epoch gating. */
     static boolean isTopologyHookOwner(final String owner) {
         return TOPOLOGY_HOOK_OWNERS.contains(owner);
+    }
+
+    /** Set of host owners whose woven hooks maintain {@code localDeformerEpoch}. */
+    static final Set<String> DEFORMER_EPOCH_HOOK_OWNERS = Set.of(
+            ACFORM_OWNER, AC_PARAMETER_CONTROLLABLE_OWNER, AC_DEFORMER_OWNER, WARP_DEFORMER_OWNER, ROT_DEFORMER_OWNER);
+
+    /** Returns whether {@code owner} contributes to deformer local epoch gating. */
+    static boolean isDeformerEpochHookOwner(final String owner) {
+        return DEFORMER_EPOCH_HOOK_OWNERS.contains(owner);
     }
 
     /** Host internal name for Cubism 5.3+ Bezier drag helper {@code extension/a/d}. */
