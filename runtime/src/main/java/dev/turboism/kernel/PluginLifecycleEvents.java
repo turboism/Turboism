@@ -98,7 +98,9 @@ final class PluginLifecycleEvents {
             final PluginLifecycleEvent.Phase phase,
             final PluginLifecycleEvent.Outcome outcome) {
         final PluginLifecycleEvent verdict = new PluginLifecycleEvent(pluginId, generation, phase, outcome);
-        publishQuietly(verdict, phase);
+        if (eventBroker.hasExactObserversFor(PluginLifecycleEvent.class)) {
+            publishQuietly(verdict, phase);
+        }
         publishQuietly(new PluginLifecycleEvent.After(verdict), phase);
     }
 
