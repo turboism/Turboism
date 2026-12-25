@@ -21,96 +21,112 @@ final class SceneTableHostOperationsTest {
     Path temporaryDirectory;
 
     @Test
-    void unsupportedArtifactAndReadFailureNeverPoll() throws Exception {
-        final AtomicInteger polls = new AtomicInteger();
+    void unsupportedArtifactAndReadFailureNeverLookupPalette() throws Exception {
+        final AtomicInteger lookups = new AtomicInteger();
         final SceneTableHostOperations unsupported = new SceneTableHostOperations(
                 (artifact, loader) -> SceneTableHostProfile.forArtifact(HostArtifactDigest.from(artifact))
                         .map(profile -> profile.bind(loader)),
-                ignored -> null,
-                (delay, operation) -> polls.incrementAndGet());
+                ignored -> {
+                    lookups.incrementAndGet();
+                    return null;
+                });
         final Path unknown = Files.writeString(temporaryDirectory.resolve("unknown.jar"), "unknown");
 
         assertEquals(
                 SceneTableHostOperations.State.UNSUPPORTED,
                 unsupported.connect(unknown, getClass().getClassLoader()));
         flushEdt();
-        assertEquals(0, polls.get());
+        assertEquals(0, lookups.get());
 
         final SceneTableHostOperations unreadable = new SceneTableHostOperations(
                 (artifact, loader) -> SceneTableHostProfile.forArtifact(HostArtifactDigest.from(artifact))
                         .map(profile -> profile.bind(loader)),
-                ignored -> null,
-                (delay, operation) -> polls.incrementAndGet());
+                ignored -> {
+                    lookups.incrementAndGet();
+                    return null;
+                });
         assertEquals(
                 SceneTableHostOperations.State.FAILED,
                 unreadable.connect(
                         temporaryDirectory.resolve("missing.jar"), getClass().getClassLoader()));
         flushEdt();
-        assertEquals(0, polls.get());
+        assertEquals(0, lookups.get());
     }
 
     @Test
-    void bindingFailureNeverPollsAndDisconnectInvalidatesOldRetry() throws Exception {
-        final AtomicInteger polls = new AtomicInteger();
+    void bindingFailureNeverLooksUpPaletteAndDisconnectStopsDiscovery() throws Exception {
+        final AtomicInteger lookups = new AtomicInteger();
         final SceneTableHostOperations failed = new SceneTableHostOperations(
                 (artifact, loader) -> {
                     throw new IllegalArgumentException("selector mismatch");
                 },
-                ignored -> null,
-                (delay, operation) -> polls.incrementAndGet());
+                ignored -> {
+                    lookups.incrementAndGet();
+                    return null;
+                });
         assertEquals(
                 SceneTableHostOperations.State.FAILED,
                 failed.connect(
                         temporaryDirectory.resolve("host.jar"), getClass().getClassLoader()));
         flushEdt();
-        assertEquals(0, polls.get());
+        assertEquals(0, lookups.get());
 
-        final List<Runnable> retries = new ArrayList<>();
-        final SceneTableHostProfile profile = new SceneTableHostProfile(
-                "test",
-                new HostArtifactDigest(0L, "0".repeat(64)),
-                List.of(StaticSelector.classSelector(
-                        "fixture", getClass().getName().replace('.', '/'))));
-        final SceneTableHostOperations connecting = new SceneTableHostOperations(
-                (artifact, loader) -> Optional.of(profile.bind(loader)),
-                ignored -> null,
-                (delay, operation) -> retries.add(operation));
+        final FakeSceneTableFixture fixture = new FakeSceneTableFixture();
+        final SceneTableHostProfile profile = fixture.profile();
+        final SceneTableHostOperations connecting =
+                new SceneTableHostOperations((artifact, loader) -> Optional.of(profile.bind(loader)), ignored -> {
+                    lookups.incrementAndGet();
+                    return null;
+                });
         assertEquals(
                 SceneTableHostOperations.State.CONNECTING,
                 connecting.connect(
                         temporaryDirectory.resolve("host.jar"), getClass().getClassLoader()));
         flushEdt();
-        assertEquals(1, retries.size());
+        assertEquals(1, lookups.get(), "connect must perform a single immediate palette lookup without polling");
         connecting.disconnect();
-        retries.get(0).run();
+        flushEdt();
+        SwingUtilities.invokeAndWait(() -> {
+            final javax.swing.JPanel host = new javax.swing.JPanel();
+            host.add(fixture.table);
+        });
         flushEdt();
         assertEquals(SceneTableHostOperations.State.DISCONNECTED, connecting.state());
-        assertEquals(1, retries.size(), "stale retry must not schedule another poll");
     }
 
     @Test
-    void stopsPollingAfterStartupAttempts() throws Exception {
-        final List<Runnable> retries = new ArrayList<>();
-        final SceneTableHostProfile profile = new SceneTableHostProfile(
-                "test",
-                new HostArtifactDigest(0L, "0".repeat(64)),
-                List.of(StaticSelector.classSelector(
-                        "fixture", getClass().getName().replace('.', '/'))));
-        final SceneTableHostOperations connecting = new SceneTableHostOperations(
-                (artifact, loader) -> Optional.of(profile.bind(loader)),
-                ignored -> null,
-                (delay, operation) -> retries.add(operation));
-        assertEquals(
-                SceneTableHostOperations.State.CONNECTING,
-                connecting.connect(
-                        temporaryDirectory.resolve("host.jar"), getClass().getClassLoader()));
-        flushEdt();
-        for (int i = 0; i < retries.size(); i++) {
-            retries.get(i).run();
+    void attachesLazilyOnAwtComponentAddedEventWithoutPolling() throws Exception {
+        final FakeSceneTableFixture fixture = new FakeSceneTableFixture();
+        final SceneTableHostProfile profile = fixture.profile();
+        final AtomicInteger immediateLookups = new AtomicInteger();
+        final SceneTableHostOperations operations =
+                new SceneTableHostOperations((artifact, loader) -> Optional.of(profile.bind(loader)), ignored -> {
+                    immediateLookups.incrementAndGet();
+                    return null;
+                });
+        try {
+            assertEquals(
+                    SceneTableHostOperations.State.CONNECTING,
+                    operations.connect(
+                            temporaryDirectory.resolve("host.jar"), getClass().getClassLoader()));
+            flushEdt();
+            assertEquals(1, immediateLookups.get(), "connect must only perform one immediate lookup");
+            assertEquals(SceneTableHostOperations.State.CONNECTING, operations.state());
+
+            SwingUtilities.invokeAndWait(() -> {
+                final javax.swing.JPanel container = new javax.swing.JPanel();
+                container.add(fixture.table);
+            });
+            flushEdt();
+            flushEdt();
+            assertEquals(
+                    SceneTableHostOperations.State.CONNECTED,
+                    operations.state(),
+                    "AWT ContainerEvent.COMPONENT_ADDED must attach the scene table without timer polling");
+        } finally {
+            operations.disconnect();
             flushEdt();
         }
-        assertEquals(7, retries.size(), "polling must stop after the bounded startup window");
-        connecting.disconnect();
     }
 
     @Test
@@ -119,9 +135,7 @@ final class SceneTableHostOperationsTest {
         final SceneTableHostProfile profile = fixture.profile();
         final Path dummyJar = Files.writeString(temporaryDirectory.resolve("scene-fixture.jar"), "fixture");
         final SceneTableHostOperations operations = new SceneTableHostOperations(
-                (artifact, loader) -> Optional.of(profile.bind(loader)),
-                ignored -> fixture.palette,
-                (delay, operation) -> {});
+                (artifact, loader) -> Optional.of(profile.bind(loader)), ignored -> fixture.palette);
         try {
             final SceneTableHostOperations.State initial =
                     operations.connect(dummyJar, getClass().getClassLoader());
@@ -204,10 +218,7 @@ final class SceneTableHostOperationsTest {
                 };
 
         final SceneTableHostOperations operations = new SceneTableHostOperations(
-                (artifact, loader) -> Optional.of(profile.bind(loader)),
-                ignored -> fixture.palette,
-                (delay, operation) -> {},
-                fakeCommitter);
+                (artifact, loader) -> Optional.of(profile.bind(loader)), ignored -> fixture.palette, fakeCommitter);
         try {
             operations.connect(dummyJar, getClass().getClassLoader());
             flushEdt();
@@ -288,7 +299,6 @@ final class SceneTableHostOperationsTest {
         final SceneTableHostOperations operations = new SceneTableHostOperations(
                 (artifact, loader) -> Optional.of(profile.bind(loader)),
                 ignored -> fixture.palette,
-                (delay, operation) -> {},
                 (palette, content, docs, oldOrder, newOrder, bindings, onUndoRedo) -> {
                     commitCalls.incrementAndGet();
                     return true;

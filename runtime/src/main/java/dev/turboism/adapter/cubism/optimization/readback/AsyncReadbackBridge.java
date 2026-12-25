@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.readback;
 
+import dev.turboism.adapter.cubism.optimization.OptimizationRuntimeSignals;
 import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
-import dev.turboism.adapter.cubism.optimization.drag.EditDragResponsivenessBridge;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.awt.EventQueue;
 import java.awt.GraphicsEnvironment;
@@ -123,8 +123,7 @@ public final class AsyncReadbackBridge {
     private static final LongAdder mismatched = new LongAdder();
     private static final LongAdder dragBypassed = new LongAdder();
 
-    private static volatile BooleanSupplier activeCanvasDragSupplier =
-            EditDragResponsivenessBridge::isAnyCanvasDragging;
+    private static volatile BooleanSupplier activeCanvasDragSupplier = OptimizationRuntimeSignals::isAnyCanvasDragging;
     private static volatile BooleanSupplier continuationEventSupplier =
             AsyncReadbackBridge::systemHasQueuedContinuationEvent;
     private static final WeakIdentityMap<Object, State> states = new WeakIdentityMap<>();
@@ -137,7 +136,7 @@ public final class AsyncReadbackBridge {
     }
 
     static void setActiveCanvasDragSupplierForTest(final BooleanSupplier supplier) {
-        activeCanvasDragSupplier = supplier == null ? EditDragResponsivenessBridge::isAnyCanvasDragging : supplier;
+        activeCanvasDragSupplier = supplier == null ? OptimizationRuntimeSignals::isAnyCanvasDragging : supplier;
     }
 
     static void setContinuationEventSupplierForTest(final BooleanSupplier supplier) {
@@ -601,6 +600,7 @@ public final class AsyncReadbackBridge {
     public static void install() {
         resetCounters();
         active.set(true);
+        OptimizationRuntimeSignals.setAsyncReadbackActive(true);
         System.getProperties()
                 .put(STATS_PROPERTY, (java.util.function.Supplier<Map<String, Long>>) AsyncReadbackBridge::snapshot);
     }
@@ -608,6 +608,7 @@ public final class AsyncReadbackBridge {
     /** Disarms the pipelined path and forgets the GL buffer names. */
     public static void uninstall() {
         active.set(false);
+        OptimizationRuntimeSignals.setAsyncReadbackActive(false);
         resetCounters();
         System.getProperties().remove(STATS_PROPERTY);
         states.clear();

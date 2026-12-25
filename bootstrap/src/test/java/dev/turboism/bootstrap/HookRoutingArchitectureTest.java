@@ -4,11 +4,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.OptimizationTransformers;
 import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
 import dev.turboism.adapter.cubism.optimization.atlas.TextureAtlasLoadingTransformer;
-import dev.turboism.adapter.cubism.optimization.export.RuntimeExportAccelerationTransformer;
 import dev.turboism.adapter.cubism.optimization.meshedit.MeshEditAccelerationTransformer;
-import dev.turboism.adapter.cubism.optimization.modelopen.ModelOpenAccelerationTransformer;
 import dev.turboism.adapter.cubism.optimization.triangulation.TextureAtlasTriangleSetTransformer;
 import dev.turboism.adapter.cubism.optimization.triangulation.TriangulationSpatialIndexTransformer;
 import dev.turboism.adapter.cubism.partstree.PartsTreeCustomObjectHostProfile;
@@ -75,8 +74,8 @@ class HookRoutingArchitectureTest {
         final Instrumentation wrapped = HookInstrumentation.wrap(raw, "arch-zero-wildcards");
 
         final List<TargetedClassFileTransformer> loadTimeTransformers = List.of(
-                new ModelOpenAccelerationTransformer(),
-                new RuntimeExportAccelerationTransformer(),
+                OptimizationTransformers.createModelOpenAccelerationTransformer(),
+                OptimizationTransformers.createRuntimeExportAccelerationTransformer(),
                 new MeshEditAccelerationTransformer(),
                 new TextureAtlasLoadingTransformer(true),
                 new TextureAtlasLoadingTransformer(false),
@@ -184,8 +183,8 @@ class HookRoutingArchitectureTest {
         assertFalse(cubismJars.isEmpty(), "expected Live2D_Cubism.jar files under " + refDir);
 
         final List<TargetedClassFileTransformer> transformers = List.of(
-                new ModelOpenAccelerationTransformer(),
-                new RuntimeExportAccelerationTransformer(),
+                OptimizationTransformers.createModelOpenAccelerationTransformer(),
+                OptimizationTransformers.createRuntimeExportAccelerationTransformer(),
                 new MeshEditAccelerationTransformer(),
                 new TextureAtlasLoadingTransformer(true),
                 new TextureAtlasTriangleSetTransformer(true),

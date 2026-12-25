@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.modelopen;
 
-import dev.turboism.adapter.cubism.optimization.export.RuntimeExportScope;
+import dev.turboism.adapter.cubism.optimization.RuntimeExportScope;
 import java.nio.charset.StandardCharsets;
 
 /**

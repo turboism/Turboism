@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.modelopen;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
-import dev.turboism.adapter.cubism.optimization.export.RuntimeExportScope;
+import dev.turboism.adapter.cubism.optimization.RuntimeExportScope;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.exec.RuntimeThreads;

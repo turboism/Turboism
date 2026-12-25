@@ -1,0 +1,49 @@
+package dev.turboism.adapter.cubism.optimization;
+
+/**
+ * Shared system-property keys and sentinel values exchanged between isolated optimization
+ * sub-packages without cross-sibling imports.
+ */
+public final class OptimizationProperties {
+
+    /** Opt-in property gating warp-deform / edit-drag responsiveness optimizations. */
+    public static final String EDIT_DRAG_RESPONSIVENESS_ENABLE = "turboism.optimization.warpDeformEditAcceleration";
+
+    /** Published {@link java.util.concurrent.atomic.AtomicBoolean} slot signaling a skipped model update frame. */
+    public static final String MODEL_UPDATE_SKIPPED_FRAME = "turboism.model-update-skip.frame-skipped";
+
+    /** Published {@link java.util.concurrent.atomic.AtomicLong} slot tracking skipped-frame epochs. */
+    public static final String MODEL_UPDATE_SKIPPED_FRAME_EPOCH = "turboism.model-update-skip.frame-skipped-epoch";
+
+    /** Typed {@code (Object)long} render-scope entry callback slot. */
+    public static final String GL_FRAME_BEGIN_PROPERTY = "turboism.uniform-location.begin";
+
+    /** Typed {@code (long)void} render-scope completion callback slot. */
+    public static final String GL_FRAME_END_PROPERTY = "turboism.uniform-location.end";
+
+    /** Typed {@code (Object,String,boolean)int} deferred GL error-check checkpoint slot. */
+    public static final String DEFERRED_GL_ERROR_QUERY_PROPERTY = "turboism.deferred-error.query";
+
+    /** Typed {@code ()Object} frame-exit deferred GL error report consult slot. */
+    public static final String DEFERRED_GL_ERROR_REPORT_PROPERTY = "turboism.deferred-error.report";
+
+    /** Published {@link java.util.concurrent.atomic.AtomicReference} slot guarding inline deferred checks. */
+    public static final String DEFERRED_GL_ERROR_ACTIVE_PROPERTY = "turboism.deferred-error.active";
+
+    /** Loader-neutral supplier of scalar uniform-location / deferred-error diagnostics. */
+    public static final String UNIFORM_LOCATION_STATS_PROPERTY = "turboism.uniform-location.stats";
+
+    /** Slot for the {@code Runnable} buffer-lifecycle clear notification in upload elision. */
+    public static final String UPLOAD_ELISION_LIFECYCLE_PROPERTY = "turboism.upload-elision.lifecycle";
+
+    /** Slot observing an existing real GL error result in upload elision. */
+    public static final String UPLOAD_ELISION_ERROR_PROPERTY = "turboism.upload-elision.error";
+
+    /**
+     * Sentinel return value telling the emitted deferred GL error checkpoint to run the real
+     * {@code glGetError} inline. {@code glGetError} never returns a negative value.
+     */
+    public static final int DEFERRED_GL_ERROR_FALLBACK = Integer.MIN_VALUE;
+
+    private OptimizationProperties() {}
+}

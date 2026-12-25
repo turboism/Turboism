@@ -256,6 +256,32 @@ final class PluginManagementWindows {
         }
     }
 
+    /**
+     * Handles a {@code turboism://plugin/<id>} deep-link request by opening the in-app Plugin
+     * Market window, selecting the plugin from the verified catalog, and prompting confirmation.
+     */
+    void openPluginMarketForDeepLink(final String pluginIdOrSlug) {
+        final String validated = ProtocolDeepLink.isValidPluginId(pluginIdOrSlug)
+                ? pluginIdOrSlug
+                : ProtocolDeepLink.parsePluginId(pluginIdOrSlug).orElse(null);
+        if (validated == null) {
+            CoreDialogs.onEdt(() -> CoreDialogs.message(
+                    pluginsSlot.current(), text(COMMON_TURBOISM_KEY), text("market.deeplink.invalid")));
+            return;
+        }
+        if (pluginMarketWindow != null) {
+            pluginMarketWindow.openForDeepLink(validated);
+        } else {
+            CoreDialogs.onEdt(() ->
+                    CoreDialogs.message(pluginsSlot.current(), text(COMMON_TURBOISM_KEY), text("market.status.error")));
+        }
+    }
+
+    /** Returns the in-app plugin market window for package-private testing. */
+    PluginMarketWindow pluginMarketWindow() {
+        return pluginMarketWindow;
+    }
+
     /** Opens the plugin settings window, optionally pre-selecting a plugin. */
     void showPluginSettings(final Optional<String> initialPluginId) {
         pluginSettingsWindow.show(initialPluginId);

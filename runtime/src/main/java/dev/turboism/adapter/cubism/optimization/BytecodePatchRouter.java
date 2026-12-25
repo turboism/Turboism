@@ -201,6 +201,29 @@ public final class BytecodePatchRouter {
         }
 
         /**
+         * Appends patch steps to an existing exact route, or creates one if absent.
+         *
+         * @param internalName JVM internal name the route owns
+         * @param steps patches to append for that class, in order
+         * @return this builder
+         */
+        public Builder appendExact(final String internalName, final PatchStep... steps) {
+            requireOpen();
+            Objects.requireNonNull(internalName, "internalName");
+            final PatchStep[] appended = chainOf(steps);
+            final PatchStep[] existing = exactRoutes.get(internalName);
+            if (existing == null) {
+                exactRoutes.put(internalName, appended);
+            } else {
+                final PatchStep[] combined = new PatchStep[existing.length + appended.length];
+                System.arraycopy(existing, 0, combined, 0, existing.length);
+                System.arraycopy(appended, 0, combined, existing.length, appended.length);
+                exactRoutes.put(internalName, combined);
+            }
+            return this;
+        }
+
+        /**
          * Claims every class under one package prefix.
          *
          * @param internalNamePrefix JVM internal name prefix the route owns

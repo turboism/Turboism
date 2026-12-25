@@ -193,6 +193,10 @@ val generatePythonSdkBindings by
             javadocExtractorSource,
             fileTree(sdkSourceDir) { include("**/*.java") },
             rootProject.file("scripts/python_sdk_template/_runtime.py"),
+            rootProject.file("scripts/python_sdk_template/plugin_cli.py"),
+            rootProject.file(
+                "sdk/src/main/resources/dev/turboism/sdk/permission/permission-ids.txt"
+            ),
             sdkClasses,
         )
         inputs.property("sdkVersion", sdkVersion)
@@ -333,6 +337,11 @@ tasks.named<ProcessResources>("processResources") {
     from(rootProject.file("packaging/managed-graal.json")) {
         into("META-INF/turboism")
     }
+    from(
+        rootProject.file("scripts/verification-sources/bytecode-contract-coverage-baseline.json")
+    ) {
+        into("META-INF/turboism")
+    }
     from(rootProject.file("distribution/release-notes")) {
         include("*.json")
         into("META-INF/turboism/release-notes")
@@ -471,6 +480,9 @@ val hostTableArtifactTest by
             ),
             rootProject.file("runtime/src/main/resources/dev/turboism/mapping/host-symbols.json"),
             rootProject.file("scripts/verification-sources/host-table-member-bindings.json"),
+            rootProject.file(
+                "scripts/verification-sources/bytecode-contract-coverage-baseline.json"
+            ),
             rootProject.fileTree(
                 "runtime/src/main/resources/dev/turboism/adapter/cubism/target-classes"
             ) {
@@ -662,6 +674,27 @@ val admissionUnitTests by
         }
     }
 
+val pythonRuntimeTests by
+    tasks.registering(Test::class) {
+        group = "verification"
+        description =
+            "Runs the Python SDK runtime, script gateway, host bridge, and Python plugin management tests."
+        @Suppress("UNCHECKED_CAST")
+        val buildMetadata = rootProject.extra["turboismBuildMetadata"] as Map<String, String>
+        testClassesDirs = sourceSets.test.get().output.classesDirs
+        classpath = sourceSets.test.get().runtimeClasspath
+        useJUnitPlatform()
+        maxParallelForks = runtimeTestParallelForks
+        maxHeapSize = "2g"
+        systemProperty("turboism.expectedFrameworkVersion", buildMetadata.getValue("version"))
+        filter {
+            includeTestsMatching("dev.turboism.script.*")
+            includeTestsMatching("dev.turboism.kernel.Python*")
+            includeTestsMatching("dev.turboism.pluginmanagement.Python*")
+            isFailOnNoMatchingTests = true
+        }
+    }
+
 val updateUiRegressionTest by
     tasks.registering(Test::class) {
         group = "verification"
@@ -835,6 +868,7 @@ listOf(
         "admissionPreflightTest",
         "corePublicApiProviderTest",
         "asyncHostReadFoundationTest",
+        "pythonRuntimeTests",
     )
     .forEach { name ->
         tasks.named<Test>(name) {

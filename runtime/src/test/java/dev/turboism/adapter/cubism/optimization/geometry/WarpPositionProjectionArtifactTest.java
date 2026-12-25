@@ -85,14 +85,13 @@ class WarpPositionProjectionArtifactTest {
             assertNotNull(output, transformer.failure());
             assertEquals(1, transformer.matches());
 
-            byte[] meshPatched =
+            List<String> meshComposedShape =
                     dev.turboism.adapter.cubism.optimization.interpolation.MeshInterpolationTransformer.composedShape(
-                                            bytes)
-                                    != null
-                            ? composeWithMeshInterpolation(loader, bytes, domain)
-                            : null;
+                            bytes);
+            byte[] meshPatched = meshComposedShape != null ? composeWithMeshInterpolation(loader, bytes, domain) : null;
             if (meshPatched != null) {
-                var composedTransformer = new WarpPositionProjectionTransformer(loader, artifact, bytes);
+                var composedTransformer =
+                        new WarpPositionProjectionTransformer(loader, artifact, bytes, meshComposedShape);
                 byte[] composedOutput = composedTransformer.transform(
                         null, loader, WarpPositionProjectionTransformer.TARGET, null, domain, meshPatched);
                 assertNotNull(composedOutput, composedTransformer.failure());

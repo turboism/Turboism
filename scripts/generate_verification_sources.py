@@ -77,6 +77,7 @@ MAX_LINE_LENGTH = 120
 PLACEHOLDER = re.compile(
     r"\$\{record:([^}:]+):((?:artifact\.)?[a-zA-Z0-9]+)(?::([a-z]+))?\}"
 )
+FAMILY_LIST_PLACEHOLDER = re.compile(r'"\$\{family:([a-zA-Z0-9_]+)\}"')
 RECORD_FILE_NAME = re.compile(r"^cubism-\d+\.\d+\.\d+-.+\.json$")
 STRING_LITERAL = re.compile(r'"((?:[^"\\]|\\.)*)"')
 EVIDENCE_SET = re.compile(r"(?:Set|List|Map)\.of\s*\(|union\s*\(|Set\.copyOf\s*\(")
@@ -211,6 +212,7 @@ def load_families(root: Path) -> list[dict]:
         family.setdefault("coverageSourceGlobs", [])
         family.setdefault("coverage", False)
         family.setdefault("aliases", None)
+        family.setdefault("runtimeScopeVersions", [])
         family["path"] = path.name
         families.append(family)
     return families
@@ -249,7 +251,17 @@ def render_template(template: str, family: dict, records: dict[str, dict]) -> st
             )
         return record_field(records[name], field, name)
 
-    return PLACEHOLDER.sub(replace, template)
+    def replace_family_list(match: re.Match) -> str:
+        key = match.group(1)
+        values = family.get(key)
+        if not isinstance(values, list) or not all(isinstance(v, str) for v in values):
+            raise GenerationError(
+                f"{family['path']}: placeholder ${{family:{key}}} requires a string list"
+            )
+        return ", ".join(json.dumps(v) for v in values)
+
+    rendered = PLACEHOLDER.sub(replace, template)
+    return FAMILY_LIST_PLACEHOLDER.sub(replace_family_list, rendered)
 
 
 def literal_spans(masked: str):
@@ -295,6 +307,7 @@ def family_universe(family: dict, records: dict, packs: dict) -> set[str]:
     for name in family["packs"]:
         universe |= packs[name]
     universe |= set(family["extraLiterals"])
+    universe |= set(family.get("runtimeScopeVersions", []))
     return universe
 
 

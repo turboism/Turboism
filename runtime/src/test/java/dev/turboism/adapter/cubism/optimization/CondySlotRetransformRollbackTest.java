@@ -32,7 +32,6 @@ import static org.objectweb.asm.Opcodes.V1_8;
 import dev.turboism.adapter.cubism.optimization.deferred.DeferredGlErrorCheckBridge;
 import dev.turboism.adapter.cubism.optimization.deferred.DeferredGlErrorCheckTarget;
 import dev.turboism.adapter.cubism.optimization.deferred.DeferredGlErrorCheckTransformer;
-import dev.turboism.adapter.cubism.optimization.uniform.DeferredGlErrorReporter;
 import dev.turboism.adapter.cubism.optimization.uniform.UniformLocationHookBridge;
 import dev.turboism.adapter.cubism.optimization.uniform.UniformLocationLifecycleTransformer;
 import dev.turboism.mapping.verification.HostArtifactDigest;
@@ -140,31 +139,30 @@ final class CondySlotRetransformRollbackTest {
                             lookup.findVirtual(contextType, "isCreated", MethodType.methodType(boolean.class))
                                     .asType(MethodType.methodType(boolean.class, Object.class)));
             final Object logger = loggerType.getField("a").get(null);
-            final UniformLocationHookBridge.DeferredAccessors deferredAccessors =
-                    new UniformLocationHookBridge.DeferredAccessors(
-                            lookup.findVirtual(glType, "glGetError", MethodType.methodType(int.class))
-                                    .asType(MethodType.methodType(int.class, Object.class)),
-                            logger,
-                            lookup.findStatic(
-                                            loggerType,
-                                            "b",
-                                            MethodType.methodType(
-                                                    void.class,
-                                                    loggerType,
-                                                    Object.class,
-                                                    boolean.class,
-                                                    String.class,
-                                                    int.class,
-                                                    Object.class))
-                                    .asType(MethodType.methodType(
+            final DeferredGlErrorAccessors deferredAccessors = new DeferredGlErrorAccessors(
+                    lookup.findVirtual(glType, "glGetError", MethodType.methodType(int.class))
+                            .asType(MethodType.methodType(int.class, Object.class)),
+                    logger,
+                    lookup.findStatic(
+                                    loggerType,
+                                    "b",
+                                    MethodType.methodType(
                                             void.class,
-                                            Object.class,
+                                            loggerType,
                                             Object.class,
                                             boolean.class,
                                             String.class,
                                             int.class,
-                                            Object.class)),
-                            lookup.findConstructor(exceptionType, MethodType.methodType(void.class, String.class)));
+                                            Object.class))
+                            .asType(MethodType.methodType(
+                                    void.class,
+                                    Object.class,
+                                    Object.class,
+                                    boolean.class,
+                                    String.class,
+                                    int.class,
+                                    Object.class)),
+                    lookup.findConstructor(exceptionType, MethodType.methodType(void.class, String.class)));
 
             final DeferredGlErrorCheckBridge bridge = newBridgeInstance(frameAccessors, deferredAccessors, glImplType);
             bridge.install();
@@ -451,13 +449,11 @@ final class CondySlotRetransformRollbackTest {
 
     private static DeferredGlErrorCheckBridge newBridgeInstance(
             final DeferredGlErrorReporter.FrameContextAccessors frameAccessors,
-            final UniformLocationHookBridge.DeferredAccessors deferredAccessors,
+            final DeferredGlErrorAccessors deferredAccessors,
             final Class<?> supportedGlType)
             throws Exception {
         final var ctor = DeferredGlErrorCheckBridge.class.getDeclaredConstructor(
-                DeferredGlErrorReporter.FrameContextAccessors.class,
-                UniformLocationHookBridge.DeferredAccessors.class,
-                Class.class);
+                DeferredGlErrorReporter.FrameContextAccessors.class, DeferredGlErrorAccessors.class, Class.class);
         ctor.setAccessible(true);
         return ctor.newInstance(frameAccessors, deferredAccessors, supportedGlType);
     }

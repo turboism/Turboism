@@ -7,8 +7,15 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -34,6 +41,7 @@ public final class PluginHotReloadCoordinator {
     private final List<LocalPluginRuntime.LoadedPlugin> loaded;
     private final KernelLog log;
     private final RuntimeConfigRepository config;
+    private final RuntimeCrashFaultRegistry crashFaults;
 
     public PluginHotReloadCoordinator(
             final Path home,
@@ -42,12 +50,34 @@ public final class PluginHotReloadCoordinator {
             final KernelPluginShutdown shutdown,
             final List<LocalPluginRuntime.LoadedPlugin> loaded,
             final KernelLog log) {
+        this(home, discovery, loader, shutdown, loaded, log, new RuntimeCrashFaultRegistry());
+    }
+
+    PluginHotReloadCoordinator(
+            final Path home,
+            final KernelPluginDiscovery discovery,
+            final PluginClassLoader loader,
+            final KernelPluginShutdown shutdown,
+            final List<LocalPluginRuntime.LoadedPlugin> loaded,
+            final KernelLog log,
+            final RuntimeCrashFaultRegistry crashFaults) {
         this.discovery = Objects.requireNonNull(discovery, "discovery");
         this.loader = Objects.requireNonNull(loader, "loader");
         this.shutdown = Objects.requireNonNull(shutdown, "shutdown");
         this.loaded = Objects.requireNonNull(loaded, "loaded");
         this.log = Objects.requireNonNull(log, "log");
         this.config = new RuntimeConfigRepository(home, code -> log.warn("plugin-loader", code));
+        this.crashFaults = Objects.requireNonNull(crashFaults, "crashFaults");
+    }
+
+    /**
+     * Clears any recorded runtime crash fault for {@code pluginId} (for example after explicit
+     * uninstall or manual cleanup).
+     *
+     * @param pluginId unique plugin identifier
+     */
+    public void clearCrashFault(final String pluginId) {
+        crashFaults.clear(pluginId);
     }
 
     /**
@@ -159,6 +189,7 @@ public final class PluginHotReloadCoordinator {
         }
         final LocalPluginRuntime.LoadedPlugin live = findLoaded(pluginId).orElse(null);
         if (live == null) {
+            crashFaults.clear(pluginId);
             return HotReloadResult.success();
         }
         if (!isHotReloadSafe(live.runtime().descriptor(), live.jar())) {
@@ -173,6 +204,7 @@ public final class PluginHotReloadCoordinator {
         if (!"SUCCEEDED".equals(summary.unloadState())) {
             return HotReloadResult.failed("UNLOAD_FAILED", "Plugin unload failed: " + summary.unloadState());
         }
+        crashFaults.clear(pluginId);
         log.info(pluginId, "Plugin lifecycle: hot unload succeeded");
         return HotReloadResult.success();
     }
@@ -185,6 +217,22 @@ public final class PluginHotReloadCoordinator {
      * @return the unload outcome
      */
     synchronized HotReloadResult unloadCrashedPlugin(final String pluginId) {
+        return unloadCrashedPlugin(pluginId, null);
+    }
+
+    /**
+     * Records a runtime crash fault and unloads the crashed plugin together with every active
+     * transitive {@code required} dependent in topological reverse order (dependents-first).
+     *
+     * <p>All affected generations are fenced and removed from live visibility up front, crash fault
+     * records are populated before teardown publishes {@code UNLOAD/CRASHED} lifecycle events, and
+     * duplicate calls for an already-unloaded plugin are idempotent no-ops.</p>
+     *
+     * @param pluginId unique plugin identifier whose worker crashed
+     * @param reason diagnostic summary including worker stderr output when available
+     * @return the unload outcome for the crashed plugin
+     */
+    synchronized HotReloadResult unloadCrashedPlugin(final String pluginId, final String reason) {
         if (pluginId == null || CORE_ID.equals(pluginId)) {
             return HotReloadResult.rejected("CORE_PROTECTED", "Turboism core cannot be unloaded.");
         }
@@ -192,9 +240,40 @@ public final class PluginHotReloadCoordinator {
         if (live == null) {
             return HotReloadResult.success();
         }
-        shutdown.fence(List.of(live));
-        loaded.remove(live);
-        final LocalPluginRuntime.LoadedPluginSummary summary = shutdown.unloadOne(live);
+        final String normalizedReason = (reason == null || reason.isBlank())
+                ? "Dedicated plugin worker process exited unexpectedly."
+                : reason.strip();
+        final List<LocalPluginRuntime.LoadedPlugin> orderedDependents = activeRequiredDependentsInUnloadOrder(pluginId);
+        final List<LocalPluginRuntime.LoadedPlugin> toUnload = new ArrayList<>(orderedDependents.size() + 1);
+        toUnload.addAll(orderedDependents);
+        toUnload.add(live);
+
+        shutdown.fence(toUnload);
+        for (LocalPluginRuntime.LoadedPlugin target : toUnload) {
+            loaded.remove(target);
+        }
+
+        crashFaults.record(pluginId, RuntimeCrashFaultRegistry.WORKER_CRASHED, normalizedReason);
+        for (LocalPluginRuntime.LoadedPlugin dependent : orderedDependents) {
+            final String dependentId = dependent.runtime().id();
+            final String dependentDetail = "Required dependency '" + pluginId + "' crashed: " + normalizedReason;
+            crashFaults.record(dependentId, RuntimeCrashFaultRegistry.DEPENDENCY_CRASHED, dependentDetail);
+        }
+
+        for (LocalPluginRuntime.LoadedPlugin dependent : orderedDependents) {
+            final String dependentId = dependent.runtime().id();
+            log.warn(
+                    dependentId,
+                    "Plugin lifecycle: cascading unload because required dependency '" + pluginId + "' crashed");
+            final LocalPluginRuntime.LoadedPluginSummary depSummary = shutdown.unloadCrashed(dependent);
+            if (!"SUCCEEDED".equals(depSummary.unloadState())) {
+                log.warn(
+                        dependentId,
+                        "Plugin lifecycle: cascaded dependent unload finished with state=" + depSummary.unloadState());
+            }
+        }
+
+        final LocalPluginRuntime.LoadedPluginSummary summary = shutdown.unloadCrashed(live);
         if (!"SUCCEEDED".equals(summary.unloadState())) {
             log.warn(pluginId, "Plugin lifecycle: crashed plugin unload finished with state=" + summary.unloadState());
             return HotReloadResult.failed("UNLOAD_FAILED", "Plugin unload failed: " + summary.unloadState());
@@ -452,16 +531,88 @@ public final class PluginHotReloadCoordinator {
     }
 
     private boolean hasActiveDependents(final String targetPluginId) {
+        return !directActiveRequiredDependents(targetPluginId).isEmpty();
+    }
+
+    private List<LocalPluginRuntime.LoadedPlugin> directActiveRequiredDependents(final String targetPluginId) {
+        final List<LocalPluginRuntime.LoadedPlugin> dependents = new ArrayList<>();
         for (LocalPluginRuntime.LoadedPlugin live : loaded) {
             if (live.runtime().id().equals(targetPluginId)) continue;
             for (PluginDescriptor.DependencyRef ref :
                     live.runtime().descriptor().dependencies()) {
                 if ("required".equals(ref.type()) && ref.id().equals(targetPluginId)) {
-                    return true;
+                    dependents.add(live);
+                    break;
                 }
             }
         }
-        return false;
+        return dependents;
+    }
+
+    /**
+     * Finds all active plugins transitively declaring a {@code required} dependency on
+     * {@code rootPluginId} and orders them dependents-first for safe cascade teardown.
+     */
+    private List<LocalPluginRuntime.LoadedPlugin> activeRequiredDependentsInUnloadOrder(final String rootPluginId) {
+        final Map<String, LocalPluginRuntime.LoadedPlugin> closure = new LinkedHashMap<>();
+        final Deque<String> queue = new ArrayDeque<>();
+        queue.addLast(rootPluginId);
+        while (!queue.isEmpty()) {
+            final String current = queue.removeFirst();
+            for (LocalPluginRuntime.LoadedPlugin dependent : directActiveRequiredDependents(current)) {
+                final String dependentId = dependent.runtime().id();
+                if (CORE_ID.equals(dependentId) || rootPluginId.equals(dependentId)) {
+                    continue;
+                }
+                if (closure.putIfAbsent(dependentId, dependent) == null) {
+                    queue.addLast(dependentId);
+                }
+            }
+        }
+        if (closure.isEmpty()) {
+            return List.of();
+        }
+        final Map<String, Integer> loadIndex = new HashMap<>();
+        for (int index = 0; index < loaded.size(); index++) {
+            loadIndex.put(loaded.get(index).runtime().id(), index);
+        }
+        final Map<String, Set<String>> requiresWithin = new LinkedHashMap<>();
+        final Map<String, Set<String>> requiredBy = new LinkedHashMap<>();
+        for (String member : closure.keySet()) {
+            requiresWithin.put(member, new LinkedHashSet<>());
+            requiredBy.put(member, new LinkedHashSet<>());
+        }
+        for (Map.Entry<String, LocalPluginRuntime.LoadedPlugin> entry : closure.entrySet()) {
+            final String member = entry.getKey();
+            for (PluginDescriptor.DependencyRef ref :
+                    entry.getValue().runtime().descriptor().dependencies()) {
+                if ("required".equals(ref.type()) && closure.containsKey(ref.id())) {
+                    requiresWithin.get(member).add(ref.id());
+                    requiredBy.get(ref.id()).add(member);
+                }
+            }
+        }
+        final List<LocalPluginRuntime.LoadedPlugin> ordered = new ArrayList<>(closure.size());
+        final Set<String> pending = new LinkedHashSet<>(closure.keySet());
+        while (!pending.isEmpty()) {
+            final String next = pending.stream()
+                    .filter(member -> requiredBy.get(member).isEmpty())
+                    .min(Comparator.comparingInt(member -> loadIndex.getOrDefault(member, -1)))
+                    .orElse(null);
+            if (next == null) {
+                pending.stream()
+                        .sorted(Comparator.comparingInt(member -> loadIndex.getOrDefault(member, -1)))
+                        .map(closure::get)
+                        .forEach(ordered::add);
+                break;
+            }
+            ordered.add(closure.get(next));
+            pending.remove(next);
+            for (String target : requiresWithin.get(next)) {
+                requiredBy.get(target).remove(next);
+            }
+        }
+        return ordered;
     }
 
     /**

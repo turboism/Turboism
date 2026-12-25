@@ -5,6 +5,7 @@ import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.drag.EditDragResponsivenessBridge;
 import dev.turboism.adapter.cubism.optimization.drag.EditDragResponsivenessTarget;
 import dev.turboism.adapter.cubism.optimization.drag.EditDragResponsivenessTransformer;
+import dev.turboism.adapter.cubism.optimization.inputpath.InputPathElisionTransformer;
 import dev.turboism.config.RuntimeStartupConfig;
 import java.io.IOException;
 import java.nio.file.Path;
@@ -134,8 +135,11 @@ final class VerifiedEditDragResponsivenessInstaller implements AutoCloseable {
             loadedClasses.add(loaded);
             references.put(internalName, source.referenceBytes(loaded));
         }
-        final EditDragResponsivenessTransformer transformer =
-                new EditDragResponsivenessTransformer(source.loader(), source.artifact(), references, target);
+        final byte[] widgetRef = references.get(EditDragResponsivenessTarget.WIDGET_OWNER);
+        final List<String> cursorComposedShape =
+                widgetRef == null ? null : InputPathElisionTransformer.composedCursorShape(widgetRef);
+        final EditDragResponsivenessTransformer transformer = new EditDragResponsivenessTransformer(
+                source.loader(), source.artifact(), references, target, cursorComposedShape);
         final List<WeaveTarget> weaveTargets = new ArrayList<>(loadedClasses.size());
         for (int index = 0; index < loadedClasses.size(); index++) {
             final String internalName = target.targetClasses().get(index);

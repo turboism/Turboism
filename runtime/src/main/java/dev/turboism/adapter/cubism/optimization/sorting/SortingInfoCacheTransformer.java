@@ -4,9 +4,9 @@ import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationProperties;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
-import dev.turboism.adapter.cubism.optimization.modelupdate.ModelUpdateSkipBridge;
 import java.lang.instrument.ClassFileTransformer;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
@@ -41,7 +41,7 @@ import org.objectweb.asm.Opcodes;
  * </pre>
  *
  * <p>The guard is loader-neutral: it reads a JDK {@link java.util.concurrent.atomic.AtomicBoolean}
- * from the system-properties slot published by {@link ModelUpdateSkipBridge}. An absent,
+ * from the system-properties slot published by the model-update skip bridge. An absent,
  * mistyped or inaccessible slot, and any exception while consulting it, fall through to
  * the unmodified host body. The reviewed method shape must match the reference bytes and
  * the loaded class must originate from the exact reviewed artifact; otherwise the class is
@@ -224,8 +224,8 @@ public final class SortingInfoCacheTransformer implements ClassFileTransformer {
                     Opcodes.GETFIELD, SortingInfoCacheTarget.SORTING_OWNER, OptimizationHostNames.SORTING_FIELD_E, "I");
             super.visitJumpInsn(Opcodes.IFLT, nativePath);
 
-            // slot = System.getProperties().get(SKIPPED_FRAME_PROPERTY)
-            SlotBridgeEmitter.emitGetSlot(this, ModelUpdateSkipBridge.SKIPPED_FRAME_PROPERTY);
+            // slot = System.getProperties().get(MODEL_UPDATE_SKIPPED_FRAME)
+            SlotBridgeEmitter.emitGetSlot(this, OptimizationProperties.MODEL_UPDATE_SKIPPED_FRAME);
             this.visitInsn(Opcodes.DUP);
             this.visitTypeInsn(Opcodes.INSTANCEOF, "java/util/concurrent/atomic/AtomicBoolean");
             super.visitJumpInsn(Opcodes.IFEQ, discard);

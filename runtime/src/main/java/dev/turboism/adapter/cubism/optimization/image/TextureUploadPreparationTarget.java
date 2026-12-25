@@ -49,7 +49,7 @@ public final class TextureUploadPreparationTarget {
      */
     public static Path requireReviewedJogl(final Path artifact) throws IOException {
         final Path jogl = joglArtifact(artifact);
-        if (!ReviewedHostArtifacts.CUBISM_5_3_03_JOGL.equals(HostArtifactDigest.cached(jogl))) {
+        if (!ReviewedHostArtifacts.isReviewedJogl(HostArtifactDigest.cached(jogl))) {
             throw new IllegalArgumentException("texture preparation requires reviewed JOGL artifact");
         }
         return jogl;

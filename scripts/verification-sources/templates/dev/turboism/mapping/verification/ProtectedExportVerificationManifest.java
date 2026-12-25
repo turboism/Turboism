@@ -1,6 +1,8 @@
 package dev.turboism.mapping.verification;
 
 import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -541,6 +543,19 @@ public final class ProtectedExportVerificationManifest {
         final java.util.HashSet<String> aliases = new java.util.HashSet<>(REQUIRED_ALIASES);
         aliases.removeAll(CUBISM_5_3_ONLY_ALIASES);
         return Set.copyOf(aliases);
+    }
+
+    /**
+     * Returns the exact required alias roster for a reviewed Cubism Editor version, or empty when
+     * the version is not admitted by this manifest.
+     *
+     * @param cubismVersion exact Cubism Editor version string
+     * @return required alias set for {@code cubismVersion}, or empty when unreviewed
+     */
+    public static Optional<Set<String>> aliasesForVersion(final String cubismVersion) {
+        Objects.requireNonNull(cubismVersion, "cubismVersion");
+        return ReviewedHostArtifacts.artifactOf(cubismVersion)
+                .map(artifact -> forArtifact(artifact).requiredAliases());
     }
 
     static PinnedVerifiedResolverWorkflow.Manifest forArtifact(final HostArtifactDigest artifact) {

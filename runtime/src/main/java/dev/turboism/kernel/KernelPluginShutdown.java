@@ -78,7 +78,7 @@ final class KernelPluginShutdown {
     List<LocalPluginRuntime.LoadedPluginSummary> closeAll(final List<LocalPluginRuntime.LoadedPlugin> loaded) {
         final List<LocalPluginRuntime.LoadedPluginSummary> summaries = new ArrayList<>();
         for (int index = loaded.size() - 1; index >= 0; index--) {
-            closeOne(loaded.get(index), summaries);
+            closeOne(loaded.get(index), summaries, false);
         }
         return summaries;
     }
@@ -92,7 +92,21 @@ final class KernelPluginShutdown {
      */
     LocalPluginRuntime.LoadedPluginSummary unloadOne(final LocalPluginRuntime.LoadedPlugin loadedPlugin) {
         final List<LocalPluginRuntime.LoadedPluginSummary> summaries = new ArrayList<>(1);
-        closeOne(loadedPlugin, summaries);
+        closeOne(loadedPlugin, summaries, false);
+        return summaries.get(0);
+    }
+
+    /**
+     * Crash-unload seam: closes one crashed or cascade-affected plugin through the same bounded
+     * teardown path as {@link #unloadOne}, publishing {@link dev.turboism.sdk.runtime.PluginLifecycleEvent.Outcome#CRASHED}
+     * on clean completion so observers can distinguish unexpected worker crashes from normal unloads.
+     *
+     * @param loadedPlugin the fenced generation to unload
+     * @return the close summary; the caller owns removing the plugin from live visibility
+     */
+    LocalPluginRuntime.LoadedPluginSummary unloadCrashed(final LocalPluginRuntime.LoadedPlugin loadedPlugin) {
+        final List<LocalPluginRuntime.LoadedPluginSummary> summaries = new ArrayList<>(1);
+        closeOne(loadedPlugin, summaries, true);
         return summaries.get(0);
     }
 
@@ -138,7 +152,8 @@ final class KernelPluginShutdown {
 
     private void closeOne(
             final LocalPluginRuntime.LoadedPlugin loadedPlugin,
-            final List<LocalPluginRuntime.LoadedPluginSummary> summaries) {
+            final List<LocalPluginRuntime.LoadedPluginSummary> summaries,
+            final boolean crashed) {
         final String id = safePluginId(loadedPlugin);
         final long generation = generation(loadedPlugin);
         final PluginCloseContent content = new PluginCloseContent(
@@ -177,12 +192,16 @@ final class KernelPluginShutdown {
                         result.classloaderCleanupState(),
                         result.failures()));
                 if (report.deferred()) {
-                    // UNLOAD/SUCCEEDED is deferred until the retained cleanup
+                    // UNLOAD/SUCCEEDED (or UNLOAD/CRASHED) is deferred until the retained cleanup
                     // actually completes — never while it is still incomplete.
-                    retainClose(admitted, attempt.workerDone(), content, id, generation, verdictPublished);
+                    retainClose(admitted, attempt.workerDone(), content, id, generation, verdictPublished, crashed);
                 } else if (unloadSucceeded(result)) {
                     verdictPublished.set(true);
-                    lifecycleEvents.unloaded(id, generation);
+                    if (crashed) {
+                        lifecycleEvents.unloadedCrashed(id, generation);
+                    } else {
+                        lifecycleEvents.unloaded(id, generation);
+                    }
                 } else {
                     // The task returned but a disable/shutdown/scope/loader stage
                     // recorded a permanent failure — the unload is not a success.
@@ -192,7 +211,7 @@ final class KernelPluginShutdown {
                         // Scope/classloader disposal was never proven: the failed
                         // verdict is sticky but the generation stays retained so
                         // its references are not released on an unverified cleanup.
-                        retainClose(admitted, attempt.workerDone(), content, id, generation, verdictPublished);
+                        retainClose(admitted, attempt.workerDone(), content, id, generation, verdictPublished, crashed);
                     }
                 }
             }
@@ -203,7 +222,7 @@ final class KernelPluginShutdown {
                 // The FAILED verdict is final, but a stage that threw may never have reached
                 // scope/classloader disposal. The retained re-drive runs the remaining one-shot
                 // stages and never publishes a second verdict.
-                retainClose(admitted, attempt.workerDone(), content, id, generation, verdictPublished);
+                retainClose(admitted, attempt.workerDone(), content, id, generation, verdictPublished, crashed);
                 tryLogStableFailure(id, "PLUGIN_CLOSE_STAGE_FAILED");
             }
             case TIMED_OUT -> {
@@ -212,14 +231,14 @@ final class KernelPluginShutdown {
                 // the worker exits and admitted calls drain.
                 summaries.add(timeoutSummary(loadedPlugin));
                 lifecycleEvents.unloadTimedOut(id, generation);
-                retainClose(admitted, attempt.workerDone(), content, id, generation, verdictPublished);
+                retainClose(admitted, attempt.workerDone(), content, id, generation, verdictPublished, crashed);
                 tryLogStableFailure(id, "PLUGIN_CLOSE_TIMEOUT");
             }
             case REJECTED -> {
                 // The close task never ran; no verdict yet — retention emits UNLOAD when
                 // the deferred close actually completes.
                 summaries.add(fallbackSummary(loadedPlugin));
-                retainClose(admitted, attempt.workerDone(), content, id, generation, verdictPublished);
+                retainClose(admitted, attempt.workerDone(), content, id, generation, verdictPublished, crashed);
                 tryLogStableFailure(id, "PLUGIN_CLOSE_LANE_REJECTED");
             }
         }
@@ -259,14 +278,15 @@ final class KernelPluginShutdown {
             final PluginCloseContent content,
             final String id,
             final long generation,
-            final AtomicBoolean verdictPublished) {
+            final AtomicBoolean verdictPublished,
+            final boolean crashed) {
         admitted.retain(
                 workerDone,
                 AdmittedGeneration.Cause.CLOSE,
                 // An external plugin close never waits for other generations: only the
                 // runtime-owned shell close is ordered after plugin teardown.
                 () -> true,
-                report -> publishDeferredVerdict(content, id, generation, report, verdictPublished));
+                report -> publishDeferredVerdict(content, id, generation, report, verdictPublished, crashed));
     }
 
     /**
@@ -279,7 +299,8 @@ final class KernelPluginShutdown {
             final String id,
             final long generation,
             final AdmittedGeneration.TeardownReport report,
-            final AtomicBoolean verdictPublished) {
+            final AtomicBoolean verdictPublished,
+            final boolean crashed) {
         if (report.deferred()) {
             // Still gated: no verdict until the deferred close can actually finish.
             return;
@@ -289,7 +310,11 @@ final class KernelPluginShutdown {
             return;
         }
         if (unloaded) {
-            lifecycleEvents.unloaded(id, generation);
+            if (crashed) {
+                lifecycleEvents.unloadedCrashed(id, generation);
+            } else {
+                lifecycleEvents.unloaded(id, generation);
+            }
         } else {
             lifecycleEvents.unloadFailed(id, generation);
         }

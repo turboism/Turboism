@@ -39,6 +39,8 @@ final class BackupPluginTest {
     private int serverPort;
     private volatile java.util.concurrent.CountDownLatch putGate;
     private volatile int mockPutStatus = 201;
+    private volatile String mockPropfindXml;
+    private volatile byte[] mockGetBody;
     private final List<String> mockRequests = new java.util.concurrent.CopyOnWriteArrayList<>();
     private volatile java.util.function.Function<HttpExchange, Integer> mockRequestHandler;
 
@@ -113,7 +115,22 @@ final class BackupPluginTest {
         }
         switch (exchange.getRequestMethod()) {
             case "MKCOL" -> exchange.sendResponseHeaders(405, -1); // collection exists
-            case "PROPFIND" -> exchange.sendResponseHeaders(207, -1);
+            case "PROPFIND" -> {
+                final String xml = mockPropfindXml;
+                if (xml != null) {
+                    final byte[] bytes = xml.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                    exchange.getResponseHeaders().set("Content-Type", "application/xml; charset=utf-8");
+                    exchange.sendResponseHeaders(207, bytes.length);
+                    exchange.getResponseBody().write(bytes);
+                } else {
+                    exchange.sendResponseHeaders(207, -1);
+                }
+            }
+            case "GET" -> {
+                final byte[] body = mockGetBody != null ? mockGetBody : new byte[0];
+                exchange.sendResponseHeaders(200, body.length);
+                exchange.getResponseBody().write(body);
+            }
             case "PUT" -> {
                 final java.util.concurrent.CountDownLatch gate = putGate;
                 if (gate != null) {
@@ -1403,6 +1420,84 @@ final class BackupPluginTest {
             }
         }
         return null;
+    }
+
+    @Test
+    void listAndRestoreRemoteBackupsRunOnLongRunningLaneSaveNonDestructiveCopyAndOpenDirectory() throws Exception {
+        final SettingsHost ui = new SettingsHost();
+        final FakeContext context = new FakeContext(null, ui);
+        context.pluginDataDir = java.nio.file.Files.createTempDirectory("webdav-plugin-data-");
+        final BackupPlugin plugin =
+                new BackupPlugin(new BackupPlugin.RetryPolicy(List.of(Duration.ofMillis(50), Duration.ofHours(1))));
+        plugins.add(plugin);
+        plugin.init(context);
+        plugin.enable();
+        applyConfig(context, plugin, savedConfig());
+
+        final byte[] payload = "restored-model-payload".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        mockGetBody = payload;
+        mockPropfindXml = """
+                <?xml version="1.0" encoding="utf-8"?>
+                <D:multistatus xmlns:D="DAV:">
+                  <D:response>
+                    <D:href>/backup/</D:href>
+                    <D:propstat>
+                      <D:prop><D:resourcetype><D:collection/></D:resourcetype></D:prop>
+                      <D:status>HTTP/1.1 200 OK</D:status>
+                    </D:propstat>
+                  </D:response>
+                  <D:response>
+                    <D:href>/backup/miku_rig_02.cmo3</D:href>
+                    <D:propstat>
+                      <D:prop>
+                        <D:getcontentlength>%d</D:getcontentlength>
+                        <D:getlastmodified>Sun, 09 Aug 2026 12:30:00 GMT</D:getlastmodified>
+                      </D:prop>
+                      <D:status>HTTP/1.1 200 OK</D:status>
+                    </D:propstat>
+                  </D:response>
+                </D:multistatus>
+                """.formatted(payload.length);
+
+        final CompletableFuture<dev.turboism.plugin.webdavbackup.ui.WebDavBackupWindow.RemoteListResult> listFuture =
+                new CompletableFuture<>();
+        plugin.listRemoteBackups(savedConfig(), listFuture::complete);
+        final var listResult = listFuture.get(5, java.util.concurrent.TimeUnit.SECONDS);
+
+        assertTrue(listResult.success(), "listRemoteBackups must succeed");
+        assertEquals(1, listResult.entries().size());
+        assertEquals("miku_rig_02.cmo3", listResult.entries().get(0).fileName());
+
+        // Pre-create an existing file with the same name to verify non-destructive placement.
+        final java.nio.file.Path restoredDir = context.paths().dataDir().resolve("restored");
+        java.nio.file.Files.createDirectories(restoredDir);
+        java.nio.file.Files.writeString(restoredDir.resolve("miku_rig_02.cmo3"), "existing-do-not-overwrite");
+
+        final CompletableFuture<dev.turboism.plugin.webdavbackup.ui.WebDavBackupWindow.RestoreResult> restoreFuture =
+                new CompletableFuture<>();
+        plugin.restoreRemoteBackup(savedConfig(), listResult.entries().get(0), restoreFuture::complete);
+        final var restoreResult = restoreFuture.get(5, java.util.concurrent.TimeUnit.SECONDS);
+
+        assertTrue(restoreResult.success(), "restoreRemoteBackup must succeed: " + restoreResult.message());
+        assertEquals("miku_rig_02-copy-1.cmo3", restoreResult.savedFileName());
+        assertEquals(
+                "existing-do-not-overwrite",
+                java.nio.file.Files.readString(restoredDir.resolve("miku_rig_02.cmo3")),
+                "existing local file must never be overwritten");
+        assertEquals(
+                "restored-model-payload",
+                java.nio.file.Files.readString(restoredDir.resolve("miku_rig_02-copy-1.cmo3")));
+        assertEquals(
+                List.of(
+                        dev.turboism.sdk.task.PluginTaskKind.LONG_RUNNING,
+                        dev.turboism.sdk.task.PluginTaskKind.LONG_RUNNING),
+                context.submittedTaskKinds,
+                "remote list and restore must both run on PluginTaskKind.LONG_RUNNING");
+        assertEquals(
+                List.of(new dev.turboism.sdk.storage.StoragePath(
+                        dev.turboism.sdk.storage.StorageRoot.DATA, "restored")),
+                ui.openedDirectories,
+                "restoreRemoteBackup must open the restored directory via UiHostCapabilityService.openDirectory");
     }
 
     /** Live threads owned by plugin worker executors. */
