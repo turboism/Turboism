@@ -34,8 +34,6 @@ final class ProtectedExportAtlasScrambler {
     private static final int ROT_180 = 2;
     private static final int ROT_270 = 3;
     private static final int FLOATS_PER_UV = Moc3UvMaskUtils.FLOATS_PER_UV;
-    private static final int ALPHA_SHIFT = 24;
-    private static final int BYTE_MASK = 0xFF;
     private static final int RGB_MASK = 0x00FFFFFF;
     private static final float UV_MIN_ALLOWED = -0.001f;
     private static final float UV_MAX_ALLOWED = 1.001f;
@@ -142,8 +140,9 @@ final class ProtectedExportAtlasScrambler {
             final int dstW = plan.width;
             final int dstH = plan.height;
             final int[] dstPixels = new int[dstW * dstH];
+            final GutterBuffers gutterBuffers = new GutterBuffers();
             for (Placement placement : plan.placements) {
-                blitIslandWithGutter(srcPixels, srcW, srcH, dstPixels, dstW, dstH, placement);
+                blitIslandWithGutter(srcPixels, srcW, srcH, dstPixels, dstW, dstH, placement, gutterBuffers);
                 remapMeshUvs(
                         uvs,
                         uvBegins[placement.island.meshIndex],
@@ -265,10 +264,34 @@ final class ProtectedExportAtlasScrambler {
                 .thenComparingInt(is -> is.packedWidth() * is.packedHeight())
                 .reversed());
 
+        long totalPackedArea = 0L;
+        int maxIslandShortSide = 0;
+        int maxIslandLongSide = 0;
+        for (Island island : sorted) {
+            final int pw = island.packedWidth();
+            final int ph = island.packedHeight();
+            totalPackedArea += (long) pw * ph;
+            final int shortSide = Math.min(pw, ph);
+            final int longSide = Math.max(pw, ph);
+            if (shortSide > maxIslandShortSide) {
+                maxIslandShortSide = shortSide;
+            }
+            if (longSide > maxIslandLongSide) {
+                maxIslandLongSide = longSide;
+            }
+        }
+
         for (int[] dims : candidateDims) {
-            final List<Placement> placements = tryMaxRectsBssf(sorted, dims[0], dims[1]);
+            final int binW = dims[0];
+            final int binH = dims[1];
+            if ((long) binW * binH < totalPackedArea
+                    || Math.min(binW, binH) < maxIslandShortSide
+                    || Math.max(binW, binH) < maxIslandLongSide) {
+                continue;
+            }
+            final List<Placement> placements = tryMaxRectsBssf(sorted, binW, binH);
             if (placements != null) {
-                return new PackingPlan(dims[0], dims[1], placements);
+                return new PackingPlan(binW, binH, placements);
             }
         }
         return null;
@@ -322,40 +345,132 @@ final class ProtectedExportAtlasScrambler {
         return placements;
     }
 
-    private static void splitFreeRects(final List<Rect> freeRects, final Rect used) {
-        final List<Rect> next = new ArrayList<>(freeRects.size() + 4);
-        for (Rect free : freeRects) {
+    static void splitFreeRects(final List<Rect> freeRects, final Rect used) {
+        final int initialSize = freeRects.size();
+        if (initialSize == 0) {
+            return;
+        }
+        final int[] unchangedOrder = new int[initialSize];
+        final List<Rect> newSplits = new ArrayList<>();
+        int[] splitOrder = new int[16];
+        int unchangedCount = 0;
+
+        for (int index = 0; index < initialSize; index++) {
+            final Rect free = freeRects.get(index);
             if (!free.intersects(used)) {
-                next.add(free);
+                freeRects.set(unchangedCount, free);
+                unchangedOrder[unchangedCount] = index;
+                unchangedCount++;
                 continue;
             }
             if (used.x > free.x && used.x < free.x + free.w) {
-                next.add(new Rect(free.x, free.y, used.x - free.x, free.h));
+                splitOrder =
+                        recordSplit(newSplits, splitOrder, new Rect(free.x, free.y, used.x - free.x, free.h), index);
             }
             if (used.x + used.w < free.x + free.w) {
-                next.add(new Rect(used.x + used.w, free.y, (free.x + free.w) - (used.x + used.w), free.h));
+                splitOrder = recordSplit(
+                        newSplits,
+                        splitOrder,
+                        new Rect(used.x + used.w, free.y, (free.x + free.w) - (used.x + used.w), free.h),
+                        index);
             }
             if (used.y > free.y && used.y < free.y + free.h) {
-                next.add(new Rect(free.x, free.y, free.w, used.y - free.y));
+                splitOrder =
+                        recordSplit(newSplits, splitOrder, new Rect(free.x, free.y, free.w, used.y - free.y), index);
             }
             if (used.y + used.h < free.y + free.h) {
-                next.add(new Rect(free.x, used.y + used.h, free.w, (free.y + free.h) - (used.y + used.h)));
+                splitOrder = recordSplit(
+                        newSplits,
+                        splitOrder,
+                        new Rect(free.x, used.y + used.h, free.w, (free.y + free.h) - (used.y + used.h)),
+                        index);
             }
         }
-        freeRects.clear();
-        for (int i = 0; i < next.size(); i++) {
-            final Rect candidate = next.get(i);
-            boolean contained = false;
-            for (int j = 0; j < next.size(); j++) {
-                if (i != j && next.get(j).contains(candidate)) {
-                    contained = true;
-                    break;
+
+        // The unchanged prefix is already containment-free, and no newly split sub-rectangle
+        // can contain an unchanged rectangle (otherwise its parent intersecting rectangle would
+        // have contained it already). Filter new splits against the unchanged prefix first,
+        // then prune containment among surviving new splits and merge back in O(F + S) order.
+        int survivingCount = 0;
+        for (int index = 0; index < newSplits.size(); index++) {
+            final Rect candidate = newSplits.get(index);
+            if (!isContainedByAny(freeRects, unchangedCount, candidate)) {
+                newSplits.set(survivingCount, candidate);
+                splitOrder[survivingCount] = splitOrder[index];
+                survivingCount++;
+            }
+        }
+
+        if (survivingCount > 1) {
+            final boolean[] discarded = new boolean[survivingCount];
+            int keptCount = 0;
+            for (int left = 0; left < survivingCount; left++) {
+                if (discarded[left]) {
+                    continue;
+                }
+                final Rect first = newSplits.get(left);
+                for (int right = left + 1; right < survivingCount; right++) {
+                    if (discarded[right]) {
+                        continue;
+                    }
+                    final Rect second = newSplits.get(right);
+                    if (first.contains(second)) {
+                        discarded[right] = true;
+                    } else if (second.contains(first)) {
+                        discarded[left] = true;
+                        break;
+                    }
+                }
+                if (!discarded[left]) {
+                    newSplits.set(keptCount, first);
+                    splitOrder[keptCount] = splitOrder[left];
+                    keptCount++;
                 }
             }
-            if (!contained) {
-                freeRects.add(candidate);
+            survivingCount = keptCount;
+        }
+
+        if (survivingCount == 0) {
+            freeRects.subList(unchangedCount, freeRects.size()).clear();
+            return;
+        }
+
+        final int total = unchangedCount + survivingCount;
+        if (freeRects.size() > total) {
+            freeRects.subList(total, freeRects.size()).clear();
+        } else {
+            while (freeRects.size() < total) {
+                freeRects.add(null);
             }
         }
+        int unchangedIdx = unchangedCount - 1;
+        int splitIdx = survivingCount - 1;
+        int outIdx = total - 1;
+        while (splitIdx >= 0) {
+            if (unchangedIdx >= 0 && unchangedOrder[unchangedIdx] > splitOrder[splitIdx]) {
+                freeRects.set(outIdx--, freeRects.get(unchangedIdx--));
+            } else {
+                freeRects.set(outIdx--, newSplits.get(splitIdx--));
+            }
+        }
+    }
+
+    private static int[] recordSplit(
+            final List<Rect> newSplits, final int[] splitOrder, final Rect split, final int originIndex) {
+        final int pos = newSplits.size();
+        final int[] orders = pos == splitOrder.length ? Arrays.copyOf(splitOrder, splitOrder.length * 2) : splitOrder;
+        newSplits.add(split);
+        orders[pos] = originIndex;
+        return orders;
+    }
+
+    private static boolean isContainedByAny(final List<Rect> rects, final int count, final Rect candidate) {
+        for (int index = 0; index < count; index++) {
+            if (rects.get(index).contains(candidate)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static void blitIslandWithGutter(
@@ -365,7 +480,8 @@ final class ProtectedExportAtlasScrambler {
             final int[] dstPixels,
             final int dstW,
             final int dstH,
-            final Placement placement) {
+            final Placement placement,
+            final GutterBuffers gutterBuffers) {
         final Island is = placement.island;
         final int rw = placement.rotatedWidth();
         final int rh = placement.rotatedHeight();
@@ -418,42 +534,59 @@ final class ProtectedExportAtlasScrambler {
         if (gw <= 0 || gh <= 0) {
             return;
         }
-        int[] patch = new int[gw * gh];
+        gutterBuffers.ensureCapacity(gw * gh);
+        int[] curr = gutterBuffers.bufA;
+        int[] next = gutterBuffers.bufB;
         for (int y = 0; y < gh; y++) {
-            System.arraycopy(dstPixels, (gy0 + y) * dstW + gx0, patch, y * gw, gw);
+            System.arraycopy(dstPixels, (gy0 + y) * dstW + gx0, curr, y * gw, gw);
         }
         for (int step = 0; step < GUTTER_PX; step++) {
-            final int[] next = Arrays.copyOf(patch, patch.length);
             for (int y = 0; y < gh; y++) {
                 final int row = y * gw;
                 for (int x = 0; x < gw; x++) {
-                    if (patch[row + x] != 0) {
-                        continue;
-                    }
-                    final int donor = nearestColoredNeighbor(patch, gw, gh, x, y);
-                    if (donor != 0) {
+                    final int idx = row + x;
+                    final int px = curr[idx];
+                    if (px != 0) {
+                        next[idx] = px;
+                    } else {
                         // Preserve zero alpha outside triangles while setting RGB to prevent black bilinear fringes.
-                        next[row + x] = donor & RGB_MASK;
+                        next[idx] = nearestColoredNeighbor(curr, gw, gh, x, y) & RGB_MASK;
                     }
                 }
             }
-            patch = next;
+            final int[] tmp = curr;
+            curr = next;
+            next = tmp;
         }
         for (int y = 0; y < gh; y++) {
-            System.arraycopy(patch, y * gw, dstPixels, (gy0 + y) * dstW + gx0, gw);
+            System.arraycopy(curr, y * gw, dstPixels, (gy0 + y) * dstW + gx0, gw);
         }
     }
 
     private static int nearestColoredNeighbor(final int[] patch, final int w, final int h, final int x, final int y) {
-        final int[] offsets = {-1, 0, 1, 0, 0, -1, 0, 1};
-        for (int i = 0; i < offsets.length; i += 2) {
-            final int nx = x + offsets[i];
-            final int ny = y + offsets[i + 1];
-            if (nx >= 0 && nx < w && ny >= 0 && ny < h) {
-                final int px = patch[ny * w + nx];
-                if (((px >>> ALPHA_SHIFT) & BYTE_MASK) > 0 || (px & RGB_MASK) != 0) {
-                    return px;
-                }
+        final int row = y * w;
+        if (x > 0) {
+            final int px = patch[row + x - 1];
+            if (px != 0) {
+                return px;
+            }
+        }
+        if (x + 1 < w) {
+            final int px = patch[row + x + 1];
+            if (px != 0) {
+                return px;
+            }
+        }
+        if (y > 0) {
+            final int px = patch[row - w + x];
+            if (px != 0) {
+                return px;
+            }
+        }
+        if (y + 1 < h) {
+            final int px = patch[row + w + x];
+            if (px != 0) {
+                return px;
             }
         }
         return 0;
@@ -555,7 +688,21 @@ final class ProtectedExportAtlasScrambler {
 
     private record PackingPlan(int width, int height, List<Placement> placements) {}
 
-    private record Rect(int x, int y, int w, int h) {
+    private static final class GutterBuffers {
+        private static final int[] EMPTY = new int[0];
+
+        int[] bufA = EMPTY;
+        int[] bufB = EMPTY;
+
+        void ensureCapacity(final int requiredSize) {
+            if (bufA.length < requiredSize) {
+                bufA = new int[requiredSize];
+                bufB = new int[requiredSize];
+            }
+        }
+    }
+
+    record Rect(int x, int y, int w, int h) {
         boolean intersects(final Rect other) {
             return !(other.x >= x + w || other.x + other.w <= x || other.y >= y + h || other.y + other.h <= y);
         }

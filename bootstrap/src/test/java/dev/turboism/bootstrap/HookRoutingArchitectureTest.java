@@ -54,6 +54,7 @@ class HookRoutingArchitectureTest {
             "runtime/src/main/java/dev/turboism/adapter/cubism/bytecode/ui/SlidableIntDragFix.java",
             "runtime/src/main/java/dev/turboism/adapter/cubism/deformer/DeformerColors.java",
             "runtime/src/main/java/dev/turboism/adapter/cubism/editor/history/VerifiedNativeEditBeginHookInstaller.java",
+            "runtime/src/main/java/dev/turboism/adapter/cubism/editor/history/VerifiedNativeUndoManagerHookInstaller.java",
             "runtime/src/main/java/dev/turboism/adapter/cubism/editor/history/VerifiedSwingUndoHookInstaller.java",
             "runtime/src/main/java/dev/turboism/adapter/cubism/integration/VerifiedEditApiDispatchInstaller.java",
             "runtime/src/main/java/dev/turboism/adapter/cubism/integration/VerifiedEditToggleHookInstaller.java",

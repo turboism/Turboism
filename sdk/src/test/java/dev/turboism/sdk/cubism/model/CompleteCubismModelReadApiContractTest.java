@@ -272,6 +272,7 @@ class CompleteCubismModelReadApiContractTest {
                 "setOrdinaryKeyformValues");
         assertMethods(
                 Deformer.class,
+                "deleteAndReflectToChildren",
                 "deleteOriginalShape",
                 "ordinaryKeyformWriteSupport",
                 "getCombinedParameterBindings",

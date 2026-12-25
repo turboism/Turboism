@@ -402,6 +402,26 @@ final class EditorDeformerAndGlueReadViews {
                     value.id(),
                     value.source());
         }
+
+        @Override
+        public dev.turboism.sdk.cubism.model.DeformerDeleteAndReflectResult deleteAndReflectToChildren() {
+            final DeformerRef value = current();
+            final List<dev.turboism.sdk.cubism.id.ParameterId> boundParameters = getParameterBindings().stream()
+                    .map(ParameterBinding::parameterId)
+                    .distinct()
+                    .toList();
+            return NativeDeformerLifecycleBridge.deleteAndReflectToChildren(
+                    resolver,
+                    currentGuard,
+                    authoringCoordinator,
+                    authoringBinding,
+                    identity,
+                    modelSource,
+                    model,
+                    value.id(),
+                    value.source(),
+                    boundParameters);
+        }
     }
 
     private final class EditorWarp extends DeformerView implements WarpDeformer {

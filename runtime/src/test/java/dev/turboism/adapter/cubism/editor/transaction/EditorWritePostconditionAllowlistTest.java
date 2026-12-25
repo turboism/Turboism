@@ -75,6 +75,7 @@ class EditorWritePostconditionAllowlistTest {
             "NativeDeformPathBridge#cubism.deform-path.update",
             "NativeDeformerLifecycleBridge#cubism.deformer.add-rotation-parameter",
             "NativeDeformerLifecycleBridge#cubism.deformer.auto-create",
+            "NativeDeformerLifecycleBridge#cubism.deformer.delete-and-reflect",
             "NativeDeformerLifecycleBridge#cubism.deformer.delete-original-shape",
             "NativeDeformerLifecycleBridge#cubism.deformer.reshape",
             "NativeDeformerLifecycleBridge#cubism.deformer.restore-original-shape",

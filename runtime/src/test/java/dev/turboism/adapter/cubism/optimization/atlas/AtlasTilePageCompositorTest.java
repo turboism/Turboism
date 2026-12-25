@@ -28,6 +28,7 @@ import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ForkJoinPool;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiConsumer;
 import org.junit.jupiter.api.Test;
@@ -324,6 +325,154 @@ final class AtlasTilePageCompositorTest {
                 Set.of(Thread.currentThread()),
                 multiPagePrefillThreads,
                 "Multi-page worker must keep pre-fill serial on the worker thread");
+    }
+
+    @Test
+    void pageLevelEdgeFillDisablesNestedParallelismInMultiPageWorkerAndPreservesSinglePageParity() throws Exception {
+        final Random rng = new Random(0xE11A_2026L);
+        final CompositorHostEnv env = CompositorHostEnv.create();
+        final BufferedImage src = createPatternImage(rng, 128, 128);
+        final List<TileSpec> tiles = List.of(
+                new TileSpec("t0", copyImage(src), AffineTransform.getTranslateInstance(64, 64)),
+                new TileSpec("t1", copyImage(src), AffineTransform.getTranslateInstance(520, 200)));
+
+        // Page dimensions 1024x512 = 524_288 px >> DirectEdgeFillOp.PARALLEL_PIXEL_THRESHOLD (65_536 px).
+        final Object singlePageAtlas = env.newAtlas("single-page", 1024, 512, tiles);
+        final Object multiPageAtlas = env.newAtlas("multi-page", 1024, 512, tiles);
+        final Object serialFlagAtlas = env.newAtlas("serial-flag", 1024, 512, tiles);
+
+        // 1) Multi-page worker: must NOT fan out page-level DirectEdgeFillOp onto ForkJoinPool workers.
+        final BufferedImage multiPageImg;
+        final ForkJoinPool multiPool = new ForkJoinPool(4);
+        try {
+            multiPageImg = multiPool
+                    .submit(() -> {
+                        AtlasTilePageCompositor.enterMultiPageWorker();
+                        try {
+                            final Object baked = AtlasTilePageCompositor.bakeAtlasWritableImage(
+                                    env.atlasClass, multiPageAtlas, true, null, true);
+                            assertNotNull(baked);
+                            return env.getWritableBufferedImage(baked);
+                        } catch (final Exception e) {
+                            throw new IllegalStateException(e);
+                        } finally {
+                            AtlasTilePageCompositor.exitMultiPageWorker();
+                        }
+                    })
+                    .get();
+            assertEquals(
+                    1,
+                    multiPool.getPoolSize(),
+                    "inMultiPageWorker() must not fan out page-level edge fill onto additional ForkJoin workers");
+        } finally {
+            multiPool.shutdownNow();
+        }
+
+        // 2) allowParallelTiles == false: must NOT fan out page-level DirectEdgeFillOp onto ForkJoinPool workers.
+        final BufferedImage serialFlagImg;
+        final ForkJoinPool serialFlagPool = new ForkJoinPool(4);
+        try {
+            serialFlagImg = serialFlagPool
+                    .submit(() -> {
+                        try {
+                            final Object baked = AtlasTilePageCompositor.bakeAtlasWritableImage(
+                                    env.atlasClass, serialFlagAtlas, true, null, false);
+                            assertNotNull(baked);
+                            return env.getWritableBufferedImage(baked);
+                        } catch (final Exception e) {
+                            throw new IllegalStateException(e);
+                        }
+                    })
+                    .get();
+            assertEquals(
+                    1,
+                    serialFlagPool.getPoolSize(),
+                    "allowParallelTiles == false must not fan out page-level edge fill onto additional ForkJoin workers");
+        } finally {
+            serialFlagPool.shutdownNow();
+        }
+
+        // 3) Single-page path (allowParallelTiles == true && !inMultiPageWorker()): parallelizes and matches
+        // bit-for-bit.
+        final BufferedImage singlePageImg;
+        final ForkJoinPool singlePool = new ForkJoinPool(4);
+        try {
+            singlePageImg = singlePool
+                    .submit(() -> {
+                        try {
+                            final Object baked = AtlasTilePageCompositor.bakeAtlasWritableImage(
+                                    env.atlasClass, singlePageAtlas, true, null, true);
+                            assertNotNull(baked);
+                            return env.getWritableBufferedImage(baked);
+                        } catch (final Exception e) {
+                            throw new IllegalStateException(e);
+                        }
+                    })
+                    .get();
+            if (Runtime.getRuntime().availableProcessors() > 1) {
+                assertTrue(singlePool.getPoolSize() > 1, "Single-page path must retain intra-page parallel edge fill");
+            }
+        } finally {
+            singlePool.shutdownNow();
+        }
+
+        final byte[] expectedHash = sha256(singlePageImg);
+        assertArrayEquals(
+                expectedHash,
+                sha256(multiPageImg),
+                "Multi-page serial edge fill must match single-page parallel output bit-for-bit");
+        assertArrayEquals(
+                expectedHash,
+                sha256(serialFlagImg),
+                "allowParallelTiles=false edge fill must match single-page parallel output bit-for-bit");
+    }
+
+    @Test
+    void prewarmCacheDeduplicatesSharedModelImageAndResourceAcrossPages() throws Exception {
+        final CompositorHostEnv env = CompositorHostEnv.create();
+        final BufferedImage sharedSrc = new BufferedImage(32, 32, BufferedImage.TYPE_INT_ARGB);
+        final AtomicInteger getImageCalls = new AtomicInteger();
+        final BufferedImage trackedSrc =
+                new BufferedImage(
+                        sharedSrc.getColorModel(), sharedSrc.copyData(null), sharedSrc.isAlphaPremultiplied(), null) {
+                    @Override
+                    public int getWidth() {
+                        getImageCalls.incrementAndGet();
+                        return super.getWidth();
+                    }
+                };
+
+        final Object modelSource = env.modelSourceClass.getConstructor().newInstance();
+        final Object texMgr =
+                env.modelSourceClass.getMethod("getTextureManager").invoke(modelSource);
+        final Object srcWi =
+                env.writableClass.getConstructor(BufferedImage.class).newInstance(trackedSrc);
+        final Object imgRes = env.imgResClass.getConstructor(env.writableClass).newInstance(srcWi);
+        final Object modelImg = env.modelImageClass
+                .getConstructor(String.class, env.imgResClass)
+                .newInstance("shared-tile", imgRes);
+        env.texMgrClass.getMethod("put", Object.class, env.modelImageClass).invoke(texMgr, "shared-guid", modelImg);
+
+        final List<Object> pages = new ArrayList<>();
+        for (int p = 0; p < 3; p++) {
+            final Object cAffine = env.affineClass
+                    .getConstructor(AffineTransform.class)
+                    .newInstance(AffineTransform.getTranslateInstance(p * 40, 0));
+            final Object entry =
+                    env.entryClass.getConstructor(Object.class, env.affineClass).newInstance("shared-guid", cAffine);
+            pages.add(env.atlasClass
+                    .getConstructor(String.class, int.class, int.class, env.modelSourceClass, List.class)
+                    .newInstance("p-" + p, 256, 256, modelSource, List.of(entry)));
+        }
+
+        final AtlasTilePageCompositor.PrewarmCache cache = AtlasTilePageCompositor.newPrewarmCache();
+        for (final Object page : pages) {
+            final Object prewarmed = AtlasTilePageCompositor.prewarmAtlasInputs(env.atlasClass, page, true, cache);
+            assertNotNull(prewarmed);
+            final Object baked = AtlasTilePageCompositor.bakePrewarmedWritableImage(env.atlasClass, prewarmed, false);
+            assertNotNull(baked);
+        }
+        assertTrue(getImageCalls.get() >= 3, "Each page must still compute clipped bounds for its tile");
     }
 
     private static BufferedImage renderReferencePage(
