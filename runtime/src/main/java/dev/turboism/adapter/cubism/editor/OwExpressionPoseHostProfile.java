@@ -29,11 +29,19 @@ final class OwExpressionPoseHostProfile {
     private final String generation;
     private final String previewExpressionMode;
     private final String dropFrameClass;
+    private final String dropFrameCompanionClass;
+    private final String dropFrameCompanionField;
+    private final String dropFrameInstanceGetter;
     private final String dropFrameSingletonGetter;
+    private final String dropFrameMainFrameGetter;
     private final String dropFrameUiModelListGetter;
+    private final String dropFrameOpenModel3JsonMethod;
+    private final String dropFrameExitMethod;
     private final String viewerClass;
     private final String viewerUiModelGetter;
     private final String viewerMainFrameGetter;
+    private final String viewerShowMethod;
+    private final String viewerDisposeMethod;
     private final String mainFramePreviewGetter;
     private final String mainFrameCFrameGetter;
     private final String cFrameSwingGetter;
@@ -47,6 +55,11 @@ final class OwExpressionPoseHostProfile {
     private final String previewWidgetSetExpr;
     private final String projectClass;
     private final String projectModelPathGetter;
+    private final String projectModelPathSetter;
+    private final String projectDirtyGetter;
+    private final String projectDirtySetter;
+    private final String projectSaveExeMethod;
+    private final String projectSaveAsMethod;
     private final String projectAppProjectGetter;
     private final String appProjectClass;
     private final String appProjectExprListGetter;
@@ -55,6 +68,21 @@ final class OwExpressionPoseHostProfile {
     private final String appProjectPoseHolderGetter;
     private final String appProjectPoseHolderClass;
     private final String poseHolderEntryGetter;
+    private final String exprCreateMethod;
+    private final String exprImportMethod;
+    private final String exprDeleteMethod;
+    private final String exprSetNameMethod;
+    private final String exprInitMethod;
+    private final String exprSetupMethod;
+    private final String poseCreateMethod;
+    private final String poseImportMethod;
+    private final String poseDeleteMethod;
+    private final String poseSetMethod;
+    private final String poseInitMethod;
+    private final String poseSetupMethod;
+    private final String assetIoProviderClass;
+    private final String assetIoProviderField;
+    private final String assetIoReaderMethod;
     private final String exprClass;
     private final String exprNameGetter;
     private final String exprFileGetter;
@@ -113,11 +141,19 @@ final class OwExpressionPoseHostProfile {
         this.generation = facts.value("generation");
         this.previewExpressionMode = facts.value("previewExpressionMode");
         this.dropFrameClass = facts.value("dropFrameClass");
+        this.dropFrameCompanionClass = facts.value("dropFrameCompanionClass");
+        this.dropFrameCompanionField = facts.value("dropFrameCompanionField");
+        this.dropFrameInstanceGetter = facts.value("dropFrameInstanceGetter");
         this.dropFrameSingletonGetter = facts.value("dropFrameSingletonGetter");
+        this.dropFrameMainFrameGetter = facts.value("dropFrameMainFrameGetter");
         this.dropFrameUiModelListGetter = facts.value("dropFrameUiModelListGetter");
+        this.dropFrameOpenModel3JsonMethod = facts.value("dropFrameOpenModel3JsonMethod");
+        this.dropFrameExitMethod = facts.value("dropFrameExitMethod");
         this.viewerClass = facts.value("viewerClass");
         this.viewerUiModelGetter = facts.value("viewerUiModelGetter");
         this.viewerMainFrameGetter = facts.value("viewerMainFrameGetter");
+        this.viewerShowMethod = facts.value("viewerShowMethod");
+        this.viewerDisposeMethod = facts.value("viewerDisposeMethod");
         this.mainFramePreviewGetter = facts.value("mainFramePreviewGetter");
         this.mainFrameCFrameGetter = facts.value("mainFrameCFrameGetter");
         this.cFrameSwingGetter = facts.value("cFrameSwingGetter");
@@ -131,6 +167,11 @@ final class OwExpressionPoseHostProfile {
         this.previewWidgetSetExpr = facts.value("previewWidgetSetExpr");
         this.projectClass = facts.value("projectClass");
         this.projectModelPathGetter = facts.value("projectModelPathGetter");
+        this.projectModelPathSetter = facts.value("projectModelPathSetter");
+        this.projectDirtyGetter = facts.value("projectDirtyGetter");
+        this.projectDirtySetter = facts.value("projectDirtySetter");
+        this.projectSaveExeMethod = facts.value("projectSaveExeMethod");
+        this.projectSaveAsMethod = facts.value("projectSaveAsMethod");
         this.projectAppProjectGetter = allValues.get("projectAppProjectGetter");
         this.appProjectClass = allValues.get("appProjectClass");
         this.appProjectExprListGetter = facts.value("appProjectExprListGetter");
@@ -139,6 +180,21 @@ final class OwExpressionPoseHostProfile {
         this.appProjectPoseHolderGetter = facts.value("appProjectPoseHolderGetter");
         this.appProjectPoseHolderClass = allValues.get("appProjectPoseHolderClass");
         this.poseHolderEntryGetter = allValues.get("poseHolderEntryGetter");
+        this.exprCreateMethod = allValues.get("exprCreateMethod");
+        this.exprImportMethod = facts.value("exprImportMethod");
+        this.exprDeleteMethod = facts.value("exprDeleteMethod");
+        this.exprSetNameMethod = allValues.get("exprSetNameMethod");
+        this.exprInitMethod = allValues.get("exprInitMethod");
+        this.exprSetupMethod = allValues.get("exprSetupMethod");
+        this.poseCreateMethod = allValues.get("poseCreateMethod");
+        this.poseImportMethod = facts.value("poseImportMethod");
+        this.poseDeleteMethod = facts.value("poseDeleteMethod");
+        this.poseSetMethod = allValues.get("poseSetMethod");
+        this.poseInitMethod = allValues.get("poseInitMethod");
+        this.poseSetupMethod = allValues.get("poseSetupMethod");
+        this.assetIoProviderClass = allValues.get("assetIoProviderClass");
+        this.assetIoProviderField = allValues.get("assetIoProviderField");
+        this.assetIoReaderMethod = allValues.get("assetIoReaderMethod");
         this.exprClass = facts.value("exprClass");
         this.exprNameGetter = facts.value("exprNameGetter");
         this.exprFileGetter = facts.value("exprFileGetter");
@@ -234,12 +290,36 @@ final class OwExpressionPoseHostProfile {
         return dropFrameClass;
     }
 
+    String dropFrameCompanionClass() {
+        return dropFrameCompanionClass;
+    }
+
+    String dropFrameCompanionField() {
+        return dropFrameCompanionField;
+    }
+
+    String dropFrameInstanceGetter() {
+        return dropFrameInstanceGetter;
+    }
+
     String dropFrameSingletonGetter() {
         return dropFrameSingletonGetter;
     }
 
+    String dropFrameMainFrameGetter() {
+        return dropFrameMainFrameGetter;
+    }
+
     String dropFrameUiModelListGetter() {
         return dropFrameUiModelListGetter;
+    }
+
+    String dropFrameOpenModel3JsonMethod() {
+        return dropFrameOpenModel3JsonMethod;
+    }
+
+    String dropFrameExitMethod() {
+        return dropFrameExitMethod;
     }
 
     String viewerClass() {
@@ -252,6 +332,14 @@ final class OwExpressionPoseHostProfile {
 
     String viewerMainFrameGetter() {
         return viewerMainFrameGetter;
+    }
+
+    String viewerShowMethod() {
+        return viewerShowMethod;
+    }
+
+    String viewerDisposeMethod() {
+        return viewerDisposeMethod;
     }
 
     String mainFramePreviewGetter() {
@@ -306,6 +394,26 @@ final class OwExpressionPoseHostProfile {
         return projectModelPathGetter;
     }
 
+    String projectModelPathSetter() {
+        return projectModelPathSetter;
+    }
+
+    String projectDirtyGetter() {
+        return projectDirtyGetter;
+    }
+
+    String projectDirtySetter() {
+        return projectDirtySetter;
+    }
+
+    String projectSaveExeMethod() {
+        return projectSaveExeMethod;
+    }
+
+    String projectSaveAsMethod() {
+        return projectSaveAsMethod;
+    }
+
     String projectAppProjectGetter() {
         return projectAppProjectGetter;
     }
@@ -336,6 +444,66 @@ final class OwExpressionPoseHostProfile {
 
     String poseHolderEntryGetter() {
         return poseHolderEntryGetter;
+    }
+
+    String exprCreateMethod() {
+        return exprCreateMethod;
+    }
+
+    String exprImportMethod() {
+        return exprImportMethod;
+    }
+
+    String exprDeleteMethod() {
+        return exprDeleteMethod;
+    }
+
+    String exprSetNameMethod() {
+        return exprSetNameMethod;
+    }
+
+    String exprInitMethod() {
+        return exprInitMethod;
+    }
+
+    String exprSetupMethod() {
+        return exprSetupMethod;
+    }
+
+    String poseCreateMethod() {
+        return poseCreateMethod;
+    }
+
+    String poseImportMethod() {
+        return poseImportMethod;
+    }
+
+    String poseDeleteMethod() {
+        return poseDeleteMethod;
+    }
+
+    String poseSetMethod() {
+        return poseSetMethod;
+    }
+
+    String poseInitMethod() {
+        return poseInitMethod;
+    }
+
+    String poseSetupMethod() {
+        return poseSetupMethod;
+    }
+
+    String assetIoProviderClass() {
+        return assetIoProviderClass;
+    }
+
+    String assetIoProviderField() {
+        return assetIoProviderField;
+    }
+
+    String assetIoReaderMethod() {
+        return assetIoReaderMethod;
     }
 
     String exprClass() {
