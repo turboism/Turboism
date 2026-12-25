@@ -28,6 +28,164 @@ public interface NativeExpressionPoseService {
     ViewerWindowState windowState();
 
     /**
+     * Opens or brings to front the Cubism Original Workflow viewer window ({@code OWViewer})
+     * using event-driven AWT lifecycle synchronization.
+     *
+     * @return the updated viewer window state snapshot
+     */
+    default ViewerWindowState openWindow() {
+        throw new UnsupportedOperationException("openWindow is not supported by this provider.");
+    }
+
+    /**
+     * Closes the Cubism Original Workflow viewer window ({@code OWViewer}) if open, waiting
+     * event-driven for window closure.
+     *
+     * @return the updated viewer window state snapshot
+     */
+    default ViewerWindowState closeWindow() {
+        throw new UnsupportedOperationException("closeWindow is not supported by this provider.");
+    }
+
+    /**
+     * Opens a Cubism {@code .model3.json} project in the Original Workflow viewer, launching
+     * {@code OWViewer} if it is not yet open.
+     *
+     * @param model3JsonFile path to the {@code .model3.json} file to open
+     * @return the updated viewer window state snapshot
+     */
+    default ViewerWindowState openProject(final Path model3JsonFile) {
+        throw new UnsupportedOperationException("openProject is not supported by this provider.");
+    }
+
+    /**
+     * Opens a Cubism {@code .model3.json} project in the Original Workflow viewer using a
+     * capability-scoped {@link UserFileHandle}.
+     *
+     * @param model3JsonFile read-mode user file handle for the {@code .model3.json} file
+     * @return the updated viewer window state snapshot
+     */
+    default ViewerWindowState openProject(final UserFileHandle model3JsonFile) {
+        throw new UnsupportedOperationException("UserFileHandle-based openProject is not supported by this provider.");
+    }
+
+    /**
+     * Saves the active Original Workflow project ({@code .model3.json}) to its current backing path.
+     *
+     * @return the updated viewer window state snapshot
+     */
+    default ViewerWindowState saveProject() {
+        throw new UnsupportedOperationException("saveProject is not supported by this provider.");
+    }
+
+    /**
+     * Saves the active Original Workflow project ({@code .model3.json}) to an explicit destination file.
+     *
+     * @param targetFile destination {@code .model3.json} file path
+     * @return the updated viewer window state snapshot
+     */
+    default ViewerWindowState saveProjectAs(final Path targetFile) {
+        throw new UnsupportedOperationException("saveProjectAs is not supported by this provider.");
+    }
+
+    /**
+     * Saves the active Original Workflow project ({@code .model3.json}) to an explicit destination file
+     * using a capability-scoped {@link UserFileHandle}.
+     *
+     * @param targetFile write-mode user file handle for the destination {@code .model3.json} file
+     * @return the updated viewer window state snapshot
+     */
+    default ViewerWindowState saveProjectAs(final UserFileHandle targetFile) {
+        throw new UnsupportedOperationException(
+                "UserFileHandle-based saveProjectAs is not supported by this provider.");
+    }
+
+    /**
+     * Creates a new native expression entry in the active Original Workflow project.
+     *
+     * @param expressionName display name for the new expression
+     * @param fileName optional target {@code .exp3.json} file name (defaults from {@code expressionName} when blank)
+     * @return immutable snapshot of the newly created expression
+     */
+    default ExpressionSnapshot createExpression(final String expressionName, final String fileName) {
+        throw new UnsupportedOperationException("createExpression is not supported by this provider.");
+    }
+
+    /**
+     * Imports an existing {@code .exp3.json} file into the active Original Workflow project.
+     *
+     * @param expressionName display name for the imported expression
+     * @param sourceFile path to the source {@code .exp3.json} file
+     * @return immutable snapshot of the imported expression
+     */
+    default ExpressionSnapshot importExpression(final String expressionName, final Path sourceFile) {
+        throw new UnsupportedOperationException("importExpression is not supported by this provider.");
+    }
+
+    /**
+     * Imports an existing {@code .exp3.json} file into the active Original Workflow project using a
+     * capability-scoped {@link UserFileHandle}.
+     *
+     * @param expressionName display name for the imported expression
+     * @param sourceFile read-mode user file handle for the source {@code .exp3.json} file
+     * @return immutable snapshot of the imported expression
+     */
+    default ExpressionSnapshot importExpression(final String expressionName, final UserFileHandle sourceFile) {
+        throw new UnsupportedOperationException(
+                "UserFileHandle-based importExpression is not supported by this provider.");
+    }
+
+    /**
+     * Deletes an expression entry from the active Original Workflow project.
+     *
+     * @param expressionName display name of the expression to delete
+     * @return updated viewer window state snapshot
+     */
+    default ViewerWindowState deleteExpression(final String expressionName) {
+        throw new UnsupportedOperationException("deleteExpression is not supported by this provider.");
+    }
+
+    /**
+     * Creates a new native pose configuration in the active Original Workflow project.
+     *
+     * @param fileName optional target {@code .pose3.json} file name (defaults when blank)
+     * @return immutable snapshot of the newly created pose configuration
+     */
+    default PoseSnapshot createPose(final String fileName) {
+        throw new UnsupportedOperationException("createPose is not supported by this provider.");
+    }
+
+    /**
+     * Imports an existing {@code .pose3.json} file into the active Original Workflow project.
+     *
+     * @param sourceFile path to the source {@code .pose3.json} file
+     * @return immutable snapshot of the imported pose configuration
+     */
+    default PoseSnapshot importPose(final Path sourceFile) {
+        throw new UnsupportedOperationException("importPose is not supported by this provider.");
+    }
+
+    /**
+     * Imports an existing {@code .pose3.json} file into the active Original Workflow project using a
+     * capability-scoped {@link UserFileHandle}.
+     *
+     * @param sourceFile read-mode user file handle for the source {@code .pose3.json} file
+     * @return immutable snapshot of the imported pose configuration
+     */
+    default PoseSnapshot importPose(final UserFileHandle sourceFile) {
+        throw new UnsupportedOperationException("UserFileHandle-based importPose is not supported by this provider.");
+    }
+
+    /**
+     * Deletes the native pose configuration from the active Original Workflow project.
+     *
+     * @return updated viewer window state snapshot
+     */
+    default ViewerWindowState deletePose() {
+        throw new UnsupportedOperationException("deletePose is not supported by this provider.");
+    }
+
+    /**
      * Lists all expressions loaded in the active Original Workflow project.
      *
      * @return immutable list of expression snapshots
@@ -539,6 +697,81 @@ public interface NativeExpressionPoseService {
         @Override
         public ViewerWindowState windowState() {
             return ViewerWindowState.closed(false);
+        }
+
+        @Override
+        public ViewerWindowState openWindow() {
+            throw new UnsupportedOperationException(MESSAGE);
+        }
+
+        @Override
+        public ViewerWindowState closeWindow() {
+            throw new UnsupportedOperationException(MESSAGE);
+        }
+
+        @Override
+        public ViewerWindowState openProject(final Path model3JsonFile) {
+            throw new UnsupportedOperationException(MESSAGE);
+        }
+
+        @Override
+        public ViewerWindowState openProject(final UserFileHandle model3JsonFile) {
+            throw new UnsupportedOperationException(MESSAGE);
+        }
+
+        @Override
+        public ViewerWindowState saveProject() {
+            throw new UnsupportedOperationException(MESSAGE);
+        }
+
+        @Override
+        public ViewerWindowState saveProjectAs(final Path targetFile) {
+            throw new UnsupportedOperationException(MESSAGE);
+        }
+
+        @Override
+        public ViewerWindowState saveProjectAs(final UserFileHandle targetFile) {
+            throw new UnsupportedOperationException(MESSAGE);
+        }
+
+        @Override
+        public ExpressionSnapshot createExpression(final String expressionName, final String fileName) {
+            throw new UnsupportedOperationException(MESSAGE);
+        }
+
+        @Override
+        public ExpressionSnapshot importExpression(final String expressionName, final Path sourceFile) {
+            throw new UnsupportedOperationException(MESSAGE);
+        }
+
+        @Override
+        public ExpressionSnapshot importExpression(final String expressionName, final UserFileHandle sourceFile) {
+            throw new UnsupportedOperationException(MESSAGE);
+        }
+
+        @Override
+        public ViewerWindowState deleteExpression(final String expressionName) {
+            throw new UnsupportedOperationException(MESSAGE);
+        }
+
+        @Override
+        public PoseSnapshot createPose(final String fileName) {
+            throw new UnsupportedOperationException(MESSAGE);
+        }
+
+        @Override
+        public PoseSnapshot importPose(final Path sourceFile) {
+            throw new UnsupportedOperationException(MESSAGE);
+        }
+
+        @Override
+        public PoseSnapshot importPose(final UserFileHandle sourceFile) {
+            throw new UnsupportedOperationException(MESSAGE);
+        }
+
+        @Override
+        public ViewerWindowState deletePose() {
+            throw new UnsupportedOperationException(MESSAGE);
         }
 
         @Override

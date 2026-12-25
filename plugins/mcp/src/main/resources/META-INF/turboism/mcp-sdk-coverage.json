@@ -13600,7 +13600,7 @@
     "transactionEligible": false,
     "undoVerification": "NOT_APPLICABLE",
     "supportedVersions": [ ],
-    "reason": "SDK model handle method on CubismModel accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
+    "reason": "Snapshot serialization helper on CubismModel; live Original Workflow expression persistence is exposed via McpExpressionPoseTools (turboism.expression_pose.expressions) and .moc3 packaging uses McpMocExportDomain's stateless list overloads."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.CubismModel#exportPoseJson(Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$PoseSnapshot;)Ljava/lang/String;",
     "classification": "EXCLUDED_WITH_REASON",
@@ -13610,147 +13610,7 @@
     "transactionEligible": false,
     "undoVerification": "NOT_APPLICABLE",
     "supportedVersions": [ ],
-    "reason": "SDK model handle method on CubismModel accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
-  }, {
-    "sdkMethod": "dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService#expression(Ljava/lang/String;)Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$ExpressionSnapshot;",
-    "classification": "EXCLUDED_WITH_REASON",
-    "endpoint": "",
-    "operation": "",
-    "effect": "READ",
-    "transactionEligible": false,
-    "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ ],
-    "reason": "Native Original Workflow Viewer expression/pose domain service (NativeExpressionPoseService) operates on live OWViewer window state outside MCP model-transaction boundaries."
-  }, {
-    "sdkMethod": "dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService#listExpressions()Ljava/util/List;",
-    "classification": "EXCLUDED_WITH_REASON",
-    "endpoint": "",
-    "operation": "",
-    "effect": "READ",
-    "transactionEligible": false,
-    "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ ],
-    "reason": "Native Original Workflow Viewer expression/pose domain service (NativeExpressionPoseService) operates on live OWViewer window state outside MCP model-transaction boundaries."
-  }, {
-    "sdkMethod": "dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService#pose()Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$PoseSnapshot;",
-    "classification": "EXCLUDED_WITH_REASON",
-    "endpoint": "",
-    "operation": "",
-    "effect": "READ",
-    "transactionEligible": false,
-    "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ ],
-    "reason": "Native Original Workflow Viewer expression/pose domain service (NativeExpressionPoseService) operates on live OWViewer window state outside MCP model-transaction boundaries."
-  }, {
-    "sdkMethod": "dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService#previewExpression(Ljava/lang/String;)Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$ViewerWindowState;",
-    "classification": "EXCLUDED_WITH_REASON",
-    "endpoint": "",
-    "operation": "",
-    "effect": "EXTERNAL_SIDE_EFFECT",
-    "transactionEligible": false,
-    "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ ],
-    "reason": "Native Original Workflow Viewer expression/pose domain service (NativeExpressionPoseService) operates on live OWViewer window state outside MCP model-transaction boundaries."
-  }, {
-    "sdkMethod": "dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService#saveExpression(Ljava/lang/String;)Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$ExpressionSnapshot;",
-    "classification": "EXCLUDED_WITH_REASON",
-    "endpoint": "",
-    "operation": "",
-    "effect": "EXTERNAL_SIDE_EFFECT",
-    "transactionEligible": false,
-    "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ ],
-    "reason": "Native Original Workflow Viewer expression/pose domain service (NativeExpressionPoseService) operates on live OWViewer window state outside MCP model-transaction boundaries."
-  }, {
-    "sdkMethod": "dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService#saveExpressionTo(Ljava/lang/String;Ldev/turboism/sdk/ui/UserFileHandle;)Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$ExpressionSnapshot;",
-    "classification": "EXCLUDED_WITH_REASON",
-    "endpoint": "",
-    "operation": "",
-    "effect": "EXTERNAL_SIDE_EFFECT",
-    "transactionEligible": false,
-    "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ ],
-    "reason": "Native Original Workflow Viewer expression/pose domain service (NativeExpressionPoseService) operates on live OWViewer window state outside MCP model-transaction boundaries."
-  }, {
-    "sdkMethod": "dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService#saveExpressionTo(Ljava/lang/String;Ljava/nio/file/Path;)Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$ExpressionSnapshot;",
-    "classification": "EXCLUDED_WITH_REASON",
-    "endpoint": "",
-    "operation": "",
-    "effect": "EXTERNAL_SIDE_EFFECT",
-    "transactionEligible": false,
-    "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ ],
-    "reason": "Native Original Workflow Viewer expression/pose domain service (NativeExpressionPoseService) operates on live OWViewer window state outside MCP model-transaction boundaries."
-  }, {
-    "sdkMethod": "dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService#savePose()Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$PoseSnapshot;",
-    "classification": "EXCLUDED_WITH_REASON",
-    "endpoint": "",
-    "operation": "",
-    "effect": "EXTERNAL_SIDE_EFFECT",
-    "transactionEligible": false,
-    "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ ],
-    "reason": "Native Original Workflow Viewer expression/pose domain service (NativeExpressionPoseService) operates on live OWViewer window state outside MCP model-transaction boundaries."
-  }, {
-    "sdkMethod": "dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService#savePoseTo(Ldev/turboism/sdk/ui/UserFileHandle;)Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$PoseSnapshot;",
-    "classification": "EXCLUDED_WITH_REASON",
-    "endpoint": "",
-    "operation": "",
-    "effect": "EXTERNAL_SIDE_EFFECT",
-    "transactionEligible": false,
-    "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ ],
-    "reason": "Native Original Workflow Viewer expression/pose domain service (NativeExpressionPoseService) operates on live OWViewer window state outside MCP model-transaction boundaries."
-  }, {
-    "sdkMethod": "dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService#savePoseTo(Ljava/nio/file/Path;)Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$PoseSnapshot;",
-    "classification": "EXCLUDED_WITH_REASON",
-    "endpoint": "",
-    "operation": "",
-    "effect": "EXTERNAL_SIDE_EFFECT",
-    "transactionEligible": false,
-    "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ ],
-    "reason": "Native Original Workflow Viewer expression/pose domain service (NativeExpressionPoseService) operates on live OWViewer window state outside MCP model-transaction boundaries."
-  }, {
-    "sdkMethod": "dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService#syncPosePreview()Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$ViewerWindowState;",
-    "classification": "EXCLUDED_WITH_REASON",
-    "endpoint": "",
-    "operation": "",
-    "effect": "EXTERNAL_SIDE_EFFECT",
-    "transactionEligible": false,
-    "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ ],
-    "reason": "Native Original Workflow Viewer expression/pose domain service (NativeExpressionPoseService) operates on live OWViewer window state outside MCP model-transaction boundaries."
-  }, {
-    "sdkMethod": "dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService#updateExpression(Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$ExpressionUpdateRequest;)Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$ExpressionSnapshot;",
-    "classification": "EXCLUDED_WITH_REASON",
-    "endpoint": "",
-    "operation": "",
-    "effect": "EXTERNAL_SIDE_EFFECT",
-    "transactionEligible": false,
-    "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ ],
-    "reason": "Native Original Workflow Viewer expression/pose domain service (NativeExpressionPoseService) operates on live OWViewer window state outside MCP model-transaction boundaries."
-  }, {
-    "sdkMethod": "dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService#updatePose(Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$PoseUpdateRequest;)Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$PoseSnapshot;",
-    "classification": "EXCLUDED_WITH_REASON",
-    "endpoint": "",
-    "operation": "",
-    "effect": "EXTERNAL_SIDE_EFFECT",
-    "transactionEligible": false,
-    "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ ],
-    "reason": "Native Original Workflow Viewer expression/pose domain service (NativeExpressionPoseService) operates on live OWViewer window state outside MCP model-transaction boundaries."
-  }, {
-    "sdkMethod": "dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService#windowState()Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$ViewerWindowState;",
-    "classification": "EXCLUDED_WITH_REASON",
-    "endpoint": "",
-    "operation": "",
-    "effect": "READ",
-    "transactionEligible": false,
-    "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ ],
-    "reason": "Native Original Workflow Viewer expression/pose domain service (NativeExpressionPoseService) operates on live OWViewer window state outside MCP model-transaction boundaries."
+    "reason": "Snapshot serialization helper on CubismModel; live Original Workflow pose persistence is exposed via McpExpressionPoseTools (turboism.expression_pose.pose) and .moc3 packaging uses McpMocExportDomain's stateless list overloads."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.ArtMeshKeyform#setMultiplyColor(Ldev/turboism/sdk/cubism/model/Color;)V",
     "classification": "EXCLUDED_WITH_REASON",
@@ -14681,6 +14541,296 @@
     "undoVerification": "NOT_APPLICABLE",
     "supportedVersions": [ ],
     "reason": "SDK model handle method on Alias accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService#closeWindow()Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$ViewerWindowState;",
+    "classification": "MCP_COMMAND_NON_UNDOABLE",
+    "endpoint": "turboism.expression_pose.window",
+    "operation": "close",
+    "effect": "EXTERNAL_SIDE_EFFECT",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Closes the live Cubism Original Workflow Viewer window via event-driven AWT lifecycle dispatch."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService#createExpression(Ljava/lang/String;Ljava/lang/String;)Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$ExpressionSnapshot;",
+    "classification": "MCP_COMMAND_NON_UNDOABLE",
+    "endpoint": "turboism.expression_pose.expressions",
+    "operation": "create",
+    "effect": "EXTERNAL_SIDE_EFFECT",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Creates a new native expression entry in the active Original Workflow project across Cubism 5.0.00-5.3.05."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService#createPose(Ljava/lang/String;)Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$PoseSnapshot;",
+    "classification": "MCP_COMMAND_NON_UNDOABLE",
+    "endpoint": "turboism.expression_pose.pose",
+    "operation": "create",
+    "effect": "EXTERNAL_SIDE_EFFECT",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Creates a new native pose configuration in the active Original Workflow project across Cubism 5.0.00-5.3.05."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService#deleteExpression(Ljava/lang/String;)Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$ViewerWindowState;",
+    "classification": "MCP_COMMAND_NON_UNDOABLE",
+    "endpoint": "turboism.expression_pose.expressions",
+    "operation": "delete",
+    "effect": "EXTERNAL_SIDE_EFFECT",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Deletes a native expression entry from the active Original Workflow project across Cubism 5.0.00-5.3.05."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService#deletePose()Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$ViewerWindowState;",
+    "classification": "MCP_COMMAND_NON_UNDOABLE",
+    "endpoint": "turboism.expression_pose.pose",
+    "operation": "delete",
+    "effect": "EXTERNAL_SIDE_EFFECT",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Deletes the native pose configuration from the active Original Workflow project across Cubism 5.0.00-5.3.05."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService#expression(Ljava/lang/String;)Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$ExpressionSnapshot;",
+    "classification": "MCP_READ",
+    "endpoint": "turboism.expression_pose.expressions",
+    "operation": "get",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Reads a single native expression snapshot from the active Original Workflow project."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService#importExpression(Ljava/lang/String;Ldev/turboism/sdk/ui/UserFileHandle;)Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$ExpressionSnapshot;",
+    "classification": "MCP_COMMAND_NON_UNDOABLE",
+    "endpoint": "turboism.expression_pose.expressions",
+    "operation": "import",
+    "effect": "EXTERNAL_SIDE_EFFECT",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Imports an existing .exp3.json file into the active Original Workflow project through a capability-scoped UserFileHandle grant."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService#importExpression(Ljava/lang/String;Ljava/nio/file/Path;)Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$ExpressionSnapshot;",
+    "classification": "MCP_COMMAND_NON_UNDOABLE",
+    "endpoint": "turboism.expression_pose.expressions",
+    "operation": "import",
+    "effect": "EXTERNAL_SIDE_EFFECT",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Exposed in MCP through turboism.expression_pose.expressions (action=import) via capability-scoped UserFileHandle grants rather than raw filesystem paths."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService#importPose(Ldev/turboism/sdk/ui/UserFileHandle;)Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$PoseSnapshot;",
+    "classification": "MCP_COMMAND_NON_UNDOABLE",
+    "endpoint": "turboism.expression_pose.pose",
+    "operation": "import",
+    "effect": "EXTERNAL_SIDE_EFFECT",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Imports an existing .pose3.json file into the active Original Workflow project through a capability-scoped UserFileHandle grant."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService#importPose(Ljava/nio/file/Path;)Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$PoseSnapshot;",
+    "classification": "MCP_COMMAND_NON_UNDOABLE",
+    "endpoint": "turboism.expression_pose.pose",
+    "operation": "import",
+    "effect": "EXTERNAL_SIDE_EFFECT",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Exposed in MCP through turboism.expression_pose.pose (action=import) via capability-scoped UserFileHandle grants rather than raw filesystem paths."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService#listExpressions()Ljava/util/List;",
+    "classification": "MCP_READ",
+    "endpoint": "turboism.expression_pose.expressions",
+    "operation": "list",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Lists all native expressions loaded in the active Original Workflow project."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService#openProject(Ldev/turboism/sdk/ui/UserFileHandle;)Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$ViewerWindowState;",
+    "classification": "MCP_COMMAND_NON_UNDOABLE",
+    "endpoint": "turboism.expression_pose.window",
+    "operation": "open_project",
+    "effect": "EXTERNAL_SIDE_EFFECT",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Opens a .model3.json project in OWViewer through a capability-scoped UserFileHandle grant."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService#openProject(Ljava/nio/file/Path;)Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$ViewerWindowState;",
+    "classification": "MCP_COMMAND_NON_UNDOABLE",
+    "endpoint": "turboism.expression_pose.window",
+    "operation": "open_project",
+    "effect": "EXTERNAL_SIDE_EFFECT",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Exposed in MCP through turboism.expression_pose.window (action=open_project) via capability-scoped UserFileHandle grants rather than raw filesystem paths."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService#openWindow()Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$ViewerWindowState;",
+    "classification": "MCP_COMMAND_NON_UNDOABLE",
+    "endpoint": "turboism.expression_pose.window",
+    "operation": "open",
+    "effect": "EXTERNAL_SIDE_EFFECT",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Opens or fronts the live Cubism Original Workflow Viewer window via event-driven AWT lifecycle dispatch."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService#pose()Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$PoseSnapshot;",
+    "classification": "MCP_READ",
+    "endpoint": "turboism.expression_pose.pose",
+    "operation": "get",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Reads the native pose configuration snapshot from the active Original Workflow project."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService#previewExpression(Ljava/lang/String;)Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$ViewerWindowState;",
+    "classification": "MCP_COMMAND_NON_UNDOABLE",
+    "endpoint": "turboism.expression_pose.window",
+    "operation": "preview_expression",
+    "effect": "EXTERNAL_SIDE_EFFECT",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Switches the active expression displayed on the live OWPreviewWidget canvas."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService#saveExpression(Ljava/lang/String;)Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$ExpressionSnapshot;",
+    "classification": "MCP_COMMAND_NON_UNDOABLE",
+    "endpoint": "turboism.expression_pose.expressions",
+    "operation": "save",
+    "effect": "EXTERNAL_SIDE_EFFECT",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Persists a native expression to its current backing .exp3.json file."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService#saveExpressionTo(Ljava/lang/String;Ldev/turboism/sdk/ui/UserFileHandle;)Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$ExpressionSnapshot;",
+    "classification": "MCP_COMMAND_NON_UNDOABLE",
+    "endpoint": "turboism.expression_pose.expressions",
+    "operation": "save_to",
+    "effect": "EXTERNAL_SIDE_EFFECT",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Persists a native expression to an explicit .exp3.json file through a capability-scoped UserFileHandle grant."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService#saveExpressionTo(Ljava/lang/String;Ljava/nio/file/Path;)Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$ExpressionSnapshot;",
+    "classification": "MCP_COMMAND_NON_UNDOABLE",
+    "endpoint": "turboism.expression_pose.expressions",
+    "operation": "save_to",
+    "effect": "EXTERNAL_SIDE_EFFECT",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Exposed in MCP through turboism.expression_pose.expressions (action=save_to) via capability-scoped UserFileHandle grants rather than raw filesystem paths."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService#savePose()Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$PoseSnapshot;",
+    "classification": "MCP_COMMAND_NON_UNDOABLE",
+    "endpoint": "turboism.expression_pose.pose",
+    "operation": "save",
+    "effect": "EXTERNAL_SIDE_EFFECT",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Persists the native pose configuration to its current backing .pose3.json file."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService#savePoseTo(Ldev/turboism/sdk/ui/UserFileHandle;)Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$PoseSnapshot;",
+    "classification": "MCP_COMMAND_NON_UNDOABLE",
+    "endpoint": "turboism.expression_pose.pose",
+    "operation": "save_to",
+    "effect": "EXTERNAL_SIDE_EFFECT",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Persists the native pose configuration to an explicit .pose3.json file through a capability-scoped UserFileHandle grant."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService#savePoseTo(Ljava/nio/file/Path;)Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$PoseSnapshot;",
+    "classification": "MCP_COMMAND_NON_UNDOABLE",
+    "endpoint": "turboism.expression_pose.pose",
+    "operation": "save_to",
+    "effect": "EXTERNAL_SIDE_EFFECT",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Exposed in MCP through turboism.expression_pose.pose (action=save_to) via capability-scoped UserFileHandle grants rather than raw filesystem paths."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService#saveProject()Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$ViewerWindowState;",
+    "classification": "MCP_COMMAND_NON_UNDOABLE",
+    "endpoint": "turboism.expression_pose.window",
+    "operation": "save_project",
+    "effect": "EXTERNAL_SIDE_EFFECT",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Saves the active Original Workflow .model3.json project to its current backing file."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService#saveProjectAs(Ldev/turboism/sdk/ui/UserFileHandle;)Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$ViewerWindowState;",
+    "classification": "MCP_COMMAND_NON_UNDOABLE",
+    "endpoint": "turboism.expression_pose.window",
+    "operation": "save_project_as",
+    "effect": "EXTERNAL_SIDE_EFFECT",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Saves the active Original Workflow .model3.json project to an explicit destination through a capability-scoped UserFileHandle grant."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService#saveProjectAs(Ljava/nio/file/Path;)Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$ViewerWindowState;",
+    "classification": "MCP_COMMAND_NON_UNDOABLE",
+    "endpoint": "turboism.expression_pose.window",
+    "operation": "save_project_as",
+    "effect": "EXTERNAL_SIDE_EFFECT",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Exposed in MCP through turboism.expression_pose.window (action=save_project_as) via capability-scoped UserFileHandle grants rather than raw filesystem paths."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService#syncPosePreview()Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$ViewerWindowState;",
+    "classification": "MCP_COMMAND_NON_UNDOABLE",
+    "endpoint": "turboism.expression_pose.window",
+    "operation": "sync_pose_preview",
+    "effect": "EXTERNAL_SIDE_EFFECT",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Synchronizes the active native pose configuration into the live Original Workflow SDK preview."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService#updateExpression(Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$ExpressionUpdateRequest;)Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$ExpressionSnapshot;",
+    "classification": "MCP_COMMAND_NON_UNDOABLE",
+    "endpoint": "turboism.expression_pose.expressions",
+    "operation": "update",
+    "effect": "EXTERNAL_SIDE_EFFECT",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Mutates fade durations and parameter entries on a native expression in the active Original Workflow project."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService#updatePose(Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$PoseUpdateRequest;)Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$PoseSnapshot;",
+    "classification": "MCP_COMMAND_NON_UNDOABLE",
+    "endpoint": "turboism.expression_pose.pose",
+    "operation": "update",
+    "effect": "EXTERNAL_SIDE_EFFECT",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Mutates pose enablement, fade-in duration, and part group/link rows in the active Original Workflow project."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService#windowState()Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$ViewerWindowState;",
+    "classification": "MCP_READ",
+    "endpoint": "turboism.expression_pose.window",
+    "operation": "read_state",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Reads the live Cubism Original Workflow viewer window and loaded project state without failing when closed."
   } ],
   "temporaryPublicExceptions": [ ]
 }
