@@ -50,6 +50,7 @@ final class EditOverlayElisionCoordinator {
     private Set<Object> cachedRGuids = Set.of();
     private Set<Object> cachedFDeformers = Set.of();
     private Set<Object> cachedGDeformers = Set.of();
+    private Set<Object> cachedGDeformerGuids = Set.of();
     private long legacyLastGlobalSig = Long.MIN_VALUE;
     private Object cachedSelMeshPack;
     private boolean cachedSelHide;
@@ -74,6 +75,15 @@ final class EditOverlayElisionCoordinator {
     private long memoActionSig;
     private long memoNonActionSig;
     private FrameGlobalState memoFrameGlobalState;
+    private volatile boolean selectionDrawPassActive;
+    private volatile Thread selectionDrawPassThread;
+    private Thread pendingOverlayThread;
+    private Object pendingOverlayDeformer;
+    private Object pendingOverlayActionPack;
+    private boolean pendingOverlayHideSelected;
+    private boolean pendingOverlayIsDeformerVisible;
+    private Object pendingOverlayRotMode;
+    private FrameGlobalState pendingOverlayFrame;
 
     EditOverlayElisionCoordinator(final EditSubtreeHandles handles, final EditSubtreeCoordinator subtreeCoordinator) {
         this(
@@ -101,8 +111,23 @@ final class EditOverlayElisionCoordinator {
         cachedRGuids = Set.of();
         cachedFDeformers = Set.of();
         cachedGDeformers = Set.of();
-        invalidateFrameGlobalMemo();
+        cachedGDeformerGuids = Set.of();
+        endSelectionDrawPass();
         resetSelMeshFrameCache();
+    }
+
+    private void beginSelectionDrawPass() {
+        invalidateFrameGlobalMemo();
+        clearPendingOverlayFrame();
+        selectionDrawPassThread = Thread.currentThread();
+        selectionDrawPassActive = true;
+    }
+
+    private void endSelectionDrawPass() {
+        selectionDrawPassActive = false;
+        selectionDrawPassThread = null;
+        invalidateFrameGlobalMemo();
+        clearPendingOverlayFrame();
     }
 
     private void invalidateFrameGlobalMemo() {
@@ -110,6 +135,50 @@ final class EditOverlayElisionCoordinator {
         memoEditMode = null;
         memoRotMode = null;
         memoFrameGlobalState = null;
+    }
+
+    private void clearPendingOverlayFrame() {
+        pendingOverlayThread = null;
+        pendingOverlayDeformer = null;
+        pendingOverlayActionPack = null;
+        pendingOverlayHideSelected = false;
+        pendingOverlayIsDeformerVisible = false;
+        pendingOverlayRotMode = null;
+        pendingOverlayFrame = null;
+    }
+
+    private void stashPendingOverlayFrame(
+            final Object deformer,
+            final boolean hideSelected,
+            final boolean isDeformerVisible,
+            final Object rotMode,
+            final Object actionPack,
+            final FrameGlobalState frame) {
+        pendingOverlayThread = Thread.currentThread();
+        pendingOverlayDeformer = deformer;
+        pendingOverlayActionPack = actionPack;
+        pendingOverlayHideSelected = hideSelected;
+        pendingOverlayIsDeformerVisible = isDeformerVisible;
+        pendingOverlayRotMode = rotMode;
+        pendingOverlayFrame = frame;
+    }
+
+    private FrameGlobalState consumePendingOverlayFrame(
+            final Object deformer,
+            final boolean hideSelected,
+            final boolean isDeformerVisible,
+            final Object rotMode,
+            final Object actionPack) {
+        final FrameGlobalState frame = pendingOverlayFrame;
+        final boolean matched = frame != null
+                && pendingOverlayThread == Thread.currentThread()
+                && pendingOverlayDeformer == deformer
+                && pendingOverlayActionPack == actionPack
+                && pendingOverlayHideSelected == hideSelected
+                && pendingOverlayIsDeformerVisible == isDeformerVisible
+                && pendingOverlayRotMode == rotMode;
+        clearPendingOverlayFrame();
+        return matched ? frame : null;
     }
 
     private void resetSelMeshFrameCache() {
@@ -140,6 +209,7 @@ final class EditOverlayElisionCoordinator {
             final boolean isDeformerVisible,
             final Object rotMode,
             final Object actionPack) {
+        clearPendingOverlayFrame();
         if (deformer == null
                 || sceneGraph == null
                 || rotMode == null
@@ -157,55 +227,71 @@ final class EditOverlayElisionCoordinator {
             if (frame == null) {
                 return false;
             }
-            final OverlayEntry entry = entries.get(deformer);
-            if (entry == null || entry.lastGlobalSig != frame.globalSig) {
-                return false;
-            }
-            final Object src = (Object) h.deformerGetSource.invokeExact(deformer);
-            if (src == null) {
-                return false;
-            }
-            final boolean visInHier = (boolean) h.sourceIsVisibleHierarchy.invokeExact(src);
-            final boolean showOverlay = visInHier && !hideSelected;
-            if (showOverlay != entry.lastShowOverlay) {
-                return false;
-            }
-
-            if (!showOverlay) {
-                syncEntityEnabled(deformer, isDeformerVisible);
-                overlayElisions.increment();
+            if (tryElideOverlayWithFrame(deformer, sceneGraph, hideSelected, isDeformerVisible, rotMode, frame)) {
                 return true;
             }
-
-            final Object primaryDraw = deref(entry.primaryDrawRef);
-            if (primaryDraw == null || (Object) h.entityGetParent.invokeExact(primaryDraw) != deformer) {
-                return false;
-            }
-            final boolean isWarp = h.warpDeformerClass.isInstance(deformer);
-            final boolean isRot = !isWarp && h.rotDeformerClass.isInstance(deformer);
-            if (!isWarp && !isRot) {
-                return false;
-            }
-            final boolean useBone = isRot && resolveUseBoneUi(src, rotMode);
-            if (useBone != entry.lastUseBone || !matchesDrawType(primaryDraw, isWarp, useBone)) {
-                return false;
-            }
-            if (isDeformerAffectedOrSelected(deformer, src, frame)) {
-                return false;
-            }
-            if (!matchesDeformerGeometry(deformer, isWarp, entry)) {
-                return false;
-            }
-
-            syncEntityEnabled(deformer, isDeformerVisible);
-            syncEntityEnabled(primaryDraw, isDeformerVisible);
-            h.sceneGraphSetVolatile.invokeExact(sceneGraph, primaryDraw);
-            overlayElisions.increment();
-            return true;
+            stashPendingOverlayFrame(deformer, hideSelected, isDeformerVisible, rotMode, actionPack, frame);
+            return false;
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
+            clearPendingOverlayFrame();
             return false;
         }
+    }
+
+    private boolean tryElideOverlayWithFrame(
+            final Object deformer,
+            final Object sceneGraph,
+            final boolean hideSelected,
+            final boolean isDeformerVisible,
+            final Object rotMode,
+            final FrameGlobalState frame)
+            throws Throwable {
+        final OverlayEntry entry = entries.get(deformer);
+        if (entry == null || entry.lastGlobalSig != frame.globalSig) {
+            return false;
+        }
+        final Object src = (Object) h.deformerGetSource.invokeExact(deformer);
+        if (src == null) {
+            return false;
+        }
+        final boolean visInHier = (boolean) h.sourceIsVisibleHierarchy.invokeExact(src);
+        final boolean showOverlay = visInHier && !hideSelected;
+        if (showOverlay != entry.lastShowOverlay) {
+            return false;
+        }
+
+        if (!showOverlay) {
+            syncEntityEnabled(deformer, isDeformerVisible);
+            overlayElisions.increment();
+            return true;
+        }
+
+        final Object primaryDraw = deref(entry.primaryDrawRef);
+        if (primaryDraw == null || (Object) h.entityGetParent.invokeExact(primaryDraw) != deformer) {
+            return false;
+        }
+        final boolean isWarp = h.warpDeformerClass.isInstance(deformer);
+        final boolean isRot = !isWarp && h.rotDeformerClass.isInstance(deformer);
+        if (!isWarp && !isRot) {
+            return false;
+        }
+        final boolean useBone = isRot && resolveUseBoneUi(src, rotMode);
+        if (useBone != entry.lastUseBone || !matchesDrawType(primaryDraw, isWarp, useBone)) {
+            return false;
+        }
+        if (isDeformerAffectedOrSelected(deformer, src, frame)) {
+            return false;
+        }
+        if (!matchesDeformerGeometry(deformer, isWarp, entry)) {
+            return false;
+        }
+
+        syncEntityEnabled(deformer, isDeformerVisible);
+        syncEntityEnabled(primaryDraw, isDeformerVisible);
+        h.sceneGraphSetVolatile.invokeExact(sceneGraph, primaryDraw);
+        overlayElisions.increment();
+        return true;
     }
 
     /** Records updated overlay metadata on normal return of {@code K$b.a}. */
@@ -215,18 +301,24 @@ final class EditOverlayElisionCoordinator {
             final boolean isDeformerVisible,
             final Object rotMode,
             final Object actionPack) {
+        final FrameGlobalState stashedFrame =
+                consumePendingOverlayFrame(deformer, hideSelected, isDeformerVisible, rotMode, actionPack);
         if (deformer == null || rotMode == null || actionPack == null || !h.actionPackClass.isInstance(actionPack)) {
             return;
         }
         try {
-            final Object editMode = (Object) h.actionPackGetEditMode.invokeExact(actionPack);
-            if (editMode == null) {
-                return;
-            }
-            final FrameGlobalState frame =
-                    captureFrameGlobal(actionPack, editMode, hideSelected, isDeformerVisible, rotMode);
-            if (frame == null) {
-                return;
+            final FrameGlobalState frame;
+            if (stashedFrame != null) {
+                frame = stashedFrame;
+            } else {
+                final Object editMode = (Object) h.actionPackGetEditMode.invokeExact(actionPack);
+                if (editMode == null) {
+                    return;
+                }
+                frame = captureFrameGlobal(actionPack, editMode, hideSelected, isDeformerVisible, rotMode);
+                if (frame == null) {
+                    return;
+                }
             }
             final Object src = (Object) h.deformerGetSource.invokeExact(deformer);
             if (src == null) {
@@ -421,6 +513,16 @@ final class EditOverlayElisionCoordinator {
             final boolean isDeformerVisible,
             final Object rotMode)
             throws Throwable {
+        if (selectionDrawPassActive
+                && selectionDrawPassThread == Thread.currentThread()
+                && memoFrameGlobalState != null
+                && memoActionPack == actionPack
+                && memoEditMode == editMode
+                && memoHideSelected == hideSelected
+                && memoIsDeformerVisible == isDeformerVisible
+                && memoRotMode == rotMode) {
+            return memoFrameGlobalState;
+        }
         final Object selector = (Object) h.editModeMainGetSelector.invokeExact(editMode);
         if (selector == null) {
             return null;
@@ -475,12 +577,13 @@ final class EditOverlayElisionCoordinator {
             cachedRGuids = extractTargetGuids(rRaw);
             cachedFDeformers = toIdentitySet(fRaw);
             cachedGDeformers = toIdentitySet(gRaw);
+            cachedGDeformerGuids = extractDeformerGuids(gRaw);
             cachedGlobalActionHash = actionSig;
             cachedGlobalValid = true;
         }
         final long combined = actionSig * HASH_PRIME + nonActionSig;
-        final FrameGlobalState built =
-                new FrameGlobalState(combined, selector, cachedRGuids, cachedFDeformers, cachedGDeformers);
+        final FrameGlobalState built = new FrameGlobalState(
+                combined, selector, cachedRGuids, cachedFDeformers, cachedGDeformers, cachedGDeformerGuids);
         memoActionPack = actionPack;
         memoEditMode = editMode;
         memoHideSelected = hideSelected;
@@ -498,6 +601,7 @@ final class EditOverlayElisionCoordinator {
      * cursor, and view settings match the previous recorded pass.
      */
     boolean tryElideSelectionDraw(final Object viewHolder) {
+        endSelectionDrawPass();
         if (viewHolder == null || !hasSelectionDrawHandles()) {
             return false;
         }
@@ -538,7 +642,7 @@ final class EditOverlayElisionCoordinator {
             state.preImmediateSig = snapshotImmediateDrawer(state.pendingImmediateDrawer);
             state.preImmediateKnown = state.preImmediateSig != IMMEDIATE_SIG_UNKNOWN;
             state.pendingRecord = true;
-            invalidateFrameGlobalMemo();
+            beginSelectionDrawPass();
             resetSelMeshFrameCache();
             return false;
         } catch (Throwable failure) {
@@ -553,6 +657,7 @@ final class EditOverlayElisionCoordinator {
     /** Records volatile selection draw entities emitted by a native {@code updateSelectionDraw} pass. */
     void recordSelectionDraw(final Object viewHolder) {
         if (viewHolder == null || !hasSelectionDrawHandles()) {
+            endSelectionDrawPass();
             return;
         }
         try {
@@ -585,7 +690,7 @@ final class EditOverlayElisionCoordinator {
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
         } finally {
-            invalidateFrameGlobalMemo();
+            endSelectionDrawPass();
             resetSelMeshFrameCache();
         }
     }
@@ -1113,13 +1218,10 @@ final class EditOverlayElisionCoordinator {
                 return true;
             }
         }
-        final Object targetGuid = (Object) h.deformerGetTargetGuid.invokeExact(deformer);
-        if (targetGuid != null && !frame.gDeformers.isEmpty()) {
-            // Check ShowChildUnderWarp match by comparing targetGuid against G elements' guid.
-            for (final Object gd : frame.gDeformers) {
-                if (targetGuid.equals((Object) h.deformerGetGuid.invokeExact(gd))) {
-                    return true;
-                }
+        if (!frame.gDeformerGuids.isEmpty()) {
+            final Object targetGuid = (Object) h.deformerGetTargetGuid.invokeExact(deformer);
+            if (targetGuid != null && frame.gDeformerGuids.contains(targetGuid)) {
+                return true;
             }
         }
         return false;
@@ -1308,6 +1410,23 @@ final class EditOverlayElisionCoordinator {
         return guids;
     }
 
+    private Set<Object> extractDeformerGuids(final Object rawList) throws Throwable {
+        if (!(rawList instanceof List<?> list) || list.isEmpty()) {
+            return Set.of();
+        }
+        final Set<Object> guids = new HashSet<>(list.size());
+        for (final Object gd : list) {
+            if (gd == null) {
+                continue;
+            }
+            final Object guid = (Object) h.deformerGetGuid.invokeExact(gd);
+            if (guid != null) {
+                guids.add(guid);
+            }
+        }
+        return guids;
+    }
+
     private static Set<Object> toIdentitySet(final Object rawList) {
         if (!(rawList instanceof List<?> list) || list.isEmpty()) {
             return Set.of();
@@ -1364,7 +1483,12 @@ final class EditOverlayElisionCoordinator {
     }
 
     private record FrameGlobalState(
-            long globalSig, Object selector, Set<Object> rGuids, Set<Object> fDeformers, Set<Object> gDeformers) {}
+            long globalSig,
+            Object selector,
+            Set<Object> rGuids,
+            Set<Object> fDeformers,
+            Set<Object> gDeformers,
+            Set<Object> gDeformerGuids) {}
 
     static final class SelectionDrawState {
         final IdentityHashMap<Object, Boolean> preWillRender = new IdentityHashMap<>();
