@@ -269,6 +269,50 @@ class RuntimeActionRegistryTest {
     }
 
     @Test
+    void beforeVetoAbortsActionDispatchBeforeSchedulerRunsHandler() throws Exception {
+        problems.clear();
+        final List<dev.turboism.core.diagnostics.PluginWorkBudgetEvent> events = new CopyOnWriteArrayList<>();
+        scheduler = new RuntimeScheduler(
+                new DefaultWorkBudgetPolicy(), new PluginWorkExecutorRegistry(1, 2, events::add, CLOCK), events::add);
+        final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+        final RuntimeEventBroker.Owner vetoer = broker.admit("plugin.action-vetoer");
+        final AtomicInteger executions = new AtomicInteger();
+        final AtomicInteger observedAccepted = new AtomicInteger();
+        final AtomicReference<ActionInvocationEvent.BeforeVeto> leaked = new AtomicReference<>();
+        final java.util.concurrent.atomic.AtomicBoolean shouldVeto =
+                new java.util.concurrent.atomic.AtomicBoolean(true);
+
+        broker.subscribe(vetoer.key(), ActionInvocationEvent.BeforeVeto.class, event -> {
+            leaked.set(event);
+            if (shouldVeto.get()) {
+                event.cancel("blocked by policy");
+            }
+        });
+        broker.subscribe(vetoer.key(), ActionInvocationEvent.class, ignored -> observedAccepted.incrementAndGet());
+        vetoer.activate();
+
+        final RuntimeActionRegistry registry =
+                new RuntimeActionRegistry(scheduler, problems::add, PLUGIN_ID, PermissionChecker.allowAll(), broker);
+        final CountDownLatch allowedRan = new CountDownLatch(1);
+        registry.register("test.action", new TestAction("test.action", "Test Action", ignored -> {
+            executions.incrementAndGet();
+            allowedRan.countDown();
+        }));
+
+        registry.execute("test.action", new ActionRegistry.ActionContext() {});
+        assertEquals(0, executions.get(), "vetoed action must never run");
+        assertEquals(0, observedAccepted.get(), "vetoed action must not publish accepted observation");
+        org.junit.jupiter.api.Assertions.assertThrows(
+                IllegalStateException.class, () -> leaked.get().cancel("too late"));
+
+        // Allowing a subsequent call executes normally.
+        shouldVeto.set(false);
+        registry.execute("test.action", new ActionRegistry.ActionContext() {});
+        assertTrue(allowedRan.await(2, TimeUnit.SECONDS));
+        assertEquals(1, executions.get());
+    }
+
+    @Test
     void familySubscriptionReceivesOnlyThreePhasesAndSkipsOuterRecordWithoutExactObserver() throws Exception {
         problems.clear();
         final List<dev.turboism.core.diagnostics.PluginWorkBudgetEvent> events = new CopyOnWriteArrayList<>();
@@ -278,7 +322,7 @@ class RuntimeActionRegistryTest {
         final RuntimeEventBroker.Owner observer = broker.admit("plugin.action-family");
         final List<String> familyPhases = new CopyOnWriteArrayList<>();
         final List<Class<?>> allPublished = new CopyOnWriteArrayList<>();
-        final CountDownLatch settled = new CountDownLatch(6);
+        final CountDownLatch settled = new CountDownLatch(7);
         broker.subscribe(observer.key(), ActionInvocationEvent.Family.class, event -> {
             if (event instanceof ActionInvocationEvent.Before) {
                 familyPhases.add("before");
@@ -306,6 +350,7 @@ class RuntimeActionRegistryTest {
         assertEquals(List.of("before", "on", "after"), familyPhases);
         assertEquals(
                 List.of(
+                        ActionInvocationEvent.BeforeVeto.class,
                         ActionInvocationEvent.Before.class,
                         ActionInvocationEvent.On.class,
                         ActionInvocationEvent.After.class),

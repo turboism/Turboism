@@ -186,6 +186,46 @@ class ArtifactJarSessionTest {
         }
     }
 
+    @Test
+    void openJarRejectsCorruptArchiveBothInsideAndOutsideSession() throws Exception {
+        final Path corrupt = tempDir.resolve("corrupt.jar");
+        Files.writeString(corrupt, "not a jar archive", StandardCharsets.UTF_8);
+
+        assertThrows(java.io.IOException.class, () -> ArtifactJarSession.openJar(corrupt));
+        try (ArtifactJarSession session = ArtifactJarSession.open()) {
+            assertThrows(java.io.IOException.class, () -> ArtifactJarSession.openJar(corrupt));
+        }
+    }
+
+    @Test
+    void openJarSkipsSignatureVerificationWhenManifestSignatureMetadataIsPresent() throws Exception {
+        final Path archive = tempDir.resolve("unverified-sig.jar");
+        try (JarOutputStream output = new JarOutputStream(Files.newOutputStream(archive))) {
+            output.putNextEntry(new JarEntry("META-INF/MANIFEST.MF"));
+            output.write(("Manifest-Version: 1.0\r\n\r\n"
+                            + "Name: entry.txt\r\n"
+                            + "SHA-256-Digest: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\r\n\r\n")
+                    .getBytes(StandardCharsets.UTF_8));
+            output.closeEntry();
+            output.putNextEntry(new JarEntry("META-INF/FAKE.SF"));
+            output.write("Signature-Version: 1.0\r\n".getBytes(StandardCharsets.UTF_8));
+            output.closeEntry();
+            output.putNextEntry(new JarEntry("entry.txt"));
+            output.write("payload".getBytes(StandardCharsets.UTF_8));
+            output.closeEntry();
+        }
+
+        try (ArtifactJarSession session = ArtifactJarSession.open();
+                ArtifactJarSession.JarHandle handle = ArtifactJarSession.openJar(archive)) {
+            final JarEntry entry = handle.jar().getJarEntry("entry.txt");
+            assertTrue(entry != null);
+            try (var input = handle.jar().getInputStream(entry)) {
+                assertTrue("payload".equals(new String(input.readAllBytes(), StandardCharsets.UTF_8)));
+            }
+            assertTrue(entry.getCertificates() == null, "non-verifying open must not verify JAR certificates");
+        }
+    }
+
     private Path writeJar(final String fileName, final String entryName, final String content) throws Exception {
         final Path path = tempDir.resolve(fileName);
         try (JarOutputStream output = new JarOutputStream(Files.newOutputStream(path))) {

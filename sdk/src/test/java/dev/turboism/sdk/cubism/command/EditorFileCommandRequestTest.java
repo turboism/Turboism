@@ -63,6 +63,10 @@ class EditorFileCommandRequestTest {
         assertEquals(UserFileMode.WRITE, EditorFileCommand.EXPORT_MOTION.mode());
         assertEquals(true, EditorFileCommand.EXPORT_MOTION.supports("5.0.00"));
         assertEquals(true, EditorFileCommand.EXPORT_MOTION.supports("5.3.05"));
+        assertEquals(UserFileMode.READ, EditorFileCommand.IMPORT_MOTION.mode());
+        assertEquals("import.motion", EditorFileCommand.IMPORT_MOTION.id());
+        assertEquals(true, EditorFileCommand.IMPORT_MOTION.supports("5.0.00"));
+        assertEquals(true, EditorFileCommand.IMPORT_MOTION.supports("5.3.05"));
     }
 
     @Test
@@ -115,6 +119,46 @@ class EditorFileCommandRequestTest {
         EditorFileCommandRequest motionReq = new EditorFileCommandRequest(
                 EditorFileCommand.EXPORT_MOTION, write, EditorOverwritePolicy.REJECT_EXISTING, Optional.of(motionOpts));
         assertEquals(Optional.of(motionOpts), motionReq.options());
+
+        // Valid IMPORT_MOTION options and READ mode enforcement
+        EditorMotionImportOptions importMotionOpts = EditorMotionImportOptions.defaults();
+        EditorFileCommandRequest importMotionReq = new EditorFileCommandRequest(
+                EditorFileCommand.IMPORT_MOTION,
+                read,
+                EditorOverwritePolicy.REJECT_EXISTING,
+                Optional.of(importMotionOpts));
+        assertEquals(Optional.of(importMotionOpts), importMotionReq.options());
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new EditorFileCommandRequest(
+                        EditorFileCommand.IMPORT_MOTION,
+                        write,
+                        EditorOverwritePolicy.REJECT_EXISTING,
+                        Optional.of(importMotionOpts)));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new EditorFileCommandRequest(
+                        EditorFileCommand.EXPORT_MOTION,
+                        write,
+                        EditorOverwritePolicy.REJECT_EXISTING,
+                        Optional.of(importMotionOpts)));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new EditorMotionImportOptions(
+                        EditorModelTrackTarget.first(),
+                        true,
+                        -0.01d,
+                        EditorMotionImportOptions.VersionMismatchPolicy.REJECT));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new EditorMotionImportOptions(
+                        EditorModelTrackTarget.first(),
+                        true,
+                        Double.POSITIVE_INFINITY,
+                        EditorMotionImportOptions.VersionMismatchPolicy.REJECT));
+        assertThrows(
+                NullPointerException.class,
+                () -> new EditorMotionImportOptions(EditorModelTrackTarget.first(), true, 0.001d, null));
 
         // Valid REPLACE_MODEL / REPLACE_MODEL_RESOURCE options
         EditorModelTrackSelectionOptions trackOpts =

@@ -280,7 +280,39 @@
       }
     },
     "host-conflict-polygons.json": {
+      "conflictPolyClearMethod": {
+        "owner": "@value:conflictPolyOwner",
+        "memberKind": "method"
+      },
       "conflictPolyCountMethod": {
+        "owner": "@value:conflictPolyOwner",
+        "memberKind": "method"
+      },
+      "conflictPolyHighlightGetColorMethod": {
+        "owner": "@value:conflictPolyHighlightOwner",
+        "memberKind": "method"
+      },
+      "conflictPolyHighlightGetEnabledMethod": {
+        "owner": "@value:conflictPolyHighlightOwner",
+        "memberKind": "method"
+      },
+      "conflictPolyHighlightInstanceField": {
+        "owner": "@value:conflictPolyHighlightOwner",
+        "memberKind": "field"
+      },
+      "conflictPolyHighlightSetColorMethod": {
+        "owner": "@value:conflictPolyHighlightOwner",
+        "memberKind": "method"
+      },
+      "conflictPolyHighlightSetEnabledMethod": {
+        "owner": "@value:conflictPolyHighlightOwner",
+        "memberKind": "method"
+      },
+      "conflictPolyUpdateMethod": {
+        "owner": "@value:conflictPolyOwner",
+        "memberKind": "method"
+      },
+      "conflictPolyVerticesMethod": {
         "owner": "@value:conflictPolyOwner",
         "memberKind": "method"
       },
@@ -2096,6 +2128,35 @@
       },
       "dragDeltaMethod": {
         "owner": "@cubism.view.context.actionManager.N",
+        "memberKind": "method"
+      }
+    },
+    "motion-import.json": {
+      "callbackErrorMethod": {
+        "owner": "@value:callbackInterface",
+        "memberKind": "method"
+      },
+      "callbackVersionMethod": {
+        "owner": "@value:callbackInterface",
+        "memberKind": "method"
+      },
+      "importerMethod": {
+        "owner": "@value:importerClass",
+        "memberKind": "method"
+      },
+      "importerMode": {
+        "kind": "literal"
+      },
+      "importerSingletonField": {
+        "owner": "@value:importerClass",
+        "memberKind": "field"
+      },
+      "resultBezierRestrictedMethod": {
+        "owner": "@value:resultClass",
+        "memberKind": "method"
+      },
+      "resultDurationMethod": {
+        "owner": "@value:resultClass",
         "memberKind": "method"
       }
     },

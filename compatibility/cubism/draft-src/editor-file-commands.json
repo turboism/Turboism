@@ -332,6 +332,48 @@
         "template": 1
       }
     ],
+    "cubism.editor-command.file.motion.import-callback": [
+      {
+        "versions": "5.3.04-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.motion.import-callback-error": [
+      {
+        "versions": "5.3.04-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.motion.import-callback-version": [
+      {
+        "versions": "5.3.04-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.motion.import-json": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.motion.import-result-bezier-restricted": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.motion.import-result-duration": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.motion.importer-instance": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-command.file.motion.result-json": [
       {
         "versions": "5.3.00-5.3.05",

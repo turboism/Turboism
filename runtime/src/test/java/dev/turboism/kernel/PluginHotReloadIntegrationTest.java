@@ -928,6 +928,34 @@ class PluginHotReloadIntegrationTest {
         }
     }
 
+    @Test
+    void isHotReloadSafeFailsClosedOnCorruptJarAndReleasesValidHandle() throws Exception {
+        final Path home = temporary.resolve("hot-safe-corrupt");
+        final Path plugins = Files.createDirectories(home.resolve("plugins"));
+        final Path validJar = plugins.resolve(PLUGIN_ID + ".jar");
+        writeJar(validJar, PLUGIN_ID, "0.1.0", true, false, """
+                package dev.example.hotreloadable;
+                import dev.turboism.sdk.plugin.*;
+                public final class TestEntrypoint implements TurboismPlugin {}
+                """);
+        final Path corruptJar = plugins.resolve("corrupt.jar");
+        Files.writeString(corruptJar, "not a jar archive", StandardCharsets.UTF_8);
+
+        try (LocalPluginRuntime runtime = createRuntime(home)) {
+            runtime.loadAll();
+            final PluginHotReloadCoordinator coordinator = runtime.hotReloadCoordinator();
+            final var loaded = coordinator.findLoaded(PLUGIN_ID).orElseThrow();
+            assertFalse(
+                    coordinator.isHotReloadSafe(loaded.runtime().descriptor(), corruptJar),
+                    "corrupt JAR must fail closed in isHotReloadSafe");
+            assertTrue(
+                    coordinator.isHotReloadSafe(loaded.runtime().descriptor(), validJar),
+                    "valid hot-reloadable JAR must remain admitted");
+        }
+        Files.delete(validJar);
+        assertTrue(Files.notExists(validJar), "isHotReloadSafe must not retain open JAR handles");
+    }
+
     private static void addEntry(final JarOutputStream out, final String path, final byte[] data) throws Exception {
         out.putNextEntry(new JarEntry(path));
         out.write(data);

@@ -28,6 +28,7 @@ class CompleteCubismModelReadApiContractTest {
                 "bakePhysics",
                 "bakePhysicsAsync",
                 "canvas",
+                "clearHostConflictPolygons",
                 "currentModelInstance",
                 "defaultKeyformLocked",
                 "deformers",
@@ -38,6 +39,7 @@ class CompleteCubismModelReadApiContractTest {
                 "exportMoc",
                 "exportPoseJson",
                 "glues",
+                "hostConflictPolygonHighlight",
                 "hostConflictPolygons",
                 "id",
                 "mocInfo",
@@ -67,6 +69,7 @@ class CompleteCubismModelReadApiContractTest {
                 "rotationDeformers",
                 "setDefaultKeyformLocked",
                 "setEditLevel",
+                "setHostConflictPolygonHighlight",
                 "setName",
                 "setTargetVersion",
                 "shiftDrawOrders",
@@ -75,6 +78,7 @@ class CompleteCubismModelReadApiContractTest {
                 "targetVersion",
                 "textures",
                 "update",
+                "updateHostConflictPolygons",
                 "warpDeformers");
         assertMethods(
                 CubismRenderedPixels.class, "argb", "argbAt", "equals", "hashCode", "height", "toString", "width");
@@ -85,10 +89,13 @@ class CompleteCubismModelReadApiContractTest {
                 "brushes",
                 "create",
                 "createBrush",
+                "defaultBrushSetting",
                 "find",
+                "pickLineInfo",
                 "providerVersion",
                 "remove",
                 "removeBrush",
+                "setDefaultBrushSetting",
                 "updateBrush");
         assertMethods(
                 ArtPath.class,
@@ -110,6 +117,7 @@ class CompleteCubismModelReadApiContractTest {
                 "id",
                 "index",
                 "invertClippingMask",
+                "lineAlignment",
                 "locked",
                 "lockedInHierarchy",
                 "multiplyColor",
@@ -130,6 +138,7 @@ class CompleteCubismModelReadApiContractTest {
                 "setDrawOrder",
                 "setId",
                 "setInvertClippingMask",
+                "setLineAlignment",
                 "setLocked",
                 "setMultiplyColor",
                 "setName",

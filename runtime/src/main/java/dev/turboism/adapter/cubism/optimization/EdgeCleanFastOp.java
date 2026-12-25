@@ -186,12 +186,16 @@ public final class EdgeCleanFastOp {
         if (interruptTarget != null && interruptTarget.isInterrupted()) {
             return;
         }
-        final int pixelCount = width * height;
         final SpiralPlan plan = SpiralPlan.create(radius, width);
         final int fillColor = greyFill ? FILL_GREY : FILL_WHITE;
         // The white mode skips the median pass on empty pixels, so its mask must also cover the 3x3
         // median window. The grey ramp rewrites every empty pixel, so the grey mode needs no margin.
         final int maskExtent = greyFill ? plan.extent : plan.extent + MEDIAN_MARGIN_PIXELS;
+        if (!greyFill) {
+            cleanWhitePixelsBanded(src, width, height, plan, maskExtent, out, allowInnerParallel, interruptTarget);
+            return;
+        }
+        final int pixelCount = width * height;
         final byte[] neighborhoodMask =
                 buildNeighborhoodMask(src, width, height, maskExtent, allowInnerParallel, interruptTarget);
         if (neighborhoodMask == null || (interruptTarget != null && interruptTarget.isInterrupted())) {
@@ -207,16 +211,238 @@ public final class EdgeCleanFastOp {
         if (interruptTarget != null && interruptTarget.isInterrupted()) {
             return;
         }
-        if (greyFill) {
-            applyGreyRamp(tmp, width, height, allowInnerParallel, interruptTarget);
+        applyGreyRamp(tmp, width, height, allowInnerParallel, interruptTarget);
+        if (interruptTarget != null && interruptTarget.isInterrupted()) {
+            return;
+        }
+        applyMedianAndUnblend(tmp, width, height, null, fillColor, out, allowInnerParallel, interruptTarget);
+    }
+
+    /**
+     * Streams the default white-background edge clean in horizontal bands aligned to
+     * {@link #PARALLEL_ROW_CHUNK} so full-frame {@code rowPresence}, {@code neighborhoodMask},
+     * and {@code tmp} arrays are never allocated.
+     */
+    private static void cleanWhitePixelsBanded(
+            final int[] src,
+            final int width,
+            final int height,
+            final SpiralPlan plan,
+            final int maskExtent,
+            final int[] out,
+            final boolean allowInnerParallel,
+            final Thread interruptTarget) {
+        if (height <= MIN_MEDIAN_DIMENSION || width <= MIN_MEDIAN_DIMENSION) {
+            cleanWhiteDegenerateBanded(src, width, height, plan, maskExtent, out, interruptTarget);
+            return;
+        }
+        final int rowCount = height - MIN_MEDIAN_DIMENSION;
+        final int bandCount = (rowCount + PARALLEL_ROW_CHUNK - 1) / PARALLEL_ROW_CHUNK;
+        final boolean bandedReset = (long) width * height >= PARALLEL_PIXEL_THRESHOLD && height >= PARALLEL_ROW_CHUNK;
+        if (allowInnerParallel && bandedReset) {
+            PARALLEL_FANOUT_COUNT.incrementAndGet();
+            IntStream.range(0, bandCount).parallel().forEach(band -> {
+                if (interruptTarget != null && interruptTarget.isInterrupted()) {
+                    return;
+                }
+                final int y0 = 1 + band * PARALLEL_ROW_CHUNK;
+                final int y1 = Math.min(height - 1, y0 + PARALLEL_ROW_CHUNK);
+                final int tmpRows = (y1 - y0) + 2;
+                final WhiteBandScratch bandScratch = new WhiteBandScratch(width, tmpRows, maskExtent);
+                processWhiteBand(src, width, height, plan, maskExtent, y0, y1, out, true, bandScratch, interruptTarget);
+            });
+            return;
+        }
+        final int maxTmpRows = Math.min(height, PARALLEL_ROW_CHUNK + 2);
+        final WhiteBandScratch bandScratch = new WhiteBandScratch(width, maxTmpRows, maskExtent);
+        for (int band = 0; band < bandCount; band++) {
             if (interruptTarget != null && interruptTarget.isInterrupted()) {
                 return;
             }
-            applyMedianAndUnblend(tmp, width, height, null, fillColor, out, allowInnerParallel, interruptTarget);
+            final int y0 = 1 + band * PARALLEL_ROW_CHUNK;
+            final int y1 = Math.min(height - 1, y0 + PARALLEL_ROW_CHUNK);
+            processWhiteBand(
+                    src, width, height, plan, maskExtent, y0, y1, out, bandedReset, bandScratch, interruptTarget);
+        }
+    }
+
+    private static void cleanWhiteDegenerateBanded(
+            final int[] src,
+            final int width,
+            final int height,
+            final SpiralPlan plan,
+            final int maskExtent,
+            final int[] out,
+            final Thread interruptTarget) {
+        final int maxBandRows = Math.min(height, PARALLEL_ROW_CHUNK);
+        final WhiteBandScratch scratch = new WhiteBandScratch(width, maxBandRows, maskExtent);
+        for (int y0 = 0; y0 < height; y0 += PARALLEL_ROW_CHUNK) {
+            if (interruptTarget != null && interruptTarget.isInterrupted()) {
+                return;
+            }
+            final int y1 = Math.min(height, y0 + PARALLEL_ROW_CHUNK);
+            final int tmpBaseOffset = y0 * width;
+            buildBandMask(
+                    src,
+                    scratch.bandMask,
+                    scratch.ring,
+                    scratch.columnCounts,
+                    width,
+                    height,
+                    maskExtent,
+                    y0,
+                    y1,
+                    y0,
+                    interruptTarget);
+            if (interruptTarget != null && interruptTarget.isInterrupted()) {
+                return;
+            }
+            scratch.semi.reset();
+            dilateSpiralBand(
+                    src,
+                    width,
+                    height,
+                    plan,
+                    FILL_WHITE,
+                    scratch.bandMask,
+                    scratch.bandTmp,
+                    y0,
+                    y1,
+                    y0,
+                    scratch.semi,
+                    interruptTarget);
+            if (interruptTarget != null && interruptTarget.isInterrupted()) {
+                return;
+            }
+            if (scratch.semi.size > 0) {
+                compositeSemiTransparentViaJava2d(
+                        src,
+                        width,
+                        height,
+                        plan,
+                        scratch.bandTmp,
+                        tmpBaseOffset,
+                        scratch.semi.indices,
+                        scratch.semi.startLayers,
+                        scratch.semi.size,
+                        false,
+                        interruptTarget);
+                if (interruptTarget != null && interruptTarget.isInterrupted()) {
+                    return;
+                }
+            }
+            applyStockAlphaMaskRange(
+                    src,
+                    scratch.bandTmp,
+                    width,
+                    height,
+                    scratch.bandMask,
+                    tmpBaseOffset,
+                    tmpBaseOffset,
+                    y1 * width,
+                    interruptTarget);
+            if (interruptTarget != null && interruptTarget.isInterrupted()) {
+                return;
+            }
+            System.arraycopy(scratch.bandTmp, 0, out, tmpBaseOffset, (y1 - y0) * width);
+        }
+    }
+
+    private static void processWhiteBand(
+            final int[] src,
+            final int width,
+            final int height,
+            final SpiralPlan plan,
+            final int maskExtent,
+            final int y0,
+            final int y1,
+            final int[] out,
+            final boolean resetTailScratch,
+            final WhiteBandScratch scratch,
+            final Thread interruptTarget) {
+        final int tmpStart = y0 - 1;
+        final int tmpEnd = y1 + 1;
+        final int tmpBaseOffset = tmpStart * width;
+
+        buildBandMask(
+                src,
+                scratch.bandMask,
+                scratch.ring,
+                scratch.columnCounts,
+                width,
+                height,
+                maskExtent,
+                tmpStart,
+                tmpEnd,
+                tmpStart,
+                interruptTarget);
+        if (interruptTarget != null && interruptTarget.isInterrupted()) {
             return;
         }
-        applyMedianAndUnblend(
-                tmp, width, height, neighborhoodMask, fillColor, out, allowInnerParallel, interruptTarget);
+        scratch.semi.reset();
+        dilateSpiralBand(
+                src,
+                width,
+                height,
+                plan,
+                FILL_WHITE,
+                scratch.bandMask,
+                scratch.bandTmp,
+                tmpStart,
+                tmpEnd,
+                tmpStart,
+                scratch.semi,
+                interruptTarget);
+        if (interruptTarget != null && interruptTarget.isInterrupted()) {
+            return;
+        }
+        if (scratch.semi.size > 0) {
+            compositeSemiTransparentViaJava2d(
+                    src,
+                    width,
+                    height,
+                    plan,
+                    scratch.bandTmp,
+                    tmpBaseOffset,
+                    scratch.semi.indices,
+                    scratch.semi.startLayers,
+                    scratch.semi.size,
+                    false,
+                    interruptTarget);
+            if (interruptTarget != null && interruptTarget.isInterrupted()) {
+                return;
+            }
+        }
+        applyStockAlphaMaskRange(
+                src,
+                scratch.bandTmp,
+                width,
+                height,
+                scratch.bandMask,
+                tmpBaseOffset,
+                tmpBaseOffset,
+                tmpEnd * width,
+                interruptTarget);
+        if (interruptTarget != null && interruptTarget.isInterrupted()) {
+            return;
+        }
+        if (y0 == 1) {
+            System.arraycopy(scratch.bandTmp, 0, out, 0, width);
+        }
+        if (y1 == height - 1) {
+            System.arraycopy(scratch.bandTmp, (height - 1 - tmpStart) * width, out, (height - 1) * width, width);
+        }
+        applyMedianAndUnblendRows(
+                y0,
+                y1,
+                scratch.bandTmp,
+                tmpStart,
+                width,
+                scratch.bandMask,
+                FILL_WHITE & RGB_MASK,
+                out,
+                resetTailScratch,
+                interruptTarget);
     }
 
     static long parallelFanoutCountForTest() {
@@ -457,14 +683,15 @@ public final class EdgeCleanFastOp {
             final boolean allowInnerParallel,
             final Thread interruptTarget) {
         final int pixelCount = width * height;
-        final byte[] rowPresence = new byte[pixelCount];
         final byte[] mask = new byte[pixelCount];
+        final int ringRows = (extent << 1) + 1;
         if (!allowInnerParallel || (long) pixelCount < PARALLEL_PIXEL_THRESHOLD || height < MASK_ROW_CHUNK) {
-            dilateMaskRows(src, rowPresence, width, extent, 0, height, interruptTarget);
+            final byte[] ring = new byte[ringRows * width];
+            final int[] columnCounts = new int[width];
+            buildBandMask(src, mask, ring, columnCounts, width, height, extent, 0, height, 0, interruptTarget);
             if (interruptTarget != null && interruptTarget.isInterrupted()) {
                 return null;
             }
-            dilateMaskColumns(rowPresence, mask, width, height, extent, 0, height, interruptTarget);
             return mask;
         }
         final int bandCount = (height + MASK_ROW_CHUNK - 1) / MASK_ROW_CHUNK;
@@ -475,81 +702,42 @@ public final class EdgeCleanFastOp {
             }
             final int y0 = band * MASK_ROW_CHUNK;
             final int y1 = Math.min(height, y0 + MASK_ROW_CHUNK);
-            dilateMaskRows(src, rowPresence, width, extent, y0, y1, interruptTarget);
+            final byte[] ring = new byte[ringRows * width];
+            final int[] columnCounts = new int[width];
+            buildBandMask(src, mask, ring, columnCounts, width, height, extent, y0, y1, 0, interruptTarget);
         });
         if (interruptTarget != null && interruptTarget.isInterrupted()) {
             return null;
         }
-        PARALLEL_FANOUT_COUNT.incrementAndGet();
-        IntStream.range(0, bandCount).parallel().forEach(band -> {
-            if (interruptTarget != null && interruptTarget.isInterrupted()) {
-                return;
-            }
-            final int y0 = band * MASK_ROW_CHUNK;
-            final int y1 = Math.min(height, y0 + MASK_ROW_CHUNK);
-            dilateMaskColumns(rowPresence, mask, width, height, extent, y0, y1, interruptTarget);
-        });
         return mask;
     }
 
     /**
-     * Writes the horizontal dilation of the alpha presence of each requested row.
+     * Computes horizontal and vertical alpha-presence dilation for rows {@code [yStart, yEnd)}
+     * using a sliding ring buffer of {@code 2 * extent + 1} rows, writing into {@code dstMask}
+     * offset by {@code maskRowOrigin}.
      */
-    private static void dilateMaskRows(
+    private static void buildBandMask(
             final int[] src,
-            final byte[] rowPresence,
-            final int width,
-            final int extent,
-            final int yStart,
-            final int yEnd,
-            final Thread interruptTarget) {
-        final int headEnd = Math.min(extent, width - 1);
-        for (int y = yStart; y < yEnd; y++) {
-            if (interruptTarget != null
-                    && ((y - yStart) & INTERRUPT_CHECK_ROW_MASK) == 0
-                    && interruptTarget.isInterrupted()) {
-                return;
-            }
-            final int rowBase = y * width;
-            int contentCount = 0;
-            for (int x = 0; x <= headEnd; x++) {
-                if ((src[rowBase + x] >>> SHIFT_ALPHA) != 0) {
-                    contentCount++;
-                }
-            }
-            for (int x = 0; x < width; x++) {
-                rowPresence[rowBase + x] = contentCount > 0 ? NEIGHBORHOOD_CONTENT : NEIGHBORHOOD_EMPTY;
-                final int entering = x + extent + 1;
-                if (entering < width && (src[rowBase + entering] >>> SHIFT_ALPHA) != 0) {
-                    contentCount++;
-                }
-                final int leaving = x - extent;
-                if (leaving >= 0 && (src[rowBase + leaving] >>> SHIFT_ALPHA) != 0) {
-                    contentCount--;
-                }
-            }
-        }
-    }
-
-    /**
-     * Writes the vertical dilation of the horizontal presence rows into the final mask.
-     */
-    private static void dilateMaskColumns(
-            final byte[] rowPresence,
-            final byte[] mask,
+            final byte[] dstMask,
+            final byte[] ring,
+            final int[] columnCounts,
             final int width,
             final int height,
             final int extent,
             final int yStart,
             final int yEnd,
+            final int maskRowOrigin,
             final Thread interruptTarget) {
-        final int[] columnCounts = new int[width];
+        final int ringRows = (extent << 1) + 1;
+        Arrays.fill(columnCounts, 0);
         final int firstRow = Math.max(0, yStart - extent);
-        final int lastRow = Math.min(height - 1, yStart + extent);
-        for (int y = firstRow; y <= lastRow; y++) {
-            final int rowBase = y * width;
+        final int lastInitRow = Math.min(height - 1, yStart + extent);
+        for (int r = firstRow; r <= lastInitRow; r++) {
+            final int slotBase = (r % ringRows) * width;
+            computeHorizontalPresenceRow(src, ring, slotBase, width, extent, r);
             for (int x = 0; x < width; x++) {
-                columnCounts[x] += rowPresence[rowBase + x];
+                columnCounts[x] += ring[slotBase + x];
             }
         }
         for (int y = yStart; y < yEnd; y++) {
@@ -558,23 +746,48 @@ public final class EdgeCleanFastOp {
                     && interruptTarget.isInterrupted()) {
                 return;
             }
-            final int rowBase = y * width;
+            final int dstBase = (y - maskRowOrigin) * width;
             for (int x = 0; x < width; x++) {
-                mask[rowBase + x] = columnCounts[x] > 0 ? NEIGHBORHOOD_CONTENT : NEIGHBORHOOD_EMPTY;
+                dstMask[dstBase + x] = columnCounts[x] > 0 ? NEIGHBORHOOD_CONTENT : NEIGHBORHOOD_EMPTY;
+            }
+            // Subtract leavingRow before writing enteringRow because (y + extent + 1) - (y - extent) == ringRows.
+            final int leavingRow = y - extent;
+            if (leavingRow >= 0) {
+                final int leavingBase = (leavingRow % ringRows) * width;
+                for (int x = 0; x < width; x++) {
+                    columnCounts[x] -= ring[leavingBase + x];
+                }
             }
             final int enteringRow = y + extent + 1;
             if (enteringRow < height) {
-                final int enteringBase = enteringRow * width;
+                final int enteringBase = (enteringRow % ringRows) * width;
+                computeHorizontalPresenceRow(src, ring, enteringBase, width, extent, enteringRow);
                 for (int x = 0; x < width; x++) {
-                    columnCounts[x] += rowPresence[enteringBase + x];
+                    columnCounts[x] += ring[enteringBase + x];
                 }
             }
-            final int leavingRow = y - extent;
-            if (leavingRow >= 0) {
-                final int leavingBase = leavingRow * width;
-                for (int x = 0; x < width; x++) {
-                    columnCounts[x] -= rowPresence[leavingBase + x];
-                }
+        }
+    }
+
+    private static void computeHorizontalPresenceRow(
+            final int[] src, final byte[] ring, final int dstBase, final int width, final int extent, final int y) {
+        final int headEnd = Math.min(extent, width - 1);
+        final int rowBase = y * width;
+        int contentCount = 0;
+        for (int x = 0; x <= headEnd; x++) {
+            if ((src[rowBase + x] >>> SHIFT_ALPHA) != 0) {
+                contentCount++;
+            }
+        }
+        for (int x = 0; x < width; x++) {
+            ring[dstBase + x] = contentCount > 0 ? NEIGHBORHOOD_CONTENT : NEIGHBORHOOD_EMPTY;
+            final int entering = x + extent + 1;
+            if (entering < width && (src[rowBase + entering] >>> SHIFT_ALPHA) != 0) {
+                contentCount++;
+            }
+            final int leaving = x - extent;
+            if (leaving >= 0 && (src[rowBase + leaving] >>> SHIFT_ALPHA) != 0) {
+                contentCount--;
             }
         }
     }
@@ -629,6 +842,7 @@ public final class EdgeCleanFastOp {
                         height,
                         plan,
                         tmp,
+                        0,
                         semi.indices,
                         semi.startLayers,
                         semi.size,
@@ -674,6 +888,7 @@ public final class EdgeCleanFastOp {
                     height,
                     plan,
                     tmp,
+                    0,
                     singleBand.indices,
                     singleBand.startLayers,
                     singleBand.size,
@@ -699,6 +914,7 @@ public final class EdgeCleanFastOp {
                 height,
                 plan,
                 tmp,
+                0,
                 semiIndices,
                 semiStartLayer,
                 totalSemi,
@@ -717,32 +933,52 @@ public final class EdgeCleanFastOp {
             final int yStart,
             final int yEnd,
             final Thread interruptTarget) {
+        final SemiPixelBuffer semi = new SemiPixelBuffer((yEnd - yStart) * width);
+        dilateSpiralBand(
+                src, width, height, plan, fillColor, neighborhoodMask, tmp, yStart, yEnd, 0, semi, interruptTarget);
+        return semi;
+    }
+
+    private static void dilateSpiralBand(
+            final int[] src,
+            final int width,
+            final int height,
+            final SpiralPlan plan,
+            final int fillColor,
+            final byte[] bandMask,
+            final int[] bandTmp,
+            final int yStart,
+            final int yEnd,
+            final int rowOrigin,
+            final SemiPixelBuffer semi,
+            final Thread interruptTarget) {
         final int layerCount = plan.layerCount;
         final int[] indexDeltas = plan.indexDeltas;
         final int[] offsets = plan.offsets;
         final int extent = plan.extent;
         final int lastInteriorX = width - 1 - extent;
-        final SemiPixelBuffer semi = new SemiPixelBuffer((yEnd - yStart) * width);
         for (int y = yStart; y < yEnd; y++) {
             if (interruptTarget != null
                     && ((y - yStart) & INTERRUPT_CHECK_ROW_MASK) == 0
                     && interruptTarget.isInterrupted()) {
-                return semi;
+                return;
             }
-            final int rowBase = y * width;
-            Arrays.fill(tmp, rowBase, rowBase + width, fillColor);
+            final int srcRowBase = y * width;
+            final int localRowBase = (y - rowOrigin) * width;
+            Arrays.fill(bandTmp, localRowBase, localRowBase + width, fillColor);
             final boolean interiorRow = y >= extent && y <= height - 1 - extent;
             for (int x = 0; x < width; x++) {
-                final int idx = rowBase + x;
-                if (neighborhoodMask[idx] == NEIGHBORHOOD_EMPTY) {
+                final int localIdx = localRowBase + x;
+                if (bandMask[localIdx] == NEIGHBORHOOD_EMPTY) {
                     continue;
                 }
+                final int srcIdx = srcRowBase + x;
                 int basePixel = fillColor;
                 int firstSemiLayer = -1;
                 int prevLayerIdx = -1;
                 if (interiorRow && x >= extent && x <= lastInteriorX) {
                     for (int layer = layerCount - 1; layer >= 0; layer--) {
-                        final int spx = src[idx - indexDeltas[layer]];
+                        final int spx = src[srcIdx - indexDeltas[layer]];
                         final int sa = spx >>> SHIFT_ALPHA;
                         if (sa == 0) {
                             continue;
@@ -780,13 +1016,12 @@ public final class EdgeCleanFastOp {
                         firstSemiLayer = layer;
                     }
                 }
-                tmp[idx] = basePixel;
+                bandTmp[localIdx] = basePixel;
                 if (firstSemiLayer >= 0) {
-                    semi.add(idx, firstSemiLayer);
+                    semi.add(srcIdx, firstSemiLayer);
                 }
             }
         }
-        return semi;
     }
 
     /**
@@ -803,6 +1038,7 @@ public final class EdgeCleanFastOp {
             final int height,
             final SpiralPlan plan,
             final int[] tmp,
+            final int tmpBaseOffset,
             final int[] semiIndices,
             final int[] semiStartLayer,
             final int semiCount,
@@ -815,13 +1051,33 @@ public final class EdgeCleanFastOp {
                 }
                 final int to = Math.min(semiCount, from + COMPOSITE_CHUNK_PIXELS);
                 compositeSemiRange(
-                        src, width, height, plan, tmp, semiIndices, semiStartLayer, from, to, interruptTarget);
+                        src,
+                        width,
+                        height,
+                        plan,
+                        tmp,
+                        tmpBaseOffset,
+                        semiIndices,
+                        semiStartLayer,
+                        from,
+                        to,
+                        interruptTarget);
             }
             return;
         }
         if (semiCount < COMPOSITE_CHUNK_PIXELS) {
             compositeSemiRange(
-                    src, width, height, plan, tmp, semiIndices, semiStartLayer, 0, semiCount, interruptTarget);
+                    src,
+                    width,
+                    height,
+                    plan,
+                    tmp,
+                    tmpBaseOffset,
+                    semiIndices,
+                    semiStartLayer,
+                    0,
+                    semiCount,
+                    interruptTarget);
             return;
         }
         final int chunkCount = (semiCount + COMPOSITE_CHUNK_PIXELS - 1) / COMPOSITE_CHUNK_PIXELS;
@@ -832,7 +1088,18 @@ public final class EdgeCleanFastOp {
             }
             final int from = chunk * COMPOSITE_CHUNK_PIXELS;
             final int to = Math.min(semiCount, from + COMPOSITE_CHUNK_PIXELS);
-            compositeSemiRange(src, width, height, plan, tmp, semiIndices, semiStartLayer, from, to, interruptTarget);
+            compositeSemiRange(
+                    src,
+                    width,
+                    height,
+                    plan,
+                    tmp,
+                    tmpBaseOffset,
+                    semiIndices,
+                    semiStartLayer,
+                    from,
+                    to,
+                    interruptTarget);
         });
     }
 
@@ -842,6 +1109,7 @@ public final class EdgeCleanFastOp {
             final int height,
             final SpiralPlan plan,
             final int[] tmp,
+            final int tmpBaseOffset,
             final int[] semiIndices,
             final int[] semiStartLayer,
             final int from,
@@ -858,6 +1126,7 @@ public final class EdgeCleanFastOp {
                     height,
                     plan,
                     tmp,
+                    tmpBaseOffset,
                     semiIndices,
                     semiStartLayer,
                     from,
@@ -887,6 +1156,7 @@ public final class EdgeCleanFastOp {
                     height,
                     plan,
                     tmp,
+                    tmpBaseOffset,
                     semiIndices,
                     semiStartLayer,
                     from,
@@ -914,6 +1184,7 @@ public final class EdgeCleanFastOp {
             final int height,
             final SpiralPlan plan,
             final int[] tmp,
+            final int tmpBaseOffset,
             final int[] semiIndices,
             final int[] semiStartLayer,
             final int from,
@@ -948,7 +1219,7 @@ public final class EdgeCleanFastOp {
             slotPixel[slot] = pixelIndex;
             slotX[slot] = pixelIndex % width;
             slotY[slot] = pixelIndex / width;
-            slotState[slot] = tmp[pixelIndex];
+            slotState[slot] = tmp[pixelIndex - tmpBaseOffset];
         }
 
         for (int layer = 0; layer < layerCount; layer++) {
@@ -991,7 +1262,7 @@ public final class EdgeCleanFastOp {
         }
 
         for (int slot = 0; slot < rangeCount; slot++) {
-            tmp[slotPixel[slot]] = slotState[slot];
+            tmp[slotPixel[slot] - tmpBaseOffset] = slotState[slot];
         }
     }
 
@@ -1009,7 +1280,7 @@ public final class EdgeCleanFastOp {
             final Thread interruptTarget) {
         final int pixelCount = width * height;
         if (!allowInnerParallel || (long) pixelCount < PARALLEL_PIXEL_THRESHOLD) {
-            applyStockAlphaMaskRange(src, tmp, width, height, neighborhoodMask, 0, pixelCount, interruptTarget);
+            applyStockAlphaMaskRange(src, tmp, width, height, neighborhoodMask, 0, 0, pixelCount, interruptTarget);
             return;
         }
         final int chunkPixels =
@@ -1022,7 +1293,7 @@ public final class EdgeCleanFastOp {
             }
             final int start = chunk * chunkPixels;
             final int end = Math.min(pixelCount, start + chunkPixels);
-            applyStockAlphaMaskRange(src, tmp, width, height, neighborhoodMask, start, end, interruptTarget);
+            applyStockAlphaMaskRange(src, tmp, width, height, neighborhoodMask, 0, start, end, interruptTarget);
         });
     }
 
@@ -1032,6 +1303,7 @@ public final class EdgeCleanFastOp {
             final int width,
             final int height,
             final byte[] neighborhoodMask,
+            final int tmpBaseOffset,
             final int start,
             final int end,
             final Thread interruptTarget) {
@@ -1041,20 +1313,21 @@ public final class EdgeCleanFastOp {
                     && interruptTarget.isInterrupted()) {
                 return;
             }
-            if (neighborhoodMask[i] == NEIGHBORHOOD_EMPTY) {
+            final int localIdx = i - tmpBaseOffset;
+            if (neighborhoodMask[localIdx] == NEIGHBORHOOD_EMPTY) {
                 // An empty window already holds the fill color with zero alpha, so the mask is a no-op.
                 continue;
             }
             final int spx = src[i];
             final int a = (spx >>> SHIFT_ALPHA) & BYTE_MASK;
             if (a == 0) {
-                tmp[i] &= RGB_MASK;
+                tmp[localIdx] &= RGB_MASK;
             } else if (a < LOW_ALPHA_PRUNE_THRESHOLD
                     && maxEightNeighborAlpha(src, i % width, i / height, width, height)
                             > NEIGHBOR_MAX_ALPHA_THRESHOLD) {
-                tmp[i] &= RGB_MASK;
+                tmp[localIdx] &= RGB_MASK;
             } else {
-                tmp[i] = spx;
+                tmp[localIdx] = spx;
             }
         }
     }
@@ -1111,7 +1384,7 @@ public final class EdgeCleanFastOp {
 
         if ((long) width * height < PARALLEL_PIXEL_THRESHOLD || height < PARALLEL_ROW_CHUNK) {
             applyMedianAndUnblendRows(
-                    1, height - 1, tmp, width, neighborhoodMask, clearedFill, out, false, interruptTarget);
+                    1, height - 1, tmp, 0, width, neighborhoodMask, clearedFill, out, false, interruptTarget);
             return;
         }
         final int rowCount = height - MIN_MEDIAN_DIMENSION;
@@ -1125,7 +1398,7 @@ public final class EdgeCleanFastOp {
                 final int y0 = 1 + band * PARALLEL_ROW_CHUNK;
                 final int y1 = Math.min(height - 1, y0 + PARALLEL_ROW_CHUNK);
                 applyMedianAndUnblendRows(
-                        y0, y1, tmp, width, neighborhoodMask, clearedFill, out, true, interruptTarget);
+                        y0, y1, tmp, 0, width, neighborhoodMask, clearedFill, out, true, interruptTarget);
             }
             return;
         }
@@ -1136,7 +1409,7 @@ public final class EdgeCleanFastOp {
             }
             final int y0 = 1 + band * PARALLEL_ROW_CHUNK;
             final int y1 = Math.min(height - 1, y0 + PARALLEL_ROW_CHUNK);
-            applyMedianAndUnblendRows(y0, y1, tmp, width, neighborhoodMask, clearedFill, out, true, interruptTarget);
+            applyMedianAndUnblendRows(y0, y1, tmp, 0, width, neighborhoodMask, clearedFill, out, true, interruptTarget);
         });
     }
 
@@ -1144,6 +1417,7 @@ public final class EdgeCleanFastOp {
             final int yStart,
             final int yEnd,
             final int[] tmp,
+            final int tmpRowOrigin,
             final int width,
             final byte[] neighborhoodMask,
             final int clearedFill,
@@ -1168,23 +1442,26 @@ public final class EdgeCleanFastOp {
                     && interruptTarget.isInterrupted()) {
                 return;
             }
-            final int rowBase = y * width;
-            out[rowBase] = tmp[rowBase];
-            out[rowBase + width - 1] = tmp[rowBase + width - 1];
+            final int outRowBase = y * width;
+            final int localY = y - tmpRowOrigin;
+            final int localRowBase = localY * width;
+            out[outRowBase] = tmp[localRowBase];
+            out[outRowBase + width - 1] = tmp[localRowBase + width - 1];
             if (neighborhoodMask == null) {
                 for (int x = 1; x < width - 1; x++) {
-                    final int centerIdx = rowBase + x;
-                    out[centerIdx] = medianThenUnblend(tmp, x, y, width, centerIdx, chA, chR, chG, chB, cutoffF);
+                    final int localIdx = localRowBase + x;
+                    out[outRowBase + x] =
+                            medianThenUnblend(tmp, x, localY, width, localIdx, chA, chR, chG, chB, cutoffF);
                 }
                 continue;
             }
             for (int x = 1; x < width - 1; x++) {
-                final int centerIdx = rowBase + x;
-                if (neighborhoodMask[centerIdx] == NEIGHBORHOOD_EMPTY) {
-                    out[centerIdx] = clearedFill;
+                final int localIdx = localRowBase + x;
+                if (neighborhoodMask[localIdx] == NEIGHBORHOOD_EMPTY) {
+                    out[outRowBase + x] = clearedFill;
                     continue;
                 }
-                out[centerIdx] = medianThenUnblend(tmp, x, y, width, centerIdx, chA, chR, chG, chB, cutoffF);
+                out[outRowBase + x] = medianThenUnblend(tmp, x, localY, width, localIdx, chA, chR, chG, chB, cutoffF);
             }
         }
     }
@@ -1350,6 +1627,26 @@ public final class EdgeCleanFastOp {
     }
 
     /**
+     * Reusable per-band working buffers for the white-background streaming path.
+     */
+    private static final class WhiteBandScratch {
+        private final byte[] bandMask;
+        private final int[] bandTmp;
+        private final byte[] ring;
+        private final int[] columnCounts;
+        private final SemiPixelBuffer semi;
+
+        WhiteBandScratch(final int width, final int maxTmpRows, final int maskExtent) {
+            final int bandPixels = maxTmpRows * width;
+            this.bandMask = new byte[bandPixels];
+            this.bandTmp = new int[bandPixels];
+            this.ring = new byte[((maskExtent << 1) + 1) * width];
+            this.columnCounts = new int[width];
+            this.semi = new SemiPixelBuffer(bandPixels);
+        }
+    }
+
+    /**
      * Compact growable primitive buffer for semi-transparent boundary pixels discovered during dilation.
      */
     private static final class SemiPixelBuffer {
@@ -1362,6 +1659,10 @@ public final class EdgeCleanFastOp {
 
         SemiPixelBuffer(final int maxCapacity) {
             this.maxCapacity = maxCapacity;
+        }
+
+        void reset() {
+            size = 0;
         }
 
         void add(final int pixelIndex, final int startLayer) {

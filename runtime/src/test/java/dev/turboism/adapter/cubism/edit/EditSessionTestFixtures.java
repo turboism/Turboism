@@ -889,6 +889,9 @@ final class EditSessionTestFixtures {
             on("cubism.editor-model.glue-form.intensity", (t, a) -> ((GlueForm) t).intensity);
             on("cubism.editor-model.art-path-source.brush-guid", (t, a) -> ((ArtPathSource) t).brushGuid);
             on("cubism.editor-model.art-path-source.line-algorithm", (t, a) -> ((ArtPathSource) t).curveType);
+            on(
+                    "cubism.editor-model.art-path-source.line-alignment",
+                    (t, a) -> dev.turboism.sdk.cubism.model.ArtPathLineAlignment.CENTER);
             on("cubism.editor-model.art-path-source.color-composition", (t, a) -> ((HostSource) t).colorBlend);
             on("cubism.editor-model.art-path-source.user-data", (t, a) -> ((ArtPathSource) t).userData);
             on("cubism.editor-model.art-path-source.default-key-form", (t, a) -> ((ArtPathSource) t).form);

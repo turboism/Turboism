@@ -6,14 +6,17 @@ import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.core.runtime.work.PluginWorkSubmission;
 import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.sdk.event.EventBus;
+import dev.turboism.sdk.event.EventThreadAffinity;
 import dev.turboism.sdk.event.PluginCustomEvent;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import javax.swing.SwingUtilities;
 
 /**
  * Owns the asynchronous delivery lane of one broker session: mailbox admission, drain scheduling,
- * and the delivery-time authorization that decides whether a queued event may still run.
+ * Swing EDT hand-off for {@link EventThreadAffinity#UI} routes, slow-route quarantine gating, and
+ * the delivery-time authorization that decides whether a queued event may still run.
  *
  * <p>Authorization is evaluated twice on purpose. The enqueue pass filters what the publisher may
  * route; the drain pass re-evaluates because a grant can be narrowed or revoked while an event
@@ -21,7 +24,8 @@ import java.util.concurrent.ConcurrentMap;
  * after its permission was withdrawn.
  *
  * <p>Drains run on the scheduler's event lane with no wall-clock limiter. A slow subscriber is
- * reported instead of interrupted, so a delivery always completes or fails as a whole.
+ * reported and, after consecutive overruns on a non-critical route, quarantined on callback
+ * completion instead of interrupted, so a delivery always completes or fails as a whole.
  */
 final class EventDeliveryPipeline {
 
@@ -133,10 +137,11 @@ final class EventDeliveryPipeline {
     }
 
     /**
-     * Admits one delivery into its owner mailbox, scheduling a drain when the mailbox was idle.
+     * Admits one delivery into its owner mailbox lane, scheduling a drain when the mailbox was idle.
      *
      * <p>A saturated mailbox drops the delivery and reports it once; the publisher is never
-     * blocked by a slow subscriber.
+     * blocked by a slow subscriber. Non-critical deliveries targeting a quarantined route are
+     * dropped immediately without occupying mailbox capacity.
      */
     void enqueue(
             final EventBus.TurboismEvent event,
@@ -145,21 +150,25 @@ final class EventDeliveryPipeline {
         if (!subscription.active() || !subscription.type().isInstance(event)) {
             return;
         }
+        final Class<?> concreteType = event.getClass();
+        final RuntimeEventContractCatalog.DeliveryLane lane = RuntimeEventContractCatalog.deliveryLane(concreteType);
+        final boolean criticalEvent = lane == RuntimeEventContractCatalog.DeliveryLane.CRITICAL;
+        if (!criticalEvent && subscription.quarantined()) {
+            return;
+        }
         final EventOwnerGenerations.OwnerMailbox owner = generations.find(subscription.owner());
         if (owner == null
                 || !subscription.accepts(owner.lifecycleSnapshot())
-                || !mayDeliver(subscription, event.getClass())) {
+                || !mayDeliver(subscription, concreteType)) {
             return;
         }
         final EventDelivery delivery = new EventDelivery(event, subscription);
-        final EventOwnerGenerations.EnqueueResult result = owner.enqueue(delivery, sequence);
+        final EventOwnerGenerations.EnqueueResult result = owner.enqueue(delivery, lane, sequence);
         if (result == EventOwnerGenerations.EnqueueResult.SCHEDULE) {
             scheduleDrain(owner);
         } else if (result == EventOwnerGenerations.EnqueueResult.SATURATED) {
             diagnostics.report(
-                    owner.key(),
-                    event.getClass().getName(),
-                    RuntimeEventBroker.DeliveryDiagnostic.Code.MAILBOX_SATURATED);
+                    owner.key(), concreteType.getName(), RuntimeEventBroker.DeliveryDiagnostic.Code.MAILBOX_SATURATED);
         }
     }
 
@@ -178,37 +187,94 @@ final class EventDeliveryPipeline {
     }
 
     private void drain(final EventOwnerGenerations.OwnerMailbox owner) {
+        boolean handedOffToEdt = false;
         try {
             while (true) {
                 final EventDelivery delivery = owner.nextDelivery();
                 if (delivery == null) {
                     break;
                 }
-                // Re-authorize at drain time: a grant narrowed or revoked between
-                // enqueue and delivery must still suppress the queued event.
-                if (!mayDeliver(delivery.subscription(), delivery.event().getClass())) {
+                final Class<?> concreteType = delivery.event().getClass();
+                final boolean criticalEvent = RuntimeEventContractCatalog.isCritical(concreteType);
+                if (!criticalEvent && delivery.subscription().quarantined()) {
                     owner.deliveryFinished();
                     continue;
                 }
-                final long startedNanos = System.nanoTime();
-                try {
-                    delivery.deliver(owner.key());
-                } catch (Throwable failure) {
-                    FatalErrors.rethrowIfFatal(failure);
-                    diagnostics.report(
-                            owner.key(),
-                            delivery.event().getClass().getName(),
-                            RuntimeEventBroker.DeliveryDiagnostic.Code.SUBSCRIBER_FAILED);
-                } finally {
+                // Re-authorize at drain time: a grant narrowed or revoked between
+                // enqueue and delivery must still suppress the queued event.
+                if (!mayDeliver(delivery.subscription(), concreteType)) {
                     owner.deliveryFinished();
-                    diagnostics.reportSlowDeliveryIfOverrun(
-                            owner.key(), delivery.event().getClass(), startedNanos);
+                    continue;
                 }
+                if (delivery.subscription().threadAffinity() == EventThreadAffinity.UI) {
+                    if (scheduleEdtDelivery(owner, delivery)) {
+                        handedOffToEdt = true;
+                        return;
+                    }
+                    continue;
+                }
+                executeDelivery(owner, delivery, concreteType, criticalEvent);
             }
         } finally {
+            if (!handedOffToEdt && owner.drainFinished()) {
+                scheduleDrain(owner);
+            }
+        }
+    }
+
+    private boolean scheduleEdtDelivery(final EventOwnerGenerations.OwnerMailbox owner, final EventDelivery delivery) {
+        try {
+            SwingUtilities.invokeLater(() -> deliverOnEdt(owner, delivery));
+            return true;
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            owner.deliveryFinished();
+            diagnostics.report(
+                    owner.key(),
+                    delivery.event().getClass().getName(),
+                    RuntimeEventBroker.DeliveryDiagnostic.Code.SUBSCRIBER_FAILED);
+            return false;
+        }
+    }
+
+    private void deliverOnEdt(final EventOwnerGenerations.OwnerMailbox owner, final EventDelivery delivery) {
+        final Class<?> concreteType = delivery.event().getClass();
+        final boolean criticalEvent = RuntimeEventContractCatalog.isCritical(concreteType);
+        boolean delivered = false;
+        try {
+            if (!owner.isDeliverableLifecycle()
+                    || (!criticalEvent && delivery.subscription().quarantined())
+                    || !mayDeliver(delivery.subscription(), concreteType)) {
+                return;
+            }
+            delivered = true;
+            executeDelivery(owner, delivery, concreteType, criticalEvent);
+        } finally {
+            if (!delivered) {
+                owner.deliveryFinished();
+            }
             if (owner.drainFinished()) {
                 scheduleDrain(owner);
             }
+        }
+    }
+
+    private void executeDelivery(
+            final EventOwnerGenerations.OwnerMailbox owner,
+            final EventDelivery delivery,
+            final Class<?> concreteType,
+            final boolean criticalEvent) {
+        final long startedNanos = System.nanoTime();
+        try {
+            delivery.deliver(owner.key());
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            diagnostics.report(
+                    owner.key(), concreteType.getName(), RuntimeEventBroker.DeliveryDiagnostic.Code.SUBSCRIBER_FAILED);
+        } finally {
+            owner.deliveryFinished();
+            diagnostics.recordDeliveryDuration(
+                    owner.key(), delivery.subscription(), concreteType, criticalEvent, startedNanos);
         }
     }
 

@@ -817,6 +817,50 @@ final class PermissionCheckedModel implements CubismModel {
     }
 
     @Override
+    public dev.turboism.sdk.cubism.model.HostConflictPolygonDiagnosticReport hostConflictPolygons(
+            final dev.turboism.sdk.cubism.model.HostConflictPolygonQuery query) {
+        facade.requireModelRead("model.hostConflictPolygons");
+        return delegate.hostConflictPolygons(query);
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.model.HostConflictPolygonHighlightState hostConflictPolygonHighlight() {
+        facade.requireModelRead("model.hostConflictPolygonHighlight");
+        return delegate.hostConflictPolygonHighlight();
+    }
+
+    @Override
+    public int updateHostConflictPolygons(final java.util.List<dev.turboism.sdk.cubism.id.ArtMeshId> drawableIds) {
+        facade.requireModelWrite("model.updateHostConflictPolygons");
+        return facade.runSemanticWithOutcome(
+                CubismOperation.UPDATE_DRAWABLE_PROPERTIES,
+                delegate.id().value(),
+                () -> delegate.updateHostConflictPolygons(drawableIds),
+                count -> count != null && count > 0);
+    }
+
+    @Override
+    public int clearHostConflictPolygons(final java.util.List<dev.turboism.sdk.cubism.id.ArtMeshId> drawableIds) {
+        facade.requireModelWrite("model.clearHostConflictPolygons");
+        return facade.runSemanticWithOutcome(
+                CubismOperation.UPDATE_DRAWABLE_PROPERTIES,
+                delegate.id().value(),
+                () -> delegate.clearHostConflictPolygons(drawableIds),
+                count -> count != null && count > 0);
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.model.HostConflictPolygonHighlightState setHostConflictPolygonHighlight(
+            final boolean enabled, final dev.turboism.sdk.cubism.model.Color color) {
+        facade.requireModelWrite("model.setHostConflictPolygonHighlight");
+        return facade.runSemanticWithOutcome(
+                CubismOperation.UPDATE_EDITOR_UI_STATE,
+                delegate.id().value(),
+                () -> delegate.setHostConflictPolygonHighlight(enabled, color),
+                Objects::nonNull);
+    }
+
+    @Override
     public java.util.List<dev.turboism.sdk.cubism.clipmask.PsdClipMaskDocumentSnapshot> psdDocuments() {
         facade.requireModelRead("model.psdDocuments");
         return delegate.psdDocuments();
@@ -1999,6 +2043,39 @@ final class PermissionCheckedModel implements CubismModel {
                 final String targetGuid = Objects.requireNonNull(brushGuid, "brushGuid");
                 facade.runSemanticConfirmed(
                         CubismOperation.DELETE_ART_PATH_BRUSH, targetGuid, () -> values.removeBrush(targetGuid));
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.model.ArtPathDefaultBrushSetting defaultBrushSetting() {
+                facade.requireModelRead("model.artPaths.defaultBrushSetting");
+                return values.defaultBrushSetting();
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.model.ArtPathDefaultBrushSetting setDefaultBrushSetting(
+                    final dev.turboism.sdk.cubism.model.ArtPathDefaultBrushSetting setting) {
+                facade.requireModelWrite("model.artPaths.setDefaultBrushSetting");
+                final dev.turboism.sdk.cubism.model.ArtPathDefaultBrushSetting target =
+                        Objects.requireNonNull(setting, "setting");
+                return facade.runSemanticWithOutcome(
+                        CubismOperation.SET_ART_PATH_DEFAULT_BRUSH_SETTING,
+                        "default-brush",
+                        () -> values.setDefaultBrushSetting(target),
+                        Objects::nonNull);
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.model.ArtPathLineInfoPickResult pickLineInfo(
+                    final dev.turboism.sdk.cubism.id.ArtMeshId artMeshId,
+                    final dev.turboism.sdk.cubism.model.Point2 startPoint,
+                    final dev.turboism.sdk.cubism.model.Point2 endPoint,
+                    final dev.turboism.sdk.cubism.model.ArtPathLineInfoPickParam param) {
+                facade.requireModelRead("model.artPaths.pickLineInfo");
+                return values.pickLineInfo(
+                        Objects.requireNonNull(artMeshId, "artMeshId"),
+                        Objects.requireNonNull(startPoint, "startPoint"),
+                        Objects.requireNonNull(endPoint, "endPoint"),
+                        Objects.requireNonNull(param, "param"));
             }
 
             @Override

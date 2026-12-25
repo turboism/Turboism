@@ -144,7 +144,7 @@ public final class RecentPreviewController {
         lastCapturedModified.keySet().retainAll(live);
     }
 
-    /** Fills the memory map from the disk cache for the current recent files. */
+    /** Fills the memory map and last-modified dedupe table from the disk cache for the current recent files. */
     public CompletionStage<Void> preload() {
         final long loadGeneration = generation.get();
         return refresh().thenCompose(current -> {
@@ -153,6 +153,13 @@ public final class RecentPreviewController {
                 if (!enabled || generation.get() != loadGeneration) return;
                 images.clear();
                 images.putAll(loaded);
+                lastCapturedModified.clear();
+                for (RecentFileSummary file : current) {
+                    if (loaded.containsKey(file.id())) {
+                        file.lastModified()
+                                .ifPresent(modified -> lastCapturedModified.put(file.id(), modified.toEpochMilli()));
+                    }
+                }
             });
         });
     }
@@ -160,11 +167,24 @@ public final class RecentPreviewController {
     /**
      * Hook-track capture (exact timing): always dispatches for the id; only truly
      * concurrent duplicates are suppressed via the in-flight set. Successful writes
-     * record the file's last-modified value so the poll track does not re-fire for
+     * record the file's last-modified value so deduplicated captures do not re-fire for
      * the same content state.
      */
     public CompletionStage<PreviewCacheWriteResult> capture(final RecentFileId id) {
         return dispatchCapture(id, false);
+    }
+
+    /**
+     * Event-driven capture with optional cache deduplication. When {@code dedupe} is {@code true}
+     * and the entry is already cached with an unchanged {@code lastModified} timestamp, capture is
+     * skipped without invoking the screenshot service.
+     *
+     * @param id recent-file identity
+     * @param dedupe {@code true} to skip capture when the in-memory cache is already up to date
+     * @return a completion stage yielding the cache write result
+     */
+    public CompletionStage<PreviewCacheWriteResult> capture(final RecentFileId id, final boolean dedupe) {
+        return dispatchCapture(id, dedupe);
     }
 
     /**
@@ -212,9 +232,7 @@ public final class RecentPreviewController {
             return CompletableFuture.completedStage(PreviewCacheWriteResult.DISABLED);
         }
         final Optional<Instant> modified = file.lastModified();
-        if (dedupe
-                && modified.isPresent()
-                && modified.get().toEpochMilli() == lastCapturedModified.getOrDefault(id, Long.MIN_VALUE)) {
+        if (dedupe && isCachedUpToDate(id, modified)) {
             return CompletableFuture.completedStage(PreviewCacheWriteResult.DISABLED);
         }
         final RecentFileSummary target = file;
@@ -256,6 +274,16 @@ public final class RecentPreviewController {
                     }
                     return generation.get() == captureGeneration ? stored : PreviewCacheWriteResult.DISABLED;
                 });
+    }
+
+    private boolean isCachedUpToDate(final RecentFileId id, final Optional<Instant> modified) {
+        if (!images.containsKey(id)) {
+            return false;
+        }
+        if (modified.isPresent()) {
+            return modified.get().toEpochMilli() == lastCapturedModified.getOrDefault(id, Long.MIN_VALUE);
+        }
+        return true;
     }
 
     private static boolean targetUnavailable(final Throwable failure) {

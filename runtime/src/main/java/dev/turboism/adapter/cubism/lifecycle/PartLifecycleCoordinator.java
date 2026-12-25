@@ -153,7 +153,7 @@ public final class PartLifecycleCoordinator implements AutoCloseable {
         final RuntimeEventBroker broker = registrations.eventBroker();
         if (broker != null) {
             final Part detached = DetachedPart.capture(part, part.name(), part.getOpacity());
-            effectiveOpacity = broker.publishRuntimeTransform(
+            final RuntimeEventBroker.TransformResult<Float> result = broker.publishRuntimeCancellableTransform(
                     PartOpacityEvent.Before.class,
                     effectiveOpacity,
                     candidate -> {
@@ -172,6 +172,10 @@ public final class PartLifecycleCoordinator implements AutoCloseable {
                         };
                     },
                     event -> ((PartOpacityEvent.Before) event).opacity());
+            if (result.isCancelled()) {
+                return;
+            }
+            effectiveOpacity = result.value();
         } else {
             for (LifecycleRegistrationSupport.Registration<PluginHooks> registration : registrations.registrations()) {
                 final PluginHooks plugin = registration.plugin();
@@ -204,7 +208,7 @@ public final class PartLifecycleCoordinator implements AutoCloseable {
         final RuntimeEventBroker broker = registrations.eventBroker();
         if (broker != null) {
             final Part detached = DetachedPart.capture(part, part.name(), part.getOpacity());
-            effectiveName = broker.publishRuntimeTransform(
+            final RuntimeEventBroker.TransformResult<String> result = broker.publishRuntimeCancellableTransform(
                     PartNameEvent.Before.class,
                     effectiveName,
                     candidate -> {
@@ -224,6 +228,10 @@ public final class PartLifecycleCoordinator implements AutoCloseable {
                     },
                     event -> ((PartNameEvent.Before) event).name(),
                     value -> value != null && !value.isBlank());
+            if (result.isCancelled()) {
+                return;
+            }
+            effectiveName = result.value();
         } else {
             for (LifecycleRegistrationSupport.Registration<PluginHooks> registration : registrations.registrations()) {
                 final PluginHooks plugin = registration.plugin();

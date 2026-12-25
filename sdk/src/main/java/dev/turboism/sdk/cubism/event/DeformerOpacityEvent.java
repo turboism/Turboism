@@ -2,8 +2,10 @@ package dev.turboism.sdk.cubism.event;
 
 import dev.turboism.sdk.CubismEditor;
 import dev.turboism.sdk.cubism.model.Deformer;
+import dev.turboism.sdk.event.CancellableEvent;
 import dev.turboism.sdk.event.TurboismEvent;
 import java.util.Objects;
+import java.util.Optional;
 
 /** Typed states of the semantic Deformer opacity write event family. */
 @CubismEditor
@@ -18,11 +20,12 @@ public sealed interface DeformerOpacityEvent extends TurboismEvent
     Deformer deformer();
 
     /** Synchronous state published before the host opacity write. */
-    final class Before implements DeformerOpacityEvent {
+    final class Before implements DeformerOpacityEvent, CancellableEvent {
         private final Deformer deformer;
         private final float requestedOpacity;
         private final CallbackScope callbackScope;
         private float opacity;
+        private volatile String cancellationReason;
 
         /**
          * Creates a new {@code Before} instance.
@@ -88,6 +91,31 @@ public sealed interface DeformerOpacityEvent extends TurboismEvent
         public void setOpacity(final float opacity) {
             if (callbackScope != null) callbackScope.requireOpen();
             this.opacity = opacity;
+        }
+
+        @Override
+        public void cancel(final String reason) {
+            if (callbackScope != null) {
+                callbackScope.requireOpen();
+            }
+            if (cancellationReason != null) {
+                return;
+            }
+            Objects.requireNonNull(reason, "reason");
+            if (reason.isBlank()) {
+                throw new IllegalArgumentException("reason must not be blank");
+            }
+            cancellationReason = reason;
+        }
+
+        @Override
+        public boolean isCancelled() {
+            return cancellationReason != null;
+        }
+
+        @Override
+        public Optional<String> cancellationReason() {
+            return Optional.ofNullable(cancellationReason);
         }
 
         /** One Runtime-owned mutable callback scope. */

@@ -44,7 +44,14 @@ final class EventFailureInterceptor {
         if (subscriber.noFailureInterception()) {
             return false;
         }
-        final String operationId = subscriber.failureBoundary();
+        return intercept(pluginId, subscriber.failureBoundary(), event, failure);
+    }
+
+    boolean intercept(
+            final String pluginId,
+            final String operationId,
+            final EventBus.TurboismEvent event,
+            final Throwable failure) {
         final FailureContext context = new FailureContext(
                 pluginId,
                 operationId,

@@ -13704,6 +13704,252 @@
         "versions": "5.0.00-5.3.05",
         "template": 60
       }
+    ],
+    "cubism.editor-model.art-path-source.set-line-alignment": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-path-line-alignment.value-of": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-path-brush.sprite-data": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-path-brush.set-sprite-data": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-path-sprite-data.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 34
+      }
+    ],
+    "cubism.editor-model.art-path-sprite-data.create": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-path-sprite-data.density": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-path-sprite-data.set-density": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-path-sprite-data.atlas-size-info": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-path-sprite-data.set-atlas-size-info": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-path-sprite-data.atlas-uv-info": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-path-sprite-data.set-atlas-uv-info": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-path-sprite-data.use-texture-magnification": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-path-sprite-data.set-use-texture-magnification": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-path-default-brush-holder.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 34
+      }
+    ],
+    "cubism.editor-model.art-path-default-brush-holder.instance": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-path-default-brush-holder.setting": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-path-default-brush-setting.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 34
+      }
+    ],
+    "cubism.editor-model.art-path-default-brush-setting.width": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-path-default-brush-setting.set-width": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-path-default-brush-setting.opacity": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-path-default-brush-setting.set-opacity": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-path-default-brush-setting.color": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-path-default-brush-setting.set-color": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-path-default-brush-setting.brush-guid": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-path-default-brush-setting.set-brush-guid": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.complete-pack.current-view-context": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.view-context.last-action-pack": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.modeling-action-pack.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 34
+      }
+    ],
+    "cubism.editor-model.art-mesh-source.handler": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-mesh-handler.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 34
+      }
+    ],
+    "cubism.editor-model.art-mesh-handler.pick-line-width": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-mesh-handler.pick-line-center": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.line-info-pick-param.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 34
+      }
+    ],
+    "cubism.editor-model.line-info-pick-param.create": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.line-info-pick-param.set-color-diff-threshold": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.line-info-pick-param.set-max-line-width": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.line-info-pick-param.set-line-step": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.line-info-pick-param.set-alpha-threshold": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.line-info-pick-param.set-search-range": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.line-info-pick-param.set-ignore-invisible-point": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
     ]
   },
   "envelopes": [

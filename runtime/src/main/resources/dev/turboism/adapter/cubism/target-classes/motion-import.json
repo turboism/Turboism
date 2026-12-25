@@ -1,0 +1,39 @@
+{
+  "format": "turboism.host-table/v2",
+  "schemaVersion": 2,
+  "default": [ "com/live2d/cubism/doc/animation/io/IMotion3Exportable", "com/live2d/cubism/doc/animation/io/s", "com/live2d/cubism/doc/animation/io/s$a", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.b.a" ],
+  "overrides": {
+    "5.0.00..5.2.03": [ "com/live2d/cubism/doc/animation/io/IMotion3Exportable", "com/live2d/cubism/doc/animation/io/r", "com/live2d/cubism/doc/animation/io/r$a" ],
+    "5.3.00..5.3.03": [ "com/live2d/cubism/doc/animation/io/IMotion3Exportable", "com/live2d/cubism/doc/animation/io/s", "com/live2d/cubism/doc/animation/io/s$a" ]
+  },
+  "values": {
+    "default": {
+      "importerClass": "com.live2d.cubism.doc.animation.io.s",
+      "importerSingletonField": "a",
+      "importerMethod": "a",
+      "importerMode": "withCallback",
+      "resultClass": "com.live2d.cubism.doc.animation.io.s$a",
+      "resultDurationMethod": "a",
+      "resultBezierRestrictedMethod": "b",
+      "callbackInterface": "com.live2d.cubism.doc.modeling.ui.viewerForOriginalWorkflow.b.a",
+      "callbackVersionMethod": "a",
+      "callbackErrorMethod": "a"
+    },
+    "overrides": {
+      "5.0.00..5.2.03": {
+        "importerClass": "com.live2d.cubism.doc.animation.io.r",
+        "importerMode": "legacy",
+        "resultClass": "com.live2d.cubism.doc.animation.io.r$a",
+        "callbackInterface": null,
+        "callbackVersionMethod": null,
+        "callbackErrorMethod": null
+      },
+      "5.3.00..5.3.03": {
+        "importerMode": "legacy",
+        "callbackInterface": null,
+        "callbackVersionMethod": null,
+        "callbackErrorMethod": null
+      }
+    }
+  }
+}

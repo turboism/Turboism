@@ -59,7 +59,13 @@ public final class EditorArtPathBrushCatalogSelectorContract {
                 "cubism.editor-model.texture-input-model-image.class",
                 "cubism.editor-model.texture-input-model-image.model-image-guid",
                 "cubism.editor-model.texture-input-texture-atlas-region.class",
-                "cubism.editor-model.texture-input-texture-atlas-region.texture-atlas-guid"));
+                "cubism.editor-model.texture-input-texture-atlas-region.texture-atlas-guid",
+                "cubism.editor-model.art-path-brush.sprite-data",
+                "cubism.editor-model.art-path-sprite-data.class",
+                "cubism.editor-model.art-path-sprite-data.density",
+                "cubism.editor-model.art-path-sprite-data.atlas-size-info",
+                "cubism.editor-model.art-path-sprite-data.atlas-uv-info",
+                "cubism.editor-model.art-path-sprite-data.use-texture-magnification"));
         DETAIL_READ_ALIASES = Set.copyOf(detail);
 
         final HashSet<String> write = new HashSet<>(DETAIL_READ_ALIASES);
@@ -103,6 +109,12 @@ public final class EditorArtPathBrushCatalogSelectorContract {
                 "cubism.editor-model.art-path-texture-uv-data.set-out-end",
                 "cubism.editor-model.art-path-fix-width-data.set-up-fixed-width",
                 "cubism.editor-model.art-path-fix-width-data.set-down-fixed-width",
+                "cubism.editor-model.art-path-brush.set-sprite-data",
+                "cubism.editor-model.art-path-sprite-data.create",
+                "cubism.editor-model.art-path-sprite-data.set-density",
+                "cubism.editor-model.art-path-sprite-data.set-atlas-size-info",
+                "cubism.editor-model.art-path-sprite-data.set-atlas-uv-info",
+                "cubism.editor-model.art-path-sprite-data.set-use-texture-magnification",
                 "cubism.editor-model.texture-manager.all-model-images",
                 "cubism.editor-model.texture-manager.texture-atlases",
                 "cubism.editor-model.model-image.guid",

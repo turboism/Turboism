@@ -18,6 +18,7 @@ public final class EditorArtPathAuthoringSelectorContract {
     /** Exact-version selectors required to project full control-point and clipping metadata. */
     public static final Set<String> POINT_READ_ALIASES = Set.of(
             "cubism.editor-model.art-path-source.closed",
+            "cubism.editor-model.art-path-source.line-alignment",
             "cubism.editor-model.art-path-point.id",
             "cubism.editor-model.art-path-point.curve-position",
             "cubism.editor-model.art-path-point.width",
@@ -40,10 +41,13 @@ public final class EditorArtPathAuthoringSelectorContract {
             "cubism.editor-model.art-path-source.keyforms",
             "cubism.editor-model.art-path-source.set-brush-guid",
             "cubism.editor-model.art-path-source.set-line-algorithm",
+            "cubism.editor-model.art-path-source.line-alignment",
+            "cubism.editor-model.art-path-source.set-line-alignment",
             "cubism.editor-model.art-path-source.closed",
             "cubism.editor-model.art-path-source.set-closed",
             "cubism.editor-model.art-path-brush-guid.create",
             "cubism.editor-model.art-path-line-algorithm.value-of",
+            "cubism.editor-model.art-path-line-alignment.value-of",
             "cubism.editor-model.art-path-form.create",
             "cubism.editor-model.art-path-form.set-positions",
             "cubism.editor-model.art-path-point.create",

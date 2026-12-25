@@ -149,6 +149,9 @@ final class DeformerLocalEpochGatingTest {
                     WarpDeformEditTarget.PART_FORM_OWNER,
                     emitStubClass(WarpDeformEditTarget.PART_FORM_OWNER, WarpDeformEditTarget.ACFORM_OWNER, List.of()));
             wovenClasses.put(
+                    WarpDeformEditTarget.GLUE_FORM_OWNER,
+                    emitStubClass(WarpDeformEditTarget.GLUE_FORM_OWNER, WarpDeformEditTarget.ACFORM_OWNER, List.of()));
+            wovenClasses.put(
                     WarpDeformEditTarget.WARP_FORM_OWNER,
                     emitStubClass(WarpDeformEditTarget.WARP_FORM_OWNER, WarpDeformEditTarget.ACFORM_OWNER, List.of()));
 

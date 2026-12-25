@@ -67,6 +67,12 @@ final class KernelPluginServicesFactory implements AutoCloseable {
     private final dev.turboism.recentpreview.RecentPreviewCacheRegistry recentPreviewCacheRegistry =
             new dev.turboism.recentpreview.RecentPreviewCacheRegistry();
     /**
+     * Session-shared screenshot capture and PNG encoding engine. Every plugin context wraps this
+     * instance in a lightweight permission-gated facade so reloads never allocate or leak encoder
+     * threads.
+     */
+    private final dev.turboism.screenshot.SharedScreenshotCaptureEngine screenshotCaptureEngine;
+    /**
      * Host-level export-settings policy, bound by the runtime before any plugin is loaded.
      *
      * <p>A plugin's contribution registry is only reachable from the native dialog through this
@@ -178,6 +184,12 @@ final class KernelPluginServicesFactory implements AutoCloseable {
                 .set(performanceProbe);
         this.performanceEvents = new RuntimePerformanceEventPublisher(performanceProbe, eventBroker, scheduler);
         this.hostAccess = hostAccess;
+        this.screenshotCaptureEngine = new dev.turboism.screenshot.SharedScreenshotCaptureEngine(
+                hostAccess.adapters().screenshots(),
+                hostAccess::modelAccess,
+                () -> hostAccess.adapters().recentFiles().available()
+                        ? hostAccess.adapters().recentFiles().current()
+                        : null);
         this.hostReadLane = hostReadLane;
         this.log = log;
         this.failureCollector = failureCollector;
@@ -231,6 +243,11 @@ final class KernelPluginServicesFactory implements AutoCloseable {
         return recentPreviewCacheRegistry;
     }
 
+    /** @return the session-shared screenshot capture engine every plugin scope delegates to */
+    dev.turboism.screenshot.SharedScreenshotCaptureEngine screenshotCaptureEngine() {
+        return screenshotCaptureEngine;
+    }
+
     @Override
     public synchronized void close() {
         if (cleanup == null) {
@@ -242,6 +259,7 @@ final class KernelPluginServicesFactory implements AutoCloseable {
                     performanceProbe::close,
                     mcpConnections::close,
                     recentPreviewCacheRegistry::close,
+                    screenshotCaptureEngine::close,
                     () -> eventBroker
                             .observationBaseline(dev.turboism.sdk.performance.PerformanceProbeService.class)
                             .compareAndSet(performanceProbe, null),

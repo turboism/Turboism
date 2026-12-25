@@ -821,12 +821,14 @@ final class EditSubtreeMethodWeavers {
             final Label done = new Label();
             final Label runtimeInstance = new Label();
             final Label runtimePartForm = new Label();
+            final Label runtimeGlueForm = new Label();
             final Label runtimeDeformerForm = new Label();
+            final Label keyformGlueForm = new Label();
             final Label deformerKeyform = new Label();
             final Label keyformPartForm = new Label();
             final Label popSkip = new Label();
 
-            // Dispatch runtime instances (_instance != null) to mesh, part, or deformer local epoch.
+            // Dispatch runtime instances (_instance != null) to mesh, part, glue, or deformer local epoch.
             mv.visitVarInsn(Opcodes.ALOAD, 0);
             mv.visitFieldInsn(
                     Opcodes.GETFIELD,
@@ -845,8 +847,15 @@ final class EditSubtreeMethodWeavers {
             mv.visitLabel(keyformPartForm);
             mv.visitVarInsn(Opcodes.ALOAD, 0);
             mv.visitTypeInsn(Opcodes.INSTANCEOF, WarpDeformEditTarget.PART_FORM_OWNER);
-            mv.visitJumpInsn(Opcodes.IFEQ, deformerKeyform);
+            mv.visitJumpInsn(Opcodes.IFEQ, keyformGlueForm);
             emitAtomicSlotIncrement(mv, EditSubtreeBridge.TOPOLOGY_MUTATION_EPOCH_PROPERTY);
+            mv.visitJumpInsn(Opcodes.GOTO, done);
+
+            mv.visitLabel(keyformGlueForm);
+            mv.visitVarInsn(Opcodes.ALOAD, 0);
+            mv.visitTypeInsn(Opcodes.INSTANCEOF, WarpDeformEditTarget.GLUE_FORM_OWNER);
+            mv.visitJumpInsn(Opcodes.IFEQ, deformerKeyform);
+            emitAtomicSlotIncrement(mv, EditSubtreeBridge.LOCAL_GLUE_EPOCH_PROPERTY);
             mv.visitJumpInsn(Opcodes.GOTO, done);
 
             mv.visitLabel(deformerKeyform);
@@ -874,9 +883,18 @@ final class EditSubtreeMethodWeavers {
             mv.visitLabel(runtimePartForm);
             mv.visitVarInsn(Opcodes.ALOAD, 0);
             mv.visitTypeInsn(Opcodes.INSTANCEOF, WarpDeformEditTarget.PART_FORM_OWNER);
-            mv.visitJumpInsn(Opcodes.IFEQ, runtimeDeformerForm);
+            mv.visitJumpInsn(Opcodes.IFEQ, runtimeGlueForm);
             emitActiveGuard(mv, done);
             emitAtomicSlotIncrement(mv, EditSubtreeBridge.TOPOLOGY_MUTATION_EPOCH_PROPERTY);
+            mv.visitJumpInsn(Opcodes.GOTO, done);
+
+            mv.visitLabel(runtimeGlueForm);
+            mv.visitVarInsn(Opcodes.ALOAD, 0);
+            mv.visitTypeInsn(Opcodes.INSTANCEOF, WarpDeformEditTarget.GLUE_FORM_OWNER);
+            mv.visitJumpInsn(Opcodes.IFEQ, runtimeDeformerForm);
+            emitActiveGuard(mv, done);
+            emitNotFastMeshTransformGuard(mv, done);
+            emitAtomicSlotIncrement(mv, EditSubtreeBridge.LOCAL_GLUE_EPOCH_PROPERTY);
             mv.visitJumpInsn(Opcodes.GOTO, done);
 
             mv.visitLabel(runtimeDeformerForm);
@@ -972,10 +990,17 @@ final class EditSubtreeMethodWeavers {
     static final class LocalDeformerEpochEntryAdapter extends MethodVisitor {
 
         private final boolean guardFastMeshTransform;
+        private final boolean alsoGlueEpoch;
 
         LocalDeformerEpochEntryAdapter(final MethodVisitor delegate, final boolean guardFastMeshTransform) {
+            this(delegate, guardFastMeshTransform, false);
+        }
+
+        LocalDeformerEpochEntryAdapter(
+                final MethodVisitor delegate, final boolean guardFastMeshTransform, final boolean alsoGlueEpoch) {
             super(Opcodes.ASM9, delegate);
             this.guardFastMeshTransform = guardFastMeshTransform;
+            this.alsoGlueEpoch = alsoGlueEpoch;
         }
 
         @Override
@@ -987,6 +1012,45 @@ final class EditSubtreeMethodWeavers {
                 AcFormMutationAdapter.emitNotFastMeshTransformGuard(mv, done);
             }
             emitAtomicSlotIncrement(mv, EditSubtreeBridge.LOCAL_DEFORMER_EPOCH_PROPERTY);
+            if (alsoGlueEpoch) {
+                emitAtomicSlotIncrement(mv, EditSubtreeBridge.LOCAL_GLUE_EPOCH_PROPERTY);
+            }
+            mv.visitLabel(done);
+        }
+    }
+
+    /**
+     * Increments {@code localGlueEpoch} (and optionally {@code topologyMutationEpoch}) on entry into
+     * {@code CGlue}/{@code CGlueSource}/{@code CGlueForm} mutation hooks.
+     *
+     * <p>When {@code guardFastMeshTransform} is true, self-mutations executed inside incremental
+     * coordinator evaluation (including {@code updaterUpdateAffectersSubset}) are suppressed via
+     * {@link EditSubtreeBridge#FAST_MESH_TRANSFORM_THREAD_PROPERTY}.</p>
+     */
+    static final class LocalGlueEpochEntryAdapter extends MethodVisitor {
+
+        private final boolean guardFastMeshTransform;
+        private final boolean alsoTopologyEpoch;
+
+        LocalGlueEpochEntryAdapter(
+                final MethodVisitor delegate, final boolean guardFastMeshTransform, final boolean alsoTopologyEpoch) {
+            super(Opcodes.ASM9, delegate);
+            this.guardFastMeshTransform = guardFastMeshTransform;
+            this.alsoTopologyEpoch = alsoTopologyEpoch;
+        }
+
+        @Override
+        public void visitCode() {
+            super.visitCode();
+            final Label done = new Label();
+            emitActiveGuard(mv, done);
+            if (guardFastMeshTransform) {
+                AcFormMutationAdapter.emitNotFastMeshTransformGuard(mv, done);
+            }
+            emitAtomicSlotIncrement(mv, EditSubtreeBridge.LOCAL_GLUE_EPOCH_PROPERTY);
+            if (alsoTopologyEpoch) {
+                emitAtomicSlotIncrement(mv, EditSubtreeBridge.TOPOLOGY_MUTATION_EPOCH_PROPERTY);
+            }
             mv.visitLabel(done);
         }
     }

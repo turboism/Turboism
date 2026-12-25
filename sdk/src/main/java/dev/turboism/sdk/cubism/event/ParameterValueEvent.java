@@ -2,8 +2,10 @@ package dev.turboism.sdk.cubism.event;
 
 import dev.turboism.sdk.CubismEditor;
 import dev.turboism.sdk.cubism.model.Parameter;
+import dev.turboism.sdk.event.CancellableEvent;
 import dev.turboism.sdk.event.TurboismEvent;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Typed states of the semantic parameter set-value event family.
@@ -21,12 +23,13 @@ public sealed interface ParameterValueEvent extends TurboismEvent
      * <p>Subscribers may replace {@link #value() the current candidate}. The
      * Runtime validates and checkpoints each subscriber's change.</p>
      */
-    final class Before implements ParameterValueEvent {
+    final class Before implements ParameterValueEvent, CancellableEvent {
 
         private final Parameter parameter;
         private final float requestedValue;
         private final CallbackScope callbackScope;
         private float value;
+        private volatile String cancellationReason;
 
         /**
          * Creates a new {@code Before} instance.
@@ -95,6 +98,31 @@ public sealed interface ParameterValueEvent extends TurboismEvent
                 callbackScope.requireOpen();
             }
             this.value = value;
+        }
+
+        @Override
+        public void cancel(final String reason) {
+            if (callbackScope != null) {
+                callbackScope.requireOpen();
+            }
+            if (cancellationReason != null) {
+                return;
+            }
+            Objects.requireNonNull(reason, "reason");
+            if (reason.isBlank()) {
+                throw new IllegalArgumentException("reason must not be blank");
+            }
+            cancellationReason = reason;
+        }
+
+        @Override
+        public boolean isCancelled() {
+            return cancellationReason != null;
+        }
+
+        @Override
+        public Optional<String> cancellationReason() {
+            return Optional.ofNullable(cancellationReason);
         }
 
         /** One Runtime-owned mutable callback scope. */

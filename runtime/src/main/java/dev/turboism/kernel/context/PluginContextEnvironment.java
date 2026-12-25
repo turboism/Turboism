@@ -34,6 +34,7 @@ public final class PluginContextEnvironment {
     private final ScriptService scriptService;
     private final McpConnectionService mcpConnectionService;
     private final dev.turboism.recentpreview.RecentPreviewCacheRegistry recentPreviewCacheRegistry;
+    private final dev.turboism.screenshot.SharedScreenshotCaptureEngine screenshotCaptureEngine;
     private final java.util.function.BooleanSupplier generationAdmission;
 
     PluginContextEnvironment(
@@ -51,6 +52,7 @@ public final class PluginContextEnvironment {
             final ScriptService scriptService,
             final McpConnectionService mcpConnectionService,
             final dev.turboism.recentpreview.RecentPreviewCacheRegistry recentPreviewCacheRegistry,
+            final dev.turboism.screenshot.SharedScreenshotCaptureEngine screenshotCaptureEngine,
             final java.util.function.BooleanSupplier generationAdmission) {
         this.hostAccess = hostAccess;
         this.hostAdapters = Objects.requireNonNull(hostAdapters, "hostAdapters");
@@ -66,6 +68,7 @@ public final class PluginContextEnvironment {
         this.scriptService = scriptService;
         this.mcpConnectionService = mcpConnectionService;
         this.recentPreviewCacheRegistry = recentPreviewCacheRegistry;
+        this.screenshotCaptureEngine = screenshotCaptureEngine;
         this.generationAdmission = Objects.requireNonNull(generationAdmission, "generationAdmission");
     }
 
@@ -225,6 +228,15 @@ public final class PluginContextEnvironment {
     }
 
     /**
+     * Returns the session-shared screenshot capture engine when provided by the host session.
+     *
+     * @return shared screenshot capture engine or {@code null}
+     */
+    public dev.turboism.screenshot.SharedScreenshotCaptureEngine screenshotCaptureEngine() {
+        return screenshotCaptureEngine;
+    }
+
+    /**
      * Returns the generation admission gate supplier.
      *
      * @return generation admission supplier
@@ -258,6 +270,7 @@ public final class PluginContextEnvironment {
         private McpConnectionService mcpConnectionService;
         private dev.turboism.recentpreview.RecentPreviewCacheRegistry recentPreviewCacheRegistry =
                 new dev.turboism.recentpreview.RecentPreviewCacheRegistry();
+        private dev.turboism.screenshot.SharedScreenshotCaptureEngine screenshotCaptureEngine;
         private java.util.function.BooleanSupplier generationAdmission = () -> true;
 
         Builder(final RuntimeHostAdapterAccess hostAccess) {
@@ -404,6 +417,17 @@ public final class PluginContextEnvironment {
         }
 
         /**
+         * Sets the host-session-shared screenshot capture engine.
+         *
+         * @param engine shared screenshot capture engine, or {@code null} for standalone scopes
+         * @return this builder
+         */
+        public Builder screenshotCaptureEngine(final dev.turboism.screenshot.SharedScreenshotCaptureEngine engine) {
+            this.screenshotCaptureEngine = engine;
+            return this;
+        }
+
+        /**
          * Sets the generation admission gate supplier.
          *
          * @param generationAdmission generation admission supplier
@@ -440,6 +464,7 @@ public final class PluginContextEnvironment {
                     scriptService,
                     mcpConnectionService,
                     recentPreviewCacheRegistry,
+                    screenshotCaptureEngine,
                     generationAdmission);
         }
     }

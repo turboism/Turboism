@@ -296,6 +296,8 @@ final class RecentPreviewPluginLifecycleTest {
                 Optional.of("One.cmo3")));
         assertEquals(1, captures[0]);
 
+        plugin.onHistoryLifecycle(new dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.After(
+                dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.Kind.RECORD, true, 1, 1));
         pressMouseButton(canvas);
         plugin.onModelSaved(
                 new ProjectContentSnapshot("content-1", "One", ProjectContentKind.MODEL, Optional.empty(), List.of()));
@@ -537,6 +539,8 @@ final class RecentPreviewPluginLifecycleTest {
             awaitCondition(() -> !plugin.hasPendingDeferredCapture());
 
             // Holding input and losing window focus clears active input and triggers capture.
+            plugin.onHistoryLifecycle(new dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.After(
+                    dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.Kind.RECORD, true, 1, 1));
             pressMouseButton(canvas);
             plugin.onModelSaved(new ProjectContentSnapshot(
                     "content-1", "One", ProjectContentKind.MODEL, Optional.empty(), List.of()));
@@ -554,6 +558,137 @@ final class RecentPreviewPluginLifecycleTest {
             }
         } finally {
             plugin.disable();
+        }
+    }
+
+    @Test
+    void openAndSwitchActiveSkipRenderWhenPreloadedCacheMatchesLastModified() throws Exception {
+        final Instant stamp = Instant.parse("2026-08-05T12:00:00Z");
+        final RecentFileSummary one =
+                new RecentFileSummary(new RecentFileId("one"), "One.cmo3", Optional.of(stamp), Optional.empty());
+        final RecentFileSummary two =
+                new RecentFileSummary(new RecentFileId("two"), "Two.cmo3", Optional.of(stamp), Optional.empty());
+        final byte[] validPng = encodePng(16, 16);
+        final java.util.Map<String, byte[]> diskCache = java.util.Map.of(
+                dev.turboism.plugin.recentpreview.cache.PreviewCacheIndex.imageRelativePath("one"), validPng,
+                dev.turboism.plugin.recentpreview.cache.PreviewCacheIndex.imageRelativePath("two"), validPng);
+        final List<RecentPreviewRenderer> renderers = new ArrayList<>();
+        final int[] captures = {0};
+        final RecordingEventBus events = new RecordingEventBus();
+        final PluginContext base = context(
+                List.of(one, two),
+                renderers,
+                captures,
+                new AtomicInteger(),
+                new ArrayList<>(),
+                new RecordingTaskScheduler(),
+                events);
+        final PluginStorage seededStorage = (PluginStorage) Proxy.newProxyInstance(
+                PluginStorage.class.getClassLoader(), new Class<?>[] {PluginStorage.class}, (proxy, method, args) -> {
+                    if (method.getName().equals("readBytes")) {
+                        final dev.turboism.sdk.storage.StoragePath path =
+                                (dev.turboism.sdk.storage.StoragePath) args[0];
+                        return CompletableFuture.completedStage(new StorageReadResult<>(
+                                Optional.ofNullable(diskCache.get(path.relativePath())), Optional.empty(), false));
+                    }
+                    return Proxy.getInvocationHandler(base.storage()).invoke(base.storage(), method, args);
+                });
+        final PluginContext seededContext = (PluginContext) Proxy.newProxyInstance(
+                PluginContext.class.getClassLoader(), new Class<?>[] {PluginContext.class}, (proxy, method, args) -> {
+                    if (method.getName().equals("storage")) {
+                        return seededStorage;
+                    }
+                    return Proxy.getInvocationHandler(base).invoke(base, method, args);
+                });
+        final RecentPreviewPlugin plugin = new RecentPreviewPlugin();
+        plugin.init(seededContext);
+        plugin.enable();
+        try {
+            awaitCondition(() -> events.published.size() >= 2);
+            plugin.onModelOpened(new ProjectContentSnapshot(
+                    "content-1", "One", ProjectContentKind.MODEL, Optional.empty(), List.of()));
+            awaitCondition(() -> !plugin.hasPendingDeferredCapture());
+            plugin.onProjectDocumentLifecycle(new dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.After(
+                    dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.Operation.OPEN,
+                    true,
+                    Optional.of("One"),
+                    Optional.of(dev.turboism.sdk.cubism.DocumentKind.MODEL)));
+            awaitCondition(() -> !plugin.hasPendingDeferredCapture());
+            plugin.onProjectDocumentLifecycle(new dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.After(
+                    dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.Operation.SWITCH_ACTIVE,
+                    true,
+                    Optional.of("Two"),
+                    Optional.of(dev.turboism.sdk.cubism.DocumentKind.MODEL)));
+            awaitCondition(() -> !plugin.hasPendingDeferredCapture());
+            // Flush the worker by performing an edit + save on Two and verifying only that 1 capture occurred.
+            plugin.onHistoryLifecycle(new dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.After(
+                    dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.Kind.RECORD, true, 1, 1));
+            plugin.onModelSaved(new ProjectContentSnapshot(
+                    "content-2", "Two", ProjectContentKind.MODEL, Optional.empty(), List.of()));
+            awaitCaptures(captures, 1);
+        } finally {
+            plugin.shutdown();
+        }
+    }
+
+    @Test
+    void uneditedSavesSkipCaptureAndHistoryEditBeforeSaveUpdatesCacheAndPublishesEvent() throws Exception {
+        final Instant stamp = Instant.parse("2026-08-05T12:00:00Z");
+        final RecentFileSummary one =
+                new RecentFileSummary(new RecentFileId("one"), "One.cmo3", Optional.of(stamp), Optional.empty());
+        final List<RecentPreviewRenderer> renderers = new ArrayList<>();
+        final int[] captures = {0};
+        final RecordingEventBus events = new RecordingEventBus();
+        final RecentPreviewPlugin plugin = new RecentPreviewPlugin();
+        plugin.init(context(
+                List.of(one),
+                renderers,
+                captures,
+                new AtomicInteger(),
+                new ArrayList<>(),
+                new RecordingTaskScheduler(),
+                events));
+        plugin.enable();
+        try {
+            // Initial open captures uncached model.
+            plugin.onModelOpened(new ProjectContentSnapshot(
+                    "content-1", "One", ProjectContentKind.MODEL, Optional.empty(), List.of()));
+            awaitCaptures(captures, 1);
+            awaitCondition(() -> !events.published.isEmpty());
+            events.published.clear();
+
+            // Failed history event and repeated unedited saves (both callbacks) must not re-render.
+            plugin.onHistoryLifecycle(new dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.After(
+                    dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.Kind.RECORD, false, 1, 1));
+            plugin.onModelSaved(new ProjectContentSnapshot(
+                    "content-1", "One", ProjectContentKind.MODEL, Optional.empty(), List.of()));
+            plugin.onProjectDocumentLifecycle(new dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.After(
+                    dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.Operation.SAVE,
+                    true,
+                    Optional.of("One"),
+                    Optional.of(dev.turboism.sdk.cubism.DocumentKind.MODEL)));
+            awaitCondition(() -> !plugin.hasPendingDeferredCapture());
+
+            // A committed history edit marks the active document dirty so the next save refreshes once.
+            plugin.onHistoryLifecycle(new dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.After(
+                    dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.Kind.UNDO, true, 1, 0));
+            final java.awt.Component canvas = new javax.swing.JPanel();
+            pressMouseButton(canvas);
+            plugin.onModelSaved(new ProjectContentSnapshot(
+                    "content-1", "One", ProjectContentKind.MODEL, Optional.empty(), List.of()));
+            plugin.onProjectDocumentLifecycle(new dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.After(
+                    dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.Operation.SAVE,
+                    true,
+                    Optional.of("One"),
+                    Optional.of(dev.turboism.sdk.cubism.DocumentKind.MODEL)));
+            assertEquals(1, captures[0]);
+            releaseMouseButton(canvas);
+            awaitCaptures(captures, 2);
+            awaitCondition(() -> events.published.size() == 1);
+            final RecentPreviewCapturedEvent published = (RecentPreviewCapturedEvent) events.published.get(0);
+            assertEquals(one.id(), published.id());
+        } finally {
+            plugin.shutdown();
         }
     }
 

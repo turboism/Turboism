@@ -85,6 +85,20 @@ class PluginArchiveMetadataRetiredIdTest {
         assertEquals(1, listed.size(), "exactly one WebDAV entry expected: " + listed);
     }
 
+    @Test
+    void corruptArchiveReturnsEmptyAndValidArchiveHandleIsClosedImmediately() throws Exception {
+        final Path plugins = Files.createDirectories(home.resolve("plugins-corrupt"));
+        final Path corrupt = plugins.resolve("corrupt.jar");
+        Files.writeString(corrupt, "not a jar archive", StandardCharsets.UTF_8);
+        assertTrue(PluginArchiveMetadata.read(corrupt).isEmpty(), "corrupt JAR must return empty metadata");
+
+        final Path valid = plugins.resolve("valid.jar");
+        Files.write(valid, archive(SUCCESSOR_ID));
+        assertTrue(PluginArchiveMetadata.read(valid).isPresent(), "valid JAR must return metadata");
+        Files.delete(valid);
+        assertTrue(Files.notExists(valid), "metadata read must close plugin JAR handle immediately");
+    }
+
     private static byte[] archive(final String id) throws Exception {
         final java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream();
         try (JarOutputStream jar = new JarOutputStream(output)) {

@@ -16,9 +16,13 @@ import dev.turboism.sdk.cubism.model.ArtPath;
 import dev.turboism.sdk.cubism.model.ArtPathAuthoringSnapshot;
 import dev.turboism.sdk.cubism.model.ArtPathBrushPreset;
 import dev.turboism.sdk.cubism.model.ArtPathBrushSpec;
+import dev.turboism.sdk.cubism.model.ArtPathDefaultBrushSetting;
 import dev.turboism.sdk.cubism.model.ArtPathGeometry;
 import dev.turboism.sdk.cubism.model.ArtPathKeyform;
 import dev.turboism.sdk.cubism.model.ArtPathKeyformValues;
+import dev.turboism.sdk.cubism.model.ArtPathLineAlignment;
+import dev.turboism.sdk.cubism.model.ArtPathLineInfoPickParam;
+import dev.turboism.sdk.cubism.model.ArtPathLineInfoPickResult;
 import dev.turboism.sdk.cubism.model.ArtPathPoint;
 import dev.turboism.sdk.cubism.model.ArtPathPointBinding;
 import dev.turboism.sdk.cubism.model.ArtPaths;
@@ -34,6 +38,7 @@ import dev.turboism.sdk.cubism.model.ParameterBindingFamily;
 import dev.turboism.sdk.cubism.model.ParameterBindingTarget;
 import dev.turboism.sdk.cubism.model.Part;
 import dev.turboism.sdk.cubism.model.PartId;
+import dev.turboism.sdk.cubism.model.Point2;
 import dev.turboism.sdk.cubism.model.TriangleSurfacePoint;
 import java.util.List;
 import java.util.NoSuchElementException;
@@ -42,7 +47,7 @@ import java.util.Optional;
 import java.util.function.Supplier;
 
 /**
- * Exact-version read and lifecycle views for the Editor's Cubism 5.1+ ArtPath family.
+ * Exact-version read and lifecycle views for the Editor's Cubism 5.0+ ArtPath family.
  *
  * <p>Every {@link ArtPath} handle re-validates its backing {@code CArtPathSource} against the
  * active model generation on every access so stale handles fail closed.</p>
@@ -207,6 +212,11 @@ final class EditorArtPathReadViews {
         }
 
         @Override
+        public Optional<ArtPathLineAlignment> lineAlignment() {
+            return core.artPathLineAlignment(current().source());
+        }
+
+        @Override
         public List<ArtMeshId> clippingMaskIds() {
             return core.artPathClippingMaskIds(
                     identity, modelSource, model, current().source());
@@ -324,6 +334,12 @@ final class EditorArtPathReadViews {
         public void setClosed(final boolean closed) {
             final ArtPathRef value = current();
             inspector.setArtPathClosed(identity, modelSource, model, value, closed);
+        }
+
+        @Override
+        public void setLineAlignment(final ArtPathLineAlignment alignment) {
+            final ArtPathRef value = current();
+            inspector.setArtPathLineAlignment(identity, modelSource, model, value, alignment);
         }
 
         @Override
@@ -621,6 +637,30 @@ final class EditorArtPathReadViews {
         @Override
         public void removeBrush(final String brushGuid) {
             inspector.removeArtPathBrush(identity, source, model, brushGuid);
+        }
+
+        @Override
+        public ArtPathDefaultBrushSetting defaultBrushSetting() {
+            return EditorHostThread.dispatch("Cubism ArtPath default brush setting read", () -> {
+                currentGuard.requireCurrent(identity, model);
+                return core.artPathDefaultBrushSetting();
+            });
+        }
+
+        @Override
+        public ArtPathDefaultBrushSetting setDefaultBrushSetting(final ArtPathDefaultBrushSetting setting) {
+            return inspector.setArtPathDefaultBrushSetting(identity, source, model, setting);
+        }
+
+        @Override
+        public ArtPathLineInfoPickResult pickLineInfo(
+                final ArtMeshId artMeshId,
+                final Point2 startPoint,
+                final Point2 endPoint,
+                final ArtPathLineInfoPickParam param) {
+            return EditorHostThread.dispatch(
+                    "Cubism ArtPath line info pick",
+                    () -> core.pickArtPathLineInfo(identity, source, model, artMeshId, startPoint, endPoint, param));
         }
 
         @Override

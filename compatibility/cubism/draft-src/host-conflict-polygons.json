@@ -29,7 +29,55 @@
     }
   ],
   "entries": {
+    "cubism.host-conflict-polygons.clear": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.host-conflict-polygons.get-calc-count": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.host-conflict-polygons.get-vertices": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.host-conflict-polygons.highlight-settings.class": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.host-conflict-polygons.highlight-settings.get-color": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.host-conflict-polygons.highlight-settings.instance": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.host-conflict-polygons.highlight-settings.is-enabled": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.host-conflict-polygons.highlight-settings.set-color": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.host-conflict-polygons.highlight-settings.set-enabled": [
       {
         "versions": "5.3.00-5.3.05",
         "template": 1
@@ -39,6 +87,12 @@
       {
         "versions": "5.3.00-5.3.05",
         "template": 0
+      }
+    ],
+    "cubism.host-conflict-polygons.update": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 1
       }
     ]
   },

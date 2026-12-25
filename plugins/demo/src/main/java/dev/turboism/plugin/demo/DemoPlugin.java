@@ -2,6 +2,7 @@ package dev.turboism.plugin.demo;
 
 import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.event.EventBus;
+import dev.turboism.sdk.event.EventThreadAffinity;
 import dev.turboism.sdk.event.SubscribeEvent;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.menu.MenuRegistry;
@@ -118,7 +119,7 @@ public class DemoPlugin implements TurboismPlugin {
     }
 
     /** Logs a public demo event delivered through the plugin event bus. */
-    @SubscribeEvent
+    @SubscribeEvent(thread = EventThreadAffinity.ASYNC)
     public void onDemoEvent(final DemoEvent event) {
         logger.info("DemoPlugin received event: " + event.message());
     }

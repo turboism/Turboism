@@ -3,8 +3,10 @@ package dev.turboism.sdk.cubism.event;
 import dev.turboism.sdk.CubismEditor;
 import dev.turboism.sdk.cubism.model.ArtMeshGeometry;
 import dev.turboism.sdk.cubism.model.Drawable;
+import dev.turboism.sdk.event.CancellableEvent;
 import dev.turboism.sdk.event.TurboismEvent;
 import java.util.Objects;
+import java.util.Optional;
 
 /** Typed states of the semantic ArtMesh geometry replacement event family. */
 @CubismEditor
@@ -19,11 +21,12 @@ public sealed interface DrawableGeometryEvent extends TurboismEvent
     Drawable drawable();
 
     /** Synchronous state published before the host geometry replacement. */
-    final class Before implements DrawableGeometryEvent {
+    final class Before implements DrawableGeometryEvent, CancellableEvent {
         private final Drawable drawable;
         private final ArtMeshGeometry requestedGeometry;
         private final CallbackScope callbackScope;
         private ArtMeshGeometry geometry;
+        private volatile String cancellationReason;
 
         /**
          * Creates a new {@code Before} instance.
@@ -90,6 +93,31 @@ public sealed interface DrawableGeometryEvent extends TurboismEvent
         public void setGeometry(final ArtMeshGeometry geometry) {
             if (callbackScope != null) callbackScope.requireOpen();
             this.geometry = Objects.requireNonNull(geometry, "geometry");
+        }
+
+        @Override
+        public void cancel(final String reason) {
+            if (callbackScope != null) {
+                callbackScope.requireOpen();
+            }
+            if (cancellationReason != null) {
+                return;
+            }
+            Objects.requireNonNull(reason, "reason");
+            if (reason.isBlank()) {
+                throw new IllegalArgumentException("reason must not be blank");
+            }
+            cancellationReason = reason;
+        }
+
+        @Override
+        public boolean isCancelled() {
+            return cancellationReason != null;
+        }
+
+        @Override
+        public Optional<String> cancellationReason() {
+            return Optional.ofNullable(cancellationReason);
         }
 
         /** One Runtime-owned mutable callback scope. */
