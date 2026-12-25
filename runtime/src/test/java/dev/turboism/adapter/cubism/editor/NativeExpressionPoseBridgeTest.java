@@ -687,6 +687,14 @@ final class NativeExpressionPoseBridgeTest {
             dirty = true;
         }
 
+        public float getAbsoluteValue(final String paramId) {
+            return getTargetValue(paramId);
+        }
+
+        public void changeAbsoluteValue(final String paramId, final float value) {
+            changeTargetValue(paramId, value);
+        }
+
         public void save() {
             saveCount++;
             dirty = false;
