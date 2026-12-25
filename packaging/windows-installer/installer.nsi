@@ -1,4 +1,4 @@
-; -*- coding: utf-8 -*-
+﻿; -*- coding: utf-8 -*-
 ; Turboism Windows Installer - NSIS MUI2 (Unicode)
 ;
 ; Build (invoked by assemble-release.sh or manually):
