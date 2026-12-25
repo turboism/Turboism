@@ -5,9 +5,6 @@
     "path": "scripts/verification-sources/templates/dev/turboism/mapping/verification/selector/EditorModelInstanceReadSelectorContract.java",
     "evidence": "scripts/verification-sources/templates/dev/turboism/mapping/verification/selector/EditorModelInstanceReadSelectorContract.java: RenderType.ONION_SKIN_FOR_MODELING enum member is absent on these exact jars (verified via javap on every 5.0.x/5.1.x/5.2.x reference); the member first appears on 5.3.00."
   }, {
-    "path": "runtime/src/main/java/dev/turboism/mapping/verification/EditorModelRuntimeScope.java",
-    "evidence": "runtime/src/main/java/dev/turboism/mapping/verification/EditorModelRuntimeScope.java: Selects the optional 5.3.03 validation-candidate runtime scope; not an admission set (see monotonicity exception)."
-  }, {
     "path": "scripts/preview/run-atlas-image-shadow-host-validation.sh",
     "evidence": "scripts/preview/run-atlas-image-shadow-host-validation.sh: Fixed installation paths and version branches select reviewed validation profiles for 5.2.03, 5.3.02, and 5.3.03; JAR and fixture digests resolve dynamically via turboism_reviewed_jar_sha256 and turboism_fixture_sha256. External probes retain frozen input contracts; internal configurations use explicit Boolean preferences.",
     "versions": [ "5.2.03", "5.3.02", "5.3.03" ]
@@ -96,6 +93,9 @@
   }, {
     "path": "scripts/verification-sources/templates/dev/turboism/mapping/verification/EditorCommandExtendedVerificationManifest.java",
     "evidence": "scripts/verification-sources/templates/dev/turboism/mapping/verification/EditorCommandExtendedVerificationManifest.java: Verification manifest record-version table derived from the verification records it admits."
+  }, {
+    "path": "scripts/verification-sources/templates/dev/turboism/mapping/verification/FileChooserHistoryVerificationManifest.java",
+    "evidence": "scripts/verification-sources/templates/dev/turboism/mapping/verification/FileChooserHistoryVerificationManifest.java: Verification manifest record-version table derived from the verification records it admits."
   }, {
     "path": "scripts/verification-sources/templates/dev/turboism/mapping/verification/HostConflictPolygonsVerificationManifest.java",
     "evidence": "javap and jar listing on every reviewed jar: interface com/live2d/cubism/doc/model/drawable/ConflictPolygon/h holds zero classes on 5.0.00-5.2.03 and first appears on 5.3.00, so the host conflict-polygons manifest pins 5.3.00-5.3.05 and no range can name the absent releases."
