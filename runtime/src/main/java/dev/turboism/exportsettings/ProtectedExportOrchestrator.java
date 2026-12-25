@@ -1214,6 +1214,7 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
                 final Map<String, float[]> baseline = captureFrame(instance, guidToKey);
                 return new BehaviorCaptureState(source, instance, params, priorValues, baseline);
             } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
                 if (mutated) {
                     try {
                         restoreSampledParameters(params, priorValues, instance);
