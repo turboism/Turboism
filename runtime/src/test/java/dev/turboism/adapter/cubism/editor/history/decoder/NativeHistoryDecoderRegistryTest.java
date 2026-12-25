@@ -4,11 +4,14 @@ import static dev.turboism.adapter.cubism.editor.EditorTestFixtures.desc;
 import static dev.turboism.adapter.cubism.editor.EditorTestFixtures.internal;
 import static dev.turboism.adapter.cubism.editor.EditorTestFixtures.method;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.editor.history.NativeHistoryOperations;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.history.HistoryAction;
 import dev.turboism.sdk.cubism.history.HistoryChange;
 import dev.turboism.sdk.cubism.history.HistoryEditContext;
@@ -665,4 +668,402 @@ class NativeHistoryDecoderRegistryTest {
                 NativeHistoryDecodeResult.Outcome.UNSUPPORTED,
                 registry.decode(resolver, hostEntry, "Select").outcome());
     }
+
+    @Test
+    void exactDispatchRejectsDuplicateOwnerRegistrationAcrossDecoders() {
+        final ArrayList<StaticSelector> conflicting = new ArrayList<>();
+        conflicting.addAll(groupSelectors());
+        // Bind form-animation-all to the exact same owner class as group.
+        conflicting.add(StaticSelector.classSelector(
+                "cubism.editor-history.semantic.form-animation-all.class", internal(GroupEntry.class)));
+
+        final NativeHistoryDecoderRegistry registry = new NativeHistoryDecoderRegistry();
+        final IllegalStateException error =
+                assertThrows(IllegalStateException.class, () -> registry.exactDispatchTable(resolver(conflicting)));
+        assertTrue(
+                error.getMessage().contains("Duplicate exact native history decoder route"),
+                "Expected duplicate route message, got: " + error.getMessage());
+    }
+
+    @Test
+    void unifiedAliasResolverRoutesAllSevenFormerlyShadowedEntriesToSpecializedDecoders() {
+        final String hostIdDesc = desc(HostId.class);
+        final String hostGuidDesc = desc(UnifiedHostGuid.class);
+        final List<StaticSelector> selectors = List.of(
+                // Base model & domain aliases
+                StaticSelector.classSelector("cubism.editor-model.id.class", internal(HostId.class)),
+                method("cubism.editor-model.id.value", HostId.class, "value", "()Ljava/lang/String;"),
+                StaticSelector.classSelector("cubism.editor-model.guid.class", internal(UnifiedHostGuid.class)),
+                method("cubism.editor-model.guid.value", UnifiedHostGuid.class, "value", "()Ljava/lang/String;"),
+                method(
+                        "cubism.editor-model.parameter-controllable-source.id",
+                        ArtMeshSourceDouble.class,
+                        "id",
+                        hostIdDesc),
+                method(
+                        "cubism.editor-model.parameter-controllable-source.local-name",
+                        ArtMeshSourceDouble.class,
+                        "localName",
+                        "()Ljava/lang/String;"),
+                StaticSelector.classSelector(
+                        "cubism.editor-model.art-mesh-source.class", internal(ArtMeshSourceDouble.class)),
+                StaticSelector.classSelector(
+                        "cubism.editor-model.art-path-source.class", internal(ArtPathSourceDouble.class)),
+                StaticSelector.classSelector("cubism.editor-model.warp-source.class", internal(HostId.class)),
+                StaticSelector.classSelector("cubism.editor-model.rotation-source.class", internal(HostId.class)),
+                StaticSelector.classSelector("cubism.editor-model.part-source.class", internal(HostId.class)),
+                StaticSelector.classSelector("cubism.editor-model.glue-source.class", internal(HostId.class)),
+                method("cubism.editor-model.part-source.id", HostId.class, "value", "()Ljava/lang/String;"),
+                method("cubism.editor-model.part-id.value", HostId.class, "value", "()Ljava/lang/String;"),
+                method(
+                        "cubism.editor-model.editable-mesh-extension.owner",
+                        UnifiedDomainExtension.class,
+                        "owner",
+                        "()Ljava/lang/Object;"),
+                StaticSelector.classSelector(
+                        "cubism.editor-model.controller-extension.class", internal(UnifiedControllerExtension.class)),
+                StaticSelector.classSelector(
+                        "cubism.editor-model.auto-yure-config-extension.class",
+                        internal(UnifiedAutoYureExtension.class)),
+                StaticSelector.classSelector(
+                        "cubism.editor-model.rotate-3d-extension.class", internal(UnifiedRotate3DExtension.class)),
+                StaticSelector.classSelector(
+                        "cubism.editor-model.morph-target.class", internal(UnifiedMorphTarget.class)),
+                method(
+                        "cubism.editor-model.morph-target.owner",
+                        UnifiedMorphTarget.class,
+                        "owner",
+                        "()Ljava/lang/Object;"),
+                StaticSelector.classSelector(
+                        "cubism.editor-model.track-source.class", internal(UnifiedTrackSource.class)),
+                method("cubism.editor-model.track-source.guid", UnifiedTrackSource.class, "guid", hostGuidDesc),
+                method(
+                        "cubism.editor-model.track-source.name",
+                        UnifiedTrackSource.class,
+                        "name",
+                        "()Ljava/lang/String;"),
+                // AddOrRemove base + extension + track
+                StaticSelector.classSelector(
+                        "cubism.editor-history.semantic.add-remove.class", internal(UnifiedAddOrRemoveBase.class)),
+                method(
+                        "cubism.editor-history.semantic.add-remove.owner",
+                        UnifiedAddOrRemoveBase.class,
+                        "owner",
+                        "()Ljava/lang/Object;"),
+                method("cubism.editor-history.semantic.add-remove.index", UnifiedAddOrRemoveBase.class, "index", "()I"),
+                method(
+                        "cubism.editor-history.semantic.add-remove.is-add",
+                        UnifiedAddOrRemoveBase.class,
+                        "isAdd",
+                        "()Z"),
+                StaticSelector.classSelector(
+                        "cubism.editor-history.semantic.add-remove.extension.class",
+                        internal(UnifiedAddRemoveExtension.class)),
+                method(
+                        "cubism.editor-history.semantic.add-remove.extension.item",
+                        UnifiedAddRemoveExtension.class,
+                        "item",
+                        "()Ljava/lang/Object;"),
+                method(
+                        "cubism.editor-history.semantic.extension.guid",
+                        UnifiedOtherExtension.class,
+                        "guid",
+                        hostGuidDesc),
+                StaticSelector.classSelector(
+                        "cubism.editor-history.semantic.add-remove.track.class", internal(UnifiedAddRemoveTrack.class)),
+                method(
+                        "cubism.editor-history.semantic.add-remove.track.item",
+                        UnifiedAddRemoveTrack.class,
+                        "item",
+                        "()Ljava/lang/Object;"),
+                // MorphTarget add + param
+                StaticSelector.classSelector(
+                        "cubism.editor-history.semantic.morph-target-add.class", internal(UnifiedAddMorphTarget.class)),
+                method(
+                        "cubism.editor-history.semantic.morph-target-add.obj",
+                        UnifiedAddMorphTarget.class,
+                        "obj",
+                        "()Ljava/lang/Object;"),
+                method(
+                        "cubism.editor-history.semantic.morph-target-add.is-add",
+                        UnifiedAddMorphTarget.class,
+                        "isAdd",
+                        "()Z"),
+                StaticSelector.classSelector(
+                        "cubism.editor-history.semantic.morph-target-param.class",
+                        internal(UnifiedChangeMorphTargetParam.class)),
+                method(
+                        "cubism.editor-history.semantic.morph-target-param.old-value",
+                        UnifiedChangeMorphTargetParam.class,
+                        "oldKeyValue",
+                        "()Ljava/lang/Float;"),
+                method(
+                        "cubism.editor-history.semantic.morph-target-param.new-value",
+                        UnifiedChangeMorphTargetParam.class,
+                        "newKeyValue",
+                        "()Ljava/lang/Float;"),
+                method(
+                        "cubism.editor-history.semantic.morph-target-param.morph-target",
+                        UnifiedChangeMorphTargetParam.class,
+                        "morphTarget",
+                        "()Ljava/lang/Object;"),
+                // FormAnimation single + all
+                StaticSelector.classSelector(
+                        "cubism.editor-history.semantic.form-animation.class", internal(UnifiedFormAnimation.class)),
+                method(
+                        "cubism.editor-history.semantic.form-animation.frame-pos",
+                        UnifiedFormAnimation.class,
+                        "framePos",
+                        "()I"),
+                method(
+                        "cubism.editor-history.semantic.form-animation.is-local",
+                        UnifiedFormAnimation.class,
+                        "isLocal",
+                        "()Z"),
+                method(
+                        "cubism.editor-history.semantic.form-animation.selected-objects",
+                        UnifiedFormAnimation.class,
+                        "selectedObjects",
+                        "()Ljava/util/List;"),
+                StaticSelector.classSelector(
+                        "cubism.editor-history.semantic.form-animation-all.class",
+                        internal(UnifiedFormAnimationAll.class)),
+                // AutoYureStatus (5.1.01+)
+                StaticSelector.classSelector(
+                        "cubism.editor-history.semantic.auto-yure-status.class", internal(UnifiedAutoYureStatus.class)),
+                method(
+                        "cubism.editor-history.semantic.auto-yure-status.parameter",
+                        UnifiedAutoYureStatus.class,
+                        "targetParameter",
+                        hostGuidDesc));
+
+        final VerifiedMemberResolver unified = resolver(selectors);
+        final NativeHistoryDecoderRegistry registry = new NativeHistoryDecoderRegistry();
+        final ArtMeshSourceDouble mesh = new ArtMeshSourceDouble(new HostId("ArtMesh1"), "Face");
+
+        // 1. UndoAddOrRemove_Track -> AddOrRemoveDecoder (ADD/REMOVE, ANIMATION_TRACK, FULL, UPDATE_ANIMATION_TRACK)
+        final var trackDetail = registry.decode(
+                        unified,
+                        new UnifiedAddRemoveTrack(false, new UnifiedTrackSource(new UnifiedHostGuid("trk-1"), "Main")),
+                        "Remove track")
+                .detail()
+                .orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, trackDetail.detailLevel());
+        assertEquals(
+                HistoryChange.Operation.REMOVE, trackDetail.changes().get(0).operation());
+        assertEquals("ANIMATION_TRACK", trackDetail.targets().get(0).type());
+        assertEquals(Optional.of("trk-1"), trackDetail.targets().get(0).id());
+        assertEquals(
+                CubismOperation.UPDATE_ANIMATION_TRACK,
+                NativeHistoryOperations.resolve(trackDetail).operation());
+
+        // 2. Undo_AddOrRemove_Extension -> AddOrRemoveDecoder (3 domain extensions + arbitrary ACExtension, all FULL)
+        final var deformPathDetail = registry.decode(
+                        unified, new UnifiedAddRemoveExtension(true, new UnifiedControllerExtension(mesh)), "Add DP")
+                .detail()
+                .orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, deformPathDetail.detailLevel());
+        assertEquals(
+                HistoryChange.Operation.ADD, deformPathDetail.changes().get(0).operation());
+        assertEquals("DEFORM_PATH", deformPathDetail.targets().get(0).type());
+        assertEquals(Optional.of("ArtMesh1"), deformPathDetail.targets().get(0).id());
+        assertEquals(
+                CubismOperation.MANAGE_PARAMETERS,
+                NativeHistoryOperations.resolve(deformPathDetail).operation());
+
+        final var autoYureExtDetail = registry.decode(
+                        unified, new UnifiedAddRemoveExtension(false, new UnifiedAutoYureExtension(mesh)), "Del Yure")
+                .detail()
+                .orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, autoYureExtDetail.detailLevel());
+        assertEquals(
+                HistoryChange.Operation.REMOVE,
+                autoYureExtDetail.changes().get(0).operation());
+        assertEquals("AUTO_YURE", autoYureExtDetail.targets().get(0).type());
+        assertEquals(
+                CubismOperation.UPDATE_AUTO_YURE_BINDING,
+                NativeHistoryOperations.resolve(autoYureExtDetail).operation());
+
+        final var rotate3dDetail = registry.decode(
+                        unified, new UnifiedAddRemoveExtension(true, new UnifiedRotate3DExtension(mesh)), "Add R3D")
+                .detail()
+                .orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, rotate3dDetail.detailLevel());
+        assertEquals("ROTATE_3D", rotate3dDetail.targets().get(0).type());
+        assertEquals(
+                CubismOperation.UPDATE_DEFORMER_PROPERTIES,
+                NativeHistoryOperations.resolve(rotate3dDetail).operation());
+
+        final var otherExtDetail = registry.decode(
+                        unified,
+                        new UnifiedAddRemoveExtension(true, new UnifiedOtherExtension(new UnifiedHostGuid("ext-7"))),
+                        "Add ext")
+                .detail()
+                .orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, otherExtDetail.detailLevel());
+        assertEquals(
+                HistoryChange.Operation.ADD, otherExtDetail.changes().get(0).operation());
+        assertEquals("EXTENSION", otherExtDetail.targets().get(0).type());
+        assertEquals(Optional.of("ext-7"), otherExtDetail.targets().get(0).id());
+        assertEquals(
+                CubismOperation.UPDATE_MODEL_SETTINGS,
+                NativeHistoryOperations.resolve(otherExtDetail).operation());
+
+        // 3. AddMorphTargetUndoRedo -> MorphTargetUndoDecoder (ADD/REMOVE, MORPH_TARGET, FULL,
+        // UPDATE_BLEND_SHAPE_BINDING)
+        final var morphAddDetail = registry.decode(unified, new UnifiedAddMorphTarget(mesh, false), "Remove morph")
+                .detail()
+                .orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, morphAddDetail.detailLevel());
+        assertEquals(
+                HistoryChange.Operation.REMOVE, morphAddDetail.changes().get(0).operation());
+        assertEquals("MORPH_TARGET", morphAddDetail.targets().get(0).type());
+        assertEquals(Optional.of("ArtMesh1"), morphAddDetail.targets().get(0).id());
+        assertEquals(
+                CubismOperation.UPDATE_BLEND_SHAPE_BINDING,
+                NativeHistoryOperations.resolve(morphAddDetail).operation());
+
+        // 4. ChangeMorphTargetParameterUndoRedo -> MorphTargetUndoDecoder (old/new floats, FULL, target ID preserved)
+        final var morphParamDetail = registry.decode(
+                        unified,
+                        new UnifiedChangeMorphTargetParam(new UnifiedMorphTarget(mesh), 0.1f, 0.9f),
+                        "Morph param")
+                .detail()
+                .orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, morphParamDetail.detailLevel());
+        assertEquals("MORPH_TARGET", morphParamDetail.targets().get(0).type());
+        assertEquals(Optional.of("ArtMesh1"), morphParamDetail.targets().get(0).id());
+        assertEquals(Optional.of("0.1"), morphParamDetail.changes().get(0).before());
+        assertEquals(Optional.of("0.9"), morphParamDetail.changes().get(0).after());
+        assertEquals(
+                CubismOperation.UPDATE_BLEND_SHAPE_KEYFORM,
+                NativeHistoryOperations.resolve(morphParamDetail).operation());
+
+        // 5 & 6. FormAnimationUndo & FormAnimationUndoAllFrames -> FormAnimationUndoDecoder
+        final var formDetail = registry.decode(unified, new UnifiedFormAnimation(36, false, List.of(mesh)), "FA")
+                .detail()
+                .orElseThrow();
+        assertEquals("FORM_ANIMATION", formDetail.targets().get(0).type());
+        assertEquals(Optional.of("ArtMesh1"), formDetail.targets().get(0).id());
+        assertEquals(Optional.of("global"), formDetail.targets().get(0).displayName());
+        assertEquals(Optional.of("36"), formDetail.changes().get(0).after());
+        assertEquals(
+                CubismOperation.UPDATE_ANIMATION_ATTRIBUTE,
+                NativeHistoryOperations.resolve(formDetail).operation());
+
+        final var formAllDetail = registry.decode(unified, new UnifiedFormAnimationAll(), "FA All")
+                .detail()
+                .orElseThrow();
+        assertEquals("FORM_ANIMATION", formAllDetail.targets().get(0).type());
+        assertEquals(Optional.of("allFrames"), formAllDetail.targets().get(0).displayName());
+        assertEquals(
+                CubismOperation.UPDATE_ANIMATION_ATTRIBUTE,
+                NativeHistoryOperations.resolve(formAllDetail).operation());
+
+        // 7. AutoYureEditStatus$YureUndoable -> DeformerToolUndoDecoder.decodeAutoYureStatus
+        final var yureDetail = registry.decode(
+                        unified, new UnifiedAutoYureStatus(new UnifiedHostGuid("ParamAutoYure")), "AutoYure")
+                .detail()
+                .orElseThrow();
+        assertEquals("AUTO_YURE", yureDetail.targets().get(0).type());
+        assertEquals(Optional.of("ParamAutoYure"), yureDetail.targets().get(0).id());
+        assertEquals(Optional.of("config"), yureDetail.changes().get(0).property());
+        assertEquals(
+                CubismOperation.UPDATE_AUTO_YURE_BINDING,
+                NativeHistoryOperations.resolve(yureDetail).operation());
+    }
+
+    public record UnifiedHostGuid(String value) {}
+
+    public abstract static class UnifiedAddOrRemoveBase {
+        private final boolean add;
+
+        UnifiedAddOrRemoveBase(final boolean add) {
+            this.add = add;
+        }
+
+        public Object owner() {
+            return this;
+        }
+
+        public int index() {
+            return 0;
+        }
+
+        public boolean isAdd() {
+            return add;
+        }
+    }
+
+    public static final class UnifiedAddRemoveExtension extends UnifiedAddOrRemoveBase {
+        private final Object item;
+
+        UnifiedAddRemoveExtension(final boolean add, final Object item) {
+            super(add);
+            this.item = item;
+        }
+
+        public Object item() {
+            return item;
+        }
+    }
+
+    public static final class UnifiedAddRemoveTrack extends UnifiedAddOrRemoveBase {
+        private final Object item;
+
+        UnifiedAddRemoveTrack(final boolean add, final Object item) {
+            super(add);
+            this.item = item;
+        }
+
+        public Object item() {
+            return item;
+        }
+    }
+
+    public abstract static class UnifiedDomainExtension {
+        private final Object owner;
+
+        UnifiedDomainExtension(final Object owner) {
+            this.owner = owner;
+        }
+
+        public Object owner() {
+            return owner;
+        }
+    }
+
+    public static final class UnifiedControllerExtension extends UnifiedDomainExtension {
+        UnifiedControllerExtension(final Object owner) {
+            super(owner);
+        }
+    }
+
+    public static final class UnifiedAutoYureExtension extends UnifiedDomainExtension {
+        UnifiedAutoYureExtension(final Object owner) {
+            super(owner);
+        }
+    }
+
+    public static final class UnifiedRotate3DExtension extends UnifiedDomainExtension {
+        UnifiedRotate3DExtension(final Object owner) {
+            super(owner);
+        }
+    }
+
+    public record UnifiedOtherExtension(UnifiedHostGuid guid) {}
+
+    public record UnifiedTrackSource(UnifiedHostGuid guid, String name) {}
+
+    public record UnifiedMorphTarget(Object owner) {}
+
+    public record UnifiedAddMorphTarget(Object obj, boolean isAdd) {}
+
+    public record UnifiedChangeMorphTargetParam(Object morphTarget, Float oldKeyValue, Float newKeyValue) {}
+
+    public record UnifiedFormAnimation(int framePos, boolean isLocal, List<?> selectedObjects) {}
+
+    public static final class UnifiedFormAnimationAll {}
+
+    public record UnifiedAutoYureStatus(UnifiedHostGuid targetParameter) {}
 }
