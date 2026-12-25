@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.30
+version: 0.68.31
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.30` |
+| Version | `0.68.31` |
 | Plugin ID | `dev.turboism.plugin.mcp` |
 | Public catalog | 136 tools · 23 resources · 2 templates · 11 prompts |
 | Requires Cubism | Yes |
@@ -563,6 +563,10 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 | Resource returns permission denied | Check the plugin descriptor grant and the specific runtime permission named above. |
 
 ## Changelog
+
+### 0.68.31
+
+- Replace live UI-thread parameter mutations and authoring transactions in `turboism.render.pose_grid` and `turboism.render.interpolation` with a detached, read-only software pose evaluator (`software.pose_evaluator`), reclassifying both tools as read-only (`X-Turboism-Read-Only` compatible) with zero Undo entries or live slider side effects.
 
 ### 0.68.30
 
