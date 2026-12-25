@@ -29,7 +29,7 @@ public interface PluginPaths {
      * @return no path; this compatibility method always fails closed
      * @throws UnsupportedOperationException on every call
      */
-    @Deprecated(forRemoval = true)
+    @Deprecated(since = "0.43.3", forRemoval = true)
     default Path logsDir() {
         throw new UnsupportedOperationException("direct plugin log paths are unavailable; use PluginContext.logger()");
     }
