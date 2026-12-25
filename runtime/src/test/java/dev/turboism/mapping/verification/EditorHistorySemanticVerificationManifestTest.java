@@ -4,12 +4,17 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import dev.turboism.mapping.verification.selector.EditorHistorySemanticSelectorContract;
+import dev.turboism.runtime.json.RuntimeJson;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.jar.JarEntry;
 import java.util.jar.JarOutputStream;
@@ -218,6 +223,68 @@ class EditorHistorySemanticVerificationManifestTest {
                 EditorModelVerificationManifest.cubism5303Aliases()
                         .containsAll(EditorHistorySemanticSelectorContract.ALIAS_BASIC_DATA_REQUIRED_ALIASES),
                 "5.3.03 manifest must admit ALIAS_BASIC_DATA_REQUIRED_ALIASES");
+    }
+
+    @Test
+    void editorModelVerificationSourceHasNoDuplicateExactSemanticHistoryClassAliases() throws Exception {
+        final Path editorModelJson = Path.of("../compatibility/cubism/verification-src/editor-model.json");
+        assertTrue(
+                Files.isRegularFile(editorModelJson),
+                "Missing editor-model.json at " + editorModelJson.toAbsolutePath());
+
+        final JsonNode root = RuntimeJson.strict().readTree(Files.readString(editorModelJson));
+        final Map<String, List<String>> aliasesByOwner = new LinkedHashMap<>();
+        final Set<String> removedObsoleteAliases = Set.of(
+                "cubism.editor-history.semantic.add-remove-extension.class",
+                "cubism.editor-history.semantic.add-morph-target.class",
+                "cubism.editor-history.semantic.change-morph-target-param.class",
+                "cubism.editor-history.semantic.auto-yure-undoable.class",
+                "cubism.editor-history.semantic.add-remove-track.class",
+                "cubism.editor-history.semantic.form-animation-undo.class",
+                "cubism.editor-history.semantic.form-animation-undo-all.class");
+
+        for (final JsonNode selector : root.path("selectors")) {
+            final JsonNode base = selector.path("base");
+            final String alias = base.path("alias").asText("");
+            assertFalse(
+                    removedObsoleteAliases.contains(alias),
+                    "Obsolete duplicate semantic history alias must remain removed: " + alias);
+            if (!alias.startsWith("cubism.editor-history.semantic.")
+                    || !"class".equals(base.path("kind").asText(""))) {
+                continue;
+            }
+            final String baseOwner = base.path("ownerInternalName").asText("");
+            if (!baseOwner.isEmpty()) {
+                aliasesByOwner
+                        .computeIfAbsent(baseOwner, ignored -> new ArrayList<>())
+                        .add(alias);
+            }
+            final JsonNode overrides = selector.path("overrides");
+            if (overrides.isObject()) {
+                final var fields = overrides.fields();
+                while (fields.hasNext()) {
+                    final var entry = fields.next();
+                    final String overrideOwner =
+                            entry.getValue().path("ownerInternalName").asText("");
+                    if (!overrideOwner.isEmpty() && !overrideOwner.equals(baseOwner)) {
+                        aliasesByOwner
+                                .computeIfAbsent(overrideOwner, ignored -> new ArrayList<>())
+                                .add(alias + "@" + entry.getKey());
+                    }
+                }
+            }
+        }
+
+        final List<String> conflicts = new ArrayList<>();
+        for (final Map.Entry<String, List<String>> entry : aliasesByOwner.entrySet()) {
+            if (entry.getValue().size() > 1) {
+                conflicts.add(entry.getKey() + " -> " + entry.getValue());
+            }
+        }
+        assertTrue(
+                conflicts.isEmpty(),
+                "Duplicate cubism.editor-history.semantic.*.class selectors detected in editor-model.json: "
+                        + conflicts);
     }
 
     private static Set<String> semanticAliases() {
