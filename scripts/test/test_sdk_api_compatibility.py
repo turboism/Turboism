@@ -144,7 +144,7 @@ public interface Service extends Marker {
 """,
                 "dev/turboism/sdk/BaseWidget.java": """package dev.turboism.sdk;
 public abstract class BaseWidget {
-    @Deprecated public int mutableCount;
+    @Deprecated(since = "0.71.0") public int mutableCount;
     public BaseWidget() {}
     public BaseWidget(int initial) { this.mutableCount = initial; }
     public String label() { return "widget"; }
@@ -158,7 +158,7 @@ public enum Color { RED, GREEN, BLUE }
 """,
                 "dev/turboism/sdk/Point.java": """package dev.turboism.sdk;
 public record Point(int x, int y, int z) {
-    @Deprecated
+    @Deprecated(since = "0.71.0")
     public Point(int x, int y) { this(x, y, 0); }
 }
 """,
@@ -338,6 +338,130 @@ public record Point(int x, int y, int z) {}
         )
         codes = {v.code for v in violations}
         self.assertIn("JAVA_CONSTRUCTOR_REMOVED", codes)
+
+    def test_deprecated_without_since_or_invalid_since_fails(self) -> None:
+        violations = self._check_variant(
+            "deprecated-missing-and-invalid-since",
+            {
+                "dev/turboism/sdk/Marker.java": """package dev.turboism.sdk;
+@Deprecated
+public interface Marker {}
+""",
+                "dev/turboism/sdk/Service.java": """package dev.turboism.sdk;
+import java.io.IOException;
+public interface Service extends Marker {
+    String VERSION = "1.0";
+    @Deprecated(since = "v0.70")
+    String compute(String input) throws IOException;
+    default boolean available() { return true; }
+}
+""",
+                "dev/turboism/sdk/BaseWidget.java": """package dev.turboism.sdk;
+public abstract class BaseWidget {
+    @Deprecated
+    public int mutableCount;
+    public BaseWidget() {}
+    protected BaseWidget(int initial) { this.mutableCount = initial; }
+    public String label() { return "widget"; }
+    protected void hook() {}
+    public void tags(String... values) {}
+    public static BaseWidget empty() { return null; }
+}
+""",
+            },
+        )
+        by_code = {(v.code, v.symbol) for v in violations}
+        self.assertIn(("JAVA_DEPRECATED_MISSING_SINCE", "dev.turboism.sdk.Marker"), by_code)
+        self.assertIn(("JAVA_DEPRECATED_MISSING_SINCE", "dev.turboism.sdk.BaseWidget.mutableCount"), by_code)
+        self.assertIn(
+            ("JAVA_DEPRECATED_INVALID_SINCE", "dev.turboism.sdk.Service#compute(Ljava/lang/String;)Ljava/lang/String;"),
+            by_code,
+        )
+
+    def test_premature_for_removal_rejected_and_elapsed_window_allowed(self) -> None:
+        # 1. Direct active -> forRemoval=true without prior non-removal deprecation must fail.
+        direct_for_removal = _compile_java_surface(
+            self.tmp,
+            "direct-for-removal",
+            {
+                **BASE_JAVA_SOURCES,
+                "dev/turboism/sdk/Service.java": """package dev.turboism.sdk;
+import java.io.IOException;
+public interface Service extends Marker {
+    String VERSION = "1.0";
+    @Deprecated(since = "0.70.20", forRemoval = true)
+    String compute(String input) throws IOException;
+    default boolean available() { return true; }
+}
+""",
+            },
+        )
+        v_direct = check_java_compatibility(self.baseline, direct_for_removal, current_version="0.70.20")
+        self.assertEqual([v.code for v in v_direct], ["JAVA_PREMATURE_FOR_REMOVAL"])
+
+        # 2. Deprecated in 0.70.19 -> promoted to forRemoval=true in 0.70.20 (same minor) must fail.
+        deprecated_base = _compile_java_surface(
+            self.tmp,
+            "deprecated-base-07019",
+            {
+                **BASE_JAVA_SOURCES,
+                "dev/turboism/sdk/Service.java": """package dev.turboism.sdk;
+import java.io.IOException;
+public interface Service extends Marker {
+    String VERSION = "1.0";
+    @Deprecated(since = "0.70.19")
+    String compute(String input) throws IOException;
+    default boolean available() { return true; }
+}
+""",
+            },
+        )
+        promoted_same_minor = _compile_java_surface(
+            self.tmp,
+            "promoted-same-minor",
+            {
+                **BASE_JAVA_SOURCES,
+                "dev/turboism/sdk/Service.java": """package dev.turboism.sdk;
+import java.io.IOException;
+public interface Service extends Marker {
+    String VERSION = "1.0";
+    @Deprecated(since = "0.70.19", forRemoval = true)
+    String compute(String input) throws IOException;
+    default boolean available() { return true; }
+}
+""",
+            },
+        )
+        v_same_minor = check_java_compatibility(deprecated_base, promoted_same_minor, current_version="0.70.20")
+        self.assertEqual([v.code for v in v_same_minor], ["JAVA_PREMATURE_FOR_REMOVAL"])
+
+        # 3. Same promotion in 0.71.0 (>= 1 minor version elapsed) passes.
+        v_next_minor = check_java_compatibility(deprecated_base, promoted_same_minor, current_version="0.71.0")
+        self.assertEqual(v_next_minor, [])
+
+        # 4. Pre-existing forRemoval=true in baseline with valid since added in current passes.
+        legacy_for_removal_base = _compile_java_surface(
+            self.tmp,
+            "legacy-for-removal-base",
+            {
+                **BASE_JAVA_SOURCES,
+                "dev/turboism/sdk/Service.java": """package dev.turboism.sdk;
+import java.io.IOException;
+public interface Service extends Marker {
+    String VERSION = "1.0";
+    @Deprecated(forRemoval = true)
+    String compute(String input) throws IOException;
+    default boolean available() { return true; }
+}
+""",
+            },
+        )
+        v_legacy_backfill = check_java_compatibility(
+            legacy_for_removal_base,
+            promoted_same_minor,
+            current_version="0.70.20",
+        )
+        self.assertEqual(v_legacy_backfill, [])
 
 
 BASE_PYTHON_MODULE = """from __future__ import annotations
@@ -965,6 +1089,100 @@ class Color:
         v_type = check_python_compatibility(synthetic_base, bad_type_upgrade)
         self.assertEqual(len(v_type), 1)
         self.assertEqual(v_type[0].code, "PY_METHOD_SIGNATURE_CHANGED")
+
+    def test_multi_tag_python_baseline_backtracking_and_zero_sha_handling(self) -> None:
+        def _git(cwd: Path, *args: str) -> str:
+            res = subprocess.run(
+                ["git", *args],
+                cwd=cwd,
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            return res.stdout.strip()
+
+        with tempfile.TemporaryDirectory() as raw_tmp:
+            tmp = Path(raw_tmp)
+            repo = tmp / "repo"
+            repo.mkdir()
+            _git(repo, "init")
+            _git(repo, "config", "user.email", "test@turboism.dev")
+            _git(repo, "config", "user.name", "Test")
+
+            runtime_file = repo / "scripts/python_sdk_template/_runtime.py"
+            runtime_file.parent.mkdir(parents=True, exist_ok=True)
+            runtime_file.write_text(BASE_PYTHON_MODULE, encoding="utf-8")
+
+            # Commit 1: stable v0.70.16 (no python-current.json)
+            _git(repo, "add", ".")
+            _git(repo, "commit", "-m", "v0.70.16")
+            _git(repo, "tag", "v0.70.16")
+
+            # Build a generated package with 2 modules (turboism + turboism._runtime)
+            pkg = tmp / "generated" / "turboism"
+            pkg.mkdir(parents=True)
+            (pkg / "__init__.py").write_text(
+                "class GeneratedWidget:\n    def render(self) -> str:\n        return 'ok'\n",
+                encoding="utf-8",
+            )
+            (pkg / "__init__.pyi").write_text(
+                "class GeneratedWidget:\n    def render(self) -> str: ...\n",
+                encoding="utf-8",
+            )
+            (pkg / "_runtime.py").write_text(BASE_PYTHON_MODULE, encoding="utf-8")
+            full_surface = extract_python_package_surface(pkg)
+
+            # Commit 2: v0.70.17-beta.1 HAS full python-current.json
+            py_snap = repo / "sdk/api-contracts/python-current.json"
+            py_snap.parent.mkdir(parents=True, exist_ok=True)
+            py_snap.write_text(serialize_python_surface(full_surface), encoding="utf-8")
+            _git(repo, "add", ".")
+            _git(repo, "commit", "-m", "v0.70.17-beta.1")
+            _git(repo, "tag", "v0.70.17-beta.1")
+
+            # Commit 3: v0.70.18-beta.1 removes python-current.json (simulating tag without snapshot)
+            py_snap.unlink()
+            _git(repo, "add", "-A")
+            _git(repo, "commit", "-m", "v0.70.18-beta.1")
+            _git(repo, "tag", "v0.70.18-beta.1")
+
+            # Passing check with all-zero base-ref: must backtrack to v0.70.17-beta.1 full snapshot and log module/class counts
+            out = io.StringIO()
+            err = io.StringIO()
+            with redirect_stdout(out), redirect_stderr(err):
+                rc = compat_cli_main([
+                    "check",
+                    "--repo-root",
+                    str(repo),
+                    "--python-sdk-dir",
+                    str(pkg),
+                    "--base-ref",
+                    "0" * 40,
+                ])
+            self.assertEqual(rc, 0, err.getvalue())
+            stdout_text = out.getvalue()
+            self.assertIn("v0.70.16", stdout_text)
+            self.assertIn("v0.70.17-beta.1 (sdk/api-contracts/python-current.json)", stdout_text)
+            self.assertIn("[2 modules, 3 classes]", stdout_text)
+
+            # Breaking change in generated module (outside _runtime.py) MUST be caught via backtracked v0.70.17-beta.1
+            (pkg / "__init__.py").write_text("class GeneratedWidget:\n    pass\n", encoding="utf-8")
+            (pkg / "__init__.pyi").write_text("class GeneratedWidget:\n    pass\n", encoding="utf-8")
+            out_fail = io.StringIO()
+            err_fail = io.StringIO()
+            with redirect_stdout(out_fail), redirect_stderr(err_fail):
+                rc_fail = compat_cli_main([
+                    "check",
+                    "--repo-root",
+                    str(repo),
+                    "--python-sdk-dir",
+                    str(pkg),
+                    "--base-ref",
+                    "0" * 40,
+                ])
+            self.assertEqual(rc_fail, 1)
+            self.assertIn("PY_METHOD_REMOVED", err_fail.getvalue())
+            self.assertIn("turboism.GeneratedWidget.render", err_fail.getvalue())
 
 
 if __name__ == "__main__":
