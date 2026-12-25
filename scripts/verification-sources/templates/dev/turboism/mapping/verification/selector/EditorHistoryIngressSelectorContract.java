@@ -48,11 +48,32 @@ public final class EditorHistoryIngressSelectorContract {
      */
     public static final String MODELING_EDIT_ENTRY_ALIAS = "cubism.editor-model.edit-mode.begin";
 
+    public static final String MANAGER_ADD_EDIT_ALIAS = "cubism.editor-history.manager.add-edit";
+    public static final String MANAGER_UNDO_ALIAS = "cubism.editor-history.manager.undo";
+    public static final String MANAGER_REDO_ALIAS = "cubism.editor-history.manager.redo";
+    public static final String MANAGER_CLEAR_ALIAS = "cubism.editor-history.manager.clear";
+    public static final String MANAGER_REVERT_ALIAS = "cubism.editor-history.manager.revert";
+    public static final String MANAGER_UNDO_REDO_TO_ALIAS = "cubism.editor-history.manager.move-to";
+
+    public static final Set<String> MANAGER_HOOK_ALIASES = Set.of(
+            MANAGER_ADD_EDIT_ALIAS,
+            MANAGER_UNDO_ALIAS,
+            MANAGER_REDO_ALIAS,
+            MANAGER_CLEAR_ALIAS,
+            MANAGER_REVERT_ALIAS,
+            MANAGER_UNDO_REDO_TO_ALIAS);
+
     public static final Set<String> REQUIRED_ALIASES = Set.of(
             "cubism.editor-history.manager.undo-state-listener",
             "cubism.editor-history.manager.undo-state-listener-remove",
             "cubism.editor-history.undo-state-listener.class",
-            "cubism.editor-history.edit-mode.begin");
+            "cubism.editor-history.edit-mode.begin",
+            MANAGER_ADD_EDIT_ALIAS,
+            MANAGER_UNDO_ALIAS,
+            MANAGER_REDO_ALIAS,
+            MANAGER_CLEAR_ALIAS,
+            MANAGER_REVERT_ALIAS,
+            MANAGER_UNDO_REDO_TO_ALIAS);
 
     private EditorHistoryIngressSelectorContract() {}
 }

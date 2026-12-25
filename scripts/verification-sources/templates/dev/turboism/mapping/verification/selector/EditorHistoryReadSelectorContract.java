@@ -7,7 +7,9 @@ public final class EditorHistoryReadSelectorContract {
 
     public static final String ADAPTER_SLICE_ID = "${record:cubism-5.2.03-editor-model.json:adapterSliceId}";
     public static final String CAPABILITY_ID = "cubism.editor-history.read";
+    public static final String DOCUMENT_CLASS_ALIAS = "cubism.editor-history.document.class";
     public static final Set<String> REQUIRED_ALIASES = Set.of(
+            "cubism.editor-history.document.class",
             "cubism.editor-history.document.undo-manager",
             "cubism.editor-history.manager.class",
             "cubism.editor-history.manager.entries",

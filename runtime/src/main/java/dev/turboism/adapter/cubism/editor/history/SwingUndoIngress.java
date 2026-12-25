@@ -116,19 +116,29 @@ public final class SwingUndoIngress implements AutoCloseable {
             switch (event.operation()) {
                 case ADD_EDIT -> acceptAddEdit(event.manager(), event.edit(), pendingObservations, observationOrder);
                 case UNDO -> {
+                    if (isStandardSwingUndoManager(event.manager())) {
+                        snapshotProvider.recordShadowSwingUndo(event.manager());
+                    }
                     queueObservation(
                             event.manager(), HistoryLifecycleEvent.Kind.UNDO, pendingObservations, observationOrder);
                     publish(CubismOperation.UNDO, CubismOperationOrigin.UNDO, Optional.empty(), Optional.empty());
                 }
                 case REDO -> {
+                    if (isStandardSwingUndoManager(event.manager())) {
+                        snapshotProvider.recordShadowSwingRedo(event.manager());
+                    }
                     queueObservation(
                             event.manager(), HistoryLifecycleEvent.Kind.REDO, pendingObservations, observationOrder);
                     publish(CubismOperation.REDO, CubismOperationOrigin.REDO, Optional.empty(), Optional.empty());
                 }
                 case UNDO_OR_REDO -> acceptUndoOrRedo(event.manager(), pendingObservations);
-                case DISCARD_ALL_EDITS ->
+                case DISCARD_ALL_EDITS -> {
+                    if (isStandardSwingUndoManager(event.manager())) {
+                        snapshotProvider.recordShadowSwingDiscardAll(event.manager());
+                    }
                     queueObservation(
                             event.manager(), HistoryLifecycleEvent.Kind.MOVE_TO, pendingObservations, observationOrder);
+                }
             }
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
@@ -188,6 +198,9 @@ public final class SwingUndoIngress implements AutoCloseable {
             }
             final SwingUndoDecoderRegistry.SwingDecodeResult decoded = decoders.decode(swingResolver, edit);
             EditorHistoryMetadataRegistry.registerObservedSwing(edit, decoded);
+            if (isStandardSwingUndoManager(manager)) {
+                snapshotProvider.recordShadowSwingAddEdit(manager, edit);
+            }
             queueObservation(manager, HistoryLifecycleEvent.Kind.RECORD, pendingObservations, observationOrder);
             final CubismOperation operation = resolveOperation(decoded.domain(), decoded.detail());
             publish(
@@ -312,6 +325,31 @@ public final class SwingUndoIngress implements AutoCloseable {
                 failures.increment();
             }
         }
+    }
+
+    private boolean isStandardSwingUndoManager(final Object manager) {
+        if (!(manager instanceof javax.swing.undo.UndoManager)) {
+            return false;
+        }
+        if (swingResolver.hasAlias(EditorSwingHistorySliceLoader.MANAGER_INTERFACE_CLASS_ALIAS)) {
+            try {
+                if (swingResolver.isInstance(EditorSwingHistorySliceLoader.MANAGER_INTERFACE_CLASS_ALIAS, manager)) {
+                    return false;
+                }
+            } catch (RuntimeException unavailable) {
+                // Interface class absent in synthetic test classloader; fall through to concrete manager check.
+            }
+        }
+        if (swingResolver.hasAlias(EditorSwingHistorySliceLoader.MANAGER_CLASS_ALIAS)) {
+            try {
+                if (swingResolver.isInstance(EditorSwingHistorySliceLoader.MANAGER_CLASS_ALIAS, manager)) {
+                    return false;
+                }
+            } catch (RuntimeException unavailable) {
+                return true;
+            }
+        }
+        return true;
     }
 
     private boolean isDuplicateNativeBridgeWrapper(final Object edit) {

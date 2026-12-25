@@ -3,6 +3,8 @@ package dev.turboism.adapter.cubism.editor.history;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
+import dev.turboism.sdk.cubism.event.CubismOperation;
+import dev.turboism.sdk.cubism.event.CubismOperationOrigin;
 import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import java.util.Objects;
@@ -35,11 +37,25 @@ public final class NativeEditIngressSession implements AutoCloseable {
 
     private static final String COMPONENT = "native-edit-ingress";
 
+    /** Observer notified on the host event thread when a standalone {@code CUndoManager} mutates. */
+    @FunctionalInterface
+    public interface StandaloneManagerObserver {
+        /**
+         * Records a standalone {@code CUndoManager} observation.
+         *
+         * @param manager standalone {@code CUndoManager} instance
+         * @param resolver active verified {@code editor-model} resolver
+         * @param kind lifecycle event kind describing the mutation
+         */
+        void observe(Object manager, VerifiedMemberResolver resolver, HistoryLifecycleEvent.Kind kind);
+    }
+
     private final NativeEditIngress.Publisher publisher;
     private final NativeEditBeginBridge.BeforeSink beforeSink;
     private final Consumer<Runnable> eventThread;
     private final HistoryLifecycleEvents historyEvents;
     private final Consumer<HistoryEntryDetail> observedDetailConsumer;
+    private volatile StandaloneManagerObserver standaloneManagerObserver = (manager, resolver, kind) -> {};
     private final AtomicBoolean drainScheduled = new AtomicBoolean();
     private final AtomicBoolean rebindScheduled = new AtomicBoolean();
     private final AtomicBoolean closed = new AtomicBoolean();
@@ -110,6 +126,16 @@ public final class NativeEditIngressSession implements AutoCloseable {
     }
 
     /**
+     * Attaches the observer receiving standalone {@code CUndoManager} mutations (e.g.
+     * {@link EditorHistorySnapshotProvider#recordStandaloneNativeObservation}).
+     *
+     * @param observer callback invoked on the host event thread for standalone managers
+     */
+    public void setStandaloneManagerObserver(final StandaloneManagerObserver observer) {
+        this.standaloneManagerObserver = Objects.requireNonNull(observer, "observer");
+    }
+
+    /**
      * Binds the session to the active document's native undo manager.
      *
      * <p>Re-binding to the same manager of the same generation is a no-op. Any other binding closes
@@ -130,6 +156,7 @@ public final class NativeEditIngressSession implements AutoCloseable {
             if (ingress != null && this.generation != generation) {
                 closeLocked();
             }
+            NativeUndoManagerBridge.bind(this::requestDrain);
         }
         return attemptBind(request);
     }
@@ -234,6 +261,7 @@ public final class NativeEditIngressSession implements AutoCloseable {
             // drain. Binding it here keeps one drain order: observed starts first, then the
             // observation that the commit produced.
             NativeEditBeginBridge.bind(beforeSink, this::requestDrain);
+            NativeUndoManagerBridge.bind(this::requestDrain);
             manager = resolved;
             this.generation = request.generation();
             bindCount++;
@@ -320,21 +348,94 @@ public final class NativeEditIngressSession implements AutoCloseable {
     public void drain() {
         drainScheduled.set(false);
         final NativeEditIngress current;
+        final BindingRequest activeRequest;
         synchronized (bindLock) {
             current = ingress;
+            activeRequest = requested;
         }
-        if (current == null) return;
+        if (current == null && activeRequest == null) return;
         try {
-            NativeEditBeginBridge.drain(label -> {
-                historyEvents.before(HistoryLifecycleEvent.Kind.RECORD, Optional.empty());
-                beforeSink.nativeEditStarted(label);
-            });
-            current.drain();
-            synchronized (bindLock) {
-                drainCount++;
+            if (current != null) {
+                NativeEditBeginBridge.drain(label -> {
+                    historyEvents.before(HistoryLifecycleEvent.Kind.RECORD, Optional.empty());
+                    beforeSink.nativeEditStarted(label);
+                });
+                current.drain();
+            }
+            final int standaloneEvents = activeRequest == null
+                    ? 0
+                    : NativeUndoManagerBridge.drain(event -> handleNativeManagerEvent(event, activeRequest));
+            if (current != null || standaloneEvents > 0) {
+                synchronized (bindLock) {
+                    drainCount++;
+                }
             }
         } catch (RuntimeException ignored) {
             // A drain failure must not escape onto the host event thread.
+        }
+    }
+
+    @SuppressWarnings("ReferenceEquality")
+    private void handleNativeManagerEvent(
+            final NativeUndoManagerBridge.DrainedEvent event, final BindingRequest activeRequest) {
+        Object primary;
+        synchronized (bindLock) {
+            primary = this.manager;
+        }
+        if (primary == null) {
+            try {
+                primary = EditorHistoryNativeBindings.undoManager(activeRequest.resolver());
+            } catch (RuntimeException unavailable) {
+                primary = null;
+            }
+        }
+        // Deduplicate by exact object identity: primary document CUndoManager events already flow
+        // through the attached NativeEditIngress listener.
+        if (event.manager() == primary) {
+            return;
+        }
+        final HistoryLifecycleEvent.Kind lifecycleKind =
+                switch (event.operation()) {
+                    case ADD_EDIT -> HistoryLifecycleEvent.Kind.RECORD;
+                    case UNDO -> HistoryLifecycleEvent.Kind.UNDO;
+                    case REDO -> HistoryLifecycleEvent.Kind.REDO;
+                    case CLEAR, REVERT, UNDO_REDO_TO -> HistoryLifecycleEvent.Kind.MOVE_TO;
+                };
+        try {
+            standaloneManagerObserver.observe(event.manager(), activeRequest.resolver(), lifecycleKind);
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+        }
+        final Optional<String> label = resolveStandaloneEditLabel(activeRequest.resolver(), event);
+        switch (event.operation()) {
+            case ADD_EDIT ->
+                publisher.publish(
+                        CubismOperation.UPDATE_EDITOR_UI_STATE, CubismOperationOrigin.HOST_UI, Optional.empty(), label);
+            case UNDO ->
+                publisher.publish(CubismOperation.UNDO, CubismOperationOrigin.UNDO, Optional.empty(), Optional.empty());
+            case REDO ->
+                publisher.publish(CubismOperation.REDO, CubismOperationOrigin.REDO, Optional.empty(), Optional.empty());
+            case CLEAR, REVERT, UNDO_REDO_TO ->
+                publisher.publish(
+                        CubismOperation.UPDATE_EDITOR_UI_STATE,
+                        CubismOperationOrigin.HOST_UI,
+                        Optional.empty(),
+                        Optional.empty());
+        }
+    }
+
+    private static Optional<String> resolveStandaloneEditLabel(
+            final VerifiedMemberResolver resolver, final NativeUndoManagerBridge.DrainedEvent event) {
+        if (event.edit().isEmpty() || !resolver.hasAlias("cubism.editor-history.entry.presentation-name")) {
+            return Optional.empty();
+        }
+        try {
+            final Object raw = resolver.invoke(
+                    "cubism.editor-history.entry.presentation-name",
+                    event.edit().orElseThrow());
+            return raw instanceof String text && !text.isBlank() ? Optional.of(text) : Optional.empty();
+        } catch (RuntimeException unavailable) {
+            return Optional.empty();
         }
     }
 
@@ -387,6 +488,7 @@ public final class NativeEditIngressSession implements AutoCloseable {
 
     private void closeLocked() {
         NativeEditBeginBridge.unbind();
+        NativeUndoManagerBridge.unbind();
         final NativeEditIngress current = ingress;
         ingress = null;
         manager = null;
