@@ -1,10 +1,10 @@
 {
   "format": "turboism.host-table/v2",
   "schemaVersion": 2,
-  "default": [ "@cubism.view.palette.parameter.rowRepaintOwner", "com/live2d/cubism/doc/model/morphTarget/Y$f", "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTargetSet", "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTarget" ],
+  "default": [ "@cubism.view.palette.parameter.rowRepaintOwner", "com/live2d/cubism/doc/model/morphTarget/Y$f", "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTargetSet", "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTarget", "com/live2d/cubism/doc/model/interpolator/KeyformGridSource", "com/live2d/cubism/doc/model/interpolator/KeyformBindingSource", "com/live2d/cubism/doc/model/morphTarget/extendedInterpolation/ExtendedKeyFormMorphTargetSet" ],
   "overrides": {
-    "5.3.00..5.3.03": [ "@cubism.view.palette.parameter.rowRepaintOwner", "com/live2d/cubism/doc/model/morphTarget/ab$h", "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTargetSet", "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTarget" ],
-    "5.3.04..5.3.05": [ "@cubism.view.palette.parameter.rowRepaintOwner", "com/live2d/cubism/doc/model/morphTarget/ag$h", "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTargetSet", "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTarget" ]
+    "5.3.00..5.3.03": [ "@cubism.view.palette.parameter.rowRepaintOwner", "com/live2d/cubism/doc/model/morphTarget/ab$h", "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTargetSet", "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTarget", "com/live2d/cubism/doc/model/interpolator/KeyformGridSource", "com/live2d/cubism/doc/model/interpolator/KeyformBindingSource", "com/live2d/cubism/doc/model/morphTarget/extendedInterpolation/ExtendedKeyFormMorphTargetSet" ],
+    "5.3.04..5.3.05": [ "@cubism.view.palette.parameter.rowRepaintOwner", "com/live2d/cubism/doc/model/morphTarget/ag$h", "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTargetSet", "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTarget", "com/live2d/cubism/doc/model/interpolator/KeyformGridSource", "com/live2d/cubism/doc/model/interpolator/KeyformBindingSource", "com/live2d/cubism/doc/model/morphTarget/extendedInterpolation/ExtendedKeyFormMorphTargetSet" ]
   },
   "values": {
     "default": {

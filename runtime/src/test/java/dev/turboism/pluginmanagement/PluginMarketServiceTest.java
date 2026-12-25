@@ -641,7 +641,8 @@ class PluginMarketServiceTest {
     void pendingReadAndManagementFuturesSettleOnClose() throws Exception {
         installPluginJar(home, "dev.market.installed", "1.0.0");
         final PendingPluginOperations pending = new PendingPluginOperations(home);
-        final CountDownLatch holdStarted = new CountDownLatch(1);
+        final CountDownLatch writeHoldStarted = new CountDownLatch(1);
+        final CountDownLatch readHoldStarted = new CountDownLatch(2);
         final CountDownLatch releaseHold = new CountDownLatch(1);
 
         try (var mgmt = new RuntimePluginManagementService(home, Optional::empty, List::of);
@@ -658,27 +659,43 @@ class PluginMarketServiceTest {
 
             final var executorField = PluginMarketService.class.getDeclaredField("marketExecutor");
             executorField.setAccessible(true);
-            final ExecutorService executor = (ExecutorService) executorField.get(market);
+            final ExecutorService writeExecutor = (ExecutorService) executorField.get(market);
+
+            final var readExecutorField = PluginMarketService.class.getDeclaredField("readExecutor");
+            readExecutorField.setAccessible(true);
+            final ExecutorService readExecutor = (ExecutorService) readExecutorField.get(market);
 
             try {
-                executor.execute(() -> {
-                    holdStarted.countDown();
+                writeExecutor.execute(() -> {
+                    writeHoldStarted.countDown();
                     try {
                         releaseHold.await();
                     } catch (InterruptedException e) {
                         Thread.currentThread().interrupt();
                     }
                 });
-                assertTrue(holdStarted.await(5, TimeUnit.SECONDS), "Worker did not start in time");
+                for (int i = 0; i < 2; i++) {
+                    readExecutor.execute(() -> {
+                        readHoldStarted.countDown();
+                        try {
+                            releaseHold.await();
+                        } catch (InterruptedException e) {
+                            Thread.currentThread().interrupt();
+                        }
+                    });
+                }
+                assertTrue(writeHoldStarted.await(5, TimeUnit.SECONDS), "Write worker did not start in time");
+                assertTrue(readHoldStarted.await(5, TimeUnit.SECONDS), "Read workers did not start in time");
 
-                // Submit queued read and management tasks
+                // Submit queued read and management tasks to their respective lanes
                 final var pendingRead =
                         market.loadReadme("dev.market.installed").toCompletableFuture();
                 final var pendingMgmt = market.uninstall("dev.market.installed").toCompletableFuture();
 
                 assertFalse(pendingRead.isDone());
                 assertFalse(pendingMgmt.isDone());
-                assertEquals(2, market.queueSize());
+                assertEquals(1, market.readQueueSize());
+                assertEquals(1, market.queueSize());
 
                 market.close();
 
@@ -686,15 +703,19 @@ class PluginMarketServiceTest {
                 assertTrue(pendingMgmt.isDone(), "Queued management future must settle on close");
                 assertTrue(pendingRead.isCompletedExceptionally());
                 assertTrue(pendingMgmt.isCompletedExceptionally());
+                assertThrows(java.util.concurrent.CancellationException.class, pendingRead::join);
+                assertThrows(java.util.concurrent.CancellationException.class, pendingMgmt::join);
 
                 // Queued uninstall was cancelled and NEVER staged removal
                 assertEquals(0, pending.operations().size());
                 assertEquals(0, market.queueSize());
+                assertEquals(0, market.readQueueSize());
             } finally {
                 releaseHold.countDown();
             }
 
-            assertTrue(executor.awaitTermination(5, TimeUnit.SECONDS));
+            assertTrue(writeExecutor.awaitTermination(5, TimeUnit.SECONDS));
+            assertTrue(readExecutor.awaitTermination(5, TimeUnit.SECONDS));
         }
     }
 
@@ -725,6 +746,8 @@ class PluginMarketServiceTest {
             final var catalogFuture = market.loadCatalog(false).toCompletableFuture();
             final var snapshotFuture = market.snapshot(emptyCatalog).toCompletableFuture();
             final var loadSnapshotFuture = market.loadSnapshot(false).toCompletableFuture();
+            final var rollbackCheckFuture =
+                    market.checkRollbackDependents("dev.closed", "0.9.0").toCompletableFuture();
             final var uninstallFuture = market.uninstall("dev.closed").toCompletableFuture();
             final var setEnabledFuture = market.setEnabled("dev.closed", true).toCompletableFuture();
             final var installFuture =
@@ -738,6 +761,8 @@ class PluginMarketServiceTest {
             assertTrue(snapshotFuture.isCompletedExceptionally());
             assertTrue(loadSnapshotFuture.isDone());
             assertTrue(loadSnapshotFuture.isCompletedExceptionally());
+            assertTrue(rollbackCheckFuture.isDone());
+            assertTrue(rollbackCheckFuture.isCompletedExceptionally());
             assertTrue(uninstallFuture.isDone());
             assertTrue(uninstallFuture.isCompletedExceptionally());
             assertTrue(setEnabledFuture.isDone());
@@ -747,6 +772,8 @@ class PluginMarketServiceTest {
 
             final ExecutionException ex = assertThrows(ExecutionException.class, () -> uninstallFuture.get());
             assertInstanceOf(RejectedExecutionException.class, ex.getCause());
+            final ExecutionException readEx = assertThrows(ExecutionException.class, () -> readFuture.get());
+            assertInstanceOf(RejectedExecutionException.class, readEx.getCause());
         }
     }
 
@@ -1505,6 +1532,402 @@ class PluginMarketServiceTest {
                     .toCompletableFuture()
                     .get(5, TimeUnit.SECONDS);
             assertTrue(offline.isEmpty(), "Offline network error must return empty cleanly");
+        }
+    }
+
+    @Test
+    void readQueriesCompleteWhileInstallDownloadBlocksMarketExecutor() throws Exception {
+        final String baseId = "required.plugin";
+        final String depId = "dev.turboism.dependent";
+        installPluginJar(home, baseId, "1.5.0");
+        final Path pluginsDir = Files.createDirectories(home.resolve("plugins"));
+        Files.write(
+                pluginsDir.resolve(depId + ".jar"),
+                PluginManagementPackageFixture.detailedPluginJarBytes(depId, "1.0.0"));
+
+        final byte[] jar = PluginManagementPackageFixture.pluginJarBytes("dev.market.blocked", "1.0.0");
+        final Path source = Files.write(home.resolve("source-blocked.jar"), jar);
+        final var prepared = (dev.turboism.distribution.LocalPluginJarPreparer.Prepared)
+                new dev.turboism.distribution.LocalPluginJarPreparer().prepare(source, home.resolve("fixture-blocked"));
+        final var artifact = new CatalogArtifact(
+                "application/java-archive",
+                "blocked.jar",
+                "https://github.com/turboism/test/releases/download/v1/blocked.jar",
+                prepared.value().jarSha256(),
+                prepared.value().descriptorSha256(),
+                jar.length);
+        final var release = new CatalogRelease(
+                "1.0.0",
+                "stable",
+                "active",
+                Instant.now(),
+                "workflow",
+                List.of(),
+                "[0.67.0,1.0.0)",
+                false,
+                List.of(),
+                List.of("windows-x64"),
+                List.of(),
+                List.of(),
+                "https://github.com/turboism/test/releases/tag/v1",
+                Optional.empty(),
+                artifact,
+                false);
+        final var plugin = new CatalogPlugin(
+                "dev.market.blocked",
+                "blocked",
+                "Blocked Install",
+                "Summary",
+                "official",
+                "Test",
+                "MIT",
+                "https://github.com/turboism/test",
+                "https://github.com/turboism/test/issues",
+                Map.of(),
+                List.of(release));
+        final PluginCatalog catalog = new PluginCatalog(
+                PluginCatalog.FORMAT, 2, 7L, Instant.now(), "0".repeat(64), "test-key", List.of(plugin));
+
+        final List<PluginInfo> installed = List.of(
+                new PluginInfo(
+                        baseId,
+                        "Required Base",
+                        "1.5.0",
+                        "",
+                        "ENABLED",
+                        "ENABLED",
+                        false,
+                        Optional.empty(),
+                        "core",
+                        List.of()),
+                new PluginInfo(
+                        depId,
+                        "Dependent",
+                        "1.0.0",
+                        "",
+                        "ENABLED",
+                        "ENABLED",
+                        false,
+                        Optional.empty(),
+                        "workflow",
+                        List.of()));
+
+        final String markdown = "# Remote Blocked Test\n\nLoaded concurrently.";
+        final CountDownLatch downloadEntered = new CountDownLatch(1);
+        final CountDownLatch releaseDownload = new CountDownLatch(1);
+
+        final PluginCatalogClient client = new PluginCatalogClient(
+                PluginCatalogClient.CATALOG_URI,
+                PluginCatalogClient.SIGNATURE_URI,
+                java.time.Duration.ofSeconds(10),
+                uri -> {
+                    if (uri.toString().endsWith("/README.md")) {
+                        return new java.net.HttpURLConnection(uri.toURL()) {
+                            @Override
+                            public void connect() {}
+
+                            @Override
+                            public void disconnect() {}
+
+                            @Override
+                            public boolean usingProxy() {
+                                return false;
+                            }
+
+                            @Override
+                            public int getResponseCode() {
+                                return 200;
+                            }
+
+                            @Override
+                            public java.io.InputStream getInputStream() {
+                                return new java.io.ByteArrayInputStream(
+                                        markdown.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                            }
+                        };
+                    }
+                    return new java.net.HttpURLConnection(uri.toURL()) {
+                        @Override
+                        public void connect() {}
+
+                        @Override
+                        public void disconnect() {}
+
+                        @Override
+                        public boolean usingProxy() {
+                            return false;
+                        }
+
+                        @Override
+                        public int getResponseCode() {
+                            return 200;
+                        }
+
+                        @Override
+                        public long getContentLengthLong() {
+                            return jar.length;
+                        }
+
+                        @Override
+                        public java.io.InputStream getInputStream() {
+                            downloadEntered.countDown();
+                            try {
+                                if (!releaseDownload.await(10, TimeUnit.SECONDS)) {
+                                    throw new IllegalStateException("Download release timed out");
+                                }
+                            } catch (InterruptedException e) {
+                                Thread.currentThread().interrupt();
+                                throw new IllegalStateException(e);
+                            }
+                            return new java.io.ByteArrayInputStream(jar);
+                        }
+                    };
+                });
+
+        final PendingPluginOperations pending = new PendingPluginOperations(home);
+        try (var mgmt = new RuntimePluginManagementService(home, Optional::empty, () -> installed);
+                var market = new PluginMarketService(
+                        home,
+                        client,
+                        new PluginCatalogVerifier(),
+                        new PluginCatalogStateStore(home),
+                        pending,
+                        mgmt,
+                        Optional::empty,
+                        dev.turboism.core.FrameworkBuildInfo.current().apiVersion(),
+                        ignored -> {},
+                        offlineMetricsClient())) {
+            try {
+                final var installFuture =
+                        market.installOrUpdate(plugin, release).toCompletableFuture();
+                assertTrue(downloadEntered.await(5, TimeUnit.SECONDS), "Download did not enter blocking state");
+
+                // All read-only queries must complete while marketExecutor is still blocked on the download.
+                final long readStartNanos = System.nanoTime();
+                final var readmeFuture = market.loadReadme(7L, "dev.market.blocked", "1.0.0", Locale.ENGLISH)
+                        .toCompletableFuture();
+                final var rollbackFuture =
+                        market.checkRollbackDependents(baseId, "0.9.0").toCompletableFuture();
+                final var snapshotFuture = market.snapshot(catalog).toCompletableFuture();
+
+                final Optional<String> readme = readmeFuture.get(5, TimeUnit.SECONDS);
+                final List<String> broken = rollbackFuture.get(5, TimeUnit.SECONDS);
+                final PluginMarketService.MarketSnapshot snap = snapshotFuture.get(5, TimeUnit.SECONDS);
+                final long readElapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - readStartNanos);
+
+                assertFalse(
+                        installFuture.isDone(),
+                        "Read queries must complete before installOrUpdate is released (readElapsedMs="
+                                + readElapsedMs
+                                + ")");
+                assertEquals(Optional.of(markdown), readme);
+                assertEquals(1, broken.size());
+                assertTrue(broken.get(0).contains("Dependent"));
+                assertEquals(
+                        StatusType.NOT_INSTALLED,
+                        snap.statuses().get("dev.market.blocked").type());
+
+                releaseDownload.countDown();
+                final var installResult = installFuture.get(5, TimeUnit.SECONDS);
+                assertTrue(installResult.accepted(), installResult.toString());
+            } finally {
+                releaseDownload.countDown();
+            }
+        }
+    }
+
+    @Test
+    void closeDuringActiveDownloadWithConcurrentReadStillCancelsDownload() throws Exception {
+        final byte[] jar = PluginManagementPackageFixture.pluginJarBytes("dev.market.concurrent.close", "1.0.0");
+        final Path source = Files.write(home.resolve("source-concurrent-close.jar"), jar);
+        final var prepared = (dev.turboism.distribution.LocalPluginJarPreparer.Prepared)
+                new dev.turboism.distribution.LocalPluginJarPreparer()
+                        .prepare(source, home.resolve("fixture-concurrent-close"));
+        final var artifact = new CatalogArtifact(
+                "application/java-archive",
+                "test.jar",
+                "https://github.com/turboism/test/releases/download/v1/test.jar",
+                prepared.value().jarSha256(),
+                prepared.value().descriptorSha256(),
+                jar.length);
+        final var release = new CatalogRelease(
+                "1.0.0",
+                "stable",
+                "active",
+                Instant.now(),
+                "workflow",
+                List.of(),
+                "[0.67.0,1.0.0)",
+                false,
+                List.of(),
+                List.of("windows-x64"),
+                List.of(),
+                List.of(),
+                "https://github.com/turboism/test/releases/tag/v1",
+                Optional.empty(),
+                artifact,
+                false);
+        final var plugin = new CatalogPlugin(
+                "dev.market.concurrent.close",
+                "market",
+                "Market Concurrent Close",
+                "",
+                "official",
+                "Test",
+                "MIT",
+                "https://github.com/turboism/test",
+                "https://github.com/turboism/test/issues",
+                Map.of(),
+                List.of(release));
+        final PluginCatalog catalog = new PluginCatalog(
+                PluginCatalog.FORMAT, 2, 1L, Instant.now(), "0".repeat(64), "test-key", List.of(plugin));
+
+        final CountDownLatch downloadEntered = new CountDownLatch(1);
+        final CountDownLatch downloadBlocked = new CountDownLatch(1);
+        final PluginCatalogClient client = new PluginCatalogClient(
+                PluginCatalogClient.CATALOG_URI,
+                PluginCatalogClient.SIGNATURE_URI,
+                java.time.Duration.ofSeconds(5),
+                uri -> new java.net.HttpURLConnection(uri.toURL()) {
+                    @Override
+                    public void connect() {}
+
+                    @Override
+                    public void disconnect() {
+                        downloadBlocked.countDown();
+                    }
+
+                    @Override
+                    public boolean usingProxy() {
+                        return false;
+                    }
+
+                    @Override
+                    public int getResponseCode() {
+                        return 200;
+                    }
+
+                    @Override
+                    public long getContentLengthLong() {
+                        return jar.length;
+                    }
+
+                    @Override
+                    public java.io.InputStream getInputStream() {
+                        return new java.io.InputStream() {
+                            int pos = 0;
+
+                            @Override
+                            public int read() throws java.io.IOException {
+                                if (pos == 0) {
+                                    pos++;
+                                    return jar[0];
+                                }
+                                downloadEntered.countDown();
+                                try {
+                                    downloadBlocked.await();
+                                } catch (InterruptedException e) {
+                                    Thread.currentThread().interrupt();
+                                    throw new java.io.InterruptedIOException("Download interrupted");
+                                }
+                                throw new java.io.IOException("Stream closed");
+                            }
+                        };
+                    }
+                });
+
+        final PendingPluginOperations pending = new PendingPluginOperations(home);
+        try (var mgmt = new RuntimePluginManagementService(home, Optional::empty, List::of);
+                var market = new PluginMarketService(
+                        home,
+                        client,
+                        new PluginCatalogVerifier(),
+                        new PluginCatalogStateStore(home),
+                        pending,
+                        mgmt,
+                        Optional::empty,
+                        dev.turboism.core.FrameworkBuildInfo.current().apiVersion(),
+                        ignored -> {},
+                        offlineMetricsClient())) {
+            final DownloadControl control = new DownloadControl();
+            try {
+                final var installFuture = market.installOrUpdate(plugin, release, control, ignored -> {})
+                        .toCompletableFuture();
+                assertTrue(downloadEntered.await(5, TimeUnit.SECONDS));
+
+                // Execute a concurrent read on readExecutor; it must NOT overwrite runningTask.
+                final var snap = market.snapshot(catalog).toCompletableFuture().get(5, TimeUnit.SECONDS);
+                assertNotNull(snap);
+
+                // Close must still find and cancel the active download.
+                market.close();
+
+                final var result = installFuture.get(5, TimeUnit.SECONDS);
+                assertEquals("PLUGIN_DOWNLOAD_CANCELLED", result.code());
+                assertFalse(result.accepted());
+                assertEquals(0, pending.operations().size());
+            } finally {
+                downloadBlocked.countDown();
+            }
+        }
+    }
+
+    @Test
+    void boundedReadQueueRejectionAndCancellationWorkIndependently() throws Exception {
+        final PendingPluginOperations pending = new PendingPluginOperations(home);
+        final CountDownLatch readWorkersEntered = new CountDownLatch(2);
+        final CountDownLatch releaseHold = new CountDownLatch(1);
+
+        try (var mgmt = new RuntimePluginManagementService(home, Optional::empty, List::of);
+                var market = new PluginMarketService(
+                        home,
+                        new PluginCatalogClient(),
+                        new PluginCatalogVerifier(),
+                        new PluginCatalogStateStore(home),
+                        pending,
+                        mgmt,
+                        Optional::empty,
+                        dev.turboism.core.FrameworkBuildInfo.current().apiVersion(),
+                        dev.turboism.core.FrameworkBuildInfo.current().channel(),
+                        ignored -> {},
+                        1)) {
+
+            final var readExecutorField = PluginMarketService.class.getDeclaredField("readExecutor");
+            readExecutorField.setAccessible(true);
+            final ExecutorService readExecutor = (ExecutorService) readExecutorField.get(market);
+
+            try {
+                for (int i = 0; i < 2; i++) {
+                    readExecutor.execute(() -> {
+                        readWorkersEntered.countDown();
+                        try {
+                            releaseHold.await();
+                        } catch (InterruptedException e) {
+                            Thread.currentThread().interrupt();
+                        }
+                    });
+                }
+                assertTrue(readWorkersEntered.await(5, TimeUnit.SECONDS));
+
+                // First queued read fills the single readQueue slot.
+                final var queuedRead = market.loadReadme("dev.read.one").toCompletableFuture();
+                assertEquals(1, market.readQueueSize());
+                assertFalse(queuedRead.isDone());
+
+                // Second queued read overflows the bounded readQueue and fails deterministically.
+                final var overflowRead = market.loadReadme("dev.read.two").toCompletableFuture();
+                assertTrue(overflowRead.isDone());
+                assertTrue(overflowRead.isCompletedExceptionally());
+                final ExecutionException ex = assertThrows(ExecutionException.class, overflowRead::get);
+                assertInstanceOf(RejectedExecutionException.class, ex.getCause());
+
+                // Cancelling the queued read removes it from readQueue.
+                assertTrue(queuedRead.cancel(true));
+                assertTrue(queuedRead.isCancelled());
+                assertEquals(0, market.readQueueSize());
+            } finally {
+                releaseHold.countDown();
+            }
         }
     }
 }

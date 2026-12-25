@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.awt.Color;
@@ -27,6 +28,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.jar.JarFile;
@@ -38,6 +40,7 @@ import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.Type;
 
 /**
  * Exact-artifact admission, fail-closed rejection, and state-change elision tests for
@@ -115,18 +118,27 @@ public class ParameterRowRepaintArtifactTest {
                 final ParameterRowRepaintTransformer transformer =
                         new ParameterRowRepaintTransformer(loader, artifact, reference, target);
                 final ProtectionDomain domain = domain(artifact);
-                final byte[] transformed = transformer.transform(
-                        null, loader, target.controllerOwner(), controllerClass, domain, reference);
-                assertNotNull(transformed, version + ": " + transformer.failure());
-                assertEquals(EXPECTED_MATCHES, transformer.matches(), version);
-                assertEquals(ParameterRowRepaintTransformer.EXPECTED_SITES, transformer.sites(), version);
+                final Map<String, byte[]> transformedByClass = new LinkedHashMap<>();
+                for (final String owner : target.rewrittenOwners()) {
+                    final byte[] raw = target.controllerOwner().equals(owner) ? reference : bytes(artifact, owner);
+                    final Class<?> ownerClass = target.controllerOwner().equals(owner)
+                            ? controllerClass
+                            : Class.forName(owner.replace('/', '.'), false, loader);
+                    final byte[] transformed = transformer.transform(null, loader, owner, ownerClass, domain, raw);
+                    assertNotNull(transformed, version + " " + owner + ": " + transformer.failure());
+                    transformedByClass.put(owner.replace('/', '.'), transformed);
+                }
+                assertEquals(target.rewrittenOwners().size(), transformer.matches(), version);
+                assertEquals(target.expectedSites(), transformer.sites(), version);
                 assertNull(transformer.failure(), version);
 
                 // Verify frame verification passes in an isolated child loader before bridge resolution.
-                final InMemoryDefiningLoader frameCheck = new InMemoryDefiningLoader(
-                        loader, Map.of(target.controllerOwner().replace('/', '.'), transformed));
-                final Class<?> checked = Class.forName(target.controllerOwner().replace('/', '.'), false, frameCheck);
-                assertNotNull(checked.getDeclaredMethods(), version);
+                try (URLClassLoader frameCheck = loader(artifact.getParent(), transformedByClass)) {
+                    for (final String owner : target.rewrittenOwners()) {
+                        final Class<?> checked = Class.forName(owner.replace('/', '.'), false, frameCheck);
+                        assertNotNull(checked.getDeclaredMethods(), version + " " + owner);
+                    }
+                }
 
                 assertFailClosedRejections(loader, artifact, reference, target, domain);
 
@@ -281,9 +293,18 @@ public class ParameterRowRepaintArtifactTest {
             assertEquals(1, fixture.doubleRowRepaints());
             fixture.clearCounters();
 
-            // 7. In-progress edit disables keyform elision on each tick until endEdit settles.
+            // 7. In-progress edit rehashes on morph/keyform epoch bumps, elides unchanged edit ticks, and
+            //    reconciles once when endEdit commits.
+            final MethodHandle morphInvalidate =
+                    (MethodHandle) System.getProperties().get(ParameterRowRepaintBridge.MORPH_INVALIDATE_PROPERTY);
+            assertNotNull(morphInvalidate);
             fixture.beginInFlightEdit();
             fixture.setSecondaryMorphKey(MORPH_KEY_HALF);
+            try {
+                morphInvalidate.invokeExact();
+            } catch (final Throwable t) {
+                throw new AssertionError(t);
+            }
             assertTrue(selectionUpdate.test(args));
             assertEquals(5L, bridge.snapshot().get(STAT_KEYFORM_HASHED_PASSES));
             assertEquals(1, fixture.keyformScanCount());
@@ -291,28 +312,29 @@ public class ParameterRowRepaintArtifactTest {
             assertEquals(1, fixture.doubleRowRepaints());
             fixture.clearCounters();
 
+            // Unchanged tick during in-flight edit elides the full model scan in O(1).
             assertTrue(selectionUpdate.test(args));
-            assertEquals(6L, bridge.snapshot().get(STAT_KEYFORM_HASHED_PASSES));
-            assertEquals(1, fixture.keyformScanCount());
+            assertEquals(5L, bridge.snapshot().get(STAT_KEYFORM_HASHED_PASSES));
+            assertEquals(0, fixture.keyformScanCount());
             fixture.clearCounters();
 
             fixture.endInFlightEdit();
             assertTrue(selectionUpdate.test(args));
-            assertEquals(7L, bridge.snapshot().get(STAT_KEYFORM_HASHED_PASSES));
+            assertEquals(6L, bridge.snapshot().get(STAT_KEYFORM_HASHED_PASSES));
             assertEquals(1, fixture.keyformScanCount());
             fixture.clearCounters();
 
             // Post-edit drag resumes keyform elision immediately.
             fixture.setParamValue(0, UPDATED_PARAM_VALUE);
             assertTrue(selectionUpdate.test(args));
-            assertEquals(7L, bridge.snapshot().get(STAT_KEYFORM_HASHED_PASSES));
+            assertEquals(6L, bridge.snapshot().get(STAT_KEYFORM_HASHED_PASSES));
             assertEquals(0, fixture.keyformScanCount());
             fixture.clearCounters();
 
             // 8. Undo-capacity eviction keeps pos/size equal while replacing top GroupUndo and still invalidates.
             fixture.commitEvictingEdit(KEY_POINT_NEG_ONE);
             assertTrue(selectionUpdate.test(args));
-            assertEquals(8L, bridge.snapshot().get(STAT_KEYFORM_HASHED_PASSES));
+            assertEquals(7L, bridge.snapshot().get(STAT_KEYFORM_HASHED_PASSES));
             assertEquals(1, fixture.keyformScanCount());
             assertEquals(1, fixture.doubleResizeCount());
             fixture.clearCounters();
@@ -320,7 +342,7 @@ public class ParameterRowRepaintArtifactTest {
             // 9. Linked undo manager edit (Form Animation mode) invalidates keyform cache.
             fixture.commitLinkedEdit(KEY_POINT_ONE);
             assertTrue(selectionUpdate.test(args));
-            assertEquals(9L, bridge.snapshot().get(STAT_KEYFORM_HASHED_PASSES));
+            assertEquals(8L, bridge.snapshot().get(STAT_KEYFORM_HASHED_PASSES));
             assertEquals(1, fixture.keyformScanCount());
             fixture.clearCounters();
 
@@ -388,7 +410,7 @@ public class ParameterRowRepaintArtifactTest {
             assertEquals(1L, bridge.snapshot().get(STAT_INVALIDATIONS));
             assertTrue(selectionUpdate.test(args));
             assertEquals(2L, bridge.snapshot().get(STAT_BASELINE_PASSES));
-            assertEquals(10L, bridge.snapshot().get(STAT_KEYFORM_HASHED_PASSES));
+            assertEquals(9L, bridge.snapshot().get(STAT_KEYFORM_HASHED_PASSES));
             assertFalse(bridge.snapshot().get(STAT_RESIZED_DOUBLES) == 0L);
             fixture.clearCounters();
 
@@ -398,11 +420,11 @@ public class ParameterRowRepaintArtifactTest {
             assertTrue(selectionUpdate.test(opaqueDocArgs));
             assertTrue(signaled.getAndSet(false));
             assertEquals(3L, bridge.snapshot().get(STAT_BASELINE_PASSES));
-            assertEquals(11L, bridge.snapshot().get(STAT_KEYFORM_HASHED_PASSES));
+            assertEquals(10L, bridge.snapshot().get(STAT_KEYFORM_HASHED_PASSES));
             assertEquals(1, fixture.keyformScanCount());
             fixture.clearCounters();
             assertTrue(selectionUpdate.test(opaqueDocArgs));
-            assertEquals(12L, bridge.snapshot().get(STAT_KEYFORM_HASHED_PASSES));
+            assertEquals(11L, bridge.snapshot().get(STAT_KEYFORM_HASHED_PASSES));
             assertFalse(signaled.get());
             ParameterRowRepaintBridge.releaseRetainedState();
             assertTrue(signaled.get());
@@ -581,7 +603,7 @@ public class ParameterRowRepaintArtifactTest {
             assertNotNull(woven, () -> "transform failed on " + owner + ": " + transformer.failure());
             wovenBytecode.put(binaryName, woven);
         }
-        assertEquals(4, transformer.matches());
+        assertEquals(target.rewrittenOwners().size(), transformer.matches());
         assertEquals(target.expectedSites(), transformer.sites());
         assertNull(transformer.failure());
 
@@ -801,6 +823,253 @@ public class ParameterRowRepaintArtifactTest {
         assertEquals(List.of(0.5f), row3.getClass().getMethod("b").invoke(row3));
         assertEquals(2L, cache.cacheMisses());
         assertEquals(1L, cache.cacheHits());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void editStateElidesKeyformScansWhenNoKeyformOrMorphMutatorsFire() throws Exception {
+        final ParameterRowRepaintTarget target = ParameterRowRepaintTarget.all()
+                .get(ParameterRowRepaintTarget.all().size() - 1);
+        final InMemoryDefiningLoader wovenLoader = buildWovenSyntheticLoader(target);
+
+        try (var bridge = new ParameterRowRepaintBridge(wovenLoader, target)) {
+            bridge.install();
+            final Predicate<Object[]> selectionUpdate = (Predicate<Object[]>)
+                    System.getProperties().get(ParameterRowRepaintBridge.SELECTION_UPDATE_PROPERTY);
+            assertNotNull(selectionUpdate);
+
+            final SyntheticPaletteFixture fixture = SyntheticPaletteFixture.create(wovenLoader);
+            final Object[] args = {fixture.controller, fixture.doc, fixture.model};
+
+            assertTrue(selectionUpdate.test(args));
+            assertEquals(1L, bridge.snapshot().get(STAT_KEYFORM_HASHED_PASSES));
+            assertEquals(0L, bridge.snapshot().get(STAT_KEYFORM_ELIDED_PASSES));
+            fixture.clearCounters();
+
+            // Active edit with open GroupUndo: parameter value drags still repaint row 0 while eliding keyform scans.
+            fixture.beginInFlightEdit();
+            for (int step = 0; step < PURE_DRAG_PASSES; step++) {
+                fixture.setParamValue(0, UPDATED_PARAM_VALUE + step * DRAG_DELTA);
+                assertTrue(selectionUpdate.test(args));
+                assertEquals(1, fixture.rowRepaints(0));
+                assertEquals(0, fixture.keyformScanCount());
+                fixture.clearCounters();
+            }
+            assertEquals(1L, bridge.snapshot().get(STAT_KEYFORM_HASHED_PASSES));
+            assertEquals(PURE_DRAG_PASSES, bridge.snapshot().get(STAT_KEYFORM_ELIDED_PASSES));
+
+            // Open undo transaction alone (editing == false, currentUndo != null) also elides unchanged scans.
+            SyntheticPaletteFixture.setField(fixture.editMode, "editing", Boolean.FALSE);
+            assertTrue(selectionUpdate.test(args));
+            assertEquals(1L, bridge.snapshot().get(STAT_KEYFORM_HASHED_PASSES));
+            assertEquals(PURE_DRAG_PASSES + 1L, bridge.snapshot().get(STAT_KEYFORM_ELIDED_PASSES));
+            assertEquals(0, fixture.keyformScanCount());
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void editStateRehashesImmediatelyAfterWovenKeyformAndMorphMutations() throws Exception {
+        final ParameterRowRepaintTarget target = ParameterRowRepaintTarget.all()
+                .get(ParameterRowRepaintTarget.all().size() - 1);
+        final InMemoryDefiningLoader wovenLoader = buildWovenSyntheticLoader(target);
+
+        try (var bridge = new ParameterRowRepaintBridge(wovenLoader, target)) {
+            bridge.install();
+            final Predicate<Object[]> selectionUpdate = (Predicate<Object[]>)
+                    System.getProperties().get(ParameterRowRepaintBridge.SELECTION_UPDATE_PROPERTY);
+            final AtomicLong gridEpoch =
+                    (AtomicLong) System.getProperties().get(ParameterRowRepaintBridge.KEYFORM_GRID_EPOCH_PROPERTY);
+            assertNotNull(selectionUpdate);
+            assertNotNull(gridEpoch);
+
+            final SyntheticPaletteFixture fixture = SyntheticPaletteFixture.create(wovenLoader);
+            final Object[] args = {fixture.controller, fixture.doc, fixture.model};
+
+            assertTrue(selectionUpdate.test(args));
+            assertEquals(1L, bridge.snapshot().get(STAT_KEYFORM_HASHED_PASSES));
+            fixture.clearCounters();
+
+            fixture.beginInFlightEdit();
+            assertTrue(selectionUpdate.test(args));
+            assertEquals(1L, bridge.snapshot().get(STAT_KEYFORM_HASHED_PASSES));
+            assertEquals(0, fixture.keyformScanCount());
+            fixture.clearCounters();
+
+            // 1. Woven KeyformBindingSource.setKeys increments epoch and immediately rehashes + resizes double row.
+            final Object ctrlSrc = SyntheticPaletteFixture.getField(fixture.objOne, "source");
+            final Object grid = SyntheticPaletteFixture.getField(ctrlSrc, "grid");
+            final List<Object> bindings = (List<Object>) SyntheticPaletteFixture.getField(grid, "bindings");
+            final Object secBinding = bindings.get(0);
+            final long epochBeforeBinding = gridEpoch.get();
+            secBinding
+                    .getClass()
+                    .getMethod("setKeys", List.class)
+                    .invoke(secBinding, List.of(KEY_POINT_ZERO, KEY_POINT_ONE));
+            assertTrue(gridEpoch.get() > epochBeforeBinding);
+
+            assertTrue(selectionUpdate.test(args));
+            assertEquals(2L, bridge.snapshot().get(STAT_KEYFORM_HASHED_PASSES));
+            assertEquals(1, fixture.keyformScanCount());
+            assertEquals(1, fixture.doubleResizeCount());
+            assertEquals(1, fixture.doubleRowRepaints());
+            fixture.clearCounters();
+
+            // Next unchanged edit tick elides again.
+            assertTrue(selectionUpdate.test(args));
+            assertEquals(2L, bridge.snapshot().get(STAT_KEYFORM_HASHED_PASSES));
+            assertEquals(0, fixture.keyformScanCount());
+            fixture.clearCounters();
+
+            // 2. Woven KeyformGridSource.addKeyformBinding increments epoch and triggers immediate rehash.
+            final Object extraBinding = SyntheticPaletteFixture.instantiate(
+                    wovenLoader, "com.live2d.cubism.doc.model.interpolator.KeyformBindingSource");
+            SyntheticPaletteFixture.setField(extraBinding, "guid", fixture.paramGuids.get(0));
+            SyntheticPaletteFixture.setField(extraBinding, "keys", List.of(KEY_POINT_ZERO));
+            final long epochBeforeGrid = gridEpoch.get();
+            grid.getClass()
+                    .getMethod(
+                            "addKeyformBinding",
+                            Class.forName(
+                                    "com.live2d.cubism.doc.model.interpolator.KeyformBindingSource",
+                                    false,
+                                    wovenLoader))
+                    .invoke(grid, extraBinding);
+            assertTrue(gridEpoch.get() > epochBeforeGrid);
+
+            assertTrue(selectionUpdate.test(args));
+            assertEquals(3L, bridge.snapshot().get(STAT_KEYFORM_HASHED_PASSES));
+            assertEquals(1, fixture.keyformScanCount());
+            assertEquals(1, fixture.rowRepaints(0));
+            fixture.clearCounters();
+
+            assertTrue(selectionUpdate.test(args));
+            assertEquals(3L, bridge.snapshot().get(STAT_KEYFORM_HASHED_PASSES));
+            assertEquals(0, fixture.keyformScanCount());
+            fixture.clearCounters();
+
+            // 3. Woven KeyFormMorphTarget.setParameterAndKeyValue invalidates morphEpoch and triggers immediate rehash.
+            fixture.secMorphTarget
+                    .getClass()
+                    .getMethod(
+                            "setParameterAndKeyValue",
+                            Class.forName("com.live2d.type.CParameterGuid", false, wovenLoader),
+                            Float.class)
+                    .invoke(fixture.secMorphTarget, fixture.paramGuids.get(1), MORPH_KEY_HALF);
+            assertTrue(selectionUpdate.test(args));
+            assertEquals(4L, bridge.snapshot().get(STAT_KEYFORM_HASHED_PASSES));
+            assertEquals(1, fixture.keyformScanCount());
+            assertEquals(1, fixture.doubleResizeCount());
+            assertEquals(1, fixture.doubleRowRepaints());
+            fixture.clearCounters();
+
+            assertTrue(selectionUpdate.test(args));
+            assertEquals(4L, bridge.snapshot().get(STAT_KEYFORM_HASHED_PASSES));
+            assertEquals(0, fixture.keyformScanCount());
+            fixture.clearCounters();
+
+            // 4. Woven ExtendedKeyFormMorphTargetSet.clear increments epoch and triggers immediate rehash.
+            final Object extMorphSet = SyntheticPaletteFixture.instantiate(
+                    wovenLoader,
+                    "com.live2d.cubism.doc.model.morphTarget.extendedInterpolation.ExtendedKeyFormMorphTargetSet");
+            SyntheticPaletteFixture.setField(extMorphSet, "morphTargets", new ArrayList<>());
+            SyntheticPaletteFixture.setField(ctrlSrc, "extMorphSet", extMorphSet);
+            final Class<?> extInterpClass = Class.forName(
+                    "com.live2d.cubism.doc.model.interpolator.extendedInterpolation.CExtendedInterpolationExtension",
+                    false,
+                    wovenLoader);
+            final long epochBeforeExt = gridEpoch.get();
+            extMorphSet.getClass().getMethod("clear", extInterpClass).invoke(extMorphSet, new Object[] {null});
+            assertTrue(gridEpoch.get() > epochBeforeExt);
+
+            assertTrue(selectionUpdate.test(args));
+            assertEquals(5L, bridge.snapshot().get(STAT_KEYFORM_HASHED_PASSES));
+            assertEquals(1, fixture.keyformScanCount());
+            fixture.clearCounters();
+
+            // 5. Committing the edit reconciles once even without further epoch increments.
+            fixture.endInFlightEdit();
+            assertTrue(selectionUpdate.test(args));
+            assertEquals(6L, bridge.snapshot().get(STAT_KEYFORM_HASHED_PASSES));
+            assertEquals(1, fixture.keyformScanCount());
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void editStateFailsClosedToFullRehashWhenEpochSlotIsAbsent() throws Exception {
+        final Map<String, byte[]> stubBytecode = buildSyntheticHostClasses();
+        final InMemoryDefiningLoader syntheticLoader =
+                new InMemoryDefiningLoader(getClass().getClassLoader(), stubBytecode);
+        final ParameterRowRepaintTarget target = new ParameterRowRepaintTarget(
+                ReviewedHostArtifacts.CUBISM_5_3_04,
+                ReviewedHostArtifacts.CUBISM_5_3_04_VERSION,
+                TEST_SYNTHETIC_CONTROLLER,
+                TEST_HIGHLIGHT_FIELD,
+                TEST_SHOW_KEYFORMS_METHOD);
+
+        try (var bridge = new ParameterRowRepaintBridge(syntheticLoader, target)) {
+            bridge.install();
+            final Predicate<Object[]> selectionUpdate = (Predicate<Object[]>)
+                    System.getProperties().get(ParameterRowRepaintBridge.SELECTION_UPDATE_PROPERTY);
+            final Object savedSlot =
+                    System.getProperties().remove(ParameterRowRepaintBridge.KEYFORM_GRID_EPOCH_PROPERTY);
+            assertNotNull(savedSlot);
+            try {
+                final SyntheticPaletteFixture fixture = SyntheticPaletteFixture.create(syntheticLoader);
+                final Object[] args = {fixture.controller, fixture.doc, fixture.model};
+
+                assertTrue(selectionUpdate.test(args));
+                assertEquals(1L, bridge.snapshot().get(STAT_KEYFORM_HASHED_PASSES));
+                fixture.clearCounters();
+
+                fixture.beginInFlightEdit();
+                for (int tick = 0; tick < 3; tick++) {
+                    assertTrue(selectionUpdate.test(args));
+                    assertEquals(2L + tick, bridge.snapshot().get(STAT_KEYFORM_HASHED_PASSES));
+                    assertEquals(1, fixture.keyformScanCount());
+                    fixture.clearCounters();
+                }
+
+                // Restoring the epoch slot re-enables edit-state elision after one re-sync pass.
+                System.getProperties().put(ParameterRowRepaintBridge.KEYFORM_GRID_EPOCH_PROPERTY, savedSlot);
+                assertTrue(selectionUpdate.test(args));
+                assertEquals(5L, bridge.snapshot().get(STAT_KEYFORM_HASHED_PASSES));
+                assertEquals(1, fixture.keyformScanCount());
+                fixture.clearCounters();
+
+                assertTrue(selectionUpdate.test(args));
+                assertEquals(5L, bridge.snapshot().get(STAT_KEYFORM_HASHED_PASSES));
+                assertEquals(0, fixture.keyformScanCount());
+            } finally {
+                System.getProperties().put(ParameterRowRepaintBridge.KEYFORM_GRID_EPOCH_PROPERTY, savedSlot);
+            }
+        }
+    }
+
+    private InMemoryDefiningLoader buildWovenSyntheticLoader(final ParameterRowRepaintTarget target) throws Exception {
+        final Map<String, byte[]> stubBytecode = buildSyntheticHostClasses();
+        final byte[] controllerRefBytes = buildSyntheticControllerWithUpdate(stubBytecode, target);
+        stubBytecode.put(target.controllerOwner().replace('/', '.'), controllerRefBytes);
+        final InMemoryDefiningLoader loader =
+                new InMemoryDefiningLoader(getClass().getClassLoader(), stubBytecode);
+        final Path fakeArtifact = Path.of("synthetic-cubism.jar");
+        final ParameterRowRepaintTransformer transformer =
+                new ParameterRowRepaintTransformer(loader, fakeArtifact, controllerRefBytes, target);
+        final ProtectionDomain domain = domain(fakeArtifact);
+        final Map<String, byte[]> wovenBytecode = new LinkedHashMap<>(stubBytecode);
+        for (final String owner : target.rewrittenOwners()) {
+            final String binaryName = owner.replace('/', '.');
+            final byte[] raw = stubBytecode.get(binaryName);
+            assertNotNull(raw, "missing synthetic owner " + binaryName);
+            final byte[] woven = transformer.transform(null, loader, owner, null, domain, raw);
+            assertNotNull(woven, () -> "transform failed on " + owner + ": " + transformer.failure());
+            wovenBytecode.put(binaryName, woven);
+        }
+        assertEquals(target.rewrittenOwners().size(), transformer.matches());
+        assertEquals(target.expectedSites(), transformer.sites());
+        assertNull(transformer.failure());
+        return new InMemoryDefiningLoader(getClass().getClassLoader(), wovenBytecode);
     }
 
     @Test
@@ -1205,7 +1474,7 @@ public class ParameterRowRepaintArtifactTest {
                         Files.write(outFile, woven);
                         manifestLines.add(target.version() + "\t" + jarPath + "\t" + patchDir + "\t" + owner);
                     }
-                    assertEquals(4, transformer.matches(), target.version());
+                    assertEquals(target.rewrittenOwners().size(), transformer.matches(), target.version());
                     assertEquals(target.expectedSites(), transformer.sites(), target.version());
                     assertNull(transformer.failure(), target.version());
                 }
@@ -1550,6 +1819,10 @@ public class ParameterRowRepaintArtifactTest {
     }
 
     private static URLClassLoader loader(final Path directory) throws Exception {
+        return loader(directory, Map.of());
+    }
+
+    private static URLClassLoader loader(final Path directory, final Map<String, byte[]> overrides) throws Exception {
         final List<URL> urls = new ArrayList<>();
         try (var files = Files.walk(directory, JAR_WALK_DEPTH)) {
             for (final Path path :
@@ -1558,7 +1831,7 @@ public class ParameterRowRepaintArtifactTest {
             }
         }
         return new ChildFirstHostClassLoader(
-                urls.toArray(URL[]::new), ParameterRowRepaintArtifactTest.class.getClassLoader());
+                urls.toArray(URL[]::new), ParameterRowRepaintArtifactTest.class.getClassLoader(), overrides);
     }
 
     private static byte[] bytes(final Path artifact, final String owner) throws Exception {
@@ -1645,6 +1918,20 @@ public class ParameterRowRepaintArtifactTest {
                 "com/live2d/cubism/doc/model/ACForm",
                 "java/lang/Object",
                 cw -> addDefaultInit(cw, "java/lang/Object"));
+        defineSimpleClass(
+                out,
+                "com/live2d/cubism/doc/model/interpolator/extendedInterpolation/CExtendedInterpolationExtension",
+                "java/lang/Object",
+                cw -> addDefaultInit(cw, "java/lang/Object"));
+        for (final Type argType : Type.getArgumentTypes(OptimizationHostNames.KEYFORM_GRID_MUTATOR_DESCRIPTORS)) {
+            if (argType.getSort() == Type.OBJECT) {
+                final String internalName = argType.getInternalName();
+                if (internalName.startsWith("com/live2d/") && !out.containsKey(internalName.replace('/', '.'))) {
+                    defineSimpleClass(
+                            out, internalName, "java/lang/Object", cw -> addDefaultInit(cw, "java/lang/Object"));
+                }
+            }
+        }
 
         defineSimpleClass(out, "com/live2d/cubism/doc/model/id/CParameterId", "java/lang/Object", cw -> {
             cw.visitField(Opcodes.ACC_PUBLIC, "id", "Ljava/lang/String;", null, null)
@@ -2020,6 +2307,23 @@ public class ParameterRowRepaintArtifactTest {
                             "keys",
                             "Ljava/util/List;",
                             Opcodes.ARETURN);
+                    final MethodVisitor setKeys =
+                            cw.visitMethod(Opcodes.ACC_PUBLIC, "setKeys", "(Ljava/util/List;)V", null, null);
+                    setKeys.visitCode();
+                    setKeys.visitVarInsn(Opcodes.ALOAD, 0);
+                    setKeys.visitVarInsn(Opcodes.ALOAD, 1);
+                    setKeys.visitFieldInsn(
+                            Opcodes.PUTFIELD,
+                            "com/live2d/cubism/doc/model/interpolator/KeyformBindingSource",
+                            "keys",
+                            "Ljava/util/List;");
+                    setKeys.visitInsn(Opcodes.RETURN);
+                    setKeys.visitMaxs(2, 2);
+                    setKeys.visitEnd();
+                    addVoidNoopMethod(
+                            cw,
+                            ParameterRowRepaintTarget.REINIT_METHOD,
+                            ParameterRowRepaintTarget.KEYFORM_REINIT_DESCRIPTOR);
                 });
 
         defineSimpleClass(out, "com/live2d/cubism/doc/model/interpolator/KeyformGridSource", "java/lang/Object", cw -> {
@@ -2053,6 +2357,29 @@ public class ParameterRowRepaintArtifactTest {
             getBindings.visitInsn(Opcodes.ARETURN);
             getBindings.visitMaxs(3, 1);
             getBindings.visitEnd();
+            for (final Map.Entry<String, String> entry :
+                    ParameterRowRepaintTarget.KEYFORM_GRID_MUTATOR_DESCRIPTORS.entrySet()) {
+                if ("addKeyformBinding".equals(entry.getKey())) {
+                    final MethodVisitor addBinding =
+                            cw.visitMethod(Opcodes.ACC_PUBLIC, entry.getKey(), entry.getValue(), null, null);
+                    addBinding.visitCode();
+                    addBinding.visitVarInsn(Opcodes.ALOAD, 0);
+                    addBinding.visitFieldInsn(
+                            Opcodes.GETFIELD,
+                            "com/live2d/cubism/doc/model/interpolator/KeyformGridSource",
+                            "bindings",
+                            "Ljava/util/List;");
+                    addBinding.visitVarInsn(Opcodes.ALOAD, 1);
+                    addBinding.visitMethodInsn(
+                            Opcodes.INVOKEINTERFACE, "java/util/List", "add", "(Ljava/lang/Object;)Z", true);
+                    addBinding.visitInsn(Opcodes.POP);
+                    addBinding.visitInsn(Opcodes.RETURN);
+                    addBinding.visitMaxs(2, 2);
+                    addBinding.visitEnd();
+                } else {
+                    addVoidNoopMethod(cw, entry.getKey(), entry.getValue());
+                }
+            }
         });
 
         defineInterface(out, "com/live2d/cubism/doc/model/morphTarget/IKeyFormMorphTarget", cw -> {
@@ -2447,6 +2774,10 @@ public class ParameterRowRepaintArtifactTest {
                             "morphTargets",
                             "Ljava/util/List;",
                             Opcodes.ARETURN);
+                    for (final Map.Entry<String, String> entry :
+                            ParameterRowRepaintTarget.EXT_MORPH_TARGET_SET_MUTATOR_DESCRIPTORS.entrySet()) {
+                        addVoidNoopMethod(cw, entry.getKey(), entry.getValue());
+                    }
                 });
 
         defineSimpleClass(out, "com/live2d/cubism/doc/model/ACParameterControllableSource", "java/lang/Object", cw -> {
@@ -3431,8 +3762,11 @@ public class ParameterRowRepaintArtifactTest {
     }
 
     private static final class ChildFirstHostClassLoader extends URLClassLoader {
-        ChildFirstHostClassLoader(final URL[] urls, final ClassLoader parent) {
+        private final Map<String, byte[]> overrides;
+
+        ChildFirstHostClassLoader(final URL[] urls, final ClassLoader parent, final Map<String, byte[]> overrides) {
             super(urls, parent);
+            this.overrides = overrides;
         }
 
         @Override
@@ -3440,17 +3774,25 @@ public class ParameterRowRepaintArtifactTest {
                 throws ClassNotFoundException {
             Class<?> loaded = findLoadedClass(name);
             if (loaded == null) {
-                if (name.startsWith("com.live2d.")) {
-                    try {
-                        loaded = findClass(name);
-                    } catch (final ClassNotFoundException ignored) {
+                final byte[] overridden = overrides.get(name);
+                if (overridden != null) {
+                    loaded = defineClass(name, overridden, 0, overridden.length);
+                } else if (name.startsWith("com.live2d.")) {
+                    if (!overrides.isEmpty()) {
+                        loaded = defineUnsignedFromResource(name);
+                    }
+                    if (loaded == null) {
                         try {
-                            loaded = super.loadClass(name, false);
-                        } catch (final ClassNotFoundException absent) {
-                            if (name.startsWith("org.jdom.")) {
-                                loaded = defineStubClass(name);
-                            } else {
-                                throw absent;
+                            loaded = findClass(name);
+                        } catch (final ClassNotFoundException ignored) {
+                            try {
+                                loaded = super.loadClass(name, false);
+                            } catch (final ClassNotFoundException absent) {
+                                if (name.startsWith("org.jdom.")) {
+                                    loaded = defineStubClass(name);
+                                } else {
+                                    throw absent;
+                                }
                             }
                         }
                     }
@@ -3470,6 +3812,19 @@ public class ParameterRowRepaintArtifactTest {
                 resolveClass(loaded);
             }
             return loaded;
+        }
+
+        private Class<?> defineUnsignedFromResource(final String binaryName) {
+            final var stream = getResourceAsStream(binaryName.replace('.', '/') + TEST_CLASS_SUFFIX);
+            if (stream == null) {
+                return null;
+            }
+            try (stream) {
+                final byte[] raw = stream.readAllBytes();
+                return defineClass(binaryName, raw, 0, raw.length);
+            } catch (final java.io.IOException e) {
+                return null;
+            }
         }
 
         private Class<?> defineStubClass(final String binaryName) {

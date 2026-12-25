@@ -637,7 +637,250 @@ class EditorMocExportAccessTest {
                 Image.class,
                 "raster",
                 "()Ljava/awt/image/BufferedImage;"));
+        out.add(method(
+                EditorMocExportSelectorContract.WRITABLE_IMAGE_CREATE_REDUCED_ALIAS,
+                Image.class,
+                "createReduced",
+                "(II)" + type(Image.class)));
+        out.add(method(EditorMocExportSelectorContract.WRITABLE_IMAGE_FLUSH_ALIAS, Image.class, "flush", "()V"));
+        out.add(StaticSelector.field(
+                EditorMocExportSelectorContract.EXPORT_TYPE_SDK_ALIAS,
+                internal(ExportType.class),
+                "SDK",
+                type(ExportType.class),
+                9));
+        out.add(StaticSelector.field(
+                EditorMocExportSelectorContract.EXPORT_TYPE_NIZIMA_ALIAS,
+                internal(ExportType.class),
+                "NIZIMA",
+                type(ExportType.class),
+                9));
+        out.add(method(
+                EditorMocExportSelectorContract.MODEL_VIEWER_SETTING_ALIAS,
+                Source.class,
+                "modelViewerSetting",
+                "()" + type(ModelViewerSetting.class)));
+        out.add(method(
+                EditorMocExportSelectorContract.TRACK_CURSOR_SETTINGS_ALIAS,
+                ModelViewerSetting.class,
+                "trackCursorSettings",
+                "()Ljava/util/List;"));
+        out.add(method(
+                EditorMocExportSelectorContract.TRACK_CURSOR_GUID_ALIAS,
+                TrackCursorSetting.class,
+                "guid",
+                "()Ljava/lang/String;"));
+        out.add(method(
+                EditorMocExportSelectorContract.TRACK_CURSOR_VALUE_ALIAS,
+                TrackCursorSetting.class,
+                "value",
+                "()" + type(TrackCursorAxis.class)));
+        out.add(method(
+                EditorMocExportSelectorContract.TRACK_CURSOR_WEIGHT_ALIAS, TrackCursorSetting.class, "weight", "()F"));
+        out.add(method(
+                EditorMocExportSelectorContract.PARAMETER_SOURCE_SET_ALIAS,
+                Source.class,
+                "parameterSourceSet",
+                "()" + type(ParameterSourceSet.class)));
+        out.add(method(
+                EditorMocExportSelectorContract.PARAMETER_SOURCE_SET_GET_ALIAS,
+                ParameterSourceSet.class,
+                "get",
+                "(Ljava/lang/String;)" + type(ParameterSource.class)));
+        out.add(method(
+                EditorMocExportSelectorContract.PARAMETER_SOURCE_ID_ALIAS,
+                ParameterSource.class,
+                "id",
+                "()" + type(HitAreaId.class)));
         return out;
+    }
+
+    @Test
+    void scalesTexturesDynamicallyAndFlushesOnlyReducedCopies() {
+        var source = new Source();
+        source.result.images.clear();
+        var original = new Image(4, 4, 0xff112233);
+        source.result.images.add(original);
+        var settings = SETTINGS.toBuilder()
+                .includeModelJson(true)
+                .textureScale(2)
+                .exportType(Optional.of(dev.turboism.sdk.cubism.model.CubismMocExportType.SDK))
+                .build();
+        var export = access("5.3.05", true, false).exportMoc("hero", source, source.current, settings);
+        assertEquals(1, export.textures().size());
+        assertEquals(2, export.textures().get(0).width());
+        assertEquals(2, export.textures().get(0).height());
+        assertEquals(0, original.flushes, "Borrowed native texture must never be flushed");
+        assertNotNull(original.lastReduced);
+        assertEquals(1, original.lastReduced.flushes, "Newly allocated reduced copy must be flushed");
+        assertEquals(List.of("hero.2/texture_00.png"), ModelJsonBuilder.lastCreated.textures);
+    }
+
+    @Test
+    void supportsNizimaExportTypeAndFailsClosedWhenExportTypeAliasAbsent() {
+        var source = new Source();
+        var nizimaSettings = SETTINGS.toBuilder()
+                .includeModelJson(true)
+                .exportType(Optional.of(dev.turboism.sdk.cubism.model.CubismMocExportType.NIZIMA))
+                .build();
+        access("5.3.05", true, false).exportMoc("hero", source, source.current, nizimaSettings);
+        assertEquals(
+                List.of("textures/texture_00.png", "textures/texture_01.png"), ModelJsonBuilder.lastCreated.textures);
+
+        var withoutNizima = selectors("5.3.05").stream()
+                .filter(s -> !s.alias().equals(EditorMocExportSelectorContract.EXPORT_TYPE_NIZIMA_ALIAS))
+                .toList();
+        var restrictedResolver = TestVerifiedResolvers.create(
+                "5.3.05",
+                EditorMocExportSelectorContract.ADAPTER_SLICE_ID,
+                Set.of(
+                        EditorMocExportSelectorContract.CAPABILITY_ID,
+                        EditorMocExportSelectorContract.DISPLAY_INFO_CAPABILITY_ID),
+                withoutNizima,
+                Source.class.getClassLoader());
+        assertThrows(
+                UnsupportedOperationException.class,
+                () -> new EditorMocExportAccess(restrictedResolver)
+                        .exportMoc("hero", source, source.current, nizimaSettings));
+    }
+
+    @Test
+    void passesIgnorePhysicsFpsAndIncludeArtMeshNamesInDisplayInfoAndFailsClosedOnLegacyDisplayInfo() {
+        var source = new Source();
+        DisplayInfoFormatter.lastIncludeArtMeshes = null;
+        var settings = SETTINGS.toBuilder()
+                .includePhysicsJson(true)
+                .ignorePhysicsFps(true)
+                .includeArtMeshDisplayInfo(true)
+                .includeArtMeshNamesInDisplayInfo(false)
+                .build();
+        var export = access("5.3.05", true, false).exportMoc("hero", source, source.current, settings);
+        assertTrue(export.physicsJson().isPresent());
+        assertTrue(export.displayInfoJson().isPresent());
+        assertEquals(Boolean.TRUE, source.physicsSet.lastIgnoreFps);
+        assertEquals(Boolean.FALSE, DisplayInfoFormatter.lastIncludeArtMeshes);
+
+        var legacySelectors = selectors("5.3.04").stream()
+                .map(s -> s.alias().equals(EditorMocExportSelectorContract.DISPLAY_INFO_FORMAT_ALIAS)
+                        ? method(
+                                EditorMocExportSelectorContract.DISPLAY_INFO_FORMAT_ALIAS,
+                                DisplayInfoFormatter.class,
+                                "formatLegacy",
+                                "(" + type(Result.class) + "Z)Ljava/lang/String;")
+                        : s)
+                .toList();
+        var legacyResolver = TestVerifiedResolvers.create(
+                "5.3.04",
+                EditorMocExportSelectorContract.ADAPTER_SLICE_ID,
+                Set.of(
+                        EditorMocExportSelectorContract.CAPABILITY_ID,
+                        EditorMocExportSelectorContract.DISPLAY_INFO_CAPABILITY_ID),
+                legacySelectors,
+                Source.class.getClassLoader());
+        assertThrows(
+                UnsupportedOperationException.class,
+                () -> new EditorMocExportAccess(legacyResolver).exportMoc("hero", source, source.current, settings));
+    }
+
+    @Test
+    void exportsTrackCursorJsonAndReferencesItInModelJsonAndFailsClosedWhenAliasesMissing() {
+        var source = new Source();
+        var settings = SETTINGS.toBuilder()
+                .includeModelJson(true)
+                .includeTrackCursorJson(true)
+                .build();
+        var export = access("5.3.05", true, false).exportMoc("hero", source, source.current, settings);
+        assertTrue(export.trackCursorJson().isPresent());
+        var parsedTrack =
+                dev.turboism.sdk.json.Json.parseObject(export.trackCursorJson().get());
+        var list = (List<?>) parsedTrack.get("ParameterSetting");
+        assertEquals(1, list.size());
+        var entry = (java.util.Map<?, ?>) list.get(0);
+        assertEquals("ParamAngleX", entry.get("Id"));
+        assertEquals("X", entry.get("Setting"));
+        assertEquals(1.0, ((Number) entry.get("Weight")).doubleValue(), 1e-6);
+
+        var parsedModel =
+                dev.turboism.sdk.json.Json.parseObject(export.modelJson().orElseThrow());
+        var refs = (java.util.Map<?, ?>) parsedModel.get("FileReferences");
+        assertEquals("hero.ctc3.json", refs.get("TrackCursorInfo"));
+
+        var withoutTrack = selectors("5.3.05").stream()
+                .filter(s -> !s.alias().equals(EditorMocExportSelectorContract.TRACK_CURSOR_SETTINGS_ALIAS))
+                .toList();
+        var restrictedResolver = TestVerifiedResolvers.create(
+                "5.3.05",
+                EditorMocExportSelectorContract.ADAPTER_SLICE_ID,
+                Set.of(
+                        EditorMocExportSelectorContract.CAPABILITY_ID,
+                        EditorMocExportSelectorContract.DISPLAY_INFO_CAPABILITY_ID),
+                withoutTrack,
+                Source.class.getClassLoader());
+        assertThrows(
+                UnsupportedOperationException.class,
+                () -> new EditorMocExportAccess(restrictedResolver)
+                        .exportMoc("hero", source, source.current, settings));
+    }
+
+    public enum ExportType {
+        SDK,
+        NIZIMA
+    }
+
+    public enum TrackCursorAxis {
+        X,
+        Y,
+        NONE
+    }
+
+    public static final class TrackCursorSetting {
+        private final String guid;
+        private final TrackCursorAxis value;
+        private final float weight;
+
+        TrackCursorSetting(String guid, TrackCursorAxis value, float weight) {
+            this.guid = guid;
+            this.value = value;
+            this.weight = weight;
+        }
+
+        public String guid() {
+            return guid;
+        }
+
+        public TrackCursorAxis value() {
+            return value;
+        }
+
+        public float weight() {
+            return weight;
+        }
+    }
+
+    public static final class ModelViewerSetting {
+        final List<TrackCursorSetting> settings = List.of(new TrackCursorSetting("guid-1", TrackCursorAxis.X, 1.0f));
+
+        public List<TrackCursorSetting> trackCursorSettings() {
+            return settings;
+        }
+    }
+
+    public static final class ParameterSource {
+        private final HitAreaId id;
+
+        ParameterSource(String id) {
+            this.id = new HitAreaId(id);
+        }
+
+        public HitAreaId id() {
+            return id;
+        }
+    }
+
+    public static final class ParameterSourceSet {
+        public ParameterSource get(String guid) {
+            return "guid-1".equals(guid) ? new ParameterSource("ParamAngleX") : null;
+        }
     }
 
     public enum Format {
@@ -773,8 +1016,11 @@ class EditorMocExportAccessTest {
     }
 
     public static final class PhysicsSet {
+        Boolean lastIgnoreFps;
+
         public Object verified(Source source, boolean flag) {
             assertNotNull(source);
+            lastIgnoreFps = flag;
             return new Object();
         }
     }
@@ -834,6 +1080,8 @@ class EditorMocExportAccessTest {
                 List.of(new HitAreaMesh("ArtMeshBody", "Body"), new HitAreaMesh("HitAreaHead", "Head"));
         final ModelInfo modelInfo = new ModelInfo();
         final MotionSyncSet motionSyncSet = new MotionSyncSet();
+        final ModelViewerSetting modelViewerSetting = new ModelViewerSetting();
+        final ParameterSourceSet parameterSourceSet = new ParameterSourceSet();
         final Result result = new Result();
         ModelJsonBuilder lastModelJsonBuilder;
         Settings settings;
@@ -869,6 +1117,14 @@ class EditorMocExportAccessTest {
 
         public MotionSyncSet motionSyncSet() {
             return motionSyncSet;
+        }
+
+        public ModelViewerSetting modelViewerSetting() {
+            return modelViewerSetting;
+        }
+
+        public ParameterSourceSet parameterSourceSet() {
+            return parameterSourceSet;
         }
     }
 
@@ -906,10 +1162,12 @@ class EditorMocExportAccessTest {
     }
 
     public static final class DisplayInfoFormatter {
+        static volatile Boolean lastIncludeArtMeshes;
+
         public String format(Result exportedModel, boolean includeArtMeshes, boolean prettyPrint) {
             assertTrue(SwingUtilities.isEventDispatchThread());
             assertNotNull(exportedModel);
-            assertTrue(includeArtMeshes);
+            lastIncludeArtMeshes = includeArtMeshes;
             assertTrue(prettyPrint);
             return DISPLAY_INFO;
         }
@@ -923,13 +1181,26 @@ class EditorMocExportAccessTest {
     }
 
     public static final class Image {
-        int width = 1;
-        int height = 1;
+        int width;
+        int height;
         int reads;
-        final BufferedImage raster = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
+        int flushes;
+        Image lastReduced;
+        final BufferedImage raster;
 
         Image(int pixel) {
-            raster.setRGB(0, 0, pixel);
+            this(1, 1, pixel);
+        }
+
+        Image(int width, int height, int pixel) {
+            this.width = width;
+            this.height = height;
+            this.raster = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+            for (int y = 0; y < height; y++) {
+                for (int x = 0; x < width; x++) {
+                    this.raster.setRGB(x, y, pixel);
+                }
+            }
         }
 
         public int width() {
@@ -947,6 +1218,16 @@ class EditorMocExportAccessTest {
 
         public BufferedImage raster() {
             return raster;
+        }
+
+        public Image createReduced(int scale, int mode) {
+            assertEquals(0, mode);
+            lastReduced = new Image(Math.max(1, width / scale), Math.max(1, height / scale), raster.getRGB(0, 0));
+            return lastReduced;
+        }
+
+        public void flush() {
+            flushes++;
         }
     }
 }

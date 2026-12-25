@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.turboism.plugin.historypanel.service.HistoryPanelService;
 import dev.turboism.sdk.cubism.history.CubismHistory;
 import dev.turboism.sdk.cubism.history.HistoryAction;
+import dev.turboism.sdk.cubism.history.HistoryChange;
 import dev.turboism.sdk.cubism.history.HistoryEntry;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import dev.turboism.sdk.cubism.history.HistoryEntryId;
@@ -17,11 +18,17 @@ import dev.turboism.sdk.cubism.history.HistorySnapshot;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
 import dev.turboism.sdk.cubism.history.HistoryVocabulary;
 import dev.turboism.sdk.i18n.PluginLocalization;
+import dev.turboism.sdk.plugin.DisposableScope;
 import dev.turboism.sdk.plugin.PluginLogger;
+import dev.turboism.sdk.plugin.PluginServiceDirectory;
+import dev.turboism.sdk.plugin.PluginServices;
 import dev.turboism.sdk.task.FixedDelayTaskRequest;
 import dev.turboism.sdk.task.PluginTaskRequest;
 import dev.turboism.sdk.task.PluginTaskScheduler;
 import dev.turboism.sdk.task.TaskSubmission;
+import dev.turboism.sdk.ui.UiHostCapabilityService;
+import dev.turboism.test.action.RecordingActionRegistry;
+import dev.turboism.test.plugin.FakePluginContext;
 import dev.turboism.test.ui.RecordingUiHost;
 import java.io.IOException;
 import java.io.InputStream;
@@ -264,6 +271,117 @@ class HistoryPanelI18nTest {
         assertEquals("203 条", chinese.format(new Object[] {203}));
     }
 
+    @Test
+    void namedMultiChangeFullEntryRendersConciseSemanticActionAndCountInEveryLocale() throws IOException {
+        for (final String id : CATALOGS.keySet()) {
+            final Properties catalog = readCatalog(id);
+            final Locale locale = "messages".equals(id) ? Locale.ENGLISH : Locale.forLanguageTag(id.replace('_', '-'));
+            final PluginLocalization localization = new CatalogLocalization(locale, catalog);
+            final HistoryPanelService service = new HistoryPanelService(
+                    new EmptyHistory(), new NoopUiHost(), new NoopScheduler(), new NoopLogger(), localization);
+
+            final HistoryEntryDetail detail = new HistoryEntryDetail(
+                    "Multi property edit",
+                    HistoryAction.DetailLevel.FULL,
+                    HistoryOrigin.hostUnattributed(),
+                    List.of(new HistoryTarget("ART_MESH", Optional.of("mesh-face"), Optional.of("FaceMesh"))),
+                    List.of(
+                            HistoryChange.set(0, "opacity", "0.5", "1.0"),
+                            HistoryChange.set(0, "drawOrder", "500", "510")),
+                    Optional.empty(),
+                    Optional.empty());
+
+            final String rendered = service.entryActionLabel(entryOf(detail));
+            final String expectedAction =
+                    localization.format("history.entry.action.set", catalog.getProperty("history.property.opacity"));
+            final String genericEdit = catalog.getProperty("history.entry.fallback.edit");
+
+            assertTrue(rendered.contains("FaceMesh"), "locale " + id + " missing target name: " + rendered);
+            assertEquals(
+                    1,
+                    rendered.split("FaceMesh", -1).length - 1,
+                    "locale " + id + " duplicated target name: " + rendered);
+            assertTrue(
+                    rendered.contains(expectedAction),
+                    "locale " + id + " missing semantic action '" + expectedAction + "': " + rendered);
+            assertTrue(rendered.endsWith(" +1"), "locale " + id + " missing +1 suffix: " + rendered);
+            assertFalse(rendered.contains(genericEdit), "locale " + id + " fell back to generic edit: " + rendered);
+        }
+    }
+
+    @Test
+    void artMeshKeyformPositionsBatchRendersLocalizedVertexActionInEveryLocale() throws IOException {
+        for (final String id : CATALOGS.keySet()) {
+            final Properties catalog = readCatalog(id);
+            final Locale locale = "messages".equals(id) ? Locale.ENGLISH : Locale.forLanguageTag(id.replace('_', '-'));
+            final PluginLocalization localization = new CatalogLocalization(locale, catalog);
+            final HistoryPanelService service = new HistoryPanelService(
+                    new EmptyHistory(), new NoopUiHost(), new NoopScheduler(), new NoopLogger(), localization);
+
+            final HistoryChange partialBatchChange = new HistoryChange(
+                    HistoryChange.Operation.SET,
+                    Optional.of(0),
+                    Optional.of("keyformPositionsBatch"),
+                    Optional.empty(),
+                    Optional.empty());
+            final HistoryEntryDetail partialDetail = new HistoryEntryDetail(
+                    "Set ArtMesh keyform positions",
+                    HistoryAction.DetailLevel.PARTIAL,
+                    HistoryOrigin.turboism("runtime.editor-model", "cubism.art-mesh.keyforms.set-positions"),
+                    List.of(new HistoryTarget("ART_MESH", Optional.of("mesh-hair"), Optional.of("HairMesh"))),
+                    List.of(partialBatchChange),
+                    Optional.empty(),
+                    Optional.of("history.capture.before-unavailable"));
+            final HistoryEntryDetail fullDetail = new HistoryEntryDetail(
+                    "Set ArtMesh keyform positions",
+                    HistoryAction.DetailLevel.FULL,
+                    HistoryOrigin.turboism("runtime.editor-model", "cubism.art-mesh.keyforms.set-positions"),
+                    List.of(new HistoryTarget("ART_MESH", Optional.of("mesh-hair"), Optional.of("HairMesh"))),
+                    List.of(HistoryChange.set(0, "keyformPositionsBatch", "2 keyforms", "2 keyforms")),
+                    Optional.empty(),
+                    Optional.empty());
+
+            final String expectedIcon = catalog.getProperty("history.icon.art-mesh");
+            final String expectedAction = catalog.getProperty("history.entry.action.vertex-move");
+            final String genericEdit = catalog.getProperty("history.entry.fallback.edit");
+            final String genericPartial = catalog.getProperty("history.entry.fallback.partial");
+
+            for (final HistoryEntryDetail detail : List.of(partialDetail, fullDetail)) {
+                final String rendered = service.entryActionLabel(entryOf(detail));
+                assertTrue(rendered.contains(expectedIcon), "locale " + id + " missing ArtMesh icon: " + rendered);
+                assertTrue(rendered.contains("HairMesh"), "locale " + id + " missing ArtMesh name: " + rendered);
+                assertTrue(
+                        rendered.contains(expectedAction), "locale " + id + " missing vertex move action: " + rendered);
+                assertFalse(rendered.contains(genericEdit), "locale " + id + " fell back to generic edit: " + rendered);
+                assertFalse(
+                        rendered.contains(genericPartial),
+                        "locale " + id + " fell back to generic partial: " + rendered);
+            }
+        }
+    }
+
+    @Test
+    void toggleActionUsesLocalizedPanelTitleInEveryLocale() throws IOException {
+        for (final String id : CATALOGS.keySet()) {
+            final Properties catalog = readCatalog(id);
+            final Locale locale = "messages".equals(id) ? Locale.ENGLISH : Locale.forLanguageTag(id.replace('_', '-'));
+            final PluginLocalization localization = new CatalogLocalization(locale, catalog);
+            final LocalizedPluginContext context = new LocalizedPluginContext(localization);
+            final HistoryPanelPlugin plugin = new HistoryPanelPlugin();
+
+            plugin.init(context);
+            plugin.enable();
+
+            final var action =
+                    context.actions().find(HistoryPanelPlugin.TOGGLE_ACTION_ID).orElseThrow();
+            assertEquals(
+                    catalog.getProperty("history.panel.title"),
+                    action.label(),
+                    "locale " + id + " toggle action label must match history.panel.title");
+            plugin.disable();
+        }
+    }
+
     private static HistoryEntry entryOf(final HistoryEntryDetail detail) {
         return new HistoryEntry(
                 0,
@@ -356,6 +474,39 @@ class HistoryPanelI18nTest {
         @Override
         public TaskSubmission scheduleWithFixedDelay(final FixedDelayTaskRequest request) {
             throw new UnsupportedOperationException();
+        }
+    }
+
+    private static final class LocalizedPluginContext extends FakePluginContext {
+        private final RecordingUiHost uiHost = new RecordingUiHost();
+        private final DisposableScope scope = new DisposableScope();
+        private final RecordingActionRegistry actionRegistry = new RecordingActionRegistry();
+
+        LocalizedPluginContext(final PluginLocalization localization) {
+            super(FakePluginContext.builder().localization(localization));
+        }
+
+        @Override
+        public RecordingUiHost uiHost() {
+            return uiHost;
+        }
+
+        @Override
+        public RecordingActionRegistry actions() {
+            return actionRegistry;
+        }
+
+        @Override
+        public DisposableScope disposableScope() {
+            return scope;
+        }
+
+        @Override
+        public PluginServiceDirectory services() {
+            return PluginServices.builder()
+                    .supply(UiHostCapabilityService.class, () -> uiHost)
+                    .fallback(PluginServices.of(this))
+                    .build();
         }
     }
 
