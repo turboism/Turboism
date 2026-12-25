@@ -162,13 +162,14 @@ public final class NativeParameterAppearanceBridge {
     private record Installed(
             Selectors selectors,
             ParameterControlAppearanceProvider provider,
-            java.util.Map<Object, Boolean> selectedRows) {
+            java.util.Map<Object, Boolean> selectedRows,
+            java.util.Map<Object, Boolean> boundRows) {
         Installed(Selectors selectors, ParameterControlAppearanceProvider provider) {
-            this(selectors, provider, new java.util.WeakHashMap<>());
+            this(selectors, provider, new java.util.WeakHashMap<>(), new java.util.WeakHashMap<>());
         }
 
         void bindParameter(final Object row) throws ReflectiveOperationException {
-            if (!selectors.parameterRow(row)) return;
+            if (!selectors.parameterRow(row) || boundRows.containsKey(row)) return;
             bind(
                     row,
                     selectors.parameterSourceMethod(),
@@ -181,16 +182,19 @@ public final class NativeParameterAppearanceBridge {
                         selectors.secondaryParameterLabelField(),
                         ParameterControlAppearanceProvider.Kind.PARAMETER);
             }
+            boundRows.put(row, Boolean.TRUE);
         }
 
         void bindFolder(final Object row) throws ReflectiveOperationException {
-            if (!selectors.folderRow(row)) return;
+            if (!selectors.folderRow(row) || boundRows.containsKey(row)) return;
             final Object source = NativeBridgeReflection.invoke(row, selectors.folderSourceMethod());
             final String id = selectors.id(source, selectors.folderIdMethod());
             final Object cLabel = NativeBridgeReflection.invoke(row, selectors.folderLabelMethod());
             final Component component = selectors.swingLabel(cLabel);
-            if (id != null && component != null)
+            if (id != null && component != null) {
                 provider.bind(ParameterControlAppearanceProvider.Kind.FOLDER, id, component);
+                boundRows.put(row, Boolean.TRUE);
+            }
         }
 
         private void bind(

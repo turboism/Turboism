@@ -235,7 +235,6 @@ public final class ParameterRowRepaintBridge implements AutoCloseable {
         if (!active.get() || controller == null) {
             return;
         }
-        morphCache.invalidate();
         synchronized (lock) {
             cache.remove(controller);
             invalidations++;

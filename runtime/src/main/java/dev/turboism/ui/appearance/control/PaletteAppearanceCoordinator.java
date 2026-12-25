@@ -5,9 +5,11 @@ import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.appearance.PaletteEntryState;
 import dev.turboism.sdk.ui.appearance.UiColor;
 import java.awt.Component;
+import java.lang.ref.ReferenceQueue;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -73,7 +75,9 @@ public final class PaletteAppearanceCoordinator implements AutoCloseable {
 
     private final Object monitor = new Object();
     private final Map<Key, Stored> overrides = new HashMap<>();
-    private final List<StoredParameterControlBinding> parameterControls = new ArrayList<>();
+    private final Map<ObjectKey, Map<Key, Stored>> overridesByObject = new HashMap<>();
+    private final ReferenceQueue<Component> staleParameterLabels = new ReferenceQueue<>();
+    private final Map<WeakComponentKey, StoredParameterControlBinding> parameterControls = new LinkedHashMap<>();
     private Scope currentScope;
     private long hostGeneration;
     private final CopyOnWriteArrayList<Runnable> listeners = new CopyOnWriteArrayList<>();
@@ -202,7 +206,7 @@ public final class PaletteAppearanceCoordinator implements AutoCloseable {
         synchronized (monitor) {
             requireOpen();
             changed = hostGeneration != generation;
-            if (changed) parameterControls.clear();
+            if (changed) clearParameterControlsLocked();
             hostGeneration = generation;
         }
         if (changed) notifyChange();
@@ -223,17 +227,20 @@ public final class PaletteAppearanceCoordinator implements AutoCloseable {
         final Component component = Objects.requireNonNull(label, "label");
         synchronized (monitor) {
             if (closed) return;
-            parameterControls.removeIf(
-                    binding -> binding.label().get() == null || binding.label().get() == component);
-            parameterControls.add(new StoredParameterControlBinding(folder, value, new WeakReference<>(component)));
+            expungeStaleParameterControlsLocked();
+            final WeakComponentKey key = new WeakComponentKey(component, staleParameterLabels);
+            parameterControls.remove(key);
+            parameterControls.put(key, new StoredParameterControlBinding(folder, value, key));
         }
     }
 
     void unbindParameterControl(final Component label) {
         synchronized (monitor) {
             if (closed) return;
-            parameterControls.removeIf(
-                    binding -> binding.label().get() == null || binding.label().get() == label);
+            expungeStaleParameterControlsLocked();
+            if (label != null) {
+                parameterControls.remove(new WeakComponentKey(label, null));
+            }
         }
     }
 
@@ -241,8 +248,10 @@ public final class PaletteAppearanceCoordinator implements AutoCloseable {
     public List<ParameterControlBinding> parameterControlBindings() {
         synchronized (monitor) {
             if (closed) return List.of();
+            expungeStaleParameterControlsLocked();
             final List<ParameterControlBinding> live = new ArrayList<>(parameterControls.size());
-            final java.util.Iterator<StoredParameterControlBinding> iterator = parameterControls.iterator();
+            final java.util.Iterator<StoredParameterControlBinding> iterator =
+                    parameterControls.values().iterator();
             while (iterator.hasNext()) {
                 final StoredParameterControlBinding binding = iterator.next();
                 final Component label = binding.label().get();
@@ -253,6 +262,20 @@ public final class PaletteAppearanceCoordinator implements AutoCloseable {
                 }
             }
             return List.copyOf(live);
+        }
+    }
+
+    private void expungeStaleParameterControlsLocked() {
+        WeakComponentKey stale;
+        while ((stale = (WeakComponentKey) staleParameterLabels.poll()) != null) {
+            parameterControls.remove(stale);
+        }
+    }
+
+    private void clearParameterControlsLocked() {
+        parameterControls.clear();
+        while (staleParameterLabels.poll() != null) {
+            // Drain queued references after clearing the map.
         }
     }
 
@@ -273,7 +296,8 @@ public final class PaletteAppearanceCoordinator implements AutoCloseable {
             hostGeneration = 0;
             clearParameterRowSource();
             overrides.clear();
-            parameterControls.clear();
+            overridesByObject.clear();
+            clearParameterControlsLocked();
             currentScope = null;
         }
         if (changed) notifyChange();
@@ -296,7 +320,7 @@ public final class PaletteAppearanceCoordinator implements AutoCloseable {
         boolean changed;
         synchronized (monitor) {
             if (closed) return;
-            changed = overrides.keySet().removeIf(key -> key.contentId().equals(id));
+            changed = removeOverridesMatchingLocked(key -> key.contentId().equals(id));
         }
         if (changed) notifyChange();
     }
@@ -322,7 +346,11 @@ public final class PaletteAppearanceCoordinator implements AutoCloseable {
         synchronized (monitor) {
             requireOpen();
             requireCurrent(scope);
-            overrides.put(key, new Stored(token, checkedValue, ++sequence));
+            final Stored stored = new Stored(token, checkedValue, ++sequence);
+            overrides.put(key, stored);
+            overridesByObject
+                    .computeIfAbsent(key.objectKey(), ignored -> new HashMap<>())
+                    .put(key, stored);
         }
         if (property == Property.LEADING_ACTION) notifyActionChange();
         else notifyChange();
@@ -342,12 +370,7 @@ public final class PaletteAppearanceCoordinator implements AutoCloseable {
         synchronized (monitor) {
             requireOpen();
             requireCurrent(scope);
-            return new PaletteEntryState(
-                    floatValue(scope, palette, id, Property.FONT_SIZE),
-                    booleanValue(scope, palette, id, Property.BOLD),
-                    booleanValue(scope, palette, id, Property.ITALIC),
-                    colorValue(scope, palette, id, Property.TEXT_COLOR),
-                    colorValue(scope, palette, id, Property.BACKGROUND_COLOR));
+            return resolveObjectStateLocked(scope, palette, id);
         }
     }
     /** Resolves the current host scope without exposing a stale-scope exception to renderers. */
@@ -359,7 +382,7 @@ public final class PaletteAppearanceCoordinator implements AutoCloseable {
             if (closed || currentScope == null || currentScope.hostGeneration() != hostGeneration) {
                 return Optional.empty();
             }
-            final PaletteEntryState state = resolve(currentScope, palette, id);
+            final PaletteEntryState state = resolveObjectStateLocked(currentScope, palette, id);
             return state.equals(PaletteEntryState.empty()) ? Optional.empty() : Optional.of(state);
         }
     }
@@ -371,9 +394,8 @@ public final class PaletteAppearanceCoordinator implements AutoCloseable {
         boolean changed;
         synchronized (monitor) {
             if (closed) return;
-            changed = overrides
-                    .keySet()
-                    .removeIf(key -> key.pluginId().equals(owner) && key.pluginGeneration() == pluginGeneration);
+            changed = removeOverridesMatchingLocked(
+                    key -> key.pluginId().equals(owner) && key.pluginGeneration() == pluginGeneration);
         }
         if (changed) notifyChange();
     }
@@ -402,7 +424,8 @@ public final class PaletteAppearanceCoordinator implements AutoCloseable {
             hostGeneration = 0;
             clearParameterRowSource();
             overrides.clear();
-            parameterControls.clear();
+            overridesByObject.clear();
+            clearParameterControlsLocked();
             currentScope = null;
         }
         if (changed) notifyChange();
@@ -415,6 +438,7 @@ public final class PaletteAppearanceCoordinator implements AutoCloseable {
             final Stored stored = overrides.get(key);
             if (stored != null && stored.token() == token) {
                 overrides.remove(key);
+                removeFromObjectIndexLocked(key);
                 changed = true;
             }
         }
@@ -428,34 +452,90 @@ public final class PaletteAppearanceCoordinator implements AutoCloseable {
         listeners.forEach(Runnable::run);
     }
 
-    private Optional<Float> floatValue(
-            final Scope scope, final Palette palette, final String objectId, final Property property) {
-        final Object value = latest(scope, palette, objectId, property);
-        return value instanceof Float floatValue ? Optional.of(floatValue) : Optional.empty();
-    }
-
-    private Optional<Boolean> booleanValue(
-            final Scope scope, final Palette palette, final String objectId, final Property property) {
-        final Object value = latest(scope, palette, objectId, property);
-        return value instanceof Boolean booleanValue ? Optional.of(booleanValue) : Optional.empty();
-    }
-
-    private Optional<UiColor> colorValue(
-            final Scope scope, final Palette palette, final String objectId, final Property property) {
-        final Object value = latest(scope, palette, objectId, property);
-        return value instanceof UiColor color ? Optional.of(color) : Optional.empty();
+    private PaletteEntryState resolveObjectStateLocked(
+            final Scope scope, final Palette palette, final String objectId) {
+        final Map<Key, Stored> entries =
+                overridesByObject.get(new ObjectKey(scope.contentId(), scope.modelId(), palette, objectId));
+        if (entries == null || entries.isEmpty()) {
+            return PaletteEntryState.empty();
+        }
+        Stored fontSize = null;
+        Stored bold = null;
+        Stored italic = null;
+        Stored textColor = null;
+        Stored backgroundColor = null;
+        for (Map.Entry<Key, Stored> entry : entries.entrySet()) {
+            final Stored candidate = entry.getValue();
+            switch (entry.getKey().property()) {
+                case FONT_SIZE -> {
+                    if (fontSize == null || candidate.sequence() > fontSize.sequence()) fontSize = candidate;
+                }
+                case BOLD -> {
+                    if (bold == null || candidate.sequence() > bold.sequence()) bold = candidate;
+                }
+                case ITALIC -> {
+                    if (italic == null || candidate.sequence() > italic.sequence()) italic = candidate;
+                }
+                case TEXT_COLOR -> {
+                    if (textColor == null || candidate.sequence() > textColor.sequence()) textColor = candidate;
+                }
+                case BACKGROUND_COLOR -> {
+                    if (backgroundColor == null || candidate.sequence() > backgroundColor.sequence()) {
+                        backgroundColor = candidate;
+                    }
+                }
+                case LEADING_ACTION -> {}
+            }
+        }
+        return new PaletteEntryState(
+                fontSize != null && fontSize.value() instanceof Float v ? Optional.of(v) : Optional.empty(),
+                bold != null && bold.value() instanceof Boolean v ? Optional.of(v) : Optional.empty(),
+                italic != null && italic.value() instanceof Boolean v ? Optional.of(v) : Optional.empty(),
+                textColor != null && textColor.value() instanceof UiColor v ? Optional.of(v) : Optional.empty(),
+                backgroundColor != null && backgroundColor.value() instanceof UiColor v
+                        ? Optional.of(v)
+                        : Optional.empty());
     }
 
     private Object latest(final Scope scope, final Palette palette, final String objectId, final Property property) {
+        final Map<Key, Stored> entries =
+                overridesByObject.get(new ObjectKey(scope.contentId(), scope.modelId(), palette, objectId));
+        if (entries == null || entries.isEmpty()) {
+            return null;
+        }
         Stored latest = null;
-        for (Map.Entry<Key, Stored> entry : overrides.entrySet()) {
-            final Key key = entry.getKey();
-            if (key.sameSlot(scope, palette, objectId, property)
+        for (Map.Entry<Key, Stored> entry : entries.entrySet()) {
+            if (entry.getKey().property() == property
                     && (latest == null || entry.getValue().sequence() > latest.sequence())) {
                 latest = entry.getValue();
             }
         }
         return latest == null ? null : latest.value();
+    }
+
+    private boolean removeOverridesMatchingLocked(final java.util.function.Predicate<Key> predicate) {
+        boolean changed = false;
+        final java.util.Iterator<Key> iterator = overrides.keySet().iterator();
+        while (iterator.hasNext()) {
+            final Key key = iterator.next();
+            if (predicate.test(key)) {
+                iterator.remove();
+                removeFromObjectIndexLocked(key);
+                changed = true;
+            }
+        }
+        return changed;
+    }
+
+    private void removeFromObjectIndexLocked(final Key key) {
+        final ObjectKey objectKey = key.objectKey();
+        final Map<Key, Stored> bucket = overridesByObject.get(objectKey);
+        if (bucket != null) {
+            bucket.remove(key);
+            if (bucket.isEmpty()) {
+                overridesByObject.remove(objectKey);
+            }
+        }
     }
 
     private void requireCurrent(final Scope scope) {
@@ -498,6 +578,8 @@ public final class PaletteAppearanceCoordinator implements AutoCloseable {
         if (value < 0) throw new IllegalArgumentException(name + " must not be negative");
     }
 
+    private record ObjectKey(String contentId, String modelId, Palette palette, String objectId) {}
+
     private record Key(
             String pluginId,
             long pluginGeneration,
@@ -506,16 +588,30 @@ public final class PaletteAppearanceCoordinator implements AutoCloseable {
             Palette palette,
             String objectId,
             Property property) {
-        boolean sameSlot(
-                final Scope scope,
-                final Palette expectedPalette,
-                final String expectedObjectId,
-                final Property expectedProperty) {
-            return contentId.equals(scope.contentId())
-                    && modelId.equals(scope.modelId())
-                    && palette == expectedPalette
-                    && objectId.equals(expectedObjectId)
-                    && property == expectedProperty;
+        ObjectKey objectKey() {
+            return new ObjectKey(contentId, modelId, palette, objectId);
+        }
+    }
+
+    private static final class WeakComponentKey extends WeakReference<Component> {
+        private final int identityHash;
+
+        WeakComponentKey(final Component referent, final ReferenceQueue<Component> queue) {
+            super(referent, queue);
+            this.identityHash = System.identityHashCode(referent);
+        }
+
+        @Override
+        public int hashCode() {
+            return identityHash;
+        }
+
+        @Override
+        public boolean equals(final Object obj) {
+            if (this == obj) return true;
+            if (!(obj instanceof WeakComponentKey other)) return false;
+            final Component self = get();
+            return self != null && self == other.get();
         }
     }
 
