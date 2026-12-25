@@ -21,6 +21,7 @@ import java.util.Optional;
  * @param guide the guide
  * @param updateNotes the update notes
  * @param homeDirectory the home directory
+ * @param sessionSafeMode whether this session was launched with a session-only Safe Mode override
  */
 public record ShellServices(
         RuntimeSettingsService settings,
@@ -34,7 +35,8 @@ public record ShellServices(
         KeybindingService keybindings,
         GuidePreferences guide,
         UpdateNotesService updateNotes,
-        Optional<Path> homeDirectory) {
+        Optional<Path> homeDirectory,
+        boolean sessionSafeMode) {
     /**
      * Creates shell services with unavailable defaults for optional runtime capabilities.
      *
@@ -54,7 +56,53 @@ public record ShellServices(
                 KeybindingService.unavailable(),
                 GuidePreferences.unavailable(),
                 UpdateNotesService.unavailable(),
-                Optional.empty());
+                Optional.empty(),
+                false);
+    }
+
+    /**
+     * Creates shell services without a session-only Safe Mode override.
+     *
+     * @param settings the settings
+     * @param cubismJvmSettings the cubism JVM settings
+     * @param optimizationSettings the optimization settings
+     * @param settingsContributions the settings contributions
+     * @param plugins the plugins
+     * @param floatingPanelActions the floating panel actions
+     * @param logs the logs
+     * @param update the update
+     * @param keybindings the keybindings
+     * @param guide the guide
+     * @param updateNotes the update notes
+     * @param homeDirectory the home directory
+     */
+    public ShellServices(
+            final RuntimeSettingsService settings,
+            final CubismJvmSettingsService cubismJvmSettings,
+            final OptimizationSettingsService optimizationSettings,
+            final dev.turboism.sdk.ui.settings.SettingsContributionSource settingsContributions,
+            final CorePluginManagement plugins,
+            final FloatingPanelActions floatingPanelActions,
+            final RuntimeLogReader logs,
+            final CoreUpdateService update,
+            final KeybindingService keybindings,
+            final GuidePreferences guide,
+            final UpdateNotesService updateNotes,
+            final Optional<Path> homeDirectory) {
+        this(
+                settings,
+                cubismJvmSettings,
+                optimizationSettings,
+                settingsContributions,
+                plugins,
+                floatingPanelActions,
+                logs,
+                update,
+                keybindings,
+                guide,
+                updateNotes,
+                homeDirectory,
+                false);
     }
 
     /**
@@ -96,7 +144,8 @@ public record ShellServices(
                 keybindings,
                 guide,
                 updateNotes,
-                Optional.empty());
+                Optional.empty(),
+                false);
     }
 
     /** Runtime-supplied panel docking actions for the framework shell. */
@@ -135,6 +184,7 @@ public record ShellServices(
      * @param guide the guide
      * @param updateNotes the update notes
      * @param homeDirectory the home directory
+     * @param sessionSafeMode whether this session was launched with a session-only Safe Mode override
      */
     public ShellServices {
         settings = Objects.requireNonNull(settings, "settings");

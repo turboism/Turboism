@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.33
+version: 0.68.36
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.33` |
+| 版本 | `0.68.36` |
 | 插件 ID | `dev.turboism.plugin.mcp` |
 | 公开目录 | 136 个工具 · 23 个资源 · 2 个模板 · 11 个提示词 |
 | 需要 Cubism | 是 |
@@ -323,6 +323,8 @@ url = "http://127.0.0.1:43123/mcp"
 
 | 权限 | 作用域 | 请求原因 |
 |---|---|---|
+| `turboism.event.subscribe` | `application` | 订阅历史记录和项目文档生命周期事件，在模型或当前文档变更时立即失效已打开的 MCP 草稿会话，而无需轮询。 |
+| `turboism.cubism.model.observe` | `application` | 接收历史记录生命周期事件，以便在发生撤销、重做或模型编辑时失效已打开的 MCP 草稿会话。 |
 | `turboism.cubism.model.read` | `application` | 读取活动模型对象、Core 元数据、统计信息和纹理元数据。 |
 | `turboism.cubism.parameter.read` | `application` | 为工具面声明参数读取意图；实际参数读取在运行时由上方的模型读取权限强制执行。 |
 | `turboism.cubism.project.read` | `application` | 读取活动项目、工作区、布局和主题状态。 |
@@ -376,6 +378,18 @@ url = "http://127.0.0.1:43123/mcp"
 | 资源返回权限被拒绝 | 检查插件描述符授权以及上文命名的特定运行时权限。 |
 
 ## 更新日志
+
+### 0.68.36
+
+- 新增会话独占的事件驱动 MCP 草稿会话工具（`turboism.draft.create`、`turboism.draft.stage`、`turboism.draft.preview`、`turboism.draft.publish`、`turboism.draft.cancel`），支持非破坏性候选预览差异、乐观修订锁定（`STALE_STATE`）与单次 Undo 步骤原子发布。
+
+### 0.68.35
+
+- 将 `turboism.render.pose_grid` 与 `turboism.render.interpolation` 中基于 UI 线程的实时参数修改与编辑事务替换为独立的只读软件姿态求值器（`software.pose_evaluator`），将两个工具重新归类为只读（兼容 `X-Turboism-Read-Only`），不产生撤销记录或实时滑块副作用。
+
+### 0.68.34
+
+- 新增只读全模型软件诊断检查工具（`turboism.render.inspect`），支持显式 ROI / 目标自动取景、精确可逆 `modelToPixelTransform` 以及可切换的线框、形变应变热力图、变形器层级、包围框、目标隔离与背景压暗叠加层，并新增只读 CPU 命中拾取工具（`turboism.render.pick`）。
 
 ### 0.68.33
 

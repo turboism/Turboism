@@ -422,19 +422,19 @@ def load_release_manifest(path):
     minus the runtime-owned core)."""
     check("release manifest exists", os.path.isfile(path), path)
     raw = open(path, encoding="utf-8").read().splitlines()
-    invalid = [l for l in raw if not l.strip() or l.strip().startswith("#")]
+    invalid = [line for line in raw if not line.strip() or line.strip().startswith("#")]
     check("release manifest forbids blank/comment lines", not invalid,
           "found=%s" % invalid[:3])
-    lines = [l.strip() for l in raw if l.strip() and not l.strip().startswith("#")]
+    lines = [line.strip() for line in raw if line.strip() and not line.strip().startswith("#")]
     entry = re.compile(r"^:plugins:[a-z0-9-]+$")
-    malformed = [l for l in lines if not entry.match(l)]
+    malformed = [line for line in lines if not entry.match(line)]
     check("release manifest entries are plugin paths", not malformed,
           "bad=%s" % malformed[:3])
     check("release manifest has no duplicates", len(set(lines)) == len(lines))
     check("release manifest is ASCII-sorted", lines == sorted(lines))
     check("release manifest matches the frozen 34-project allowlist",
           lines == MANIFEST_EXPECTED, "n=%d" % len(lines))
-    return [l[len(":plugins:"):] for l in lines]
+    return [line[len(":plugins:"):] for line in lines]
 
 
 _STRICT_VERSION_RE = re.compile(r'^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$')
@@ -525,7 +525,6 @@ def discover_language_indices(jar):
     """Runs the installer console once, parses the language list, then quits
     at the welcome panel. Returns {iso3: index}."""
     base = tempfile.mkdtemp(prefix="turboism-langdisc ")
-    target = os.path.join(base, "home")
     clear_task_lock()
     rc, out = run_console(jar, ["0", "2"])
     indices = {}
@@ -934,9 +933,9 @@ def assert_retired_upgrade(jar, payload_plugins):
     check("non-jar file preserved", os.path.exists(os.path.join(plugins, "notes.txt")))
     check("outside-home retired jar untouched", os.path.exists(outside_jar))
     check("removal diagnostics emitted", "removed retired plugin" in out,
-          "console:%s" % [l for l in out.splitlines() if "retired" in l][:4])
+          "console:%s" % [line for line in out.splitlines() if "retired" in line][:4])
     check("preservation diagnostics emitted", "is not retired" in out,
-          "console:%s" % [l for l in out.splitlines() if "retired" in l][:4])
+          "console:%s" % [line for line in out.splitlines() if "retired" in line][:4])
     check("retired upgrade updates current config selection",
           open(config_path, "rb").read() != config_before)
     config = json.load(open(config_path))
@@ -1782,7 +1781,6 @@ def main():
 
         def fifo_setup(t):
             try:
-                import stat
                 os.mkfifo(os.path.join(t, "config.json"))
                 return True
             except (OSError, NotImplementedError, AttributeError):

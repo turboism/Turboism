@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.33
+version: 0.68.36
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,9 +20,9 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.33` |
+| Version | `0.68.36` |
 | Plugin ID | `dev.turboism.plugin.mcp` |
-| Public catalog | 136 tools · 23 resources · 2 templates · 11 prompts |
+| Public catalog | 141 tools · 23 resources · 2 templates · 11 prompts |
 | Requires Cubism | Yes |
 | Interface | `swing` |
 
@@ -202,6 +202,11 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.history.undo` | Performs guarded Undo with generation, revision, and optional entry identities. |
 | `turboism.history.redo` | Performs guarded Redo with generation, revision, and optional entry identities. |
 | `turboism.transaction.execute` | Groups eligible reads and Undo-aware writes into one authoring transaction. |
+| `turboism.draft.create` | Opens a session-owned staging draft pinned to the current document/model/history revision without mutating the model. |
+| `turboism.draft.stage` | Validates and stages ordered transaction-eligible steps onto an open draft, incrementing its monotonic `draftSequence`. |
+| `turboism.draft.preview` | Computes non-mutating candidate diffs (parameter, model-object, snapshot, and target summaries) and staleness status for a staged draft. |
+| `turboism.draft.publish` | Re-verifies pinned document/model/history state and atomically commits all staged steps in a single Undo-wrapped authoring transaction (rejecting stale drafts with `STALE_STATE`). |
+| `turboism.draft.cancel` | Discards an open draft and releases its session-local staging state without touching Cubism Undo history. |
 | `turboism.authoring.meshes.read` | Read paged immutable ArtMesh source geometry, GUID axes/cells/forms and morph identities. |
 | `turboism.authoring.meshes.evaluated.read` | Observe native last-calculated positions and GUID parameter consumption without asserting freshness. |
 | `turboism.authoring.warps.read` | Read stored Warp grids, complete GUID axes/cells/forms and control points. |
@@ -211,7 +216,7 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.authoring.keyforms.result` | Query a retained session-owned historical operation result without model access. |
 | `turboism.render.state` | Read the active document/history/pose binding and render budgets without invoking the renderer. |
 | `turboism.render.capture` | Capture a state-bound native model PNG as typed MCP image content. |
-| `turboism.render.pose_grid` | Render up to nine explicit poses and verify mandatory parameter restoration. |
+| `turboism.render.pose_grid` | Render up to nine explicit poses on a detached immutable snapshot without mutating live parameters or adding Undo entries. |
 | `turboism.render.interpolation` | Inspect key intervals, parameter matrices and paths with labeled PNG sheets, individual PNGs or GIF previews. |
 | `turboism.render.pose_grid.status` | Read progress and terminal state without entering the UI queue. |
 | `turboism.render.pose_grid.cancel` | Request cooperative cancellation; do not interrupt a native call or restoration. |
@@ -370,10 +375,10 @@ and must not be inferred from a capability row or from synthetic tests alone.
 
 ### Inspect parameter interpolation
 
-Call `turboism.render.interpolation` with a parameter ID. The tool runs one pose transaction and restores original values.
-It requires write permission and may create one Undo entry. Use a fresh render state and operation ID for each scan.
+Call `turboism.render.interpolation` with a parameter ID. The tool captures one immutable model snapshot on the UI thread, evaluates poses off-thread with `software.pose_evaluator`, and never mutates live parameters or creates Undo entries.
+It is read-only and works with `X-Turboism-Read-Only` clients. Use a fresh operation ID for each scan.
 The tool releases preview pixels after returning them. Replaying an operation ID cannot regenerate released images.
-Inspect the outcome, receipt, `parametersRestored` and `evidence` before continuing. Refresh state even after successful restoration.
+Inspect `outcome`, `renderer`, `diagnostics`, and `evidence` in the response.
 
 ```json
 {
@@ -408,7 +413,7 @@ PNG frames preserve alpha. Sheets and GIFs use a dark background. GIFs advance e
 Use `attachments[].imageContentIndex` to locate each image. Sheet labels show axis values or a sample index when space runs out.
 The tool limits scans to 49 samples, 9 individual PNGs, 1024 pixels per side and 4,194,304 source pixels total.
 Explicit dimensions include the refinement budget. The tool chooses smaller defaults for dense grids.
-The combined attachment budget is 3 MiB. Reduce dimensions or formats on overflow and check the transaction receipt.
+The combined attachment budget is 3 MiB. Reduce dimensions or formats on overflow before another scan.
 
 ### Resources
 
@@ -523,8 +528,8 @@ Prompts accept no arguments. The two diagnostic prompts explicitly prohibit muta
 | `turboism.ui.settings.contribute` | `application` | Adds MCP server controls to Plugin Settings. |
 | `turboism.ui.menu.contribute` | `application` | Adds **MCP Connection** to the Turboism menu. |
 | `turboism.ui.appearance.modify` | `application` | Applies optional palette label text color overrides through the Cubism UI palette API. |
-| `turboism.event.subscribe` | `application` | Subscribes to Cubism document, history, model update, selection, and texture atlas lifecycle events to push MCP resource subscription notifications over SSE without polling. |
-| `turboism.cubism.model.observe` | `application` | Observes Cubism history, model update, selection, and texture atlas lifecycle events to push MCP resource subscription notifications over SSE without polling. |
+| `turboism.event.subscribe` | `application` | Subscribes to Cubism document, history, model update, selection, and texture atlas lifecycle events to push MCP resource subscription notifications over SSE and invalidate open MCP draft sessions when the model or active document changes without polling. |
+| `turboism.cubism.model.observe` | `application` | Observes Cubism history, model update, selection, and texture atlas lifecycle events to push MCP resource subscription notifications over SSE and invalidate open MCP draft sessions on Undo, Redo, or model edits without polling. |
 | `turboism.cubism.selection.observe` | `application` | Observes Cubism selection changes to push MCP resource subscription notifications over SSE without polling. |
 
 The diagnostic expansion adds no `host.unsafe`, performance, file-read, config, event, or UI-mutation permission.
@@ -566,6 +571,18 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 | Resource returns permission denied | Check the plugin descriptor grant and the specific runtime permission named above. |
 
 ## Changelog
+
+### 0.68.36
+
+- Add session-owned, event-driven MCP draft sessions (`turboism.draft.create`, `turboism.draft.stage`, `turboism.draft.preview`, `turboism.draft.publish`, `turboism.draft.cancel`) with non-mutating candidate preview diffs, optimistic revision pinning (`STALE_STATE`), and single-Undo-step atomic publishing.
+
+### 0.68.35
+
+- Replace live UI-thread parameter mutations and authoring transactions in `turboism.render.pose_grid` and `turboism.render.interpolation` with a detached, read-only software pose evaluator (`software.pose_evaluator`), reclassifying both tools as read-only (`X-Turboism-Read-Only` compatible) with zero Undo entries or live slider side effects.
+
+### 0.68.34
+
+- Add read-only full-model software diagnostic inspection (`turboism.render.inspect`) with explicit ROI / target auto-framing, exact reversible `modelToPixelTransform`, and toggleable wireframe, deformation strain heatmap, deformer hierarchy, bounds, isolate, and background dimming overlays, plus read-only CPU hit-picking (`turboism.render.pick`).
 
 ### 0.68.33
 
@@ -755,7 +772,7 @@ Results include transaction receipts, full snapshot hashes and readback verifica
 
 ### Pose scans with mandatory restoration
 
-Pass the complete discovered render state as expectedState to `render.pose_grid`, plus operationId, width/height, poses, timeBudgetMs and restorePolicy:"always". Each pose has a unique label and values:[{parameterId,value}]. Partial poses are relative to the original baseline, never the previous pose. This is a mutating tool requiring model write permission and Bearer, and owns its SDK transaction. It cannot nest in transaction.execute. Even restored values can produce one Undo entry; consult the actual receipt. Rediscover render/authoring state after a scan: restored parameter values do not preserve the old history revision or snapshot validity.
+Pass optional `expectedState`, `operationId`, `width`/`height`, `poses`, `timeBudgetMs`, and `restorePolicy:"always"` to `render.pose_grid`. Each pose has a unique label and `values` as `{parameterId: value}` or `[{parameterId,value}]`. Partial poses are relative to the original baseline, never the previous pose. This is a read-only tool (`software.pose_evaluator`) that captures one immutable UI-thread snapshot and evaluates/rasterizes poses off-thread without mutating live parameters, opening authoring transactions, or creating Undo entries (`receipt` and `transactionOutcome` are `null`).
 
 Limits: 9 poses, 6 target parameters, 1,048,576 total pixels, 3 MiB total PNG, 240 KiB result metadata and 128 KiB planning/baseline metadata. At most 60 value writes/restores fit the SDK's 64-item transaction bound. Render state/capture parameter metadata is also bounded to 128 KiB. Duplicate parameter display IDs fail closed because the current SDK list aliases those handles; ordinal is not native GUID identity.
 
@@ -1010,4 +1027,3 @@ All nondefault target forms are replaced by this policy, not merged with existin
 - **Replay cursor and `EVENT_GAP`**: Each session retains a bounded ring buffer of emitted events with monotonic sequence IDs. Reconnecting with `Last-Event-ID: <seq>` replays missed events in order; if `<seq>` fell behind the retained floor cursor, the server responds with HTTP `409 Conflict` and `code: "EVENT_GAP"` so the client can resynchronize from a fresh resource snapshot.
 - **Async job completion and `awaitTimeoutMs`**: All async job domains (`files.grant.status`, `authoring.pose_grid`, `psd.roundtrip.status`, `authoring.image.register_result`, `authoring.atlas.apply_result`, `export.moc_result`, `export.animation.result`, and `export.animation.media_result`) push `notifications/turboism/job_completed` on terminal transition and accept an optional bounded `awaitTimeoutMs` (`0..60000`) parameter that wakes immediately via `CompletableFuture` or request cancellation without blocking the Cubism UI thread or `McpHostWorkLane`.
 - **Stdio bridge**: `TurboismMcpBridge` automatically opens a companion `GET /mcp` SSE reader after `notifications/initialized` succeeds and forwards pushed JSON-RPC notifications to stdout alongside POST responses (disable with `-Dturboism.mcp.bridge.sse=false`). Session teardown (`DELETE /mcp` or idle expiry) cleans up subscriptions, ring buffers, and open SSE streams.
-

@@ -6,6 +6,7 @@ import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import java.lang.instrument.Instrumentation;
 import java.nio.file.Path;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
@@ -21,6 +22,7 @@ final class JvmShims {
             new AtomicReference<>();
     private static final AtomicReference<PipeImplLoopbackInstaller.Installation> PIPE_IMPL_SHIM =
             new AtomicReference<>();
+    private static final AtomicBoolean SESSION_SAFE_MODE = new AtomicBoolean(false);
 
     private JvmShims() {}
 
@@ -36,6 +38,7 @@ final class JvmShims {
             final Instrumentation instrumentation,
             final AgentOptions options,
             final LoadedClassSnapshot loadedClasses) {
+        SESSION_SAFE_MODE.set(options.safeMode());
         final Instrumentation startupInstrumentation =
                 HookInstrumentation.wrap(instrumentation, "startup-suppression", loadedClasses, null);
         final StartupSuppressionInstaller.Installation startupSuppression = StartupSuppressionInstaller.install(
@@ -44,6 +47,7 @@ final class JvmShims {
                 options.home(),
                 System.getProperty("java.class.path", ""),
                 Path.of(System.getProperty("user.dir", ".")),
+                options.safeMode(),
                 code -> RuntimeDiagnostics.debug("bootstrap", "Startup suppression: " + code));
         if (!STARTUP_SUPPRESSION.compareAndSet(null, startupSuppression)) {
             startupSuppression.close();
@@ -51,7 +55,7 @@ final class JvmShims {
         RuntimeDiagnostics.debug(
                 "bootstrap",
                 "Startup suppression status=" + startupSuppression.status() + ", safeMode="
-                        + startupSuppression.policy().safeMode());
+                        + startupSuppression.policy().safeMode() + ", sessionSafeMode=" + options.safeMode());
         final Instrumentation pipeInstrumentation =
                 HookInstrumentation.wrap(instrumentation, "pipe-impl-shim", loadedClasses, null);
         final PipeImplLoopbackInstaller.Installation pipeImplShim = PipeImplLoopbackInstaller.install(
@@ -66,7 +70,12 @@ final class JvmShims {
 
     static boolean safeModeActive() {
         final StartupSuppressionInstaller.Installation suppression = STARTUP_SUPPRESSION.get();
-        return suppression != null && suppression.policy().safeMode();
+        return SESSION_SAFE_MODE.get()
+                || (suppression != null && suppression.policy().safeMode());
+    }
+
+    static boolean sessionSafeModeActive() {
+        return SESSION_SAFE_MODE.get();
     }
 
     /**
@@ -79,6 +88,7 @@ final class JvmShims {
     }
 
     static void closeAll(final Consumer<String> warn) {
+        SESSION_SAFE_MODE.set(false);
         close(STARTUP_SUPPRESSION.getAndSet(null), warn, "startup suppression");
         close(PIPE_IMPL_SHIM.getAndSet(null), warn, "pipe shim");
     }

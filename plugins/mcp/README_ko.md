@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.33
+version: 0.68.36
 kind: feature
 status: preview
 delivery: store-candidate
@@ -19,7 +19,7 @@ interface: swing
 
 | 詳細 | 値 |
 |---|---|
-| 버전 | `0.68.33` |
+| 버전 | `0.68.36` |
 | 플러그인 ID | `dev.turboism.plugin.mcp` |
 | 공개 카탈로그 | 136 도구 · 23 리소스 · 2 템플릿 · 11 프롬프트 |
 | Cubism 필요 여부 | 예 |
@@ -242,6 +242,8 @@ url = "http://127.0.0.1:43123/mcp"
 
 | 権限 | スコープ | 要求する理由 |
 |---|---|---|
+| `turboism.event.subscribe` | `application` | 폴링 없이 모델이나 활성 문서가 변경될 때 열린 MCP 드래프트 세션을 즉시 무효화하도록 히스토리 및 프로젝트 문서 수명 주기 이벤트를 구독합니다. |
+| `turboism.cubism.model.observe` | `application` | Undo, Redo 또는 모델 편집이 발생할 때 열린 MCP 드래프트 세션을 무효화하도록 히스토리 수명 주기 이벤트를 수신합니다. |
 | `turboism.cubism.model.read` | `application` | アクティブなモデルオブジェクト、Core メタデータ、統計、テクスチャメタデータを読み取ります。 |
 | `turboism.cubism.parameter.read` | `application` | ツール面でのパラメーター読み取り意図を宣言します。実際のパラメーター読み取りは実行時に上記のモデル読み取り権限によって強制されます。 |
 | `turboism.cubism.project.read` | `application` | アクティブなプロジェクト、ワークスペース、レイアウト、テーマ状態を読み取ります。 |
@@ -295,6 +297,18 @@ url = "http://127.0.0.1:43123/mcp"
 | リソースが権限拒否を返す | プラグインディスクリプターの許可と、上記で指定した特定のランタイム権限を確認します。 |
 
 ## 변경 이력
+
+### 0.68.36
+
+- 세션 소유 이벤트 기반 MCP 드래프트 세션(`turboism.draft.create`, `turboism.draft.stage`, `turboism.draft.preview`, `turboism.draft.publish`, `turboism.draft.cancel`)을 추가하여 비파괴 후보 미리보기 diff, 낙관적 리비전 고정(`STALE_STATE`), 단일 Undo 단계 원자적 게시를 지원합니다.
+
+### 0.68.35
+
+- `turboism.render.pose_grid` 및 `turboism.render.interpolation`의 UI 스레드 실시간 파라미터 변경과 저작 트랜잭션을 분리된 읽기 전용 소프트웨어 포즈 평가기(`software.pose_evaluator`)로 대체하여, Undo 항목이나 라이브 슬라이더 부작용 없이 `X-Turboism-Read-Only` 클라이언트에서도 실행 가능한 읽기 전용 도구로 재분류했습니다.
+
+### 0.68.34
+
+- 명시적 ROI 및 대상 자동 프레이밍, 정확한 가역 `modelToPixelTransform`, 그리고 와이어프레임·변형 변형률 히트맵·디포머 계층·바운딩 박스·격리·배경 어둡게 하기 오버레이 전환을 지원하는 읽기 전용 전체 모델 소프트웨어 진단 검사 도구(`turboism.render.inspect`)와 읽기 전용 CPU 히트 피킹 도구(`turboism.render.pick`)를 추가했습니다.
 
 ### 0.68.33
 

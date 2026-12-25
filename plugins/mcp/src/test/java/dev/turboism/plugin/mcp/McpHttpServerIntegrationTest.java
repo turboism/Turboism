@@ -223,7 +223,7 @@ final class McpHttpServerIntegrationTest {
             assertEquals(200, tools.statusCode());
             final List<Object> toolDefinitions =
                     new ArrayList<>(array(result(tools).get("tools")));
-            assertEquals(162, toolDefinitions.size());
+            assertEquals(169, toolDefinitions.size());
             Object toolCursor = result(tools).get("nextCursor");
             assertNull(toolCursor, "the full catalog must fit one tools/list page");
             while (toolCursor != null) {
@@ -246,7 +246,7 @@ final class McpHttpServerIntegrationTest {
                 toolDefinitions.addAll(array(result(page).get("tools")));
                 toolCursor = result(page).get("nextCursor");
             }
-            assertEquals(162, toolDefinitions.size());
+            assertEquals(169, toolDefinitions.size());
             assertEquals(
                     McpProductionDomainCatalog.READ,
                     object(toolDefinitions.get(0)).get("name"));
@@ -254,6 +254,12 @@ final class McpHttpServerIntegrationTest {
                     .map(McpHttpServerIntegrationTest::object)
                     .map(definition -> definition.get("name"))
                     .collect(java.util.stream.Collectors.toSet());
+            assertTrue(toolNames.containsAll(Set.of(
+                    McpDraftDomain.DRAFT_CREATE,
+                    McpDraftDomain.DRAFT_STAGE,
+                    McpDraftDomain.DRAFT_PREVIEW,
+                    McpDraftDomain.DRAFT_PUBLISH,
+                    McpDraftDomain.DRAFT_CANCEL)));
             assertTrue(toolNames.containsAll(Set.of(
                     McpArtMeshGeometryDomain.RESIZE_WITH_SCALE,
                     McpArtMeshGeometryDomain.SHIFT_DRAW_ORDERS,
@@ -1304,8 +1310,6 @@ final class McpHttpServerIntegrationTest {
                     McpPhysicsSimulatorTools.PRESETS,
                     McpPhysicsSimulatorTools.SIMULATE,
                     McpPhysicsSimulatorTools.WINDOW,
-                    McpPoseGridDomain.SCAN,
-                    McpInterpolationSchemas.TOOL,
                     McpMaskDomain.WRITE,
                     McpSourcePropertiesDomain.WRITE,
                     McpAtlasDomain.APPLY,
@@ -1344,6 +1348,19 @@ final class McpHttpServerIntegrationTest {
                 assertEquals(200, response.statusCode(), name);
                 var structured = object(result(response).get("structuredContent"));
                 assertEquals("NOT_FOUND", structured.get("error"), name);
+            }
+            for (String name : List.of(McpPoseGridDomain.SCAN, McpInterpolationSchemas.TOOL)) {
+                var readOnlyCall = Map.of(
+                        "jsonrpc",
+                        "2.0",
+                        "id",
+                        75,
+                        "method",
+                        "tools/call",
+                        "params",
+                        Map.of("name", name, "arguments", Map.of()));
+                var response = request(server.endpoint(), null, null, true, session, readOnlyCall);
+                assertEquals(200, response.statusCode(), name + " must be allowed for X-Turboism-Read-Only clients");
             }
         } finally {
             server.close();
@@ -2843,6 +2860,7 @@ final class McpHttpServerIntegrationTest {
                                 .fallback(dev.turboism.sdk.plugin.PluginServices.of((PluginContext) proxy))
                                 .build();
                     case "cubism" -> reads.cubism;
+                    case "eventBus" -> McpHttpServer.Dependencies.noopEventBus();
                     case "diagnostics" -> McpHttpServer.Dependencies.emptyDiagnostics();
                     case "userFiles" -> dev.turboism.sdk.ui.UserFileAccessService.unavailable();
                     case "uiScheduler" -> immediateUi();

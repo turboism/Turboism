@@ -17,15 +17,26 @@ final class McpInterpolation {
             RELEASED = "RELEASED",
             REJECTED = "NOT_CAPTURED",
             TOO_LARGE = "IMAGE_BUDGET_EXCEEDED",
-            REDUCE_SIZE =
-                    "Reduce resolution or request fewer image formats. Inspect the transaction receipt before another scan.",
+            REDUCE_SIZE = "Reduce resolution or request fewer image formats before another scan.",
             KEY_MARK = "K ",
             FAILED = "ENCODING_FAILED",
             INCOMPLETE = "INCOMPLETE",
             READY = "READY",
             VALUE = "value";
     private static final List<String> RECEIPT_FIELDS = List.of(
-            OK, OP_ID, STATUS, RESTORED, TX, RECEIPT, FAILURE, DIAGNOSTIC, FAILED_INDEX, REQUESTED, BASELINE, ERROR);
+            OK,
+            OP_ID,
+            STATUS,
+            RESTORED,
+            TX,
+            RECEIPT,
+            FAILURE,
+            DIAGNOSTIC,
+            FAILED_INDEX,
+            REQUESTED,
+            BASELINE,
+            ERROR,
+            "diagnostics");
     final List<String> axes = new ArrayList<>();
     final List<McpPoseGridDomain.Pose> poses = new ArrayList<>();
     final List<BufferedImage> images = new ArrayList<>();
@@ -42,7 +53,7 @@ final class McpInterpolation {
     private boolean knownBindings = true;
 
     @SuppressWarnings("unchecked")
-    void prepare(Map<String, Object> args, CubismModel model) {
+    void prepare(Map<String, Object> args, McpSoftwarePoseEvaluator.ModelPoseSnapshot snapshot) {
         var sampling = (Map<String, Object>) args.getOrDefault(SAMPLE, Map.of());
         var area = (Map<String, Object>) args.getOrDefault(REGION, Map.of());
         mode = (String) sampling.getOrDefault(MODE, KEYS);
@@ -66,7 +77,7 @@ final class McpInterpolation {
             if (axes.contains(key)) throw new IllegalArgumentException(BAD);
             fixed.put(McpDomainSupport.text(key, MAX_ID), (float) McpDomainSupport.number(val));
         });
-        var parameters = model.parameters().all();
+        var parameters = snapshot.parametersById();
         var primary = axis(parameters, axes.get(0));
         var secondary = two ? axis(parameters, axes.get(1)) : null;
         int count = McpDomainSupport.integer(sampling.getOrDefault(COUNT, DEFAULT_COUNT));
@@ -76,9 +87,9 @@ final class McpInterpolation {
             var keys = new TreeSet<Float>();
             for (var binding : primaryBindings) for (var point : binding.points()) keys.add(point.value());
             if (keys.isEmpty()) {
-                var declared = primary.keyValues();
-                if (declared.size() > MAX_KEYS) throw new IllegalArgumentException(TOO_MANY);
-                for (int i = 0; i < declared.size(); i++) keys.add(declared.get(i));
+                float[] declared = primary.keyValues();
+                if (declared.length > MAX_KEYS) throw new IllegalArgumentException(TOO_MANY);
+                for (float value : declared) keys.add(value);
             }
             if (keys.size() < 2) throw new IllegalArgumentException(NO_KEYS);
             float first = number(sampling, FROM, keys.first()), last = number(sampling, TO, keys.last());
@@ -95,10 +106,9 @@ final class McpInterpolation {
                 prior = next;
             }
         } else {
-            float a = number(sampling, FROM, primary.getMinimumValue()),
-                    b = number(sampling, TO, primary.getMaximumValue());
-            float c = two ? number(sampling, SECOND_FROM, secondary.getMinimumValue()) : 0;
-            float d = two ? number(sampling, SECOND_TO, secondary.getMaximumValue()) : 0;
+            float a = number(sampling, FROM, primary.minimum()), b = number(sampling, TO, primary.maximum());
+            float c = two ? number(sampling, SECOND_FROM, secondary.minimum()) : 0;
+            float d = two ? number(sampling, SECOND_TO, secondary.maximum()) : 0;
             if (a == b || two && c == d) throw new IllegalArgumentException(BAD);
             for (int row = 0; row < (matrix ? count : 1); row++)
                 for (int i = 0; i < count; i++) {
@@ -120,16 +130,15 @@ final class McpInterpolation {
 
     private List<ParameterBinding> primaryBindings = List.of();
 
-    private Parameter axis(List<Parameter> parameters, String id) {
-        var p = parameters.stream()
-                .filter(item -> id.equals(item.id().value()))
-                .findFirst()
-                .orElseThrow();
-        try {
-            var rows = p.getParameterBindings();
+    private McpSoftwarePoseEvaluator.ParameterSpec axis(
+            Map<String, McpSoftwarePoseEvaluator.ParameterSpec> parameters, String id) {
+        var p = parameters.get(id);
+        if (p == null) throw new NoSuchElementException("Unknown parameter: " + id);
+        if (p.bindingsKnown()) {
+            var rows = p.bindings();
             if (id.equals(axes.get(0))) primaryBindings = rows;
             for (var binding : rows) bindings.add(binding.target());
-        } catch (UnsupportedOperationException unavailable) {
+        } else {
             knownBindings = false;
         }
         return p;
@@ -152,11 +161,8 @@ final class McpInterpolation {
         poses.add(new McpPoseGridDomain.Pose(Integer.toString(poses.size()), Map.copyOf(values)));
     }
 
-    void capture(CubismModel model) {
-        var raster = model.renderPixels(width, height);
-        if (raster.width() != width || raster.height() != height) throw new IllegalStateException(BAD);
-        var image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
-        image.setRGB(0, 0, width, height, raster.argb(), 0, width);
+    void recordImage(BufferedImage image) {
+        if (image.getWidth() != width || image.getHeight() != height) throw new IllegalStateException(BAD);
         images.add(image);
         if (images.size() == initialCount && limit > initialCount) refine();
     }

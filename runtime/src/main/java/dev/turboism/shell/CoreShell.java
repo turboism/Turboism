@@ -117,7 +117,12 @@ public final class CoreShell implements ShellHandle {
                     }
                 });
         this.pluginWindows = new PluginManagementWindows(
-                windowHost, i18n, services.settingsContributions(), plugins, settingsWindows.controlRenderer());
+                windowHost,
+                i18n,
+                services.settingsContributions(),
+                plugins,
+                settingsWindows.controlRenderer(),
+                services.sessionSafeMode());
         logger.info("Turboism core initialized");
         registerAction(
                 MainToolbarHomeEntryService.ACTION_ID,

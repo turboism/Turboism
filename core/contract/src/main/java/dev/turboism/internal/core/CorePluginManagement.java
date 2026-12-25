@@ -71,6 +71,16 @@ public interface CorePluginManagement extends AutoCloseable {
     OperationResult setEnabled(String pluginId, boolean enabled);
 
     /**
+     * Disables every installed non-core plugin in one atomic configuration update and hot-unloads
+     * active plugins where supported.
+     *
+     * @return the accepted/rejected outcome
+     */
+    default OperationResult disableAll() {
+        return OperationResult.rejected("PLUGIN_OPERATION_UNAVAILABLE", "Bulk plugin disable is unavailable.");
+    }
+
+    /**
      * Worker-thread snapshot for explicit review; contains no staging paths or executable authority.
      *
      * @return the pending changes

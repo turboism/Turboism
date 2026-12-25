@@ -57,6 +57,8 @@ public final class LocalPluginRuntime implements AutoCloseable {
     private final RuntimeCrashFaultRegistry crashFaults;
     /** Composition-supplied shell factory; {@code null} is the supported headless mode. */
     private final dev.turboism.internal.core.ShellAdmission shellAdmission;
+
+    private final boolean sessionSafeMode;
     /**
      * Global keyboard shortcut authority: intercepts the host AWT key dispatch for plugin
      * action bindings and native-shortcut translations. Installed regardless of shell
@@ -180,6 +182,32 @@ public final class LocalPluginRuntime implements AutoCloseable {
                 scheduler,
                 hostAccess,
                 log,
+                parameterLifecycle,
+                fileChooserHistory,
+                effectiveLocale,
+                shellAdmission,
+                false);
+    }
+
+    /**
+     * Production composition seam with the locale resolved once at startup and optional
+     * session-only Safe Mode override.
+     */
+    LocalPluginRuntime(
+            final Path home,
+            final RuntimeScheduler scheduler,
+            final RuntimeHostAdapterAccess hostAccess,
+            final KernelLog log,
+            final ParameterLifecycleCoordinator parameterLifecycle,
+            final dev.turboism.sdk.cubism.filechooser.FileChooserHistoryService fileChooserHistory,
+            final Locale effectiveLocale,
+            final dev.turboism.internal.core.ShellAdmission shellAdmission,
+            final boolean sessionSafeMode) {
+        this(
+                home,
+                scheduler,
+                hostAccess,
+                log,
                 new RuntimeFailureCollector(),
                 (pluginId, phase) -> {},
                 parameterLifecycle,
@@ -190,7 +218,8 @@ public final class LocalPluginRuntime implements AutoCloseable {
                 fileChooserHistory,
                 effectiveLocale,
                 null,
-                shellAdmission);
+                shellAdmission,
+                sessionSafeMode);
     }
 
     /** Package-private close/report-failure seam retained for lifecycle tests. */
@@ -343,7 +372,44 @@ public final class LocalPluginRuntime implements AutoCloseable {
             final Locale effectiveLocale,
             final PluginLifecyclePolicy lifecyclePolicy,
             final dev.turboism.internal.core.ShellAdmission shellAdmission) {
+        this(
+                home,
+                scheduler,
+                hostAccess,
+                log,
+                failureCollector,
+                pluginCloseHook,
+                parameterLifecycle,
+                partLifecycle,
+                editorObjectLifecycle,
+                projectFileLifecycle,
+                editorLifecycleEvents,
+                fileChooserHistory,
+                effectiveLocale,
+                lifecyclePolicy,
+                shellAdmission,
+                false);
+    }
+
+    private LocalPluginRuntime(
+            final Path home,
+            final RuntimeScheduler scheduler,
+            final RuntimeHostAdapterAccess hostAccess,
+            final KernelLog log,
+            final RuntimeFailureCollector failureCollector,
+            final PluginCloseHook pluginCloseHook,
+            final ParameterLifecycleCoordinator parameterLifecycle,
+            final PartLifecycleCoordinator partLifecycle,
+            final EditorObjectLifecycleCoordinator editorObjectLifecycle,
+            final ProjectFileLifecycleCoordinator projectFileLifecycle,
+            final EditorLifecycleCoordinator editorLifecycleEvents,
+            final dev.turboism.sdk.cubism.filechooser.FileChooserHistoryService fileChooserHistory,
+            final Locale effectiveLocale,
+            final PluginLifecyclePolicy lifecyclePolicy,
+            final dev.turboism.internal.core.ShellAdmission shellAdmission,
+            final boolean sessionSafeMode) {
         this.home = Objects.requireNonNull(home, "home").toAbsolutePath().normalize();
+        this.sessionSafeMode = sessionSafeMode;
         final dev.turboism.sdk.cubism.filechooser.FileChooserHistoryService resolvedFileChooserHistory =
                 fileChooserHistory != null
                         ? fileChooserHistory
@@ -372,7 +438,8 @@ public final class LocalPluginRuntime implements AutoCloseable {
                 editorLifecycleEvents,
                 resolvedFileChooserHistory,
                 effectiveLocale,
-                lifecyclePolicy);
+                lifecyclePolicy,
+                sessionSafeMode);
         this.hostReadLane = resources.hostReadLane();
         this.failureCollector = resources.failureCollector();
         this.loadCoordinator = resources.loadCoordinator();
@@ -527,7 +594,8 @@ public final class LocalPluginRuntime implements AutoCloseable {
                                     keybindingService,
                                     guidePreferences,
                                     updateNotesService,
-                                    java.util.Optional.of(home)),
+                                    java.util.Optional.of(home),
+                                    sessionSafeMode),
                             lifecyclePolicy,
                             lifecycleLane,
                             retention,

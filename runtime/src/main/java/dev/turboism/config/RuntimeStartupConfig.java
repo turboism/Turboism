@@ -53,6 +53,29 @@ public record RuntimeStartupConfig(
         return !safeMode && !disabledHookIds.contains(Objects.requireNonNull(hookId, "hookId"));
     }
 
+    /**
+     * Returns an immutable policy with Safe Mode forced on for the current session when
+     * {@code sessionSafeMode} is {@code true}, without modifying {@code config.json}.
+     *
+     * @param sessionSafeMode whether the launch requested a session-only Safe Mode override
+     * @return this policy unchanged when the override is inactive or Safe Mode is already enabled,
+     *     otherwise a copy with {@code safeMode=true} and all startup suppressions disabled
+     */
+    public RuntimeStartupConfig withSafeModeOverride(final boolean sessionSafeMode) {
+        if (!sessionSafeMode || safeMode) {
+            return this;
+        }
+        return new RuntimeStartupConfig(
+                true,
+                requestedSkipStartupUpdateCheck,
+                requestedSkipStartupSplash,
+                requestedSkipStartupInformation,
+                false,
+                false,
+                false,
+                disabledHookIds);
+    }
+
     private static final ObjectMapper JSON = RuntimeJson.standard();
     private static final RuntimeStartupConfig FAIL_CLOSED = new RuntimeStartupConfig(true, false, false, false);
     private static final RuntimeStartupConfig DEFAULTS = new RuntimeStartupConfig(false, true, true, true);

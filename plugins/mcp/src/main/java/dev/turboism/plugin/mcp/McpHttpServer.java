@@ -6,6 +6,8 @@ import com.sun.net.httpserver.HttpServer;
 import dev.turboism.sdk.cubism.CubismEditorApiUnavailableException;
 import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.command.EditorCommandService;
+import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
+import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
 import dev.turboism.sdk.cubism.history.CubismHistory;
 import dev.turboism.sdk.cubism.mesh.ArtMeshMirrorService;
 import dev.turboism.sdk.cubism.mesh.MeshEditService;
@@ -166,6 +168,8 @@ final class McpHttpServer implements AutoCloseable {
      */
     private volatile List<Consumer<String>> sessionCleanups;
 
+    private volatile List<Registration> eventRegistrations = List.of();
+
     private final AtomicBoolean closed = new AtomicBoolean();
 
     private McpHttpServer(
@@ -260,10 +264,12 @@ final class McpHttpServer implements AutoCloseable {
             final McpConnectionHistory history,
             final McpEventBroker eventBroker,
             final McpEventBusBridge eventBusBridge,
-            final List<Consumer<String>> sessionCleanups) {
+            final List<Consumer<String>> sessionCleanups,
+            final List<Registration> eventRegistrations) {
         if (closed.get()) {
             // The transport closed while the surface was warming: release what was built instead
             // of installing it onto a stopped server.
+            closeRegistrations(eventRegistrations);
             eventBusBridge.close();
             eventBroker.close();
             fileGrants.close();
@@ -289,6 +295,7 @@ final class McpHttpServer implements AutoCloseable {
         this.eventBroker = eventBroker;
         this.eventBusBridge = eventBusBridge;
         this.sessionCleanups = List.copyOf(sessionCleanups);
+        this.eventRegistrations = List.copyOf(eventRegistrations);
         graphReady.countDown();
     }
 
@@ -541,7 +548,8 @@ final class McpHttpServer implements AutoCloseable {
                                 parts.history(),
                                 parts.eventBroker(),
                                 parts.eventBusBridge(),
-                                parts.sessionCleanups());
+                                parts.sessionCleanups(),
+                                parts.eventRegistrations());
                         transport.logger.info("Turboism MCP tool surface ready after "
                                 + ((System.nanoTime() - startedNanos) / 1_000_000L) + "ms");
                     } catch (ThreadDeath | VirtualMachineError fatal) {
@@ -570,7 +578,8 @@ final class McpHttpServer implements AutoCloseable {
             McpConnectionHistory history,
             McpEventBroker eventBroker,
             McpEventBusBridge eventBusBridge,
-            List<Consumer<String>> sessionCleanups) {}
+            List<Consumer<String>> sessionCleanups,
+            List<Registration> eventRegistrations) {}
 
     private static GraphParts buildGraph(final Dependencies checked) {
         final PluginLogger logger = checked.logger();
@@ -694,6 +703,11 @@ final class McpHttpServer implements AutoCloseable {
                 execution,
                 documents,
                 McpToolCatalog.combine(spatialSummary.tools(), parameterStructure.tools()));
+        final McpDraftStore drafts = new McpDraftStore();
+        final List<Registration> eventRegistrations = List.of(
+                checked.eventBus().subscribe(HistoryLifecycleEvent.class, drafts::onHistoryLifecycle),
+                checked.eventBus().subscribe(ProjectDocumentLifecycleEvent.class, drafts::onProjectDocumentLifecycle));
+        final AuthoringTransactionService authoringTransactions = optionalAuthoringTransactions(checked.cubism());
         final McpToolCatalog tools = McpTransactionDomain.attach(
                 McpToolCatalog.combine(
                         production.tools(),
@@ -740,10 +754,13 @@ final class McpHttpServer implements AutoCloseable {
                         head3d.tools(),
                         documentFiles.tools(),
                         references.tools()),
-                optionalAuthoringTransactions(checked.cubism()),
+                authoringTransactions,
                 execution,
                 catalog -> runtimeDiagnostics.observe(references.protect(McpToolCatalog.combine(
-                        catalog, new McpReferenceTransfers(references, catalog, execution).tools()))));
+                        catalog, new McpReferenceTransfers(references, catalog, execution).tools()))),
+                toolSource -> new McpDraftDomain(
+                                toolSource, authoringTransactions, checked.cubism(), drafts, authoringSnapshots)
+                        .tools(execution));
         final McpResourceCatalog resources = runtimeDiagnostics.observe(McpResourceCatalog.combine(
                 production.resourceCatalog(),
                 diagnostics.resourceCatalog(),
@@ -762,6 +779,7 @@ final class McpHttpServer implements AutoCloseable {
                 animationExport::dropSession,
                 poses::dropSession,
                 authoringSnapshots::dropSession,
+                drafts::dropSession,
                 keyforms::dropSession,
                 properties::dropSession,
                 blendShapes::dropSession,
@@ -788,7 +806,8 @@ final class McpHttpServer implements AutoCloseable {
                 history,
                 eventBroker,
                 eventBusBridge,
-                sessionCleanups);
+                sessionCleanups,
+                eventRegistrations);
     }
 
     /**
@@ -1547,6 +1566,7 @@ final class McpHttpServer implements AutoCloseable {
         server.stop(0);
         // The tool surface may still be warming: every domain is released only when it exists,
         // and a warm-up that finishes after this point sees a closed server and exits.
+        closeRegistrations(eventRegistrations);
         final McpAtlasDomain currentAtlas = atlas;
         if (currentAtlas != null) currentAtlas.close();
         final McpPsdRoundTripDomain currentPsd = psdRoundTrip;
@@ -1572,6 +1592,21 @@ final class McpHttpServer implements AutoCloseable {
             logger.warn("Could not remove the MCP connection file");
         }
         logger.info("Turboism MCP server stopped");
+    }
+
+    private static void closeRegistrations(final List<Registration> registrations) {
+        if (registrations == null) {
+            return;
+        }
+        for (Registration registration : registrations) {
+            if (registration != null) {
+                try {
+                    registration.close();
+                } catch (RuntimeException ignored) {
+                    // Best-effort listener unsubscription during shutdown.
+                }
+            }
+        }
     }
 
     /**
