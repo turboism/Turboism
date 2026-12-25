@@ -91,6 +91,148 @@ class NativeSkinningAndTemplateAuthoringTransactionTest {
     }
 
     @Test
+    void skinningBridgeMultiApplyCommitsSingleUndoReturnsPerMeshGluesAndRollsBackAtomically() {
+        final TransactionHarness harness = new TransactionHarness();
+        final SyntheticSkinningHost.State state = new SyntheticSkinningHost.State();
+        state.includeSecondMesh = true;
+        state.includeLockedMesh = true;
+        final ClassLoader loader = SyntheticSkinningHost.buildLoader(state);
+        harness.host.editFactory = () -> SyntheticSkinningHost.newGroupUndo(loader);
+        final NativeSkinningBridge bridge = new NativeSkinningBridge(loader, harness.writer, harness.coordinator);
+
+        // Pre-flight rejects locked mesh without starting any edit.
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> EditorHostThread.dispatch(
+                        "multi locked",
+                        () -> bridge.applyMulti(new SkinningService.MultiApplyRequest(
+                                List.of("ArtMesh1", "ArtMeshLocked"), List.of("RotRoot", "RotTip")))));
+        assertEquals(0, harness.host.beginCount, "pre-flight rejection must not open an Undo group");
+
+        // Standalone multi-ArtMesh apply commits in one Undo group with per-mesh glue tracking.
+        final SkinningService.MultiApplyResult result = EditorHostThread.dispatch(
+                "multi standalone",
+                () -> bridge.applyMulti(new SkinningService.MultiApplyRequest(
+                        List.of("ArtMesh1", "ArtMesh2"),
+                        List.of("RotRoot", "RotTip"),
+                        new SkinningService.SkinningOptions(SkinningService.WeightAlgorithm.DISTANCE, 2.0f))));
+
+        assertEquals(List.of("Glue_1", "Glue_2"), result.allCreatedGlueIds());
+        assertEquals(List.of("Glue_1"), result.createdGlueIdsByArtMesh().get("ArtMesh1"));
+        assertEquals(List.of("Glue_2"), result.createdGlueIdsByArtMesh().get("ArtMesh2"));
+        assertEquals("DISTANCE", state.lastAlgorithmName);
+        assertEquals(2.0f, state.lastPower);
+        assertEquals(1, harness.host.beginCount, "multi apply must open exactly one Undo group");
+        assertEquals(1, harness.host.commitCount, "multi apply must commit exactly one Undo group");
+        assertEquals(EXPECTED_SKINNING_REFRESH, harness.host.lastRefresh);
+
+        // Ambient rollback removes all created glues atomically.
+        harness.host.onUndoGroup = () -> state.glues.removeAll(List.of("Glue_3", "Glue_4"));
+        final var rollback = EditorHostThread.dispatch(
+                "multi ambient rollback",
+                () -> harness.coordinator.execute(
+                        harness.currentBinding(), AuthoringTransactionOptions.of("Ambient Multi"), () -> {
+                            final var inner = bridge.applyMulti(new SkinningService.MultiApplyRequest(
+                                    List.of("ArtMesh1", "ArtMesh2"), List.of("RotRoot", "RotTip")));
+                            assertEquals(List.of("Glue_3", "Glue_4"), inner.allCreatedGlueIds());
+                            throw new IllegalStateException("downstream failure");
+                        }));
+        assertEquals(AuthoringTransactionOutcome.ROLLED_BACK, rollback.outcome());
+        assertFalse(state.glues.contains("Glue_3"));
+        assertFalse(state.glues.contains("Glue_4"));
+        assertEquals(1, harness.host.undoGroupCount);
+        assertEquals(1, harness.host.abortCount);
+    }
+
+    @Test
+    void skinningBridgeDeformPathSkinningCreatesChainCurveExtensionGluesAndRollsBackAtomically() {
+        final TransactionHarness harness = new TransactionHarness();
+        final SyntheticSkinningHost.State state = new SyntheticSkinningHost.State();
+        state.includeSecondMesh = true;
+        state.includeDeformPath = true;
+        final ClassLoader loader = SyntheticSkinningHost.buildLoader(state);
+        harness.host.editFactory = () -> SyntheticSkinningHost.newGroupUndo(loader);
+        final NativeSkinningBridge bridge = new NativeSkinningBridge(loader, harness.writer, harness.coordinator);
+
+        // Pre-flight rejects unknown curveId before opening any Undo group.
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> EditorHostThread.dispatch(
+                        "deform path missing curve",
+                        () -> bridge.applyFromDeformPath(new SkinningService.DeformPathSkinningRequest(
+                                "ArtMesh1",
+                                Optional.of("MissingCurve"),
+                                Optional.empty(),
+                                List.of(),
+                                SkinningService.SkinningOptions.defaults()))));
+        assertEquals(0, harness.host.beginCount, "invalid curveId must fail pre-flight without Undo");
+
+        // Standalone Deform Path Skinning creates rotation chain, curve extension, and glues in one Undo group.
+        final SkinningService.DeformPathSkinningResult applied = EditorHostThread.dispatch(
+                "deform path standalone",
+                () -> bridge.applyFromDeformPath(new SkinningService.DeformPathSkinningRequest(
+                        "ArtMesh1",
+                        Optional.of("Curve_1"),
+                        Optional.of(2),
+                        List.of("ArtMesh2"),
+                        new SkinningService.SkinningOptions(SkinningService.WeightAlgorithm.SIMPLE_CURVE, 1.5f))));
+
+        assertEquals("ArtMesh1", applied.artMeshId());
+        assertEquals(List.of("DeformRot_1", "DeformRot_2"), applied.createdRotationDeformerIds());
+        assertEquals(List.of("Glue_1", "Glue_2"), applied.createdGlueIds());
+        assertTrue(applied.curveExtension().isPresent(), "curve extension must be projected");
+        assertEquals("DeformRot_1", applied.curveExtension().get().rootRotationDeformerId());
+        assertEquals(2, applied.curveExtension().get().elements().size());
+        assertEquals(
+                "DeformRot_1", applied.curveExtension().get().elements().get(0).rotationDeformerId());
+        assertEquals(0.0f, applied.curveExtension().get().elements().get(0).tOnCurve(), 0.0001f);
+        assertTrue(applied.curveExtension().get().elements().get(0).controlPoint());
+        assertEquals(1, harness.host.beginCount);
+        assertEquals(1, harness.host.commitCount);
+        assertEquals(EXPECTED_SKINNING_REFRESH, harness.host.lastRefresh);
+
+        // inspect() projects the attached CCurveForRotationDeformerExtension.
+        final SkinningService.Inspection inspection =
+                EditorHostThread.dispatch("inspect curve extensions", bridge::inspect);
+        assertTrue(inspection.available());
+        assertEquals(1, inspection.rotationCurveExtensions().size());
+        assertEquals("DeformRot_1", inspection.rotationCurveExtensions().get(0).rootRotationDeformerId());
+
+        // Ambient rollback restores both created glues and created rotation deformers.
+        harness.host.onUndoGroup = () -> {
+            state.glues.removeAll(List.of("Glue_3"));
+            state.deformers.removeIf(d -> {
+                try {
+                    final Object idObj = d.getClass().getMethod("getId").invoke(d);
+                    final String idStr =
+                            (String) idObj.getClass().getMethod("getIdString").invoke(idObj);
+                    return idStr.equals("DeformRot_3") || idStr.equals("DeformRot_4");
+                } catch (ReflectiveOperationException e) {
+                    return false;
+                }
+            });
+        };
+        final var rollback = EditorHostThread.dispatch(
+                "deform path ambient rollback",
+                () -> harness.coordinator.execute(
+                        harness.currentBinding(), AuthoringTransactionOptions.of("Ambient Deform Path"), () -> {
+                            final var inner = bridge.applyFromDeformPath(new SkinningService.DeformPathSkinningRequest(
+                                    "ArtMesh1",
+                                    Optional.of("Curve_1"),
+                                    Optional.of(2),
+                                    List.of(),
+                                    SkinningService.SkinningOptions.defaults()));
+                            assertEquals(List.of("DeformRot_3", "DeformRot_4"), inner.createdRotationDeformerIds());
+                            assertEquals(List.of("Glue_3"), inner.createdGlueIds());
+                            throw new IllegalStateException("downstream failure");
+                        }));
+        assertEquals(AuthoringTransactionOutcome.ROLLED_BACK, rollback.outcome());
+        assertFalse(state.glues.contains("Glue_3"));
+        assertEquals(1, harness.host.undoGroupCount);
+        assertEquals(1, harness.host.abortCount);
+    }
+
+    @Test
     void skinningBridgeJoinsAmbientTransactionSharesGroupUndoAndRollsBackAtomicallyOnFailure() {
         final TransactionHarness harness = new TransactionHarness();
         final SyntheticSkinningHost.State state = new SyntheticSkinningHost.State();
@@ -522,10 +664,17 @@ class NativeSkinningAndTemplateAuthoringTransactionTest {
 
         public static final class State {
             final List<String> glues = new CopyOnWriteArrayList<>();
+            final List<Object> deformers = new CopyOnWriteArrayList<>();
+            final Map<String, List<Object>> deformerExtensions = new HashMap<>();
             boolean createGlueOnApply = true;
+            boolean includeSecondMesh = false;
+            boolean includeLockedMesh = false;
+            boolean includeDeformPath = false;
+            int nextDeformRotIndex = 1;
             String lastAlgorithmName;
             float lastPower;
             Object lastGroupUndo;
+            ClassLoader loader;
         }
 
         public static final class FakeId {
@@ -538,11 +687,29 @@ class NativeSkinningAndTemplateAuthoringTransactionTest {
             public String getIdString() {
                 return id;
             }
+
+            public String getUuidString() {
+                return id;
+            }
         }
 
         public static final class FakeMeshSource {
-            private final FakeId id = new FakeId("ArtMesh1");
-            private final String guid = "guid-mesh-1";
+            private final FakeId id;
+            private final String guid;
+            private final boolean locked;
+            private final List<Object> extensions;
+
+            public FakeMeshSource() {
+                this("ArtMesh1", "guid-mesh-1", false, List.of());
+            }
+
+            public FakeMeshSource(
+                    final String id, final String guid, final boolean locked, final List<Object> extensions) {
+                this.id = new FakeId(id);
+                this.guid = guid;
+                this.locked = locked;
+                this.extensions = extensions;
+            }
 
             public FakeId getId() {
                 return id;
@@ -553,7 +720,11 @@ class NativeSkinningAndTemplateAuthoringTransactionTest {
             }
 
             public boolean isLockedInHierarchy() {
-                return false;
+                return locked;
+            }
+
+            public List<Object> getExtensions() {
+                return extensions;
             }
         }
 
@@ -570,11 +741,10 @@ class NativeSkinningAndTemplateAuthoringTransactionTest {
         }
 
         public static final class FakeSource {
-            private final List<Object> meshes = List.of(new FakeMeshSource());
-            private final List<Object> deformers;
+            private final List<Object> meshes;
 
-            public FakeSource(final List<Object> deformers) {
-                this.deformers = deformers;
+            public FakeSource(final List<Object> meshes) {
+                this.meshes = meshes;
             }
 
             public List<Object> getAllArtMeshes() {
@@ -582,7 +752,7 @@ class NativeSkinningAndTemplateAuthoringTransactionTest {
             }
 
             public List<Object> getAllDeformers() {
-                return deformers;
+                return List.copyOf(ACTIVE.get().deformers);
             }
 
             public List<FakeGlue> getAllGlues() {
@@ -605,6 +775,46 @@ class NativeSkinningAndTemplateAuthoringTransactionTest {
 
         public static Object getCurrentEditMode() {
             return currentEditMode;
+        }
+
+        public static List<Object> getDeformerExtensions(final String deformerId) {
+            final State state = ACTIVE.get();
+            if (state == null) {
+                return List.of();
+            }
+            return state.deformerExtensions.getOrDefault(deformerId, List.of());
+        }
+
+        public static List<Object> recordCreateRotations(final int curveIndex, final Object groupUndo) {
+            final State state = ACTIVE.get();
+            state.lastGroupUndo = groupUndo;
+            try {
+                final Class<?> rotClass =
+                        state.loader.loadClass("com.live2d.cubism.doc.model.deformer.rotation.CRotationDeformerSource");
+                final String id1 = "DeformRot_" + (state.nextDeformRotIndex++);
+                final String id2 = "DeformRot_" + (state.nextDeformRotIndex++);
+                final Object rot1 =
+                        rotClass.getConstructor(String.class, Object.class).newInstance(id1, null);
+                final Object rot2 =
+                        rotClass.getConstructor(String.class, Object.class).newInstance(id2, rot1);
+                final Class<?> elemClass = state.loader.loadClass(
+                        "com.live2d.cubism.doc.model.affecter.glue.deformPathSkinning.CCurveForRotationDeformerExtension$CurveElement");
+                final Object e1 = elemClass
+                        .getConstructor(Object.class, float.class, boolean.class)
+                        .newInstance("guid-" + id1, 0.0f, true);
+                final Object e2 = elemClass
+                        .getConstructor(Object.class, float.class, boolean.class)
+                        .newInstance("guid-" + id2, 1.0f, true);
+                final Class<?> extClass = state.loader.loadClass(
+                        "com.live2d.cubism.doc.model.affecter.glue.deformPathSkinning.CCurveForRotationDeformerExtension");
+                final Object ext = extClass.getConstructor(List.class).newInstance(List.of(e1, e2));
+                state.deformerExtensions.put(id1, List.of(ext));
+                state.deformers.add(rot1);
+                state.deformers.add(rot2);
+                return List.of(rot1, rot2);
+            } catch (ReflectiveOperationException failure) {
+                throw new IllegalStateException(failure);
+            }
         }
 
         public static void recordApply(final Object options, final Object groupUndo) {
@@ -660,7 +870,21 @@ class NativeSkinningAndTemplateAuthoringTransactionTest {
             // com.live2d.cubism.doc.model.affecter.glue.a.b (core)
             classes.put("com.live2d.cubism.doc.model.affecter.glue.a.b", emitSkinningCore());
 
+            // Deform Path Skinning + CCurveForRotationDeformerExtension synthetic classes
+            classes.put("com.live2d.cubism.doc.model.extension.controller.CControllerCurve", emitControllerCurve());
+            classes.put(
+                    "com.live2d.cubism.doc.model.extension.controller.CControllerExtension", emitControllerExtension());
+            classes.put("com.live2d.cubism.doc.model.affecter.glue.deformPathSkinning.b", emitDeformPathCurveEntry());
+            classes.put("com.live2d.cubism.doc.model.affecter.glue.deformPathSkinning.c", emitDeformPathCore());
+            classes.put(
+                    "com.live2d.cubism.doc.model.affecter.glue.deformPathSkinning.CCurveForRotationDeformerExtension",
+                    emitCurveExtension());
+            classes.put(
+                    "com.live2d.cubism.doc.model.affecter.glue.deformPathSkinning.CCurveForRotationDeformerExtension$CurveElement",
+                    emitCurveElement());
+
             final ClassLoader loader = new ByteMapClassLoader(classes);
+            state.loader = loader;
             try {
                 final Class<?> rotClass =
                         loader.loadClass("com.live2d.cubism.doc.model.deformer.rotation.CRotationDeformerSource");
@@ -668,7 +892,29 @@ class NativeSkinningAndTemplateAuthoringTransactionTest {
                         rotClass.getConstructor(String.class, Object.class).newInstance("RotRoot", null);
                 final Object tip =
                         rotClass.getConstructor(String.class, Object.class).newInstance("RotTip", root);
-                currentSource = new FakeSource(List.of(root, tip));
+                state.deformers.add(root);
+                state.deformers.add(tip);
+
+                final List<Object> mesh1Extensions = new ArrayList<>();
+                if (state.includeDeformPath) {
+                    final Class<?> curveClass =
+                            loader.loadClass("com.live2d.cubism.doc.model.extension.controller.CControllerCurve");
+                    final Object curve = curveClass.getConstructor(String.class).newInstance("Curve_1");
+                    final Class<?> extClass =
+                            loader.loadClass("com.live2d.cubism.doc.model.extension.controller.CControllerExtension");
+                    final Object ctrlExt =
+                            extClass.getConstructor(int.class, List.class).newInstance(2, List.of(curve));
+                    mesh1Extensions.add(ctrlExt);
+                }
+                final List<Object> meshes = new ArrayList<>();
+                meshes.add(new FakeMeshSource("ArtMesh1", "guid-mesh-1", false, mesh1Extensions));
+                if (state.includeSecondMesh) {
+                    meshes.add(new FakeMeshSource("ArtMesh2", "guid-mesh-2", false, List.of()));
+                }
+                if (state.includeLockedMesh) {
+                    meshes.add(new FakeMeshSource("ArtMeshLocked", "guid-mesh-locked", true, List.of()));
+                }
+                currentSource = new FakeSource(meshes);
                 currentMesh = loader.loadClass("com.live2d.cubism.doc.model.drawable.artMesh.CArtMesh")
                         .getConstructor()
                         .newInstance();
@@ -778,6 +1024,48 @@ class NativeSkinningAndTemplateAuthoringTransactionTest {
             locked.visitInsn(Opcodes.IRETURN);
             locked.visitMaxs(0, 0);
             locked.visitEnd();
+
+            final String hostInternal = SyntheticSkinningHost.class.getName().replace('.', '/');
+            final MethodVisitor getGuid =
+                    cw.visitMethod(Opcodes.ACC_PUBLIC, "getGuid", "()Ljava/lang/String;", null, null);
+            getGuid.visitCode();
+            getGuid.visitTypeInsn(Opcodes.NEW, "java/lang/StringBuilder");
+            getGuid.visitInsn(Opcodes.DUP);
+            getGuid.visitLdcInsn("guid-");
+            getGuid.visitMethodInsn(
+                    Opcodes.INVOKESPECIAL, "java/lang/StringBuilder", "<init>", "(Ljava/lang/String;)V", false);
+            getGuid.visitVarInsn(Opcodes.ALOAD, 0);
+            getGuid.visitFieldInsn(Opcodes.GETFIELD, name, "id", "L" + fakeIdInternal + ";");
+            getGuid.visitMethodInsn(
+                    Opcodes.INVOKEVIRTUAL, fakeIdInternal, "getIdString", "()Ljava/lang/String;", false);
+            getGuid.visitMethodInsn(
+                    Opcodes.INVOKEVIRTUAL,
+                    "java/lang/StringBuilder",
+                    "append",
+                    "(Ljava/lang/String;)Ljava/lang/StringBuilder;",
+                    false);
+            getGuid.visitMethodInsn(
+                    Opcodes.INVOKEVIRTUAL, "java/lang/StringBuilder", "toString", "()Ljava/lang/String;", false);
+            getGuid.visitInsn(Opcodes.ARETURN);
+            getGuid.visitMaxs(0, 0);
+            getGuid.visitEnd();
+
+            final MethodVisitor getExts =
+                    cw.visitMethod(Opcodes.ACC_PUBLIC, "getExtensions", "()Ljava/util/List;", null, null);
+            getExts.visitCode();
+            getExts.visitVarInsn(Opcodes.ALOAD, 0);
+            getExts.visitFieldInsn(Opcodes.GETFIELD, name, "id", "L" + fakeIdInternal + ";");
+            getExts.visitMethodInsn(
+                    Opcodes.INVOKEVIRTUAL, fakeIdInternal, "getIdString", "()Ljava/lang/String;", false);
+            getExts.visitMethodInsn(
+                    Opcodes.INVOKESTATIC,
+                    hostInternal,
+                    "getDeformerExtensions",
+                    "(Ljava/lang/String;)Ljava/util/List;",
+                    false);
+            getExts.visitInsn(Opcodes.ARETURN);
+            getExts.visitMaxs(0, 0);
+            getExts.visitEnd();
 
             cw.visitEnd();
             return cw.toByteArray();
@@ -988,6 +1276,13 @@ class NativeSkinningAndTemplateAuthoringTransactionTest {
             mode.visitInsn(Opcodes.ARETURN);
             mode.visitMaxs(0, 0);
             mode.visitEnd();
+
+            final MethodVisitor editLevel = cw.visitMethod(Opcodes.ACC_PUBLIC, "getEditLevel", "()I", null, null);
+            editLevel.visitCode();
+            editLevel.visitInsn(Opcodes.ICONST_2);
+            editLevel.visitInsn(Opcodes.IRETURN);
+            editLevel.visitMaxs(0, 0);
+            editLevel.visitEnd();
 
             cw.visitEnd();
             return cw.toByteArray();
@@ -1206,6 +1501,266 @@ class NativeSkinningAndTemplateAuthoringTransactionTest {
             apply.visitInsn(Opcodes.RETURN);
             apply.visitMaxs(0, 0);
             apply.visitEnd();
+
+            cw.visitEnd();
+            return cw.toByteArray();
+        }
+
+        private static byte[] emitControllerCurve() {
+            final String name = "com/live2d/cubism/doc/model/extension/controller/CControllerCurve";
+            final String fakeIdInternal =
+                    SyntheticSkinningHost.FakeId.class.getName().replace('.', '/');
+            final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+            cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, name, null, "java/lang/Object", null);
+            cw.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "id", "L" + fakeIdInternal + ";", null, null)
+                    .visitEnd();
+
+            final MethodVisitor init =
+                    cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "(Ljava/lang/String;)V", null, null);
+            init.visitCode();
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitTypeInsn(Opcodes.NEW, fakeIdInternal);
+            init.visitInsn(Opcodes.DUP);
+            init.visitVarInsn(Opcodes.ALOAD, 1);
+            init.visitMethodInsn(Opcodes.INVOKESPECIAL, fakeIdInternal, "<init>", "(Ljava/lang/String;)V", false);
+            init.visitFieldInsn(Opcodes.PUTFIELD, name, "id", "L" + fakeIdInternal + ";");
+            init.visitInsn(Opcodes.RETURN);
+            init.visitMaxs(0, 0);
+            init.visitEnd();
+
+            final MethodVisitor getId =
+                    cw.visitMethod(Opcodes.ACC_PUBLIC, "getCurveGuid", "()L" + fakeIdInternal + ";", null, null);
+            getId.visitCode();
+            getId.visitVarInsn(Opcodes.ALOAD, 0);
+            getId.visitFieldInsn(Opcodes.GETFIELD, name, "id", "L" + fakeIdInternal + ";");
+            getId.visitInsn(Opcodes.ARETURN);
+            getId.visitMaxs(0, 0);
+            getId.visitEnd();
+
+            final MethodVisitor pts =
+                    cw.visitMethod(Opcodes.ACC_PUBLIC, "getCurvePoints", "()Ljava/util/List;", null, null);
+            pts.visitCode();
+            pts.visitLdcInsn("cp1");
+            pts.visitLdcInsn("cp2");
+            pts.visitMethodInsn(
+                    Opcodes.INVOKESTATIC,
+                    "java/util/List",
+                    "of",
+                    "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/util/List;",
+                    true);
+            pts.visitInsn(Opcodes.ARETURN);
+            pts.visitMaxs(0, 0);
+            pts.visitEnd();
+
+            cw.visitEnd();
+            return cw.toByteArray();
+        }
+
+        private static byte[] emitControllerExtension() {
+            final String name = "com/live2d/cubism/doc/model/extension/controller/CControllerExtension";
+            final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+            cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, name, null, "java/lang/Object", null);
+            cw.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "level", "I", null, null)
+                    .visitEnd();
+            cw.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "curves", "Ljava/util/List;", null, null)
+                    .visitEnd();
+
+            final MethodVisitor init = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "(ILjava/util/List;)V", null, null);
+            init.visitCode();
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitVarInsn(Opcodes.ILOAD, 1);
+            init.visitFieldInsn(Opcodes.PUTFIELD, name, "level", "I");
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitVarInsn(Opcodes.ALOAD, 2);
+            init.visitFieldInsn(Opcodes.PUTFIELD, name, "curves", "Ljava/util/List;");
+            init.visitInsn(Opcodes.RETURN);
+            init.visitMaxs(0, 0);
+            init.visitEnd();
+
+            final MethodVisitor getLevel = cw.visitMethod(Opcodes.ACC_PUBLIC, "getEditLevel", "()I", null, null);
+            getLevel.visitCode();
+            getLevel.visitVarInsn(Opcodes.ALOAD, 0);
+            getLevel.visitFieldInsn(Opcodes.GETFIELD, name, "level", "I");
+            getLevel.visitInsn(Opcodes.IRETURN);
+            getLevel.visitMaxs(0, 0);
+            getLevel.visitEnd();
+
+            final MethodVisitor getCurves =
+                    cw.visitMethod(Opcodes.ACC_PUBLIC, "getControlCurves", "()Ljava/util/List;", null, null);
+            getCurves.visitCode();
+            getCurves.visitVarInsn(Opcodes.ALOAD, 0);
+            getCurves.visitFieldInsn(Opcodes.GETFIELD, name, "curves", "Ljava/util/List;");
+            getCurves.visitInsn(Opcodes.ARETURN);
+            getCurves.visitMaxs(0, 0);
+            getCurves.visitEnd();
+
+            cw.visitEnd();
+            return cw.toByteArray();
+        }
+
+        private static byte[] emitDeformPathCurveEntry() {
+            final String name = "com/live2d/cubism/doc/model/affecter/glue/deformPathSkinning/b";
+            final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+            cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL, name, null, "java/lang/Object", null);
+            final MethodVisitor init = cw.visitMethod(
+                    Opcodes.ACC_PUBLIC,
+                    "<init>",
+                    "(Lcom/live2d/cubism/doc/model/drawable/artMesh/CArtMesh;Lcom/live2d/cubism/doc/model/extension/controller/CControllerExtension;Lcom/live2d/cubism/doc/model/extension/controller/CControllerCurve;)V",
+                    null,
+                    null);
+            init.visitCode();
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+            init.visitInsn(Opcodes.RETURN);
+            init.visitMaxs(0, 0);
+            init.visitEnd();
+            cw.visitEnd();
+            return cw.toByteArray();
+        }
+
+        private static byte[] emitDeformPathCore() {
+            final String owner = "com/live2d/cubism/doc/model/affecter/glue/deformPathSkinning/c";
+            final String hostInternal = SyntheticSkinningHost.class.getName().replace('.', '/');
+            final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+            cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL, owner, null, "java/lang/Object", null);
+            cw.visitField(
+                            Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC | Opcodes.ACC_FINAL,
+                            "a",
+                            "L" + owner + ";",
+                            null,
+                            null)
+                    .visitEnd();
+
+            final MethodVisitor clinit = cw.visitMethod(Opcodes.ACC_STATIC, "<clinit>", "()V", null, null);
+            clinit.visitCode();
+            clinit.visitTypeInsn(Opcodes.NEW, owner);
+            clinit.visitInsn(Opcodes.DUP);
+            clinit.visitMethodInsn(Opcodes.INVOKESPECIAL, owner, "<init>", "()V", false);
+            clinit.visitFieldInsn(Opcodes.PUTSTATIC, owner, "a", "L" + owner + ";");
+            clinit.visitInsn(Opcodes.RETURN);
+            clinit.visitMaxs(0, 0);
+            clinit.visitEnd();
+
+            final MethodVisitor init = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+            init.visitCode();
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+            init.visitInsn(Opcodes.RETURN);
+            init.visitMaxs(0, 0);
+            init.visitEnd();
+
+            final MethodVisitor create = cw.visitMethod(
+                    Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL,
+                    "a",
+                    "(Ljava/util/List;ILcom/live2d/cubism/doc/model/CModel;Lcom/live2d/cubism/doc/model/drawable/artMesh/CArtMesh;Lcom/live2d/undo/GroupUndo;)Ljava/util/List;",
+                    null,
+                    null);
+            create.visitCode();
+            create.visitVarInsn(Opcodes.ILOAD, 2);
+            create.visitVarInsn(Opcodes.ALOAD, 5);
+            create.visitMethodInsn(
+                    Opcodes.INVOKESTATIC,
+                    hostInternal,
+                    "recordCreateRotations",
+                    "(ILjava/lang/Object;)Ljava/util/List;",
+                    false);
+            create.visitInsn(Opcodes.ARETURN);
+            create.visitMaxs(0, 0);
+            create.visitEnd();
+
+            cw.visitEnd();
+            return cw.toByteArray();
+        }
+
+        private static byte[] emitCurveExtension() {
+            final String name =
+                    "com/live2d/cubism/doc/model/affecter/glue/deformPathSkinning/CCurveForRotationDeformerExtension";
+            final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+            cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, name, null, "java/lang/Object", null);
+            cw.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "elements", "Ljava/util/List;", null, null)
+                    .visitEnd();
+
+            final MethodVisitor init = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "(Ljava/util/List;)V", null, null);
+            init.visitCode();
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitVarInsn(Opcodes.ALOAD, 1);
+            init.visitFieldInsn(Opcodes.PUTFIELD, name, "elements", "Ljava/util/List;");
+            init.visitInsn(Opcodes.RETURN);
+            init.visitMaxs(0, 0);
+            init.visitEnd();
+
+            final MethodVisitor get =
+                    cw.visitMethod(Opcodes.ACC_PUBLIC, "getCurveElements", "()Ljava/util/List;", null, null);
+            get.visitCode();
+            get.visitVarInsn(Opcodes.ALOAD, 0);
+            get.visitFieldInsn(Opcodes.GETFIELD, name, "elements", "Ljava/util/List;");
+            get.visitInsn(Opcodes.ARETURN);
+            get.visitMaxs(0, 0);
+            get.visitEnd();
+
+            cw.visitEnd();
+            return cw.toByteArray();
+        }
+
+        private static byte[] emitCurveElement() {
+            final String name =
+                    "com/live2d/cubism/doc/model/affecter/glue/deformPathSkinning/CCurveForRotationDeformerExtension$CurveElement";
+            final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+            cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL, name, null, "java/lang/Object", null);
+            cw.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "guid", "Ljava/lang/Object;", null, null)
+                    .visitEnd();
+            cw.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "t", "F", null, null)
+                    .visitEnd();
+            cw.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "ctrl", "Z", null, null)
+                    .visitEnd();
+
+            final MethodVisitor init =
+                    cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "(Ljava/lang/Object;FZ)V", null, null);
+            init.visitCode();
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitVarInsn(Opcodes.ALOAD, 1);
+            init.visitFieldInsn(Opcodes.PUTFIELD, name, "guid", "Ljava/lang/Object;");
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitVarInsn(Opcodes.FLOAD, 2);
+            init.visitFieldInsn(Opcodes.PUTFIELD, name, "t", "F");
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitVarInsn(Opcodes.ILOAD, 3);
+            init.visitFieldInsn(Opcodes.PUTFIELD, name, "ctrl", "Z");
+            init.visitInsn(Opcodes.RETURN);
+            init.visitMaxs(0, 0);
+            init.visitEnd();
+
+            final MethodVisitor a = cw.visitMethod(Opcodes.ACC_PUBLIC, "a", "()Ljava/lang/Object;", null, null);
+            a.visitCode();
+            a.visitVarInsn(Opcodes.ALOAD, 0);
+            a.visitFieldInsn(Opcodes.GETFIELD, name, "guid", "Ljava/lang/Object;");
+            a.visitInsn(Opcodes.ARETURN);
+            a.visitMaxs(0, 0);
+            a.visitEnd();
+
+            final MethodVisitor b = cw.visitMethod(Opcodes.ACC_PUBLIC, "b", "()F", null, null);
+            b.visitCode();
+            b.visitVarInsn(Opcodes.ALOAD, 0);
+            b.visitFieldInsn(Opcodes.GETFIELD, name, "t", "F");
+            b.visitInsn(Opcodes.FRETURN);
+            b.visitMaxs(0, 0);
+            b.visitEnd();
+
+            final MethodVisitor c = cw.visitMethod(Opcodes.ACC_PUBLIC, "c", "()Z", null, null);
+            c.visitCode();
+            c.visitVarInsn(Opcodes.ALOAD, 0);
+            c.visitFieldInsn(Opcodes.GETFIELD, name, "ctrl", "Z");
+            c.visitInsn(Opcodes.IRETURN);
+            c.visitMaxs(0, 0);
+            c.visitEnd();
 
             cw.visitEnd();
             return cw.toByteArray();

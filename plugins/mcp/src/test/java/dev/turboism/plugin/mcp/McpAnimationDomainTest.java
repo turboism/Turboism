@@ -816,10 +816,143 @@ class McpAnimationDomainTest {
         }
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void readsAndWritesNewSceneAndTrackControlsViaMcp() {
+        final var fixture = new Fixture();
+        final var read = fixture.call(McpAnimationDomain.READ, Map.of());
+        assertEquals(true, read.get("ok"));
+        final var scenes = (List<Map<String, Object>>) read.get("scenes");
+        final var scene = scenes.get(0);
+        assertEquals("LINEAR", scene.get("defaultPartCurveType"));
+        assertEquals(false, scene.get("lockMarker"));
+        assertEquals(false, scene.get("freezeMode"));
+        assertEquals(0, scene.get("freezePos"));
+        assertEquals(false, scene.get("fixAspect"));
+        assertEquals(true, scene.get("exportMotionFile"));
+        assertEquals(false, scene.get("loopMotionEditAssist"));
+
+        final var tracks = (List<Map<String, Object>>) scene.get("tracks");
+        final var track = tracks.get(0);
+        assertEquals(false, track.get("soloSwitch"));
+        assertEquals(true, track.get("soloOrVisible"));
+        assertEquals(0, track.get("internalOffset"));
+        assertEquals(Map.of("x", 0.0f, "y", 0.0f), track.get("originPoint"));
+
+        assertEquals(
+                true,
+                fixture.call(
+                                McpAnimationDomain.SCENE_WRITE,
+                                Map.of(
+                                        "operationId",
+                                        "op-part-curve",
+                                        "action",
+                                        "setDefaultPartCurveType",
+                                        "curveType",
+                                        "BEZIER"))
+                        .get("ok"));
+        assertEquals(
+                true,
+                fixture.call(
+                                McpAnimationDomain.SCENE_WRITE,
+                                Map.of("operationId", "op-lock-marker", "action", "setLockMarker", "lockMarker", true))
+                        .get("ok"));
+        assertEquals(
+                true,
+                fixture.call(
+                                McpAnimationDomain.SCENE_WRITE,
+                                Map.of("operationId", "op-freeze-mode", "action", "setFreezeMode", "freezeMode", true))
+                        .get("ok"));
+        assertEquals(
+                true,
+                fixture.call(
+                                McpAnimationDomain.SCENE_WRITE,
+                                Map.of("operationId", "op-freeze-pos", "action", "setFreezePos", "freezePos", 42))
+                        .get("ok"));
+        assertEquals(
+                true,
+                fixture.call(
+                                McpAnimationDomain.SCENE_WRITE,
+                                Map.of("operationId", "op-fix-aspect", "action", "setFixAspect", "fixAspect", true))
+                        .get("ok"));
+        assertEquals(
+                true,
+                fixture.call(
+                                McpAnimationDomain.SCENE_WRITE,
+                                Map.of(
+                                        "operationId",
+                                        "op-export-motion",
+                                        "action",
+                                        "setExportMotionFile",
+                                        "exportMotionFile",
+                                        false))
+                        .get("ok"));
+        assertEquals(
+                true,
+                fixture.call(
+                                McpAnimationDomain.SCENE_WRITE,
+                                Map.of(
+                                        "operationId",
+                                        "op-loop-assist",
+                                        "action",
+                                        "setLoopMotionEditAssist",
+                                        "loopMotionEditAssist",
+                                        true))
+                        .get("ok"));
+        assertEquals(
+                true,
+                fixture.call(
+                                McpAnimationDomain.SCENE_WRITE,
+                                Map.of(
+                                        "operationId",
+                                        "op-track-controls",
+                                        "action",
+                                        "setTrackProperties",
+                                        "trackGuid",
+                                        "track-1",
+                                        "soloSwitch",
+                                        true,
+                                        "internalOffset",
+                                        -15,
+                                        "originPoint",
+                                        Map.of("x", 12.5, "y", -4.25)))
+                        .get("ok"));
+
+        assertTrue(fixture.calls.contains("scene.setDefaultPartCurveType:BEZIER"));
+        assertTrue(fixture.calls.contains("scene.setLockMarker:true"));
+        assertTrue(fixture.calls.contains("scene.setFreezeMode:true"));
+        assertTrue(fixture.calls.contains("scene.setFreezePos:42"));
+        assertTrue(fixture.calls.contains("scene.setFixAspect:true"));
+        assertTrue(fixture.calls.contains("scene.setExportMotionFile:false"));
+        assertTrue(fixture.calls.contains("scene.setLoopMotionEditAssist:true"));
+        assertTrue(fixture.calls.contains("track.setSoloSwitch:true"));
+        assertTrue(fixture.calls.contains("track.setInternalOffset:-15"));
+        assertTrue(fixture.calls.contains("track.setOriginPoint:12.5,-4.25"));
+
+        // Pre-5.2 host: read returns null for loopMotionEditAssist and write fails closed with UNAVAILABLE
+        fixture.loopMotionEditAssistSupported = false;
+        final var pre52Read = fixture.call(McpAnimationDomain.READ, Map.of());
+        assertEquals(true, pre52Read.get("ok"));
+        final var pre52Scene = ((List<Map<String, Object>>) pre52Read.get("scenes")).get(0);
+        assertNull(pre52Scene.get("loopMotionEditAssist"));
+        final var pre52Write = fixture.call(
+                McpAnimationDomain.SCENE_WRITE,
+                Map.of(
+                        "operationId",
+                        "op-loop-assist-pre52",
+                        "action",
+                        "setLoopMotionEditAssist",
+                        "loopMotionEditAssist",
+                        true));
+        assertEquals(false, pre52Write.get("ok"));
+        assertEquals("UNAVAILABLE", pre52Write.get("error"));
+    }
+
     private static final class Fixture {
         final List<String> calls = new ArrayList<>();
         final List<PhysicsSettings.PhysicsBakeRequest> physicsBakeRequests = new ArrayList<>();
         int playhead = 0;
+        boolean loopMotionEditAssistSupported = true;
         AnimationBezierHandle lastInHandle;
         AnimationBezierHandle lastOutHandle;
         final McpAnimationDomain domain;
@@ -1031,6 +1164,26 @@ class McpAnimationDomainTest {
                 }
 
                 @Override
+                public boolean soloSwitch() {
+                    return false;
+                }
+
+                @Override
+                public boolean soloOrVisible() {
+                    return true;
+                }
+
+                @Override
+                public int internalOffset() {
+                    return 0;
+                }
+
+                @Override
+                public Point2 originPoint() {
+                    return new Point2(0.0F, 0.0F);
+                }
+
+                @Override
                 public List<AnimationTrack> children() {
                     return List.of();
                 }
@@ -1083,6 +1236,21 @@ class McpAnimationDomainTest {
                 @Override
                 public void setRepeat(final boolean repeat) {
                     calls.add("track.setRepeat:" + repeat);
+                }
+
+                @Override
+                public void setSoloSwitch(final boolean solo) {
+                    calls.add("track.setSoloSwitch:" + solo);
+                }
+
+                @Override
+                public void setInternalOffset(final int offsetFrames) {
+                    calls.add("track.setInternalOffset:" + offsetFrames);
+                }
+
+                @Override
+                public void setOriginPoint(final Point2 origin) {
+                    calls.add("track.setOriginPoint:" + origin.x() + "," + origin.y());
                 }
 
                 @Override
@@ -1348,6 +1516,82 @@ class McpAnimationDomainTest {
                 @Override
                 public AnimationCurveType defaultCurveType() {
                     return AnimationCurveType.LINEAR;
+                }
+
+                @Override
+                public AnimationCurveType defaultPartCurveType() {
+                    return AnimationCurveType.LINEAR;
+                }
+
+                @Override
+                public void setDefaultPartCurveType(final AnimationCurveType curveType) {
+                    calls.add("scene.setDefaultPartCurveType:" + curveType);
+                }
+
+                @Override
+                public boolean lockMarker() {
+                    return false;
+                }
+
+                @Override
+                public void setLockMarker(final boolean locked) {
+                    calls.add("scene.setLockMarker:" + locked);
+                }
+
+                @Override
+                public boolean freezeMode() {
+                    return false;
+                }
+
+                @Override
+                public void setFreezeMode(final boolean freeze) {
+                    calls.add("scene.setFreezeMode:" + freeze);
+                }
+
+                @Override
+                public int freezePos() {
+                    return 0;
+                }
+
+                @Override
+                public void setFreezePos(final int frame) {
+                    calls.add("scene.setFreezePos:" + frame);
+                }
+
+                @Override
+                public boolean fixAspect() {
+                    return false;
+                }
+
+                @Override
+                public void setFixAspect(final boolean fixAspect) {
+                    calls.add("scene.setFixAspect:" + fixAspect);
+                }
+
+                @Override
+                public boolean exportMotionFile() {
+                    return true;
+                }
+
+                @Override
+                public void setExportMotionFile(final boolean export) {
+                    calls.add("scene.setExportMotionFile:" + export);
+                }
+
+                @Override
+                public boolean loopMotionEditAssist() {
+                    if (!loopMotionEditAssistSupported) {
+                        throw new UnsupportedOperationException("loopMotionEditAssist unavailable");
+                    }
+                    return false;
+                }
+
+                @Override
+                public void setLoopMotionEditAssist(final boolean enabled) {
+                    if (!loopMotionEditAssistSupported) {
+                        throw new UnsupportedOperationException("setLoopMotionEditAssist unavailable");
+                    }
+                    calls.add("scene.setLoopMotionEditAssist:" + enabled);
                 }
 
                 @Override

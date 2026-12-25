@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.drag;
 
+import dev.turboism.adapter.cubism.optimization.ExternalMutationVersion;
 import dev.turboism.adapter.cubism.optimization.HashMix64;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.core.reflect.HostHandles;
@@ -41,6 +42,10 @@ final class DeformerSelectorAccelerator implements AutoCloseable {
     private static final String WRAP_OWNER =
             "com/live2d/cubism/view/palette/inspector/editPalette/ParameterControllable_wrapperForInspector";
     private static final String DOC_OWNER = "com/live2d/cubism/doc/modeling/CModelingDocument";
+    private static final String EDIT_MODE_BASE_OWNER = "com/live2d/cubism/doc/modeling/CModelingEditMode_Base";
+    private static final String EDIT_MODE_OWNER = "com/live2d/cubism/doc/ACEditMode";
+    private static final String UNDO_MANAGER_OWNER = "com/live2d/undo/CUndoManager";
+    private static final String GROUP_UNDO_OWNER = "com/live2d/undo/GroupUndo";
     private static final String MODEL_OWNER = "com/live2d/cubism/doc/model/CModel";
     private static final String MODEL_SOURCE_OWNER = "com/live2d/cubism/doc/model/CModelSource";
     private static final String DEFORMER_OWNER = "com/live2d/cubism/doc/model/deformer/ACDeformer";
@@ -76,6 +81,8 @@ final class DeformerSelectorAccelerator implements AutoCloseable {
     private static final MethodType STATIC_TO_OBJ = MethodType.methodType(Object.class);
     private static final MethodType OBJ_TO_OBJ = MethodType.methodType(Object.class, Object.class);
     private static final MethodType OBJ_TO_BOOL = MethodType.methodType(boolean.class, Object.class);
+    private static final MethodType OBJ_TO_INT = MethodType.methodType(int.class, Object.class);
+    private static final MethodType OBJ_TO_LONG = MethodType.methodType(long.class, Object.class);
     private static final MethodType OBJ_OBJ_TO_VOID = MethodType.methodType(void.class, Object.class, Object.class);
     private static final MethodType OBJ_BOOL_TO_VOID = MethodType.methodType(void.class, Object.class, boolean.class);
     private static final MethodType OBJ_STR_TO_OBJ = MethodType.methodType(Object.class, Object.class, String.class);
@@ -111,11 +118,38 @@ final class DeformerSelectorAccelerator implements AutoCloseable {
         return ensureBound() != null;
     }
 
+    boolean hasEditStateHandles() {
+        final Handles handles = ensureBound();
+        return handles != null && handles.editState != null;
+    }
+
+    /** Verifies that all optional edit-state host handles bind cleanly on {@code loader}. */
+    static boolean canBindEditStateHandles(final ClassLoader loader) {
+        if (loader == null) {
+            return false;
+        }
+        try {
+            final Class<?> docCls = HostHandles.load(loader, DOC_OWNER);
+            return EditStateHandles.resolve(loader, docCls) != null;
+        } catch (final ReflectiveOperationException | LinkageError failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            return false;
+        }
+    }
+
     /**
      * Executes an accelerated {@code DeformerSelectorUiFactory.updateWidget()} pass on EDT-like callers
      * when {@code selectorFactory} matches Cubism inspector invariants.
      */
     UpdateOutcome tryUpdateWidget(final Object selectorFactory) {
+        return tryUpdateWidget(selectorFactory, 0L);
+    }
+
+    /**
+     * Executes an accelerated {@code DeformerSelectorUiFactory.updateWidget()} pass using the
+     * caller's event-driven deformer-palette epoch for {@code O(1)} steady-state cache validation.
+     */
+    UpdateOutcome tryUpdateWidget(final Object selectorFactory, final long deformerPaletteEpoch) {
         if (closed || selectorFactory == null) {
             return UpdateOutcome.FALLBACK;
         }
@@ -129,6 +163,7 @@ final class DeformerSelectorAccelerator implements AutoCloseable {
                 return UpdateOutcome.FALLBACK;
             }
             Object firstWrap = null;
+            Object firstDoc = null;
             Object firstModelSource = null;
             boolean sameModel = true;
             for (int i = 0, n = values.size(); i < n; i++) {
@@ -147,6 +182,7 @@ final class DeformerSelectorAccelerator implements AutoCloseable {
                 final Object source = (Object) handles.docGetModelSource.invokeExact(doc);
                 if (firstWrap == null) {
                     firstWrap = wrap;
+                    firstDoc = doc;
                     firstModelSource = source;
                 } else if (!Objects.equals(firstModelSource, source)) {
                     sameModel = false;
@@ -174,12 +210,26 @@ final class DeformerSelectorAccelerator implements AutoCloseable {
             }
             final boolean showPartName = readShowPartName(handles);
             final ComboBoxModel<?> installedModel = jCombo.getModel();
+            final long externalMutationVersion = ExternalMutationVersion.read();
+            final EditStateProbe probe = readEditState(handles.editState, firstDoc);
 
             final FactoryCacheEntry entry = getOrCreateEntry(selectorFactory);
             final Object selectedGuid = resolveSelectedGuid(handles, values, firstWrap);
             UpdateOutcome outcome = null;
             Object targetItem = null;
-            if (entry.matches(handles, firstModelSource, showPartName, installedModel, allDeformers)) {
+            final boolean fastPathMatched = entry.matchesFastPath(
+                    handles,
+                    firstModelSource,
+                    firstDoc,
+                    showPartName,
+                    installedModel,
+                    allDeformers.size(),
+                    externalMutationVersion,
+                    deformerPaletteEpoch,
+                    probe);
+            final boolean cacheMatched = fastPathMatched
+                    || entry.matches(handles, firstModelSource, showPartName, installedModel, allDeformers);
+            if (cacheMatched) {
                 if (selectedGuid == null) {
                     outcome = UpdateOutcome.SKIPPED;
                 } else {
@@ -194,11 +244,29 @@ final class DeformerSelectorAccelerator implements AutoCloseable {
                         }
                     }
                 }
+                if (outcome == UpdateOutcome.SKIPPED && !fastPathMatched) {
+                    if (probe != null && probe.isClean()) {
+                        entry.recordEditBaseline(firstDoc, probe, externalMutationVersion, deformerPaletteEpoch);
+                    } else {
+                        entry.clearEditBaseline();
+                    }
+                }
             }
             if (outcome == null) {
                 final Object rootGuid = resolveRootGuid(handles);
                 final Map<Object, Object> rebuiltItems = rebuildComboModel(
-                        handles, entry, selectorFactory, firstModelSource, showPartName, combo, allDeformers, rootGuid);
+                        handles,
+                        entry,
+                        selectorFactory,
+                        firstModelSource,
+                        firstDoc,
+                        showPartName,
+                        combo,
+                        allDeformers,
+                        rootGuid,
+                        probe,
+                        externalMutationVersion,
+                        deformerPaletteEpoch);
                 targetItem = selectedGuid == null ? null : rebuiltItems.get(selectedGuid);
                 outcome = UpdateOutcome.REBUILT;
             }
@@ -272,10 +340,14 @@ final class DeformerSelectorAccelerator implements AutoCloseable {
             final FactoryCacheEntry entry,
             final Object selectorFactory,
             final Object modelSource,
+            final Object doc,
             final boolean showPartName,
             final Object combo,
             final List<?> allDeformers,
-            final Object rootGuid)
+            final Object rootGuid,
+            final EditStateProbe probe,
+            final long externalMutationVersion,
+            final long deformerPaletteEpoch)
             throws Throwable {
         final int count = allDeformers.size();
         final Object[] guids = new Object[count];
@@ -283,9 +355,9 @@ final class DeformerSelectorAccelerator implements AutoCloseable {
         final Object[] sources = new Object[count];
         final String[] localNames = new String[count];
         final String[] idStrings = new String[count];
-        final Object[] parts = new Object[count];
-        final String[] partLocalNames = new String[count];
-        final String[] partIdStrings = new String[count];
+        final Object[] parts = showPartName ? new Object[count] : null;
+        final String[] partLocalNames = showPartName ? new String[count] : null;
+        final String[] partIdStrings = showPartName ? new String[count] : null;
         final Map<Object, List<Integer>> childrenByParent = new HashMap<>(hashCapacity(count));
 
         long fingerprint = FNV_OFFSET_BASIS;
@@ -301,28 +373,31 @@ final class DeformerSelectorAccelerator implements AutoCloseable {
             final String localName = src == null ? null : (String) (Object) handles.sourceGetLocalName.invokeExact(src);
             final Object idObj = src == null ? null : (Object) handles.sourceGetId.invokeExact(src);
             final String idStr = idObj == null ? null : (String) (Object) handles.idGetIdString.invokeExact(idObj);
-            final Object part = src == null ? null : (Object) handles.sourceGetParent.invokeExact(src);
-            final String partName =
-                    part == null ? null : (String) (Object) handles.sourceGetLocalName.invokeExact(part);
-            final Object partIdObj = part == null ? null : (Object) handles.sourceGetId.invokeExact(part);
-            final String partIdStr =
-                    partIdObj == null ? null : (String) (Object) handles.idGetIdString.invokeExact(partIdObj);
 
             guids[i] = guid;
             targetGuids[i] = targetGuid;
             sources[i] = src;
             localNames[i] = localName;
             idStrings[i] = idStr;
-            parts[i] = part;
-            partLocalNames[i] = partName;
-            partIdStrings[i] = partIdStr;
 
             fingerprint = mixObject(fingerprint, guid);
             fingerprint = mixObject(fingerprint, targetGuid);
             fingerprint = mixObject(fingerprint, localName);
             fingerprint = mixObject(fingerprint, idStr);
-            fingerprint = mixObject(fingerprint, partName);
-            fingerprint = mixObject(fingerprint, partIdStr);
+
+            if (showPartName) {
+                final Object part = src == null ? null : (Object) handles.sourceGetParent.invokeExact(src);
+                final String partName =
+                        part == null ? null : (String) (Object) handles.sourceGetLocalName.invokeExact(part);
+                final Object partIdObj = part == null ? null : (Object) handles.sourceGetId.invokeExact(part);
+                final String partIdStr =
+                        partIdObj == null ? null : (String) (Object) handles.idGetIdString.invokeExact(partIdObj);
+                parts[i] = part;
+                partLocalNames[i] = partName;
+                partIdStrings[i] = partIdStr;
+                fingerprint = mixObject(fingerprint, partName);
+                fingerprint = mixObject(fingerprint, partIdStr);
+            }
 
             List<Integer> siblings = childrenByParent.get(targetGuid);
             if (siblings == null) {
@@ -379,6 +454,7 @@ final class DeformerSelectorAccelerator implements AutoCloseable {
         entry.update(
                 selectorFactory,
                 modelSource,
+                doc,
                 showPartName,
                 comboModel,
                 fingerprint,
@@ -391,7 +467,10 @@ final class DeformerSelectorAccelerator implements AutoCloseable {
                 parts,
                 partLocalNames,
                 partIdStrings,
-                itemByGuid);
+                itemByGuid,
+                probe,
+                externalMutationVersion,
+                deformerPaletteEpoch);
         return itemByGuid;
     }
 
@@ -440,6 +519,75 @@ final class DeformerSelectorAccelerator implements AutoCloseable {
     private Object resolveRootGuid(final Handles handles) throws Throwable {
         final Object companion = (Object) handles.guidCompanionField.invokeExact();
         return companion == null ? null : (Object) handles.guidRootAccessor.invokeExact(companion);
+    }
+
+    private static EditStateProbe readEditState(final EditStateHandles editState, final Object doc) throws Throwable {
+        if (editState == null || doc == null) {
+            return null;
+        }
+        final Object editMode = (Object) editState.docGetCurrentEditMode.invokeExact(doc);
+        if (!editState.editModeClass.isInstance(editMode)) {
+            return null;
+        }
+        final boolean editing = (boolean) editState.editModeIsEditing.invokeExact(editMode);
+        final Object currentUndo = (Object) editState.editModeGetCurrentUndo.invokeExact(editMode);
+        final long lastModifiedTimeMs = (long) editState.editModeGetLastModifiedTimeMs.invokeExact(editMode);
+        final Object undoManager = (Object) editState.editModeGetUndoManager.invokeExact(editMode);
+        if (undoManager == null) {
+            return null;
+        }
+        final UndoState undo = readUndoState(editState, undoManager);
+        if (undo == null) {
+            return null;
+        }
+        final Object linkedUndoManager = (Object) editState.editModeGetLinkedUndoManager.invokeExact(editMode);
+        if (linkedUndoManager != null && linkedUndoManager != undoManager) {
+            final UndoState linked = readUndoState(editState, linkedUndoManager);
+            if (linked == null) {
+                return null;
+            }
+            return new EditStateProbe(
+                    editMode,
+                    undoManager,
+                    undo.topUndo(),
+                    linkedUndoManager,
+                    linked.topUndo(),
+                    editing,
+                    currentUndo,
+                    lastModifiedTimeMs,
+                    undo.position(),
+                    undo.size(),
+                    linked.position(),
+                    linked.size());
+        }
+        return new EditStateProbe(
+                editMode,
+                undoManager,
+                undo.topUndo(),
+                null,
+                null,
+                editing,
+                currentUndo,
+                lastModifiedTimeMs,
+                undo.position(),
+                undo.size(),
+                0,
+                0);
+    }
+
+    private static UndoState readUndoState(final EditStateHandles editState, final Object undoManager)
+            throws Throwable {
+        final int position = (int) editState.undoManagerGetCurrentPos.invokeExact(undoManager);
+        final List<?> undoList = (List<?>) (Object) editState.undoManagerGetUndoList.invokeExact(undoManager);
+        if (undoList == null) {
+            return null;
+        }
+        final int size = undoList.size();
+        if (position < 0 || position > size) {
+            return null;
+        }
+        final Object topUndo = position > 0 ? undoList.get(position - 1) : null;
+        return new UndoState(topUndo, position, size);
     }
 
     int cachedFactoryCount() {
@@ -532,6 +680,76 @@ final class DeformerSelectorAccelerator implements AutoCloseable {
         }
     }
 
+    private record UndoState(Object topUndo, int position, int size) {}
+
+    private record EditStateProbe(
+            Object editMode,
+            Object undoManager,
+            Object topUndo,
+            Object linkedUndoManager,
+            Object linkedTopUndo,
+            boolean editing,
+            Object currentUndo,
+            long lastModifiedTimeMs,
+            int undoPos,
+            int undoSize,
+            int linkedUndoPos,
+            int linkedUndoSize) {
+
+        private boolean isClean() {
+            return !editing && currentUndo == null;
+        }
+    }
+
+    private record EditStateHandles(
+            Class<?> editModeClass,
+            MethodHandle docGetCurrentEditMode,
+            MethodHandle editModeIsEditing,
+            MethodHandle editModeGetCurrentUndo,
+            MethodHandle editModeGetLastModifiedTimeMs,
+            MethodHandle editModeGetUndoManager,
+            MethodHandle editModeGetLinkedUndoManager,
+            MethodHandle undoManagerGetCurrentPos,
+            MethodHandle undoManagerGetUndoList) {
+
+        private static EditStateHandles resolve(final ClassLoader loader, final Class<?> docCls) {
+            try {
+                final Class<?> editModeCls = HostHandles.load(loader, EDIT_MODE_OWNER);
+                final Class<?> undoManagerCls = HostHandles.load(loader, UNDO_MANAGER_OWNER);
+                HostHandles.load(loader, GROUP_UNDO_OWNER);
+                final MethodHandle docGetCurrentEditMode = HostHandles.virtual(
+                        docCls, "getCurrentEditMode", "()L" + EDIT_MODE_BASE_OWNER + ";", OBJ_TO_OBJ);
+                final MethodHandle editModeIsEditing =
+                        HostHandles.virtual(editModeCls, "isEditing", "()Z", OBJ_TO_BOOL);
+                final MethodHandle editModeGetCurrentUndo =
+                        HostHandles.virtual(editModeCls, "getCurrentUndo", "()L" + GROUP_UNDO_OWNER + ";", OBJ_TO_OBJ);
+                final MethodHandle editModeGetLastModifiedTimeMs =
+                        HostHandles.virtual(editModeCls, "getLastModifiedTimeMs", "()J", OBJ_TO_LONG);
+                final MethodHandle editModeGetUndoManager = HostHandles.virtual(
+                        editModeCls, "getUndoManager", "()L" + UNDO_MANAGER_OWNER + ";", OBJ_TO_OBJ);
+                final MethodHandle editModeGetLinkedUndoManager = HostHandles.virtual(
+                        editModeCls, "getLinkedUndoManager", "()L" + UNDO_MANAGER_OWNER + ";", OBJ_TO_OBJ);
+                final MethodHandle undoManagerGetCurrentPos =
+                        HostHandles.virtual(undoManagerCls, "getCurrentPos", "()I", OBJ_TO_INT);
+                final MethodHandle undoManagerGetUndoList =
+                        HostHandles.virtual(undoManagerCls, "getUndoList", "()Ljava/util/List;", OBJ_TO_OBJ);
+                return new EditStateHandles(
+                        editModeCls,
+                        docGetCurrentEditMode,
+                        editModeIsEditing,
+                        editModeGetCurrentUndo,
+                        editModeGetLastModifiedTimeMs,
+                        editModeGetUndoManager,
+                        editModeGetLinkedUndoManager,
+                        undoManagerGetCurrentPos,
+                        undoManagerGetUndoList);
+            } catch (final ReflectiveOperationException | LinkageError failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                return null;
+            }
+        }
+    }
+
     private record Handles(
             Class<?> factoryClass,
             Class<?> comboModelClass,
@@ -568,7 +786,8 @@ final class DeformerSelectorAccelerator implements AutoCloseable {
             MethodHandle deformerSettingShowPartName,
             MethodHandle inspectorGetFormAnimationLock,
             MethodHandle inspectorLockInstanceGetter,
-            MethodHandle inspectorLockActiveAccessor) {
+            MethodHandle inspectorLockActiveAccessor,
+            EditStateHandles editState) {
 
         private static Handles resolve(final ClassLoader loader) throws ReflectiveOperationException {
             final Class<?> factoryCls = HostHandles.load(loader, FACTORY_OWNER);
@@ -686,6 +905,8 @@ final class DeformerSelectorAccelerator implements AutoCloseable {
                 inspectorLockActiveAccessor = null;
             }
 
+            final EditStateHandles editState = EditStateHandles.resolve(loader, docCls);
+
             return new Handles(
                     factoryCls,
                     comboModelCls,
@@ -722,7 +943,8 @@ final class DeformerSelectorAccelerator implements AutoCloseable {
                     deformerSettingShowPartName,
                     inspectorGetFormAnimationLock,
                     inspectorLockInstanceGetter,
-                    inspectorLockActiveAccessor);
+                    inspectorLockActiveAccessor,
+                    editState);
         }
     }
 
@@ -730,6 +952,23 @@ final class DeformerSelectorAccelerator implements AutoCloseable {
         private final WeakReference<Object> factoryRef;
         private volatile WeakReference<Object> modelSourceRef;
         private volatile WeakReference<Object> comboModelRef;
+        private volatile WeakReference<Object> docRef;
+        private WeakReference<Object> editModeRef;
+        private WeakReference<Object> undoManagerRef;
+        private boolean hasTopUndo;
+        private WeakReference<Object> topUndoRef;
+        private WeakReference<Object> linkedUndoManagerRef;
+        private boolean hasLinkedUndo;
+        private WeakReference<Object> linkedTopUndoRef;
+        private boolean hasLinkedTopUndo;
+        private boolean editBaselineValid;
+        private long lastModifiedTimeMs;
+        private int undoPos;
+        private int undoSize;
+        private int linkedUndoPos;
+        private int linkedUndoSize;
+        private long externalMutationVersion;
+        private long deformerPaletteEpoch;
         private boolean showPartName;
         private long fingerprint;
         private int deformerCount;
@@ -750,9 +989,108 @@ final class DeformerSelectorAccelerator implements AutoCloseable {
         private boolean isCleared() {
             final WeakReference<Object> modelRef = modelSourceRef;
             final WeakReference<Object> comboRef = comboModelRef;
-            return factoryRef.get() == null
-                    || (modelRef != null && modelRef.get() == null)
-                    || (comboRef != null && comboRef.get() == null);
+            final WeakReference<Object> documentRef = docRef;
+            return factoryRef.refersTo(null)
+                    || (modelRef != null && modelRef.refersTo(null))
+                    || (comboRef != null && comboRef.refersTo(null))
+                    || (documentRef != null && documentRef.refersTo(null));
+        }
+
+        private boolean matchesFastPath(
+                final Handles handles,
+                final Object modelSource,
+                final Object doc,
+                final boolean currentShowPartName,
+                final ComboBoxModel<?> installedModel,
+                final int allDeformersSize,
+                final long currentExternalMutationVersion,
+                final long currentDeformerPaletteEpoch,
+                final EditStateProbe probe) {
+            if (!editBaselineValid || probe == null || !probe.isClean()) {
+                return false;
+            }
+            if (comboModelRef == null
+                    || installedModel == null
+                    || !handles.comboModelClass.isInstance(installedModel)
+                    || !comboModelRef.refersTo(installedModel)
+                    || modelSourceRef == null
+                    || modelSource == null
+                    || !modelSourceRef.refersTo(modelSource)
+                    || docRef == null
+                    || doc == null
+                    || !docRef.refersTo(doc)
+                    || itemByGuid == null
+                    || showPartName != currentShowPartName
+                    || allDeformersSize != deformerCount
+                    || externalMutationVersion != currentExternalMutationVersion
+                    || deformerPaletteEpoch != currentDeformerPaletteEpoch) {
+                return false;
+            }
+            if (!sameRef(editModeRef, true, probe.editMode())
+                    || !sameRef(undoManagerRef, true, probe.undoManager())
+                    || !sameRef(topUndoRef, hasTopUndo, probe.topUndo())
+                    || !sameRef(linkedUndoManagerRef, hasLinkedUndo, probe.linkedUndoManager())
+                    || !sameRef(linkedTopUndoRef, hasLinkedTopUndo, probe.linkedTopUndo())) {
+                return false;
+            }
+            return lastModifiedTimeMs == probe.lastModifiedTimeMs()
+                    && undoPos == probe.undoPos()
+                    && undoSize == probe.undoSize()
+                    && linkedUndoPos == probe.linkedUndoPos()
+                    && linkedUndoSize == probe.linkedUndoSize();
+        }
+
+        private void recordEditBaseline(
+                final Object doc,
+                final EditStateProbe probe,
+                final long currentExternalMutationVersion,
+                final long currentDeformerPaletteEpoch) {
+            this.docRef = updateRef(this.docRef, doc);
+            this.editModeRef = updateRef(this.editModeRef, probe.editMode());
+            this.undoManagerRef = updateRef(this.undoManagerRef, probe.undoManager());
+            this.hasTopUndo = probe.topUndo() != null;
+            this.topUndoRef = updateRef(this.topUndoRef, probe.topUndo());
+            this.hasLinkedUndo = probe.linkedUndoManager() != null;
+            this.linkedUndoManagerRef = updateRef(this.linkedUndoManagerRef, probe.linkedUndoManager());
+            this.hasLinkedTopUndo = probe.linkedTopUndo() != null;
+            this.linkedTopUndoRef = updateRef(this.linkedTopUndoRef, probe.linkedTopUndo());
+            this.lastModifiedTimeMs = probe.lastModifiedTimeMs();
+            this.undoPos = probe.undoPos();
+            this.undoSize = probe.undoSize();
+            this.linkedUndoPos = probe.linkedUndoPos();
+            this.linkedUndoSize = probe.linkedUndoSize();
+            this.externalMutationVersion = currentExternalMutationVersion;
+            this.deformerPaletteEpoch = currentDeformerPaletteEpoch;
+            this.editBaselineValid = true;
+        }
+
+        private void clearEditBaseline() {
+            this.editBaselineValid = false;
+            this.editModeRef = null;
+            this.undoManagerRef = null;
+            this.hasTopUndo = false;
+            this.topUndoRef = null;
+            this.hasLinkedUndo = false;
+            this.linkedUndoManagerRef = null;
+            this.hasLinkedTopUndo = false;
+            this.linkedTopUndoRef = null;
+        }
+
+        private static boolean sameRef(final WeakReference<Object> cached, final boolean hadValue, final Object live) {
+            if (!hadValue) {
+                return live == null;
+            }
+            return cached != null && live != null && cached.refersTo(live);
+        }
+
+        private static WeakReference<Object> updateRef(final WeakReference<Object> existing, final Object target) {
+            if (target == null) {
+                return null;
+            }
+            if (existing != null && existing.refersTo(target)) {
+                return existing;
+            }
+            return new WeakReference<>(target);
         }
 
         private boolean matches(
@@ -771,6 +1109,9 @@ final class DeformerSelectorAccelerator implements AutoCloseable {
                     || itemByGuid == null
                     || showPartName != currentShowPartName
                     || allDeformers.size() != deformerCount) {
+                return false;
+            }
+            if (currentShowPartName && (partRefs == null || partLocalNames == null || partIdStrings == null)) {
                 return false;
             }
             long curFingerprint = FNV_OFFSET_BASIS;
@@ -793,25 +1134,27 @@ final class DeformerSelectorAccelerator implements AutoCloseable {
                 if (!Objects.equals(localName, localNames[i]) || !Objects.equals(idStr, idStrings[i])) {
                     return false;
                 }
-                final Object part = src == null ? null : (Object) handles.sourceGetParent.invokeExact(src);
-                final WeakReference<Object> prevPartRef = partRefs[i];
-                if (prevPartRef == null ? part != null : prevPartRef.get() != part) {
-                    return false;
-                }
-                final String partName =
-                        part == null ? null : (String) (Object) handles.sourceGetLocalName.invokeExact(part);
-                final Object partIdObj = part == null ? null : (Object) handles.sourceGetId.invokeExact(part);
-                final String partIdStr =
-                        partIdObj == null ? null : (String) (Object) handles.idGetIdString.invokeExact(partIdObj);
-                if (!Objects.equals(partName, partLocalNames[i]) || !Objects.equals(partIdStr, partIdStrings[i])) {
-                    return false;
-                }
                 curFingerprint = mixObject(curFingerprint, guid);
                 curFingerprint = mixObject(curFingerprint, targetGuid);
                 curFingerprint = mixObject(curFingerprint, localName);
                 curFingerprint = mixObject(curFingerprint, idStr);
-                curFingerprint = mixObject(curFingerprint, partName);
-                curFingerprint = mixObject(curFingerprint, partIdStr);
+                if (currentShowPartName) {
+                    final Object part = src == null ? null : (Object) handles.sourceGetParent.invokeExact(src);
+                    final WeakReference<Object> prevPartRef = partRefs[i];
+                    if (prevPartRef == null ? part != null : prevPartRef.get() != part) {
+                        return false;
+                    }
+                    final String partName =
+                            part == null ? null : (String) (Object) handles.sourceGetLocalName.invokeExact(part);
+                    final Object partIdObj = part == null ? null : (Object) handles.sourceGetId.invokeExact(part);
+                    final String partIdStr =
+                            partIdObj == null ? null : (String) (Object) handles.idGetIdString.invokeExact(partIdObj);
+                    if (!Objects.equals(partName, partLocalNames[i]) || !Objects.equals(partIdStr, partIdStrings[i])) {
+                        return false;
+                    }
+                    curFingerprint = mixObject(curFingerprint, partName);
+                    curFingerprint = mixObject(curFingerprint, partIdStr);
+                }
             }
             return curFingerprint == fingerprint;
         }
@@ -820,6 +1163,7 @@ final class DeformerSelectorAccelerator implements AutoCloseable {
         private void update(
                 final Object selectorFactory,
                 final Object modelSource,
+                final Object doc,
                 final boolean currentShowPartName,
                 final Object comboModel,
                 final long nextFingerprint,
@@ -832,33 +1176,50 @@ final class DeformerSelectorAccelerator implements AutoCloseable {
                 final Object[] nextParts,
                 final String[] nextPartLocalNames,
                 final String[] nextPartIdStrings,
-                final Map<Object, Object> nextItemByGuid) {
+                final Map<Object, Object> nextItemByGuid,
+                final EditStateProbe probe,
+                final long currentExternalMutationVersion,
+                final long currentDeformerPaletteEpoch) {
             if (factoryRef.get() != selectorFactory) {
                 return;
             }
             this.modelSourceRef = new WeakReference<>(modelSource);
             this.comboModelRef = new WeakReference<>(comboModel);
+            this.docRef = updateRef(this.docRef, doc);
             this.showPartName = currentShowPartName;
             this.fingerprint = nextFingerprint;
             this.deformerCount = count;
             this.guids = nextGuids;
             this.targetGuids = nextTargetGuids;
             this.sourceRefs = (WeakReference<Object>[]) new WeakReference<?>[count];
-            this.partRefs = (WeakReference<Object>[]) new WeakReference<?>[count];
             for (int i = 0; i < count; i++) {
                 this.sourceRefs[i] = new WeakReference<>(nextSources[i]);
-                this.partRefs[i] = nextParts[i] == null ? null : new WeakReference<>(nextParts[i]);
+            }
+            if (currentShowPartName && nextParts != null) {
+                this.partRefs = (WeakReference<Object>[]) new WeakReference<?>[count];
+                for (int i = 0; i < count; i++) {
+                    this.partRefs[i] = nextParts[i] == null ? null : new WeakReference<>(nextParts[i]);
+                }
+                this.partLocalNames = nextPartLocalNames;
+                this.partIdStrings = nextPartIdStrings;
+            } else {
+                this.partRefs = null;
+                this.partLocalNames = null;
+                this.partIdStrings = null;
             }
             this.localNames = nextLocalNames;
             this.idStrings = nextIdStrings;
-            this.partLocalNames = nextPartLocalNames;
-            this.partIdStrings = nextPartIdStrings;
             final Map<Object, WeakReference<Object>> weakItemByGuid =
                     new HashMap<>(hashCapacity(nextItemByGuid.size()));
             for (final Map.Entry<Object, Object> mapEntry : nextItemByGuid.entrySet()) {
                 weakItemByGuid.put(mapEntry.getKey(), new WeakReference<>(mapEntry.getValue()));
             }
             this.itemByGuid = weakItemByGuid;
+            if (probe != null && probe.isClean()) {
+                recordEditBaseline(doc, probe, currentExternalMutationVersion, currentDeformerPaletteEpoch);
+            } else {
+                clearEditBaseline();
+            }
         }
     }
 }

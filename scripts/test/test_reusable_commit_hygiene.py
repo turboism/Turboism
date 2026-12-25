@@ -78,7 +78,16 @@ def fresh_repo(tmp):
     return repo
 
 
-def commit_file(repo, rel_path, content, message, author_name=None, author_email=None):
+def commit_file(
+    repo,
+    rel_path,
+    content,
+    message,
+    author_name=None,
+    author_email=None,
+    committer_name=None,
+    committer_email=None,
+):
     target = Path(repo) / rel_path
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(content, encoding="utf-8")
@@ -90,6 +99,10 @@ def commit_file(repo, rel_path, content, message, author_name=None, author_email
     if author_email:
         env["GIT_AUTHOR_EMAIL"] = author_email
         env["GIT_COMMITTER_EMAIL"] = author_email
+    if committer_name:
+        env["GIT_COMMITTER_NAME"] = committer_name
+    if committer_email:
+        env["GIT_COMMITTER_EMAIL"] = committer_email
     run_git(repo, "commit", "-q", "-m", message, env=env)
     return run_git(repo, "rev-parse", "HEAD").stdout.strip()
 
@@ -143,6 +156,9 @@ class WorkflowContractTest(unittest.TestCase):
             set(CHECKER["ACCEPTED_BOT_IDENTITIES"]),
             set(crh.ACCEPTED_COAUTHOR_BOTS),
         )
+        self.assertEqual(CHECKER["ASSISTANT_COAUTHOR_RULE"], crh.ASSISTANT_COAUTHOR_RULE)
+        self.assertEqual(CHECKER["ASSISTANT_AUTHOR_RULE"], crh.ASSISTANT_AUTHOR_RULE)
+        self.assertEqual(CHECKER["ASSISTANT_COMMITTER_RULE"], crh.ASSISTANT_COMMITTER_RULE)
 
 
 class CommitMessageScannerTest(unittest.TestCase):
@@ -213,6 +229,59 @@ class CommitMessageScannerTest(unittest.TestCase):
             CHECKER["scan_commit_message"](mixed),
             [CHECKER["ASSISTANT_COAUTHOR_RULE"]],
         )
+
+    def test_commit_identities_reject_ai_author_committer_and_vendor_domains(self):
+        scan_ident = CHECKER["scan_commit_identities"]
+        # Both Author and Committer are Mistral Vibe
+        self.assertEqual(
+            scan_ident("Mistral Vibe", "vibe@mistral.ai", "Mistral Vibe", "vibe@mistral.ai"),
+            [CHECKER["ASSISTANT_AUTHOR_RULE"], CHECKER["ASSISTANT_COMMITTER_RULE"]],
+        )
+        # AI Author + Human Committer
+        self.assertEqual(
+            scan_ident("Mistral Vibe", "vibe@mistral.ai", "Jane Doe", "jane@example.com"),
+            [CHECKER["ASSISTANT_AUTHOR_RULE"]],
+        )
+        # Human Author + AI Committer
+        self.assertEqual(
+            scan_ident("Jane Doe", "jane@example.com", "Claude", "noreply@anthropic.com"),
+            [CHECKER["ASSISTANT_COMMITTER_RULE"]],
+        )
+        # Email-only vendor domain match
+        for domain in CHECKER["ASSISTANT_COAUTHOR_DOMAINS"]:
+            self.assertEqual(
+                scan_ident("Anonymous", f"noreply@{domain}", "Jane Doe", "jane@example.com"),
+                [CHECKER["ASSISTANT_AUTHOR_RULE"]],
+                domain,
+            )
+            self.assertEqual(
+                scan_ident("Jane Doe", "jane@example.com", "Anonymous", f"bot@sub.{domain}"),
+                [CHECKER["ASSISTANT_COMMITTER_RULE"]],
+                domain,
+            )
+
+    def test_commit_identities_allow_humans_and_all_five_accepted_bots(self):
+        scan_ident = CHECKER["scan_commit_identities"]
+        allowed = (
+            ("RainTrap341", "raintrap341@gmail.com"),
+            ("雨困", "raintrap341@gmail.com"),
+            ("Jane Campbell", "jcampbell@example.com"),
+            ("Sam Vibes", "svibes@example.com"),
+            (
+                "google-labs-stitch[bot]",
+                "315546542+google-labs-stitch[bot]@users.noreply.github.com",
+            ),
+            ("github-actions[bot]", "41898282+github-actions[bot]@users.noreply.github.com"),
+            (
+                "turboism-plugin-directory[bot]",
+                "356926499+turboism-plugin-directory[bot]@users.noreply.github.com",
+            ),
+            ("turboism[bot]", "123456+turboism[bot]@users.noreply.github.com"),
+            ("turboism-agent", "agent@turboism.dev"),
+            ("Turboism Agent", "agent@turboism.dev"),
+        )
+        for name, email in allowed:
+            self.assertEqual(scan_ident(name, email, name, email), [], f"{name} <{email}>")
 
 
 class GitRangeExecutionTest(unittest.TestCase):
@@ -358,6 +427,51 @@ class GitRangeExecutionTest(unittest.TestCase):
             )
             self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
             self.assertIn("scanned 5 commit(s)", res.stdout)
+
+    def test_pr_blocks_ai_author_and_committer_without_coauthor_trailer(self):
+        with tempfile.TemporaryDirectory(prefix="rch-ai-author-") as tmp:
+            repo = fresh_repo(tmp)
+            base = commit_file(repo, "init.txt", "init\n", "chore: init")
+            vibe_sha = commit_file(
+                repo,
+                "vibe.txt",
+                "vibe\n",
+                "fix: clean message without co-author trailer",
+                author_name="Mistral Vibe",
+                author_email="vibe@mistral.ai",
+                committer_name="Mistral Vibe",
+                committer_email="vibe@mistral.ai",
+            )
+            mixed_sha = commit_file(
+                repo,
+                "mixed.txt",
+                "mixed\n",
+                "fix: human author with AI committer",
+                author_name="Jane Doe",
+                author_email="jane@example.com",
+                committer_name="Anonymous",
+                committer_email="noreply@mistral.ai",
+            )
+            res = run_embedded_cli(
+                repo,
+                {
+                    "EVENT_NAME": "pull_request",
+                    "PR_BASE_SHA": base,
+                    "PR_HEAD_SHA": mixed_sha,
+                },
+            )
+            self.assertEqual(res.returncode, 1, res.stdout + res.stderr)
+            self.assertIn(f"{vibe_sha}: assistant-author-identity", res.stdout)
+            self.assertIn(f"{vibe_sha}: assistant-committer-identity", res.stdout)
+            self.assertIn(f"{mixed_sha}: assistant-committer-identity", res.stdout)
+            self.assertNotIn(f"{mixed_sha}: assistant-author-identity", res.stdout)
+            # Remediation command guidance present; no name/email/body leaked.
+            self.assertIn("--reset-author", res.stderr)
+            combined = res.stdout + res.stderr
+            self.assertNotIn("Mistral Vibe", combined)
+            self.assertNotIn("vibe@mistral.ai", combined)
+            self.assertNotIn("noreply@mistral.ai", combined)
+            self.assertNotIn("clean message without co-author trailer", combined)
 
     def test_missing_pr_env_fails_closed(self):
         with tempfile.TemporaryDirectory(prefix="rch-err-") as tmp:

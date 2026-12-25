@@ -144,6 +144,103 @@ final class PermissionCheckedAnimationScene implements AnimationScene {
     }
 
     @Override
+    public AnimationCurveType defaultPartCurveType() {
+        facade.requireModelRead("model.animationScene.defaultPartCurveType");
+        return delegate.defaultPartCurveType();
+    }
+
+    @Override
+    public void setDefaultPartCurveType(final AnimationCurveType curveType) {
+        facade.requireModelWrite("model.animationScene.setDefaultPartCurveType");
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_ANIMATION_SCENE,
+                delegate.guid(),
+                () -> delegate.setDefaultPartCurveType(curveType));
+    }
+
+    @Override
+    public boolean lockMarker() {
+        facade.requireModelRead("model.animationScene.lockMarker");
+        return delegate.lockMarker();
+    }
+
+    @Override
+    public void setLockMarker(final boolean lockMarker) {
+        facade.requireModelWrite("model.animationScene.setLockMarker");
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_ANIMATION_SCENE, delegate.guid(), () -> delegate.setLockMarker(lockMarker));
+    }
+
+    @Override
+    public boolean freezeMode() {
+        facade.requireModelRead("model.animationScene.freezeMode");
+        return delegate.freezeMode();
+    }
+
+    @Override
+    public void setFreezeMode(final boolean freezeMode) {
+        facade.requireModelWrite("model.animationScene.setFreezeMode");
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_ANIMATION_SCENE, delegate.guid(), () -> delegate.setFreezeMode(freezeMode));
+    }
+
+    @Override
+    public int freezePos() {
+        facade.requireModelRead("model.animationScene.freezePos");
+        return delegate.freezePos();
+    }
+
+    @Override
+    public void setFreezePos(final int freezePos) {
+        facade.requireModelWrite("model.animationScene.setFreezePos");
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_ANIMATION_SCENE, delegate.guid(), () -> delegate.setFreezePos(freezePos));
+    }
+
+    @Override
+    public boolean fixAspect() {
+        facade.requireModelRead("model.animationScene.fixAspect");
+        return delegate.fixAspect();
+    }
+
+    @Override
+    public void setFixAspect(final boolean fixAspect) {
+        facade.requireModelWrite("model.animationScene.setFixAspect");
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_ANIMATION_SCENE, delegate.guid(), () -> delegate.setFixAspect(fixAspect));
+    }
+
+    @Override
+    public boolean exportMotionFile() {
+        facade.requireModelRead("model.animationScene.exportMotionFile");
+        return delegate.exportMotionFile();
+    }
+
+    @Override
+    public void setExportMotionFile(final boolean exportMotionFile) {
+        facade.requireModelWrite("model.animationScene.setExportMotionFile");
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_ANIMATION_SCENE,
+                delegate.guid(),
+                () -> delegate.setExportMotionFile(exportMotionFile));
+    }
+
+    @Override
+    public boolean loopMotionEditAssist() {
+        facade.requireModelRead("model.animationScene.loopMotionEditAssist");
+        return delegate.loopMotionEditAssist();
+    }
+
+    @Override
+    public void setLoopMotionEditAssist(final boolean loopMotionEditAssist) {
+        facade.requireModelWrite("model.animationScene.setLoopMotionEditAssist");
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_ANIMATION_SCENE,
+                delegate.guid(),
+                () -> delegate.setLoopMotionEditAssist(loopMotionEditAssist));
+    }
+
+    @Override
     public void rename(final String name) {
         facade.requireModelWrite("model.animationScene.rename");
         facade.runSemanticConfirmed(

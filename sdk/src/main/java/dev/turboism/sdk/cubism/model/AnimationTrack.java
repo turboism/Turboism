@@ -233,6 +233,88 @@ public interface AnimationTrack {
     }
 
     /**
+     * Whether this track's solo isolation switch is enabled.
+     *
+     * @return {@code true} if the track's solo switch is enabled
+     * @throws UnsupportedOperationException when track solo controls lack exact verified host evidence
+     */
+    default boolean soloSwitch() {
+        throw new UnsupportedOperationException(
+                "Animation track solo controls are unavailable without exact verified host evidence.");
+    }
+
+    /**
+     * Sets whether this track's solo isolation switch is enabled in one host undo step.
+     *
+     * @param soloSwitch {@code true} to enable solo isolation on this track
+     * @throws UnsupportedOperationException when track solo controls lack exact verified host evidence
+     */
+    default void setSoloSwitch(final boolean soloSwitch) {
+        throw new UnsupportedOperationException(
+                "Animation track solo controls are unavailable without exact verified host evidence.");
+    }
+
+    /**
+     * Effective visibility state taking scene-level solo isolation into account.
+     *
+     * @return {@code true} if this track is effectively visible after solo resolution
+     * @throws UnsupportedOperationException when track solo controls lack exact verified host evidence
+     */
+    default boolean soloOrVisible() {
+        throw new UnsupportedOperationException(
+                "Animation track solo controls are unavailable without exact verified host evidence.");
+    }
+
+    /**
+     * Internal frame offset into the track's source content (for example audio or linked scene alignment).
+     *
+     * @return the internal offset in frames
+     * @throws UnsupportedOperationException when track internal offset controls lack exact verified host evidence
+     */
+    default int internalOffset() {
+        throw new UnsupportedOperationException(
+                "Animation track internal offset controls are unavailable without exact verified host evidence.");
+    }
+
+    /**
+     * Sets the track's internal frame offset in one host undo step.
+     *
+     * @param internalOffset internal offset in frames
+     * @throws UnsupportedOperationException when track internal offset controls lack exact verified host evidence
+     */
+    default void setInternalOffset(final int internalOffset) {
+        throw new UnsupportedOperationException(
+                "Animation track internal offset controls are unavailable without exact verified host evidence.");
+    }
+
+    /**
+     * Track origin point in scene coordinates, returned as an immutable Turboism {@link Point2}.
+     *
+     * @return the track origin point
+     * @throws UnsupportedOperationException when track origin controls lack exact verified host evidence
+     */
+    default Point2 originPoint() {
+        throw new UnsupportedOperationException(
+                "Animation track origin controls are unavailable without exact verified host evidence.");
+    }
+
+    /**
+     * Sets the track origin point in scene coordinates in one host undo step.
+     *
+     * @param originPoint non-null finite origin point
+     * @throws NullPointerException when {@code originPoint} is {@code null}
+     * @throws IllegalArgumentException when {@code originPoint} coordinates are not finite
+     * @throws UnsupportedOperationException when track origin controls lack exact verified host evidence
+     */
+    default void setOriginPoint(final Point2 originPoint) {
+        Objects.requireNonNull(originPoint, "originPoint");
+        ModelContracts.requireFinite(originPoint.x(), "originPoint.x");
+        ModelContracts.requireFinite(originPoint.y(), "originPoint.y");
+        throw new UnsupportedOperationException(
+                "Animation track origin controls are unavailable without exact verified host evidence.");
+    }
+
+    /**
      * Adds a new child group track named {@code name} under this group track in one host undo step.
      *
      * @param name non-blank child group track name
