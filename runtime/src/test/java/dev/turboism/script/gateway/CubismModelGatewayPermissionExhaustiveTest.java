@@ -15,6 +15,7 @@ import dev.turboism.sdk.cubism.model.AnimationTrack;
 import dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding;
 import dev.turboism.sdk.cubism.model.ArtPaths;
 import dev.turboism.sdk.cubism.model.AutoYureConfig;
+import dev.turboism.sdk.cubism.model.BlendShapeOperations;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.Deformer;
 import dev.turboism.sdk.cubism.model.Deformers;
@@ -292,6 +293,7 @@ final class CubismModelGatewayPermissionExhaustiveTest {
     @Test
     void verbPrefixedReadOnlyGettersAndFailClosedEdgeCasesAreEnforced() throws Exception {
         // Explicit spot checks for verb-prefixed read-only model methods
+        assertReadOnlyAllowed(BlendShapeOperations.class, "editBaseParameters", float.class);
         assertReadOnlyAllowed(CubismModel.class, "editLevel");
         assertReadOnlyAllowed(
                 CubismModel.class, "exportMoc", dev.turboism.sdk.cubism.model.CubismMocExportSettings.class);
