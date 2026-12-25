@@ -23,6 +23,7 @@ class ProjectLifecycleHookRegistryTest {
     @Test
     void exactOwnerUnregisterDetachesItsEditorCompatibilityTokenOnly() throws Exception {
         final List<String> events = new CopyOnWriteArrayList<>();
+        final java.util.concurrent.CountDownLatch delivered = new java.util.concurrent.CountDownLatch(1);
         final EditorLifecycleCoordinator editor = new EditorLifecycleCoordinator();
         final ProjectLifecycleHookRegistry registry =
                 new ProjectLifecycleHookRegistry(new ProjectFileLifecycleCoordinator(), editor);
@@ -31,15 +32,31 @@ class ProjectLifecycleHookRegistryTest {
         final dev.turboism.core.runtime.RuntimeScheduler scheduler = testScheduler();
         final dev.turboism.core.event.RuntimeEventBroker broker =
                 new dev.turboism.core.event.RuntimeEventBroker(scheduler);
-        final PluginEventOwnerKey first = broker.admit("plugin-editor").key();
-        final PluginEventOwnerKey second = broker.admit("plugin-editor").key();
+        editor.attachEventBroker(broker);
+        final dev.turboism.core.event.RuntimeEventBroker.Owner firstOwner = broker.admit("plugin-editor");
+        final dev.turboism.core.event.RuntimeEventBroker.Owner secondOwner = broker.admit("plugin-editor");
+        final PluginEventOwnerKey first = firstOwner.key();
+        final PluginEventOwnerKey second = secondOwner.key();
         registry.register(
-                descriptor(), List.of(new EditorPlugin("first", events)), logger(), firstScope, broker, first);
+                descriptor(),
+                List.of(new EditorPlugin("first", events, delivered)),
+                logger(),
+                firstScope,
+                broker,
+                first);
         registry.register(
-                descriptor(), List.of(new EditorPlugin("second", events)), logger(), secondScope, broker, second);
+                descriptor(),
+                List.of(new EditorPlugin("second", events, delivered)),
+                logger(),
+                secondScope,
+                broker,
+                second);
+        firstOwner.activate();
+        secondOwner.activate();
 
         registry.unregister(first);
         editor.publishStartup("5.3.02");
+        assertTrue(delivered.await(2, java.util.concurrent.TimeUnit.SECONDS));
         editor.awaitIdle();
 
         assertEquals(List.of("second"), events);
@@ -129,15 +146,21 @@ class ProjectLifecycleHookRegistryTest {
     private static final class EditorPlugin implements TurboismPlugin, EditorLifecycleHooks {
         private final String id;
         private final List<String> events;
+        private final java.util.concurrent.CountDownLatch latch;
 
-        private EditorPlugin(final String id, final List<String> events) {
+        private EditorPlugin(
+                final String id, final List<String> events, final java.util.concurrent.CountDownLatch latch) {
             this.id = id;
             this.events = events;
+            this.latch = latch;
         }
 
         @Override
         public void onEditorStarted(final EditorLifecycleSnapshot editor) {
             events.add(id);
+            if (latch != null) {
+                latch.countDown();
+            }
         }
     }
 

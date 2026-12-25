@@ -253,6 +253,7 @@ record KernelPluginRuntimeResources(
                         // A failed check must leave a trace: the user-visible state is deliberately vague
                         // (unavailable), so the reason belongs in the log rather than nowhere at all.
                         message -> log.warn("updates", message));
+        updateService.attachEventBroker(contextFactory.eventBroker());
         updateService.bindSessionSafeMode(sessionSafeMode);
         updateService.bindFrameworkUpdates(dev.turboism.update.RuntimeFrameworkUpdates.createConfigured(
                 home, updateService, message -> log.warn("updates", message)));
