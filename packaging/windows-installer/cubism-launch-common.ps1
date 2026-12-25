@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 # Shared, synthetic-testable Windows Cubism inventory and managed-launch helpers.
 # Cubism roots are read-only unless the user explicitly enables the separately
 # tracked, hash-guarded official-BAT integration.
@@ -4397,4 +4397,106 @@ function Sync-CubismDiscoveredInstallations {
     $finalState = Read-CubismInstallationState -StatePath $StatePath
     if ($finalState.Valid) { $result.State = $finalState }
     return $result
+}
+
+function Get-TurboismProtocolIntakePath {
+    param([Parameter(Mandatory = $true)][string]$TurboismHome)
+    return (Join-Path (Join-Path (Join-Path $TurboismHome "state") "runtime") "protocol-intake.json")
+}
+
+function Get-TurboismPendingProtocolPluginPath {
+    param([Parameter(Mandatory = $true)][string]$TurboismHome)
+    return (Join-Path (Join-Path (Join-Path $TurboismHome "state") "runtime") "pending-protocol-plugin.txt")
+}
+
+function Resolve-TurboismProtocolPluginId {
+    param([string]$ProtocolUri)
+    if ([string]::IsNullOrWhiteSpace($ProtocolUri)) { return $null }
+    $trimmed = $ProtocolUri.Trim()
+    # Strictly accept only turboism://plugin/<id> with optional single trailing slash.
+    if ($trimmed -notmatch '^(?i)turboism://plugin/([a-zA-Z0-9._-]{1,128})/?$') {
+        return $null
+    }
+    $pluginId = $Matches[1]
+    if ($pluginId -eq "." -or $pluginId -eq ".." -or $pluginId.Contains("..")) {
+        return $null
+    }
+    return $pluginId
+}
+
+function Send-TurboismProtocolPluginToRunningInstance {
+    param(
+        [Parameter(Mandatory = $true)][string]$TurboismHome,
+        [Parameter(Mandatory = $true)][string]$PluginId,
+        [int]$TimeoutMilliseconds = 2000
+    )
+    if ([string]::IsNullOrWhiteSpace($PluginId) -or $PluginId -notmatch '^[a-zA-Z0-9._-]{1,128}$' -or $PluginId.Contains("..")) {
+        return $false
+    }
+    $intakePath = Get-TurboismProtocolIntakePath -TurboismHome $TurboismHome
+    if (-not (Test-Path -LiteralPath $intakePath -PathType Leaf)) {
+        return $false
+    }
+    try {
+        $raw = Get-Content -LiteralPath $intakePath -Raw -Encoding UTF8 -ErrorAction Stop
+        $meta = $raw | ConvertFrom-Json -ErrorAction Stop
+        if ($null -eq $meta -or $null -eq $meta.port -or [string]::IsNullOrWhiteSpace([string]$meta.token)) {
+            return $false
+        }
+        $port = [int]$meta.port
+        if ($port -lt 1 -or $port -gt 65535) { return $false }
+        $token = [string]$meta.token
+        if ($token -notmatch '^[0-9a-fA-F]{32,128}$') { return $false }
+
+        $client = New-Object System.Net.Sockets.TcpClient
+        try {
+            $connectTask = $client.ConnectAsync([System.Net.IPAddress]::Loopback, $port)
+            if (-not $connectTask.Wait($TimeoutMilliseconds) -or -not $client.Connected) {
+                return $false
+            }
+            $stream = $client.GetStream()
+            $stream.ReadTimeout = $TimeoutMilliseconds
+            $stream.WriteTimeout = $TimeoutMilliseconds
+            $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+            $writer = New-Object System.IO.StreamWriter($stream, $utf8NoBom, 512, $true)
+            $reader = New-Object System.IO.StreamReader($stream, $utf8NoBom, $false, 512, $true)
+            try {
+                $writer.NewLine = "`n"
+                $writer.WriteLine(("{0} {1}" -f $token, $PluginId))
+                $writer.Flush()
+                $response = $reader.ReadLine()
+                return ($null -ne $response -and $response.Trim() -eq "OK")
+            }
+            finally {
+                $writer.Dispose()
+                $reader.Dispose()
+            }
+        }
+        finally {
+            $client.Dispose()
+        }
+    }
+    catch {
+        return $false
+    }
+}
+
+function Write-TurboismPendingProtocolPlugin {
+    param(
+        [Parameter(Mandatory = $true)][string]$TurboismHome,
+        [Parameter(Mandatory = $true)][string]$PluginId
+    )
+    if ([string]::IsNullOrWhiteSpace($PluginId) -or $PluginId -notmatch '^[a-zA-Z0-9._-]{1,128}$' -or $PluginId.Contains("..")) {
+        throw "Invalid plugin identifier for protocol handoff."
+    }
+    $pendingPath = Get-TurboismPendingProtocolPluginPath -TurboismHome $TurboismHome
+    $parentDir = Split-Path -Parent $pendingPath
+    if (-not (Test-Path -LiteralPath $parentDir -PathType Container)) {
+        New-Item -ItemType Directory -Path $parentDir -Force | Out-Null
+    }
+    $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+    $tempPath = "{0}.{1}.tmp" -f $pendingPath, ([guid]::NewGuid().ToString("N"))
+    [System.IO.File]::WriteAllText($tempPath, $PluginId + "`n", $utf8NoBom)
+    Move-Item -LiteralPath $tempPath -Destination $pendingPath -Force
+    return $pendingPath
 }

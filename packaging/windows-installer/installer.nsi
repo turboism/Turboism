@@ -1,4 +1,4 @@
-﻿; -*- coding: utf-8 -*-
+; -*- coding: utf-8 -*-
 ; Turboism Windows Installer - NSIS MUI2 (Unicode)
 ;
 ; Build (invoked by assemble-release.sh or manually):
@@ -1417,6 +1417,10 @@ Section "-StartMenuAndRegistry" SecStartMenuReg
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Turboism" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Turboism" "UninstallString" "$\"$INSTDIR\uninstall.exe$\""
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Turboism" "DisplayIcon" "$\"$INSTDIR\uninstall.exe$\""
+  WriteRegStr HKCU "Software\Classes\turboism" "" "URL:Turboism Protocol"
+  WriteRegStr HKCU "Software\Classes\turboism" "URL Protocol" ""
+  WriteRegStr HKCU "Software\Classes\turboism\DefaultIcon" "" "$\"$INSTDIR\turboism.ico$\",0"
+  WriteRegStr HKCU "Software\Classes\turboism\shell\open\command" "" "$\"$WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe$\" -WindowStyle Hidden -NoProfile -ExecutionPolicy Bypass -File $\"$INSTDIR\launch-cubism-turboism.ps1$\" -Gui -ProtocolUri $\"%1$\""
 SectionEnd
 
 ; ---------- Final launch configuration ----------
@@ -1452,8 +1456,9 @@ Section "Uninstall"
     MessageBox MB_ICONEXCLAMATION|MB_OK "$(ShortcutCleanupFailure)" /SD IDOK
     Abort
   ${EndIf}
-  ; Start Menu folder + HKCU uninstall key (per-user; matches install registry view)
+  ; Start Menu folder + HKCU uninstall and URL protocol keys (per-user; matches install registry view)
   DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Turboism"
+  DeleteRegKey HKCU "Software\Classes\turboism"
   Delete "$SMPROGRAMS\Turboism\$(StartMenuConfigName).lnk"
   Delete "$SMPROGRAMS\Turboism\$(StartMenuUninstallName).lnk"
   Delete "$SMPROGRAMS\Turboism\$(StartMenuLaunchName).lnk"
