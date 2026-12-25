@@ -177,6 +177,9 @@
 | `dev.turboism.sdk.cubism.model.WarpDeformer#smartExpand()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.YureDeformConfig` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.YureDeformConfig#Spec()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.motionsync.MotionSyncService#OwAnalyzedFrameSample()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.motionsync.MotionSyncService#OwAnalyzedResult()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.motionsync.MotionSyncService#owAnalyzedResult()` | method | 5.2.00–5.3.05 |
 
 ## 一部バージョンでのみ利用可能な Editor コマンド
 
@@ -350,6 +353,9 @@ Cubism Editor 自体に機能が存在しない確認済みホスト境界。公
 | `dev.turboism.sdk.cubism.model.AliasAuthoringSnapshot` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Model Alias stored keyform authoring snapshot was introduced in Cubism 5.3. |
 | `dev.turboism.sdk.cubism.model.AliasKeyform` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Model Alias ordinary keyform handle was introduced in Cubism 5.3. |
 | `dev.turboism.sdk.cubism.model.AliasKeyformValues` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Model Alias ordinary keyform batch values were introduced in Cubism 5.3. |
+| `dev.turboism.sdk.cubism.motionsync.MotionSyncService#owAnalyzedResult` | 5.0.00–5.1.03 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | OWData_MotionSync#getAnalyzedResult() was introduced in Cubism Editor 5.2.00 (verified across all 21 reviewed Cubism Editor JARs 5.0.00..5.3.05). |
+| `dev.turboism.sdk.cubism.motionsync.MotionSyncService#OwAnalyzedFrameSample` | 5.0.00–5.1.03 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | OWData_MotionSync#getAnalyzedResult() was introduced in Cubism Editor 5.2.00 (verified across all 21 reviewed Cubism Editor JARs 5.0.00..5.3.05). |
+| `dev.turboism.sdk.cubism.motionsync.MotionSyncService#OwAnalyzedResult` | 5.0.00–5.1.03 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | OWData_MotionSync#getAnalyzedResult() was introduced in Cubism Editor 5.2.00 (verified across all 21 reviewed Cubism Editor JARs 5.0.00..5.3.05). |
 | `dev.turboism.sdk.cubism.model.AnimationScene#loopMotionEditAssist` | 5.0.00–5.1.03 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) | CSceneSource.getLoopMotionEditAssist() was introduced in Cubism 5.2.00. |
 | `dev.turboism.sdk.cubism.model.AnimationScene#setLoopMotionEditAssist` | 5.0.00–5.1.03 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) | CSceneSource.setLoopMotionEditAssist(boolean) was introduced in Cubism 5.2.00. |
 
@@ -389,6 +395,7 @@ Cubism Editor 自体に機能が存在しない確認済みホスト境界。公
 | target-classes/`mirror-relation.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`model-update-skip.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`modeling-guide.json` | `TargetClassTable` | 5.0.00–5.3.05 |
+| target-classes/`motionsync-presets-ow.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`object-context-menu.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`off-canvas-background.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`optimization-host-names.json` | `TargetClassTable` | 5.0.00–5.3.05 |

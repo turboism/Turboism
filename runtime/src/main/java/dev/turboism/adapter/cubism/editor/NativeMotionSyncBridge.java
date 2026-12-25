@@ -660,7 +660,7 @@ final class NativeMotionSyncBridge {
         return new Snapshot(List.copyOf(settings));
     }
 
-    private static MotionSyncSettings.Setting readSetting(final VerifiedMemberResolver resolver, final Object source) {
+    static MotionSyncSettings.Setting readSetting(final VerifiedMemberResolver resolver, final Object source) {
         final Object idObj = resolver.invoke(ALIAS_SOURCE_ID, source);
         final String id = Objects.requireNonNull(
                 idObj == null ? null : stringValue(resolver.invoke(ALIAS_ID_VALUE, idObj)), "MotionSync setting id");
@@ -675,6 +675,11 @@ final class NativeMotionSyncBridge {
                 ((Number) resolver.invoke(ALIAS_POST_PROC_SAMPLE_RATE, postProc)).floatValue());
 
         final Object mappingObj = resolver.invoke(ALIAS_SOURCE_MAPPING, source);
+        final MotionSyncSettings.Mapping mapping = readMapping(resolver, mappingObj);
+        return new MotionSyncSettings.Setting(id, name, ready, postProcessing, mapping);
+    }
+
+    static MotionSyncSettings.Mapping readMapping(final VerifiedMemberResolver resolver, final Object mappingObj) {
         final MotionSyncSettings.SyncType syncType =
                 readSyncType(resolver, resolver.invoke(ALIAS_MAPPING_SYNC_TYPE, mappingObj));
         final MotionSyncSettings.UseCaseType useCase =
@@ -764,13 +769,10 @@ final class NativeMotionSyncBridge {
             }
         }
 
-        final MotionSyncSettings.Mapping mapping =
-                new MotionSyncSettings.Mapping(syncType, useCase, cubismParams, audioParams, mappingItems);
-        return new MotionSyncSettings.Setting(id, name, ready, postProcessing, mapping);
+        return new MotionSyncSettings.Mapping(syncType, useCase, cubismParams, audioParams, mappingItems);
     }
 
-    private static Object toNativeSetting(
-            final VerifiedMemberResolver resolver, final MotionSyncSettings.Setting setting) {
+    static Object toNativeSetting(final VerifiedMemberResolver resolver, final MotionSyncSettings.Setting setting) {
         final Object nativeId = resolver.construct(ALIAS_SETTING_ID_CREATE, setting.id());
         final Object postProc = resolver.construct(ALIAS_POST_PROC_CREATE);
         resolver.invoke(
@@ -782,9 +784,17 @@ final class NativeMotionSyncBridge {
                 postProc,
                 setting.postProcessing().sampleRate());
 
+        final Object mapping = toNativeMapping(resolver, setting.mapping());
+
+        final Object nativeSource = resolver.construct(ALIAS_SOURCE_CREATE, nativeId, mapping, postProc);
+        resolver.invoke(ALIAS_SOURCE_SET_NAME, nativeSource, setting.name());
+        return nativeSource;
+    }
+
+    static Object toNativeMapping(final VerifiedMemberResolver resolver, final MotionSyncSettings.Mapping mappingSpec) {
         final Object syncType = resolver.readStaticField(ALIAS_SYNC_TYPE_CRI);
         final Object mapping = resolver.construct(ALIAS_MAPPING_CREATE, syncType);
-        final Object useCase = setting.mapping().useCase() == MotionSyncSettings.UseCaseType.MOUTH
+        final Object useCase = mappingSpec.useCase() == MotionSyncSettings.UseCaseType.MOUTH
                 ? resolver.readStaticField(ALIAS_USE_CASE_MOUTH)
                 : resolver.readStaticField(ALIAS_USE_CASE_COMMON);
         resolver.invoke(ALIAS_MAPPING_SET_USE_CASE, mapping, useCase);
@@ -792,7 +802,7 @@ final class NativeMotionSyncBridge {
         @SuppressWarnings("unchecked")
         final List<Object> nativeCubismParams = (List<Object>) resolver.invoke(ALIAS_MAPPING_CUBISM_PARAMS, mapping);
         nativeCubismParams.clear();
-        for (final MotionSyncSettings.CubismParameter cp : setting.mapping().cubismParameters()) {
+        for (final MotionSyncSettings.CubismParameter cp : mappingSpec.cubismParameters()) {
             nativeCubismParams.add(resolver.construct(
                     ALIAS_CUBISM_PARAM_CREATE,
                     cp.parameterId().value(),
@@ -806,7 +816,7 @@ final class NativeMotionSyncBridge {
         @SuppressWarnings("unchecked")
         final List<Object> nativeAudioParams = (List<Object>) resolver.invoke(ALIAS_MAPPING_AUDIO_PARAMS, mapping);
         nativeAudioParams.clear();
-        for (final MotionSyncSettings.AudioParameter ap : setting.mapping().audioParameters()) {
+        for (final MotionSyncSettings.AudioParameter ap : mappingSpec.audioParameters()) {
             nativeAudioParams.add(resolver.construct(
                     ALIAS_AUDIO_PARAM_CREATE,
                     ap.audioId(),
@@ -821,7 +831,7 @@ final class NativeMotionSyncBridge {
         final Map<Object, Object> nativeMappingMap = (Map<Object, Object>) resolver.invoke(ALIAS_MAPPING_MAP, mapping);
         nativeMappingMap.clear();
         for (final Map.Entry<String, MotionSyncSettings.MappingItem> entry :
-                setting.mapping().mappingItems().entrySet()) {
+                mappingSpec.mappingItems().entrySet()) {
             final MotionSyncSettings.MappingItem item = entry.getValue();
             final Object nativeItem = resolver.construct(ALIAS_MAPPING_ITEM_CREATE, item.audioId());
             final Object nativeType = item.type() == MotionSyncSettings.MappingType.SHAPE
@@ -848,10 +858,7 @@ final class NativeMotionSyncBridge {
             }
             nativeMappingMap.put(entry.getKey(), nativeItem);
         }
-
-        final Object nativeSource = resolver.construct(ALIAS_SOURCE_CREATE, nativeId, mapping, postProc);
-        resolver.invoke(ALIAS_SOURCE_SET_NAME, nativeSource, setting.name());
-        return nativeSource;
+        return mapping;
     }
 
     private static Object resolveSettingSet(final VerifiedMemberResolver resolver, final Object modelSource) {

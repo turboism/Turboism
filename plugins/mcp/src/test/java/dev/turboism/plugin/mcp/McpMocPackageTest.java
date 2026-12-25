@@ -325,6 +325,57 @@ class McpMocPackageTest {
         assertThrows(IllegalArgumentException.class, () -> McpMocPackage.validateExpressionName("  "));
     }
 
+    @Test
+    void settingsRoundTripExtendedOptionsAndBundlesTrackCursorJson() throws Exception {
+        var map = new LinkedHashMap<>(McpMocPackage.project(SETTINGS));
+        map.put("textureScale", 4);
+        map.put("ignorePhysicsFps", true);
+        map.put("includeArtMeshNamesInDisplayInfo", false);
+        map.put("includeTrackCursorJson", true);
+        map.put("exportType", "NIZIMA");
+        var parsed = McpMocPackage.settings(map);
+        assertEquals(4, parsed.textureScale());
+        assertTrue(parsed.ignorePhysicsFps());
+        assertFalse(parsed.includeArtMeshNamesInDisplayInfo());
+        assertTrue(parsed.includeTrackCursorJson());
+        assertEquals(Optional.of(CubismMocExportType.NIZIMA), parsed.exportType());
+        var projected = McpMocPackage.project(parsed);
+        assertEquals(4, projected.get("textureScale"));
+        assertEquals(true, projected.get("ignorePhysicsFps"));
+        assertEquals(false, projected.get("includeArtMeshNamesInDisplayInfo"));
+        assertEquals(true, projected.get("includeTrackCursorJson"));
+        assertEquals("NIZIMA", projected.get("exportType"));
+
+        for (Object badScale : List.of(0, 3, 1.5, "2", 128)) {
+            var invalid = new LinkedHashMap<>(map);
+            invalid.put("textureScale", badScale);
+            assertThrows(IllegalArgumentException.class, () -> McpMocPackage.settings(invalid));
+        }
+        var badType = new LinkedHashMap<>(map);
+        badType.put("exportType", "INVALID");
+        assertThrows(IllegalArgumentException.class, () -> McpMocPackage.settings(badType));
+
+        var trackExport = new CubismMocExport(
+                moc(),
+                List.of(new CubismExportTexture(2, 1, new int[] {0xff123456, 0x80765432})),
+                parsed,
+                Optional.empty(),
+                Optional.of(NATIVE_MODEL_JSON),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.of("{\"ParameterSetting\":[{\"Id\":\"ParamAngleX\",\"Setting\":\"X\",\"Weight\":1.0}]}"));
+        var state = new McpImageBindingDomainTest.Fixture().binding();
+        var archive = McpMocPackage.build(
+                trackExport, new McpMocPackage.Budgets(1024, 8192, 4), state, "source", MocVersion.V5_3, null);
+        var entries = unzip(archive.bytes());
+        assertTrue(entries.containsKey("model.ctc3.json"));
+        var model = Json.parseObject(entries.get("model.model3.json"));
+        var refs = (Map<?, ?>) model.get("FileReferences");
+        assertEquals("model.ctc3.json", refs.get("TrackCursorInfo"));
+        assertNull(McpJsonSchema.explain(archive.manifest(), McpMocExportSchemas.manifest()));
+    }
+
     static Map<String, byte[]> unzip(byte[] bytes) throws IOException {
         var result = new LinkedHashMap<String, byte[]>();
         try (var zip = new ZipInputStream(new ByteArrayInputStream(bytes))) {

@@ -642,6 +642,8 @@ final class McpHttpServer implements AutoCloseable {
         final McpSpatialSummaryDomain spatialSummary = new McpSpatialSummaryDomain(execution, storedAuthoring::context);
         final McpPhysicsDomain physics = new McpPhysicsDomain(
                 checked.cubism(), checked.userFiles(), fileGrants, execution, storedAuthoring::context);
+        final McpExpressionPoseTools expressionPose =
+                new McpExpressionPoseTools(checked.cubism(), fileGrants, execution);
         final McpAutoYureDomain autoYure = new McpAutoYureDomain(execution, storedAuthoring::context);
         final McpDeformerLifecycleDomain deformerLifecycle =
                 new McpDeformerLifecycleDomain(execution, storedAuthoring::context);
@@ -651,8 +653,8 @@ final class McpHttpServer implements AutoCloseable {
         final McpAutoFaceDomain autoFace = new McpAutoFaceDomain(execution, storedAuthoring::context);
         final McpEffectParameterGroupsDomain effectParameterGroups =
                 new McpEffectParameterGroupsDomain(execution, storedAuthoring::context);
-        final McpMotionSyncDomain motionSync =
-                new McpMotionSyncDomain(checked.userFiles(), fileGrants, execution, storedAuthoring::context);
+        final McpMotionSyncDomain motionSync = new McpMotionSyncDomain(
+                checked.userFiles(), fileGrants, execution, storedAuthoring::context, checked.cubism()::motionSync);
         final McpValidationDomain validation = new McpValidationDomain(execution, storedAuthoring::context);
         final McpDocumentLifecycleDomain documents = new McpDocumentLifecycleDomain(
                 checked.cubism(),
@@ -750,6 +752,7 @@ final class McpHttpServer implements AutoCloseable {
                         storedAuthoring.tools(),
                         spatialSummary.tools(),
                         physics.tools(),
+                        expressionPose.tools(),
                         autoYure.tools(),
                         deformerLifecycle.tools(),
                         rotate3d.tools(),
