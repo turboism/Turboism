@@ -90,6 +90,26 @@ final class SwingMovieEditorUndoDecoder {
     private static final String TEXT_TRACK_AFTER =
             "cubism.editor-swing-history.domain.movie-editor.jp-noids-movie-ui-g-v-a.after";
 
+    private static final Set<String> EFFECT_ALIASES =
+            Set.of(EFFECT_CLASS, EFFECT_TRACK, EFFECT_EFFECT, EFFECT_INDEX, EFFECT_ADDED);
+    private static final Set<String> SCENE_ALIASES = Set.of(
+            SCENE_CLASS,
+            SCENE_TARGET,
+            SCENE_BEFORE_1,
+            SCENE_BEFORE_2,
+            SCENE_BEFORE_3,
+            SCENE_AFTER_1,
+            SCENE_AFTER_2,
+            SCENE_AFTER_3);
+    private static final Set<String> GROUP_MEMBER_ALIASES =
+            Set.of(GROUP_MEMBER_CLASS, GROUP_MEMBER_TRACK, GROUP_MEMBER_INDEX, GROUP_MEMBER_ADDED);
+    private static final Set<String> EFFECT_SETTINGS_ALIASES =
+            Set.of(EFFECT_SETTINGS_CLASS, EFFECT_SETTINGS_TRACK, EFFECT_SETTINGS_BEFORE, EFFECT_SETTINGS_AFTER);
+    private static final Set<String> GROUP_REORDER_ALIASES =
+            Set.of(GROUP_REORDER_CLASS, GROUP_REORDER_TRACK, GROUP_REORDER_BEFORE, GROUP_REORDER_AFTER);
+    private static final Set<String> TEXT_TRACK_ALIASES =
+            Set.of(TEXT_TRACK_CLASS, TEXT_TRACK_TARGET, TEXT_TRACK_BEFORE, TEXT_TRACK_AFTER);
+
     static Set<String> declaredTargetTypes() {
         return Set.of("MOVIE_EFFECT", "MOVIE_SCENE", "MOVIE_TRACK");
     }
@@ -113,6 +133,15 @@ final class SwingMovieEditorUndoDecoder {
                 "history.swing.movie-editor.effect-settings-partial",
                 "history.swing.movie-editor.reorder-partial",
                 "history.swing.movie-editor.text-partial");
+    }
+
+    void registerExactRoutes(final SwingUndoDecoderRegistry.Tier2RouteRegistrar registrar) {
+        registrar.register(EFFECT_CLASS, EFFECT_ALIASES, this::decodeEffectMembership);
+        registrar.register(SCENE_CLASS, SCENE_ALIASES, this::decodeSceneBounds);
+        registrar.register(GROUP_MEMBER_CLASS, GROUP_MEMBER_ALIASES, this::decodeGroupMembership);
+        registrar.register(EFFECT_SETTINGS_CLASS, EFFECT_SETTINGS_ALIASES, this::decodeEffectSettings);
+        registrar.register(GROUP_REORDER_CLASS, GROUP_REORDER_ALIASES, this::decodeGroupReorder);
+        registrar.register(TEXT_TRACK_CLASS, TEXT_TRACK_ALIASES, this::decodeTextTrack);
     }
 
     Optional<HistoryEntryDetail> decode(final VerifiedMemberResolver resolver, final Object edit, final String label) {
@@ -139,7 +168,7 @@ final class SwingMovieEditorUndoDecoder {
 
     private Optional<HistoryEntryDetail> decodeEffectMembership(
             final VerifiedMemberResolver resolver, final Object edit, final String label) {
-        if (!authorized(resolver, Set.of(EFFECT_CLASS, EFFECT_TRACK, EFFECT_EFFECT, EFFECT_INDEX, EFFECT_ADDED))) {
+        if (!authorized(resolver, EFFECT_ALIASES)) {
             return Optional.empty();
         }
         final HistoryTarget target = trackTarget(resolver, "MOVIE_EFFECT", readField(resolver, EFFECT_TRACK, edit));
@@ -161,17 +190,7 @@ final class SwingMovieEditorUndoDecoder {
 
     private Optional<HistoryEntryDetail> decodeSceneBounds(
             final VerifiedMemberResolver resolver, final Object edit, final String label) {
-        if (!authorized(
-                resolver,
-                Set.of(
-                        SCENE_CLASS,
-                        SCENE_TARGET,
-                        SCENE_BEFORE_1,
-                        SCENE_BEFORE_2,
-                        SCENE_BEFORE_3,
-                        SCENE_AFTER_1,
-                        SCENE_AFTER_2,
-                        SCENE_AFTER_3))) {
+        if (!authorized(resolver, SCENE_ALIASES)) {
             return Optional.empty();
         }
         final Optional<Object> scene = readField(resolver, SCENE_TARGET, edit);
@@ -193,8 +212,7 @@ final class SwingMovieEditorUndoDecoder {
 
     private Optional<HistoryEntryDetail> decodeGroupMembership(
             final VerifiedMemberResolver resolver, final Object edit, final String label) {
-        if (!authorized(
-                resolver, Set.of(GROUP_MEMBER_CLASS, GROUP_MEMBER_TRACK, GROUP_MEMBER_INDEX, GROUP_MEMBER_ADDED))) {
+        if (!authorized(resolver, GROUP_MEMBER_ALIASES)) {
             return Optional.empty();
         }
         final HistoryTarget target =
@@ -217,9 +235,7 @@ final class SwingMovieEditorUndoDecoder {
 
     private Optional<HistoryEntryDetail> decodeEffectSettings(
             final VerifiedMemberResolver resolver, final Object edit, final String label) {
-        if (!authorized(
-                resolver,
-                Set.of(EFFECT_SETTINGS_CLASS, EFFECT_SETTINGS_TRACK, EFFECT_SETTINGS_BEFORE, EFFECT_SETTINGS_AFTER))) {
+        if (!authorized(resolver, EFFECT_SETTINGS_ALIASES)) {
             return Optional.empty();
         }
         final HistoryTarget target =
@@ -239,9 +255,7 @@ final class SwingMovieEditorUndoDecoder {
 
     private Optional<HistoryEntryDetail> decodeGroupReorder(
             final VerifiedMemberResolver resolver, final Object edit, final String label) {
-        if (!authorized(
-                resolver,
-                Set.of(GROUP_REORDER_CLASS, GROUP_REORDER_TRACK, GROUP_REORDER_BEFORE, GROUP_REORDER_AFTER))) {
+        if (!authorized(resolver, GROUP_REORDER_ALIASES)) {
             return Optional.empty();
         }
         final HistoryTarget target =
@@ -263,7 +277,7 @@ final class SwingMovieEditorUndoDecoder {
 
     private Optional<HistoryEntryDetail> decodeTextTrack(
             final VerifiedMemberResolver resolver, final Object edit, final String label) {
-        if (!authorized(resolver, Set.of(TEXT_TRACK_CLASS, TEXT_TRACK_TARGET, TEXT_TRACK_BEFORE, TEXT_TRACK_AFTER))) {
+        if (!authorized(resolver, TEXT_TRACK_ALIASES)) {
             return Optional.empty();
         }
         final HistoryTarget target = trackTarget(resolver, "MOVIE_TRACK", readField(resolver, TEXT_TRACK_TARGET, edit));

@@ -65,6 +65,21 @@ final class SwingPhysicsUndoDecoder {
                 "history.swing.physics.settings-set-partial");
     }
 
+    void registerExactRoutes(final SwingUndoDecoderRegistry.Tier2RouteRegistrar registrar) {
+        registrar.register(
+                EditorSwingHistorySliceLoader.PHYSICS_SETTING_EDIT_CLASS_ALIAS,
+                SETTING_ALIASES,
+                (resolver, edit, label) -> Optional.of(decodeSettingEdit(resolver, edit, label)));
+        registrar.register(
+                EditorSwingHistorySliceLoader.PHYSICS_PRESET_EDIT_CLASS_ALIAS,
+                PRESET_ALIASES,
+                (resolver, edit, label) -> Optional.of(decodePresetEdit(resolver, edit, label)));
+        registrar.register(
+                EditorSwingHistorySliceLoader.PHYSICS_SETTINGS_SET_EDIT_CLASS_ALIAS,
+                SETTINGS_SET_ALIASES,
+                (resolver, edit, label) -> Optional.of(decodeSettingsSetEdit(resolver, edit, label)));
+    }
+
     Optional<HistoryEntryDetail> decode(final VerifiedMemberResolver resolver, final Object edit, final String label) {
         if (authorized(resolver, SETTING_ALIASES)
                 && isExactInstance(resolver, EditorSwingHistorySliceLoader.PHYSICS_SETTING_EDIT_CLASS_ALIAS, edit)) {

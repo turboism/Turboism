@@ -21,6 +21,18 @@ final class FormAnimationUndoDecoder implements NativeHistoryDecoder {
 
     private static final String TYPE_FORM_ANIMATION = "FORM_ANIMATION";
 
+    void registerExactRoutes(final NativeHistoryDecoderRegistry.ExactRouteRegistrar registrar) {
+        registrar.register(
+                FRAME_CLASS,
+                EditorHistorySemanticSelectorContract.FORM_ANIMATION_REQUIRED_ALIASES,
+                (entry, label, context, depth, registry) ->
+                        decodeSingleFrame(context.resolver(), entry, context.boundedLabel(label)));
+        registrar.register(
+                ALL_FRAMES_CLASS,
+                EditorHistorySemanticSelectorContract.FORM_ANIMATION_ALL_REQUIRED_ALIASES,
+                (entry, label, context, depth, registry) -> decodeAllFrames(context.boundedLabel(label)));
+    }
+
     boolean supports(final VerifiedMemberResolver resolver, final Object entry) {
         return isSingleFrame(resolver, entry) || isAllFrames(resolver, entry);
     }
@@ -35,29 +47,38 @@ final class FormAnimationUndoDecoder implements NativeHistoryDecoder {
         final VerifiedMemberResolver resolver = context.resolver();
         final String boundedLabel = context.boundedLabel(label);
         if (isSingleFrame(resolver, entry)) {
-            final Object rawPos = resolver.invoke(FRAME_POS, entry);
-            final Object rawLocal = resolver.invoke(FRAME_LOCAL, entry);
-            final Optional<String> framePos =
-                    rawPos instanceof Integer pos ? Optional.of(Integer.toString(pos)) : Optional.empty();
-            final Optional<String> displayName =
-                    rawLocal instanceof Boolean local ? Optional.of(local ? "local" : "global") : Optional.empty();
-            final HistoryTarget target = new HistoryTarget(TYPE_FORM_ANIMATION, Optional.empty(), displayName);
-            final HistoryChange change = new HistoryChange(
-                    HistoryChange.Operation.SET,
-                    Optional.of(0),
-                    Optional.of("frame"),
-                    Optional.empty(),
-                    framePos,
-                    new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of()));
-            return NativeHistoryDecodeResult.decoded(new HistoryEntryDetail(
-                    boundedLabel,
-                    HistoryAction.DetailLevel.PARTIAL,
-                    HistoryOrigin.hostUnattributed(),
-                    List.of(target),
-                    List.of(change),
-                    Optional.empty(),
-                    Optional.of("history.before-value-unavailable")));
+            return decodeSingleFrame(resolver, entry, boundedLabel);
         }
+        return decodeAllFrames(boundedLabel);
+    }
+
+    private static NativeHistoryDecodeResult decodeSingleFrame(
+            final VerifiedMemberResolver resolver, final Object entry, final String boundedLabel) {
+        final Object rawPos = resolver.invoke(FRAME_POS, entry);
+        final Object rawLocal = resolver.invoke(FRAME_LOCAL, entry);
+        final Optional<String> framePos =
+                rawPos instanceof Integer pos ? Optional.of(Integer.toString(pos)) : Optional.empty();
+        final Optional<String> displayName =
+                rawLocal instanceof Boolean local ? Optional.of(local ? "local" : "global") : Optional.empty();
+        final HistoryTarget target = new HistoryTarget(TYPE_FORM_ANIMATION, Optional.empty(), displayName);
+        final HistoryChange change = new HistoryChange(
+                HistoryChange.Operation.SET,
+                Optional.of(0),
+                Optional.of("frame"),
+                Optional.empty(),
+                framePos,
+                new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of()));
+        return NativeHistoryDecodeResult.decoded(new HistoryEntryDetail(
+                boundedLabel,
+                HistoryAction.DetailLevel.PARTIAL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(target),
+                List.of(change),
+                Optional.empty(),
+                Optional.of("history.before-value-unavailable")));
+    }
+
+    private static NativeHistoryDecodeResult decodeAllFrames(final String boundedLabel) {
         final HistoryTarget target = new HistoryTarget(TYPE_FORM_ANIMATION, Optional.empty(), Optional.of("allFrames"));
         final HistoryChange change = new HistoryChange(
                 HistoryChange.Operation.SET,
