@@ -98,6 +98,28 @@ class RuntimePluginManagementServiceTest {
     }
 
     @Test
+    void disableAllAtomicallyDisablesThirdPartyPluginsAndKeepsCoreEnabled() throws Exception {
+        installNow("example.alpha", "1.0.0");
+        installNow("example.beta", "1.0.0");
+        final RuntimePluginManagementService service = service(Optional::empty);
+
+        final var first = service.disableAll();
+        assertTrue(first.accepted(), first.message());
+        assertEquals("PLUGIN_DISABLE_ALL_APPLIED", first.code());
+        final var disabled = new RuntimeConfigRepository(home, ignored -> {}).disabledPlugins();
+        assertTrue(disabled.contains("example.alpha"));
+        assertTrue(disabled.contains("example.beta"));
+        assertFalse(disabled.contains(CorePluginManagement.CORE_PLUGIN_ID));
+        assertTrue(service.plugins().stream()
+                .filter(CorePluginManagement.PluginInfo::core)
+                .allMatch(plugin -> plugin.desiredState().equals("ENABLED")));
+
+        final var second = service.disableAll();
+        assertTrue(second.accepted(), second.message());
+        assertEquals("PLUGIN_DISABLE_ALL_NONE", second.code());
+    }
+
+    @Test
     void uninstallIsPendingAndDoesNotDeleteLoadedJar() throws Exception {
         installNow("example.plugin", "1.0.0");
         final RuntimePluginManagementService service = service(Optional::empty);

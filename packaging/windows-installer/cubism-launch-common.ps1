@@ -16,6 +16,8 @@ $script:CubismMaxJdkOptionLength = 4096
 $script:CubismMaxLaunchArguments = 64
 $script:CubismAgentStartupOptions = 'timeoutSeconds=120'
 $script:CubismAgentLaunchTokenOption = ';launchToken='
+$script:CubismAgentSafeModeOption = ';safeMode=true'
+$script:CubismStartupMarkerRelativePath = 'state\runtime\startup-in-progress.json'
 $script:CubismBatSkipLabel = 'TURBOISM_MANAGED_SKIP'
 $script:CubismScriptRoot = $PSScriptRoot
 $script:CubismArtifactVersionResolver = $null
@@ -3146,7 +3148,8 @@ function Get-CubismManagedBatJvmOptionTokens {
         [string]$CubismRoot,
         [string]$TurboismHome,
         [string]$Agent,
-        [string]$LaunchToken = ""
+        [string]$LaunchToken = "",
+        [switch]$SafeMode
     )
     # One token list feeds both injection paths: direct BAT arguments, and the JVM
     # option environment used when the official BAT shape is unknown.
@@ -3159,6 +3162,9 @@ function Get-CubismManagedBatJvmOptionTokens {
     $agentOptions = $script:CubismAgentStartupOptions
     if (-not [string]::IsNullOrWhiteSpace($LaunchToken)) {
         $agentOptions += $script:CubismAgentLaunchTokenOption + $LaunchToken
+    }
+    if ($SafeMode) {
+        $agentOptions += $script:CubismAgentSafeModeOption
     }
     $managedOptions = @(
         "-Duser.dir=$root",
@@ -3179,7 +3185,8 @@ function New-CubismManagedOptionsBat {
         [string]$TurboismHome,
         [string]$Agent,
         [string]$LaunchToken = "",
-        [System.Text.Encoding]$SourceEncoding = $null
+        [System.Text.Encoding]$SourceEncoding = $null,
+        [switch]$SafeMode
     )
     $root = ConvertTo-CubismCanonicalRoot $CubismRoot
     $source = [System.IO.Path]::GetFullPath($OfficialBat)
@@ -3188,7 +3195,7 @@ function New-CubismManagedOptionsBat {
         -not (Test-CubismNormalFile $source) -or -not (Test-CubismNormalFile $Agent)) {
         throw "managed Cubism launch input is invalid"
     }
-    $managedOptions = @(Get-CubismManagedBatJvmOptionTokens -CubismRoot $root -TurboismHome $canonicalHome -Agent $Agent -LaunchToken $LaunchToken)
+    $managedOptions = @(Get-CubismManagedBatJvmOptionTokens -CubismRoot $root -TurboismHome $canonicalHome -Agent $Agent -LaunchToken $LaunchToken -SafeMode:$SafeMode)
 
     $directory = Get-CubismLaunchStageDirectory -TurboismHome $canonicalHome
     $temporary = Join-Path $directory (".turboism-options-$PID-$([guid]::NewGuid().ToString('N')).bat")
@@ -3319,7 +3326,8 @@ function Invoke-CubismOfficialBat {
         [string]$TurboismHome,
         [string]$Agent,
         [string]$LaunchToken = "",
-        [string[]]$Arguments = @()
+        [string[]]$Arguments = @(),
+        [switch]$SafeMode
     )
     if ([string]::IsNullOrWhiteSpace($TurboismHome) -or [string]::IsNullOrWhiteSpace($Agent) -or
         $TurboismHome.Length -gt $script:CubismMaxStateFieldLength -or $Agent.Length -gt $script:CubismMaxStateFieldLength) { throw "launch path exceeds bound" }
@@ -3371,13 +3379,14 @@ function Invoke-CubismOfficialBat {
                 -TurboismHome $canonicalHome `
                 -Agent $Agent `
                 -LaunchToken $LaunchToken `
-                -SourceEncoding $sourceEncoding
+                -SourceEncoding $sourceEncoding `
+                -SafeMode:$SafeMode
         }
         catch {
             # An unrecognized BAT shape must not stop the editor. Run the user's own
             # body and let the JVM read the agent from its option environment.
             $stagingError = $_.Exception.Message
-            $fallbackOptions = @(Get-CubismManagedBatJvmOptionTokens -CubismRoot $root -TurboismHome $canonicalHome -Agent $Agent -LaunchToken $LaunchToken)
+            $fallbackOptions = @(Get-CubismManagedBatJvmOptionTokens -CubismRoot $root -TurboismHome $canonicalHome -Agent $Agent -LaunchToken $LaunchToken -SafeMode:$SafeMode)
             $fallbackText = [System.IO.File]::ReadAllText($official, $sourceEncoding)
             if (Test-CubismBatExplicitHeapLimit -Text $fallbackText) {
                 $fallbackOptions = @($fallbackOptions | Where-Object {
@@ -3421,6 +3430,72 @@ function Invoke-CubismOfficialBat {
         }
     }
     return $exitCode
+}
+
+function Get-TurboismStartupMarkerPath {
+    param([string]$TurboismHome)
+    $canonicalHome = ConvertTo-CubismCanonicalRoot $TurboismHome
+    if ($null -eq $canonicalHome) { return $null }
+    return (Join-Path $canonicalHome $script:CubismStartupMarkerRelativePath)
+}
+
+function Test-TurboismStartupMarker {
+    param([string]$TurboismHome)
+    $markerPath = Get-TurboismStartupMarkerPath -TurboismHome $TurboismHome
+    if ([string]::IsNullOrWhiteSpace($markerPath)) { return $false }
+    return (Test-CubismNormalFile $markerPath)
+}
+
+function Write-TurboismStartupMarker {
+    param(
+        [string]$TurboismHome,
+        [switch]$SafeMode
+    )
+    $canonicalHome = ConvertTo-CubismCanonicalRoot $TurboismHome
+    if ($null -eq $canonicalHome -or -not (Test-CubismNormalDirectory $canonicalHome)) { return $false }
+    $stateDir = Join-Path $canonicalHome 'state'
+    $runtimeDir = Join-Path $stateDir 'runtime'
+    foreach ($dir in @($stateDir, $runtimeDir)) {
+        if (-not (Test-Path -LiteralPath $dir)) {
+            [void](New-Item -ItemType Directory -Path $dir -Force)
+        }
+        if (-not (Test-CubismNormalDirectory $dir)) { return $false }
+    }
+    $markerPath = Join-Path $runtimeDir 'startup-in-progress.json'
+    if ((Test-Path -LiteralPath $markerPath) -and -not (Test-CubismNormalFile $markerPath)) {
+        return $false
+    }
+    $temporary = Join-Path $runtimeDir (".startup-in-progress.$PID.$([guid]::NewGuid().ToString('N')).tmp")
+    $utf8 = New-Object System.Text.UTF8Encoding($false, $true)
+    $payload = (@{
+        schemaVersion = 1
+        startedAt = [DateTimeOffset]::UtcNow.ToString('o')
+        pid = $PID
+        safeMode = [bool]$SafeMode
+    } | ConvertTo-Json -Compress)
+    try {
+        [System.IO.File]::WriteAllText($temporary, $payload, $utf8)
+        if (Test-Path -LiteralPath $markerPath) {
+            Remove-Item -LiteralPath $markerPath -Force -ErrorAction SilentlyContinue
+        }
+        [System.IO.File]::Move($temporary, $markerPath)
+        return $true
+    }
+    catch {
+        if (Test-Path -LiteralPath $temporary -PathType Leaf) {
+            Remove-Item -LiteralPath $temporary -Force -ErrorAction SilentlyContinue
+        }
+        return $false
+    }
+}
+
+function Clear-TurboismStartupMarker {
+    param([string]$TurboismHome)
+    $markerPath = Get-TurboismStartupMarkerPath -TurboismHome $TurboismHome
+    if ([string]::IsNullOrWhiteSpace($markerPath)) { return }
+    if (Test-CubismNormalFile $markerPath) {
+        Remove-Item -LiteralPath $markerPath -Force -ErrorAction SilentlyContinue
+    }
 }
 
 function Test-TurboismPathPermissionDenied {
@@ -4397,4 +4472,106 @@ function Sync-CubismDiscoveredInstallations {
     $finalState = Read-CubismInstallationState -StatePath $StatePath
     if ($finalState.Valid) { $result.State = $finalState }
     return $result
+}
+
+function Get-TurboismProtocolIntakePath {
+    param([Parameter(Mandatory = $true)][string]$TurboismHome)
+    return (Join-Path (Join-Path (Join-Path $TurboismHome "state") "runtime") "protocol-intake.json")
+}
+
+function Get-TurboismPendingProtocolPluginPath {
+    param([Parameter(Mandatory = $true)][string]$TurboismHome)
+    return (Join-Path (Join-Path (Join-Path $TurboismHome "state") "runtime") "pending-protocol-plugin.txt")
+}
+
+function Resolve-TurboismProtocolPluginId {
+    param([string]$ProtocolUri)
+    if ([string]::IsNullOrWhiteSpace($ProtocolUri)) { return $null }
+    $trimmed = $ProtocolUri.Trim()
+    # Strictly accept only turboism://plugin/<id> with optional single trailing slash.
+    if ($trimmed -notmatch '^(?i)turboism://plugin/([a-zA-Z0-9._-]{1,128})/?$') {
+        return $null
+    }
+    $pluginId = $Matches[1]
+    if ($pluginId -eq "." -or $pluginId -eq ".." -or $pluginId.Contains("..")) {
+        return $null
+    }
+    return $pluginId
+}
+
+function Send-TurboismProtocolPluginToRunningInstance {
+    param(
+        [Parameter(Mandatory = $true)][string]$TurboismHome,
+        [Parameter(Mandatory = $true)][string]$PluginId,
+        [int]$TimeoutMilliseconds = 2000
+    )
+    if ([string]::IsNullOrWhiteSpace($PluginId) -or $PluginId -notmatch '^[a-zA-Z0-9._-]{1,128}$' -or $PluginId.Contains("..")) {
+        return $false
+    }
+    $intakePath = Get-TurboismProtocolIntakePath -TurboismHome $TurboismHome
+    if (-not (Test-Path -LiteralPath $intakePath -PathType Leaf)) {
+        return $false
+    }
+    try {
+        $raw = Get-Content -LiteralPath $intakePath -Raw -Encoding UTF8 -ErrorAction Stop
+        $meta = $raw | ConvertFrom-Json -ErrorAction Stop
+        if ($null -eq $meta -or $null -eq $meta.port -or [string]::IsNullOrWhiteSpace([string]$meta.token)) {
+            return $false
+        }
+        $port = [int]$meta.port
+        if ($port -lt 1 -or $port -gt 65535) { return $false }
+        $token = [string]$meta.token
+        if ($token -notmatch '^[0-9a-fA-F]{32,128}$') { return $false }
+
+        $client = New-Object System.Net.Sockets.TcpClient
+        try {
+            $connectTask = $client.ConnectAsync([System.Net.IPAddress]::Loopback, $port)
+            if (-not $connectTask.Wait($TimeoutMilliseconds) -or -not $client.Connected) {
+                return $false
+            }
+            $stream = $client.GetStream()
+            $stream.ReadTimeout = $TimeoutMilliseconds
+            $stream.WriteTimeout = $TimeoutMilliseconds
+            $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+            $writer = New-Object System.IO.StreamWriter($stream, $utf8NoBom, 512, $true)
+            $reader = New-Object System.IO.StreamReader($stream, $utf8NoBom, $false, 512, $true)
+            try {
+                $writer.NewLine = "`n"
+                $writer.WriteLine(("{0} {1}" -f $token, $PluginId))
+                $writer.Flush()
+                $response = $reader.ReadLine()
+                return ($null -ne $response -and $response.Trim() -eq "OK")
+            }
+            finally {
+                $writer.Dispose()
+                $reader.Dispose()
+            }
+        }
+        finally {
+            $client.Dispose()
+        }
+    }
+    catch {
+        return $false
+    }
+}
+
+function Write-TurboismPendingProtocolPlugin {
+    param(
+        [Parameter(Mandatory = $true)][string]$TurboismHome,
+        [Parameter(Mandatory = $true)][string]$PluginId
+    )
+    if ([string]::IsNullOrWhiteSpace($PluginId) -or $PluginId -notmatch '^[a-zA-Z0-9._-]{1,128}$' -or $PluginId.Contains("..")) {
+        throw "Invalid plugin identifier for protocol handoff."
+    }
+    $pendingPath = Get-TurboismPendingProtocolPluginPath -TurboismHome $TurboismHome
+    $parentDir = Split-Path -Parent $pendingPath
+    if (-not (Test-Path -LiteralPath $parentDir -PathType Container)) {
+        New-Item -ItemType Directory -Path $parentDir -Force | Out-Null
+    }
+    $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+    $tempPath = "{0}.{1}.tmp" -f $pendingPath, ([guid]::NewGuid().ToString("N"))
+    [System.IO.File]::WriteAllText($tempPath, $PluginId + "`n", $utf8NoBom)
+    Move-Item -LiteralPath $tempPath -Destination $pendingPath -Force
+    return $pendingPath
 }

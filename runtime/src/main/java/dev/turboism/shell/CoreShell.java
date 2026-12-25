@@ -49,6 +49,7 @@ public final class CoreShell implements ShellHandle {
     private UpdateWindows updateWindows;
     private SettingsWindows settingsWindows;
     private PluginManagementWindows pluginWindows;
+    private ProtocolIntakeChannel protocolIntakeChannel;
     private ExecutorService pluginOperationExecutor;
     private volatile boolean closed;
     private final AtomicLong updateUiGeneration = new AtomicLong();
@@ -116,7 +117,12 @@ public final class CoreShell implements ShellHandle {
                     }
                 });
         this.pluginWindows = new PluginManagementWindows(
-                windowHost, i18n, services.settingsContributions(), plugins, settingsWindows.controlRenderer());
+                windowHost,
+                i18n,
+                services.settingsContributions(),
+                plugins,
+                settingsWindows.controlRenderer(),
+                services.sessionSafeMode());
         logger.info("Turboism core initialized");
         registerAction(
                 MainToolbarHomeEntryService.ACTION_ID,
@@ -231,7 +237,25 @@ public final class CoreShell implements ShellHandle {
         logger.info("Turboism main toolbar icon mode selected: " + (settings.useTextIcon() ? "text" : "installer"));
         applyAutoBackupPreference(services.cubismJvmSettings().startupReduceAutoBackup());
         logger.info("Turboism core enabled");
+        startProtocolIntakeChannel();
         scheduleStartupCards();
+    }
+
+    private void startProtocolIntakeChannel() {
+        final Optional<java.nio.file.Path> home = services.homeDirectory();
+        if (home.isEmpty()) {
+            return;
+        }
+        final ProtocolIntakeChannel channel =
+                new ProtocolIntakeChannel(home.orElseThrow(), pluginWindows::openPluginMarketForDeepLink, logger);
+        try {
+            channel.start();
+            this.protocolIntakeChannel = channel;
+            context.disposableScope().register(channel);
+        } catch (java.io.IOException failure) {
+            channel.close();
+            logger.warn("Protocol intake channel could not be started: " + failure.getMessage());
+        }
     }
 
     /**

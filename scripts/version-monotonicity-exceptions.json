@@ -3,13 +3,6 @@
   "comment": "Sanctioned upward-closure violations. Each entry suppresses exactly the listed missing items at the named site; when the repair lands the entry goes stale and fails the gate until removed. 'pending' names the worktree branch that owns the fix; 'evidence' documents why the set is deliberately not upward-closed.",
   "exceptions": [ {
     "kind": "java-file",
-    "path": "runtime/src/main/java/dev/turboism/mapping/verification/EditorModelRuntimeScope.java",
-    "site": "5.3.03",
-    "missing": [ "5.3.04", "5.3.05" ],
-    "reason": "A single-version CUBISM_5_3_03.equals(artifact) guard looks like admission.",
-    "evidence": "The guard only selects the optional 5.3.03 validation-candidate runtime scope (admits5303ValidationCandidate); every reviewed artifact still gets a resolver with a null extra scope."
-  }, {
-    "kind": "java-file",
     "path": "scripts/verification-sources/templates/dev/turboism/mapping/verification/NativeControlAppearancePersistenceVerificationManifest.java",
     "site": "5.3.03",
     "missing": [ "5.3.04", "5.3.05" ],

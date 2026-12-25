@@ -32,16 +32,35 @@ RANGE_OUTPUTS = {
 def render(root: Path) -> dict[Path, str]:
     releases = load_releases(root / SOURCE_RELATIVE)
     dependencies = load_dependencies(root / SOURCE_RELATIVE)
-    jogl = dependencies["CUBISM_5_3_03_JOGL"]
-    jogl_size = format(jogl.size, ",").replace(",", "_")
-    dependencies_block = (
-        "    /**\n"
-        "     * Bundled JOGL dependency examined for the opt-in 5.3.03 uniform-location hook.\n"
-        "     * This is not an Editor artifact and is deliberately excluded from {@link #all()}.\n"
-        "     */\n"
-        "    public static final HostArtifactDigest CUBISM_5_3_03_JOGL =\n"
-        f'            new HostArtifactDigest({jogl_size}L, "{jogl.sha256}");'
-    )
+    dep_lines = []
+    jogl_symbols = []
+    for key, dep in dependencies.items():
+        dep_size = format(dep.size, ",").replace(",", "_")
+        dep_lines.append(
+            f"    /**\n"
+            f"     * Reviewed bundled dependency {{@code {dep.version}}} declared in reviewed-releases.json.\n"
+            f"     * This is not an Editor artifact and is deliberately excluded from {{@link #all()}}.\n"
+            f"     */\n"
+            f"    public static final HostArtifactDigest {key} =\n"
+            f'            new HostArtifactDigest({dep_size}L, "{dep.sha256}");'
+        )
+        if dep.version == "jogl-all.jar":
+            jogl_symbols.append(key)
+    if not jogl_symbols:
+        raise ValueError(
+            "reviewed-releases.json dependencies must declare at least one jogl-all.jar artifact"
+        )
+    if len(jogl_symbols) == 1:
+        dep_lines.append(
+            f"    private static final Set<HostArtifactDigest> REVIEWED_JOGL_ARTIFACTS = Set.of({jogl_symbols[0]});"
+        )
+    else:
+        jogl_set = ",\n".join("            " + sym for sym in jogl_symbols)
+        dep_lines.append(
+            "    private static final Set<HostArtifactDigest> REVIEWED_JOGL_ARTIFACTS = Set.of(\n"
+            f"{jogl_set});"
+        )
+    dependencies_block = "\n\n".join(dep_lines)
     symbols = ["CUBISM_" + r["version"].replace(".", "_") for r in releases]
     constants = []
     for r, symbol in zip(releases, symbols):

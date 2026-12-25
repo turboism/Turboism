@@ -625,8 +625,9 @@ def check_workflow(root: Path, gates: dict[str, set[str]]) -> None:
     check_history_gate(root)
     check_plugin_version_bump_workflow(root)
     release_workflow = workflow_document(root, "release.yml")
+    host_table_reusable = workflow_document(root, "host-table-jar-verification.yml")
     check_windows_release_gate(release_workflow)
-    check_host_table_jar_verification_gate(workflow, release_workflow)
+    check_host_table_jar_verification_gate(workflow, release_workflow, host_table_reusable)
     check_fast_stable_promotion(release_workflow)
 
 
@@ -910,9 +911,49 @@ def check_windows_release_gate(workflow: dict) -> None:
         assert verification in commands, f"Windows release gate lost {verification}"
 
 
-def check_host_table_jar_verification_gate(ci_workflow: dict, release_workflow: dict) -> None:
-    """Ensure the 21-JAR host table verification job is wired into CI while release.yml stays secretless."""
+def check_host_table_jar_verification_gate(
+    ci_workflow: dict, release_workflow: dict, reusable_workflow: dict
+) -> None:
+    """Ensure the 21-JAR host table verification reusable workflow is fail-closed and wired into CI and release."""
     name = "host-table-jar-verification"
+    reusable_ref = "./.github/workflows/host-table-jar-verification.yml"
+
+    reusable_on = reusable_workflow.get("on", reusable_workflow.get(True)) or {}
+    assert "workflow_call" in reusable_on, (
+        "host-table-jar-verification.yml must be a workflow_call reusable workflow"
+    )
+    reusable_inputs = (reusable_on["workflow_call"] or {}).get("inputs") or {}
+    require_token_input = reusable_inputs.get("require_token") or {}
+    assert require_token_input.get("default") is True, (
+        "host-table-jar-verification.yml must default require_token to true (fail-closed)"
+    )
+    reusable_job = reusable_workflow["jobs"].get("verify-host-tables")
+    assert reusable_job is not None, (
+        "host-table-jar-verification.yml is missing verify-host-tables job"
+    )
+    reusable_if = str(reusable_job.get("if", ""))
+    assert "github.repository == 'turboism/Turboism'" in reusable_if, (
+        "host-table-jar-verification.yml must be restricted to turboism/Turboism"
+    )
+    assert "inputs.source_sha == github.sha" in reusable_if, (
+        "host-table-jar-verification.yml must bind inputs.source_sha to github.sha"
+    )
+    reusable_runs = job_runs(reusable_job)
+    for marker in (
+        ":runtime:hostTableArtifactTest",
+        "checkCubismVersionCoverage",
+        "-PturboismRequireCubismJars=true",
+    ):
+        assert marker in reusable_runs, f"host-table-jar-verification.yml lost {marker}"
+    assert "exit 1" in reusable_runs and "REQUIRE_TOKEN" in reusable_runs, (
+        "host-table-jar-verification.yml must fail closed when require_token is true and token is missing"
+    )
+    assert any(
+        step.get("uses", "").startswith("actions/checkout@")
+        and (step.get("with") or {}).get("repository") == "turboism/cubism-host-artifacts"
+        for step in reusable_job.get("steps", [])
+    ), "host-table-jar-verification.yml must check out turboism/cubism-host-artifacts"
+
     ci_job = ci_workflow["jobs"].get(name)
     assert ci_job is not None, f"ci.yml is missing {name}"
     ci_if = str(ci_job.get("if", ""))
@@ -922,20 +963,37 @@ def check_host_table_jar_verification_gate(ci_workflow: dict, release_workflow: 
     assert "github.event.pull_request.head.repo.full_name == github.repository" in ci_if, (
         "ci.yml host-table-jar-verification must skip fork pull requests"
     )
-    ci_runs = job_runs(ci_job)
-    for marker in (
-        ":runtime:hostTableArtifactTest",
-        "checkCubismVersionCoverage",
-        "-PturboismRequireCubismJars=true",
-    ):
-        assert marker in ci_runs, f"ci.yml {name} lost {marker}"
-    assert any(
-        step.get("uses", "").startswith("actions/checkout@")
-        and (step.get("with") or {}).get("repository") == "turboism/cubism-host-artifacts"
-        for step in ci_job.get("steps", [])
-    ), f"ci.yml {name} must check out turboism/cubism-host-artifacts"
-    assert name not in release_workflow["jobs"], (
-        "release.yml must remain secretless and must not embed CUBISM_HOST_ARTIFACTS_TOKEN"
+    assert ci_job.get("uses") == reusable_ref, f"ci.yml {name} must call {reusable_ref}"
+    assert ci_job.get("secrets") == "inherit", f"ci.yml {name} must use secrets: inherit"
+    assert (ci_job.get("with") or {}).get("source_sha") == "${{ github.sha }}", (
+        f"ci.yml {name} must pass source_sha: ${{{{ github.sha }}}}"
+    )
+    assert (ci_job.get("with") or {}).get("require_token") is False, (
+        f"ci.yml {name} must pass require_token: false so PRs without the secret rely on devCheck offline gate"
+    )
+
+    release_jobs = release_workflow["jobs"]
+    assert name in release_jobs, f"release.yml is missing {name}"
+    assert name not in release_jobs["build"]["needs"], (
+        "host-table-jar-verification must run beside the candidate build, not serialize it"
+    )
+    for gated in ("sign-framework-update", "verify-release-candidate", "publish-nightly"):
+        assert name in release_jobs[gated]["needs"], f"{gated} must wait for {name}"
+        condition = release_jobs[gated].get("if", "")
+        assert f"needs.{name}.result" in condition, f"{gated} must fail closed when {name} fails"
+    rel_job = release_jobs[name]
+    assert rel_job["needs"] == "preflight" and rel_job["if"] == release_jobs["build"]["if"], (
+        f"release.yml {name} must test every channel that produces a candidate"
+    )
+    assert rel_job.get("uses") == reusable_ref, f"release.yml {name} must call {reusable_ref}"
+    assert rel_job.get("secrets") == "inherit", f"release.yml {name} must use secrets: inherit"
+    assert (rel_job.get("with") or {}).get("source_sha") == "${{ github.sha }}", (
+        f"release.yml {name} must pass source_sha: ${{{{ github.sha }}}}"
+    )
+    assert (rel_job.get("with") or {}).get(
+        "require_token"
+    ) == "${{ vars.HOST_TABLE_JAR_VERIFICATION_REQUIRED == 'true' }}", (
+        f"release.yml {name} must gate require_token on vars.HOST_TABLE_JAR_VERIFICATION_REQUIRED"
     )
 
 
@@ -1970,6 +2028,95 @@ def self_test_affected_selector() -> None:
     # Non-code docs outside module directories remain fast (no module tests or root gates).
     assert select(["docs/README.md"]) == []
 
+    # Python SDK generator, runtime template, API tooling, and Python SDK unit tests
+    # trigger the targeted Python SDK PR gates without pulling in unrelated module tests
+    # (deduplicating checkPythonSdkSelfTest whenever checkHostToolingSelfTest is already selected).
+    assert select(["scripts/generate_python_sdk.py"]) == [
+        ":runtime:pythonRuntimeTests",
+        "checkPythonSdkApiCurrent",
+        "checkPythonSdkSelfTest",
+    ]
+    for host_tooling_python_sdk_path in (
+        "scripts/python_sdk_template/_runtime.py",
+        "scripts/test/test_generate_python_sdk.py",
+        "scripts/test/test_python_worker_sandbox.py",
+        "scripts/test/run_host_tooling_selftest.py",
+    ):
+        assert select([host_tooling_python_sdk_path]) == [
+            ":runtime:pythonRuntimeTests",
+            "checkHostToolingSelfTest",
+            "checkPythonSdkApiCurrent",
+        ], (
+            f"{host_tooling_python_sdk_path} must select targeted Python runtime + host tooling + Python API gates"
+        )
+
+    for sdk_api_tool_path in (
+        "scripts/sdk-api/sdk_api_compat.py",
+        "scripts/sdk-api/java/SdkJavadocExtractor.java",
+    ):
+        assert select([sdk_api_tool_path]) == [
+            ":runtime:pythonRuntimeTests",
+            "checkPythonSdkApiCurrent",
+            "checkPythonSdkSelfTest",
+            "checkSdkApiBaselineTool",
+        ], f"{sdk_api_tool_path} must select targeted Python SDK and SDK API baseline gates"
+
+    # Combining a Python SDK change with a leaf plugin keeps both narrowly scoped.
+    assert select(
+        ["plugins/paste-in-place/src/main/java/Paste.java", "scripts/generate_python_sdk.py"]
+    ) == [
+        ":plugins:paste-in-place:test",
+        ":runtime:pythonRuntimeTests",
+        "checkPythonSdkApiCurrent",
+        "checkPythonSdkSelfTest",
+    ]
+
+    # Python host/gateway changes in :runtime trigger :runtime:test (deduplicating
+    # :runtime:pythonRuntimeTests) plus Python SDK unit tests and API snapshot verification.
+    runtime_with_python_sdk = [
+        ":bootstrap:test",
+        ":runtime:test",
+        ":testing:integration-tests:test",
+        "checkPythonSdkApiCurrent",
+        "checkPythonSdkSelfTest",
+    ]
+    for runtime_python_path in (
+        "runtime/src/main/java/dev/turboism/script/host/PythonHost.java",
+        "runtime/src/test/java/dev/turboism/script/gateway/PythonSdkGatewaySessionPermissionTest.java",
+        "runtime/src/main/java/dev/turboism/kernel/PythonPluginManager.java",
+        "runtime/src/test/java/dev/turboism/kernel/PythonPluginRuntimeParityTest.java",
+        "runtime/src/main/java/dev/turboism/pluginmanagement/PythonPluginInstaller.java",
+        "runtime/src/test/java/dev/turboism/pluginmanagement/PythonPluginZipInstallerTest.java",
+    ):
+        assert select([runtime_python_path]) == runtime_with_python_sdk, (
+            f"{runtime_python_path} must trigger runtime + Python SDK gates (deduplicating pythonRuntimeTests)"
+        )
+
+    # Combining a Python SDK template change with a general :runtime change deduplicates both
+    # :runtime:pythonRuntimeTests (covered by :runtime:test) and checkPythonSdkSelfTest
+    # (covered by checkHostToolingSelfTest).
+    assert select(
+        ["runtime/src/main/java/App.java", "scripts/python_sdk_template/_runtime.py"]
+    ) == [
+        ":bootstrap:test",
+        ":runtime:test",
+        ":testing:integration-tests:test",
+        "checkHostToolingSelfTest",
+        "checkPythonSdkApiCurrent",
+    ]
+
+    # SDK changes (including Python API snapshot contracts) fall back to all module tests +
+    # all managed root gates (already covering :runtime:test and checkHostToolingSelfTest
+    # without duplicating :runtime:pythonRuntimeTests or checkPythonSdkSelfTest;
+    # checkPythonSdkApiCurrent runs in devCheck).
+    for sdk_path in (
+        "sdk/src/main/java/dev/turboism/sdk/Plugin.java",
+        "sdk/api-contracts/python-current.json",
+    ):
+        assert select([sdk_path]) == all_fallback_tasks, (
+            f"{sdk_path} must fall back to all module tests and managed root gates"
+        )
+
     # Shared build inputs and unmapped plugins/shared/ paths fail closed to all module tests + all managed root gates.
     for fallback_path in (
         "build.gradle.kts",
@@ -1978,7 +2125,6 @@ def self_test_affected_selector() -> None:
         "gradlew",
         "gradle/gates.txt",
         "buildSrc/src/main/java/dev/turboism/gradle/internal/GateManifest.java",
-        "sdk/src/main/java/dev/turboism/sdk/Plugin.java",
         "core/contract/src/main/java/dev/turboism/core/Contract.java",
         "core/persistence/src/main/java/dev/turboism/core/Persistence.java",
         "plugins/build.gradle.kts",
@@ -2056,6 +2202,22 @@ def self_test_affected_selector() -> None:
     )
     assert bad_py == ["tools/unregistered.py"], bad_py
     assert bad_java == ["tools/Unregistered.java"], bad_java
+
+    # Lock the targeted :runtime:pythonRuntimeTests task filters and fail-closed guard.
+    runtime_bodies = task_bodies((ROOT / "runtime/build.gradle.kts").read_text(encoding="utf-8"))
+    assert "pythonRuntimeTests" in runtime_bodies, (
+        "runtime/build.gradle.kts must register pythonRuntimeTests"
+    )
+    python_runtime_body = runtime_bodies["pythonRuntimeTests"]
+    for required_token in (
+        '"dev.turboism.script.*"',
+        '"dev.turboism.kernel.Python*"',
+        '"dev.turboism.pluginmanagement.Python*"',
+        "isFailOnNoMatchingTests",
+    ):
+        assert required_token in python_runtime_body, (
+            f":runtime:pythonRuntimeTests lost required filter/guard token: {required_token}"
+        )
 
     # Negative contract check: an unmapped checkCompletedCommit root gate must fail loudly with its task name.
     manifest_text = (ROOT / GATES_MANIFEST).read_text(encoding="utf-8")

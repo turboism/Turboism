@@ -1,0 +1,81 @@
+package dev.turboism.mapping.verification;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Default offline integrity gate that verifies every real host mapping table
+ * ({@code host-symbols.json} and all {@code target-classes/*.json}) against
+ * {@code host-class-catalog.json}, {@code compatibility/cubism/reviewed-releases.json},
+ * and {@code scripts/verification-sources/host-table-member-bindings.json} without requiring
+ * local Cubism Editor JARs.
+ */
+final class HostTableSidecarBindingsOfflineTest {
+
+    private static final ObjectMapper MAPPER = new ObjectMapper();
+
+    @Test
+    void everyRealHostTableHasCompleteAndResolvableSidecarBindingsAcrossAllReviewedVersions() throws Exception {
+        final Path projectRoot = EditorSelectorContractTestPaths.projectRoot();
+        final Path reviewedReleasesPath = projectRoot.resolve("compatibility/cubism/reviewed-releases.json");
+        assertTrue(Files.isRegularFile(reviewedReleasesPath), "Missing reviewed releases: " + reviewedReleasesPath);
+
+        final List<String> reviewedVersions = readReviewedVersions(reviewedReleasesPath);
+        assertFalse(reviewedVersions.isEmpty(), "Expected reviewed Cubism versions in " + reviewedReleasesPath);
+        final List<String> artifactVersions = ReviewedHostArtifacts.all().stream()
+                .map(artifact -> ReviewedHostArtifacts.cubismVersionOf(artifact).orElseThrow())
+                .toList();
+        assertEquals(artifactVersions, reviewedVersions, "reviewed-releases.json must match ReviewedHostArtifacts");
+
+        final Path resourcesRoot = projectRoot.resolve("runtime/src/main/resources/dev/turboism");
+        final Path catalogPath = resourcesRoot.resolve("mapping/host-class-catalog.json");
+        final Path hostSymbolsPath = resourcesRoot.resolve("mapping/host-symbols.json");
+        final Path targetClassesDir = resourcesRoot.resolve("adapter/cubism/target-classes");
+        final Path memberBindingsPath =
+                projectRoot.resolve("scripts/verification-sources/host-table-member-bindings.json");
+        assertTrue(Files.isRegularFile(catalogPath), "Missing catalog: " + catalogPath);
+        assertTrue(Files.isRegularFile(hostSymbolsPath), "Missing host symbols: " + hostSymbolsPath);
+        assertTrue(Files.isRegularFile(memberBindingsPath), "Missing member bindings sidecar: " + memberBindingsPath);
+
+        final List<Path> targetClassTables;
+        try (Stream<Path> stream = Files.list(targetClassesDir)) {
+            targetClassTables = stream.filter(p -> p.getFileName().toString().endsWith(".json"))
+                    .sorted()
+                    .toList();
+        }
+        assertFalse(targetClassTables.isEmpty(), "Expected target-classes JSON tables under " + targetClassesDir);
+
+        final HostTableJarVerifier.VerificationResult result = HostTableJarVerifier.verifySidecarBindingsOffline(
+                reviewedVersions, catalogPath, hostSymbolsPath, targetClassTables, memberBindingsPath);
+        assertTrue(result.isSuccess(), result.formatFailureSummary());
+        assertEquals(reviewedVersions.size(), result.versionsChecked());
+        assertEquals(targetClassTables.size() + 1, result.tablesChecked());
+    }
+
+    private static List<String> readReviewedVersions(final Path reviewedReleasesPath) throws Exception {
+        final JsonNode root = MAPPER.readTree(reviewedReleasesPath.toFile());
+        final JsonNode releases = root.path("releases");
+        assertTrue(releases.isArray(), "Expected 'releases' array in " + reviewedReleasesPath);
+        final List<String> versions = new ArrayList<>(releases.size());
+        for (JsonNode entry : releases) {
+            final JsonNode versionNode = entry.get("version");
+            assertTrue(
+                    versionNode != null
+                            && versionNode.isTextual()
+                            && !versionNode.asText().isBlank(),
+                    "Expected non-blank 'version' in " + reviewedReleasesPath);
+            versions.add(versionNode.asText());
+        }
+        return List.copyOf(versions);
+    }
+}

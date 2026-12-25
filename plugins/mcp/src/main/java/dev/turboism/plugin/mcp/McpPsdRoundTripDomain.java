@@ -25,8 +25,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 
 /**
  * Session-scoped async PSD round-trip MCP domain wrapping
@@ -55,14 +58,21 @@ final class McpPsdRoundTripDomain implements AutoCloseable {
 
     private final CubismFacade cubism;
     private final McpExecutionBridge execution;
+    private final Consumer<McpJobEvent> jobObserver;
     private final Object lock = new Object();
     private final Map<String, HandleRecord> handles = new LinkedHashMap<>();
     private final Map<String, JobRecord> jobs = new LinkedHashMap<>();
     private final AtomicBoolean closed = new AtomicBoolean();
 
     McpPsdRoundTripDomain(final CubismFacade cubism, final McpExecutionBridge execution) {
+        this(cubism, execution, event -> {});
+    }
+
+    McpPsdRoundTripDomain(
+            final CubismFacade cubism, final McpExecutionBridge execution, final Consumer<McpJobEvent> jobObserver) {
         this.cubism = Objects.requireNonNull(cubism, "cubism");
         this.execution = Objects.requireNonNull(execution, "execution");
+        this.jobObserver = Objects.requireNonNull(jobObserver, "jobObserver");
     }
 
     McpToolCatalog tools() {
@@ -113,7 +123,13 @@ final class McpPsdRoundTripDomain implements AutoCloseable {
                 }
                 return false;
             });
-            jobs.values().removeIf(job -> sessionId.equals(job.sessionId));
+            jobs.values().removeIf(job -> {
+                if (sessionId.equals(job.sessionId)) {
+                    job.completed.complete(null);
+                    return true;
+                }
+                return false;
+            });
         }
         toRelease.forEach(McpPsdRoundTripDomain::stopQuietly);
     }
@@ -126,6 +142,7 @@ final class McpPsdRoundTripDomain implements AutoCloseable {
             toRelease = new ArrayList<>(handles.values());
             toRelease.forEach(record -> record.active = false);
             handles.clear();
+            jobs.values().forEach(job -> job.completed.complete(null));
             jobs.clear();
         }
         toRelease.forEach(McpPsdRoundTripDomain::stopQuietly);
@@ -176,12 +193,13 @@ final class McpPsdRoundTripDomain implements AutoCloseable {
 
     private Map<String, Object> status(final Map<String, Object> arguments) {
         try {
-            only(arguments, "jobId", "handleId");
+            only(arguments, "jobId", "handleId", McpJobAwait.PARAM);
             final boolean hasJob = arguments.containsKey("jobId") && arguments.get("jobId") != null;
             final boolean hasHandle = arguments.containsKey("handleId") && arguments.get("handleId") != null;
             if (hasJob == hasHandle) {
                 return failureEnvelope("INVALID_ARGUMENT", "Specify exactly one of jobId or handleId");
             }
+            final int awaitTimeoutMs = McpJobAwait.parseTimeoutMs(arguments);
             final String sessionId = currentSession();
             if (hasJob) {
                 final String jobId = requireId(arguments, "jobId");
@@ -191,6 +209,9 @@ final class McpPsdRoundTripDomain implements AutoCloseable {
                 }
                 if (job == null || !sessionId.equals(job.sessionId)) {
                     return failureEnvelope("UNKNOWN_JOB", "No PSD job with id '" + jobId + "' in this session");
+                }
+                if (awaitTimeoutMs > 0 && !job.completed.isDone()) {
+                    McpJobAwait.await(job.completed, awaitTimeoutMs);
                 }
                 return successEnvelope(job.snapshotForStatus(this));
             }
@@ -203,6 +224,8 @@ final class McpPsdRoundTripDomain implements AutoCloseable {
                 return failureEnvelope("UNKNOWN_HANDLE", "No PSD handle with id '" + handleId + "' in this session");
             }
             return successEnvelope(handle.snapshotForStatus());
+        } catch (CancellationException cancelled) {
+            throw cancelled;
         } catch (PsdDomainException rejected) {
             return failureEnvelope(rejected.code, rejected.getMessage());
         } catch (RuntimeException failure) {
@@ -304,7 +327,9 @@ final class McpPsdRoundTripDomain implements AutoCloseable {
             synchronized (lock) {
                 job.status = "FAILED";
                 job.diagnostic = "PSD export failed";
+                job.completed.complete(null);
             }
+            emitJobEvent(new McpJobEvent(job.sessionId, "textures.psd.export", job.jobId, "FAILED", "FAILED", false));
             return;
         }
         final PsdExportResult.Status status = result.status();
@@ -328,6 +353,7 @@ final class McpPsdRoundTripDomain implements AutoCloseable {
                     job.revisionId = revisionId;
                     job.diagnostic = sanitizeDiagnostic(result.diagnostic());
                 }
+                job.completed.complete(null);
             }
             if (!accept) {
                 stopFileQuietly(file);
@@ -351,12 +377,17 @@ final class McpPsdRoundTripDomain implements AutoCloseable {
             } catch (RuntimeException ignored) {
                 // Save observation is best-effort if the provider does not support watching.
             }
+            emitJobEvent(new McpJobEvent(job.sessionId, "textures.psd.export", job.jobId, status.name(), "", true));
             return;
         }
+        final String terminalStatus = status.name();
         synchronized (lock) {
-            job.status = status.name();
+            job.status = terminalStatus;
             job.diagnostic = sanitizeDiagnostic(result.diagnostic());
+            job.completed.complete(null);
         }
+        emitJobEvent(new McpJobEvent(
+                job.sessionId, "textures.psd.export", job.jobId, terminalStatus, terminalStatus, false));
     }
 
     private void completeReplace(final JobRecord job, final PsdReplaceResult result, final Throwable error) {
@@ -364,11 +395,16 @@ final class McpPsdRoundTripDomain implements AutoCloseable {
             synchronized (lock) {
                 job.status = "FAILED";
                 job.diagnostic = "PSD replace failed";
+                job.completed.complete(null);
             }
+            emitJobEvent(new McpJobEvent(job.sessionId, "textures.psd.replace", job.jobId, "FAILED", "FAILED", false));
             return;
         }
+        final PsdReplaceResult.Status status = result.status();
+        final String terminalStatus = status.name();
+        final boolean ok = status == PsdReplaceResult.Status.APPLIED;
         synchronized (lock) {
-            job.status = result.status().name();
+            job.status = terminalStatus;
             job.beforeRawImageId = result.before() != null ? result.before().value() : job.rawImageId;
             job.afterRawImageId = result.after().map(RawImageId::value).orElse(null);
             if (result.consumedRevision().isPresent()) {
@@ -378,6 +414,18 @@ final class McpPsdRoundTripDomain implements AutoCloseable {
                         : job.revisionId;
             }
             job.diagnostic = sanitizeDiagnostic(result.diagnostic());
+            job.completed.complete(null);
+        }
+        emitJobEvent(new McpJobEvent(
+                job.sessionId, "textures.psd.replace", job.jobId, terminalStatus, ok ? "" : terminalStatus, ok));
+    }
+
+    private void emitJobEvent(final McpJobEvent event) {
+        if (event == null || event.sessionId().isBlank()) return;
+        try {
+            jobObserver.accept(event);
+        } catch (RuntimeException ignored) {
+            // Never let notification listeners disrupt PSD round-trip completion.
         }
     }
 
@@ -621,6 +669,7 @@ final class McpPsdRoundTripDomain implements AutoCloseable {
         final String sessionId;
         final String jobType;
         final String rawImageId;
+        final CompletableFuture<Void> completed = new CompletableFuture<>();
         String status = "RUNNING";
         String handleId;
         String revisionId;
@@ -856,7 +905,12 @@ final class McpPsdRoundTripDomain implements AutoCloseable {
                                 + "observed save revisions by handleId. Never returns filesystem paths."),
                 entry(
                         "inputSchema",
-                        object(linked(entry("jobId", idSchema()), entry("handleId", idSchema())), List.of())),
+                        object(
+                                linked(
+                                        entry("jobId", idSchema()),
+                                        entry("handleId", idSchema()),
+                                        entry(McpJobAwait.PARAM, McpJobAwait.schemaProperty())),
+                                List.of())),
                 entry(
                         "outputSchema",
                         linked(

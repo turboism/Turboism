@@ -3,6 +3,8 @@ package dev.turboism.exportsettings;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.mapping.verification.ProtectedExportVerificationManifest;
+import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
@@ -10,6 +12,7 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
@@ -41,24 +44,52 @@ class ProtectedExportHostVocabularyTest {
     }
 
     @Test
-    void theLegacyRosterStaysTheCurrentRosterMinusTheFiveThirdOnlyAliases() {
-        final Set<String> legacy = VerifiedProtectedExportHostOperations.CUBISM_5_2_REQUIRED_ALIASES;
-        final Set<String> legacyMethods = VerifiedProtectedExportHostOperations.cubism52MethodAliasesUsed();
-        final Set<String> legacyClasses = VerifiedProtectedExportHostOperations.cubism52ClassAliasesUsed();
+    void everyReviewedVersionRosterIsAConsistentSubsetOfTheFullVocabulary() {
+        for (String version : ReviewedHostArtifacts.reviewedCubismVersions()) {
+            final Set<String> required = VerifiedProtectedExportHostOperations.requiredAliasesFor(version);
+            final Set<String> methods = VerifiedProtectedExportHostOperations.methodAliasesUsedFor(version);
+            final Set<String> classes = VerifiedProtectedExportHostOperations.classAliasesUsedFor(version);
+            final Map<String, String> gates = VerifiedProtectedExportHostOperations.featureGatesFor(version);
 
-        assertTrue(
-                VerifiedProtectedExportHostOperations.REQUIRED_ALIASES.containsAll(legacy),
-                "the reviewed 5.2.03 roster must stay a subset of the current roster");
-        assertTrue(
-                VerifiedProtectedExportHostOperations.methodAliasesUsed().containsAll(legacyMethods),
-                "the reviewed 5.2.03 method aliases must stay a subset of the current method aliases");
-        assertTrue(
-                VerifiedProtectedExportHostOperations.classAliasesUsed().containsAll(legacyClasses),
-                "the reviewed 5.2.03 class aliases must stay a subset of the current class aliases");
+            assertTrue(
+                    VerifiedProtectedExportHostOperations.REQUIRED_ALIASES.containsAll(required),
+                    "version " + version + " roster must stay a subset of the full roster");
+            assertTrue(
+                    VerifiedProtectedExportHostOperations.methodAliasesUsed().containsAll(methods),
+                    "version " + version + " method aliases must stay a subset of the full method aliases");
+            assertTrue(
+                    VerifiedProtectedExportHostOperations.classAliasesUsed().containsAll(classes),
+                    "version " + version + " class aliases must stay a subset of the full class aliases");
+            assertEquals(
+                    required,
+                    union(methods, classes),
+                    "version " + version + " roster must be exactly method plus class aliases");
+            assertTrue(
+                    Collections.disjoint(methods, classes),
+                    "version " + version + " method and class aliases must stay disjoint");
+            assertTrue(
+                    required.containsAll(gates.keySet()),
+                    "version " + version + " feature gates must only reference admitted aliases");
+            assertEquals(
+                    ProtectedExportVerificationManifest.aliasesForVersion(version)
+                            .orElseThrow(),
+                    required,
+                    "version " + version + " roster must match ProtectedExportVerificationManifest");
+            if (version.startsWith("5.0.")) {
+                assertEquals(205, required.size(), "5.0.x roster size for " + version);
+                assertEquals(8, gates.size(), "5.0.x feature gate count for " + version);
+            } else if (version.startsWith("5.1.") || version.startsWith("5.2.")) {
+                assertEquals(207, required.size(), "5.1.x/5.2.x roster size for " + version);
+                assertEquals(9, gates.size(), "5.1.x/5.2.x feature gate count for " + version);
+            } else {
+                assertEquals(223, required.size(), "5.3.x roster size for " + version);
+                assertEquals(12, gates.size(), "5.3.x feature gate count for " + version);
+            }
+        }
         assertEquals(
-                legacy,
-                union(legacyMethods, legacyClasses),
-                "the 5.2.03 roster must be exactly the 5.2.03 method plus class aliases");
+                VerifiedProtectedExportHostOperations.REQUIRED_ALIASES,
+                VerifiedProtectedExportHostOperations.requiredAliasesFor("9.9.99"),
+                "unreviewed versions must fall back to the full roster so authorization fails closed");
     }
 
     @Test

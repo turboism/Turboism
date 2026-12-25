@@ -6,12 +6,14 @@ param(
     [string]$CubismRoot = "",
     [string]$CubismJava = "",
     [string]$ProjectPath = "",
+    [string]$ProtocolUri = "",
     [ValidateSet("normal", "d3d")]
     [string]$Variant = "normal",
     [switch]$ProbeOnly,
     [switch]$Gui,
     [switch]$NoGui,
     [switch]$ShowLauncher,
+    [switch]$SafeMode,
     [switch]$SkipAutoDiscovery,
     [Parameter(ValueFromRemainingArguments = $true)]
     [string[]]$CubismArguments = @()
@@ -57,7 +59,11 @@ $messages = @{
         CancelButton = "Cancel"
         AutoDiscoveredNotice = "Detected {0} new supported Cubism installation(s)."
         BatSyncCanceledNotice = "BAT integration for new Cubism versions was skipped (elevation canceled)."
+        SafeModeOption = "Launch in Safe Mode (disable third-party plugins for this session)"
+        CrashRecoveryNotice = "The previous startup did not finish cleanly. Safe Mode has been pre-selected to help recover."
         LaunchCanceled = "Launch canceled."
+        ProtocolUriInvalid = "Invalid Turboism protocol link: {0}. Expected turboism://plugin/<plugin-id>."
+        ProtocolForwarded = "Opened plugin '{0}' in the running Turboism instance."
     }
     zh = @{
         HomeMissing = "Turboism home 不存在：{0}"
@@ -90,7 +96,11 @@ $messages = @{
         CancelButton = "取消"
         AutoDiscoveredNotice = "已自动发现并接入 {0} 个受支持的新 Cubism 版本。"
         BatSyncCanceledNotice = "已跳过新版本的原生 BAT 接入（提权已取消）。"
+        SafeModeOption = "以安全模式启动（本次会话禁用第三方插件）"
+        CrashRecoveryNotice = "上次启动未能正常完成，已为您预先勾选安全模式以便排查恢复。"
         LaunchCanceled = "已取消启动。"
+        ProtocolUriInvalid = "无效的 Turboism 协议链接：{0}。格式应为 turboism://plugin/<plugin-id>。"
+        ProtocolForwarded = "已在运行中的 Turboism 实例中打开插件“{0}”。"
     }
     ja = @{
         HomeMissing = "Turboism home が存在しません：{0}"
@@ -123,7 +133,11 @@ $messages = @{
         CancelButton = "キャンセル"
         AutoDiscoveredNotice = "対応する新しい Cubism を {0} 件検出し、登録しました。"
         BatSyncCanceledNotice = "新しい Cubism の公式 BAT 連携はスキップされました（権限昇格がキャンセルされました）。"
+        SafeModeOption = "セーフモードで起動（このセッションではサードパーティプラグインを無効化）"
+        CrashRecoveryNotice = "前回の起動が正常に完了しませんでした。復旧のためセーフモードをあらかじめ選択しています。"
         LaunchCanceled = "起動をキャンセルしました。"
+        ProtocolUriInvalid = "無効な Turboism プロトコルリンクです：{0}。turboism://plugin/<plugin-id> 形式で指定してください。"
+        ProtocolForwarded = "実行中の Turboism インスタンスでプラグイン「{0}」を開きました。"
     }
     ko = @{
         HomeMissing = "Turboism 홈이 존재하지 않습니다: {0}"
@@ -156,7 +170,11 @@ $messages = @{
         CancelButton = "취소"
         AutoDiscoveredNotice = "지원되는 새 Cubism 설치 {0}개를 자동으로 감지했습니다."
         BatSyncCanceledNotice = "새 Cubism의 공식 BAT 연동이 건너뛰어졌습니다 (권한 상승 취소됨)."
+        SafeModeOption = "안전 모드로 시작(이 세션에서 서드파티 플러그인 비활성화)"
+        CrashRecoveryNotice = "이전 시작이 정상적으로 완료되지 않았습니다. 복구를 돕기 위해 안전 모드가 미리 선택되었습니다."
         LaunchCanceled = "시작이 취소되었습니다."
+        ProtocolUriInvalid = "유효하지 않은 Turboism 프로토콜 링크입니다: {0}. turboism://plugin/<plugin-id> 형식이어야 합니다."
+        ProtocolForwarded = "실행 중인 Turboism 인스턴스에서 '{0}' 플러그인을 열었습니다."
     }
 }
 if (-not $messages.ContainsKey($uiLang)) { $uiLang = "en" }
@@ -187,6 +205,21 @@ if (-not (Test-Path -LiteralPath $turboismHome -PathType Container)) { throw ($M
 $agent = Join-Path $turboismHome "turboism-agent.jar"
 if (-not (Test-Path -LiteralPath $agent -PathType Leaf)) { throw ($M.AgentMissing -f $agent) }
 $statePath = Join-Path $turboismHome "cubism-installations.json"
+
+$protocolPluginId = $null
+if (-not [string]::IsNullOrWhiteSpace($ProtocolUri)) {
+    $protocolPluginId = Resolve-TurboismProtocolPluginId -ProtocolUri $ProtocolUri
+    if ([string]::IsNullOrWhiteSpace($protocolPluginId)) {
+        throw ($M.ProtocolUriInvalid -f $ProtocolUri)
+    }
+    if (Send-TurboismProtocolPluginToRunningInstance -TurboismHome $turboismHome -PluginId $protocolPluginId) {
+        Write-Host ($M.ProtocolForwarded -f $protocolPluginId)
+        exit 0
+    }
+    if (-not $ProbeOnly) {
+        Write-TurboismPendingProtocolPlugin -TurboismHome $turboismHome -PluginId $protocolPluginId | Out-Null
+    }
+}
 
 function Get-TurboismLauncherVersion {
     $readme = Join-Path $turboismHome "README.txt"
@@ -221,10 +254,12 @@ function Write-TurboismLauncherBanner {
 }
 
 $script:LauncherDialogWidth = 540
-$script:LauncherDialogHeight = 250
+$script:LauncherDialogHeight = 290
 $script:LauncherCancelExitCode = 0
 $script:ElevationCanceledExitCode = 5
 $script:AutoDiscoveryResult = $null
+$script:EffectiveSafeMode = [bool]$SafeMode
+$script:PreviousStartupIncomplete = (-not $ProbeOnly) -and (Test-TurboismStartupMarker -TurboismHome $turboismHome)
 
 function Test-TurboismInteractiveSession {
     if ($ProbeOnly) { return $false }
@@ -260,7 +295,9 @@ function Show-TurboismLauncherDialog {
     param(
         [object[]]$Candidates,
         [object]$Preferences,
-        [object]$SyncResult = $null
+        [object]$SyncResult = $null,
+        [bool]$InitialSafeMode = $false,
+        [bool]$CrashRecovery = $false
     )
     # Presents a minimal WinForms version selector with remember and skip-UI controls.
     [System.Windows.Forms.Application]::EnableVisualStyles()
@@ -336,26 +373,39 @@ function Show-TurboismLauncherDialog {
             }
         })
 
+        $safeModeCheck = New-Object System.Windows.Forms.CheckBox
+        $safeModeCheck.Text = $M.SafeModeOption
+        $safeModeCheck.Location = New-Object System.Drawing.Point(16, 134)
+        $safeModeCheck.AutoSize = $true
+        $safeModeCheck.Checked = ($InitialSafeMode -or $CrashRecovery)
+        $form.Controls.Add($safeModeCheck)
+
         $hintLabel = New-Object System.Windows.Forms.Label
         $hintLabel.Text = $M.ShowUiHint
-        $hintLabel.Location = New-Object System.Drawing.Point(16, 136)
+        $hintLabel.Location = New-Object System.Drawing.Point(16, 162)
         $hintLabel.Size = New-Object System.Drawing.Size(($script:LauncherDialogWidth - 32), 20)
         $hintLabel.ForeColor = [System.Drawing.SystemColors]::GrayText
         $form.Controls.Add($hintLabel)
 
         $noticeText = ""
+        $noticeColor = [System.Drawing.Color]::DarkGreen
+        if ($CrashRecovery) {
+            $noticeText = $M.CrashRecoveryNotice
+            $noticeColor = [System.Drawing.Color]::DarkRed
+        }
         if ($null -ne $SyncResult -and @($SyncResult.AddedCandidates).Count -gt 0) {
-            $noticeText = $M.AutoDiscoveredNotice -f @($SyncResult.AddedCandidates).Count
+            $autoNotice = $M.AutoDiscoveredNotice -f @($SyncResult.AddedCandidates).Count
             if ($SyncResult.BatSyncAttempted -and $SyncResult.BatSyncExitCode -eq $script:ElevationCanceledExitCode) {
-                $noticeText += " " + $M.BatSyncCanceledNotice
+                $autoNotice += " " + $M.BatSyncCanceledNotice
             }
+            $noticeText = if ([string]::IsNullOrWhiteSpace($noticeText)) { $autoNotice } else { $noticeText + " " + $autoNotice }
         }
         if (-not [string]::IsNullOrWhiteSpace($noticeText)) {
             $noticeLabel = New-Object System.Windows.Forms.Label
             $noticeLabel.Text = $noticeText
-            $noticeLabel.Location = New-Object System.Drawing.Point(16, 160)
-            $noticeLabel.Size = New-Object System.Drawing.Size(($script:LauncherDialogWidth - 32), 34)
-            $noticeLabel.ForeColor = [System.Drawing.Color]::DarkGreen
+            $noticeLabel.Location = New-Object System.Drawing.Point(16, 186)
+            $noticeLabel.Size = New-Object System.Drawing.Size(($script:LauncherDialogWidth - 32), 46)
+            $noticeLabel.ForeColor = $noticeColor
             $form.Controls.Add($noticeLabel)
         }
 
@@ -404,6 +454,7 @@ function Show-TurboismLauncherDialog {
             Candidate = $Candidates[$combo.SelectedIndex]
             RememberSelection = [bool]$rememberCheck.Checked
             SkipUi = [bool]$skipCheck.Checked
+            SafeMode = [bool]$safeModeCheck.Checked
         }
     }
     finally {
@@ -454,17 +505,23 @@ function Resolve-SelectedCandidate {
     $remembered = Resolve-CubismRememberedCandidate -Candidates $ordered -Preferences $preferences
 
     $guiAvailable = Test-TurboismGuiAvailable
-    $forceShowUi = [bool]$ShowLauncher -or ($guiAvailable -and (Test-TurboismShiftKeyHeld))
+    $forceShowUi = [bool]$ShowLauncher -or $script:PreviousStartupIncomplete -or ($guiAvailable -and (Test-TurboismShiftKeyHeld))
     if ($null -ne $remembered -and $preferences.SkipUi -and -not $forceShowUi) {
         return $remembered
     }
 
     if ($guiAvailable) {
-        $dialogOutcome = Show-TurboismLauncherDialog -Candidates $ordered -Preferences $preferences -SyncResult $script:AutoDiscoveryResult
+        $dialogOutcome = Show-TurboismLauncherDialog `
+            -Candidates $ordered `
+            -Preferences $preferences `
+            -SyncResult $script:AutoDiscoveryResult `
+            -InitialSafeMode:$script:EffectiveSafeMode `
+            -CrashRecovery:$script:PreviousStartupIncomplete
         if ($null -eq $dialogOutcome) {
             Write-Host $M.LaunchCanceled
             return $null
         }
+        $script:EffectiveSafeMode = [bool]$dialogOutcome.SafeMode
         try {
             Write-CubismLauncherPreferences `
                 -TurboismHome $turboismHome `
@@ -608,13 +665,15 @@ $exitCode = Invoke-TurboismManagedLaunch `
                     -JavaExecutable $javaOverride
                 $launchBat = $temporaryBat
             }
+            [void](Write-TurboismStartupMarker -TurboismHome $turboismHome -SafeMode:$script:EffectiveSafeMode)
             return Invoke-CubismOfficialBat `
                 -OfficialBat $launchBat `
                 -CubismRoot $cubism.CanonicalRoot `
                 -TurboismHome $turboismHome `
                 -Agent $agent `
                 -LaunchToken $launchToken `
-                -Arguments $batArguments
+                -Arguments $batArguments `
+                -SafeMode:$script:EffectiveSafeMode
         }
         finally {
             if (-not [string]::IsNullOrWhiteSpace($temporaryBat) -and (Test-Path -LiteralPath $temporaryBat -PathType Leaf)) {
@@ -622,6 +681,9 @@ $exitCode = Invoke-TurboismManagedLaunch `
             }
         }
     }
+if (-not $ProbeOnly -and $exitCode -eq 0) {
+    Clear-TurboismStartupMarker -TurboismHome $turboismHome
+}
 exit $exitCode
 }
 catch {

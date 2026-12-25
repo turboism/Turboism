@@ -34,6 +34,7 @@ final class BackupPluginTestFixtures {
         final GatedRegistry registry;
         final RecordingEventBus bus;
         java.nio.file.Path hostBackupDir;
+        java.nio.file.Path pluginDataDir;
         List<dev.turboism.sdk.cubism.backup.BackupArtifactHandle> backupArtifacts = List.of();
         CompletionStage<dev.turboism.sdk.cubism.backup.BackupRunResult> backupAfterSave;
         final List<dev.turboism.sdk.task.PluginTaskKind> submittedTaskKinds = new CopyOnWriteArrayList<>();
@@ -89,6 +90,29 @@ final class BackupPluginTestFixtures {
             registry.set(WebDavConfigSchema.TIMEOUT_SECONDS, config.timeoutSeconds());
             registry.set(
                     WebDavConfigSchema.REMOTE_TRIGGER, config.remoteTrigger().name());
+        }
+
+        @Override
+        public dev.turboism.sdk.plugin.PluginPaths paths() {
+            if (pluginDataDir == null) {
+                return super.paths();
+            }
+            return new dev.turboism.sdk.plugin.PluginPaths() {
+                @Override
+                public java.nio.file.Path dataDir() {
+                    return pluginDataDir;
+                }
+
+                @Override
+                public java.nio.file.Path stateDir() {
+                    return pluginDataDir;
+                }
+
+                @Override
+                public java.nio.file.Path cacheDir() {
+                    return pluginDataDir;
+                }
+            };
         }
 
         @Override

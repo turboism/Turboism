@@ -1688,14 +1688,94 @@ def r3_check_version_branch_guard(root: Path) -> list[str]:
     return violations
 
 
+r3_VERSION_CONSTANT_GATE = re.compile(r"\bCUBISM_5_[0-9A-Z_]+\b")
+r3_VERSION_CONSTANT_EXEMPT = frozenset(
+    {
+        "runtime/src/main/java/dev/turboism/mapping/verification/ReviewedHostArtifacts.java",
+    }
+)
+
+
+def r3_check_version_constant_gates(root: Path) -> list[str]:
+    """Blocks hardcoded CUBISM_5_* version constant gates in runtime/bootstrap Java."""
+    violations: list[str] = []
+    for base in (root / "runtime/src/main/java", root / "bootstrap/src/main/java"):
+        if not base.is_dir():
+            continue
+        for source in sorted(base.rglob("*.java")):
+            relative = source.relative_to(root).as_posix()
+            if relative in r3_VERSION_CONSTANT_EXEMPT:
+                continue
+            code = strip_comments(read_source(source))
+            matches = sorted(set(r3_VERSION_CONSTANT_GATE.findall(code)))
+            if matches:
+                violations.append(
+                    f"{relative}: hardcoded version constant gate(s) {matches} are forbidden in runtime/bootstrap; "
+                    "derive version-varying capability/scope/target data from JSON tables or verification manifests"
+                )
+    return violations
+
+
+INVENTORY_PATH = Path("compatibility/cubism/host-mapping-inventory.md")
+INVENTORY_ROW = re.compile(r"^\|\s*`([^`]+)`\s*\|[^|]*\|[^|]*\|[^|]*\|\s*([^|]+?)\s*\|")
+INVENTORY_MIGRATED_MARKERS = re.compile(
+    r"\b(?:TargetClassTable|ModelUpdateTargetTable|[A-Za-z]+VerificationManifest)\b"
+)
+
+
+def _inventory_java_path(root: Path, entry: str) -> Path:
+    if entry.startswith("bootstrap:"):
+        rel = entry.split(":", 1)[1].split(".", 1)[0]
+        return root / "bootstrap/src/main/java/dev/turboism/bootstrap" / f"{rel}.java"
+    rel = entry.split(".", 1)[0]
+    return root / "runtime/src/main/java/dev/turboism" / f"{rel}.java"
+
+
+def inventory_check(root: Path) -> list[str]:
+    """Verifies host-mapping-inventory.md paths exist and no migrated class stays marked Candidate."""
+    inventory = root / INVENTORY_PATH
+    if not inventory.is_file():
+        return [f"{INVENTORY_PATH.as_posix()}: missing host mapping inventory"]
+    violations: list[str] = []
+    in_main_table = False
+    for lineno, line in enumerate(read_source(inventory).splitlines(), start=1):
+        stripped = line.strip()
+        if stripped.startswith("## "):
+            in_main_table = "Version-dependent" in stripped
+            continue
+        if not in_main_table:
+            continue
+        match = INVENTORY_ROW.match(stripped)
+        if not match:
+            continue
+        entry, classification = match.group(1), match.group(2)
+        java_path = _inventory_java_path(root, entry)
+        if not java_path.is_file():
+            violations.append(
+                f"{INVENTORY_PATH.as_posix()}:{lineno}: inventory entry `{entry}` points to missing file "
+                f"{java_path.relative_to(root).as_posix()}"
+            )
+            continue
+        if "Candidate" in classification:
+            code = strip_comments(read_source(java_path))
+            if INVENTORY_MIGRATED_MARKERS.search(code):
+                violations.append(
+                    f"{INVENTORY_PATH.as_posix()}:{lineno}: inventory entry `{entry}` is still marked Candidate "
+                    "but already uses declarative target-table or verified-manifest backing"
+                )
+    return violations
+
+
 def check(root: Path) -> list[str]:
     failures = ["R1: " + p for p in r1_check(root)]
     failures.extend("R1: " + p for p in index_check(root))
     failures.extend("R1: " + p for p in r1_family_range_coverage(root))
+    failures.extend("R1: " + p for p in inventory_check(root))
     _, live = r2_check(root)
     failures.extend("R2: " + f.message() for f in live)
     failures.extend("R3: " + p for p in r3_check(root))
     failures.extend("R3: " + p for p in r3_check_version_branch_guard(root))
+    failures.extend("R3: " + p for p in r3_check_version_constant_gates(root))
     failures.extend("R4: " + p for p in r4_check(root))
     return failures
 

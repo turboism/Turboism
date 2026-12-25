@@ -294,7 +294,27 @@
         "poseRowClass": "com.live2d.cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.pose.OWData_Pose$a",
         "poseFadeSliderGetter": "getSliderFadeInMSec"
       },
-      "5.2.00..5.2.02": {
+      "5.2.00..5.2.01": {
+        "previewExpressionMode": "widgetV2",
+        "mainFramePreviewGetter": "v",
+        "mainFrameCFrameGetter": "y",
+        "uiModelClass": "com.live2d.cubism.doc.modeling.ui.viewerForOriginalWorkflow.aK",
+        "uiModelProjectGetter": "b",
+        "uiModelPreviewControllerGetter": null,
+        "previewControllerClass": null,
+        "previewControllerSetExpr": null,
+        "appProjectClass": "com.live2d.cubism.doc.modeling.ui.viewerForOriginalWorkflow.application.l",
+        "appProjectExprListGetter": "a",
+        "appProjectExprEntryClass": "com.live2d.cubism.doc.modeling.ui.viewerForOriginalWorkflow.application.l$d",
+        "appProjectPoseHolderGetter": "c",
+        "appProjectPoseHolderClass": "com.live2d.cubism.doc.modeling.ui.viewerForOriginalWorkflow.application.l$h",
+        "exprTargetValueGetter": "getAbsoluteValue",
+        "exprTargetValueSetter": "changeAbsoluteValue",
+        "exprSdkWrapperClass": "com.live2d.cubism.doc.modeling.ui.viewerForOriginalWorkflow.b.c",
+        "sdkWrapperParamClass": "com.live2d.cubism.doc.modeling.ui.viewerForOriginalWorkflow.b.e",
+        "blendEnumClass": "com.live2d.cubism.doc.modeling.ui.viewerForOriginalWorkflow.b.b"
+      },
+      "5.2.02": {
         "previewExpressionMode": "widgetV2",
         "mainFramePreviewGetter": "v",
         "mainFrameCFrameGetter": "y",

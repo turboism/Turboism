@@ -123,8 +123,18 @@ def apply_patches(document, patches: list):
 
 def load_evidence(root: Path, records: dict) -> dict[str, dict[str, bytes]]:
     """Expand every retained baseline and override table into per-version pack bytes."""
-    baselines = {path.stem: path.read_bytes() for path in (root / BASELINES).glob("*.json")}
-    tables = {path.stem: read_json(path) for path in (root / OVERRIDES).glob("*.json")}
+    baselines_dir = root / BASELINES
+    overrides_dir = root / OVERRIDES
+    baselines = (
+        {path.stem: path.read_bytes() for path in baselines_dir.glob("*.json")}
+        if baselines_dir.is_dir()
+        else {}
+    )
+    tables = (
+        {path.stem: read_json(path) for path in overrides_dir.glob("*.json")}
+        if overrides_dir.is_dir()
+        else {}
+    )
     if set(baselines) != set(tables):
         raise ValueError(
             f"retained evidence families disagree: baseline-only {sorted(set(baselines) - set(tables))}, "

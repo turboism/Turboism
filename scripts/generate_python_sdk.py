@@ -4270,6 +4270,7 @@ def build_pure_python_wheel(
         "Root-Is-Purelib: true\n"
         "Tag: py3-none-any\n"
     )
+    entry_points = "[console_scripts]\nturboism-plugin = turboism.plugin_cli:main\n"
 
     entries: list[tuple[str, bytes]] = []
     for file_path in sorted(p for p in (src_root / "turboism").rglob("*") if p.is_file()):
@@ -4277,6 +4278,7 @@ def build_pure_python_wheel(
         entries.append((arcname, file_path.read_bytes()))
     entries.append((f"{dist_info}/METADATA", metadata.encode("utf-8")))
     entries.append((f"{dist_info}/WHEEL", wheel_meta.encode("utf-8")))
+    entries.append((f"{dist_info}/entry_points.txt", entry_points.encode("utf-8")))
 
     record_rows: list[tuple[str, str, str]] = []
     with zipfile.ZipFile(wheel_path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
@@ -4319,6 +4321,31 @@ def render_pyproject_dist(
         shutil.rmtree(src_pkg)
     shutil.copytree(package_source_dir / "turboism", src_pkg)
 
+    cli_src = ROOT / "scripts/python_sdk_template/plugin_cli.py"
+    if cli_src.is_file():
+        (src_pkg / "plugin_cli.py").write_bytes(cli_src.read_bytes())
+
+    perm_ids_path = ROOT / "sdk/src/main/resources/dev/turboism/sdk/permission/permission-ids.txt"
+    perm_ids: list[str] = []
+    if perm_ids_path.is_file():
+        for raw_line in perm_ids_path.read_text(encoding="utf-8").splitlines():
+            cleaned = raw_line.strip()
+            if cleaned and not cleaned.startswith("#"):
+                perm_ids.append(cleaned)
+    cli_data_lines = [
+        '"""Build-time metadata for the ``turboism-plugin`` CLI."""',
+        "from __future__ import annotations",
+        "",
+        f"SDK_VERSION: str = {version!r}",
+        "KNOWN_PERMISSION_IDS: frozenset[str] = frozenset(",
+        "    {",
+        *[f"        {pid!r}," for pid in sorted(set(perm_ids))],
+        "    }",
+        ")",
+        "",
+    ]
+    (src_pkg / "_plugin_cli_data.py").write_text("\n".join(cli_data_lines), encoding="utf-8")
+
     pep440_version = to_pep440_version(version)
     pyproject = f"""[build-system]
 requires = ["setuptools>=68.0"]
@@ -4351,6 +4378,9 @@ dependencies = []
 [project.optional-dependencies]
 scientific = ["numpy>=1.26"]
 
+[project.scripts]
+turboism-plugin = "turboism.plugin_cli:main"
+
 [project.urls]
 Homepage = "https://turboism.dev"
 Repository = "https://github.com/turboism/Turboism"
@@ -4365,7 +4395,7 @@ turboism = ["py.typed", "**/*.pyi"]
     (dist_dir / "pyproject.toml").write_text(pyproject, encoding="utf-8")
     readme = f"""# turboism-sdk ({pep440_version})
 
-Official Pythonic SDK and `.pyi` type stubs generated directly from `dev.turboism:sdk`.
+Official Pythonic SDK, `.pyi` type stubs, and `turboism-plugin` CLI generated directly from `dev.turboism:sdk`.
 
 ## Installation
 
@@ -4373,6 +4403,14 @@ Official Pythonic SDK and `.pyi` type stubs generated directly from `dev.turbois
 pip install turboism_sdk-{pep440_version}-py3-none-any.whl
 # Optional zero-copy NumPy shared-memory array views:
 pip install "turboism_sdk-{pep440_version}-py3-none-any.whl[scientific]"
+```
+
+## Plugin CLI
+
+```bash
+turboism-plugin init --id com.example.my-plugin --name "My Plugin"
+turboism-plugin validate .
+turboism-plugin package .
 ```
 
 ## Quick Example

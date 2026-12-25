@@ -7,7 +7,9 @@ import dev.turboism.sdk.cubism.transaction.*;
 import dev.turboism.sdk.json.Json;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 
 /** Explicitly mutating pose inspection with mandatory restoration and independently readable results. */
@@ -34,19 +36,29 @@ final class McpPoseGridDomain {
     private final McpRenderDomain render;
     private final LongSupplier clock;
     private final McpHead3dLibrary head3d;
+    private final Consumer<McpJobEvent> jobObserver;
     private final LinkedHashMap<Key, Job> jobs = new LinkedHashMap<>();
 
     McpPoseGridDomain(CubismFacade cubism, McpExecutionBridge execution, McpRenderDomain render) {
-        this(cubism, execution, render, System::nanoTime, McpHead3dLibrary.presetsOnly());
+        this(cubism, execution, render, System::nanoTime, McpHead3dLibrary.presetsOnly(), event -> {});
     }
 
     McpPoseGridDomain(
             CubismFacade cubism, McpExecutionBridge execution, McpRenderDomain render, McpHead3dLibrary head3d) {
-        this(cubism, execution, render, System::nanoTime, head3d);
+        this(cubism, execution, render, System::nanoTime, head3d, event -> {});
+    }
+
+    McpPoseGridDomain(
+            CubismFacade cubism,
+            McpExecutionBridge execution,
+            McpRenderDomain render,
+            McpHead3dLibrary head3d,
+            Consumer<McpJobEvent> jobObserver) {
+        this(cubism, execution, render, System::nanoTime, head3d, jobObserver);
     }
 
     McpPoseGridDomain(CubismFacade cubism, McpExecutionBridge execution, McpRenderDomain render, LongSupplier clock) {
-        this(cubism, execution, render, clock, McpHead3dLibrary.presetsOnly());
+        this(cubism, execution, render, clock, McpHead3dLibrary.presetsOnly(), event -> {});
     }
 
     McpPoseGridDomain(
@@ -55,11 +67,22 @@ final class McpPoseGridDomain {
             McpRenderDomain render,
             LongSupplier clock,
             McpHead3dLibrary head3d) {
+        this(cubism, execution, render, clock, head3d, event -> {});
+    }
+
+    McpPoseGridDomain(
+            CubismFacade cubism,
+            McpExecutionBridge execution,
+            McpRenderDomain render,
+            LongSupplier clock,
+            McpHead3dLibrary head3d,
+            Consumer<McpJobEvent> jobObserver) {
         this.cubism = Objects.requireNonNull(cubism);
         this.execution = Objects.requireNonNull(execution);
         this.render = Objects.requireNonNull(render);
         this.clock = Objects.requireNonNull(clock);
         this.head3d = Objects.requireNonNull(head3d);
+        this.jobObserver = Objects.requireNonNull(jobObserver);
     }
 
     McpToolCatalog tools() {
@@ -366,6 +389,13 @@ final class McpPoseGridDomain {
                     result.outcome().name(),
                     receipt,
                     result.diagnosticId().orElse(null));
+            emitJobEvent(new McpJobEvent(
+                    key.session(),
+                    "render.pose_grid",
+                    id,
+                    outcome,
+                    running.failureCode == null ? "" : running.failureCode,
+                    outcome.equals("COMPLETED") && restored));
             final Map<String, Object> response = running.result();
             if (autoRelease) {
                 running.release();
@@ -374,6 +404,13 @@ final class McpPoseGridDomain {
         } catch (RuntimeException failure) {
             if (admitted) {
                 job.complete("OUTCOME_UNKNOWN", false, null, null, null);
+                emitJobEvent(new McpJobEvent(
+                        McpRequestRegistry.currentSessionId(),
+                        "render.pose_grid",
+                        id,
+                        "OUTCOME_UNKNOWN",
+                        job.failureCode == null ? "OUTCOME_UNKNOWN" : job.failureCode,
+                        false));
                 return job.result();
             }
             String code = failure instanceof SecurityException
@@ -470,7 +507,28 @@ final class McpPoseGridDomain {
      */
     void dropSession(String session) {
         synchronized (jobs) {
-            jobs.keySet().removeIf(key -> key.session().equals(session));
+            jobs.entrySet().removeIf(entry -> {
+                if (!entry.getKey().session().equals(session)) return false;
+                entry.getValue().done.complete(null);
+                return true;
+            });
+        }
+    }
+
+    boolean awaitJob(String session, String operationId, int timeoutMs) {
+        final Job job;
+        synchronized (jobs) {
+            job = jobs.get(new Key(session, operationId));
+        }
+        return job != null && McpJobAwait.await(job.done, timeoutMs);
+    }
+
+    private void emitJobEvent(McpJobEvent event) {
+        if (event == null || event.sessionId().isBlank()) return;
+        try {
+            jobObserver.accept(event);
+        } catch (RuntimeException ignored) {
+            // Never let notification listeners disrupt pose grid completion.
         }
     }
 
@@ -521,6 +579,7 @@ final class McpPoseGridDomain {
         final int requested;
         final List<Pose> poses;
         final AtomicBoolean cancel = new AtomicBoolean();
+        final CompletableFuture<Void> done = new CompletableFuture<>();
         final List<Map<String, Object>> frames = new ArrayList<>(), images = new ArrayList<>();
         volatile String phase = "STARTING", stopReason, failureCode;
         volatile int currentPose = -1;
@@ -603,6 +662,7 @@ final class McpPoseGridDomain {
             completed = metadata(outcome, restored, tx, receipt, diagnostic);
             terminal = true;
             phase = "TERMINAL";
+            done.complete(null);
         }
 
         synchronized Map<String, Object> result() {

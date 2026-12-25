@@ -86,18 +86,8 @@ EDT_DISPATCH_SCAN_ROOT = "runtime/src/main/java"
 EDT_DISPATCH_EXEMPT = "runtime/src/main/java/dev/turboism/ui/host/EdtDispatch.java"
 EDT_DISPATCH_TOKEN = re.compile(r"\binvokeAndWait\b")
 
-# Grandfathered: these two names are frozen inside hash-anchored reviewed records. The retired
-# token also appears in each pack's `semanticName` values, which are bound bidirectionally to the
-# `mappingId` values in the reviewed verification records, whose bytes are pinned by SHA-256 in
-# the runtime trust roots. Renaming them would require re-issuing those reviewed records with new
-# digests -- a governance action that breaks the audit chain for a cosmetic gain. The rule's
-# purpose is to stop NEW retired-governance names from appearing.
-GRANDFATHERED_ASSETS = (
-    "compatibility/cubism/mapping-packs/draft/baseline/m14-project-workspace.json",
-    "compatibility/cubism/mapping-packs/draft/baseline/m15-clipmask.json",
-    "compatibility/cubism/mapping-packs/draft/overrides/m14-project-workspace.json",
-    "compatibility/cubism/mapping-packs/draft/overrides/m15-clipmask.json",
-)
+# All legacy m14/m15 DRAFT mapping-pack files have been retired into draft-src/.
+GRANDFATHERED_ASSETS: tuple[str, ...] = ()
 
 # A Cubism version fused into a type name appears as a digit run shaped like the governed
 # versions: "52"/"53" encode major.minor and may be followed by a one- or two-digit patch
@@ -351,7 +341,7 @@ JAVADOC_TAG_BACKLOG_BY_MODULE: dict[str, int] = {
     "sdk": 0,
     "core": 0,
     "bootstrap": 0,
-    "runtime": 4725,
+    "runtime": 4723,
     "plugins": 1140,
     "scripts": 23,
 }

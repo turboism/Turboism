@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.shader;
 
+import dev.turboism.adapter.cubism.optimization.GlFrameLifecycleHooks;
 import dev.turboism.core.reflect.ReflectHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
@@ -70,6 +71,25 @@ public final class NativeShaderUniformBridge {
     private static final MethodType BOOL_UNARY_TYPE = MethodType.methodType(boolean.class, Object.class);
     private static final MethodType OBJ_ZERO_TYPE = MethodType.methodType(Object.class);
     private static final MethodType INT_UNARY_TYPE = MethodType.methodType(int.class, Object.class);
+
+    static {
+        GlFrameLifecycleHooks.registerShaderUniformListener(new GlFrameLifecycleHooks.ShaderUniformListener() {
+            @Override
+            public void beginFrame(final Object gl, final Object context, final long handle) {
+                NativeShaderUniformBridge.beginFrame(gl, context, handle);
+            }
+
+            @Override
+            public void endFrame() {
+                NativeShaderUniformBridge.endFrame();
+            }
+
+            @Override
+            public void invalidateAll() {
+                NativeShaderUniformBridge.invalidateAll();
+            }
+        });
+    }
 
     private NativeShaderUniformBridge() {}
 

@@ -47,7 +47,6 @@ import javax.swing.JSplitPane;
 import javax.swing.JTable;
 import javax.swing.JTextArea;
 import javax.swing.ListSelectionModel;
-import javax.swing.Timer;
 import javax.swing.event.HyperlinkEvent;
 import javax.swing.table.AbstractTableModel;
 
@@ -142,8 +141,6 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
     private String persistentDetailMessage = "";
     private DownloadJob activeJob;
     private final LongSupplier nanoTime;
-    // ast-grep-ignore: no-repeating-swing-timer (download dialog elapsed duration display timer)
-    private final Timer elapsedTimer = new Timer(250, event -> renderElapsed());
     private long downloadStartedNanos;
     private long elapsedNanos;
     private boolean timing;
@@ -887,7 +884,6 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
         elapsedNanos = 0;
         downloadStartedNanos = nanoTime.getAsLong();
         timing = true;
-        elapsedTimer.start();
         persistentDetailMessage = "";
         render();
         worker.execute(() -> {
@@ -1082,7 +1078,6 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
     private void stopTiming() {
         if (timing) elapsedNanos = Math.max(0, nanoTime.getAsLong() - downloadStartedNanos);
         timing = false;
-        elapsedTimer.stop();
         renderElapsed();
     }
 

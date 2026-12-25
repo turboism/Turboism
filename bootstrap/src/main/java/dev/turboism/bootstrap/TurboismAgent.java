@@ -196,8 +196,9 @@ public final class TurboismAgent {
                             .workingDirectory(Path.of(System.getProperty("user.dir", ".")))
                             .startupPolicy(
                                     loadedStartupPolicy != null
-                                            ? loadedStartupPolicy
-                                            : dev.turboism.config.RuntimeStartupConfig.load(options.home()))
+                                            ? loadedStartupPolicy.withSafeModeOverride(options.safeMode())
+                                            : dev.turboism.config.RuntimeStartupConfig.load(options.home())
+                                                    .withSafeModeOverride(options.safeMode()))
                             .loadedClasses(premainSnapshot)
                             .build();
                     launchPlan = premainEnvironment.plan();
@@ -420,6 +421,7 @@ public final class TurboismAgent {
             final KernelRuntime runtime,
             final OptimizationPlan launchPlan,
             final PerformanceProbeStartupTimeline startupTimeline) {
+        final dev.turboism.config.RuntimeStartupConfig startupPolicy = JvmShims.startupPolicy();
         return HookEnvironment.builder()
                 .instrumentation(instrumentation)
                 .attachmentMode(attachmentMode)
@@ -429,8 +431,8 @@ public final class TurboismAgent {
                 .profile(resolved.profile())
                 .hostResolution(resolved.resolution())
                 .fullRuntimeAdmission(resolved.fullRuntimeAdmission())
-                .safeMode(JvmShims.safeModeActive())
-                .startupPolicy(JvmShims.startupPolicy())
+                .safeMode(JvmShims.safeModeActive() || options.safeMode())
+                .startupPolicy(startupPolicy != null ? startupPolicy.withSafeModeOverride(options.safeMode()) : null)
                 .verificationDirectory(options.home().resolve("state").resolve("verification"))
                 .plan(launchPlan)
                 .startupTimeline(startupTimeline)

@@ -240,6 +240,7 @@ class ReleaseWorkflowTest(unittest.TestCase):
         self.assertIn('test "$EXPECTED_SOURCE_SHA" = "$GITHUB_SHA"', workflow)
         self.assertRegex(workflow, r"(?m)^permissions:\n  contents: read$")
         self.assertNotRegex(workflow, r"\$\{\{[^}]*\bsecrets[.\[]")
+        self.assertIn("uses: ./.github/workflows/host-table-jar-verification.yml", workflow)
         self.assertNotIn("git push", workflow)
         self.assertNotIn("gh release create", workflow)
         self.assertLess(
@@ -250,6 +251,53 @@ class ReleaseWorkflowTest(unittest.TestCase):
         self.assertNotIn("--build-root", workflow)
         self.assertNotIn("--market-dir", workflow)
         self.assertNotIn("turboism-market-release-", workflow)
+
+    def test_release_and_ci_use_fail_closed_reusable_host_table_verification(self):
+        release_text = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
+        ci_text = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        reusable_text = (ROOT / ".github/workflows/host-table-jar-verification.yml").read_text(
+            encoding="utf-8"
+        )
+
+        self.assertNotRegex(release_text, r"\$\{\{[^}]*\bsecrets[.\[]")
+
+        def job_block(text: str, job_name: str) -> str:
+            match = re.search(
+                rf"(?ms)^  {re.escape(job_name)}:\n.*?(?=^  [a-zA-Z0-9_-]+:\n|\Z)",
+                text,
+            )
+            self.assertIsNotNone(match, f"missing job {job_name}")
+            return match.group(0)
+
+        rel_gate = job_block(release_text, "host-table-jar-verification")
+        self.assertIn("uses: ./.github/workflows/host-table-jar-verification.yml", rel_gate)
+        self.assertIn("secrets: inherit", rel_gate)
+        self.assertIn("source_sha: ${{ github.sha }}", rel_gate)
+        self.assertIn(
+            "require_token: ${{ vars.HOST_TABLE_JAR_VERIFICATION_REQUIRED == 'true' }}", rel_gate
+        )
+        for gated in ("sign-framework-update", "verify-release-candidate", "publish-nightly"):
+            block = job_block(release_text, gated)
+            self.assertRegex(block, r"needs:\s*\[[^\]]*\bhost-table-jar-verification\b")
+            self.assertIn("needs.host-table-jar-verification.result == 'success'", block)
+
+        ci_gate = job_block(ci_text, "host-table-jar-verification")
+        self.assertIn("uses: ./.github/workflows/host-table-jar-verification.yml", ci_gate)
+        self.assertIn("secrets: inherit", ci_gate)
+        self.assertIn("source_sha: ${{ github.sha }}", ci_gate)
+        self.assertIn("require_token: false", ci_gate)
+        self.assertIn("github.repository == 'turboism/Turboism'", ci_gate)
+        self.assertIn("github.event.pull_request.head.repo.full_name == github.repository", ci_gate)
+
+        self.assertRegex(reusable_text, r"(?m)^  workflow_call:\s*$")
+        self.assertIn("github.repository == 'turboism/Turboism'", reusable_text)
+        self.assertIn("inputs.source_sha == github.sha", reusable_text)
+        self.assertIn("default: true", reusable_text)
+        self.assertIn("REQUIRE_TOKEN", reusable_text)
+        self.assertIn("exit 1", reusable_text)
+        self.assertIn(":runtime:hostTableArtifactTest", reusable_text)
+        self.assertIn("checkCubismVersionCoverage", reusable_text)
+        self.assertIn("-PturboismRequireCubismJars=true", reusable_text)
 
     def test_protected_publisher_correlates_and_verifies_provider(self):
         publisher = (ROOT / ".github/workflows/release-github-only.yml").read_text(encoding="utf-8")

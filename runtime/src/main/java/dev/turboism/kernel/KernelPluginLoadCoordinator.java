@@ -29,6 +29,7 @@ final class KernelPluginLoadCoordinator {
     private final KernelLog log;
     private final KernelPluginContextFactory contextFactory;
     private final PluginHotReloadCoordinator hotReloadCoordinator;
+    private final boolean sessionSafeMode;
 
     KernelPluginLoadCoordinator(
             final Path home,
@@ -43,7 +44,42 @@ final class KernelPluginLoadCoordinator {
             final PluginLifecycleLane lifecycleLane,
             final PluginLifecyclePolicy lifecyclePolicy,
             final RetainedPluginGenerations retention,
-            final KernelPluginShutdown shutdown) {
+            final KernelPluginShutdown shutdown,
+            final RuntimeCrashFaultRegistry crashFaults) {
+        this(
+                home,
+                pluginDirectory,
+                contextFactory,
+                log,
+                loaded,
+                parameterHookRegistry,
+                partHookRegistry,
+                editorObjectHookRegistry,
+                projectLifecycleHookRegistry,
+                lifecycleLane,
+                lifecyclePolicy,
+                retention,
+                shutdown,
+                crashFaults,
+                false);
+    }
+
+    KernelPluginLoadCoordinator(
+            final Path home,
+            final Path pluginDirectory,
+            final KernelPluginContextFactory contextFactory,
+            final KernelLog log,
+            final List<LocalPluginRuntime.LoadedPlugin> loaded,
+            final ParameterHookRegistry parameterHookRegistry,
+            final PartHookRegistry partHookRegistry,
+            final EditorObjectHookRegistry editorObjectHookRegistry,
+            final ProjectLifecycleHookRegistry projectLifecycleHookRegistry,
+            final PluginLifecycleLane lifecycleLane,
+            final PluginLifecyclePolicy lifecyclePolicy,
+            final RetainedPluginGenerations retention,
+            final KernelPluginShutdown shutdown,
+            final RuntimeCrashFaultRegistry crashFaults,
+            final boolean sessionSafeMode) {
         this.pluginDirectory = pluginDirectory;
         this.home = home.toAbsolutePath().normalize();
         this.discovery = new KernelPluginDiscovery(pluginDirectory, log);
@@ -57,12 +93,15 @@ final class KernelPluginLoadCoordinator {
                 projectLifecycleHookRegistry,
                 lifecycleLane,
                 lifecyclePolicy,
-                retention);
+                retention,
+                crashFaults);
         this.contextFactory = java.util.Objects.requireNonNull(contextFactory, "contextFactory");
         this.shutdown = java.util.Objects.requireNonNull(shutdown, "shutdown");
         this.loaded = loaded;
         this.log = log;
-        this.hotReloadCoordinator = new PluginHotReloadCoordinator(this.home, discovery, loader, shutdown, loaded, log);
+        this.sessionSafeMode = sessionSafeMode;
+        this.hotReloadCoordinator =
+                new PluginHotReloadCoordinator(this.home, discovery, loader, shutdown, loaded, log, crashFaults);
     }
 
     PluginHotReloadCoordinator hotReloadCoordinator() {
@@ -81,21 +120,34 @@ final class KernelPluginLoadCoordinator {
      */
     DiscoveryPlan discoverAll() {
         final List<LocalPluginRuntime.PluginFailure> failures = new ArrayList<>();
-        final Map<String, PreviewPluginCandidate> candidates = discovery.discover(failures);
+        if (sessionSafeMode) {
+            log.info(
+                    "plugin-loader",
+                    "Safe Mode is active (session override); skipping third-party plugin discovery and loading.");
+            return new DiscoveryPlan(new LinkedHashMap<>(), failures, false);
+        }
         final Set<String> configuredDisabled;
+        final boolean persistedSafeMode;
         try {
-            configuredDisabled = new dev.turboism.config.RuntimeConfigRepository(
-                            home, code -> log.warn("plugin-loader", code))
-                    .disabledPlugins();
+            final var configRepository =
+                    new dev.turboism.config.RuntimeConfigRepository(home, code -> log.warn("plugin-loader", code));
+            configuredDisabled = configRepository.disabledPlugins();
+            persistedSafeMode = configRepository.safeMode();
         } catch (RuntimeException invalidConfig) {
-            candidates.clear();
             failures.add(new LocalPluginRuntime.PluginFailure(
                     "<config>",
                     home.resolve("config.json"),
                     "RUNTIME_CONFIG_INVALID",
                     "Plugin discovery failed closed because canonical runtime config is invalid."));
-            return new DiscoveryPlan(candidates, failures, true);
+            return new DiscoveryPlan(new LinkedHashMap<>(), failures, true);
         }
+        if (persistedSafeMode) {
+            log.info(
+                    "plugin-loader",
+                    "Safe Mode is active (config.json); skipping third-party plugin discovery and loading.");
+            return new DiscoveryPlan(new LinkedHashMap<>(), failures, false);
+        }
+        final Map<String, PreviewPluginCandidate> candidates = discovery.discover(failures);
         for (String disabledId : configuredDisabled) {
             if (candidates.remove(disabledId) != null) {
                 log.info(disabledId, "Plugin lifecycle: load skipped because plugin is configured disabled");

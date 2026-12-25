@@ -78,7 +78,6 @@ dev.turboism.sdk.cubism.event.DrawableLockEvent
 dev.turboism.sdk.cubism.event.DrawableOpacityEvent
 dev.turboism.sdk.cubism.event.DrawableVisibilityEvent
 dev.turboism.sdk.cubism.event.EditorExitEvent
-dev.turboism.sdk.cubism.event.ModelUpdateEvent
 dev.turboism.sdk.cubism.event.PartNameEvent
 dev.turboism.sdk.cubism.event.PartOpacityEvent
 dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent

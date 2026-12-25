@@ -67,6 +67,7 @@ val checkReleaseTooling by
             "scripts/test/test_release_promotion.py",
             "scripts/test/test_plugin_publication.py",
             ".github/workflows/release-github-only.yml",
+            ".github/workflows/host-table-jar-verification.yml",
             "docs/RELEASING.md",
             "docs/en/CHANGELOG.md",
             ".github/workflows/release.yml",

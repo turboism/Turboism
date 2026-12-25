@@ -69,7 +69,7 @@
       }
     },
     "coreUpdate": {
-      "owner": "*",
+      "owner": "@cubism.view.updater",
       "method": "*",
       "descriptor": "*",
       "hostSlots": {
@@ -86,9 +86,14 @@
       }
     },
     "overlayHelper": {
-      "owner": "*",
-      "method": "*",
-      "descriptor": "*",
+      "owner": "@targetTable:warp-deform-edit-acceleration#overlayOwner",
+      "method": "a",
+      "descriptor": "@targetTable:warp-deform-edit-acceleration#overlayMethodDescriptor",
+      "overrides": {
+        "5.0.00..5.0.06": {
+          "method": "*"
+        }
+      },
       "hostSlots": {
         "arg1": 1,
         "arg2": 2,
@@ -103,9 +108,9 @@
       }
     },
     "get01ExQuad": {
-      "owner": "*",
-      "method": "*",
-      "descriptor": "*",
+      "owner": "com/live2d/cubism/doc/model/deformer/warp/bezier/CBezierGrid",
+      "method": "get01_ex",
+      "descriptor": "(FFLcom/live2d/graphics3d/type/GVector2;[F)[F",
       "hostSlots": {
         "this": 0,
         "u": 1,

@@ -229,8 +229,8 @@ final class KernelRuntimeLauncher {
                 resolution,
                 beforePlugins,
                 afterPlugins,
-                Optional.ofNullable(
-                        extractContract(home, resolution, CompatibilityResolution.WORKSPACE_CONTROL_SLICE)));
+                Optional.ofNullable(extractContract(home, resolution, CompatibilityResolution.WORKSPACE_CONTROL_SLICE)),
+                options.safeMode());
     }
 
     /**

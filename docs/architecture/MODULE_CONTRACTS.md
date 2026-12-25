@@ -242,10 +242,9 @@ by the two editor call sites. Leaf-package cycles went from 2 to 1.
 - **Enforcement**: `checkDependencyInventory`, the `mapping`/`adapter`/`ui` rules
   and the `mapping/selector/`, `ui/filter/`, `ui/toolbar/`, and `adapter/` →
   `ui/mesh/` `runtimeSubPackageRules` entries in `gradle/module-boundaries.gradle.kts`
-  (`runtimePackageWaivers` is empty; `runtimeSubPackageWaivers` holds a single
-  ratcheted waiver for `adapter/cubism/mesh/MeshToolCoordinator.java` until
-  `MeshToolToolbarCoordinator` moves to `ui/contribution/`), and the
-  compatibility-matrix freshness gate.
+  (both `runtimePackageWaivers` and `runtimeSubPackageWaivers` are empty — zero
+  waivers — now that `MeshToolToolbarCoordinator` lives in `ui.contribution`), and
+  the compatibility-matrix freshness gate.
 
 **What changed (`#70` step 3f)**: the 8-package cluster was broken by moving shared
 vocabulary down instead of inventing new seams — `LogPaletteHostStructure` to
@@ -471,7 +470,7 @@ keep their capability/alias/supported-version data and matrix provenance in
 - **Purpose**: Keeps the `:runtime` top-level package graph strictly acyclic (`0` top-level cycles and `0` leaf-package cycles) so lower layers never depend upward on adapters, UI surfaces, or feature packages.
 - **Allowed dependencies**: `core` → `internal`, `permissions`, `runtime`; `config` → `core`, `home`, `task`, `cleanup`, `failure`, `permissions`, `runtime`, `internal`; `ui` → `core`, `diagnostics`, `i18n`, `internal`, `mapping`, `permissions`, `runtime`; `automesh` → `core`, `internal`, `mapping`, `permissions`, `ui`; `psd` → `core`, `internal`, `permissions`, `runtime`, `task`; `adapter` may depend on `automesh`, `config`, `core`, `diagnostics`, `hostread`, `internal`, `mapping`, `permissions`, `psd`, `runtime`, `task`, and `ui`.
 - **Forbidden**: `core` importing any feature package; `config` importing `adapter`, `ui`, or `automesh`; `automesh` importing `adapter`; `ui` importing `adapter` or composition layers.
-- **Public API**: `SettingsContributionRegistrar` (`config`), `SafeModeDiagnostic` (`diagnostics`), `BoundedKeyedStore` / `StatusToolbarAdapter` / `UiSurfaceAdapter` (`ui.surface`), `MeshToolToolbarCoordinator` (`ui.mesh`), `CubismAutoMeshUiProfile` / `CubismPaletteHostProfile` / `CubismSceneTableProfile` (`mapping.profile`), and `RuntimePsd*` / `Psd*Host` (`psd`).
+- **Public API**: `SettingsContributionRegistrar` (`config`), `SafeModeDiagnostic` (`diagnostics`), `BoundedKeyedStore` / `StatusToolbarAdapter` / `UiSurfaceAdapter` (`ui.surface`), `MeshToolToolbarCoordinator` (`ui.contribution`), `CubismAutoMeshUiProfile` / `CubismPaletteHostProfile` / `CubismSceneTableProfile` (`mapping.profile`), and `RuntimePsd*` / `Psd*Host` (`psd`).
 - **Threading / IO**: Unchanged; each moved type preserves its existing thread ownership and IO contract.
 - **Tests**: `scripts/test/test_module_boundaries.py`, `runtime/src/test/java/dev/turboism/{config,psd,ui,adapter}/**`, and `checkDependencyInventory`.
 - **Backward compatibility**: Internal to `:runtime`; SDK ABI and plugin binaries stay unchanged.
@@ -487,10 +486,15 @@ keep their capability/alias/supported-version data and matrix provenance in
 - **Threading / IO**: `ReviewedResourceTable` and `CubismVersionAdapter` parse and cache immutable per-generation bindings once during initialization; `BytecodePatchRouter` and `HostClassWriters` are stateless across JVMTI transformation callbacks.
 - **Tests**: `core/compatibility-policy/src/test/java/dev/turboism/compatibility/policy/ReviewedCubismReleasesTest.java`, `runtime/src/test/java/dev/turboism/mapping/verification/CubismVersionAdapterTest.java`, `runtime/src/test/java/dev/turboism/adapter/cubism/optimization/BytecodePatchRouterTest.java`, `scripts/generate_class_pins.py check`, and `scripts/test/test_module_boundaries.py`.
 - **Backward compatibility**: internal to `:runtime` and `:compatibility-policy`; SDK ABI, persisted config schemas and plugin descriptors remain unchanged.
-- **Enforcement**: `checkModuleBoundaries` (`checkRuntimeBytecodeBoundaries`,
+- **Enforcement**: `checkModuleBoundaries` (`checkProjectDependencies` including
+  explicit `:bootstrap` (`:runtime`, `:sdk`, `:core-contract` only; `:plugins:*`
+  forbidden) and `:event-processor` (`:sdk` only) gates,
+  `checkRuntimeBytecodeBoundaries`,
   `checkRuntimeOptimizationSubPackageClassification`, `runtimeSubPackageRules`
-  sibling isolation across classified `adapter/cubism/optimization/*` sub-packages,
-  and the stale-waiver ratchet in `runtimeSubPackageWaivers` inside
+  enforcing sibling isolation across all 48 classified
+  `adapter/cubism/optimization/*` sub-packages plus the strictly one-way
+  `adapter/cubism/optimization/` shared root layer, and an empty
+  `runtimeSubPackageWaivers` map with zero waivers inside
   `gradle/module-boundaries.gradle.kts`), `checkDependencyInventory`,
   `checkReviewedReleases`, and `checkCompatibilityMatrix`.
 

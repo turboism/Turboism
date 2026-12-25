@@ -12,6 +12,13 @@
     "5.1.01",
     "5.1.02",
     "5.1.03",
+    "5.2.00",
+    "5.2.01",
+    "5.2.02",
+    "5.2.03",
+    "5.3.00",
+    "5.3.01",
+    "5.3.02",
     "5.3.03",
     "5.3.04",
     "5.3.05"
@@ -19,271 +26,286 @@
   "templates": [
     {
       "annotations": {
-        "confidence": "medium",
-        "status": "DRAFT",
-        "verifiedAt": null,
-        "verifiedBy": "none"
-      },
-      "includeDescriptor": true
-    },
-    {
-      "annotations": {
-        "confidence": "medium",
+        "confidence": "high",
+        "owner": "runtime-editor-ui-control-appearance-provider",
+        "source": "derived-from-verified-record",
+        "stability": "experimental",
         "status": "DRAFT",
         "verifiedAt": null,
         "verifiedBy": "none"
       },
       "includeDescriptor": false
+    },
+    {
+      "annotations": {
+        "confidence": "high",
+        "owner": "runtime-editor-ui-control-appearance-provider",
+        "source": "derived-from-verified-record",
+        "stability": "experimental",
+        "status": "DRAFT",
+        "verifiedAt": null,
+        "verifiedBy": "none"
+      },
+      "includeDescriptor": true
     }
   ],
   "entries": {
     "cubism.ui-control-appearance.art-mesh.source-class": [
       {
-        "versions": "5.0.00-5.1.03,5.3.03-5.3.05",
-        "template": 1
+        "versions": "5.0.00-5.3.05",
+        "template": 0
       }
     ],
     "cubism.ui-control-appearance.art-mesh.source-id": [
       {
-        "versions": "5.0.00-5.1.03,5.3.03-5.3.05",
-        "template": 0
+        "versions": "5.0.00-5.3.05",
+        "template": 1
       }
     ],
     "cubism.ui-control-appearance.deformer-control.outer": [
       {
-        "versions": "5.0.00-5.1.03,5.3.03-5.3.05",
-        "template": 0
+        "versions": "5.0.00-5.3.05",
+        "template": 1
       }
     ],
     "cubism.ui-control-appearance.deformer-control.outer-class": [
       {
-        "versions": "5.0.00-5.1.03,5.3.03-5.3.05",
-        "template": 1
+        "versions": "5.0.00-5.3.05",
+        "template": 0
       }
     ],
     "cubism.ui-control-appearance.deformer-control.renderer": [
       {
-        "versions": "5.0.00-5.1.03,5.3.03-5.3.05",
-        "template": 0
+        "versions": "5.0.00-5.3.05",
+        "template": 1
       }
     ],
     "cubism.ui-control-appearance.deformer-control.tree": [
       {
-        "versions": "5.0.00-5.1.03,5.3.03-5.3.05",
-        "template": 0
+        "versions": "5.0.00-5.3.05",
+        "template": 1
       }
     ],
     "cubism.ui-control-appearance.deformer-control.tree-class": [
       {
-        "versions": "5.0.00-5.1.03,5.3.03-5.3.05",
-        "template": 1
+        "versions": "5.0.00-5.3.05",
+        "template": 0
       }
     ],
     "cubism.ui-control-appearance.deformer-label.renderer": [
       {
-        "versions": "5.0.00-5.1.03,5.3.03-5.3.05",
-        "template": 0
+        "versions": "5.0.00-5.3.05",
+        "template": 1
       }
     ],
     "cubism.ui-control-appearance.deformer-row.source": [
       {
-        "versions": "5.0.00-5.1.03,5.3.03-5.3.05",
-        "template": 0
+        "versions": "5.0.00-5.3.05",
+        "template": 1
       }
     ],
     "cubism.ui-control-appearance.deformer-source.class": [
       {
-        "versions": "5.0.00-5.1.03,5.3.03-5.3.05",
-        "template": 1
+        "versions": "5.0.00-5.3.05",
+        "template": 0
       }
     ],
     "cubism.ui-control-appearance.deformer-source.id": [
       {
-        "versions": "5.0.00-5.1.03,5.3.03-5.3.05",
-        "template": 0
+        "versions": "5.0.00-5.3.05",
+        "template": 1
       }
     ],
     "cubism.ui-control-appearance.id.value": [
       {
-        "versions": "5.0.00-5.1.03,5.3.03-5.3.05",
-        "template": 0
+        "versions": "5.0.00-5.3.05",
+        "template": 1
       }
     ],
     "cubism.ui-control-appearance.parameter.double-class": [
       {
-        "versions": "5.0.00-5.1.03,5.3.03-5.3.05",
-        "template": 1
+        "versions": "5.0.00-5.3.05",
+        "template": 0
       }
     ],
     "cubism.ui-control-appearance.parameter.double-create": [
       {
-        "versions": "5.0.00-5.1.03,5.3.03-5.3.05",
-        "template": 0
+        "versions": "5.0.00-5.3.05",
+        "template": 1
       }
     ],
     "cubism.ui-control-appearance.parameter.double-selection": [
       {
-        "versions": "5.0.00-5.1.03,5.3.03-5.3.05",
-        "template": 0
+        "versions": "5.0.00-5.3.05",
+        "template": 1
       }
     ],
     "cubism.ui-control-appearance.parameter.folder-class": [
       {
-        "versions": "5.0.00-5.1.03,5.3.03-5.3.05",
-        "template": 1
+        "versions": "5.0.00-5.3.05",
+        "template": 0
       }
     ],
     "cubism.ui-control-appearance.parameter.folder-create-primary": [
       {
-        "versions": "5.0.00-5.1.03,5.3.03-5.3.05",
-        "template": 0
+        "versions": "5.0.00-5.3.05",
+        "template": 1
       }
     ],
     "cubism.ui-control-appearance.parameter.folder-create-secondary": [
       {
-        "versions": "5.0.00-5.1.03,5.3.03-5.3.05",
-        "template": 0
+        "versions": "5.0.00-5.3.05",
+        "template": 1
       }
     ],
     "cubism.ui-control-appearance.parameter.folder-label": [
       {
-        "versions": "5.0.00-5.1.03,5.3.03-5.3.05",
-        "template": 0
+        "versions": "5.0.00-5.3.05",
+        "template": 1
       }
     ],
     "cubism.ui-control-appearance.parameter.folder-selection": [
       {
-        "versions": "5.0.00-5.1.03,5.3.03-5.3.05",
-        "template": 0
+        "versions": "5.0.00-5.3.05",
+        "template": 1
       }
     ],
     "cubism.ui-control-appearance.parameter.folder-source": [
       {
-        "versions": "5.0.00-5.1.03,5.3.03-5.3.05",
-        "template": 0
+        "versions": "5.0.00-5.3.05",
+        "template": 1
       }
     ],
     "cubism.ui-control-appearance.parameter.folder-source-class": [
       {
-        "versions": "5.0.00-5.1.03,5.3.03-5.3.05",
-        "template": 1
+        "versions": "5.0.00-5.3.05",
+        "template": 0
       }
     ],
     "cubism.ui-control-appearance.parameter.folder-source-id": [
       {
-        "versions": "5.0.00-5.1.03,5.3.03-5.3.05",
-        "template": 0
+        "versions": "5.0.00-5.3.05",
+        "template": 1
       }
     ],
     "cubism.ui-control-appearance.parameter.label": [
       {
-        "versions": "5.0.00-5.1.03,5.3.03-5.3.05",
-        "template": 0
+        "versions": "5.0.00-5.3.05",
+        "template": 1
       }
     ],
     "cubism.ui-control-appearance.parameter.label-class": [
       {
-        "versions": "5.0.00-5.1.03,5.3.03-5.3.05",
-        "template": 1
+        "versions": "5.0.00-5.3.05",
+        "template": 0
       }
     ],
     "cubism.ui-control-appearance.parameter.label-swing": [
       {
-        "versions": "5.0.00-5.1.03,5.3.03-5.3.05",
-        "template": 0
+        "versions": "5.0.00-5.3.05",
+        "template": 1
       }
     ],
     "cubism.ui-control-appearance.parameter.secondary-label": [
       {
-        "versions": "5.0.00-5.1.03,5.3.03-5.3.05",
-        "template": 0
+        "versions": "5.0.00-5.3.05",
+        "template": 1
       }
     ],
     "cubism.ui-control-appearance.parameter.secondary-source": [
       {
-        "versions": "5.0.00-5.1.03,5.3.03-5.3.05",
-        "template": 0
+        "versions": "5.0.00-5.3.05",
+        "template": 1
       }
     ],
     "cubism.ui-control-appearance.parameter.single-class": [
       {
-        "versions": "5.0.00-5.1.03,5.3.03-5.3.05",
-        "template": 1
+        "versions": "5.0.00-5.3.05",
+        "template": 0
       }
     ],
     "cubism.ui-control-appearance.parameter.single-create": [
       {
-        "versions": "5.0.00-5.1.03,5.3.03-5.3.05",
-        "template": 0
+        "versions": "5.0.00-5.3.05",
+        "template": 1
       }
     ],
     "cubism.ui-control-appearance.parameter.single-selection": [
       {
-        "versions": "5.0.00-5.1.03,5.3.03-5.3.05",
-        "template": 0
+        "versions": "5.0.00-5.3.05",
+        "template": 1
       }
     ],
     "cubism.ui-control-appearance.parameter.source": [
       {
-        "versions": "5.0.00-5.1.03,5.3.03-5.3.05",
-        "template": 0
+        "versions": "5.0.00-5.3.05",
+        "template": 1
       }
     ],
     "cubism.ui-control-appearance.parameter.source-class": [
       {
-        "versions": "5.0.00-5.1.03,5.3.03-5.3.05",
-        "template": 1
+        "versions": "5.0.00-5.3.05",
+        "template": 0
       }
     ],
     "cubism.ui-control-appearance.parameter.source-id": [
       {
-        "versions": "5.0.00-5.1.03,5.3.03-5.3.05",
-        "template": 0
+        "versions": "5.0.00-5.3.05",
+        "template": 1
       }
     ],
     "cubism.ui-control-appearance.part.node-class": [
       {
-        "versions": "5.0.00-5.1.03,5.3.03-5.3.05",
-        "template": 1
+        "versions": "5.0.00-5.3.05",
+        "template": 0
       }
     ],
     "cubism.ui-control-appearance.part.node-source": [
       {
-        "versions": "5.0.00-5.1.03,5.3.03-5.3.05",
-        "template": 0
+        "versions": "5.0.00-5.3.05",
+        "template": 1
       }
     ],
     "cubism.ui-control-appearance.part.renderer": [
       {
-        "versions": "5.0.00-5.1.03,5.3.03-5.3.05",
-        "template": 0
+        "versions": "5.0.00-5.3.05",
+        "template": 1
       }
     ],
     "cubism.ui-control-appearance.part.source-children": [
       {
-        "versions": "5.0.00-5.1.03,5.3.03-5.3.05",
-        "template": 0
+        "versions": "5.0.00-5.3.05",
+        "template": 1
       }
     ],
     "cubism.ui-control-appearance.part.source-class": [
       {
-        "versions": "5.0.00-5.1.03,5.3.03-5.3.05",
-        "template": 1
+        "versions": "5.0.00-5.3.05",
+        "template": 0
       }
     ],
     "cubism.ui-control-appearance.part.source-id": [
       {
-        "versions": "5.0.00-5.1.03,5.3.03-5.3.05",
-        "template": 0
+        "versions": "5.0.00-5.3.05",
+        "template": 1
       }
     ]
   },
   "envelopes": [
     {
-      "versions": "5.0.00-5.1.03,5.3.03-5.3.05",
+      "versions": "5.0.00-5.3.05",
       "value": {
         "cubismVersion": "${version}",
         "format": "turboism.mapping.pack",
+        "metadata": {
+          "artifactSha256": "${artifactSha256}",
+          "capabilityCount": "${capabilityCount}",
+          "capabilityIds": "${capabilityIds}",
+          "inventoryRef": "${inventoryRef}",
+          "profileId": "${profileId}",
+          "selectorCount": "${selectorCount}",
+          "verificationId": "${verificationId}"
+        },
         "schemaVersion": 1,
         "source": "derived-from-verified-record",
         "status": "DRAFT"

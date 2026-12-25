@@ -8,7 +8,7 @@ import dev.turboism.sdk.cubism.mesh.SelectionMode;
 import dev.turboism.sdk.cubism.mesh.VertexSelection;
 import dev.turboism.sdk.cubism.model.Drawable;
 import dev.turboism.sdk.plugin.Registration;
-import dev.turboism.ui.mesh.MeshToolToolbarCoordinator;
+import dev.turboism.ui.contribution.MeshToolToolbarCoordinator;
 import java.util.ArrayDeque;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -42,7 +42,11 @@ public final class MeshToolCoordinator implements MeshToolToolbarCoordinator, Au
     private Active active;
     private boolean closed;
 
-    /** Allocates the next monotonic plugin generation. */
+    /**
+     * Allocates the next monotonic plugin generation.
+     *
+     * @return allocated plugin generation
+     */
     public long allocateGeneration() {
         synchronized (monitor) {
             requireOpen();
@@ -50,7 +54,16 @@ public final class MeshToolCoordinator implements MeshToolToolbarCoordinator, Au
         }
     }
 
-    /** Registers one tool for an exact plugin generation. */
+    /**
+     * Registers one tool for an exact plugin generation.
+     *
+     * @param pluginId owning plugin identifier
+     * @param pluginGeneration owning plugin generation
+     * @param tool mesh tool definition to register
+     * @param permissionChecker permission gate for tool execution
+     * @param pointAndEdgeLayoutGranted whether point-and-edge layout capability is granted
+     * @return registration handle that unregisters the tool when closed
+     */
     public Registration register(
             final String pluginId,
             final long pluginGeneration,
@@ -90,7 +103,12 @@ public final class MeshToolCoordinator implements MeshToolToolbarCoordinator, Au
         };
     }
 
-    /** Removes every tool owned by an exact plugin generation. */
+    /**
+     * Removes every tool owned by an exact plugin generation.
+     *
+     * @param pluginId owning plugin identifier
+     * @param pluginGeneration owning plugin generation
+     */
     public void removePlugin(final String pluginId, final long pluginGeneration) {
         final String id = Requirements.text(pluginId, "pluginId");
         final long generation = requireGeneration(pluginGeneration);
@@ -120,7 +138,11 @@ public final class MeshToolCoordinator implements MeshToolToolbarCoordinator, Au
             return session != null;
         }
     }
-    /** Returns registered tools in deterministic toolbar order. */
+    /**
+     * Returns registered tools in deterministic toolbar order.
+     *
+     * @return immutable snapshot of registered tools
+     */
     public List<RegisteredTool> snapshot() {
         synchronized (monitor) {
             return tools.entrySet().stream()
@@ -131,7 +153,11 @@ public final class MeshToolCoordinator implements MeshToolToolbarCoordinator, Au
         }
     }
 
-    /** Replaces the current native mesh session and revokes active work. */
+    /**
+     * Replaces the current native mesh session and revokes active work.
+     *
+     * @param nextSession replacement native mesh session
+     */
     public void beginSession(final Session nextSession) {
         final Session requested = Objects.requireNonNull(nextSession, "session");
         runTransition(() -> {
@@ -437,19 +463,40 @@ public final class MeshToolCoordinator implements MeshToolToolbarCoordinator, Au
 
     /** Host-independent exact mesh-session seam used by activation-bound editor handles. */
     public interface Session {
-        /** Returns the host UI generation that owns this session. */
+        /**
+         * Returns the host UI generation that owns this session.
+         *
+         * @return host generation counter
+         */
         long hostGeneration();
 
-        /** Verifies all captured native owners are still current. */
+        /**
+         * Verifies all captured native owners are still current.
+         *
+         * @return {@code true} when all captured owners remain current
+         */
         boolean revalidate();
 
-        /** Returns the SDK ArtMesh associated with this native session. */
+        /**
+         * Returns the SDK ArtMesh associated with this native session.
+         *
+         * @return associated drawable
+         */
         Drawable drawable();
 
-        /** Reads an immutable native vertex-selection snapshot. */
+        /**
+         * Reads an immutable native vertex-selection snapshot.
+         *
+         * @return current vertex selection
+         */
         VertexSelection selection();
 
-        /** Commits only native vertex selection, without authoring or Undo operations. */
+        /**
+         * Commits only native vertex selection, without authoring or Undo operations.
+         *
+         * @param selection target vertex selection
+         * @param mode selection application mode
+         */
         void select(VertexSelection selection, SelectionMode mode);
     }
 
@@ -491,35 +538,67 @@ public final class MeshToolCoordinator implements MeshToolToolbarCoordinator, Au
             this.pointAndEdgeLayoutGranted = pointAndEdgeLayoutGranted;
         }
 
-        /** Returns the owning plugin id. */
+        /**
+         * Returns the owning plugin id.
+         *
+         * @return plugin identifier
+         */
         public String pluginId() {
             return pluginId;
         }
-        /** Returns the owning plugin generation. */
+        /**
+         * Returns the owning plugin generation.
+         *
+         * @return plugin generation
+         */
         public long pluginGeneration() {
             return pluginGeneration;
         }
-        /** Returns the activated tool id. */
+        /**
+         * Returns the activated tool id.
+         *
+         * @return tool identifier
+         */
         public String toolId() {
             return toolId;
         }
-        /** Whether the owning plugin declared the {@code cubism.mesh.point-and-edge-layout} capability. */
+        /**
+         * Reports whether the owning plugin declared the {@code cubism.mesh.point-and-edge-layout} capability.
+         *
+         * @return {@code true} when point-and-edge layout is granted
+         */
         public boolean pointAndEdgeLayoutGranted() {
             return pointAndEdgeLayoutGranted;
         }
-        /** Returns the captured host generation. */
+        /**
+         * Returns the captured host generation.
+         *
+         * @return host generation
+         */
         public long hostGeneration() {
             return hostGeneration;
         }
-        /** Returns the captured native-session generation. */
+        /**
+         * Returns the captured native-session generation.
+         *
+         * @return session generation
+         */
         public long sessionGeneration() {
             return sessionGeneration;
         }
-        /** Returns the captured activation generation. */
+        /**
+         * Returns the captured activation generation.
+         *
+         * @return activation generation
+         */
         public long activationGeneration() {
             return activationGeneration;
         }
-        /** Revalidates every captured owner against current coordinator state. */
+        /**
+         * Revalidates every captured owner against current coordinator state.
+         *
+         * @return {@code true} when this lease remains current
+         */
         public boolean revalidate() {
             return owner.isCurrent(this);
         }

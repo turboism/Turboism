@@ -18,9 +18,12 @@ final class McpImageRegistrationSchemas {
             input.put("maxPngBytes", integer(1, McpImageRegistrationDomain.MAX_PNG_BYTES));
             input.put("maxPixels", integer(1, McpImageRegistrationDomain.MAX_PIXELS));
             input.put("expectedSha256", Map.of("type", "string", "pattern", "^[0-9a-f]{64}$"));
+        } else if (!cancel) {
+            input.put(McpJobAwait.PARAM, McpJobAwait.schemaProperty());
         }
         var required = new ArrayList<>(input.keySet());
         required.remove("expectedSha256");
+        required.remove(McpJobAwait.PARAM);
         @SuppressWarnings("unchecked")
         var writeFields = new LinkedHashMap<>(
                 (Map<String, Object>) ((Map<?, ?>) McpImageBindingSchemas.definition(McpImageBindingDomain.BIND)

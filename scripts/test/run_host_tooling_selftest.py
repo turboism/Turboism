@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Run offline host tooling contracts selected by the completed-commit gate."""
 
+import argparse
 from concurrent.futures import ThreadPoolExecutor
 import os
 from pathlib import Path
@@ -10,6 +11,10 @@ import sys
 import time
 
 ROOT = Path(__file__).resolve().parents[2]
+PYTHON_SDK_PATTERNS = (
+    "test_generate_python_sdk.py",
+    "test_python_worker_sandbox.py",
+)
 PATTERNS = (
     "test_host_validation_*.py",
     "test_campaign_wave_runner.py",
@@ -22,8 +27,7 @@ PATTERNS = (
     "test_plugin_package_builder.py",
     "test_host_task_processes.py",
     "test_axiomatic_design_matrix.py",
-    "test_generate_python_sdk.py",
-    "test_python_worker_sandbox.py",
+    *PYTHON_SDK_PATTERNS,
     "test_run_host_tooling_selftest.py",
 )
 SHELL_TESTS = (
@@ -75,11 +79,26 @@ def _report(result: subprocess.CompletedProcess[str], label: str) -> int:
     return 0
 
 
-def main() -> int:
+def _parse_args(argv: list[str] | None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--suite",
+        choices=("all", "python-sdk"),
+        default="all",
+        help="Selftest suite to execute (default: all).",
+    )
+    return parser.parse_args([] if argv is None else argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _parse_args(argv)
+    selected_patterns = PYTHON_SDK_PATTERNS if args.suite == "python-sdk" else PATTERNS
+    selected_shell_tests = () if args.suite == "python-sdk" else SHELL_TESTS
+
     status = 0
     test_dir = ROOT / "scripts" / "test"
     workers = min(4, os.cpu_count() or 4)
-    for pattern in PATTERNS:
+    for pattern in selected_patterns:
         started = time.monotonic()
         matched = sorted(test_dir.glob(pattern))
         if not matched:
@@ -93,7 +112,7 @@ def main() -> int:
         else:
             status = max(status, _report(_run_pattern_file(matched[0]), pattern))
         print(f"TIMING {pattern}: {time.monotonic() - started:.1f}s", flush=True)
-    for name in SHELL_TESTS:
+    for name in selected_shell_tests:
         started = time.monotonic()
         result = subprocess.run(["bash", str(ROOT / "scripts/test" / name)], cwd=ROOT, check=False)
         status = max(status, int(result.returncode != 0))
@@ -102,4 +121,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(main(sys.argv[1:]))

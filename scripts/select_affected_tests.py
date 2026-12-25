@@ -48,6 +48,38 @@ FALLBACK_PREFIXES = (
     "core/",
 )
 
+PYTHON_SDK_EXACT_PATHS = frozenset(
+    {
+        "scripts/generate_python_sdk.py",
+        "scripts/test/run_host_tooling_selftest.py",
+        "scripts/test/test_generate_python_sdk.py",
+        "scripts/test/test_python_worker_sandbox.py",
+        "sdk/api-contracts/python-current.json",
+    }
+)
+
+PYTHON_SDK_PREFIXES = (
+    "scripts/python_sdk_template/",
+    "scripts/sdk-api/",
+    "sdk/",
+)
+
+PYTHON_RUNTIME_HOST_PREFIXES = (
+    "runtime/src/main/java/dev/turboism/script/",
+    "runtime/src/test/java/dev/turboism/script/",
+)
+
+PYTHON_RUNTIME_HOST_FILE_PREFIXES = (
+    "runtime/src/main/java/dev/turboism/kernel/Python",
+    "runtime/src/test/java/dev/turboism/kernel/Python",
+    "runtime/src/main/java/dev/turboism/pluginmanagement/Python",
+    "runtime/src/test/java/dev/turboism/pluginmanagement/Python",
+)
+
+PYTHON_SDK_API_TASK = "checkPythonSdkApiCurrent"
+PYTHON_SDK_SELFTEST_TASK = "checkPythonSdkSelfTest"
+PYTHON_RUNTIME_TEST_TASK = ":runtime:pythonRuntimeTests"
+
 SHARED_PLUGIN_PREFIX = "plugins/shared/"
 
 
@@ -420,6 +452,31 @@ def triggers_all_module_fallback(path: str) -> bool:
     return normalized.startswith(FALLBACK_PREFIXES)
 
 
+def triggers_python_sdk_checks(path: str) -> bool:
+    """Return True when a modified path affects Python SDK generation, contracts, or runtime."""
+    normalized = _normalize_repo_path(path)
+    if not normalized:
+        return False
+    if normalized in PYTHON_SDK_EXACT_PATHS:
+        return True
+    for prefix in PYTHON_SDK_PREFIXES + PYTHON_RUNTIME_HOST_PREFIXES:
+        if normalized == prefix.rstrip("/") or normalized.startswith(prefix):
+            return True
+    return normalized.startswith(PYTHON_RUNTIME_HOST_FILE_PREFIXES)
+
+
+def _with_python_sdk_tasks(tasks: set[str], *, python_sdk_affected: bool) -> list[str]:
+    """Augment selected Gradle tasks with Python SDK gates, deduplicating against broader suites."""
+    selected = set(tasks)
+    if python_sdk_affected:
+        selected.add(PYTHON_SDK_API_TASK)
+        if "checkHostToolingSelfTest" not in selected:
+            selected.add(PYTHON_SDK_SELFTEST_TASK)
+        if ":runtime:test" not in selected:
+            selected.add(PYTHON_RUNTIME_TEST_TASK)
+    return sorted(selected)
+
+
 def select_test_tasks(
     changed_paths: list[str],
     dir_to_project: dict[str, str],
@@ -428,7 +485,8 @@ def select_test_tasks(
     reverse_deps: dict[str, set[str]] | None = None,
     external_src_dirs: dict[str, set[str]] | None = None,
 ) -> list[str]:
-    """Map changed repo-relative paths to deterministic subproject `:test` and root gate tasks."""
+    """Map changed repo-relative paths to deterministic subproject `:test`, Python SDK, and root gate tasks."""
+    python_sdk_affected = any(triggers_python_sdk_checks(raw_path) for raw_path in changed_paths)
     for raw_path in changed_paths:
         if triggers_all_module_fallback(raw_path):
             return all_fallback_tasks(dir_to_project)
@@ -474,7 +532,7 @@ def select_test_tasks(
     affected = expand_reverse_dependents(directly_affected, reverse_deps)
     selected_tasks = {f"{project}:test" for project in affected}
     selected_tasks.update(select_root_gate_tasks(changed_paths))
-    return sorted(selected_tasks)
+    return _with_python_sdk_tasks(selected_tasks, python_sdk_affected=python_sdk_affected)
 
 
 def git_changed_paths(root: Path, base: str, head: str) -> list[str] | None:
