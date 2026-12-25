@@ -4,7 +4,6 @@ import dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService;
 import java.io.File;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Method;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -14,6 +13,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.atomic.AtomicReference;
@@ -667,14 +667,11 @@ public final class NativeExpressionPoseBridge {
     }
 
     private static Object instantiateHostClass(final String className, final ClassLoader fallbackLoader) {
+        final ClassLoader loader = fallbackLoader != null ? fallbackLoader : HOST_CLASS_LOADER.get();
         try {
-            final ClassLoader loader = fallbackLoader != null ? fallbackLoader : HOST_CLASS_LOADER.get();
-            final Class<?> type = Class.forName(className, false, loader);
-            final var ctor = type.getDeclaredConstructor();
-            ctor.setAccessible(true);
-            return ctor.newInstance();
-        } catch (ReflectiveOperationException failure) {
-            throw new IllegalStateException("Failed to instantiate host class: " + className, failure);
+            return OwViewerSessionKernel.newInstanceZeroArg(Class.forName(className, false, loader));
+        } catch (ClassNotFoundException missing) {
+            throw new IllegalStateException("Failed to instantiate host class: " + className, missing);
         }
     }
 
@@ -997,15 +994,10 @@ public final class NativeExpressionPoseBridge {
 
     private Object resolveHostBlendEnumFromMethod(
             final Object target, final String methodName, final NativeExpressionPoseService.BlendMode mode) {
-        for (final Method method : target.getClass().getMethods()) {
-            if (!method.getName().equals(methodName)) {
-                continue;
-            }
-            for (final Class<?> paramType : method.getParameterTypes()) {
-                if (paramType.isEnum()) {
-                    return enumConstant(paramType, hostBlendName(mode));
-                }
-            }
+        final Optional<Class<?>> enumParameterType =
+                OwViewerMemberCache.enumParameterType(target.getClass(), methodName);
+        if (enumParameterType.isPresent()) {
+            return enumConstant(enumParameterType.get(), hostBlendName(mode));
         }
         try {
             final Class<?> enumType = Class.forName(
@@ -1039,62 +1031,36 @@ public final class NativeExpressionPoseBridge {
     private static Object invoke(final Object target, final String methodName, final Object... args) {
         Objects.requireNonNull(target, "target");
         Objects.requireNonNull(methodName, "methodName");
-        final Method match = findMethod(target.getClass(), methodName, args);
-        if (match == null) {
-            throw new IllegalStateException(
-                    "Host method not found: " + target.getClass().getName() + "#" + methodName);
-        }
-        try {
-            return match.invoke(target, args);
-        } catch (InvocationTargetException invocationFailure) {
-            final Throwable cause = invocationFailure.getCause();
-            if (cause instanceof RuntimeException runtime) {
-                throw runtime;
-            }
-            throw new IllegalStateException("Host method invocation failed: " + methodName, cause);
-        } catch (IllegalAccessException accessFailure) {
-            throw new IllegalStateException("Host method inaccessible: " + methodName, accessFailure);
-        }
+        final OwViewerMemberCache.HostMember member = OwViewerMemberCache.matchingMember(
+                        target.getClass(), methodName, OwViewerMemberCache.Match.PUBLIC, args)
+                .orElseThrow(() -> new IllegalStateException(
+                        "Host method not found: " + target.getClass().getName() + "#" + methodName));
+        return invokeResolved(member, target, methodName, args);
     }
 
     private static void invokeNullable(
             final Object target, final String methodName, final Class<?> argType, final Object argValue) {
         Objects.requireNonNull(target, "target");
         Objects.requireNonNull(methodName, "methodName");
-        for (final Method method : target.getClass().getMethods()) {
-            if (method.getName().equals(methodName)
-                    && method.getParameterCount() == 1
-                    && ((argValue == null && argType == Object.class && !method.getParameterTypes()[0].isPrimitive())
-                            || method.getParameterTypes()[0].isAssignableFrom(argType))) {
-                try {
-                    method.invoke(target, argValue);
-                    return;
-                } catch (InvocationTargetException invocationFailure) {
-                    final Throwable cause = invocationFailure.getCause();
-                    if (cause instanceof RuntimeException runtime) {
-                        throw runtime;
-                    }
-                    throw new IllegalStateException("Host method invocation failed: " + methodName, cause);
-                } catch (IllegalAccessException accessFailure) {
-                    throw new IllegalStateException("Host method inaccessible: " + methodName, accessFailure);
-                }
-            }
-        }
-        throw new IllegalStateException("Host method not found: "
-                + target.getClass().getName() + "#" + methodName + "(" + argType.getName() + ")");
+        final OwViewerMemberCache.HostMember member = OwViewerMemberCache.nullableSetter(
+                        target.getClass(), methodName, argType, argValue == null)
+                .orElseThrow(() -> new IllegalStateException("Host method not found: "
+                        + target.getClass().getName() + "#" + methodName + "(" + argType.getName() + ")"));
+        invokeResolved(member, target, methodName, new Object[] {argValue});
     }
 
     private static Object invokeOrNull(final Object target, final String methodName, final Object... args) {
         if (target == null || methodName == null || methodName.isBlank()) {
             return null;
         }
-        final Method match = findMethod(target.getClass(), methodName, args);
-        if (match == null) {
+        final Optional<OwViewerMemberCache.HostMember> member = OwViewerMemberCache.matchingMember(
+                target.getClass(), methodName, OwViewerMemberCache.Match.PUBLIC, args);
+        if (member.isEmpty()) {
             return null;
         }
         try {
-            return match.invoke(target, args);
-        } catch (ReflectiveOperationException ignored) {
+            return member.get().invoke(target, args);
+        } catch (InvocationTargetException ignored) {
             return null;
         }
     }
@@ -1102,87 +1068,29 @@ public final class NativeExpressionPoseBridge {
     private static Object invokeDeclared(final Object target, final String methodName, final Object... args) {
         Objects.requireNonNull(target, "target");
         Objects.requireNonNull(methodName, "methodName");
-        Method match = findMethod(target.getClass(), methodName, args);
-        if (match == null) {
-            match = findDeclaredMethod(target.getClass(), methodName, args);
-        }
-        if (match == null) {
-            throw new IllegalStateException(
-                    "Host method not found: " + target.getClass().getName() + "#" + methodName);
-        }
+        final OwViewerMemberCache.HostMember member = OwViewerMemberCache.matchingMember(
+                        target.getClass(), methodName, OwViewerMemberCache.Match.PUBLIC, args)
+                .or(() -> OwViewerMemberCache.matchingMember(
+                        target.getClass(), methodName, OwViewerMemberCache.Match.DECLARED, args))
+                .orElseThrow(() -> new IllegalStateException(
+                        "Host method not found: " + target.getClass().getName() + "#" + methodName));
+        return invokeResolved(member, target, methodName, args);
+    }
+
+    private static Object invokeResolved(
+            final OwViewerMemberCache.HostMember member,
+            final Object target,
+            final String methodName,
+            final Object[] args) {
         try {
-            match.setAccessible(true);
-            return match.invoke(target, args);
+            return member.invoke(target, args);
         } catch (InvocationTargetException invocationFailure) {
             final Throwable cause = invocationFailure.getCause();
             if (cause instanceof RuntimeException runtime) {
                 throw runtime;
             }
             throw new IllegalStateException("Host method invocation failed: " + methodName, cause);
-        } catch (IllegalAccessException accessFailure) {
-            throw new IllegalStateException("Host method inaccessible: " + methodName, accessFailure);
         }
-    }
-
-    private static Method findDeclaredMethod(final Class<?> startType, final String name, final Object[] args) {
-        for (Class<?> type = startType; type != null; type = type.getSuperclass()) {
-            for (final Method method : type.getDeclaredMethods()) {
-                if (!method.getName().equals(name) || method.getParameterCount() != args.length) {
-                    continue;
-                }
-                final Class<?>[] params = method.getParameterTypes();
-                boolean compatible = true;
-                for (int i = 0; i < args.length; i++) {
-                    if (!isAssignable(params[i], args[i])) {
-                        compatible = false;
-                        break;
-                    }
-                }
-                if (compatible) {
-                    return method;
-                }
-            }
-        }
-        return null;
-    }
-
-    private static Method findMethod(final Class<?> type, final String name, final Object[] args) {
-        for (final Method method : type.getMethods()) {
-            if (!method.getName().equals(name) || method.getParameterCount() != args.length) {
-                continue;
-            }
-            final Class<?>[] params = method.getParameterTypes();
-            boolean compatible = true;
-            for (int i = 0; i < args.length; i++) {
-                if (!isAssignable(params[i], args[i])) {
-                    compatible = false;
-                    break;
-                }
-            }
-            if (compatible) {
-                return method;
-            }
-        }
-        return null;
-    }
-
-    private static boolean isAssignable(final Class<?> paramType, final Object arg) {
-        if (arg == null) {
-            return !paramType.isPrimitive();
-        }
-        if (paramType.isInstance(arg)) {
-            return true;
-        }
-        if (paramType == int.class && arg instanceof Integer) {
-            return true;
-        }
-        if (paramType == float.class && arg instanceof Float) {
-            return true;
-        }
-        if (paramType == boolean.class && arg instanceof Boolean) {
-            return true;
-        }
-        return paramType == long.class && arg instanceof Long;
     }
 
     private static String readString(final Object value) {
@@ -1334,16 +1242,44 @@ public final class NativeExpressionPoseBridge {
 
     private static final class LiveDelegatingService implements NativeExpressionPoseService {
 
+        /**
+         * Last resolved bridge: reusing it stops steady-state service calls from re-allocating the
+         * bridge and re-resolving the host profile while the admitted version and loader hold.
+         */
+        private volatile ResolvedBridge resolvedBridge;
+
         private NativeExpressionPoseBridge resolveBridgeOrNull() {
             final String version = ACTIVE_HOST_VERSION.get();
             final ClassLoader loader = HOST_CLASS_LOADER.get();
             if (version == null || version.isBlank() || loader == null) {
                 return null;
             }
-            return OwExpressionPoseHostProfile.forVersion(version)
+            final ResolvedBridge cached = resolvedBridge;
+            if (cached != null && cached.matches(version, loader)) {
+                return cached.bridge();
+            }
+            final NativeExpressionPoseBridge bridge = OwExpressionPoseHostProfile.forVersion(version)
                     .map(profile -> new NativeExpressionPoseBridge(
                             profile, () -> NativeOwWindowController.findLiveSession(profile, loader)))
                     .orElse(null);
+            if (bridge != null) {
+                resolvedBridge = new ResolvedBridge(version, loader, bridge);
+            }
+            return bridge;
+        }
+
+        /**
+         * Bridge bound to one admitted host version and host class loader pair.
+         *
+         * @param version admitted reviewed Cubism Editor version
+         * @param loader host Cubism class loader
+         * @param bridge live bridge bound to that pair
+         */
+        private record ResolvedBridge(String version, ClassLoader loader, NativeExpressionPoseBridge bridge) {
+
+            private boolean matches(final String candidateVersion, final ClassLoader candidateLoader) {
+                return version.equals(candidateVersion) && loader == candidateLoader;
+            }
         }
 
         private NativeExpressionPoseBridge requireBridge() {

@@ -165,6 +165,36 @@ public final class ReflectHandles {
     }
 
     /**
+     * Resolves and caches a constructor handle declared on {@code owner}, including non-public
+     * constructors.
+     *
+     * @param owner the class to instantiate
+     * @param parameterTypes the exact constructor parameter types
+     * @return the cached constructor handle
+     * @throws NoSuchMethodException if no matching declared constructor exists or it cannot be
+     *     unreflected
+     */
+    public static MethodHandle declaredConstructor(final Class<?> owner, final Class<?>... parameterTypes)
+            throws NoSuchMethodException {
+        return optionalDeclaredConstructor(owner, parameterTypes)
+                .orElseThrow(() -> new NoSuchMethodException(owner.getName() + ".<init>"));
+    }
+
+    /**
+     * Resolves and caches an optional constructor handle declared on {@code owner}, caching misses
+     * as {@link Optional#empty()}.
+     *
+     * @param owner the class to instantiate
+     * @param parameterTypes the exact constructor parameter types
+     * @return the cached constructor handle, or {@link Optional#empty()} when absent or inaccessible
+     */
+    public static Optional<MethodHandle> optionalDeclaredConstructor(
+            final Class<?> owner, final Class<?>... parameterTypes) {
+        Objects.requireNonNull(owner, "owner");
+        return TYPES.get(owner).declaredConstructor(parameterTypes == null ? EMPTY_TYPES : parameterTypes);
+    }
+
+    /**
      * Resolves and caches a getter handle for a public static field on {@code owner}.
      *
      * @param owner the declaring or inheriting class
@@ -575,6 +605,8 @@ public final class ReflectHandles {
         private final ConcurrentHashMap<MethodKey, Optional<MethodHandle>> declaredMethodsUp =
                 new ConcurrentHashMap<>();
         private final ConcurrentHashMap<ParamKey, Optional<MethodHandle>> constructors = new ConcurrentHashMap<>();
+        private final ConcurrentHashMap<ParamKey, Optional<MethodHandle>> declaredConstructors =
+                new ConcurrentHashMap<>();
         private final ConcurrentHashMap<String, Optional<MethodHandle>> staticFields = new ConcurrentHashMap<>();
         private final ConcurrentHashMap<String, Optional<MethodHandle>> declaredFieldGetters =
                 new ConcurrentHashMap<>();
@@ -638,6 +670,17 @@ public final class ReflectHandles {
             return constructors.computeIfAbsent(key, k -> {
                 try {
                     return Optional.of(unreflectConstructor(owner.getConstructor(k.parameterTypes)));
+                } catch (ReflectiveOperationException | RuntimeException missing) {
+                    return Optional.empty();
+                }
+            });
+        }
+
+        private Optional<MethodHandle> declaredConstructor(final Class<?>[] parameterTypes) {
+            final ParamKey key = new ParamKey(parameterTypes.length == 0 ? EMPTY_TYPES : parameterTypes.clone());
+            return declaredConstructors.computeIfAbsent(key, k -> {
+                try {
+                    return Optional.of(unreflectConstructor(owner.getDeclaredConstructor(k.parameterTypes)));
                 } catch (ReflectiveOperationException | RuntimeException missing) {
                     return Optional.empty();
                 }
