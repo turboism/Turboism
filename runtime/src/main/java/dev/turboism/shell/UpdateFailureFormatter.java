@@ -28,11 +28,41 @@ final class UpdateFailureFormatter {
     private static final String ERROR_PERMISSION_KEY = "updates.error.permission";
     private static final String ERROR_CACHE_KEY = "updates.error.cache";
     private static final String ERROR_VERIFICATION_KEY = "updates.error.verification";
+    private static final String ERROR_PENDING_REVIEW_KEY = "updates.error.pending_review_required";
+    private static final String ERROR_PENDING_RECOVERY_KEY = "updates.error.pending_recovery_required";
+    private static final String ERROR_FRAMEWORK_RECOVERY_KEY = "updates.error.framework_recovery_pending";
+    private static final String ERROR_PLAN_CHANGED_KEY = "updates.error.plan_changed";
+    private static final String ERROR_PENDING_BUSY_KEY = "updates.error.pending_busy";
+    private static final String ERROR_PENDING_WORKER_KEY = "updates.error.pending_worker_required";
+    private static final String ERROR_PENDING_UNAVAILABLE_KEY = "updates.error.pending_unavailable";
     private static final String ERROR_UNKNOWN_KEY = "updates.error.unknown";
+
+    static final String CODE_PENDING_REVIEW_REQUIRED = "PLUGIN_PENDING_REVIEW_REQUIRED";
+    static final String CODE_PENDING_RECOVERY_REQUIRED = "PLUGIN_PENDING_RECOVERY_REQUIRED";
+    static final String CODE_FRAMEWORK_RECOVERY_PENDING = "PLUGIN_FRAMEWORK_RECOVERY_PENDING";
+    static final String CODE_PLAN_CHANGED = "PLUGIN_PLAN_CHANGED";
+    static final String CODE_PENDING_BUSY = "PLUGIN_PENDING_BUSY";
+    static final String CODE_PENDING_WORKER_REQUIRED = "PLUGIN_PENDING_WORKER_REQUIRED";
+    static final String CODE_PENDING_UNAVAILABLE = "PLUGIN_PENDING_UNAVAILABLE";
 
     private static final Pattern EXCEPTION_PREFIX =
             Pattern.compile("^(?:[a-z][a-z0-9_]*\\.)+[A-Za-z0-9_$]+(?:Exception|Error)\\s*:\\s*");
 
+    private static final List<String> PENDING_REVIEW_MARKERS =
+            List.of("plugin_pending_review_required", "review pending changes in plugin management");
+    private static final List<String> PENDING_RECOVERY_MARKERS = List.of(
+            "plugin_pending_recovery_required",
+            "pending operations journal is recovered",
+            "pending changes could not be safely cancelled");
+    private static final List<String> FRAMEWORK_RECOVERY_MARKERS =
+            List.of("plugin_framework_recovery_pending", "finish framework recovery before cancelling plugin intent");
+    private static final List<String> PLAN_CHANGED_MARKERS =
+            List.of("plugin_plan_changed", "pending changes changed; review them again");
+    private static final List<String> PENDING_BUSY_MARKERS =
+            List.of("plugin_pending_busy", "another update operation is active");
+    private static final List<String> PENDING_WORKER_MARKERS = List.of("plugin_pending_worker_required");
+    private static final List<String> PENDING_UNAVAILABLE_MARKERS =
+            List.of("plugin_pending_unavailable", "pending changes are unavailable");
     private static final List<String> TIMEOUT_MARKERS =
             List.of("exceeded deadline", "timed out", "timeout", "deadline");
     private static final List<String> NETWORK_MARKERS = List.of(
@@ -108,6 +138,44 @@ final class UpdateFailureFormatter {
         return formatMessage(i18n, cause.getMessage());
     }
 
+    /** Returns a concise, user-facing failure reason for an operation code and optional raw message. */
+    static String formatCode(final PluginLocalization i18n, final String code, final String rawMessage) {
+        if (code != null && !code.isBlank()) {
+            final String mapped = mapCode(i18n, code.trim());
+            if (mapped != null) {
+                return mapped;
+            }
+        }
+        return formatMessage(i18n, rawMessage);
+    }
+
+    /** Returns {@code true} when the failure indicates pending changes require review or recovery. */
+    static boolean isPendingReviewOrRecovery(final Throwable failure) {
+        if (failure == null) {
+            return false;
+        }
+        Throwable current = failure;
+        while (current != null) {
+            if (isPendingReviewOrRecovery(null, current.getMessage())) {
+                return true;
+            }
+            current = current.getCause();
+        }
+        return false;
+    }
+
+    /** Returns {@code true} when the code or raw message indicates pending changes require review or recovery. */
+    static boolean isPendingReviewOrRecovery(final String code, final String rawMessage) {
+        if (CODE_PENDING_REVIEW_REQUIRED.equals(code) || CODE_PENDING_RECOVERY_REQUIRED.equals(code)) {
+            return true;
+        }
+        if (rawMessage == null || rawMessage.isBlank()) {
+            return false;
+        }
+        final String lower = rawMessage.toLowerCase(Locale.ROOT);
+        return containsAny(lower, PENDING_REVIEW_MARKERS) || containsAny(lower, PENDING_RECOVERY_MARKERS);
+    }
+
     /** Returns a concise, user-facing failure reason extracted from a raw diagnostic message. */
     static String formatMessage(final PluginLocalization i18n, final String rawMessage) {
         if (rawMessage == null || rawMessage.isBlank()) {
@@ -118,6 +186,27 @@ final class UpdateFailureFormatter {
             return i18n.text(ERROR_UNKNOWN_KEY);
         }
         final String lower = cleaned.toLowerCase(Locale.ROOT);
+        if (containsAny(lower, PENDING_REVIEW_MARKERS)) {
+            return i18n.text(ERROR_PENDING_REVIEW_KEY);
+        }
+        if (containsAny(lower, FRAMEWORK_RECOVERY_MARKERS)) {
+            return i18n.text(ERROR_FRAMEWORK_RECOVERY_KEY);
+        }
+        if (containsAny(lower, PENDING_RECOVERY_MARKERS)) {
+            return i18n.text(ERROR_PENDING_RECOVERY_KEY);
+        }
+        if (containsAny(lower, PLAN_CHANGED_MARKERS)) {
+            return i18n.text(ERROR_PLAN_CHANGED_KEY);
+        }
+        if (containsAny(lower, PENDING_BUSY_MARKERS)) {
+            return i18n.text(ERROR_PENDING_BUSY_KEY);
+        }
+        if (containsAny(lower, PENDING_WORKER_MARKERS)) {
+            return i18n.text(ERROR_PENDING_WORKER_KEY);
+        }
+        if (containsAny(lower, PENDING_UNAVAILABLE_MARKERS)) {
+            return i18n.text(ERROR_PENDING_UNAVAILABLE_KEY);
+        }
         if (containsAny(lower, TIMEOUT_MARKERS)) {
             return i18n.text(ERROR_TIMEOUT_KEY);
         }
@@ -143,6 +232,19 @@ final class UpdateFailureFormatter {
             return i18n.text(ERROR_NETWORK_KEY);
         }
         return cleaned;
+    }
+
+    private static String mapCode(final PluginLocalization i18n, final String code) {
+        return switch (code) {
+            case CODE_PENDING_REVIEW_REQUIRED -> i18n.text(ERROR_PENDING_REVIEW_KEY);
+            case CODE_PENDING_RECOVERY_REQUIRED -> i18n.text(ERROR_PENDING_RECOVERY_KEY);
+            case CODE_FRAMEWORK_RECOVERY_PENDING -> i18n.text(ERROR_FRAMEWORK_RECOVERY_KEY);
+            case CODE_PLAN_CHANGED -> i18n.text(ERROR_PLAN_CHANGED_KEY);
+            case CODE_PENDING_BUSY -> i18n.text(ERROR_PENDING_BUSY_KEY);
+            case CODE_PENDING_WORKER_REQUIRED -> i18n.text(ERROR_PENDING_WORKER_KEY);
+            case CODE_PENDING_UNAVAILABLE -> i18n.text(ERROR_PENDING_UNAVAILABLE_KEY);
+            default -> null;
+        };
     }
 
     private static Throwable unwrap(final Throwable failure) {

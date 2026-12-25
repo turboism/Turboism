@@ -101,6 +101,7 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
     private final FrameworkNotesLoader frameworkNotesLoader;
     private final Predicate<String> linkOpener;
     private final BiConsumer<String, String> messageDialog;
+    private final Runnable openPluginManagement;
     private final ExecutorService notesWorker =
             RuntimeThreads.serialLane(RuntimeThreads.daemonThreadsWithFixedName("turboism-update-notes"));
     private final Map<PluginUpdateRow, CompletableFuture<String>> notesCache = new HashMap<>();
@@ -119,6 +120,7 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
     private final JButton cancel;
     private final JButton install;
     private final JButton check;
+    private final JButton openPluginManagementButton;
     private final PluginSelectionTableModel pluginTableModel;
     private final JTable pluginTable;
     private final JPanel pluginPanel = new JPanel(new BorderLayout(4, 4));
@@ -139,6 +141,7 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
     private String plannedVersion = "";
     private String plannedChannel = "";
     private String persistentDetailMessage = "";
+    private boolean pendingReviewBlocked;
     private DownloadJob activeJob;
     private final LongSupplier nanoTime;
     private long downloadStartedNanos;
@@ -188,7 +191,15 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
 
     FrameworkUpdatesWindow(
             final PluginLocalization i18n, final CoreUpdateService discovery, final CorePluginManagement plugins) {
-        this(i18n, discovery, plugins, null, null);
+        this(i18n, discovery, plugins, (Runnable) null);
+    }
+
+    FrameworkUpdatesWindow(
+            final PluginLocalization i18n,
+            final CoreUpdateService discovery,
+            final CorePluginManagement plugins,
+            final Runnable openPluginManagement) {
+        this(i18n, discovery, plugins, null, null, System::nanoTime, null, null, null, null, openPluginManagement);
     }
 
     FrameworkUpdatesWindow(
@@ -262,11 +273,38 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
             final FrameworkNotesLoader customFrameworkNotesLoader,
             final Predicate<String> customLinkOpener,
             final BiConsumer<String, String> customMessageDialog) {
+        this(
+                i18n,
+                discovery,
+                plugins,
+                coordinator,
+                customPlanner,
+                nanoTime,
+                customNotesLoader,
+                customFrameworkNotesLoader,
+                customLinkOpener,
+                customMessageDialog,
+                null);
+    }
+
+    FrameworkUpdatesWindow(
+            final PluginLocalization i18n,
+            final CoreUpdateService discovery,
+            final CorePluginManagement plugins,
+            final CoordinatedPluginUpdateService coordinator,
+            final Function<String, List<PluginUpdateRow>> customPlanner,
+            final LongSupplier nanoTime,
+            final Function<PluginUpdateRow, String> customNotesLoader,
+            final FrameworkNotesLoader customFrameworkNotesLoader,
+            final Predicate<String> customLinkOpener,
+            final BiConsumer<String, String> customMessageDialog,
+            final Runnable openPluginManagement) {
         this.i18n = i18n;
         this.nanoTime = nanoTime;
         this.discovery = discovery;
         this.updates = discovery.frameworkUpdates();
         this.plugins = plugins;
+        this.openPluginManagement = openPluginManagement;
         this.frameworkNotesLoader = customFrameworkNotesLoader != null
                 ? customFrameworkNotesLoader
                 : new StructuredChangelogClient()::fetchRange;
@@ -324,6 +362,14 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
         cancel = new JButton(text("updates.install.cancel"));
         install = new JButton(text(INSTALL_ACTION));
         check = new JButton(text("updates.check"));
+        openPluginManagementButton = new JButton(text("updates.plugins.open-management"));
+        openPluginManagementButton.setName("updates.plugins.open-management");
+        openPluginManagementButton.setVisible(false);
+        openPluginManagementButton.addActionListener(e -> {
+            if (openPluginManagement != null) {
+                openPluginManagement.run();
+            }
+        });
         detail.setEditable(false);
         detail.setLineWrap(true);
         detail.setWrapStyleWord(true);
@@ -394,6 +440,7 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
             notesCache.clear();
             frameworkNotesCache.clear();
             persistentDetailMessage = "";
+            pendingReviewBlocked = false;
             discovery.checkManual().whenComplete((result, failure) -> CoreDialogs.onEdt(this::render));
             render();
         });
@@ -558,7 +605,12 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
                 content.add(headerRow, BorderLayout.NORTH);
                 final JPanel center = new JPanel(new BorderLayout(8, 8));
                 center.add(split, BorderLayout.CENTER);
-                center.add(new JScrollPane(detail), BorderLayout.SOUTH);
+                final JPanel detailBar = new JPanel(new BorderLayout(8, 0));
+                detailBar.add(new JScrollPane(detail), BorderLayout.CENTER);
+                final JPanel detailAction = new JPanel(new FlowLayout(FlowLayout.TRAILING, 0, 0));
+                detailAction.add(openPluginManagementButton);
+                detailBar.add(detailAction, BorderLayout.EAST);
+                center.add(detailBar, BorderLayout.SOUTH);
                 content.add(center, BorderLayout.CENTER);
                 final JPanel buttons = new JPanel(new FlowLayout(FlowLayout.TRAILING));
                 for (JButton button : List.of(check, cancel, install)) buttons.add(button);
@@ -698,6 +750,9 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
                         ? persistentDetailMessage
                         : text(frameworkUnavailable ? "updates.install.unsupported" : "updates.install.no-shutdown")
                                 + (formattedStateDetail.isBlank() ? "" : "\n" + formattedStateDetail));
+        final boolean showOpenPluginManagement = pendingReviewBlocked && openPluginManagement != null;
+        openPluginManagementButton.setVisible(showOpenPluginManagement);
+        openPluginManagementButton.setEnabled(showOpenPluginManagement);
     }
 
     /**
@@ -718,6 +773,7 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
         plannedVersion = target;
         planState = PlanState.PLANNING;
         persistentDetailMessage = text("updates.plugins.planning");
+        pendingReviewBlocked = false;
         pluginTableModel.setRows(List.of());
         final long generation = ++planGeneration;
         worker.execute(() -> {
@@ -727,14 +783,17 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
                     if (closed || generation != planGeneration) return;
                     planState = PlanState.PLANNED;
                     persistentDetailMessage = "";
+                    pendingReviewBlocked = false;
                     pluginTableModel.setRows(rows);
                     render();
                 });
             } catch (Exception failure) {
                 final String reason = UpdateFailureFormatter.format(i18n, failure);
+                final boolean blockedByPending = UpdateFailureFormatter.isPendingReviewOrRecovery(failure);
                 CoreDialogs.onEdt(() -> {
                     if (closed || generation != planGeneration) return;
                     planState = PlanState.PLAN_FAILED;
+                    pendingReviewBlocked = blockedByPending;
                     persistentDetailMessage = text("updates.plugins.plan_failed", reason);
                     render(); // Failed generation stays failed until explicit Check or a different target.
                 });
@@ -885,10 +944,12 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
         downloadStartedNanos = nanoTime.getAsLong();
         timing = true;
         persistentDetailMessage = "";
+        pendingReviewBlocked = false;
         render();
         worker.execute(() -> {
             String error = null;
             boolean frameworkFailure = false;
+            boolean blockedByPending = false;
             try {
                 acquireLease(job);
                 if (job.control.isCancelled()) throw new java.util.concurrent.CancellationException();
@@ -917,11 +978,13 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
                 }
             } catch (Exception failure) {
                 error = UpdateFailureFormatter.format(i18n, failure);
+                blockedByPending = UpdateFailureFormatter.isPendingReviewOrRecovery(failure);
                 if (job.framework) updates.cancel();
                 cleanup(job);
             }
             final String failure = error;
             final boolean isFrameworkFailure = frameworkFailure;
+            final boolean isBlockedByPending = blockedByPending;
             CoreDialogs.onEdt(() -> {
                 if (closed || activeJob != job) {
                     future.complete(BatchState.CANCELLED);
@@ -930,15 +993,18 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
                 stopTiming();
                 if (job.control.isCancelled()) {
                     batchState = BatchState.CANCELLED;
+                    pendingReviewBlocked = false;
                     persistentDetailMessage = text("updates.install.state.cancelled");
                 } else if (failure != null) {
                     batchState = BatchState.DOWNLOAD_FAILED;
+                    pendingReviewBlocked = isBlockedByPending;
                     final String failureKey = isFrameworkFailure
                             ? "updates.framework.download_failed"
                             : "updates.plugins.download_failed";
                     persistentDetailMessage = text(failureKey, failure);
                 } else {
                     batchState = BatchState.PREPARED;
+                    pendingReviewBlocked = false;
                     persistentDetailMessage = text("updates.plugins.ready");
                 }
                 render();
@@ -970,6 +1036,7 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
         worker.execute(() -> {
             boolean pluginCommitSucceeded = false;
             boolean frameworkAttempted = false;
+            boolean blockedByPending = false;
             String message;
             try {
                 acquireLease(job);
@@ -999,6 +1066,7 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
                     message = text(ONLY_STAGED_COUNT_KEY, batch.size());
                 }
             } catch (Exception failure) {
+                blockedByPending = UpdateFailureFormatter.isPendingReviewOrRecovery(failure);
                 final String reason = UpdateFailureFormatter.format(i18n, failure);
                 message = pluginCommitSucceeded
                         ? text("updates.plugins.partial_failure", reason)
@@ -1010,8 +1078,10 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
             }
             final String resultMessage = message;
             final boolean pluginsOnlyCommitted = pluginCommitSucceeded && !job.framework;
+            final boolean isBlockedByPending = blockedByPending;
             CoreDialogs.onEdt(() -> {
                 pluginQueued = pluginsOnlyCommitted;
+                pendingReviewBlocked = isBlockedByPending;
                 completedPluginProgress = job.pluginProgress;
                 activeJob = null;
                 batchState = BatchState.IDLE;
@@ -1103,6 +1173,10 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
 
     JButton checkButton() {
         return check;
+    }
+
+    JButton openPluginManagementButton() {
+        return openPluginManagementButton;
     }
 
     JComboBox<ChannelOption> channelSelector() {

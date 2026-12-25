@@ -17,13 +17,23 @@ final class UpdateWindows {
 
     private final PluginLocalization i18n;
     private final CorePluginManagement plugins;
+    private final Runnable openPluginManagement;
     private final ShellWindowHost.WindowSlot<FrameworkUpdatesWindow> updatesSlot;
     private final ShellWindowHost.WindowSlot<UpdateNotesWindow> updateNotesSlot;
 
     UpdateWindows(final ShellWindowHost windowHost, final PluginLocalization i18n, final CorePluginManagement plugins) {
+        this(windowHost, i18n, plugins, null);
+    }
+
+    UpdateWindows(
+            final ShellWindowHost windowHost,
+            final PluginLocalization i18n,
+            final CorePluginManagement plugins,
+            final Runnable openPluginManagement) {
         Objects.requireNonNull(windowHost, "windowHost");
         this.i18n = Objects.requireNonNull(i18n, "i18n");
         this.plugins = Objects.requireNonNull(plugins, "plugins");
+        this.openPluginManagement = openPluginManagement;
         this.updatesSlot = windowHost.windowSlot(FrameworkUpdatesWindow::close);
         this.updateNotesSlot = windowHost.windowSlot(UpdateNotesWindow::dispose);
     }
@@ -35,7 +45,9 @@ final class UpdateWindows {
             observer.run();
             return;
         }
-        updatesSlot.openOrFocus(() -> new FrameworkUpdatesWindow(i18n, updates, plugins), FrameworkUpdatesWindow::show);
+        updatesSlot.openOrFocus(
+                () -> new FrameworkUpdatesWindow(i18n, updates, plugins, openPluginManagement),
+                FrameworkUpdatesWindow::show);
     }
 
     /**
