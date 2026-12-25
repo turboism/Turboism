@@ -36,14 +36,14 @@ public interface CubismReadCapabilityService {
      * @deprecated use {@link PluginContext#cubism()} and its {@link CubismFacade} active-project read.
      * @return an optional active project
      */
-    @Deprecated
+    @Deprecated(since = "0.42.0")
     Optional<ProjectSnapshot> activeProject();
 
     /**
      * @deprecated use {@link PluginContext#cubism()} and its {@link CubismFacade} active-document read.
      * @return an optional active document
      */
-    @Deprecated
+    @Deprecated(since = "0.42.0")
     Optional<DocumentSnapshot> activeDocument();
 
     /**
@@ -61,7 +61,7 @@ public interface CubismReadCapabilityService {
      * @deprecated use {@link PluginContext#cubism()} and its {@link CubismFacade} active-model read.
      * @return an optional active model
      */
-    @Deprecated
+    @Deprecated(since = "0.42.0")
     Optional<ModelSnapshot> activeModel();
 
     /**
@@ -70,7 +70,7 @@ public interface CubismReadCapabilityService {
      * @deprecated use {@link PluginContext#cubism()} and its {@link CubismFacade} active-animation projection.
      * @return an optional active animation
      */
-    @Deprecated
+    @Deprecated(since = "0.42.0")
     default Optional<AnimationSnapshot> activeAnimation() {
         return ActiveReadProjections.animationOf(activeDocument());
     }
@@ -81,7 +81,7 @@ public interface CubismReadCapabilityService {
      * @deprecated use {@link PluginContext#cubism()} and its {@link CubismFacade} active-image-document projection.
      * @return an optional active image document
      */
-    @Deprecated
+    @Deprecated(since = "0.42.0")
     default Optional<DocumentSnapshot> activeImageDocument() {
         return ActiveReadProjections.imageDocumentOf(activeDocument());
     }
@@ -92,7 +92,7 @@ public interface CubismReadCapabilityService {
      * @deprecated use {@link PluginContext#cubism()} and its {@link CubismFacade} active-project-content projection.
      * @return an optional active project content
      */
-    @Deprecated
+    @Deprecated(since = "0.42.0")
     default Optional<ProjectContentSnapshot> activeProjectContent() {
         return ActiveReadProjections.projectContentOf(activeProject(), activeDocument());
     }
@@ -202,19 +202,19 @@ public interface CubismReadCapabilityService {
             return false;
         }
 
-        @Deprecated
+        @Deprecated(since = "0.67.0")
         @Override
         public Optional<ProjectSnapshot> activeProject() {
             throw unavailable();
         }
 
-        @Deprecated
+        @Deprecated(since = "0.67.0")
         @Override
         public Optional<DocumentSnapshot> activeDocument() {
             throw unavailable();
         }
 
-        @Deprecated
+        @Deprecated(since = "0.67.0")
         @Override
         public Optional<ModelSnapshot> activeModel() {
             throw unavailable();

@@ -39,8 +39,9 @@ from sdk_api_baseline_common import (
     ACC_STATIC,
     ACC_SYNTHETIC,
 )
-from sdk_api_baseline_model import ClassInfo, ConstantPool, MethodInfo
+from sdk_api_baseline_model import Attributes, ClassInfo, ConstantPool, MethodInfo
 from sdk_api_baseline_parse import load_parsed_classes
+from sdk_api_compat_java import DEPRECATED_DESCRIPTOR, decode_encoded_string
 
 SDK_PREFIX = "dev/turboism/sdk/"
 EXCLUDED_PREFIXES = (
@@ -815,6 +816,9 @@ class AdmittedMember:
     generic_params: tuple[JvmTypeSig, ...] | None = None
     generic_return_type: JvmTypeSig | None = None
     type_var_bounds: dict[str, tuple[JvmTypeSig, ...]] | None = None
+    deprecated: bool = False
+    deprecated_since: str = ""
+    deprecated_for_removal: bool = False
 
     def __post_init__(self) -> None:
         if not self.param_type_descriptors and self.params:
@@ -832,6 +836,44 @@ class AdmittedConstant:
     method_id: int | None
     generic_type: JvmTypeSig | None = None
     type_var_bounds: dict[str, tuple[JvmTypeSig, ...]] | None = None
+    deprecated: bool = False
+    deprecated_since: str = ""
+    deprecated_for_removal: bool = False
+
+
+def _extract_deprecation(attributes: Attributes) -> tuple[bool, str, bool]:
+    """Return ``(is_deprecated, since, for_removal)`` from JVM bytecode annotations."""
+    for ann in attributes.visible_annotations:
+        if ann.descriptor != DEPRECATED_DESCRIPTOR:
+            continue
+        since = ""
+        for_removal = False
+        for attr_name, enc_val in ann.pairs:
+            if attr_name == "since" and enc_val.startswith("string:"):
+                since = decode_encoded_string(enc_val)
+            elif attr_name == "forRemoval":
+                for_removal = enc_val == "boolean:true"
+        return True, since, for_removal
+    return False, "", False
+
+
+def _clean_deprecation_note(raw: str | None) -> str:
+    if not raw:
+        return ""
+    return " ".join(str(raw).split())
+
+
+def _format_warn_deprecated_call(
+    symbol: str,
+    since: str,
+    replacement: str,
+    for_removal: bool,
+) -> str:
+    args = [repr(symbol), repr(since), repr(replacement)]
+    if for_removal:
+        args.append("for_removal=True")
+    args.append("stacklevel=3")
+    return f"_warn_deprecated({', '.join(args)})"
 
 
 def decode_constant_value(cp: ConstantPool, const_index: int, descriptor: str) -> str:
@@ -1406,6 +1448,7 @@ def collect_sdk_model(
                 cls.name, m.name, is_static, is_ctor
             )
             read_only = method_is_read_only(cls.name, m.name, is_static, is_ctor, ret, owner_is_value)
+            m_dep, m_dep_since, m_dep_for_removal = _extract_deprecation(m.attributes)
             members.append(
                 AdmittedMember(
                     method_id=next_id,
@@ -1428,6 +1471,9 @@ def collect_sdk_model(
                     generic_params=method_sig.params if method_sig is not None else None,
                     generic_return_type=method_sig.return_type if method_sig is not None else None,
                     type_var_bounds=merged_bounds,
+                    deprecated=m_dep,
+                    deprecated_since=m_dep_since,
+                    deprecated_for_removal=m_dep_for_removal,
                 )
             )
             next_id += 1
@@ -1444,6 +1490,7 @@ def collect_sdk_model(
             ftype, _ = parse_type(f.descriptor)
             f_generic = parse_field_signature(f.attributes.signature)
             f_bounds = class_type_params or None
+            f_dep, f_dep_since, f_dep_for_removal = _extract_deprecation(f.attributes)
             if f.attributes.constant_index is not None:
                 literal_expr = decode_constant_value(cp, f.attributes.constant_index, f.descriptor)
                 constants_by_owner[cls.name].append(
@@ -1457,6 +1504,9 @@ def collect_sdk_model(
                         method_id=None,
                         generic_type=f_generic,
                         type_var_bounds=f_bounds,
+                        deprecated=f_dep,
+                        deprecated_since=f_dep_since,
+                        deprecated_for_removal=f_dep_for_removal,
                     )
                 )
             else:
@@ -1482,6 +1532,9 @@ def collect_sdk_model(
                         is_read_only=True,
                         generic_return_type=f_generic,
                         type_var_bounds=f_bounds,
+                        deprecated=f_dep,
+                        deprecated_since=f_dep_since,
+                        deprecated_for_removal=f_dep_for_removal,
                     )
                 )
                 constants_by_owner[cls.name].append(
@@ -1495,6 +1548,9 @@ def collect_sdk_model(
                         method_id=field_method_id,
                         generic_type=f_generic,
                         type_var_bounds=f_bounds,
+                        deprecated=f_dep,
+                        deprecated_since=f_dep_since,
+                        deprecated_for_removal=f_dep_for_removal,
                     )
                 )
 
@@ -3171,6 +3227,10 @@ def render_class_def(
             deferred_nested_set.add(child.name)
 
     enum_constants: list[str] = []
+    cls_deprecated, cls_dep_since, cls_dep_for_removal = _extract_deprecation(cls.attributes)
+    cls_type_doc = ((javadoc_catalog or {}).get("types") or {}).get(cls.name)
+    cls_dep_note = _clean_deprecation_note(cls_type_doc.get("deprecated") if isinstance(cls_type_doc, dict) else "")
+    cls_py_qual = _qual_name_in_module(cls.name, admitted_by_name)
     class_doc = _format_class_docstring(cls, javadoc_catalog, is_rec=is_rec)
     class_doc_lines = _format_docstring_lines(class_doc, indent + "    ")
     if is_enum:
@@ -3249,7 +3309,13 @@ def render_class_def(
             )
             py_lines.append(f"{indent}    {sc}: Any = None")
             pyi_lines.append(f"{indent}    {sc}: {hint} = ...")
-        if not comps and not nested and not cls_constants:
+        if cls_deprecated:
+            warn_call = _format_warn_deprecated_call(
+                cls_py_qual, cls_dep_since, cls_dep_note, cls_dep_for_removal
+            )
+            py_lines.append(f"{indent}    def __post_init__(self) -> None:")
+            py_lines.append(f"{indent}        {warn_call}")
+        if not comps and not nested and not cls_constants and not cls_deprecated:
             py_lines.append(f"{indent}    pass")
     else:
         raw_bases = emitted_bases.get(cls.name, [])
@@ -3293,11 +3359,25 @@ def render_class_def(
             py_lines.append(f"{indent}    {const.python_name}: {ann} = {const.literal_expr}")
         else:
             assert const.method_id is not None
+            const_dep_kwargs = ""
+            if const.deprecated or cls_deprecated:
+                owner_fields = ((javadoc_catalog or {}).get("fields") or {}).get(cls.name)
+                fdoc = owner_fields.get(const.name) if isinstance(owner_fields, dict) else None
+                f_note = _clean_deprecation_note(fdoc.get("deprecated") if isinstance(fdoc, dict) else "")
+                use_since = const.deprecated_since if const.deprecated else cls_dep_since
+                use_note = f_note or (cls_dep_note if cls_deprecated else "")
+                use_for_removal = const.deprecated_for_removal if const.deprecated else cls_dep_for_removal
+                const_dep_kwargs = (
+                    f", deprecated_symbol={f'{cls_py_qual}.{const.python_name}'!r}"
+                    f", deprecated_since={use_since!r}"
+                    f", deprecated_replacement={use_note!r}"
+                    f", deprecated_for_removal={use_for_removal!r}"
+                )
             if is_rec:
-                py_lines.append(f"{indent}    {const.python_name} = _SdkStaticField({const.method_id})")
+                py_lines.append(f"{indent}    {const.python_name} = _SdkStaticField({const.method_id}{const_dep_kwargs})")
             else:
                 py_lines.append(
-                    f"{indent}    {const.python_name}: {ann} = _SdkStaticField({const.method_id})  # type: ignore[assignment]"
+                    f"{indent}    {const.python_name}: {ann} = _SdkStaticField({const.method_id}{const_dep_kwargs})  # type: ignore[assignment]"
                 )
         py_lines.extend(field_doc_lines)
         pyi_lines.append(f"{indent}    {const.python_name}: {ann}")
@@ -3379,6 +3459,42 @@ def render_class_def(
             return _format_method_docstring(m, _lookup_method_doc(m, admitted_by_name, javadoc_catalog))
         return _format_overloaded_method_docstring(source_members, admitted_by_name, javadoc_catalog)
 
+    def _member_deprecation_call(
+        member: AdmittedMember,
+        emitted_symbol: str,
+        doc: dict[str, Any] | None,
+    ) -> str | None:
+        if member.deprecated:
+            note = _clean_deprecation_note(doc.get("deprecated") if isinstance(doc, dict) else "")
+            return _format_warn_deprecated_call(
+                emitted_symbol, member.deprecated_since, note, member.deprecated_for_removal
+            )
+        if cls_deprecated:
+            return _format_warn_deprecated_call(
+                emitted_symbol, cls_dep_since, cls_dep_note, cls_dep_for_removal
+            )
+        return None
+
+    def _overloaded_deprecation_call(
+        members_group: list[AdmittedMember],
+        emitted_symbol: str,
+    ) -> str | None:
+        if members_group and all(m.deprecated for m in members_group):
+            first = members_group[0]
+            first_doc = _lookup_method_doc(first, admitted_by_name, javadoc_catalog)
+            note = _clean_deprecation_note(first_doc.get("deprecated") if isinstance(first_doc, dict) else "")
+            return _format_warn_deprecated_call(
+                emitted_symbol,
+                first.deprecated_since,
+                note,
+                all(m.deprecated_for_removal for m in members_group),
+            )
+        if cls_deprecated:
+            return _format_warn_deprecated_call(
+                emitted_symbol, cls_dep_since, cls_dep_note, cls_dep_for_removal
+            )
+        return None
+
     for snake_name, overloads in sorted(grouped_methods.items()):
         if snake_name == "__init__":
             if len(overloads) == 1:
@@ -3387,9 +3503,13 @@ def render_class_def(
                 arg_tuple = ", ".join(m.param_names)
                 if len(m.param_names) == 1:
                     arg_tuple += ","
-                mdoc = _format_method_docstring(m, _lookup_method_doc(m, admitted_by_name, javadoc_catalog))
+                raw_mdoc = _lookup_method_doc(m, admitted_by_name, javadoc_catalog)
+                mdoc = _format_method_docstring(m, raw_mdoc)
+                warn_call = _member_deprecation_call(m, cls_py_qual, raw_mdoc)
                 py_lines.append(f"{indent}    def __init__({sig_params}) -> None:")
                 py_lines.extend(_format_docstring_lines(mdoc, indent + "        "))
+                if warn_call:
+                    py_lines.append(f"{indent}        {warn_call}")
                 py_lines.append(f"{indent}        _h = _invoke_static({m.method_id}, ({arg_tuple}), read_only={m.is_read_only!r})")
                 py_lines.append(f"{indent}        super().__init__(_extract_handle(_h))")
                 typed_params = ", ".join(
@@ -3405,8 +3525,11 @@ def render_class_def(
             else:
                 ctor_read_only = all(m.is_read_only for m in overloads)
                 ov_doc = _format_overloaded_method_docstring(overloads, admitted_by_name, javadoc_catalog)
+                warn_call = _overloaded_deprecation_call(overloads, cls_py_qual)
                 py_lines.append(f"{indent}    def __init__(self, *args: Any) -> None:")
                 py_lines.extend(_format_docstring_lines(ov_doc, indent + "        "))
+                if warn_call:
+                    py_lines.append(f"{indent}        {warn_call}")
                 py_lines.append(f'{indent}        _h = _invoke_overload("{bname}", "<init>", None, args, read_only={ctor_read_only!r})')
                 py_lines.append(f"{indent}        super().__init__(_extract_handle(_h))")
                 deduped = deduplicate_overloads(overloads, sdk_type_index, current_mod_key, pyi_imports)
@@ -3446,13 +3569,17 @@ def render_class_def(
             )
             ret_bin = _return_type_binary(m.return_type)
             ret_kw = f', return_type="{ret_bin}"' if (not m.is_read_only and ret_bin) else ""
-            mdoc = _format_method_docstring(m, _lookup_method_doc(m, admitted_by_name, javadoc_catalog))
+            raw_mdoc = _lookup_method_doc(m, admitted_by_name, javadoc_catalog)
+            mdoc = _format_method_docstring(m, raw_mdoc)
+            warn_call = _member_deprecation_call(m, f"{cls_py_qual}.{emitted_name}", raw_mdoc)
             if all_static:
                 py_lines.append(f"{indent}    @staticmethod")
                 sig_params = ", ".join(m.param_names)
                 arg_tuple = ", ".join(m.param_names) + ("," if len(m.param_names) == 1 else "")
                 py_lines.append(f"{indent}    def {emitted_name}({sig_params}) -> Any:")
                 py_lines.extend(_format_docstring_lines(mdoc, indent + "        "))
+                if warn_call:
+                    py_lines.append(f"{indent}        {warn_call}")
                 py_lines.append(f"{indent}        return _invoke_static({m.method_id}, ({arg_tuple}), read_only={m.is_read_only!r}{ret_kw})")
                 typed_params = ", ".join(
                     f"{pn}: {python_type_hint(pt, sdk_type_index, current_mod_key, pyi_imports, generic_type=m.generic_params[idx] if m.generic_params is not None else None, type_var_bounds=m.type_var_bounds)}"
@@ -3471,6 +3598,8 @@ def render_class_def(
                 arg_tuple = ", ".join(m.param_names) + ("," if len(m.param_names) == 1 else "")
                 py_lines.append(f"{indent}    def {emitted_name}({sig_params}) -> Any:")
                 py_lines.extend(_format_docstring_lines(mdoc, indent + "        "))
+                if warn_call:
+                    py_lines.append(f"{indent}        {warn_call}")
                 if is_exc and len(m.params) == 0:
                     if emitted_name == "message":
                         py_lines.append(f'{indent}        return self._sdk_fields.get("message", str(self))')
@@ -3503,10 +3632,13 @@ def render_class_def(
             deduped = deduplicate_overloads(overloads, sdk_type_index, current_mod_key, pyi_imports)
             has_multi_pyi = len(deduped) + len(legacy_pyi_overloads) > 1
             ov_doc = _format_overloaded_method_docstring(overloads, admitted_by_name, javadoc_catalog)
+            warn_call = _overloaded_deprecation_call(overloads, f"{cls_py_qual}.{emitted_name}")
             if all_static:
                 py_lines.append(f"{indent}    @staticmethod")
                 py_lines.append(f"{indent}    def {emitted_name}(*args: Any) -> Any:")
                 py_lines.extend(_format_docstring_lines(ov_doc, indent + "        "))
+                if warn_call:
+                    py_lines.append(f"{indent}        {warn_call}")
                 py_lines.append(f'{indent}        return _invoke_overload("{owner_bname}", "{java_name}", None, args, read_only={ov_read_only!r}{ret_kw})')
                 for typed_param_list, ret_hint, source_members in deduped:
                     typed_params = ", ".join(f"{pn}: {ph}" for pn, ph in typed_param_list)
@@ -3522,6 +3654,8 @@ def render_class_def(
             else:
                 py_lines.append(f"{indent}    def {emitted_name}(self, *args: Any) -> Any:")
                 py_lines.extend(_format_docstring_lines(ov_doc, indent + "        "))
+                if warn_call:
+                    py_lines.append(f"{indent}        {warn_call}")
                 py_lines.append(f'{indent}        return self._invoke_overload("{owner_bname}", "{java_name}", args, read_only={ov_read_only!r}{ret_kw})')
                 for typed_param_list, ret_hint, source_members in deduped:
                     typed_params = ", ".join(
@@ -3745,6 +3879,10 @@ def render_module_files(
 
     for alias, full_mod in sorted(pyi_imports.items()):
         pyi_lines.append(f"import {full_mod} as {alias}")
+
+    if any("_warn_deprecated(" in line for line in body_py_lines):
+        idx = py_lines.index("    register_generated_class,")
+        py_lines.insert(idx, "    _warn_deprecated,")
 
     py_lines.append("")
     pyi_lines.append("")
