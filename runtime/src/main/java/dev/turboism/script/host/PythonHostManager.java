@@ -1794,6 +1794,10 @@ public final class PythonHostManager implements AutoCloseable {
             }
             return;
         }
+        if ("CB_DIAG".equals(type)) {
+            handleCallbackDiagnosticFrame(worker, frame);
+            return;
+        }
         if ("INV".equals(type)
                 || "OVL".equals(type)
                 || "TXB".equals(type)
@@ -1811,6 +1815,30 @@ public final class PythonHostManager implements AutoCloseable {
                 return;
             }
             submitToWorkerCallLane(worker, reqId, rpcTask);
+        }
+    }
+
+    private void handleCallbackDiagnosticFrame(final WorkerSession worker, final Map<?, ?> frame) {
+        try {
+            final PythonSdkGatewaySession session = resolveGatewaySession(worker, frame);
+            if (session == null) {
+                return;
+            }
+            final Object rawStatus = frame.get("status");
+            if (!(rawStatus instanceof String status) || (!"failed".equals(status) && !"slow".equals(status))) {
+                diagnostics.accept("PYTHON_IPC_MALFORMED_FRAME: type=CB_DIAG workerGen=" + worker.generationId);
+                return;
+            }
+            final Object rawEvt = frame.get("evt");
+            if (!(rawEvt instanceof String eventTypeName) || eventTypeName.isBlank()) {
+                return;
+            }
+            final Object rawElapsed = frame.get("elapsedNs");
+            final long elapsedNanos = rawElapsed instanceof Number n ? n.longValue() : -1L;
+            session.reportAsyncCallbackDiagnostic(status, eventTypeName, elapsedNanos);
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            diagnostics.accept("PYTHON_CB_DIAG_FAILED: " + safeMessage(failure));
         }
     }
 
@@ -2473,7 +2501,25 @@ public final class PythonHostManager implements AutoCloseable {
                     final String methodName,
                     final long rootContextHandleId,
                     final List<Object> wireArgs) {
-                worker.sendCallback(callbackId, methodName, ownerId, rootContextHandleId, wireArgs);
+                worker.sendCallback(callbackId, methodName, ownerId, rootContextHandleId, wireArgs, null, 0L);
+            }
+
+            @Override
+            public void sendAsyncCallback(
+                    final int callbackId,
+                    final String methodName,
+                    final long rootContextHandleId,
+                    final List<Object> wireArgs,
+                    final String eventTypeName,
+                    final long slowThresholdNanos) {
+                worker.sendCallback(
+                        callbackId,
+                        methodName,
+                        ownerId,
+                        rootContextHandleId,
+                        wireArgs,
+                        eventTypeName,
+                        slowThresholdNanos);
             }
 
             @Override
@@ -2763,12 +2809,23 @@ public final class PythonHostManager implements AutoCloseable {
                 final String ownerId,
                 final long ctxHandleId,
                 final List<Object> wireArgs) {
+            sendCallback(callbackId, methodName, ownerId, ctxHandleId, wireArgs, null, 0L);
+        }
+
+        void sendCallback(
+                final int callbackId,
+                final String methodName,
+                final String ownerId,
+                final long ctxHandleId,
+                final List<Object> wireArgs,
+                final String eventTypeName,
+                final long slowThresholdNanos) {
             if (!isAlive()) {
                 return;
             }
             try {
                 writerLane.execute(() -> {
-                    final Map<String, Object> frame = new LinkedHashMap<>(10);
+                    final Map<String, Object> frame = new LinkedHashMap<>(12);
                     frame.put("t", "CB");
                     frame.put("cb", callbackId);
                     if (methodName != null && !methodName.isEmpty()) {
@@ -2777,6 +2834,12 @@ public final class PythonHostManager implements AutoCloseable {
                     frame.put("owner", ownerId);
                     frame.put("ctx", ctxHandleId);
                     frame.put("async", Boolean.TRUE);
+                    if (eventTypeName != null && !eventTypeName.isEmpty()) {
+                        frame.put("evt", eventTypeName);
+                    }
+                    if (slowThresholdNanos > 0L) {
+                        frame.put("slowNs", slowThresholdNanos);
+                    }
                     frame.put("a", wireArgs);
                     try {
                         sendFrame(frame);

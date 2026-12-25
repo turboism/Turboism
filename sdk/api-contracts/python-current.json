@@ -16172,6 +16172,11 @@
               "has_default": false,
               "order": 39
             },
+            "REBIND_ARTMESH_TEXTURE_INPUT": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 126
+            },
             "REDO": {
               "annotation": "CubismOperation",
               "has_default": false,
@@ -34845,6 +34850,33 @@
                 "return_annotation": "ArtPathAuthoringSnapshot"
               }
             ],
+            "bind_point_to_art_mesh": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "point_index"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_id.ArtMeshId",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "target_art_mesh_id"
+                  },
+                  {
+                    "annotation": "TriangleSurfacePoint",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "surface_point"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
             "blend_mode": [
               {
                 "is_async": false,
@@ -35042,6 +35074,29 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "PartId | None"
+              }
+            ],
+            "point_binding": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "point_index"
+                  }
+                ],
+                "return_annotation": "ArtPathPointBinding | None"
+              }
+            ],
+            "point_bindings": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "list[ArtPathPointBinding]"
               }
             ],
             "screen_color": [
@@ -35348,6 +35403,29 @@
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "visible"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "unbind_all_points": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "None"
+              }
+            ],
+            "unbind_point": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "point_index"
                   }
                 ],
                 "return_annotation": "None"
@@ -36062,6 +36140,35 @@
               }
             ]
           }
+        },
+        "ArtPathPointBinding": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "point_id": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 1
+            },
+            "point_index": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 0
+            },
+            "surface_point": {
+              "annotation": "TriangleSurfacePoint",
+              "has_default": true,
+              "order": 3
+            },
+            "target_art_mesh_id": {
+              "annotation": "_sdk_cubism_id.ArtMeshId",
+              "has_default": true,
+              "order": 2
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
         },
         "ArtPaths": {
           "bases": [
@@ -43642,6 +43749,72 @@
                 "return_annotation": "list[RawTexture]"
               }
             ],
+            "rebind_model_image": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "_sdk_cubism_id.ArtMeshId",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "target"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_id.ModelImageId",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "image"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "sync_source_uvs"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "remove_previous_inputs"
+                  }
+                ],
+                "return_annotation": "ArtMeshTextureInputs"
+              }
+            ],
+            "rebind_texture_atlas_region": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "_sdk_cubism_id.ArtMeshId",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "target"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_id.TextureAtlasId",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "atlas"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "sync_source_uvs"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "remove_previous_inputs"
+                  }
+                ],
+                "return_annotation": "ArtMeshTextureInputs"
+              }
+            ],
             "register_image_and_bind": [
               {
                 "is_async": false,
@@ -50371,6 +50544,45 @@
           "is_dataclass": true,
           "methods": {}
         },
+        "TriangleSurfacePoint": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "vertex_index1": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 0
+            },
+            "vertex_index2": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 2
+            },
+            "vertex_index3": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 4
+            },
+            "weight1": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 1
+            },
+            "weight2": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 3
+            },
+            "weight3": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 5
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
         "WarpAuthoringSnapshot": {
           "bases": [
             "SdkRecord"
@@ -51518,6 +51730,7 @@
         "ArtPathKeyform",
         "ArtPathKeyformValues",
         "ArtPathPoint",
+        "ArtPathPointBinding",
         "ArtPaths",
         "AtlasPageAppendPlan",
         "AtlasTexture",
@@ -51715,6 +51928,7 @@
         "TextureSourceQuery",
         "TextureSourcesSnapshot",
         "TextureUvData",
+        "TriangleSurfacePoint",
         "UseCaseType",
         "UserFileBakeRequest",
         "WarpAuthoringSnapshot",
@@ -71985,6 +72199,38 @@
                 "kind": "staticmethod",
                 "params": [
                   {
+                    "annotation": "UiInlineLabel",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "inline_label"
+                  }
+                ],
+                "return_annotation": "PanelView.Text"
+              },
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "UiInlineLabel",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "inline_label"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "grayed"
+                  }
+                ],
+                "return_annotation": "PanelView.Text"
+              },
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
                     "annotation": "str",
                     "has_default": false,
                     "kind": "pos_or_kw",
@@ -72860,6 +73106,11 @@
               "annotation": "bool",
               "has_default": true,
               "order": 1
+            },
+            "inline_label": {
+              "annotation": "UiInlineLabel",
+              "has_default": true,
+              "order": 4
             },
             "value": {
               "annotation": "str",
