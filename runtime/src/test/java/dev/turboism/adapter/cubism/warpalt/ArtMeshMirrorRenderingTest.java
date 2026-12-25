@@ -806,6 +806,92 @@ final class ArtMeshMirrorRenderingTest {
     }
 
     @Test
+    void blendShapeInPlaceDstTransformPairsAndMirrorsOppositely() throws Exception {
+        try (var loader = hostForPointDrag()) {
+            Object view = loader.loadClass("com.live2d.cubism.view.context.CEViewContext_ModelingView")
+                    .getConstructor()
+                    .newInstance();
+            Object edit = view.getClass().getField("edit").get(view);
+            Object model = edit.getClass().getField("model").get(edit);
+            Object mesh = model.getClass().getMethod("getArtMesh", String.class).invoke(model, "one");
+            Object form = mesh.getClass().getMethod("getCalculatedForm").invoke(mesh);
+            float[] positions = {-10f, 0f, 10f, 0f, 0f, 20f};
+            form.getClass().getField("positions").set(form, positions);
+            Object meshSource = mesh.getClass().getMethod("getSource").invoke(mesh);
+            Object coord = loader.loadClass("com.live2d.doc.CoordType")
+                    .getConstructor()
+                    .newInstance();
+            Class<?> baseType = loader.loadClass("com.live2d.cubism.doc.model.drawable.artMesh.MeshPointRef");
+            Class<?> exType = loader.loadClass("com.live2d.cubism.doc.model.drawable.artMesh.MeshPointRefEx");
+            Class<?> transformType = loader.loadClass("com.live2d.doc.selection.ITransformBetweenLocalAndCanvas");
+            Class<?> vectorType = loader.loadClass("com.live2d.graphics3d.type.GVector2");
+            // Models Cubism's morphTarget.aw and composite transform chain: non-null dst is mutated
+            // in-place without copying src, while null dst clones src before applying the diff.
+            Object blendShapeTransform = java.lang.reflect.Proxy.newProxyInstance(
+                    loader, new Class<?>[] {transformType}, (proxy, method, args) -> {
+                        float diffY = method.getName().equals("transformLocalToCanvas") ? 5f : -5f;
+                        Object dst = args[1];
+                        if (dst != null) {
+                            float dy = (float) vectorType.getMethod("getY").invoke(dst);
+                            vectorType.getMethod("setY", float.class).invoke(dst, dy + diffY);
+                            return dst;
+                        }
+                        float x = (float) vectorType.getMethod("getX").invoke(args[0]);
+                        float y = (float) vectorType.getMethod("getY").invoke(args[0]);
+                        return vectorType
+                                .getConstructor(float.class, float.class)
+                                .newInstance(x, y + diffY);
+                    });
+            Object base0 = baseType.getConstructor(
+                            meshSource.getClass(),
+                            int.class,
+                            float[].class,
+                            int.class,
+                            coord.getClass(),
+                            form.getClass())
+                    .newInstance(meshSource, 0, positions, 0, coord, form);
+            Object base1 = baseType.getConstructor(
+                            meshSource.getClass(),
+                            int.class,
+                            float[].class,
+                            int.class,
+                            coord.getClass(),
+                            form.getClass())
+                    .newInstance(meshSource, 1, positions, 0, coord, form);
+            Object ref0 = exType.getConstructor(baseType, transformType, form.getClass())
+                    .newInstance(base0, blendShapeTransform, form);
+            Object ref1 = exType.getConstructor(baseType, transformType, form.getClass())
+                    .newInstance(base1, blendShapeTransform, form);
+
+            NativeWarpAltMirrorBridge.install(true);
+            try (var participation = NativeArtMeshSymmetryBridge.service().participate()) {
+                NativeArtMeshSymmetryBridge.service().setEnabled(true);
+                assertFalse(NativeArtMeshSymmetryBridge.input(
+                        view, event(loader, mouse(loader, MouseEvent.MOUSE_PRESSED, 480, 400, 1))));
+                assertFalse(NativeArtMeshSymmetryBridge.input(
+                        view, event(loader, mouse(loader, MouseEvent.MOUSE_DRAGGED, 470, 410, 1))));
+
+                // Drag left vertex from canvas (-10, 5) to (-14, 8): delta (-4, +3) reflects to (+4, +3).
+                Object target0 =
+                        vectorType.getConstructor(float.class, float.class).newInstance(-14f, 8f);
+                com.live2d.cubism.view.context.action.U$b.writeArtMesh(ref0, target0, 1.0f);
+                assertEquals(-14f, positions[0], 1e-5f);
+                assertEquals(3f, positions[1], 1e-5f);
+                assertEquals(14f, positions[2], 1e-5f);
+                assertEquals(3f, positions[3], 1e-5f);
+
+                // Native move on selected counterpart in the same tick must be skipped instead of moving
+                // same-direction.
+                Object target1 =
+                        vectorType.getConstructor(float.class, float.class).newInstance(6f, 8f);
+                com.live2d.cubism.view.context.action.U$b.writeArtMesh(ref1, target1, 1.0f);
+                assertEquals(14f, positions[2], 1e-5f);
+                assertEquals(3f, positions[3], 1e-5f);
+            }
+        }
+    }
+
+    @Test
     void deformPathDragMirrorsArtMeshVerticesAndSkipsCounterpartOverwrite() throws Exception {
         try (var loader = hostForPointDrag()) {
             Object view = loader.loadClass("com.live2d.cubism.view.context.CEViewContext_ModelingView")

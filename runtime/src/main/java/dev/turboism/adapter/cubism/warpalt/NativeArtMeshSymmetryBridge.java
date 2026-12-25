@@ -805,15 +805,14 @@ public final class NativeArtMeshSymmetryBridge {
                 otherY = otherLocalY;
             } else {
                 Object src = prepareSrcVector(handles, scratch, localX, localY);
-                Object out = transformHandles.toCanvas.invokeExact(
-                        transform, src, scratch == null ? null : scratch.dst, index);
+                Object out = transformHandles.toCanvas.invokeExact(transform, src, (Object) null, index);
                 if (out == null) out = src;
                 currentX = (float) handles.vectorX.invokeExact(out);
                 currentY = (float) handles.vectorY.invokeExact(out);
 
                 Object otherSrc = prepareSrcVector(handles, scratch, otherLocalX, otherLocalY);
-                Object otherOut = transformHandles.toCanvas.invokeExact(
-                        transform, otherSrc, scratch == null ? null : scratch.dst, counterpart);
+                Object otherOut =
+                        transformHandles.toCanvas.invokeExact(transform, otherSrc, (Object) null, counterpart);
                 if (otherOut == null) otherOut = otherSrc;
                 otherX = (float) handles.vectorX.invokeExact(otherOut);
                 otherY = (float) handles.vectorY.invokeExact(otherOut);
@@ -838,16 +837,14 @@ public final class NativeArtMeshSymmetryBridge {
                 actualX = (float) handles.vectorX.invokeExact(target);
                 actualY = (float) handles.vectorY.invokeExact(target);
             } else {
-                Object localTarget = transformHandles.toLocal.invokeExact(
-                        transform, target, scratch == null ? null : scratch.dst, index);
+                Object localTarget = transformHandles.toLocal.invokeExact(transform, target, (Object) null, index);
                 if (localTarget == null) localTarget = target;
                 reqX = (float) handles.vectorX.invokeExact(localTarget);
                 reqY = (float) handles.vectorY.invokeExact(localTarget);
                 float blendedX = localX * (1.0f - weight) + reqX * weight;
                 float blendedY = localY * (1.0f - weight) + reqY * weight;
                 Object blendedSrc = prepareSrcVector(handles, scratch, blendedX, blendedY);
-                Object actualOut = transformHandles.toCanvas.invokeExact(
-                        transform, blendedSrc, scratch == null ? null : scratch.dst, index);
+                Object actualOut = transformHandles.toCanvas.invokeExact(transform, blendedSrc, (Object) null, index);
                 if (actualOut == null) actualOut = blendedSrc;
                 actualX = (float) handles.vectorX.invokeExact(actualOut);
                 actualY = (float) handles.vectorY.invokeExact(actualOut);
@@ -872,8 +869,8 @@ public final class NativeArtMeshSymmetryBridge {
                     nextLocalY = nextY;
                 } else {
                     Object nextSrc = prepareSrcVector(handles, scratch, nextX, nextY);
-                    Object nextLocal = transformHandles.toLocal.invokeExact(
-                            transform, nextSrc, scratch == null ? null : scratch.dst, counterpart);
+                    Object nextLocal =
+                            transformHandles.toLocal.invokeExact(transform, nextSrc, (Object) null, counterpart);
                     if (nextLocal == null) nextLocal = nextSrc;
                     nextLocalX = (float) handles.vectorX.invokeExact(nextLocal);
                     nextLocalY = (float) handles.vectorY.invokeExact(nextLocal);
@@ -1036,8 +1033,7 @@ public final class NativeArtMeshSymmetryBridge {
             ScratchVectors scratch = scratchVectors(handles);
             for (int i = 0; i < count; i++) {
                 Object src = prepareSrcVector(handles, scratch, positions[i * 2], positions[i * 2 + 1]);
-                Object out =
-                        transformHandles.toCanvas.invokeExact(transform, src, scratch == null ? null : scratch.dst, i);
+                Object out = transformHandles.toCanvas.invokeExact(transform, src, (Object) null, i);
                 if (out == null) out = src;
                 canvasPositions[i * 2] = (float) handles.vectorX.invokeExact(out);
                 canvasPositions[i * 2 + 1] = (float) handles.vectorY.invokeExact(out);
@@ -1093,10 +1089,7 @@ public final class NativeArtMeshSymmetryBridge {
         if (handles.vectorSetX == null || handles.vectorSetY == null) return null;
         ScratchVectors current = SCRATCH_VECTORS.get();
         if (current == null || current.vectorType != handles.vectorType) {
-            current = new ScratchVectors(
-                    handles.vectorType,
-                    handles.vectorCtor.invokeExact(0.0f, 0.0f),
-                    handles.vectorCtor.invokeExact(0.0f, 0.0f));
+            current = new ScratchVectors(handles.vectorType, handles.vectorCtor.invokeExact(0.0f, 0.0f));
             SCRATCH_VECTORS.set(current);
         }
         return current;
@@ -1113,7 +1106,7 @@ public final class NativeArtMeshSymmetryBridge {
         return vec;
     }
 
-    private record ScratchVectors(Class<?> vectorType, Object src, Object dst) {}
+    private record ScratchVectors(Class<?> vectorType, Object src) {}
 
     /**
      * Per-ref-class handles for zero-reflection point reads, writes, and counterpart construction.
