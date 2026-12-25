@@ -1,5 +1,6 @@
 package dev.turboism.shell;
 
+import dev.turboism.pluginmanagement.CoordinatedPluginUpdateService;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.update.UpdateManifestVerifier;
 import java.io.UncheckedIOException;
@@ -11,6 +12,7 @@ import java.net.http.HttpTimeoutException;
 import java.nio.file.AccessDeniedException;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeoutException;
@@ -88,6 +90,12 @@ final class UpdateFailureFormatter {
             return i18n.text(ERROR_UNKNOWN_KEY);
         }
         final Throwable cause = unwrap(failure);
+        final CoordinatedPluginUpdateService.CoordinatedUpdateException coordinated =
+                findCause(cause, CoordinatedPluginUpdateService.CoordinatedUpdateException.class);
+        if (coordinated != null) {
+            return ShellResultLocalizer.formatStructuredCode(i18n, coordinated.code())
+                    .orElseGet(() -> formatMessage(i18n, coordinated.getMessage()));
+        }
         if (hasCause(cause, SocketTimeoutException.class)
                 || hasCause(cause, HttpTimeoutException.class)
                 || hasCause(cause, TimeoutException.class)) {
@@ -108,8 +116,12 @@ final class UpdateFailureFormatter {
         return formatMessage(i18n, cause.getMessage());
     }
 
-    /** Returns a concise, user-facing failure reason extracted from a raw diagnostic message. */
+    /** Returns a concise, localized failure reason extracted from a raw diagnostic message. */
     static String formatMessage(final PluginLocalization i18n, final String rawMessage) {
+        final Optional<String> known = formatKnownMessage(i18n, rawMessage);
+        if (known.isPresent()) {
+            return known.get();
+        }
         if (rawMessage == null || rawMessage.isBlank()) {
             return i18n.text(ERROR_UNKNOWN_KEY);
         }
@@ -117,32 +129,50 @@ final class UpdateFailureFormatter {
         if (cleaned.isBlank()) {
             return i18n.text(ERROR_UNKNOWN_KEY);
         }
+        if (i18n.locale() != null && "en".equalsIgnoreCase(i18n.locale().getLanguage())) {
+            return cleaned;
+        }
+        return i18n.text(ERROR_UNKNOWN_KEY);
+    }
+
+    /**
+     * Matches known diagnostic patterns in a raw message and returns the localized explanation, or
+     * {@link Optional#empty()} when no known pattern matches so raw English text is never leaked.
+     */
+    static Optional<String> formatKnownMessage(final PluginLocalization i18n, final String rawMessage) {
+        if (rawMessage == null || rawMessage.isBlank()) {
+            return Optional.empty();
+        }
+        final String cleaned = stripTechnicalPrefixes(rawMessage);
+        if (cleaned.isBlank()) {
+            return Optional.empty();
+        }
         final String lower = cleaned.toLowerCase(Locale.ROOT);
         if (containsAny(lower, TIMEOUT_MARKERS)) {
-            return i18n.text(ERROR_TIMEOUT_KEY);
+            return Optional.of(i18n.text(ERROR_TIMEOUT_KEY));
         }
         if (containsAny(lower, BUSY_MARKERS)) {
-            return i18n.text(ERROR_BUSY_KEY);
+            return Optional.of(i18n.text(ERROR_BUSY_KEY));
         }
         if (containsAny(lower, DISK_SPACE_MARKERS)) {
-            return i18n.text(ERROR_DISK_SPACE_KEY);
+            return Optional.of(i18n.text(ERROR_DISK_SPACE_KEY));
         }
         if (containsAny(lower, PERMISSION_MARKERS)) {
-            return i18n.text(ERROR_PERMISSION_KEY);
+            return Optional.of(i18n.text(ERROR_PERMISSION_KEY));
         }
         if (containsAny(lower, CACHE_MARKERS)) {
-            return i18n.text(ERROR_CACHE_KEY);
+            return Optional.of(i18n.text(ERROR_CACHE_KEY));
         }
         if (containsAny(lower, VERIFICATION_MARKERS)) {
-            return i18n.text(ERROR_VERIFICATION_KEY);
+            return Optional.of(i18n.text(ERROR_VERIFICATION_KEY));
         }
         if (containsAny(lower, SERVER_MARKERS)) {
-            return i18n.text(ERROR_SERVER_KEY);
+            return Optional.of(i18n.text(ERROR_SERVER_KEY));
         }
         if (containsAny(lower, NETWORK_MARKERS)) {
-            return i18n.text(ERROR_NETWORK_KEY);
+            return Optional.of(i18n.text(ERROR_NETWORK_KEY));
         }
-        return cleaned;
+        return Optional.empty();
     }
 
     private static Throwable unwrap(final Throwable failure) {
@@ -157,14 +187,18 @@ final class UpdateFailureFormatter {
     }
 
     private static boolean hasCause(final Throwable failure, final Class<? extends Throwable> type) {
+        return findCause(failure, type) != null;
+    }
+
+    private static <T extends Throwable> T findCause(final Throwable failure, final Class<T> type) {
         Throwable current = failure;
         while (current != null) {
             if (type.isInstance(current)) {
-                return true;
+                return type.cast(current);
             }
             current = current.getCause();
         }
-        return false;
+        return null;
     }
 
     private static String stripTechnicalPrefixes(final String rawMessage) {

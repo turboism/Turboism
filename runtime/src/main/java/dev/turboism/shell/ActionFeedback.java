@@ -1,5 +1,6 @@
 package dev.turboism.shell;
 
+import dev.turboism.internal.core.CorePluginManagement.OperationResult;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import java.awt.BorderLayout;
 import java.awt.Color;
@@ -153,6 +154,36 @@ final class ActionFeedback extends JPanel {
     void showFailureMessage(final String formatKey, final String rawMessage, final Runnable onRetry) {
         final String reason = UpdateFailureFormatter.formatMessage(i18n, rawMessage);
         showError(formatError(formatKey, reason), onRetry);
+    }
+
+    /**
+     * Renders a structured {@link OperationResult} using {@link ShellResultLocalizer}: cancellations
+     * render in neutral idle tone, accepted results render in success tone, and rejected results
+     * render in error tone with an optional retry action.
+     */
+    void showOperationResult(final OperationResult result, final String failureFormatKey, final Runnable onRetry) {
+        if (ShellResultLocalizer.isCancellation(result)) {
+            showIdle(ShellResultLocalizer.formatCancellation(i18n, result));
+            return;
+        }
+        if (result != null && result.accepted()) {
+            showSuccess(ShellResultLocalizer.formatAccepted(i18n, result));
+            return;
+        }
+        final String reason = ShellResultLocalizer.formatRejected(i18n, result);
+        showError(formatError(failureFormatKey, reason), onRetry);
+    }
+
+    boolean isIdleTone() {
+        return tone == Tone.IDLE;
+    }
+
+    boolean isSuccessTone() {
+        return tone == Tone.SUCCESS;
+    }
+
+    boolean isErrorTone() {
+        return tone == Tone.ERROR;
     }
 
     void setCancelEnabled(final boolean enabled) {

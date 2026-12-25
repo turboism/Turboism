@@ -1285,11 +1285,7 @@ final class PluginManagementWindows {
     private void operationCompleted(final CorePluginManagement.OperationResult result) {
         setOperationBusy(false, null);
         if (pluginFeedback != null) {
-            if (result.accepted()) {
-                pluginFeedback.showSuccess(result.message());
-            } else {
-                pluginFeedback.showFailureMessage(PLUGINS_OPERATION_FAILED_KEY, result.message(), null);
-            }
+            pluginFeedback.showOperationResult(result, PLUGINS_OPERATION_FAILED_KEY, null);
         }
         refreshPlugins(true);
     }

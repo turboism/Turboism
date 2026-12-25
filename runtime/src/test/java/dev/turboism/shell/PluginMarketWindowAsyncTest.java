@@ -352,6 +352,135 @@ class PluginMarketWindowAsyncTest {
         }
     }
 
+    @Test
+    void pythonIncompatibilityRendersLocalizedGuidanceBannerAndEventDrivenRecheck() throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing dialog test requires a display");
+        final PluginLocalization zh = ShellResultLocalizerTest.loadLocalizationForTest(
+                "META-INF/turboism/i18n/messages_zh_Hans.properties", Locale.forLanguageTag("zh-Hans"));
+        final CatalogRelease pyRelease = new CatalogRelease(
+                "1.0.0",
+                "stable",
+                "Python automation release",
+                Instant.parse("2026-10-13T10:00:00Z"),
+                "workflow",
+                List.of("python"),
+                "[0.1.0,2.0.0)",
+                false,
+                List.of(),
+                List.of("windows-x64", "macos-arm64", "linux-x64"),
+                List.of(),
+                List.of(),
+                "https://github.com/turboism/pytool/releases/tag/v1.0.0",
+                Optional.empty(),
+                new CatalogArtifact(
+                        "application/zip",
+                        "pytool-1.0.0.zip",
+                        "https://example.invalid/py.zip",
+                        "0".repeat(64),
+                        "1".repeat(64),
+                        1024L),
+                false,
+                "python",
+                Optional.of(">=3.11"));
+        final CatalogPlugin pyPlugin = new CatalogPlugin(
+                "dev.turboism.pytool",
+                "pytool",
+                "Python Tool",
+                "Python automation plugin",
+                "official",
+                "Turboism",
+                "MIT",
+                "https://github.com/turboism/pytool",
+                "https://github.com/turboism/pytool/issues",
+                Map.of(),
+                List.of(pyRelease));
+        final PluginCatalog catalog = new PluginCatalog(
+                PluginCatalog.FORMAT, 2, 1L, Instant.now(), "0".repeat(64), "test-key", List.of(pyPlugin));
+        final var pyDetail = new dev.turboism.pluginmanagement.PluginReleaseCompatibility.CompatibilityDetail(
+                dev.turboism.pluginmanagement.PluginReleaseCompatibility.Rejection.PYTHON_VERSION,
+                dev.turboism.kernel.PythonInterpreterPreflight.CODE_RUNTIME_UNAVAILABLE,
+                Optional.of(">=3.11"),
+                Optional.empty(),
+                Optional.empty());
+        final var incompatibleStatus = new PluginMarketService.PluginMarketStatus(
+                PluginMarketService.StatusType.INCOMPATIBLE,
+                Optional.empty(),
+                Optional.of(pyRelease),
+                Optional.of("Raw English python not found"),
+                List.of(),
+                Optional.of(pyDetail));
+        final var snap =
+                new PluginMarketService.MarketSnapshot(catalog, List.of(), Map.of(pyPlugin.id(), incompatibleStatus));
+
+        try (var mgmt = new RuntimePluginManagementService(home, Optional::empty, List::of)) {
+            final var window = new PluginMarketWindow(zh, mgmt.marketService(), mgmt, Locale.forLanguageTag("zh-Hans"));
+            final JDialog[] dialogRef = new JDialog[1];
+            try {
+                SwingUtilities.invokeAndWait(() -> {
+                    dialogRef[0] = (JDialog) invokeReturn(window, "createDialog");
+                    final var model = get(window, "tableModel");
+                    invoke(model, "setSnapshot", PluginMarketService.MarketSnapshot.class, snap);
+                    set(window, "snapshot", snap);
+                    set(window, "selectedPlugin", pyPlugin);
+                    invoke(window, "updateDetailPane", CatalogPlugin.class, pyPlugin);
+
+                    final var banner = findByName(dialogRef[0], "market.python.guidance.banner", Component.class);
+                    assertTrue(banner != null, "Python guidance banner must render for PYTHON_VERSION rejection");
+                    final javax.swing.text.JTextComponent reason = findByName(
+                            dialogRef[0], "market.python.guidance.reason", javax.swing.text.JTextComponent.class);
+                    final javax.swing.text.JTextComponent paths = findByName(
+                            dialogRef[0], "market.python.guidance.paths", javax.swing.text.JTextComponent.class);
+                    final JButton guideBtn = findByName(dialogRef[0], "market.action.python-guide", JButton.class);
+                    final JButton recheckBtn = findByName(dialogRef[0], "market.action.recheck-python", JButton.class);
+
+                    assertTrue(reason != null && reason.getText().contains(">=3.11"));
+                    assertFalse(reason.getText().contains("Raw English"));
+                    assertTrue(paths != null && paths.getText().contains("TURBOISM_PYTHON_EXECUTABLE"));
+                    assertTrue(paths.getText().contains("python/runtime/"));
+                    assertTrue(guideBtn != null && guideBtn.isEnabled());
+                    assertTrue(recheckBtn != null && recheckBtn.isEnabled());
+                    assertEquals(zh.text("market.action.recheck-python"), recheckBtn.getText());
+
+                    // Verify cancellation uses neutral idle tone
+                    final ActionFeedback feedback = (ActionFeedback) get(window, "actionFeedback");
+                    invoke(
+                            window,
+                            "handleOperationResult",
+                            OperationResult.class,
+                            OperationResult.rejected("PLUGIN_DOWNLOAD_CANCELLED", "Download cancelled"));
+                    assertTrue(feedback.isIdleTone(), "Download cancellation must use neutral idle tone");
+                    assertFalse(feedback.isErrorTone());
+                    assertEquals(zh.text("market.status.cancelled"), feedback.statusText());
+
+                    // Trigger event-driven Re-check Python button
+                    recheckBtn.doClick();
+                });
+
+                final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+                final String[] status = new String[1];
+                while (System.nanoTime() < deadline) {
+                    SwingUtilities.invokeAndWait(() -> {
+                        final ActionFeedback feedback = (ActionFeedback) get(window, "actionFeedback");
+                        status[0] = feedback.statusText();
+                    });
+                    if (zh.text("market.python.recheck-complete").equals(status[0])) {
+                        break;
+                    }
+                    Thread.sleep(25);
+                }
+                assertEquals(
+                        zh.text("market.python.recheck-complete"),
+                        status[0],
+                        "Re-check Python should refresh snapshot and report localized completion");
+            } finally {
+                window.close();
+                if (dialogRef[0] != null) {
+                    SwingUtilities.invokeAndWait(() -> dialogRef[0].dispose());
+                }
+            }
+        }
+    }
+
     private static <T extends Component> T findByName(final Container root, final String name, final Class<T> type) {
         for (Component c : root.getComponents()) {
             if (name.equals(c.getName()) && type.isInstance(c)) {
