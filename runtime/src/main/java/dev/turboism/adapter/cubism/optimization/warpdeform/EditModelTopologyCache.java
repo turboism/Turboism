@@ -63,6 +63,7 @@ final class EditModelTopologyCache {
     long lastDirectLocalMeshEpoch;
     long lastTopologyMutationEpoch;
     long lastLocalDeformerEpoch;
+    long lastGlueMutationEpoch;
     long lastExternalMutationVersion;
     int emptyOrNullGMeshCount;
     int unsupportedDeformerCount;
@@ -87,6 +88,7 @@ final class EditModelTopologyCache {
     final WeakIdentityMap<Object, Integer> visibleMeshIndexByRef = new WeakIdentityMap<>();
     final WeakIdentityMap<Object, int[]> visibleMeshIndicesBySource = new WeakIdentityMap<>();
     int[] meshParentDeformerIdx;
+    int[][] deformerChildMeshes;
     boolean hasArtPaths;
     int[] artPathDeformerIdx;
 
@@ -95,6 +97,7 @@ final class EditModelTopologyCache {
     int[] glueMeshAVisibleIdx;
     int[] glueMeshBVisibleIdx;
     int[][] meshGlueAdjacency;
+    final WeakIdentityMap<Object, int[]> glueIndicesBySource = new WeakIdentityMap<>();
 
     // O(1) per-deformer baseline fingerprints (version stamps and weak form references only).
     WeakReference<Object>[] deformerSources;
@@ -143,6 +146,8 @@ final class EditModelTopologyCache {
     Thread skipThread;
     int remainingAppearanceChecks;
     boolean[] activeDirtyMeshes;
+    int[] activeDirtyMeshStampArray;
+    int activeDirtyMeshStamp;
 
     boolean matchesModel(final Object candidate) {
         return candidate != null && matchesWeakRef(modelRef, candidate);
@@ -188,12 +193,28 @@ final class EditModelTopologyCache {
         this.skipThread = thread;
         this.remainingAppearanceChecks = dirtyMeshes == null ? 0 : dirtyMeshes.length;
         this.activeDirtyMeshes = dirtyMeshes;
+        this.activeDirtyMeshStampArray = null;
+        this.activeDirtyMeshStamp = 0;
+    }
+
+    void armAppearanceSkip(
+            final Thread thread,
+            final int[] dirtyMeshStamp,
+            final int activeDirtyMeshStamp,
+            final int visibleMeshCount) {
+        this.skipThread = thread;
+        this.remainingAppearanceChecks = dirtyMeshStamp == null ? 0 : Math.max(0, visibleMeshCount);
+        this.activeDirtyMeshes = null;
+        this.activeDirtyMeshStampArray = dirtyMeshStamp;
+        this.activeDirtyMeshStamp = activeDirtyMeshStamp;
     }
 
     void disarmAppearanceSkip() {
         this.skipThread = null;
         this.remainingAppearanceChecks = 0;
         this.activeDirtyMeshes = null;
+        this.activeDirtyMeshStampArray = null;
+        this.activeDirtyMeshStamp = 0;
     }
 
     /** Returns true when structural model lists, DAG parent edges, visible meshes, and glues match. */
@@ -781,8 +802,28 @@ final class EditModelTopologyCache {
             visibleMeshSources[i] = toWeakRef(visibleSources.get(i));
         }
         meshParentDeformerIdx = new int[parentIndices.size()];
+        final int nDef = deformers == null ? 0 : deformers.length;
+        final int[] childMeshCounts = new int[nDef];
         for (int i = 0; i < parentIndices.size(); i++) {
-            meshParentDeformerIdx[i] = parentIndices.get(i);
+            final int pIdx = parentIndices.get(i);
+            meshParentDeformerIdx[i] = pIdx;
+            if (pIdx >= 0 && pIdx < nDef) {
+                childMeshCounts[pIdx]++;
+            }
+        }
+        deformerChildMeshes = new int[nDef][];
+        final int[] childMeshOffsets = new int[nDef];
+        for (int d = 0; d < nDef; d++) {
+            final int count = childMeshCounts[d];
+            if (count > 0) {
+                deformerChildMeshes[d] = new int[count];
+            }
+        }
+        for (int i = 0; i < meshParentDeformerIdx.length; i++) {
+            final int pIdx = meshParentDeformerIdx[i];
+            if (pIdx >= 0 && pIdx < nDef) {
+                deformerChildMeshes[pIdx][childMeshOffsets[pIdx]++] = i;
+            }
         }
 
         final Object affObj = (Object) h.modelGetAllAffecters.invokeExact(model);
@@ -791,6 +832,8 @@ final class EditModelTopologyCache {
         allAffectersGlue = true;
         glueMeshAVisibleIdx = new int[affecters.length];
         glueMeshBVisibleIdx = new int[affecters.length];
+        glueIndicesBySource.clear();
+        final IdentityHashMap<Object, List<Integer>> glueBySourceLists = new IdentityHashMap<>(affList.size());
         @SuppressWarnings({"unchecked", "rawtypes"}) // Generic array creation requires raw List[]
         final List<Integer>[] adj = new List[visibleMeshes.length];
         for (int i = 0; i < affList.size(); i++) {
@@ -803,6 +846,11 @@ final class EditModelTopologyCache {
                 continue;
             }
             final Object src = (Object) h.glueGetSource.invokeExact(aff);
+            if (src != null) {
+                glueBySourceLists
+                        .computeIfAbsent(src, unused -> new ArrayList<>(1))
+                        .add(i);
+            }
             final Object guidA = (Object) h.glueSourceGetMeshAGuid.invokeExact(src);
             final Object guidB = (Object) h.glueSourceGetMeshBGuid.invokeExact(src);
             final Integer idxA = visibleIndexByGuid.get(guidA);
@@ -821,6 +869,14 @@ final class EditModelTopologyCache {
                 }
                 adj[glueMeshBVisibleIdx[i]].add(i);
             }
+        }
+        for (final Map.Entry<Object, List<Integer>> entry : glueBySourceLists.entrySet()) {
+            final List<Integer> list = entry.getValue();
+            final int[] arr = new int[list.size()];
+            for (int k = 0; k < list.size(); k++) {
+                arr[k] = list.get(k);
+            }
+            glueIndicesBySource.put(entry.getKey(), arr);
         }
         meshGlueAdjacency = new int[visibleMeshes.length][];
         for (int i = 0; i < visibleMeshes.length; i++) {
@@ -1031,7 +1087,10 @@ final class EditModelTopologyCache {
 
     /** Detects versioned and unversioned in-place glue weight, bind-UID, and keyform intensity edits. */
     boolean isGlueDirty(final int i, final EditSubtreeHandles h) {
-        final EditSubtreeCompiledAccessors.HostOps acc = h.acc;
+        return isGlueDirty(i, h.acc);
+    }
+
+    boolean isGlueDirty(final int i, final EditSubtreeCompiledAccessors.HostOps acc) {
         final Object aff = deref(affecters[i]);
         if (aff == null) {
             return true;

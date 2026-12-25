@@ -582,6 +582,84 @@ public record WarpDeformEditTarget(HostArtifactDigest digest, String version, Li
         return DEFORMER_EPOCH_HOOK_OWNERS.contains(owner);
     }
 
+    /** Host internal name for {@code CGlue}. */
+    public static final String GLUE_OWNER = "com/live2d/cubism/doc/model/affecter/glue/CGlue";
+
+    /** Host internal name for {@code CGlueForm}. */
+    public static final String GLUE_FORM_OWNER = "com/live2d/cubism/doc/model/affecter/glue/CGlueForm";
+
+    /** JVM descriptor accepting {@code CGlueForm}. */
+    public static final String GLUE_FORM_PARAM_DESCRIPTOR = "(L" + GLUE_FORM_OWNER + ";)V";
+
+    /** Method name of {@code CGlue.setTargetArtMeshA}. */
+    public static final String SET_TARGET_ARTMESH_A_METHOD = "setTargetArtMeshA";
+
+    /** Method name of {@code CGlue.setTargetArtMeshB}. */
+    public static final String SET_TARGET_ARTMESH_B_METHOD = "setTargetArtMeshB";
+
+    /** JVM descriptor accepting {@code CArtMeshSource}. */
+    public static final String ART_MESH_SOURCE_PARAM_DESCRIPTOR = "(L" + ART_MESH_SOURCE_OWNER + ";)V";
+
+    /** Method name of {@code CGlueSource.setWeights}. */
+    public static final String SET_WEIGHTS_METHOD = "setWeights";
+
+    /** JVM descriptor accepting {@code float[]}. */
+    public static final String SET_FLOAT_ARRAY_DESCRIPTOR = "([F)V";
+
+    /** Method name of {@code CGlueSource.setBindVertexUids}. */
+    public static final String SET_BIND_VERTEX_UIDS_METHOD = "setBindVertexUids";
+
+    /** JVM descriptor accepting {@code long[]}. */
+    public static final String SET_LONG_ARRAY_DESCRIPTOR = "([J)V";
+
+    /** Method name of {@code CGlueSource.addBindVertex_forMeshEditor}. */
+    public static final String ADD_BIND_VERTEX_METHOD = "addBindVertex_forMeshEditor";
+
+    /** JVM descriptor of {@code CGlueSource.addBindVertex_forMeshEditor}. */
+    public static final String ADD_BIND_VERTEX_DESCRIPTOR =
+            "(L" + ART_MESH_SOURCE_OWNER + ";JFL" + ART_MESH_SOURCE_OWNER + ";JF)V";
+
+    /** Method name of {@code CGlueSource.removeBindVertex_forMeshEditor}. */
+    public static final String REMOVE_BIND_VERTEX_METHOD = "removeBindVertex_forMeshEditor";
+
+    /** JVM descriptor of {@code CGlueSource.removeBindVertex_forMeshEditor}. */
+    public static final String REMOVE_BIND_VERTEX_DESCRIPTOR =
+            "(L" + ART_MESH_SOURCE_OWNER + ";JL" + ART_MESH_SOURCE_OWNER + ";J)V";
+
+    /** Method name of {@code CGlueSource.resetAffects}. */
+    public static final String RESET_AFFECTS_METHOD = "resetAffects";
+
+    /** Method name of {@code CGlueSource.reinitInstance}. */
+    public static final String REINIT_INSTANCE_METHOD = "reinitInstance";
+
+    /** JVM descriptor accepting {@code ACParameterControllable}. */
+    public static final String CONTROLLABLE_PARAM_DESCRIPTOR = "(L" + AC_PARAMETER_CONTROLLABLE_OWNER + ";)V";
+
+    /** Method name of {@code CGlueForm.setIntensity}. */
+    public static final String SET_INTENSITY_METHOD = "setIntensity";
+
+    /** Method name of {@code CGlueForm.blend}. */
+    public static final String GLUE_FORM_BLEND_METHOD = "blend";
+
+    /** JVM descriptor of {@code CGlueForm.blend(IBlendable, float)}. */
+    public static final String GLUE_FORM_BLEND_DESCRIPTOR = "(Lcom/live2d/core/IBlendable;F)V";
+
+    /** Method name of {@code CGlueForm.interpolate}. */
+    public static final String GLUE_FORM_INTERPOLATE_METHOD = "interpolate";
+
+    /** JVM descriptor of {@code CGlueForm.interpolate(KeyformGridSource, List)}. */
+    public static final String GLUE_FORM_INTERPOLATE_DESCRIPTOR =
+            "(Lcom/live2d/cubism/doc/model/interpolator/KeyformGridSource;Ljava/util/List;)V";
+
+    /** Set of host owners whose woven hooks maintain {@code localGlueEpoch}. */
+    static final Set<String> GLUE_EPOCH_HOOK_OWNERS =
+            Set.of(ACFORM_OWNER, GLUE_OWNER, GLUE_SOURCE_OWNER, GLUE_FORM_OWNER);
+
+    /** Returns whether {@code owner} contributes to glue local epoch gating. */
+    static boolean isGlueEpochHookOwner(final String owner) {
+        return GLUE_EPOCH_HOOK_OWNERS.contains(owner);
+    }
+
     /** Host internal name for Cubism 5.3+ Bezier drag helper {@code extension/a/d}. */
     public static final String EXTENSION_BEZIER_EVAL_OWNER = OptimizationHostNames.extensionBezierEvalOwnerDefault();
 
