@@ -400,8 +400,7 @@ public final class HistoryPanelService {
         final HistoryTarget target = detail.targets().get(0);
         final Optional<IconSpec> icon = iconFor(target.type());
         final Optional<String> displayName = target.displayName().filter(name -> !name.isBlank());
-        final boolean vertexMove = change.operation() == HistoryChange.Operation.SET
-                && change.property().filter(PROPERTY_VERTEX_POSITIONS::equals).isPresent();
+        final boolean vertexMove = isVertexMoveChange(change, detail.targets());
         final boolean controlPointMove = isControlPointChange(change, detail.targets());
         final Optional<String> action = vertexMove
                 ? Optional.of(localization.text("history.entry.action.vertex-move"))
@@ -421,7 +420,9 @@ public final class HistoryPanelService {
             return Optional.empty();
         }
         final String actionKey;
-        if (detail.changes().stream().allMatch(change -> isSetProperty(change, PROPERTY_VERTEX_POSITIONS))) {
+        if (detail.changes().stream()
+                .allMatch(change -> isSetProperty(change, PROPERTY_VERTEX_POSITIONS)
+                        || isSetProperty(change, PROPERTY_KEYFORM_POSITIONS_BATCH))) {
             actionKey = "history.entry.action.vertex-move";
         } else if (detail.changes().stream()
                 .allMatch(change -> isSetProperty(change, PROPERTY_VERTEX_SELECTION)
@@ -501,8 +502,7 @@ public final class HistoryPanelService {
         if (subject.isEmpty()) {
             return Optional.empty();
         }
-        final boolean vertexMove = change.operation() == HistoryChange.Operation.SET
-                && change.property().filter(PROPERTY_VERTEX_POSITIONS::equals).isPresent();
+        final boolean vertexMove = isVertexMoveChange(change, targets);
         final Optional<String> action =
                 vertexMove ? Optional.of(localization.text("history.entry.action.vertex-move")) : richAction(change);
         if (action.isEmpty()) {
@@ -675,12 +675,23 @@ public final class HistoryPanelService {
         // single-subject group — exactly one change naming the shared fact. Aggregated groups
         // still headline their localized fallback alone.
         final boolean hoisted = detail.group().isEmpty() || detail.changes().size() == 1;
-        final Optional<String> semanticChange = labelOnly || !hoisted || named
-                ? Optional.empty()
-                : detail.changes().stream()
-                        .map(change -> change(detail, change))
-                        .flatMap(Optional::stream)
-                        .findFirst();
+        final Optional<String> semanticChange;
+        if (labelOnly || !hoisted) {
+            semanticChange = Optional.empty();
+        } else if (named) {
+            semanticChange = detail.detailLevel() == HistoryAction.DetailLevel.FULL
+                            && detail.changes().size() > 1
+                    ? detail.changes().stream()
+                            .map(change -> namedSemanticAction(detail, change))
+                            .flatMap(Optional::stream)
+                            .findFirst()
+                    : Optional.empty();
+        } else {
+            semanticChange = detail.changes().stream()
+                    .map(change -> change(detail, change))
+                    .flatMap(Optional::stream)
+                    .findFirst();
+        }
         final StringBuilder result = new StringBuilder(semanticChange.orElseGet(() -> fallbackHeadline(detail)));
         if (detail.detailLevel() != HistoryAction.DetailLevel.PARTIAL) {
             result.append(LABEL_SEPARATOR)
@@ -762,6 +773,23 @@ public final class HistoryPanelService {
                 .flatMap(Optional::stream)
                 .filter(name -> !name.isBlank())
                 .collect(java.util.stream.Collectors.joining(TARGET_NAME_SEPARATOR));
+    }
+
+    private Optional<String> namedSemanticAction(final HistoryEntryDetail detail, final HistoryChange change) {
+        if (isVertexMoveChange(change, detail.targets())) {
+            return Optional.of(localization.text("history.entry.action.vertex-move"));
+        }
+        if (isControlPointChange(change, detail.targets())) {
+            return Optional.of(localization.text(CONTROL_POINT_EDIT_KEY));
+        }
+        return richAction(change);
+    }
+
+    private static boolean isVertexMoveChange(final HistoryChange change, final List<HistoryTarget> targets) {
+        return isSetProperty(change, PROPERTY_VERTEX_POSITIONS)
+                || (isSetProperty(change, PROPERTY_KEYFORM_POSITIONS_BATCH)
+                        && !targets.isEmpty()
+                        && targets.stream().allMatch(target -> ART_MESH_TYPE.equals(target.type())));
     }
 
     private static boolean isControlPointChange(final HistoryChange change, final List<HistoryTarget> targets) {
