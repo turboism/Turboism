@@ -32,7 +32,7 @@ import java.util.Set;
 import java.util.function.Supplier;
 
 /**
- * Exposes Cubism 5.1+ MotionSync settings inspection, transaction-eligible modeling settings
+ * Exposes Cubism 5.0.00+ MotionSync settings inspection, transaction-eligible modeling settings
  * replacement, and non-dialog programmatic animation timeline baking through cohesive MCP tools.
  *
  * <p>Modeling-versus-animation Undo boundary: {@link #OP_REPLACE} mutates the active model's
@@ -147,8 +147,6 @@ final class McpMotionSyncDomain {
     McpToolCatalog tools() {
         final List<String> allVersions =
                 ReviewedVersions.since("5.0.00").stream().sorted().toList();
-        final List<String> versions =
-                ReviewedVersions.since("5.1.00").stream().sorted().toList();
         final List<String> analyzedVersions =
                 ReviewedVersions.since("5.2.00").stream().sorted().toList();
         return McpToolCatalog.of(List.of(
@@ -158,15 +156,15 @@ final class McpMotionSyncDomain {
                         true,
                         McpVersionSupport.exact(
                                 "cubism.editor-model.motion-sync.read",
-                                versions,
+                                allVersions,
                                 List.of(
                                         McpVersionSupport.OperationSupport.available(
                                                 "read",
                                                 McpOperationEffect.READ,
                                                 true,
                                                 McpVersionSupport.UndoVerification.NOT_APPLICABLE,
-                                                versions,
-                                                "Reads active model MotionSync settings on Cubism 5.1.00+ with a fresh state token."))),
+                                                allVersions,
+                                                "Reads active model MotionSync settings on Cubism 5.0.00+ with a fresh state token."))),
                         execution,
                         this::prepareRead,
                         this::snapshotRead,
@@ -178,21 +176,21 @@ final class McpMotionSyncDomain {
                                 true,
                                 McpVersionSupport.exact(
                                         "cubism.editor-model.motion-sync.write",
-                                        versions,
+                                        allVersions,
                                         List.of(
                                                 McpVersionSupport.OperationSupport.available(
                                                         OP_REPLACE,
                                                         McpOperationEffect.UNDOABLE_WRITE,
                                                         true,
                                                         McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
-                                                        versions,
+                                                        allVersions,
                                                         "Replaces active model MotionSync settings and joins active authoring transactions."),
                                                 McpVersionSupport.OperationSupport.available(
                                                         OP_BAKE,
                                                         McpOperationEffect.UNDOABLE_WRITE,
                                                         false,
                                                         McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
-                                                        versions,
+                                                        allVersions,
                                                         "Analyzes an authorized WAV audio grant with Cubism's MotionSync engine and "
                                                                 + "optionally bakes curves into an animation scene without opening UI dialogs. "
                                                                 + "Standalone animation-timeline Undo write (not modeling-transaction eligible: "
@@ -987,7 +985,7 @@ final class McpMotionSyncDomain {
                 READ,
                 "Read MotionSync Settings",
                 "Reads the active model's MotionSync settings (CMotionSyncSettingSourceSet) on Cubism "
-                        + "5.1.00–5.3.05 and returns a fresh state token for turboism.motion_sync.apply.",
+                        + "5.0.00–5.3.05 and returns a fresh state token for turboism.motion_sync.apply.",
                 object(Map.of(), List.of()),
                 readOutputSchema());
     }
@@ -1010,7 +1008,7 @@ final class McpMotionSyncDomain {
                 "Replace or Bake MotionSync Settings",
                 "Replaces MotionSync settings (operation='replace') or runs non-dialog MotionSync analysis "
                         + "and curve baking from an authorized WAV grant (operation='bake') on Cubism "
-                        + "5.1.00–5.3.05. All parameter IDs are validated against the active model before "
+                        + "5.0.00–5.3.05. All parameter IDs are validated against the active model before "
                         + "mutation. Requires a fresh expectedState token from turboism.motion_sync.read.",
                 inputSchema,
                 applyOutputSchema());
