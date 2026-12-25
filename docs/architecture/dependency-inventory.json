@@ -1141,6 +1141,10 @@
       ],
       [
         "dev.turboism.shell",
+        "dev.turboism.kernel"
+      ],
+      [
+        "dev.turboism.shell",
         "dev.turboism.keybinding"
       ],
       [

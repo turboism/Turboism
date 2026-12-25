@@ -1453,7 +1453,7 @@ class FrameworkUpdatesWindowTest {
                 f.window.pluginTable().setRowSelectionInterval(2, 2);
                 return null;
             });
-            await(() -> f.window.releaseNotesPane().getText().contains("Third-party plugin (catalog unmanaged)"));
+            await(() -> f.window.releaseNotesPane().getText().contains("updates.plugins.note.third_party_unmanaged"));
             assertTrue(
                     edt(() -> f.window.releaseNotesPane().getText()).contains("updates.plugins.status.not_official"));
 
@@ -1461,7 +1461,10 @@ class FrameworkUpdatesWindowTest {
                 f.window.pluginTable().setRowSelectionInterval(3, 3);
                 return null;
             });
-            await(() -> f.window.releaseNotesPane().getText().contains("does not support target framework API"));
+            await(() -> f.window
+                    .releaseNotesPane()
+                    .getText()
+                    .contains("updates.plugins.note.target_api_incompatible_generic"));
             assertTrue(edt(() -> f.window.releaseNotesPane().getText())
                     .contains("updates.plugins.status.target_incompatible"));
 
@@ -1469,7 +1472,8 @@ class FrameworkUpdatesWindowTest {
                 f.window.pluginTable().setRowSelectionInterval(4, 4);
                 return null;
             });
-            await(() -> f.window.releaseNotesPane().getText().contains("requires target API only"));
+            await(() ->
+                    f.window.releaseNotesPane().getText().contains("updates.plugins.note.future_only_rollback_unsafe"));
             assertTrue(edt(() -> f.window.releaseNotesPane().getText()).contains("updates.plugins.status.future_only"));
             assertEquals(0, remoteNotesCalls.get());
         }
@@ -1545,6 +1549,21 @@ class FrameworkUpdatesWindowTest {
             await(() -> f.window.releaseNotesPane().getText().contains("Range change between"));
             assertTrue(requestedRange.get().contains("->"));
             assertTrue(f.window.releaseNotesPane().getText().contains("Range change between"));
+        }
+    }
+
+    @Test
+    void pendingReviewCoordinatedUpdateExceptionFormatsWithoutRawPrefix() throws Exception {
+        try (Fixture f = new Fixture(target -> {
+            throw new CoordinatedPluginUpdateService.CoordinatedUpdateException(
+                    CoordinatedPluginUpdateService.CoordinatedUpdateException.CODE_PENDING_REVIEW_REQUIRED,
+                    "Pending plugin changes require review before coordinated update");
+        })) {
+            await(() -> f.window.currentPlanState() == FrameworkUpdatesWindow.PlanState.PLAN_FAILED);
+            final String detail = edt(f.window::currentDetailText);
+            assertTrue(detail.contains("updates.error.pending_review"), detail);
+            assertFalse(detail.contains("PLUGIN_PENDING_REVIEW_REQUIRED"), detail);
+            assertFalse(detail.contains("Pending plugin changes require review"), detail);
         }
     }
 

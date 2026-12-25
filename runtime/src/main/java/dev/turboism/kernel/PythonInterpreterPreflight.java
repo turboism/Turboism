@@ -63,7 +63,9 @@ public final class PythonInterpreterPreflight {
         } catch (IllegalArgumentException invalidSpec) {
             return CheckResult.rejected(
                     CODE_VERSION_INCOMPATIBLE,
-                    "Invalid python.requiresPython specifier '" + specText + "': " + invalidSpec.getMessage());
+                    "Invalid python.requiresPython specifier '" + specText + "': " + invalidSpec.getMessage(),
+                    specText,
+                    null);
         }
         final Path home = turboismHome != null
                 ? turboismHome
@@ -72,14 +74,18 @@ public final class PythonInterpreterPreflight {
         if (!config.enabled() || config.pythonExecutable().isEmpty()) {
             return CheckResult.rejected(
                     CODE_RUNTIME_UNAVAILABLE,
-                    "Python runtime is not configured to satisfy plugin requiresPython constraint '" + specText + "'.");
+                    "Python runtime is not configured to satisfy plugin requiresPython constraint '" + specText + "'.",
+                    specText,
+                    null);
         }
         final Optional<String> version =
                 probeInterpreterVersion(config.pythonExecutable().orElseThrow());
         if (version.isEmpty()) {
             return CheckResult.rejected(
                     CODE_VERSION_UNAVAILABLE,
-                    "Unable to determine CPython interpreter version to satisfy requiresPython '" + specText + "'.");
+                    "Unable to determine CPython interpreter version to satisfy requiresPython '" + specText + "'.",
+                    specText,
+                    null);
         }
         return evaluateVersion(spec, version.orElseThrow());
     }
@@ -106,14 +112,23 @@ public final class PythonInterpreterPreflight {
         } catch (IllegalArgumentException invalidSpec) {
             return CheckResult.rejected(
                     CODE_VERSION_INCOMPATIBLE,
-                    "Invalid python.requiresPython specifier '" + specText + "': " + invalidSpec.getMessage());
+                    "Invalid python.requiresPython specifier '" + specText + "': " + invalidSpec.getMessage(),
+                    specText,
+                    null);
         }
         if (interpreterVersion.isEmpty() || interpreterVersion.orElseThrow().isBlank()) {
             return CheckResult.rejected(
                     CODE_RUNTIME_UNAVAILABLE,
-                    "Python runtime is not configured to satisfy plugin requiresPython constraint '" + specText + "'.");
+                    "Python runtime is not configured to satisfy plugin requiresPython constraint '" + specText + "'.",
+                    specText,
+                    null);
         }
         return evaluateVersion(spec, interpreterVersion.orElseThrow().trim());
+    }
+
+    /** Clears the cached interpreter version probes so the next explicit check probes freshly. */
+    public static void clearVersionCache() {
+        VERSION_CACHE.clear();
     }
 
     private static CheckResult evaluateVersion(final PythonVersionSpec spec, final String rawVersion) {
@@ -127,7 +142,9 @@ public final class PythonInterpreterPreflight {
                             + rawVersion
                             + "' while checking requiresPython '"
                             + spec
-                            + "'.");
+                            + "'.",
+                    spec.toString(),
+                    rawVersion);
         }
         if (!matches) {
             return CheckResult.rejected(
@@ -136,7 +153,9 @@ public final class PythonInterpreterPreflight {
                             + rawVersion
                             + " does not satisfy plugin requiresPython constraint '"
                             + spec
-                            + "'.");
+                            + "'.",
+                    spec.toString(),
+                    rawVersion);
         }
         return CheckResult.ok();
     }
@@ -225,15 +244,57 @@ public final class PythonInterpreterPreflight {
      * @param compatible {@code true} when the plugin may proceed to staging/install
      * @param code machine-readable status or rejection code
      * @param message human-readable diagnostic message
+     * @param requiredSpec optional {@code requiresPython} specifier that failed validation
+     * @param detectedVersion optional detected CPython version string when available
      */
-    public record CheckResult(boolean compatible, String code, String message) {
+    public record CheckResult(
+            boolean compatible,
+            String code,
+            String message,
+            Optional<String> requiredSpec,
+            Optional<String> detectedVersion) {
+
+        /**
+         * Canonical compact constructor normalizing optional metadata fields.
+         *
+         * @param compatible {@code true} when the plugin may proceed to staging/install
+         * @param code machine-readable status or rejection code
+         * @param message human-readable diagnostic message
+         * @param requiredSpec optional {@code requiresPython} specifier
+         * @param detectedVersion optional detected CPython version string
+         */
+        public CheckResult {
+            requiredSpec = requiredSpec == null ? Optional.empty() : requiredSpec;
+            detectedVersion = detectedVersion == null ? Optional.empty() : detectedVersion;
+        }
+
+        /**
+         * Backwards-compatible constructor omitting structured specifier and version metadata.
+         *
+         * @param compatible {@code true} when the plugin may proceed to staging/install
+         * @param code machine-readable status or rejection code
+         * @param message human-readable diagnostic message
+         */
+        public CheckResult(final boolean compatible, final String code, final String message) {
+            this(compatible, code, message, Optional.empty(), Optional.empty());
+        }
 
         static CheckResult ok() {
-            return new CheckResult(true, "OK", "");
+            return new CheckResult(true, "OK", "", Optional.empty(), Optional.empty());
         }
 
         static CheckResult rejected(final String code, final String message) {
-            return new CheckResult(false, code, message);
+            return new CheckResult(false, code, message, Optional.empty(), Optional.empty());
+        }
+
+        static CheckResult rejected(
+                final String code, final String message, final String requiredSpec, final String detectedVersion) {
+            return new CheckResult(
+                    false,
+                    code,
+                    message,
+                    Optional.ofNullable(requiredSpec).filter(v -> !v.isBlank()),
+                    Optional.ofNullable(detectedVersion).filter(v -> !v.isBlank()));
         }
     }
 }

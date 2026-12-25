@@ -843,7 +843,7 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
 
     private String formatCompatibilityNotes(final PluginUpdateRow row) {
         final String status = statusText(row.status());
-        final String explanation = row.explanation();
+        final String explanation = ShellResultLocalizer.formatCoordinatedUpdateNote(i18n, row);
         if (explanation == null || explanation.isBlank()) {
             return "### " + status;
         }
@@ -963,7 +963,10 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
                                     if (!closed && activeJob == job) render();
                                 });
                             });
-                    if (!result.succeeded()) throw new IllegalStateException(result.message());
+                    if (!result.succeeded()) {
+                        throw new CoordinatedPluginUpdateService.CoordinatedUpdateException(
+                                result.code(), result.message());
+                    }
                     job.prepared = List.copyOf(result.prepared());
                     if (job.prepared.size() != selected) throw new IllegalStateException("Incomplete plugin batch");
                 }
@@ -1050,7 +1053,10 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
                             batch,
                             FrameworkBuildInfo.parseApiVersion(certifiedVersion),
                             plugins == null ? List.of() : List.copyOf(plugins.plugins()));
-                    if (!result.succeeded()) throw new IllegalStateException(result.message());
+                    if (!result.succeeded()) {
+                        throw new CoordinatedPluginUpdateService.CoordinatedUpdateException(
+                                result.code(), result.message());
+                    }
                 }
                 pluginCommitSucceeded = !batch.isEmpty();
                 if (job.framework) {
