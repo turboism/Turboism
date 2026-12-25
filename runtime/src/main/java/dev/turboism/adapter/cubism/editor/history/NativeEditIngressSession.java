@@ -375,7 +375,6 @@ public final class NativeEditIngressSession implements AutoCloseable {
         }
     }
 
-    @SuppressWarnings("ReferenceEquality")
     private void handleNativeManagerEvent(
             final NativeUndoManagerBridge.DrainedEvent event, final BindingRequest activeRequest) {
         Object primary;

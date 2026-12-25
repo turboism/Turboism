@@ -48,13 +48,20 @@ public final class EditorHistoryIngressSelectorContract {
      */
     public static final String MODELING_EDIT_ENTRY_ALIAS = "cubism.editor-model.edit-mode.begin";
 
+    /** Verified {@code CUndoManager.addEdit(ACUndoable)} hook selector alias. */
     public static final String MANAGER_ADD_EDIT_ALIAS = "cubism.editor-history.manager.add-edit";
+    /** Verified {@code CUndoManager.undo()} hook selector alias. */
     public static final String MANAGER_UNDO_ALIAS = "cubism.editor-history.manager.undo";
+    /** Verified {@code CUndoManager.redo()} hook selector alias. */
     public static final String MANAGER_REDO_ALIAS = "cubism.editor-history.manager.redo";
+    /** Verified {@code CUndoManager.clear()} hook selector alias. */
     public static final String MANAGER_CLEAR_ALIAS = "cubism.editor-history.manager.clear";
+    /** Verified {@code CUndoManager.revert()} hook selector alias. */
     public static final String MANAGER_REVERT_ALIAS = "cubism.editor-history.manager.revert";
+    /** Verified {@code CUndoManager.undoRedoTo(int)} hook selector alias. */
     public static final String MANAGER_UNDO_REDO_TO_ALIAS = "cubism.editor-history.manager.move-to";
 
+    /** Complete set of verified {@code CUndoManager} state-mutating hook selector aliases. */
     public static final Set<String> MANAGER_HOOK_ALIASES = Set.of(
             MANAGER_ADD_EDIT_ALIAS,
             MANAGER_UNDO_ALIAS,
