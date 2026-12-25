@@ -105,6 +105,32 @@ class RuntimeEventBrokerTest {
     }
 
     @Test
+    void hasExactObserversForIgnoresSupertypeSubscriptionsAndTracksExactRoutes() {
+        final RuntimeScheduler scheduler = scheduler();
+        final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+        final RuntimeEventBroker.Owner owner = broker.admit("exact-demand-owner");
+        owner.activate();
+
+        assertFalse(broker.hasExactObserversFor(SubTestEvent.class));
+
+        final Registration parentReg = broker.subscribe(owner.key(), ParentTestEvent.class, ignored -> {});
+        final Registration rootReg = broker.subscribe(owner.key(), TurboismEvent.class, ignored -> {});
+        assertTrue(broker.hasObserversFor(SubTestEvent.class));
+        assertFalse(
+                broker.hasExactObserversFor(SubTestEvent.class),
+                "supertype subscriptions must not satisfy hasExactObserversFor");
+
+        final Registration exactReg = broker.subscribe(owner.key(), SubTestEvent.class, ignored -> {});
+        assertTrue(broker.hasExactObserversFor(SubTestEvent.class));
+
+        exactReg.close();
+        assertFalse(broker.hasExactObserversFor(SubTestEvent.class));
+        parentReg.close();
+        rootReg.close();
+        scheduler.shutdown();
+    }
+
+    @Test
     void subscriptionDemandListenerNotifiesOnSubscribeUnsubscribeAndOwnerClose() {
         final RuntimeScheduler scheduler = scheduler();
         final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
@@ -838,6 +864,49 @@ class RuntimeEventBrokerTest {
                         .findFirst()
                         .orElseThrow()
                         .owner());
+        scheduler.shutdown();
+    }
+
+    @Test
+    void publishRuntimeSyncRunsOnCallerThreadIsolatesFailuresHonorsUnloadBarrierAndDiagnosesSlowSubscribers() {
+        final List<RuntimeEventBroker.DeliveryDiagnostic> diagnostics = new CopyOnWriteArrayList<>();
+        final RuntimeScheduler scheduler = scheduler();
+        final RuntimeEventBroker broker =
+                new RuntimeEventBroker(scheduler, 64, diagnostics::add, ignored -> {}, Duration.ofMillis(30));
+        final RuntimeEventBroker.Owner failingOwner = broker.admit("dev.example.sync-failing");
+        final RuntimeEventBroker.Owner slowOwner = broker.admit("dev.example.sync-slow");
+        final RuntimeEventBroker.Owner closedOwner = broker.admit("dev.example.sync-closed");
+        final List<String> order = new ArrayList<>();
+        final AtomicReference<Thread> observedThread = new AtomicReference<>();
+
+        broker.subscribe(failingOwner.key(), TestEvent.class, event -> {
+            order.add("failing:" + event.value());
+            throw new IllegalStateException("boom");
+        });
+        broker.subscribe(slowOwner.key(), TestEvent.class, event -> {
+            observedThread.set(Thread.currentThread());
+            sleepQuietly(50L);
+            order.add("slow:" + event.value());
+        });
+        broker.subscribe(closedOwner.key(), TestEvent.class, event -> order.add("closed:" + event.value()));
+
+        failingOwner.activate();
+        slowOwner.activate();
+        closedOwner.activate();
+        closedOwner.beginClosing();
+
+        broker.publishRuntimeSync(new TestEvent("sync-before"));
+        order.add("after-publish");
+
+        assertSame(Thread.currentThread(), observedThread.get());
+        assertEquals(List.of("failing:sync-before", "slow:sync-before", "after-publish"), order);
+        assertTrue(diagnostics.stream()
+                .anyMatch(
+                        diagnostic -> diagnostic.code() == RuntimeEventBroker.DeliveryDiagnostic.Code.SUBSCRIBER_FAILED
+                                && diagnostic.owner().equals(failingOwner.key())));
+        assertTrue(diagnostics.stream()
+                .anyMatch(diagnostic -> diagnostic.code() == RuntimeEventBroker.DeliveryDiagnostic.Code.SUBSCRIBER_SLOW
+                        && diagnostic.owner().equals(slowOwner.key())));
         scheduler.shutdown();
     }
 

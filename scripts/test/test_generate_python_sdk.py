@@ -1216,6 +1216,13 @@ class GeneratePythonSdkTest(unittest.TestCase):
         # Read-only overrides with verb prefixes
         self.assertTrue(
             classify(
+                "dev/turboism/sdk/cubism/model/BlendShapeOperations",
+                "editBaseParameters",
+                "(F)Ljava/util/Map;",
+            )
+        )
+        self.assertTrue(
+            classify(
                 model_cls.name, "editLevel", "()Ldev/turboism/sdk/cubism/model/ModelEditLevel;"
             )
         )

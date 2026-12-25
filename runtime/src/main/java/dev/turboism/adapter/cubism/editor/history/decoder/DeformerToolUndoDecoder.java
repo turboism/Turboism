@@ -2,18 +2,16 @@ package dev.turboism.adapter.cubism.editor.history.decoder;
 
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorHistorySemanticSelectorContract;
-import dev.turboism.sdk.cubism.history.HistoryAction;
-import dev.turboism.sdk.cubism.history.HistoryChange;
 import dev.turboism.sdk.cubism.history.HistoryEditContext;
-import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import dev.turboism.sdk.cubism.history.HistoryOrigin;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
 /**
  * Decodes verified auto-face, auto-yure, and deformer original-shape undo entries using passive
- * getters only.
+ * getters and read-only field access only.
  */
 final class DeformerToolUndoDecoder implements NativeHistoryDecoder {
 
@@ -24,15 +22,54 @@ final class DeformerToolUndoDecoder implements NativeHistoryDecoder {
     private static final String AUTO_YURE_MANAGER_CLASS = "cubism.editor-history.semantic.auto-yure-manager.class";
     private static final String AUTO_YURE_MANAGER_DEFORMER =
             "cubism.editor-history.semantic.auto-yure-manager.deformer";
+    private static final String AUTO_YURE_MANAGER_UNDO_STATUS =
+            "cubism.editor-history.semantic.auto-yure-manager.undo-status";
+    private static final String AUTO_YURE_MANAGER_REDO_STATUS =
+            "cubism.editor-history.semantic.auto-yure-manager.redo-status";
+    private static final String AUTO_YURE_MANAGER_PARAMETER =
+            "cubism.editor-history.semantic.auto-yure-manager.parameter";
     private static final String WARP_DEFORMER_SOURCE = "cubism.editor-history.semantic.warp-deformer.source";
+    private static final String PARAMETER_ID = "cubism.editor-model.parameter.id";
+    private static final String ID_VALUE = "cubism.editor-model.id.value";
+    private static final String AUTO_YURE_CONFIG_SYNC = "cubism.editor-model.auto-yure-config.sync-left-right";
+    private static final String AUTO_YURE_CONFIG_ROOT_DIR = "cubism.editor-model.auto-yure-config.root-direction";
+    private static final String AUTO_YURE_CONFIG_FLIP = "cubism.editor-model.auto-yure-config.flip";
 
     private static final String AUTO_YURE_STATUS_CLASS = "cubism.editor-history.semantic.auto-yure-status.class";
     private static final String AUTO_YURE_STATUS_PARAM = "cubism.editor-history.semantic.auto-yure-status.parameter";
+    private static final String AUTO_YURE_STATUS_UNDO_CONFIG =
+            "cubism.editor-history.semantic.auto-yure-status.undo-config";
+    private static final String AUTO_YURE_STATUS_REDO_CONFIG =
+            "cubism.editor-history.semantic.auto-yure-status.redo-config";
+    private static final String AUTO_YURE_STATUS_TARGET_EXTENSIONS =
+            "cubism.editor-history.semantic.auto-yure-status.target-extensions";
+    private static final String AUTO_YURE_STATUS_CONFIG_ENTRIES =
+            "cubism.editor-history.semantic.auto-yure-status-config.entries";
+    private static final String AUTO_YURE_STATUS_CONFIG_ENABLED =
+            "cubism.editor-history.semantic.auto-yure-status-config.enabled";
+    private static final String AUTO_YURE_STATUS_CONFIG_SYNC =
+            "cubism.editor-history.semantic.auto-yure-status-config.sync-left-right";
+    private static final String AUTO_YURE_STATUS_CONFIG_ROOT_DIR =
+            "cubism.editor-history.semantic.auto-yure-status-config.root-direction";
+    private static final String AUTO_YURE_STATUS_CONFIG_FLIP =
+            "cubism.editor-history.semantic.auto-yure-status-config.flip";
     private static final String GUID_VALUE = "cubism.editor-model.guid.value";
 
     private static final String ORIGINAL_SHAPE_CLASS = "cubism.editor-history.semantic.deformer-original-shape.class";
     private static final String ORIGINAL_SHAPE_DEFORMER =
             "cubism.editor-history.semantic.deformer-original-shape.deformer";
+    private static final String ORIGINAL_SHAPE_UNDO_BACKUP =
+            "cubism.editor-history.semantic.deformer-original-shape.undo-backup";
+    private static final String ORIGINAL_SHAPE_REDO_BACKUP =
+            "cubism.editor-history.semantic.deformer-original-shape.redo-backup";
+    private static final String ORIGINAL_SHAPE_BACKUP_POSITIONS =
+            "cubism.editor-history.semantic.deformer-original-shape.backup-positions";
+    private static final String ORIGINAL_SHAPE_BACKUP_AUTO_REFRESH =
+            "cubism.editor-history.semantic.deformer-original-shape.backup-auto-refresh";
+    private static final String ORIGINAL_SHAPE_BACKUP_CREATION_METHOD =
+            "cubism.editor-history.semantic.deformer-original-shape.backup-creation-method";
+    private static final String ORIGINAL_SHAPE_BACKUP_AVAILABLE =
+            "cubism.editor-history.semantic.deformer-original-shape.backup-available";
 
     void registerExactRoutes(final NativeHistoryDecoderRegistry.ExactRouteRegistrar registrar) {
         registrar.register(
@@ -106,52 +143,176 @@ final class DeformerToolUndoDecoder implements NativeHistoryDecoder {
 
     private static NativeHistoryDecodeResult decodeAutoYureManager(
             final VerifiedMemberResolver resolver, final Object entry, final String label) {
-        final Object rawDeformer = resolver.invoke(AUTO_YURE_MANAGER_DEFORMER, entry);
+        final Object rawDeformer = safeInvoke(resolver, AUTO_YURE_MANAGER_DEFORMER, entry);
         final Object rawSource = rawDeformer == null ? null : safeInvoke(resolver, WARP_DEFORMER_SOURCE, rawDeformer);
         final Optional<HistoryTarget> resolved = safeResolveModelTarget(resolver, rawSource);
+        final Optional<String> paramId = resolveParameterId(resolver, entry);
         final HistoryTarget target =
-                resolved.orElseGet(() -> new HistoryTarget("AUTO_YURE", Optional.empty(), Optional.empty()));
+                resolved.orElseGet(() -> new HistoryTarget("AUTO_YURE", paramId, Optional.empty()));
         final String property = resolved.isPresent() ? "autoYureConfig" : "config";
-        return partialSet(label, target, property);
+
+        final Object rawBefore = safeInvoke(resolver, AUTO_YURE_MANAGER_UNDO_STATUS, entry);
+        final Object rawAfter = safeInvoke(resolver, AUTO_YURE_MANAGER_REDO_STATUS, entry);
+        final Optional<String> before = summarizeAutoYureConfig(resolver, rawBefore, paramId);
+        final Optional<String> after = summarizeAutoYureConfig(resolver, rawAfter, paramId);
+
+        return NativeHistoryDecodeResult.decoded(SemanticHistoryDetailFactory.set(
+                label,
+                HistoryOrigin.hostUnattributed(),
+                target,
+                property,
+                before,
+                after,
+                new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of())));
     }
 
     private static NativeHistoryDecodeResult decodeAutoYureStatus(
             final VerifiedMemberResolver resolver, final Object entry, final String label) {
-        final Object rawParamGuid = resolver.invoke(AUTO_YURE_STATUS_PARAM, entry);
+        final Object rawParamGuid = safeInvoke(resolver, AUTO_YURE_STATUS_PARAM, entry);
         final String guid = rawParamGuid == null
                 ? ""
                 : ModelTargetProjection.semanticString(safeInvoke(resolver, GUID_VALUE, rawParamGuid));
         final HistoryTarget target =
                 new HistoryTarget("AUTO_YURE", guid.isEmpty() ? Optional.empty() : Optional.of(guid), Optional.empty());
-        return partialSet(label, target, "config");
+
+        final Object rawExtensions = safeInvoke(resolver, AUTO_YURE_STATUS_TARGET_EXTENSIONS, entry);
+        final Optional<Integer> targetCount =
+                rawExtensions instanceof List<?> list ? Optional.of(list.size()) : Optional.empty();
+        final Object rawBefore = safeInvoke(resolver, AUTO_YURE_STATUS_UNDO_CONFIG, entry);
+        final Object rawAfter = safeInvoke(resolver, AUTO_YURE_STATUS_REDO_CONFIG, entry);
+        final Optional<String> before = summarizeAutoYureStatusConfig(resolver, rawBefore, targetCount);
+        final Optional<String> after = summarizeAutoYureStatusConfig(resolver, rawAfter, targetCount);
+
+        return NativeHistoryDecodeResult.decoded(SemanticHistoryDetailFactory.set(
+                label,
+                HistoryOrigin.hostUnattributed(),
+                target,
+                "config",
+                before,
+                after,
+                new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of())));
     }
 
     private static NativeHistoryDecodeResult decodeOriginalShape(
             final VerifiedMemberResolver resolver, final Object entry, final String label) {
-        final Object rawDeformerSource = resolver.invoke(ORIGINAL_SHAPE_DEFORMER, entry);
+        final Object rawDeformerSource = safeInvoke(resolver, ORIGINAL_SHAPE_DEFORMER, entry);
         final Optional<HistoryTarget> resolved = safeResolveModelTarget(resolver, rawDeformerSource);
         final HistoryTarget target =
                 resolved.orElseGet(() -> new HistoryTarget("DEFORMER", Optional.empty(), Optional.empty()));
-        return partialSet(label, target, "originalShape");
+
+        final Object rawBefore = safeReadField(resolver, ORIGINAL_SHAPE_UNDO_BACKUP, entry);
+        final Object rawAfter = safeReadField(resolver, ORIGINAL_SHAPE_REDO_BACKUP, entry);
+        final Optional<String> before = summarizeOriginalShapeBackup(resolver, rawBefore);
+        final Optional<String> after = summarizeOriginalShapeBackup(resolver, rawAfter);
+
+        return NativeHistoryDecodeResult.decoded(SemanticHistoryDetailFactory.set(
+                label,
+                HistoryOrigin.hostUnattributed(),
+                target,
+                "originalShape",
+                before,
+                after,
+                new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of())));
     }
 
-    private static NativeHistoryDecodeResult partialSet(
-            final String label, final HistoryTarget target, final String property) {
-        final HistoryChange change = new HistoryChange(
-                HistoryChange.Operation.SET,
-                Optional.of(0),
-                Optional.of(property),
-                Optional.empty(),
-                Optional.empty(),
-                new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of()));
-        return NativeHistoryDecodeResult.decoded(new HistoryEntryDetail(
-                label,
-                HistoryAction.DetailLevel.PARTIAL,
-                HistoryOrigin.hostUnattributed(),
-                List.of(target),
-                List.of(change),
-                Optional.empty(),
-                Optional.of("history.before-value-unavailable")));
+    private static Optional<String> summarizeAutoYureConfig(
+            final VerifiedMemberResolver resolver, final Object config, final Optional<String> paramId) {
+        if (config == null) {
+            return Optional.empty();
+        }
+        final List<String> parts = new ArrayList<>(4);
+        final Object sync = safeInvoke(resolver, AUTO_YURE_CONFIG_SYNC, config);
+        if (sync instanceof Boolean b) {
+            parts.add("sync=" + b);
+        }
+        final String rootDir = enumName(safeInvoke(resolver, AUTO_YURE_CONFIG_ROOT_DIR, config));
+        if (!rootDir.isEmpty()) {
+            parts.add("root=" + rootDir);
+        }
+        final Object flip = safeInvoke(resolver, AUTO_YURE_CONFIG_FLIP, config);
+        if (flip instanceof Boolean b) {
+            parts.add("flip=" + b);
+        }
+        paramId.ifPresent(id -> parts.add("param=" + id));
+        return Optional.of(parts.isEmpty() ? "present" : String.join(";", parts));
+    }
+
+    private static Optional<String> summarizeAutoYureStatusConfig(
+            final VerifiedMemberResolver resolver, final Object config, final Optional<Integer> targetCount) {
+        if (config == null) {
+            return Optional.empty();
+        }
+        final List<String> parts = new ArrayList<>(6);
+        final Object enabled = safeInvoke(resolver, AUTO_YURE_STATUS_CONFIG_ENABLED, config);
+        if (enabled instanceof Boolean b) {
+            parts.add("enabled=" + b);
+        }
+        final Object sync = safeInvoke(resolver, AUTO_YURE_STATUS_CONFIG_SYNC, config);
+        if (sync instanceof Boolean b) {
+            parts.add("sync=" + b);
+        }
+        final String rootDir = enumName(safeInvoke(resolver, AUTO_YURE_STATUS_CONFIG_ROOT_DIR, config));
+        if (!rootDir.isEmpty()) {
+            parts.add("root=" + rootDir);
+        }
+        final Object flip = safeInvoke(resolver, AUTO_YURE_STATUS_CONFIG_FLIP, config);
+        if (flip instanceof Boolean b) {
+            parts.add("flip=" + b);
+        }
+        final Object entries = safeInvoke(resolver, AUTO_YURE_STATUS_CONFIG_ENTRIES, config);
+        if (entries instanceof List<?> list) {
+            parts.add("entries=" + list.size());
+        }
+        targetCount.ifPresent(count -> parts.add("targets=" + count));
+        return Optional.of(parts.isEmpty() ? "present" : String.join(";", parts));
+    }
+
+    private static Optional<String> summarizeOriginalShapeBackup(
+            final VerifiedMemberResolver resolver, final Object backup) {
+        if (backup == null) {
+            return Optional.empty();
+        }
+        final List<String> parts = new ArrayList<>(4);
+        final Object available = safeInvoke(resolver, ORIGINAL_SHAPE_BACKUP_AVAILABLE, backup);
+        if (available instanceof Boolean b) {
+            parts.add("available=" + b);
+        }
+        final Object autoRefresh = safeInvoke(resolver, ORIGINAL_SHAPE_BACKUP_AUTO_REFRESH, backup);
+        if (autoRefresh instanceof Boolean b) {
+            parts.add("autoRefresh=" + b);
+        }
+        final String method = enumName(safeInvoke(resolver, ORIGINAL_SHAPE_BACKUP_CREATION_METHOD, backup));
+        if (!method.isEmpty()) {
+            parts.add("method=" + method);
+        }
+        final Object positions = safeInvoke(resolver, ORIGINAL_SHAPE_BACKUP_POSITIONS, backup);
+        if (positions instanceof float[] coords) {
+            parts.add("positions=" + coords.length);
+        }
+        return Optional.of(parts.isEmpty() ? "present" : String.join(";", parts));
+    }
+
+    private static Optional<String> resolveParameterId(final VerifiedMemberResolver resolver, final Object entry) {
+        final Object rawParam = safeInvoke(resolver, AUTO_YURE_MANAGER_PARAMETER, entry);
+        if (rawParam == null) {
+            return Optional.empty();
+        }
+        final Object rawId = safeInvoke(resolver, PARAMETER_ID, rawParam);
+        if (rawId == null) {
+            return Optional.empty();
+        }
+        final String id = ModelTargetProjection.semanticString(safeInvoke(resolver, ID_VALUE, rawId));
+        return id.isEmpty() ? Optional.empty() : Optional.of(id);
+    }
+
+    private static String enumName(final Object value) {
+        if (value instanceof Enum<?> enumValue) {
+            return enumValue.name();
+        }
+        if (value instanceof String text) {
+            return ModelTargetProjection.semanticString(text);
+        }
+        return "";
     }
 
     private static boolean isAutoFace(final VerifiedMemberResolver resolver, final Object entry) {
@@ -179,8 +340,23 @@ final class DeformerToolUndoDecoder implements NativeHistoryDecoder {
     }
 
     private static Object safeInvoke(final VerifiedMemberResolver resolver, final String alias, final Object receiver) {
+        if (receiver == null || !resolver.hasAlias(alias)) {
+            return null;
+        }
         try {
             return resolver.invoke(alias, receiver);
+        } catch (RuntimeException unavailable) {
+            return null;
+        }
+    }
+
+    private static Object safeReadField(
+            final VerifiedMemberResolver resolver, final String alias, final Object receiver) {
+        if (receiver == null || !resolver.hasAlias(alias)) {
+            return null;
+        }
+        try {
+            return resolver.readField(alias, receiver);
         } catch (RuntimeException unavailable) {
             return null;
         }

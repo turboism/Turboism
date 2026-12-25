@@ -34,9 +34,9 @@ public final class TextureAtlasLifecycleEvents {
         }
     }
 
-    /** Announces that one texture-atlas operation is starting. */
+    /** Announces synchronously that one texture-atlas operation is starting. */
     public void before(final TextureAtlasLifecycleEvent.Operation operation, final Optional<String> algorithmId) {
-        publish(new TextureAtlasLifecycleEvent.Before(
+        publishSync(new TextureAtlasLifecycleEvent.Before(
                 Objects.requireNonNull(operation, "operation"), Objects.requireNonNull(algorithmId, "algorithmId")));
     }
 
@@ -79,6 +79,18 @@ public final class TextureAtlasLifecycleEvents {
         }
         try {
             broker.publishRuntime(event);
+        } catch (RuntimeException | Error failure) {
+            FatalErrors.rethrowIfFatal(failure);
+        }
+    }
+
+    private void publishSync(final dev.turboism.sdk.event.TurboismEvent event) {
+        final RuntimeEventBroker broker = eventBroker;
+        if (broker == null) {
+            return;
+        }
+        try {
+            broker.publishRuntimeSync(event);
         } catch (RuntimeException | Error failure) {
             FatalErrors.rethrowIfFatal(failure);
         }

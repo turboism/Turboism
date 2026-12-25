@@ -1196,6 +1196,7 @@ _MUTATING_VERBS = (
     "push",
     "put",
     "quantize",
+    "rebind",
     "rebuild",
     "record",
     "redo",
@@ -1280,6 +1281,7 @@ _READ_ONLY_OVERRIDES = frozenset(
         ("dev/turboism/sdk/cubism/model/AnimationScene", "startFrame"),
         ("dev/turboism/sdk/cubism/model/AnimationTrack", "startFrame"),
         ("dev/turboism/sdk/cubism/model/AutoYureConfig", "syncLeftRight"),
+        ("dev/turboism/sdk/cubism/model/BlendShapeOperations", "editBaseParameters"),
         ("dev/turboism/sdk/cubism/model/CubismModel", "editLevel"),
         ("dev/turboism/sdk/cubism/model/CubismModel", "exportExpressionJson"),
         ("dev/turboism/sdk/cubism/model/CubismModel", "exportMoc"),
@@ -3323,8 +3325,9 @@ def render_python_sdk_package(
         (mod_dir / "__init__.py").write_text(py_code, encoding="utf-8")
         (mod_dir / "__init__.pyi").write_text(pyi_code, encoding="utf-8")
 
-    # Emit compact dispatch-table fingerprint and ordered canonical member keys for handshake verification
+    # Emit compact dispatch-table fingerprint, canonical member keys, and admitted TurboismEvent types
     table_hash = compute_dispatch_table_hash(members)
+    event_types = _collect_turboism_event_types(admitted_by_name)
     dispatch_table_lines = [
         '"""Build-time generated dispatch table fingerprint and canonical member keys."""',
         "from __future__ import annotations",
@@ -3333,6 +3336,9 @@ def render_python_sdk_package(
         "MEMBER_KEYS: tuple[str, ...] = (",
         *[f"    {canonical_member_key(m)!r}," for m in members],
         ")",
+        "EVENT_TYPES: frozenset[str] = frozenset((",
+        *[f"    {et!r}," for et in event_types],
+        "))",
         "",
     ]
     (pkg_root / "_dispatch_table.py").write_text("\n".join(dispatch_table_lines), encoding="utf-8")
@@ -3345,6 +3351,48 @@ def render_python_sdk_package(
         path.relative_to(output_dir).as_posix() for path in pkg_root.rglob("*") if path.is_file()
     )
     (output_dir / "sdk-files.txt").write_text("\n".join(manifest_entries) + "\n", encoding="utf-8")
+
+
+_TURBOISM_EVENT_ROOTS: frozenset[str] = frozenset(
+    {
+        "dev/turboism/sdk/event/EventBus$TurboismEvent",
+        "dev/turboism/sdk/event/TurboismEvent",
+    }
+)
+
+
+def _collect_turboism_event_types(admitted_by_name: dict[str, ClassInfo]) -> tuple[str, ...]:
+    """Return sorted JVM binary names of all admitted classes assignable to TurboismEvent."""
+    memo: dict[str, bool] = {}
+
+    def _is_event_type(internal_name: str, visiting: set[str]) -> bool:
+        if internal_name in _TURBOISM_EVENT_ROOTS:
+            return True
+        if internal_name in memo:
+            return memo[internal_name]
+        if internal_name in visiting:
+            return False
+        cls = admitted_by_name.get(internal_name)
+        if cls is None:
+            return False
+        visiting.add(internal_name)
+        result = False
+        if cls.super_name and _is_event_type(cls.super_name, visiting):
+            result = True
+        else:
+            for iface in cls.interfaces:
+                if _is_event_type(iface, visiting):
+                    result = True
+                    break
+        visiting.remove(internal_name)
+        memo[internal_name] = result
+        return result
+
+    event_types = [
+        name.replace("/", ".") for name in admitted_by_name if _is_event_type(name, set())
+    ]
+    event_types.sort()
+    return tuple(event_types)
 
 
 def _resolve_base_expr(

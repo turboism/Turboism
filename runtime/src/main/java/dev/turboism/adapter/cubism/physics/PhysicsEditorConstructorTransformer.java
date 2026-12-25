@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.physics;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
 import java.util.Objects;
@@ -11,9 +12,13 @@ import org.objectweb.asm.Opcodes;
 
 /** Exact-owner constructor transformer for the Physics Settings group-list panel. */
 public final class PhysicsEditorConstructorTransformer implements ClassFileTransformer {
+    /** Externalized bytecode contract identifier verified across reviewed Cubism JARs. */
+    public static final String CONTRACT_ID = "physics-editor-constructor";
+
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
+
     /** Stable native drawing surface; admitted only alongside a reviewed physics host profile. */
-    public static final String PREVIEW_OWNER =
-            "com/live2d/cubism/doc/modeling/ui/viewer/ViewerUI_Panel$DirectModelDrawingPanel";
+    public static final String PREVIEW_OWNER = TargetClassTable.baselineValue("physics-editor", "previewOwner");
 
     /** Native parameter list panel shared by the modeler palette and the simulator window. */
     public static final String PARAMETER_PANEL_OWNER =

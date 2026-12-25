@@ -25,6 +25,14 @@ import dev.turboism.ui.toolbar.EditorUiPluginResourceRegistry;
 public sealed interface RuntimeHostAdapterAccess permits HostSession, SessionRuntimeHostAdapterAccess {
 
     /**
+     * Attaches the session {@link dev.turboism.core.event.RuntimeEventBroker} to all session-owned
+     * coordinators and internal cleanup subscribers.
+     *
+     * @param broker session event broker
+     */
+    void attachEventBroker(dev.turboism.core.event.RuntimeEventBroker broker);
+
+    /**
      * @return the composed adapter set of the verified session; never null
      */
     RuntimeHostAdapters adapters();
@@ -137,6 +145,11 @@ public sealed interface RuntimeHostAdapterAccess permits HostSession, SessionRun
      * @return the coordinator for editor object (document/model) lifecycle observation; never null
      */
     EditorObjectLifecycleCoordinator editorObjectLifecycle();
+
+    /**
+     * @return the session-owned native edit ingress coordinator; never null
+     */
+    dev.turboism.adapter.cubism.editor.history.NativeEditIngressSession nativeEditIngress();
 
     /**
      * @return the coordinator for project file open/save/close lifecycle events; never null
@@ -294,6 +307,7 @@ final class SessionRuntimeHostAdapterAccess implements RuntimeHostAdapterAccess 
     private final dev.turboism.adapter.cubism.textureatlas.TextureAtlasNativeInvocationCoordinator
             textureAtlasNativeInvocations;
     private final EditorObjectLifecycleCoordinator editorObjectLifecycle;
+    private final dev.turboism.adapter.cubism.editor.history.NativeEditIngressSession nativeEditIngress;
     private final ProjectFileLifecycleCoordinator projectFileLifecycle;
     private final EditorLifecycleCoordinator editorLifecycleEvents;
     private final PhysicsEditorCoordinator physicsEditorCoordinator;
@@ -328,6 +342,7 @@ final class SessionRuntimeHostAdapterAccess implements RuntimeHostAdapterAccess 
     private final dev.turboism.adapter.cubism.textureatlas.RuntimeTextureAtlasLayoutAlgorithmRegistry
             textureAtlasAlgorithms;
     private final java.util.function.BooleanSupplier textureAtlasAutoLayoutDispatch;
+    private final java.util.function.Consumer<dev.turboism.core.event.RuntimeEventBroker> attachEventBroker;
 
     SessionRuntimeHostAdapterAccess(
             final RuntimeHostAdapters adapters,
@@ -345,6 +360,7 @@ final class SessionRuntimeHostAdapterAccess implements RuntimeHostAdapterAccess 
             final dev.turboism.adapter.cubism.textureatlas.TextureAtlasNativeInvocationCoordinator
                     textureAtlasNativeInvocations,
             final EditorObjectLifecycleCoordinator editorObjectLifecycle,
+            final dev.turboism.adapter.cubism.editor.history.NativeEditIngressSession nativeEditIngress,
             final ProjectFileLifecycleCoordinator projectFileLifecycle,
             final EditorLifecycleCoordinator editorLifecycleEvents,
             final PhysicsEditorCoordinator physicsEditorCoordinator,
@@ -378,7 +394,8 @@ final class SessionRuntimeHostAdapterAccess implements RuntimeHostAdapterAccess 
             final dev.turboism.adapter.cubism.textureatlas.RuntimeTextureAtlasEditorSession textureAtlasEditorSession,
             final dev.turboism.adapter.cubism.textureatlas.RuntimeTextureAtlasLayoutAlgorithmRegistry
                     textureAtlasAlgorithms,
-            final java.util.function.BooleanSupplier textureAtlasAutoLayoutDispatch) {
+            final java.util.function.BooleanSupplier textureAtlasAutoLayoutDispatch,
+            final java.util.function.Consumer<dev.turboism.core.event.RuntimeEventBroker> attachEventBroker) {
         this.adapters = java.util.Objects.requireNonNull(adapters, "adapters");
         this.cubismEditorVersion = java.util.Objects.requireNonNull(cubismEditorVersion, "cubismEditorVersion");
         this.admittedCubismCapabilities =
@@ -396,6 +413,7 @@ final class SessionRuntimeHostAdapterAccess implements RuntimeHostAdapterAccess 
         this.textureAtlasNativeInvocations =
                 java.util.Objects.requireNonNull(textureAtlasNativeInvocations, "textureAtlasNativeInvocations");
         this.editorObjectLifecycle = java.util.Objects.requireNonNull(editorObjectLifecycle, "editorObjectLifecycle");
+        this.nativeEditIngress = java.util.Objects.requireNonNull(nativeEditIngress, "nativeEditIngress");
         this.projectFileLifecycle = java.util.Objects.requireNonNull(projectFileLifecycle, "projectFileLifecycle");
         this.editorLifecycleEvents = java.util.Objects.requireNonNull(editorLifecycleEvents, "editorLifecycleEvents");
         this.physicsEditorCoordinator =
@@ -441,6 +459,12 @@ final class SessionRuntimeHostAdapterAccess implements RuntimeHostAdapterAccess 
                 java.util.Objects.requireNonNull(textureAtlasAlgorithms, "textureAtlasAlgorithms");
         this.textureAtlasAutoLayoutDispatch =
                 java.util.Objects.requireNonNull(textureAtlasAutoLayoutDispatch, "textureAtlasAutoLayoutDispatch");
+        this.attachEventBroker = java.util.Objects.requireNonNull(attachEventBroker, "attachEventBroker");
+    }
+
+    @Override
+    public void attachEventBroker(final dev.turboism.core.event.RuntimeEventBroker broker) {
+        attachEventBroker.accept(broker);
     }
 
     @Override
@@ -520,6 +544,11 @@ final class SessionRuntimeHostAdapterAccess implements RuntimeHostAdapterAccess 
     @Override
     public EditorObjectLifecycleCoordinator editorObjectLifecycle() {
         return editorObjectLifecycle;
+    }
+
+    @Override
+    public dev.turboism.adapter.cubism.editor.history.NativeEditIngressSession nativeEditIngress() {
+        return nativeEditIngress;
     }
 
     @Override

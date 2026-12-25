@@ -67,6 +67,48 @@ public interface CubismFacade {
     }
 
     /**
+     * Returns the optional native Original Workflow HitArea inspection and authoring service.
+     *
+     * @return the Original Workflow HitArea service
+     */
+    @dev.turboism.sdk.CubismEditor(from = "5.0.00")
+    default dev.turboism.sdk.cubism.owhitarea.OwHitAreaService owHitAreas() {
+        return dev.turboism.sdk.cubism.owhitarea.OwHitAreaService.unavailable();
+    }
+
+    /**
+     * Returns the optional native Original Workflow motion and motion-group authoring and preview
+     * service.
+     *
+     * @return the Original Workflow motion service
+     */
+    @dev.turboism.sdk.CubismEditor(from = "5.0.00")
+    default dev.turboism.sdk.cubism.owmotion.OwMotionService owMotions() {
+        return dev.turboism.sdk.cubism.owmotion.OwMotionService.unavailable();
+    }
+
+    /**
+     * Returns the optional native Original Workflow UserData inspection and lifecycle service.
+     *
+     * @return the Original Workflow UserData service
+     */
+    @dev.turboism.sdk.CubismEditor(from = "5.0.00")
+    default dev.turboism.sdk.cubism.owuserdata.OwUserDataService owUserData() {
+        return dev.turboism.sdk.cubism.owuserdata.OwUserDataService.unavailable();
+    }
+
+    /**
+     * Returns the optional native Original Workflow model, part, physics, and texture settings
+     * service.
+     *
+     * @return the Original Workflow model settings service
+     */
+    @dev.turboism.sdk.CubismEditor(from = "5.0.00")
+    default dev.turboism.sdk.cubism.owmodelsettings.OwModelSettingsService owModelSettings() {
+        return dev.turboism.sdk.cubism.owmodelsettings.OwModelSettingsService.unavailable();
+    }
+
+    /**
      * Returns the host runtime identity and version snapshot.
      *
      * @return the runtime

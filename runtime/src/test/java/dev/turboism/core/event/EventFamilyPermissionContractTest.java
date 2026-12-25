@@ -6,7 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.sdk.action.ActionInvocationEvent;
+import dev.turboism.sdk.appearance.AppearanceBase;
 import dev.turboism.sdk.appearance.AppearanceChangedEvent;
+import dev.turboism.sdk.appearance.AppearanceStatus;
 import dev.turboism.sdk.config.PluginConfigChangedEvent;
 import dev.turboism.sdk.cubism.backup.BackupCompletedEvent;
 import dev.turboism.sdk.cubism.backup.BackupLifecycleEvent;
@@ -15,9 +17,17 @@ import dev.turboism.sdk.cubism.event.CubismOperationEvent;
 import dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent;
 import dev.turboism.sdk.cubism.event.CubismOperationOrigin;
 import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
+import dev.turboism.sdk.cubism.event.ModelUpdateEvent;
 import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
 import dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent;
+import dev.turboism.sdk.cubism.mirror.MirrorConflictEvent;
+import dev.turboism.sdk.cubism.mirror.MirrorRelationHealthEvent;
+import dev.turboism.sdk.cubism.mirror.MirrorRelationHealthStatus;
+import dev.turboism.sdk.cubism.preview.PreviewFocusEvent;
+import dev.turboism.sdk.permission.CubismPermissionException;
 import dev.turboism.sdk.runtime.PluginLifecycleEvent;
+import dev.turboism.sdk.ui.surface.HostPanelSurfaceEvent;
+import dev.turboism.sdk.ui.table.HostTableEvent;
 import dev.turboism.testkit.RuntimeTestKit;
 import java.util.List;
 import java.util.Optional;
@@ -36,29 +46,27 @@ class EventFamilyPermissionContractTest {
     @Test
     void actionInvocationPhasesRequireTheInvocationObservePermission() {
         assertEquals(Set.of(PermissionIds.ACTION_INVOCATION), requiredPermissions(ActionInvocationEvent.class));
+        assertEquals(Set.of(PermissionIds.ACTION_INVOCATION), requiredPermissions(ActionInvocationEvent.Family.class));
         assertEquals(Set.of(PermissionIds.ACTION_INVOCATION), requiredPermissions(ActionInvocationEvent.Before.class));
+        assertEquals(Set.of(PermissionIds.ACTION_INVOCATION), requiredPermissions(ActionInvocationEvent.On.class));
         assertEquals(Set.of(PermissionIds.ACTION_INVOCATION), requiredPermissions(ActionInvocationEvent.After.class));
     }
 
     @Test
     void appearancePhasesRequireTheAppearanceObservePermission() {
         assertEquals(Set.of(PermissionIds.APPEARANCE), requiredPermissions(AppearanceChangedEvent.class));
+        assertEquals(Set.of(PermissionIds.APPEARANCE), requiredPermissions(AppearanceChangedEvent.Family.class));
         assertEquals(Set.of(PermissionIds.APPEARANCE), requiredPermissions(AppearanceChangedEvent.Before.class));
+        assertEquals(Set.of(PermissionIds.APPEARANCE), requiredPermissions(AppearanceChangedEvent.On.class));
         assertEquals(Set.of(PermissionIds.APPEARANCE), requiredPermissions(AppearanceChangedEvent.After.class));
     }
 
     @Test
     void pluginLifecyclePhasesRequireTheLifecycleObservePermission() {
-        for (final var phase : PluginLifecycleEvent.Phase.values()) {
-            assertEquals(
-                    Set.of(PermissionIds.PLUGIN_LIFECYCLE),
-                    EventSubscriptionPermissionCatalog.requiredPermissions(
-                            phase == PluginLifecycleEvent.Phase.ENABLE || phase == PluginLifecycleEvent.Phase.DISABLE
-                                    ? PluginLifecycleEvent.On.class
-                                    : PluginLifecycleEvent.class),
-                    phase.name());
-        }
+        assertEquals(Set.of(PermissionIds.PLUGIN_LIFECYCLE), requiredPermissions(PluginLifecycleEvent.class));
+        assertEquals(Set.of(PermissionIds.PLUGIN_LIFECYCLE), requiredPermissions(PluginLifecycleEvent.Family.class));
         assertEquals(Set.of(PermissionIds.PLUGIN_LIFECYCLE), requiredPermissions(PluginLifecycleEvent.Before.class));
+        assertEquals(Set.of(PermissionIds.PLUGIN_LIFECYCLE), requiredPermissions(PluginLifecycleEvent.On.class));
         assertEquals(Set.of(PermissionIds.PLUGIN_LIFECYCLE), requiredPermissions(PluginLifecycleEvent.After.class));
     }
 
@@ -119,6 +127,141 @@ class EventFamilyPermissionContractTest {
     }
 
     @Test
+    void cubismOperationAndModelUpdateBeforeRequireOnlyModelObservePermission() {
+        assertEquals(Set.of(PermissionIds.MODEL_OBSERVE), requiredPermissions(CubismOperationLifecycleEvent.class));
+        assertEquals(
+                Set.of(PermissionIds.MODEL_OBSERVE), requiredPermissions(CubismOperationLifecycleEvent.Before.class));
+        assertEquals(Set.of(PermissionIds.MODEL_OBSERVE), requiredPermissions(CubismOperationLifecycleEvent.On.class));
+        assertEquals(
+                Set.of(PermissionIds.MODEL_OBSERVE), requiredPermissions(CubismOperationLifecycleEvent.After.class));
+        assertEquals(Set.of(PermissionIds.MODEL_OBSERVE), requiredPermissions(ModelUpdateEvent.class));
+        assertEquals(Set.of(PermissionIds.MODEL_OBSERVE), requiredPermissions(ModelUpdateEvent.Before.class));
+        assertEquals(Set.of(PermissionIds.MODEL_OBSERVE), requiredPermissions(ModelUpdateEvent.On.class));
+        assertEquals(Set.of(PermissionIds.MODEL_OBSERVE), requiredPermissions(ModelUpdateEvent.After.class));
+
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final PluginEventBus observeOnlyBus = new PluginEventBus(
+                    broker, broker.pluginOwner("dev.example.observe-only"), (permissionId, operation) -> {
+                        if (dev.turboism.sdk.permission.PermissionIds.TURBOISM_EVENT_SUBSCRIBE.equals(permissionId)
+                                || PermissionIds.MODEL_OBSERVE.equals(permissionId)) {
+                            return;
+                        }
+                        throw new CubismPermissionException("missing " + permissionId);
+                    });
+            observeOnlyBus.subscribe(CubismOperationLifecycleEvent.Before.class, ignored -> {});
+            observeOnlyBus.subscribe(ModelUpdateEvent.Before.class, ignored -> {});
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void bridgedDomainEventsRequireDomainPermissionsAndRejectPluginForgery() {
+        assertEquals(Set.of(PermissionIds.MODEL_OBSERVE), requiredPermissions(MirrorConflictEvent.class));
+        assertEquals(Set.of(PermissionIds.MODEL_OBSERVE), requiredPermissions(MirrorRelationHealthEvent.class));
+        assertEquals(Set.of(PermissionIds.VIEWPORT_READ), requiredPermissions(PreviewFocusEvent.class));
+        assertEquals(Set.of(PermissionIds.MODEL_WRITE), requiredPermissions(HostPanelSurfaceEvent.class));
+        assertEquals(Set.of(PermissionIds.MODEL_WRITE), requiredPermissions(HostTableEvent.class));
+
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final RuntimeEventBroker.Owner owner = broker.admit("event.bridged-forgery");
+            owner.activate();
+
+            for (final dev.turboism.sdk.event.TurboismEvent event : List.of(
+                    new MirrorConflictEvent("rel-1", "model-1", "L", "R", "conflict"),
+                    new MirrorRelationHealthEvent("rel-1", "model-1", MirrorRelationHealthStatus.HEALTHY, "healthy"),
+                    PreviewFocusEvent.cleared())) {
+                assertFalse(
+                        RuntimeEventContractCatalogAllows.publish(owner, event),
+                        event.getClass().getName());
+            }
+            assertFalse(RuntimeEventContractCatalogAllows.publish(
+                    owner,
+                    new HostPanelSurfaceEvent(
+                            HostPanelSurfaceEvent.Kind.OPENED,
+                            (dev.turboism.sdk.ui.surface.HostPanelSurface) java.lang.reflect.Proxy.newProxyInstance(
+                                    HostPanelSurfaceEvent.class.getClassLoader(),
+                                    new Class<?>[] {dev.turboism.sdk.ui.surface.HostPanelSurface.class},
+                                    (proxy, method, args) -> null))));
+            assertFalse(RuntimeEventContractCatalogAllows.publish(
+                    owner, new HostTableEvent(HostTableEvent.Kind.OPENED, (dev.turboism.sdk.ui.table.HostTableSurface)
+                            java.lang.reflect.Proxy.newProxyInstance(
+                                    HostTableEvent.class.getClassLoader(),
+                                    new Class<?>[] {dev.turboism.sdk.ui.table.HostTableSurface.class},
+                                    (proxy, method, args) -> null))));
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void actionAppearanceAndLifecycleOuterAndPhaseRecordsAreAllBlockedFromPluginPublication() {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final RuntimeEventBroker.Owner owner = broker.admit("event.forgery.phases");
+            owner.activate();
+
+            final ActionInvocationEvent invocation =
+                    new ActionInvocationEvent("plugin.target", "action.id", Optional.empty(), false, false);
+            final AppearanceStatus status = new AppearanceStatus(
+                    AppearanceStatus.Availability.AVAILABLE,
+                    AppearanceStatus.Source.NATIVE,
+                    Optional.of("native.dark"),
+                    AppearanceBase.DARK,
+                    1L,
+                    Optional.empty());
+            final AppearanceChangedEvent appearance = new AppearanceChangedEvent(status, status, "plugin.target");
+            final PluginLifecycleEvent lifecycle = new PluginLifecycleEvent(
+                    "plugin.target", 1L, PluginLifecycleEvent.Phase.LOAD, PluginLifecycleEvent.Outcome.SUCCEEDED);
+
+            final List<dev.turboism.sdk.event.TurboismEvent> forgedEvents = List.of(
+                    invocation,
+                    new ActionInvocationEvent.Before(invocation),
+                    new ActionInvocationEvent.On(invocation),
+                    new ActionInvocationEvent.After(invocation, true, 0L, Optional.empty()),
+                    appearance,
+                    new AppearanceChangedEvent.Before(status, status),
+                    new AppearanceChangedEvent.On(status),
+                    new AppearanceChangedEvent.After(appearance),
+                    lifecycle,
+                    new PluginLifecycleEvent.Before("plugin.target", 1L, PluginLifecycleEvent.Phase.LOAD),
+                    new PluginLifecycleEvent.On("plugin.target", 1L, PluginLifecycleEvent.Phase.ENABLE),
+                    new PluginLifecycleEvent.After(lifecycle));
+
+            assertEquals(12, forgedEvents.size());
+            for (final dev.turboism.sdk.event.TurboismEvent event : forgedEvents) {
+                assertFalse(
+                        RuntimeEventContractCatalogAllows.publish(owner, event),
+                        "Expected RuntimeEventContractCatalog to block plugin publication of "
+                                + event.getClass().getName());
+            }
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void everyNestedTurboismEventInsideRuntimeOwnedFamiliesIsCoveredByGuard() {
+        final List<Class<? extends dev.turboism.sdk.event.EventBus.TurboismEvent>> families =
+                RuntimeEventContractCatalog.runtimeOwnedFamilies();
+        for (final Class<? extends dev.turboism.sdk.event.EventBus.TurboismEvent> family : families) {
+            for (final Class<?> nested : family.getDeclaredClasses()) {
+                if (dev.turboism.sdk.event.EventBus.TurboismEvent.class.isAssignableFrom(nested)) {
+                    assertTrue(
+                            families.stream().anyMatch(registered -> registered.isAssignableFrom(nested)),
+                            "Nested runtime-owned event type is not guarded by RuntimeEventContractCatalog: "
+                                    + nested.getName());
+                }
+            }
+        }
+    }
+
+    @Test
     void backupLifecycleAfterCarriesTheSettledCompletion() {
         final BackupCompletedEvent completion = new BackupCompletedEvent(1L, List.of(), List.of());
         final BackupLifecycleEvent.After after = new BackupLifecycleEvent.After(completion);
@@ -149,6 +292,8 @@ class EventFamilyPermissionContractTest {
                 dev.turboism.sdk.permission.PermissionIds.TURBOISM_CONFIG_PLUGIN_WRITE;
         private static final String MODEL_OBSERVE =
                 dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_MODEL_OBSERVE;
+        private static final String MODEL_WRITE = dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_MODEL_WRITE;
+        private static final String VIEWPORT_READ = dev.turboism.sdk.permission.PermissionIds.TURBOISM_UI_VIEWPORT_READ;
         private static final String PROJECT_READ =
                 dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_PROJECT_READ;
     }

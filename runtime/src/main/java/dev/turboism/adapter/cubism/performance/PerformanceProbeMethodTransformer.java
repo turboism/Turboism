@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.performance;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.lang.instrument.ClassFileTransformer;
 import java.net.URI;
 import java.nio.file.Path;
@@ -35,6 +36,8 @@ import org.objectweb.asm.Opcodes;
  */
 public final class PerformanceProbeMethodTransformer implements ClassFileTransformer {
 
+    private static final String CONTRACT_ID = "performance-probe";
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
     private static final String CARRIER = "dev/turboism/bootstrap/carrier/PerformanceProbeCarrier";
     private final ClassLoader expectedLoader;
     private final List<Target> targets;

@@ -6,7 +6,7 @@
   "cubismVersion": "5.3.02",
   "methods": {
     "default": {
-      "owner": "*",
+      "owner": "com/live2d/graphics3d/mesh/a",
       "method": "contains",
       "descriptor": "(Lcom/live2d/graphics3d/type/GVector2;[I)Z",
       "scratchSlots": {

@@ -8,8 +8,13 @@ import dev.turboism.adapter.cubism.lifecycle.PartLifecycleCoordinator;
 import dev.turboism.adapter.cubism.lifecycle.ProjectFileLifecycleCoordinator;
 import dev.turboism.adapter.cubism.physics.PhysicsEditorCoordinator;
 import dev.turboism.adapter.cubism.textureatlas.TextureAtlasLayoutCoordinator;
+import dev.turboism.core.event.PluginEventOwnerKey;
+import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.sdk.cubism.ProjectContentKind;
+import dev.turboism.sdk.cubism.ProjectFileOperationResult;
 import dev.turboism.sdk.cubism.ProjectFileOperationType;
+import dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent;
+import dev.turboism.sdk.event.EventPriority;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.ui.action.RuntimeEditorUiActionRouter;
 import dev.turboism.ui.appearance.AppearanceCoordinator;
@@ -83,8 +88,8 @@ final class HostSessionCoordinators {
                     javax.swing.SwingUtilities::invokeLater,
                     editorObjectLifecycle.historyEvents(),
                     new dev.turboism.adapter.cubism.lifecycle.NativeHistoryObjectStatePublisher(
-                                    editorObjectLifecycle.drawable(), editorObjectLifecycle.deformer(), partLifecycle)
-                            ::publish);
+                            editorObjectLifecycle.drawable(), editorObjectLifecycle.deformer(), partLifecycle)::publish,
+                    this::hasLegacyHistoryOrLifecycleHooks);
 
     private final ProjectFileLifecycleCoordinator projectFileLifecycle = new ProjectFileLifecycleCoordinator();
     private final EditorLifecycleCoordinator editorLifecycleEvents = new EditorLifecycleCoordinator();
@@ -128,6 +133,10 @@ final class HostSessionCoordinators {
             new dev.turboism.ui.workspace.WorkspaceCoordinator();
     private final Registration editorStartupIngressRetry;
     private final Registration editorUiReadyIngressRetry;
+    private final Object eventBrokerLock = new Object();
+    private final List<Registration> staticCacheSubscriptions = new java.util.ArrayList<>();
+    private Registration parameterRowSelectionBrokerBinding;
+    private RuntimeEventBroker attachedEventBroker;
 
     /**
      * @param textureAtlasSelectionPersistence persistent store for the runtime-owned texture-atlas
@@ -156,7 +165,87 @@ final class HostSessionCoordinators {
                 nativeEditIngress.retryBinding();
             }
         });
-        registerProjectContentCleanup();
+        editorObjectLifecycle.semantic().addLegacyHookChangeListener(nativeEditIngress::refreshDemand);
+        editorObjectLifecycle.drawable().addLegacyHookChangeListener(nativeEditIngress::refreshDemand);
+        editorObjectLifecycle.deformer().addLegacyHookChangeListener(nativeEditIngress::refreshDemand);
+        partLifecycle.addLegacyHookChangeListener(nativeEditIngress::refreshDemand);
+        attachEventBroker(RuntimeEventBroker.synchronousOnly());
+    }
+
+    /**
+     * Attaches the session {@link RuntimeEventBroker} to all session-owned lifecycle coordinators,
+     * self-subscribing document-cleanup components, static bridge cache releasers, and the
+     * parameter-row selection signal channel.
+     */
+    void attachEventBroker(final RuntimeEventBroker broker) {
+        final RuntimeEventBroker target = Objects.requireNonNull(broker, "broker");
+        final List<Registration> previousRegistrations = new java.util.ArrayList<>();
+        synchronized (eventBrokerLock) {
+            if (attachedEventBroker == target) {
+                return;
+            }
+            attachedEventBroker = target;
+            projectFileLifecycle.attachEventBroker(target);
+            editorLifecycleEvents.attachEventBroker(target);
+            nativeEditIngress.attachEventBroker(target);
+            paletteAppearanceCoordinator.attachEventBroker(target);
+            partsTreeCustomObjects.attachEventBroker(target);
+            mirrorRelations.attachEventBroker(target);
+            physicsEditorCoordinator.attachEventBroker(target);
+            dynamicModelAccess.attachEventBroker(target);
+
+            previousRegistrations.addAll(staticCacheSubscriptions);
+            staticCacheSubscriptions.clear();
+            final PluginEventOwnerKey cacheOwner = target.pluginOwner("turboism.runtime.static-bridge-cache-cleanup");
+            staticCacheSubscriptions.add(target.subscribeInternal(
+                    cacheOwner, ProjectFileLifecycleEvent.After.class, EventPriority.HIGHEST, event -> {
+                        if (isSuccessfulModelClose(event)) {
+                            dev.turboism.adapter.cubism.optimization.atlas.cache.AtlasCacheReuseDelegate
+                                    .releaseRetainedOutputs();
+                        }
+                    }));
+            staticCacheSubscriptions.add(target.subscribeInternal(
+                    cacheOwner, ProjectFileLifecycleEvent.After.class, EventPriority.HIGHEST, event -> {
+                        if (isSuccessfulModelClose(event)) {
+                            dev.turboism.adapter.cubism.optimization.atlas.interactive.AtlasInteractiveRenderBridge
+                                    .releaseRetainedState();
+                        }
+                    }));
+            staticCacheSubscriptions.add(target.subscribeInternal(
+                    cacheOwner, ProjectFileLifecycleEvent.After.class, EventPriority.HIGHEST, event -> {
+                        if (isSuccessfulModelClose(event)) {
+                            dev.turboism.adapter.cubism.optimization.paramrow.ParameterRowRepaintBridge
+                                    .releaseRetainedState();
+                        }
+                    }));
+
+            final Registration previousSelectionBinding = parameterRowSelectionBrokerBinding;
+            parameterRowSelectionBrokerBinding =
+                    dev.turboism.adapter.cubism.optimization.paramrow.ParameterRowSelectionSignals.attachEventBroker(
+                            target);
+            if (previousSelectionBinding != null) {
+                previousRegistrations.add(previousSelectionBinding);
+            }
+        }
+        for (Registration previous : previousRegistrations) {
+            previous.close();
+        }
+    }
+
+    private static boolean isSuccessfulModelClose(final ProjectFileLifecycleEvent.After event) {
+        final ProjectFileOperationResult result = event.result();
+        return result.succeeded()
+                && result.request().operation() == ProjectFileOperationType.CLOSE
+                && result.content()
+                        .filter(content -> content.kind() == ProjectContentKind.MODEL)
+                        .isPresent();
+    }
+
+    private boolean hasLegacyHistoryOrLifecycleHooks() {
+        return editorObjectLifecycle.semantic().hasLegacyHooks()
+                || editorObjectLifecycle.drawable().hasLegacyHooks()
+                || editorObjectLifecycle.deformer().hasLegacyHooks()
+                || partLifecycle.hasLegacyHooks();
     }
 
     private java.util.Optional<String> activeModelId() {
@@ -432,6 +521,8 @@ final class HostSessionCoordinators {
      */
     Outcome closeAll(final List<AutoCloseable> extraSteps) {
         Outcome outcome = Outcome.success();
+        outcome = outcome.combine(Outcome.attempt(this::closeEventBrokerBindings));
+        outcome = outcome.combine(Outcome.attempt(dynamicModelAccess::close));
         outcome = outcome.combine(Outcome.attempt(appearanceCoordinator::close));
         outcome = outcome.combine(Outcome.attempt(paletteAppearanceCoordinator::close));
         outcome = outcome.combine(Outcome.attempt(partsTreeCustomObjects::close));
@@ -510,43 +601,20 @@ final class HostSessionCoordinators {
         };
     }
 
-    /**
-     * Releases what a closed document still pins, and rebinds the native edit ingress once the
-     * late document can expose its undo manager.
-     */
-    private void registerProjectContentCleanup() {
-        projectFileLifecycle.registerCompletionListener(result -> {
-            if (result.succeeded()
-                    && result.request().kind() == ProjectContentKind.MODEL
-                    && (result.request().operation() == ProjectFileOperationType.OPEN
-                            || result.request().operation() == ProjectFileOperationType.CREATE)) {
-                // Model-open completion is the existing lifecycle signal that the late document
-                // may now expose its native undo manager. The session posts and coalesces the
-                // actual resolver/ listener work so this synchronous host callback stays bounded.
-                nativeEditIngress.retryBinding();
+    private void closeEventBrokerBindings() {
+        final List<Registration> toClose = new java.util.ArrayList<>();
+        synchronized (eventBrokerLock) {
+            toClose.addAll(staticCacheSubscriptions);
+            staticCacheSubscriptions.clear();
+            if (parameterRowSelectionBrokerBinding != null) {
+                toClose.add(parameterRowSelectionBrokerBinding);
+                parameterRowSelectionBrokerBinding = null;
             }
-            if (!result.succeeded() || result.request().operation() != ProjectFileOperationType.CLOSE) return;
-            result.content().ifPresent(content -> {
-                paletteAppearanceCoordinator.removeContent(content.contentId());
-                if (content.kind() == ProjectContentKind.MODEL) {
-                    partsTreeCustomObjects.removeModel(content.contentId());
-                    mirrorRelations.removeModel(content.contentId());
-                    physicsEditorCoordinator.removeModel(content.contentId());
-                    dynamicModelAccess.releaseUnboundBorrowedModel();
-                    // The closed document's atlas pages are the only instances the retained
-                    // page outputs could still serve; keep them no longer.
-                    dev.turboism.adapter.cubism.optimization.atlas.cache.AtlasCacheReuseDelegate
-                            .releaseRetainedOutputs();
-                    // Release cached interactive atlas overlays and rasterized sprites so strong
-                    // SpriteKey entries do not pin closed CompiledOverlay geometry graphs in heap.
-                    dev.turboism.adapter.cubism.optimization.atlas.interactive.AtlasInteractiveRenderBridge
-                            .releaseRetainedState();
-                    // Release cached parameter-row snapshots and morph-key entries so a live
-                    // palette controller does not pin closed model objects until a structure rebuild.
-                    dev.turboism.adapter.cubism.optimization.paramrow.ParameterRowRepaintBridge.releaseRetainedState();
-                }
-            });
-        });
+            attachedEventBroker = null;
+        }
+        for (Registration registration : toClose) {
+            registration.close();
+        }
     }
 
     /**

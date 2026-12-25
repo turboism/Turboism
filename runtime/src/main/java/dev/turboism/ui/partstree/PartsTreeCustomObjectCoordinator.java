@@ -1,6 +1,14 @@
 package dev.turboism.ui.partstree;
 
+import dev.turboism.core.event.PluginEventOwnerKey;
+import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.sdk.cubism.ProjectContentKind;
+import dev.turboism.sdk.cubism.ProjectFileOperationResult;
+import dev.turboism.sdk.cubism.ProjectFileOperationType;
+import dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent;
+import dev.turboism.sdk.event.EventPriority;
+import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.partstree.PartsTreeCustomObject;
 import dev.turboism.sdk.ui.partstree.PartsTreeCustomObjectType;
 import java.util.ArrayList;
@@ -25,6 +33,39 @@ public final class PartsTreeCustomObjectCoordinator implements AutoCloseable {
     private final Map<ObjectKey, StoredObject> objects = new LinkedHashMap<>();
     private final AtomicLong revision = new AtomicLong();
     private final CopyOnWriteArrayList<Runnable> refreshListeners = new CopyOnWriteArrayList<>();
+    private Registration projectFileSubscription;
+    private boolean closed;
+
+    /**
+     * Attaches to the session event broker so closed models remove their synthetic Parts tree
+     * objects synchronously.
+     *
+     * @param broker session event broker
+     */
+    public void attachEventBroker(final RuntimeEventBroker broker) {
+        Objects.requireNonNull(broker, "broker");
+        final PluginEventOwnerKey owner = broker.pluginOwner("turboism.runtime.parts-tree-custom-objects");
+        final Registration previous;
+        synchronized (lock) {
+            if (closed) return;
+            previous = projectFileSubscription;
+            projectFileSubscription = broker.subscribeInternal(
+                    owner, ProjectFileLifecycleEvent.After.class, EventPriority.HIGHEST, this::onProjectFileAfter);
+        }
+        if (previous != null) {
+            previous.close();
+        }
+    }
+
+    private void onProjectFileAfter(final ProjectFileLifecycleEvent.After event) {
+        final ProjectFileOperationResult result = event.result();
+        if (!result.succeeded() || result.request().operation() != ProjectFileOperationType.CLOSE) {
+            return;
+        }
+        result.content()
+                .filter(content -> content.kind() == ProjectContentKind.MODEL)
+                .ifPresent(content -> removeModel(content.contentId()));
+    }
 
     private record TypeKey(String pluginId, String typeId) {}
 
@@ -286,9 +327,16 @@ public final class PartsTreeCustomObjectCoordinator implements AutoCloseable {
 
     @Override
     public void close() {
+        final Registration subscription;
         synchronized (lock) {
+            closed = true;
+            subscription = projectFileSubscription;
+            projectFileSubscription = null;
             types.clear();
             objects.clear();
+        }
+        if (subscription != null) {
+            subscription.close();
         }
         refreshListeners.clear();
         revision.incrementAndGet();

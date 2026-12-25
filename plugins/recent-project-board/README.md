@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.recent-project-board
-version: 0.68.13
+version: 0.68.14
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Replaces the empty Cubism modeling viewport with a board of recent project thumb
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.13` |
+| Version | `0.68.14` |
 | Plugin ID | `dev.turboism.plugin.recent-project-board` |
 | Category | `workflow` |
 | Tags | recent-files, preview, viewport, navigation |
@@ -122,9 +122,13 @@ No telemetry is sent by this plugin.
 
 ## Changelog
 
-### 0.68.13
+### 0.68.14
 
 - Replace delayed startup Swing timers with event-driven `UiHostCapabilityService.onUiHostReady` lifecycle subscriptions.
+
+### 0.68.13
+
+- Republish the plugin archive with updated runtime event broker lifecycle compatibility.
 
 ### 0.68.12
 

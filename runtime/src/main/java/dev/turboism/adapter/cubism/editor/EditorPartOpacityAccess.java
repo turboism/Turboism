@@ -1729,24 +1729,38 @@ final class EditorPartOpacityAccess {
 
         @Override
         public boolean enableDrawOrderGroup() {
-            return extendedPartBoolean(
-                    current(), "cubism.editor-model.part-source.enable-draw-order-group", "Part draw-order group");
+            return booleanSetting(
+                    current(),
+                    "cubism.editor-model.part-source.enable-draw-order-group",
+                    "Editor Part draw-order group state is invalid.");
         }
 
         @Override
         public void setEnableDrawOrderGroup(final boolean value) {
-            setExtendedPartBoolean(
-                    identity,
+            EditorHostThread.dispatch("Cubism Part write", () -> {
+                setEnableDrawOrderGroupOnEdt(value);
+                return null;
+            });
+        }
+
+        private void setEnableDrawOrderGroupOnEdt(final boolean value) {
+            requireBasicSettingsWriteAuthorization();
+            final PartBinding current = current();
+            if (enableDrawOrderGroup() == value) return;
+            writePartSource(
                     source,
-                    model,
-                    id,
-                    expectedSource,
-                    expectedPart,
-                    "cubism.editor-model.part-source.enable-draw-order-group",
-                    "cubism.editor-model.part-source.set-enable-draw-order-group",
+                    current,
                     ENABLE_DRAW_ORDER_GROUP_ACTION_NAME,
-                    "Part draw-order group",
-                    value);
+                    () -> resolver.invoke(
+                            "cubism.editor-model.part-source.set-enable-draw-order-group",
+                            current.source(),
+                            Boolean.valueOf(value)),
+                    () -> booleanSetting(
+                                    current,
+                                    "cubism.editor-model.part-source.enable-draw-order-group",
+                                    "Editor Part draw-order group state is invalid.")
+                            == value);
+            current();
         }
 
         @Override

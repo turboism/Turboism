@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.lifecycle;
 
+import dev.turboism.core.event.PluginEventOwnerKey;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.core.runtime.work.PluginWorkExecutorRegistry;
@@ -10,8 +11,10 @@ import dev.turboism.sdk.cubism.ProjectFileOperationResult;
 import dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent;
 import dev.turboism.sdk.cubism.hook.AnimationFileHooks;
 import dev.turboism.sdk.cubism.hook.ModelFileHooks;
+import dev.turboism.sdk.event.EventPriority;
 import dev.turboism.sdk.plugin.PluginDescriptor;
 import dev.turboism.sdk.plugin.PluginLogger;
+import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.ui.toolbar.ProjectFileCompletionSource;
 import java.util.List;
 import java.util.Objects;
@@ -22,12 +25,19 @@ import java.util.function.Consumer;
 public final class ProjectFileLifecycleCoordinator implements ProjectFileCompletionSource, AutoCloseable {
 
     public static final String OPERATION_PREFIX = "cubism.project-content.";
+    private static final String INTERNAL_OWNER_ID = "turboism.runtime.project-file-lifecycle";
 
     private final LifecycleRegistrationSupport<PluginHooks> registrations;
     private final ProjectDocumentLifecycleEvents documentEvents = new ProjectDocumentLifecycleEvents();
+    private final Object listenerLock = new Object();
     private final CopyOnWriteArrayList<Consumer<ProjectFileOperation>> beforeListeners = new CopyOnWriteArrayList<>();
     private final CopyOnWriteArrayList<Consumer<ProjectFileOperationResult>> completionListeners =
             new CopyOnWriteArrayList<>();
+    private final CopyOnWriteArrayList<ListenerBinding<ProjectFileOperation>> brokerBeforeBindings =
+            new CopyOnWriteArrayList<>();
+    private final CopyOnWriteArrayList<ListenerBinding<ProjectFileOperationResult>> brokerCompletionBindings =
+            new CopyOnWriteArrayList<>();
+    private volatile PluginEventOwnerKey internalOwner;
 
     public ProjectFileLifecycleCoordinator() {
         this(LifecycleRegistrationSupport.defaultExecutors());
@@ -46,8 +56,37 @@ public final class ProjectFileLifecycleCoordinator implements ProjectFileComplet
 
     /** Attaches the session event broker used by the preview plugin runtime. */
     public void attachEventBroker(final RuntimeEventBroker broker) {
+        final RuntimeEventBroker previous = registrations.eventBroker();
         registrations.attachEventBroker(broker);
         documentEvents.attachEventBroker(broker);
+        if (previous == broker) {
+            return;
+        }
+        synchronized (listenerLock) {
+            final PluginEventOwnerKey owner = broker.pluginOwner(INTERNAL_OWNER_ID);
+            internalOwner = owner;
+            final List<ListenerBinding<ProjectFileOperation>> previousBefore = List.copyOf(brokerBeforeBindings);
+            brokerBeforeBindings.clear();
+            for (ListenerBinding<ProjectFileOperation> binding : previousBefore) {
+                binding.registration().close();
+                brokerBeforeBindings.add(bindBeforeListener(broker, owner, binding.listener()));
+            }
+            for (Consumer<ProjectFileOperation> listener : beforeListeners) {
+                brokerBeforeBindings.add(bindBeforeListener(broker, owner, listener));
+            }
+            beforeListeners.clear();
+            final List<ListenerBinding<ProjectFileOperationResult>> previousCompletion =
+                    List.copyOf(brokerCompletionBindings);
+            brokerCompletionBindings.clear();
+            for (ListenerBinding<ProjectFileOperationResult> binding : previousCompletion) {
+                binding.registration().close();
+                brokerCompletionBindings.add(bindCompletionListener(broker, owner, binding.listener()));
+            }
+            for (Consumer<ProjectFileOperationResult> listener : completionListeners) {
+                brokerCompletionBindings.add(bindCompletionListener(broker, owner, listener));
+            }
+            completionListeners.clear();
+        }
     }
 
     /**
@@ -67,24 +106,62 @@ public final class ProjectFileLifecycleCoordinator implements ProjectFileComplet
 
     /** Registers a runtime-owned synchronous before-phase listener. */
     public void registerBeforeListener(final Consumer<ProjectFileOperation> listener) {
-        beforeListeners.add(Objects.requireNonNull(listener, "listener"));
+        final Consumer<ProjectFileOperation> target = Objects.requireNonNull(listener, "listener");
+        synchronized (listenerLock) {
+            final RuntimeEventBroker broker = registrations.eventBroker();
+            final PluginEventOwnerKey owner = internalOwner;
+            if (broker != null && owner != null) {
+                brokerBeforeBindings.add(bindBeforeListener(broker, owner, target));
+                return;
+            }
+            beforeListeners.add(target);
+        }
     }
 
     /** Detaches a runtime before-phase listener when its owner closes. */
     public void unregisterBeforeListener(final Consumer<ProjectFileOperation> listener) {
-        beforeListeners.remove(Objects.requireNonNull(listener, "listener"));
+        final Consumer<ProjectFileOperation> target = Objects.requireNonNull(listener, "listener");
+        synchronized (listenerLock) {
+            for (ListenerBinding<ProjectFileOperation> binding : brokerBeforeBindings) {
+                if (binding.listener().equals(target)) {
+                    brokerBeforeBindings.remove(binding);
+                    binding.registration().close();
+                    return;
+                }
+            }
+            beforeListeners.remove(target);
+        }
     }
 
     /** Registers a runtime-owned synchronous completion listener. */
     @Override
     public void registerCompletionListener(final Consumer<ProjectFileOperationResult> listener) {
-        completionListeners.add(Objects.requireNonNull(listener, "listener"));
+        final Consumer<ProjectFileOperationResult> target = Objects.requireNonNull(listener, "listener");
+        synchronized (listenerLock) {
+            final RuntimeEventBroker broker = registrations.eventBroker();
+            final PluginEventOwnerKey owner = internalOwner;
+            if (broker != null && owner != null) {
+                brokerCompletionBindings.add(bindCompletionListener(broker, owner, target));
+                return;
+            }
+            completionListeners.add(target);
+        }
     }
 
     /** Detaches a runtime completion listener when its owner closes. */
     @Override
     public void unregisterCompletionListener(final Consumer<ProjectFileOperationResult> listener) {
-        completionListeners.remove(Objects.requireNonNull(listener, "listener"));
+        final Consumer<ProjectFileOperationResult> target = Objects.requireNonNull(listener, "listener");
+        synchronized (listenerLock) {
+            for (ListenerBinding<ProjectFileOperationResult> binding : brokerCompletionBindings) {
+                if (binding.listener().equals(target)) {
+                    brokerCompletionBindings.remove(binding);
+                    binding.registration().close();
+                    return;
+                }
+            }
+            completionListeners.remove(target);
+        }
     }
 
     /**
@@ -103,8 +180,15 @@ public final class ProjectFileLifecycleCoordinator implements ProjectFileComplet
     }
 
     /** Executes the synchronous before phase and returns a correlation object for completion. */
+    @SuppressWarnings("deprecation") // Dispatches legacy ModelFileHooks/AnimationFileHooks in standalone mode
     public Invocation begin(final ProjectFileOperation operation) {
         final ProjectFileOperation request = Objects.requireNonNull(operation, "operation");
+        final RuntimeEventBroker broker = registrations.eventBroker();
+        if (broker != null) {
+            documentEvents.before(request);
+            broker.publishRuntimeSync(new ProjectFileLifecycleEvent.Before(request));
+            return new Invocation(request);
+        }
         for (Consumer<ProjectFileOperation> listener : beforeListeners) {
             try {
                 listener.accept(request);
@@ -126,15 +210,11 @@ public final class ProjectFileLifecycleCoordinator implements ProjectFileComplet
                 }
             }
         }
-        documentEvents.before(request);
-        final RuntimeEventBroker broker = registrations.eventBroker();
-        if (broker != null) {
-            broker.publishRuntime(new ProjectFileLifecycleEvent.Before(request));
-        }
         return new Invocation(request);
     }
 
     /** Publishes a successful on phase when applicable, followed by after in all cases. */
+    @SuppressWarnings("deprecation") // Dispatches legacy ModelFileHooks/AnimationFileHooks in standalone mode
     public void complete(
             final Invocation invocation,
             final ProjectContentSnapshot content,
@@ -149,6 +229,22 @@ public final class ProjectFileLifecycleCoordinator implements ProjectFileComplet
                                 current.operation(), Objects.requireNonNull(immutableContent, "content"))
                         : ProjectFileOperationResult.rejected(current.operation(), immutableContent);
         final boolean completedSuccessfully = result.succeeded();
+        final RuntimeEventBroker broker = registrations.eventBroker();
+        if (broker != null) {
+            final java.util.Optional<String> resolvedContentId = immutableContent == null
+                    ? java.util.Optional.empty()
+                    : java.util.Optional.of(immutableContent.contentId());
+            if (completedSuccessfully) {
+                documentEvents.on(current.operation(), resolvedContentId);
+            }
+            documentEvents.after(current.operation(), resolvedContentId, completedSuccessfully);
+            if (completedSuccessfully) {
+                broker.publishRuntimeSync(new ProjectFileLifecycleEvent.On(
+                        current.operation(), Objects.requireNonNull(immutableContent, "content")));
+            }
+            broker.publishRuntimeSync(new ProjectFileLifecycleEvent.After(result));
+            return;
+        }
         for (Consumer<ProjectFileOperationResult> listener : completionListeners) {
             try {
                 listener.accept(result);
@@ -156,21 +252,6 @@ public final class ProjectFileLifecycleCoordinator implements ProjectFileComplet
                 FatalErrors.rethrowIfFatal(ignored);
                 // Runtime cleanup listeners fail open and must not block plugin callbacks.
             }
-        }
-        final java.util.Optional<String> resolvedContentId = immutableContent == null
-                ? java.util.Optional.empty()
-                : java.util.Optional.of(immutableContent.contentId());
-        if (completedSuccessfully) {
-            documentEvents.on(current.operation(), resolvedContentId);
-        }
-        documentEvents.after(current.operation(), resolvedContentId, completedSuccessfully);
-        final RuntimeEventBroker broker = registrations.eventBroker();
-        if (broker != null) {
-            if (completedSuccessfully) {
-                broker.publishRuntime(new ProjectFileLifecycleEvent.On(
-                        current.operation(), Objects.requireNonNull(immutableContent, "content")));
-            }
-            broker.publishRuntime(new ProjectFileLifecycleEvent.After(result));
         }
         for (LifecycleRegistrationSupport.Registration<PluginHooks> registration : registrations.registrations()) {
             final PluginHooks plugin = registration.plugin();
@@ -206,11 +287,48 @@ public final class ProjectFileLifecycleCoordinator implements ProjectFileComplet
     @Override
     public void close() {
         registrations.close(() -> {
-            beforeListeners.clear();
-            completionListeners.clear();
+            synchronized (listenerLock) {
+                beforeListeners.clear();
+                completionListeners.clear();
+                for (ListenerBinding<ProjectFileOperation> binding : brokerBeforeBindings) {
+                    binding.registration().close();
+                }
+                brokerBeforeBindings.clear();
+                for (ListenerBinding<ProjectFileOperationResult> binding : brokerCompletionBindings) {
+                    binding.registration().close();
+                }
+                brokerCompletionBindings.clear();
+            }
         });
     }
 
+    private static ListenerBinding<ProjectFileOperation> bindBeforeListener(
+            final RuntimeEventBroker broker,
+            final PluginEventOwnerKey owner,
+            final Consumer<ProjectFileOperation> listener) {
+        final Registration registration = broker.subscribe(
+                owner,
+                ProjectFileLifecycleEvent.Before.class,
+                EventPriority.HIGHEST,
+                event -> listener.accept(event.operation()));
+        return new ListenerBinding<>(listener, registration);
+    }
+
+    private static ListenerBinding<ProjectFileOperationResult> bindCompletionListener(
+            final RuntimeEventBroker broker,
+            final PluginEventOwnerKey owner,
+            final Consumer<ProjectFileOperationResult> listener) {
+        final Registration registration = broker.subscribe(
+                owner,
+                ProjectFileLifecycleEvent.After.class,
+                EventPriority.HIGHEST,
+                event -> listener.accept(event.result()));
+        return new ListenerBinding<>(listener, registration);
+    }
+
+    private record ListenerBinding<T>(Consumer<T> listener, Registration registration) {}
+
+    @SuppressWarnings("deprecation") // Invokes legacy ModelFileHooks in standalone mode
     private void invokeBeforeModel(
             final PluginHooks plugin, final ModelFileHooks hook, final ProjectFileOperation operation) {
         try {
@@ -226,6 +344,7 @@ public final class ProjectFileLifecycleCoordinator implements ProjectFileComplet
         }
     }
 
+    @SuppressWarnings("deprecation") // Invokes legacy AnimationFileHooks in standalone mode
     private void invokeBeforeAnimation(
             final PluginHooks plugin, final AnimationFileHooks hook, final ProjectFileOperation operation) {
         try {
@@ -241,6 +360,7 @@ public final class ProjectFileLifecycleCoordinator implements ProjectFileComplet
         }
     }
 
+    @SuppressWarnings("deprecation") // Invokes legacy ModelFileHooks in standalone mode
     private void invokeOnModel(
             final PluginHooks plugin,
             final ModelFileHooks hook,
@@ -259,6 +379,7 @@ public final class ProjectFileLifecycleCoordinator implements ProjectFileComplet
         }
     }
 
+    @SuppressWarnings("deprecation") // Invokes legacy AnimationFileHooks in standalone mode
     private void invokeOnAnimation(
             final PluginHooks plugin,
             final AnimationFileHooks hook,
@@ -277,6 +398,7 @@ public final class ProjectFileLifecycleCoordinator implements ProjectFileComplet
         }
     }
 
+    @SuppressWarnings("deprecation") // Invokes legacy ModelFileHooks in standalone mode
     private void invokeAfterModel(
             final PluginHooks plugin,
             final ModelFileHooks hook,
@@ -295,6 +417,7 @@ public final class ProjectFileLifecycleCoordinator implements ProjectFileComplet
         }
     }
 
+    @SuppressWarnings("deprecation") // Invokes legacy AnimationFileHooks in standalone mode
     private void invokeAfterAnimation(
             final PluginHooks plugin,
             final AnimationFileHooks hook,
@@ -351,7 +474,10 @@ public final class ProjectFileLifecycleCoordinator implements ProjectFileComplet
      */
     public record PluginHooks(
             PluginDescriptor descriptor,
+            @SuppressWarnings("deprecation") // Retains legacy ModelFileHooks entrypoints for standalone compatibility
             List<? extends ModelFileHooks> modelHooks,
+            @SuppressWarnings(
+                    "deprecation") // Retains legacy AnimationFileHooks entrypoints for standalone compatibility
             List<? extends AnimationFileHooks> animationHooks,
             PluginLogger logger,
             boolean observeAllowed) {

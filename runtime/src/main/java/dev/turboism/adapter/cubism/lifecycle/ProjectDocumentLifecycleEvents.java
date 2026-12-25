@@ -30,17 +30,17 @@ public final class ProjectDocumentLifecycleEvents {
     public void attachEventBroker(final RuntimeEventBroker broker) {
         final RuntimeEventBroker value = Objects.requireNonNull(broker, "broker");
         synchronized (this) {
-            if (eventBroker != null && eventBroker != value) {
+            if (eventBroker != null && eventBroker != value && !eventBroker.isSynchronousOnly()) {
                 throw new IllegalStateException("Project-document lifecycle events already belong to another broker.");
             }
             eventBroker = value;
         }
     }
 
-    /** Announces that the project-file operation is starting. */
+    /** Announces synchronously that the project-file operation is starting. */
     public void before(final ProjectFileOperation operation) {
         Objects.requireNonNull(operation, "operation");
-        publish(new ProjectDocumentLifecycleEvent.Before(
+        publishSync(new ProjectDocumentLifecycleEvent.Before(
                 operationOf(operation), operation.contentId(), kindOf(operation)));
     }
 
@@ -163,6 +163,18 @@ public final class ProjectDocumentLifecycleEvents {
         }
         try {
             broker.publishRuntime(event);
+        } catch (RuntimeException | Error failure) {
+            FatalErrors.rethrowIfFatal(failure);
+        }
+    }
+
+    private void publishSync(final dev.turboism.sdk.event.TurboismEvent event) {
+        final RuntimeEventBroker broker = eventBroker;
+        if (broker == null) {
+            return;
+        }
+        try {
+            broker.publishRuntimeSync(event);
         } catch (RuntimeException | Error failure) {
             FatalErrors.rethrowIfFatal(failure);
         }

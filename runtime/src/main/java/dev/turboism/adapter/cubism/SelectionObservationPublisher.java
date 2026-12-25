@@ -123,7 +123,7 @@ public final class SelectionObservationPublisher implements AutoCloseable {
         this.observedSelection = Objects.requireNonNull(observedSelection, "observedSelection");
         this.eventBroker.addSubscriptionDemandListener(this::onSubscriptionDemand);
         this.documentEvents.attachEventBroker(this.eventBroker);
-        this.hostSelectionSignals = ParameterRowSelectionSignals.subscribe(this::afterHostUpdate);
+        this.hostSelectionSignals = ParameterRowSelectionSignals.subscribe(this.eventBroker, this::afterHostUpdate);
         if (!GraphicsEnvironment.isHeadless()) {
             Toolkit.getDefaultToolkit()
                     .addAWTEventListener(

@@ -1,0 +1,168 @@
+{
+  "format": "turboism.bytecode.contract",
+  "schemaVersion": 1,
+  "contractId": "performance-probe",
+  "status": "VERIFIED",
+  "cubismVersion": "5.3.05",
+  "methods": {
+    "renderScene": {
+      "owner": "@targetTable:performance-probe#renderSceneOwner",
+      "method": "@targetTable:performance-probe#renderSceneMethod",
+      "descriptor": "@targetTable:performance-probe#renderSceneDescriptor",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "workflowOpenModel": {
+      "owner": "@targetTable:performance-probe#workflowOpenModelOwner",
+      "method": "@targetTable:performance-probe#workflowOpenModelMethod",
+      "descriptor": "@targetTable:performance-probe#workflowOpenModelDescriptor",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "workflowExportRuntime": {
+      "owner": "@targetTable:performance-probe#workflowExportRuntimeOwner",
+      "method": "@targetTable:performance-probe#workflowExportRuntimeMethod",
+      "descriptor": "@targetTable:performance-probe#workflowExportRuntimeDescriptor",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "workflowOpenTextureAtlas": {
+      "owner": "@targetTable:performance-probe#workflowOpenTextureAtlasOwner",
+      "method": "@targetTable:performance-probe#workflowOpenTextureAtlasMethod",
+      "descriptor": "@targetTable:performance-probe#workflowOpenTextureAtlasDescriptor",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "workflowAnimationBaking": {
+      "owner": "@targetTable:performance-probe#workflowAnimationBakingOwner",
+      "method": "@targetTable:performance-probe#workflowAnimationBakingMethod",
+      "descriptor": "@targetTable:performance-probe#workflowAnimationBakingDescriptor",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "modelingPreRenderUpdate": {
+      "owner": "@targetTable:performance-probe#modelingPreRenderUpdateOwner",
+      "method": "@targetTable:performance-probe#modelingPreRenderUpdateMethod",
+      "descriptor": "@targetTable:performance-probe#modelingPreRenderUpdateDescriptor",
+      "supportedSince": "5.3.00",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "renderSystem": {
+      "owner": "@targetTable:performance-probe#renderSystemOwner",
+      "method": "@targetTable:performance-probe#renderSystemMethod",
+      "descriptor": "@targetTable:performance-probe#renderSystemDescriptor",
+      "supportedSince": "5.3.00",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "sceneTraversal": {
+      "owner": "@targetTable:performance-probe#sceneTraversalOwner",
+      "method": "@targetTable:performance-probe#sceneTraversalMethod",
+      "descriptor": "@targetTable:performance-probe#sceneTraversalDescriptor",
+      "supportedSince": "5.3.00",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "rendererDispatch": {
+      "owner": "@targetTable:performance-probe#rendererDispatchOwner",
+      "method": "@targetTable:performance-probe#rendererDispatchMethod",
+      "descriptor": "@targetTable:performance-probe#rendererDispatchDescriptor",
+      "supportedSince": "5.3.00",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "updateModelInstances": {
+      "owner": "@targetTable:performance-probe#updateModelInstancesOwner",
+      "method": "@targetTable:performance-probe#updateModelInstancesMethod",
+      "descriptor": "@targetTable:performance-probe#updateModelInstancesDescriptor",
+      "supportedSince": "5.3.00",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "reinitModelInstance": {
+      "owner": "@targetTable:performance-probe#reinitModelInstanceOwner",
+      "method": "@targetTable:performance-probe#reinitModelInstanceMethod",
+      "descriptor": "@targetTable:performance-probe#reinitModelInstanceDescriptor",
+      "supportedSince": "5.3.00",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "imageDecode": {
+      "owner": "@targetTable:performance-probe#imageDecodeOwner",
+      "method": "@targetTable:performance-probe#imageDecodeMethod",
+      "descriptor": "@targetTable:performance-probe#imageDecodeDescriptor",
+      "supportedSince": "5.3.00",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "pngEncode": {
+      "owner": "@targetTable:performance-probe#pngEncodeOwner",
+      "method": "@targetTable:performance-probe#pngEncodeMethod",
+      "descriptor": "@targetTable:performance-probe#pngEncodeDescriptor",
+      "supportedSince": "5.3.00",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "imageArchive": {
+      "owner": "@targetTable:performance-probe#imageArchiveOwner",
+      "method": "@targetTable:performance-probe#imageArchiveMethod",
+      "descriptor": "@targetTable:performance-probe#imageArchiveDescriptor",
+      "supportedSince": "5.3.00",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "atlasRebuild": {
+      "owner": "@targetTable:performance-probe#atlasRebuildOwner",
+      "method": "@targetTable:performance-probe#atlasRebuildMethod",
+      "descriptor": "@targetTable:performance-probe#atlasRebuildDescriptor",
+      "supportedSince": "5.3.00",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "textureRedraw": {
+      "owner": "@targetTable:performance-probe#textureRedrawOwner",
+      "method": "@targetTable:performance-probe#textureRedrawMethod",
+      "descriptor": "@targetTable:performance-probe#textureRedrawDescriptor",
+      "supportedSince": "5.3.00",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    }
+  },
+  "metadata": {
+    "transformer": "PerformanceProbeMethodTransformer",
+    "description": "Versioned bytecode method-shape contract for PerformanceProbeMethodTransformer."
+  }
+}

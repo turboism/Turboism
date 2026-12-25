@@ -1,5 +1,6 @@
 package dev.turboism.ui.host;
 
+import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.plugin.Registration;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
@@ -13,10 +14,71 @@ import java.util.function.Consumer;
 /** Thread-safe runtime owner of Editor UI host generation and family readiness. */
 public final class RuntimeEditorUiHostLifecycle implements EditorUiHostLifecycle, AutoCloseable {
 
+    /** Catalog hook identity owned by the Editor UI host lifecycle seam. */
+    public static final String RUNTIME_HOOK_ID = "editor-ui";
+
     private final Map<Long, Consumer<EditorUiHostSnapshot>> listeners = new LinkedHashMap<>();
+    private final Map<Long, Runnable> withdrawalCallbacks = new LinkedHashMap<>();
     private EditorUiHostSnapshot snapshot = EditorUiHostSnapshot.safeMode();
     private long nextListenerId;
+    private long nextWithdrawalId;
     private boolean closed;
+
+    /** Creates an Editor UI host lifecycle with no initial withdrawal sink. */
+    public RuntimeEditorUiHostLifecycle() {}
+
+    /**
+     * Creates an Editor UI host lifecycle wired to a runtime hook-withdrawal sink.
+     *
+     * @param hookWithdrawal invoked with {@link #RUNTIME_HOOK_ID} whenever the host transitions to
+     *     {@code ABSENT}, {@code FAILED}, or {@code CLOSED}
+     */
+    public RuntimeEditorUiHostLifecycle(final Consumer<String> hookWithdrawal) {
+        final Consumer<String> sink = Objects.requireNonNull(hookWithdrawal, "hookWithdrawal");
+        registerHookWithdrawal(() -> sink.accept(RUNTIME_HOOK_ID));
+    }
+
+    /**
+     * Registers an event-driven withdrawal callback invoked immediately whenever the lifecycle
+     * transitions to {@code ABSENT}, {@code FAILED}, or {@code CLOSED}. If the lifecycle is already
+     * {@code CLOSED}, the callback runs immediately and a no-op registration is returned.
+     *
+     * @param callback withdrawal action to run on seam loss
+     * @return registration handle that unregisters the callback when closed
+     */
+    public Registration registerHookWithdrawal(final Runnable callback) {
+        final Runnable registered = Objects.requireNonNull(callback, "callback");
+        final long id;
+        final boolean invokeImmediately;
+        synchronized (this) {
+            if (closed) {
+                id = -1L;
+                invokeImmediately = true;
+            } else {
+                id = ++nextWithdrawalId;
+                withdrawalCallbacks.put(id, registered);
+                invokeImmediately = false;
+            }
+        }
+        if (invokeImmediately) {
+            registered.run();
+            return () -> {};
+        }
+        return () -> removeWithdrawalCallback(id);
+    }
+
+    /**
+     * Binds a verified resolver so all {@code hook:editor-ui} capabilities it holds are withdrawn
+     * immediately when this lifecycle transitions to {@code ABSENT}, {@code FAILED}, or
+     * {@code CLOSED}.
+     *
+     * @param resolver verified member resolver to withdraw on seam loss
+     * @return registration handle that unbinds the resolver when closed
+     */
+    public Registration bindResolver(final VerifiedMemberResolver resolver) {
+        final VerifiedMemberResolver bound = Objects.requireNonNull(resolver, "resolver");
+        return registerHookWithdrawal(() -> bound.disableCapabilitiesRequiringHook(RUNTIME_HOOK_ID));
+    }
 
     @Override
     public synchronized EditorUiHostSnapshot snapshot() {
@@ -146,6 +208,7 @@ public final class RuntimeEditorUiHostLifecycle implements EditorUiHostLifecycle
     @Override
     public void close() {
         final List<Consumer<EditorUiHostSnapshot>> notificationTargets;
+        final List<Runnable> withdrawals;
         final EditorUiHostSnapshot closedSnapshot;
         synchronized (this) {
             if (closed) {
@@ -160,9 +223,11 @@ public final class RuntimeEditorUiHostLifecycle implements EditorUiHostLifecycle
                             EditorUiHostFailure.Code.CLOSED, "Editor UI host lifecycle is closed.")));
             snapshot = closedSnapshot;
             notificationTargets = List.copyOf(listeners.values());
+            withdrawals = List.copyOf(withdrawalCallbacks.values());
             listeners.clear();
+            withdrawalCallbacks.clear();
         }
-        notifyListeners(notificationTargets, closedSnapshot);
+        invokeWithdrawalsAndNotify(withdrawals, notificationTargets, closedSnapshot);
     }
 
     private EditorUiHostSnapshot transition(
@@ -171,6 +236,7 @@ public final class RuntimeEditorUiHostLifecycle implements EditorUiHostLifecycle
             final Set<EditorUiFamily> readyFamilies,
             final Optional<EditorUiHostFailure> failure) {
         final List<Consumer<EditorUiHostSnapshot>> notificationTargets;
+        final List<Runnable> withdrawals;
         final EditorUiHostSnapshot next;
         synchronized (this) {
             requireOpen();
@@ -183,9 +249,14 @@ public final class RuntimeEditorUiHostLifecycle implements EditorUiHostLifecycle
             }
             snapshot = next;
             notificationTargets = List.copyOf(listeners.values());
+            withdrawals = shouldWithdrawOn(state) ? List.copyOf(withdrawalCallbacks.values()) : List.of();
         }
-        notifyListeners(notificationTargets, next);
+        invokeWithdrawalsAndNotify(withdrawals, notificationTargets, next);
         return next;
+    }
+
+    private static boolean shouldWithdrawOn(final EditorUiHostSnapshot.State state) {
+        return state == EditorUiHostSnapshot.State.ABSENT || state == EditorUiHostSnapshot.State.FAILED;
     }
 
     private synchronized long nextGeneration() {
@@ -197,15 +268,32 @@ public final class RuntimeEditorUiHostLifecycle implements EditorUiHostLifecycle
         listeners.remove(id);
     }
 
+    private synchronized void removeWithdrawalCallback(final long id) {
+        withdrawalCallbacks.remove(id);
+    }
+
     private synchronized void requireOpen() {
         if (closed) {
             throw new IllegalStateException("Editor UI host lifecycle is closed");
         }
     }
 
-    private static void notifyListeners(
-            final List<Consumer<EditorUiHostSnapshot>> listeners, final EditorUiHostSnapshot snapshot) {
+    private static void invokeWithdrawalsAndNotify(
+            final List<Runnable> withdrawals,
+            final List<Consumer<EditorUiHostSnapshot>> listeners,
+            final EditorUiHostSnapshot snapshot) {
         RuntimeException first = null;
+        for (Runnable withdrawal : withdrawals) {
+            try {
+                withdrawal.run();
+            } catch (RuntimeException exception) {
+                if (first == null) {
+                    first = exception;
+                } else {
+                    first.addSuppressed(exception);
+                }
+            }
+        }
         for (Consumer<EditorUiHostSnapshot> listener : listeners) {
             try {
                 listener.accept(snapshot);

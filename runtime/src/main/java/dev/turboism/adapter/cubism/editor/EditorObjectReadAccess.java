@@ -159,6 +159,8 @@ final class EditorObjectReadAccess {
                 hierarchyEditAccess,
                 authoringCoordinator,
                 authoringBinding);
+        final EditorArtPathPointBindingAccess artPathPointBindings =
+                new EditorArtPathPointBindingAccess(resolver, currentGuard, core, authoringWriter);
         this.artPathViews = new EditorArtPathReadViews(
                 resolver,
                 currentGuard,
@@ -167,6 +169,7 @@ final class EditorObjectReadAccess {
                 bindingReads,
                 inspector,
                 hierarchyEditAccess,
+                artPathPointBindings,
                 authoringCoordinator,
                 authoringBinding);
     }
@@ -718,6 +721,50 @@ final class EditorObjectReadAccess {
         public boolean autoGenerateMesh(final dev.turboism.sdk.cubism.model.NativeAutoMeshOptions options) {
             final ObjectRef value = current();
             return writes.autoGenerateArtMesh(modelSource, value, options);
+        }
+
+        @Override
+        public dev.turboism.sdk.cubism.model.ArtMeshSmoothingSettings smoothing() {
+            final ObjectRef value = current();
+            return dev.turboism.adapter.cubism.mesh.NativeArtMeshExtensionOps.readSmoothing(resolver, value.source());
+        }
+
+        @Override
+        public void setSmoothing(final dev.turboism.sdk.cubism.model.ArtMeshSmoothingSettings settings) {
+            final ObjectRef value = current();
+            writes.setArtMeshSmoothing(modelSource, value, settings);
+        }
+
+        @Override
+        public boolean meshLocked() {
+            final ObjectRef value = current();
+            return dev.turboism.adapter.cubism.mesh.NativeArtMeshExtensionOps.readMeshLocked(resolver, value.source());
+        }
+
+        @Override
+        public void setMeshLocked(final boolean locked) {
+            final ObjectRef value = current();
+            writes.setArtMeshMeshLocked(modelSource, value, locked);
+        }
+
+        @Override
+        public dev.turboism.sdk.cubism.model.NativeAutoMeshOptions storedAutoMeshOptions() {
+            final ObjectRef value = current();
+            return dev.turboism.adapter.cubism.mesh.NativeArtMeshExtensionOps.readStoredAutoMeshOptions(
+                    resolver, value.source());
+        }
+
+        @Override
+        public void setStoredAutoMeshOptions(final dev.turboism.sdk.cubism.model.NativeAutoMeshOptions options) {
+            final ObjectRef value = current();
+            writes.setArtMeshStoredAutoMeshOptions(modelSource, value, options);
+        }
+
+        @Override
+        public dev.turboism.sdk.cubism.mesh.MeshSnapshot meshSnapshot() {
+            final ObjectRef value = current();
+            return dev.turboism.adapter.cubism.mesh.NativeArtMeshExtensionOps.collectMeshSnapshot(
+                    resolver, value.source());
         }
 
         @Override

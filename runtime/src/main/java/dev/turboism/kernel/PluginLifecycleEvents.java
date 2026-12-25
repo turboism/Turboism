@@ -28,9 +28,9 @@ final class PluginLifecycleEvents {
         this.log = Objects.requireNonNull(log, "log");
     }
 
-    /** Announces that the named phase is starting for one generation. */
+    /** Announces synchronously that the named phase is starting for one generation. */
     void phaseStarted(final String pluginId, final long generation, final PluginLifecycleEvent.Phase phase) {
-        publishQuietly(new PluginLifecycleEvent.Before(pluginId, generation, phase), phase);
+        publishSyncQuietly(new PluginLifecycleEvent.Before(pluginId, generation, phase), phase);
     }
 
     /** Announces that the named phase reached its success point for one generation. */
@@ -98,13 +98,24 @@ final class PluginLifecycleEvents {
             final PluginLifecycleEvent.Phase phase,
             final PluginLifecycleEvent.Outcome outcome) {
         final PluginLifecycleEvent verdict = new PluginLifecycleEvent(pluginId, generation, phase, outcome);
-        publishQuietly(verdict, phase);
+        if (eventBroker.hasExactObserversFor(PluginLifecycleEvent.class)) {
+            publishQuietly(verdict, phase);
+        }
         publishQuietly(new PluginLifecycleEvent.After(verdict), phase);
     }
 
     private void publishQuietly(final dev.turboism.sdk.event.TurboismEvent event, final Object detail) {
         try {
             eventBroker.publishRuntime(event);
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            log.error("plugin-lifecycle", "Plugin lifecycle event publication failed safely: " + detail, failure);
+        }
+    }
+
+    private void publishSyncQuietly(final dev.turboism.sdk.event.TurboismEvent event, final Object detail) {
+        try {
+            eventBroker.publishRuntimeSync(event);
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             log.error("plugin-lifecycle", "Plugin lifecycle event publication failed safely: " + detail, failure);

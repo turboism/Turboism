@@ -676,6 +676,30 @@ class NativeHistoryDecoderRegistryTest {
         // Bind form-animation-all to the exact same owner class as group.
         conflicting.add(StaticSelector.classSelector(
                 "cubism.editor-history.semantic.form-animation-all.class", internal(GroupEntry.class)));
+        conflicting.add(StaticSelector.field(
+                "cubism.editor-history.semantic.form-animation-all.prev-frames",
+                internal(GroupEntry.class),
+                "prevFrames",
+                "Ljava/util/Map;",
+                2));
+        conflicting.add(StaticSelector.field(
+                "cubism.editor-history.semantic.form-animation-all.post-frames",
+                internal(GroupEntry.class),
+                "postFrames",
+                "Ljava/util/Map;",
+                2));
+        conflicting.add(StaticSelector.field(
+                "cubism.editor-history.semantic.form-animation-all.prev-local-frames",
+                internal(GroupEntry.class),
+                "prevLocalFrames",
+                "Ljava/util/Map;",
+                2));
+        conflicting.add(StaticSelector.field(
+                "cubism.editor-history.semantic.form-animation-all.post-local-frames",
+                internal(GroupEntry.class),
+                "postLocalFrames",
+                "Ljava/util/Map;",
+                2));
 
         final NativeHistoryDecoderRegistry registry = new NativeHistoryDecoderRegistry();
         final IllegalStateException error =
@@ -825,9 +849,43 @@ class NativeHistoryDecoderRegistryTest {
                         UnifiedFormAnimation.class,
                         "selectedObjects",
                         "()Ljava/util/List;"),
+                method(
+                        "cubism.editor-history.semantic.form-animation.prev-frames",
+                        UnifiedFormAnimation.class,
+                        "prevFrames",
+                        "()Ljava/util/Map;"),
+                method(
+                        "cubism.editor-history.semantic.form-animation.post-frames",
+                        UnifiedFormAnimation.class,
+                        "postFrames",
+                        "()Ljava/util/Map;"),
                 StaticSelector.classSelector(
                         "cubism.editor-history.semantic.form-animation-all.class",
                         internal(UnifiedFormAnimationAll.class)),
+                StaticSelector.field(
+                        "cubism.editor-history.semantic.form-animation-all.prev-frames",
+                        internal(UnifiedFormAnimationAll.class),
+                        "prevFrames",
+                        "Ljava/util/Map;",
+                        2),
+                StaticSelector.field(
+                        "cubism.editor-history.semantic.form-animation-all.post-frames",
+                        internal(UnifiedFormAnimationAll.class),
+                        "postFrames",
+                        "Ljava/util/Map;",
+                        2),
+                StaticSelector.field(
+                        "cubism.editor-history.semantic.form-animation-all.prev-local-frames",
+                        internal(UnifiedFormAnimationAll.class),
+                        "prevLocalFrames",
+                        "Ljava/util/Map;",
+                        2),
+                StaticSelector.field(
+                        "cubism.editor-history.semantic.form-animation-all.post-local-frames",
+                        internal(UnifiedFormAnimationAll.class),
+                        "postLocalFrames",
+                        "Ljava/util/Map;",
+                        2),
                 // AutoYureStatus (5.1.01+)
                 StaticSelector.classSelector(
                         "cubism.editor-history.semantic.auto-yure-status.class", internal(UnifiedAutoYureStatus.class)),
@@ -835,7 +893,17 @@ class NativeHistoryDecoderRegistryTest {
                         "cubism.editor-history.semantic.auto-yure-status.parameter",
                         UnifiedAutoYureStatus.class,
                         "targetParameter",
-                        hostGuidDesc));
+                        hostGuidDesc),
+                method(
+                        "cubism.editor-history.semantic.auto-yure-status.undo-config",
+                        UnifiedAutoYureStatus.class,
+                        "undoConfig",
+                        "()Ljava/lang/Object;"),
+                method(
+                        "cubism.editor-history.semantic.auto-yure-status.redo-config",
+                        UnifiedAutoYureStatus.class,
+                        "redoConfig",
+                        "()Ljava/lang/Object;"));
 
         final VerifiedMemberResolver unified = resolver(selectors);
         final NativeHistoryDecoderRegistry registry = new NativeHistoryDecoderRegistry();
@@ -940,20 +1008,39 @@ class NativeHistoryDecoderRegistryTest {
                 NativeHistoryOperations.resolve(morphParamDetail).operation());
 
         // 5 & 6. FormAnimationUndo & FormAnimationUndoAllFrames -> FormAnimationUndoDecoder
-        final var formDetail = registry.decode(unified, new UnifiedFormAnimation(36, false, List.of(mesh)), "FA")
+        final var formDetail = registry.decode(
+                        unified,
+                        new UnifiedFormAnimation(
+                                36,
+                                false,
+                                List.of(mesh),
+                                java.util.Map.of(new UnifiedHostGuid("fa-1"), new Object()),
+                                java.util.Map.of(new UnifiedHostGuid("fa-1"), new Object())),
+                        "FA")
                 .detail()
                 .orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, formDetail.detailLevel());
         assertEquals("FORM_ANIMATION", formDetail.targets().get(0).type());
         assertEquals(Optional.of("ArtMesh1"), formDetail.targets().get(0).id());
         assertEquals(Optional.of("global"), formDetail.targets().get(0).displayName());
-        assertEquals(Optional.of("36"), formDetail.changes().get(0).after());
+        assertEquals(
+                Optional.of("frame=36;scope=global;objects=1;keys=fa-1"),
+                formDetail.changes().get(0).after());
         assertEquals(
                 CubismOperation.UPDATE_ANIMATION_ATTRIBUTE,
                 NativeHistoryOperations.resolve(formDetail).operation());
 
-        final var formAllDetail = registry.decode(unified, new UnifiedFormAnimationAll(), "FA All")
+        final var formAllDetail = registry.decode(
+                        unified,
+                        new UnifiedFormAnimationAll(
+                                java.util.Map.of("g1", List.of("f0")),
+                                java.util.Map.of("g1", List.of("f0", "f1")),
+                                java.util.Map.of(),
+                                java.util.Map.of()),
+                        "FA All")
                 .detail()
                 .orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, formAllDetail.detailLevel());
         assertEquals("FORM_ANIMATION", formAllDetail.targets().get(0).type());
         assertEquals(Optional.of("allFrames"), formAllDetail.targets().get(0).displayName());
         assertEquals(
@@ -962,9 +1049,12 @@ class NativeHistoryDecoderRegistryTest {
 
         // 7. AutoYureEditStatus$YureUndoable -> DeformerToolUndoDecoder.decodeAutoYureStatus
         final var yureDetail = registry.decode(
-                        unified, new UnifiedAutoYureStatus(new UnifiedHostGuid("ParamAutoYure")), "AutoYure")
+                        unified,
+                        new UnifiedAutoYureStatus(new UnifiedHostGuid("ParamAutoYure"), new Object(), new Object()),
+                        "AutoYure")
                 .detail()
                 .orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, yureDetail.detailLevel());
         assertEquals("AUTO_YURE", yureDetail.targets().get(0).type());
         assertEquals(Optional.of("ParamAutoYure"), yureDetail.targets().get(0).id());
         assertEquals(Optional.of("config"), yureDetail.changes().get(0).property());
@@ -1061,9 +1151,37 @@ class NativeHistoryDecoderRegistryTest {
 
     public record UnifiedChangeMorphTargetParam(Object morphTarget, Float oldKeyValue, Float newKeyValue) {}
 
-    public record UnifiedFormAnimation(int framePos, boolean isLocal, List<?> selectedObjects) {}
+    public record UnifiedFormAnimation(
+            int framePos,
+            boolean isLocal,
+            List<?> selectedObjects,
+            java.util.Map<?, ?> prevFrames,
+            java.util.Map<?, ?> postFrames) {}
 
-    public static final class UnifiedFormAnimationAll {}
+    public static final class UnifiedFormAnimationAll {
+        @SuppressWarnings("unused")
+        private final java.util.Map<?, ?> prevFrames;
 
-    public record UnifiedAutoYureStatus(UnifiedHostGuid targetParameter) {}
+        @SuppressWarnings("unused")
+        private final java.util.Map<?, ?> postFrames;
+
+        @SuppressWarnings("unused")
+        private final java.util.Map<?, ?> prevLocalFrames;
+
+        @SuppressWarnings("unused")
+        private final java.util.Map<?, ?> postLocalFrames;
+
+        UnifiedFormAnimationAll(
+                final java.util.Map<?, ?> prevFrames,
+                final java.util.Map<?, ?> postFrames,
+                final java.util.Map<?, ?> prevLocalFrames,
+                final java.util.Map<?, ?> postLocalFrames) {
+            this.prevFrames = prevFrames;
+            this.postFrames = postFrames;
+            this.prevLocalFrames = prevLocalFrames;
+            this.postLocalFrames = postLocalFrames;
+        }
+    }
+
+    public record UnifiedAutoYureStatus(UnifiedHostGuid targetParameter, Object undoConfig, Object redoConfig) {}
 }

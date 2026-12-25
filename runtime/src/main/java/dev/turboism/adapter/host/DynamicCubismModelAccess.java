@@ -10,6 +10,12 @@ import dev.turboism.adapter.cubism.editor.transaction.RuntimeAuthoringTransactio
 import dev.turboism.adapter.cubism.model.ModelObjectProviderUnavailableException;
 import dev.turboism.adapter.cubism.model.RuntimeModelObjectCreateProvider;
 import dev.turboism.adapter.cubism.warp.RuntimeWarpMirrorProvider;
+import dev.turboism.core.event.PluginEventOwnerKey;
+import dev.turboism.core.event.RuntimeEventBroker;
+import dev.turboism.sdk.cubism.ProjectContentKind;
+import dev.turboism.sdk.cubism.ProjectFileOperationResult;
+import dev.turboism.sdk.cubism.ProjectFileOperationType;
+import dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ModelId;
@@ -30,6 +36,8 @@ import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionResult;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionService;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionWork;
+import dev.turboism.sdk.event.EventPriority;
+import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.appearance.NativeLabelColor;
 import dev.turboism.sdk.ui.appearance.NativeLabelColorState;
 import dev.turboism.sdk.ui.appearance.model.DeformerAppearance;
@@ -58,6 +66,51 @@ final class DynamicCubismModelAccess
     private long generation;
     private int inFlight;
     private dev.turboism.adapter.host.RuntimeModelAppearanceAccess appearanceAccess;
+    private Registration projectFileSubscription;
+    private boolean closed;
+
+    /**
+     * Attaches to the session event broker so successful model close completions release any
+     * unbound borrowed model references synchronously.
+     */
+    void attachEventBroker(final RuntimeEventBroker broker) {
+        Objects.requireNonNull(broker, "broker");
+        final PluginEventOwnerKey owner = broker.pluginOwner("turboism.runtime.dynamic-model-access");
+        final Registration previous;
+        synchronized (callGate) {
+            if (closed) return;
+            previous = projectFileSubscription;
+            projectFileSubscription = broker.subscribeInternal(
+                    owner, ProjectFileLifecycleEvent.After.class, EventPriority.HIGHEST, this::onProjectFileAfter);
+        }
+        if (previous != null) {
+            previous.close();
+        }
+    }
+
+    void close() {
+        final Registration subscription;
+        synchronized (callGate) {
+            closed = true;
+            subscription = projectFileSubscription;
+            projectFileSubscription = null;
+        }
+        if (subscription != null) {
+            subscription.close();
+        }
+    }
+
+    private void onProjectFileAfter(final ProjectFileLifecycleEvent.After event) {
+        final ProjectFileOperationResult result = event.result();
+        if (!result.succeeded() || result.request().operation() != ProjectFileOperationType.CLOSE) {
+            return;
+        }
+        if (result.content()
+                .filter(content -> content.kind() == ProjectContentKind.MODEL)
+                .isPresent()) {
+            releaseUnboundBorrowedModel();
+        }
+    }
 
     void attachAppearanceAccess(final dev.turboism.adapter.host.RuntimeModelAppearanceAccess appearanceAccess) {
         synchronized (callGate) {

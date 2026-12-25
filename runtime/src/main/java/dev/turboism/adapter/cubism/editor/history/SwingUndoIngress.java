@@ -9,9 +9,10 @@ import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.event.CubismOperationOrigin;
 import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
-import dev.turboism.sdk.cubism.history.HistorySnapshot;
+import dev.turboism.sdk.cubism.history.HistoryGroup;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -19,6 +20,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.LongAdder;
 import java.util.function.Consumer;
@@ -39,6 +41,8 @@ import java.util.function.Supplier;
 public final class SwingUndoIngress implements AutoCloseable {
 
     private static final int MAX_TRACKED_MANAGERS = 256;
+    private static final int MAX_COMPOUND_DEPTH = 8;
+    private static final int MAX_COMPOUND_NODES = 128;
 
     private final VerifiedMemberResolver swingResolver;
     private final EditorHistorySnapshotProvider snapshotProvider;
@@ -176,39 +180,39 @@ public final class SwingUndoIngress implements AutoCloseable {
     private void acceptUndoOrRedo(
             final Object manager, final IdentityHashMap<Object, HistoryLifecycleEvent.Kind> pendingObservations) {
         pendingObservations.remove(manager);
-        final Optional<HistorySnapshot> observed =
-                snapshotProvider.recordSwingObservation(manager, swingResolver, HistoryLifecycleEvent.Kind.MOVE_TO);
+        final Optional<EditorHistorySnapshotProvider.SwingObservationSummary> observed =
+                snapshotProvider.observeSwing(manager, swingResolver, HistoryLifecycleEvent.Kind.MOVE_TO);
         if (observed.isEmpty()) {
             return;
         }
-        final HistorySnapshot snapshot = observed.orElseThrow();
-        final String managerId = snapshot.managerBindingId();
+        final EditorHistorySnapshotProvider.SwingObservationSummary summary = observed.orElseThrow();
+        final String managerId = summary.managerBindingId();
         final Integer previousPosition;
         synchronized (lastObservedPositions) {
-            previousPosition = lastObservedPositions.put(managerId, snapshot.position());
+            previousPosition = lastObservedPositions.put(managerId, summary.position());
         }
         if (previousPosition != null) {
-            if (snapshot.position() < previousPosition) {
+            if (summary.position() < previousPosition) {
                 publish(CubismOperation.UNDO, CubismOperationOrigin.UNDO, Optional.empty(), Optional.empty());
-            } else if (snapshot.position() > previousPosition) {
+            } else if (summary.position() > previousPosition) {
                 publish(CubismOperation.REDO, CubismOperationOrigin.REDO, Optional.empty(), Optional.empty());
             }
             return;
         }
-        if (!snapshot.canUndo() && snapshot.canRedo()) {
+        if (!summary.canUndo() && summary.canRedo()) {
             publish(CubismOperation.UNDO, CubismOperationOrigin.UNDO, Optional.empty(), Optional.empty());
-        } else if (snapshot.canUndo() && !snapshot.canRedo()) {
+        } else if (summary.canUndo() && !summary.canRedo()) {
             publish(CubismOperation.REDO, CubismOperationOrigin.REDO, Optional.empty(), Optional.empty());
         }
     }
 
-    private void recordPosition(final Optional<HistorySnapshot> observed) {
+    private void recordPosition(final Optional<EditorHistorySnapshotProvider.SwingObservationSummary> observed) {
         if (observed.isEmpty()) {
             return;
         }
-        final HistorySnapshot snapshot = observed.orElseThrow();
+        final EditorHistorySnapshotProvider.SwingObservationSummary summary = observed.orElseThrow();
         synchronized (lastObservedPositions) {
-            lastObservedPositions.put(snapshot.managerBindingId(), snapshot.position());
+            lastObservedPositions.put(summary.managerBindingId(), summary.position());
         }
     }
 
@@ -229,11 +233,11 @@ public final class SwingUndoIngress implements AutoCloseable {
                 snapshotProvider.recordShadowSwingAddEdit(manager, edit);
             }
             queueObservation(manager, HistoryLifecycleEvent.Kind.RECORD, pendingObservations, observationOrder);
-            final CubismOperation operation = resolveOperation(decoded.domain(), decoded.detail());
+            final NativeHistoryOperations.Resolution resolution = resolveEntry(decoded.domain(), decoded.detail());
             publish(
-                    operation,
+                    resolution.operation(),
                     CubismOperationOrigin.HOST_UI,
-                    Optional.of(decoded.domain()),
+                    resolution.subjectId(),
                     Optional.of(decoded.label()));
             return;
         }
@@ -246,19 +250,53 @@ public final class SwingUndoIngress implements AutoCloseable {
     }
 
     static CubismOperation resolveOperation(final String domain, final HistoryEntryDetail detail) {
+        return resolveEntry(domain, detail).operation();
+    }
+
+    static NativeHistoryOperations.Resolution resolveEntry(final String domain, final HistoryEntryDetail detail) {
         final String normalized = domain == null ? "" : domain.trim().toUpperCase(Locale.ROOT);
+        final Optional<String> domainSubject = fallbackSubject(domain);
         return switch (normalized) {
-            case "SWING.PHYSICS" -> CubismOperation.UPDATE_PHYSICS_SETTINGS;
-            case "SWING.ATLAS_EDITOR" -> CubismOperation.UPDATE_MODEL_TEXTURES;
-            case "SWING.TEMPLATE" -> CubismOperation.APPLY_TEMPLATE_TRANSFORM;
-            case "SWING.SCENE_BLENDING" -> CubismOperation.UPDATE_SCENE_BLENDING_SETTINGS;
-            case "SWING.MOVIE_TRACK", "SWING.MOVIE_EDITOR" -> resolveMovieEditorOperation(detail);
-            case "SWING.ANIME" -> resolveAnimeOperation(detail);
-            case "SWING.MORPH_EDITOR" -> CubismOperation.UPDATE_MORPH_EDITOR;
-            case "SWING.DESIGN_LAYER" -> CubismOperation.UPDATE_DESIGN_LAYER;
-            case "SWING.COMPOUND", "SWING.MANAGER" -> resolveCompoundOperation(detail);
-            default -> CubismOperation.UPDATE_EDITOR_UI_STATE;
+            case "SWING.PHYSICS" ->
+                new NativeHistoryOperations.Resolution(CubismOperation.UPDATE_PHYSICS_SETTINGS, domainSubject);
+            case "SWING.ATLAS_EDITOR" ->
+                new NativeHistoryOperations.Resolution(CubismOperation.UPDATE_MODEL_TEXTURES, domainSubject);
+            case "SWING.TEMPLATE" ->
+                new NativeHistoryOperations.Resolution(CubismOperation.APPLY_TEMPLATE_TRANSFORM, domainSubject);
+            case "SWING.SCENE_BLENDING" ->
+                new NativeHistoryOperations.Resolution(CubismOperation.UPDATE_SCENE_BLENDING_SETTINGS, domainSubject);
+            case "SWING.MOVIE_TRACK", "SWING.MOVIE_EDITOR" ->
+                new NativeHistoryOperations.Resolution(resolveMovieEditorOperation(detail), domainSubject);
+            case "SWING.ANIME" -> new NativeHistoryOperations.Resolution(resolveAnimeOperation(detail), domainSubject);
+            case "SWING.MORPH_EDITOR" ->
+                new NativeHistoryOperations.Resolution(CubismOperation.UPDATE_MORPH_EDITOR, domainSubject);
+            case "SWING.DESIGN_LAYER" ->
+                new NativeHistoryOperations.Resolution(CubismOperation.UPDATE_DESIGN_LAYER, domainSubject);
+            case "SWING.BRIDGE" -> resolveBridgeEntry(detail, domainSubject);
+            case "SWING.COMPOUND", "SWING.MANAGER" ->
+                resolveCompound(detail)
+                        .orElseGet(() -> new NativeHistoryOperations.Resolution(
+                                CubismOperation.UPDATE_EDITOR_UI_STATE, domainSubject));
+            default -> new NativeHistoryOperations.Resolution(CubismOperation.UPDATE_EDITOR_UI_STATE, domainSubject);
         };
+    }
+
+    private static NativeHistoryOperations.Resolution resolveBridgeEntry(
+            final HistoryEntryDetail detail, final Optional<String> domainSubject) {
+        if (detail != null) {
+            final NativeHistoryOperations.Resolution nativeResolution = NativeHistoryOperations.resolve(detail);
+            if (nativeResolution.operation() != CubismOperation.EXECUTE_EDITOR_COMMAND) {
+                return nativeResolution;
+            }
+        }
+        return new NativeHistoryOperations.Resolution(CubismOperation.UPDATE_EDITOR_UI_STATE, domainSubject);
+    }
+
+    private static Optional<String> fallbackSubject(final String domain) {
+        if (domain == null || domain.isBlank()) {
+            return Optional.empty();
+        }
+        return Optional.of(domain);
     }
 
     private static CubismOperation resolveMovieEditorOperation(final HistoryEntryDetail detail) {
@@ -294,18 +332,121 @@ public final class SwingUndoIngress implements AutoCloseable {
         return CubismOperation.UPDATE_ANIMATION_TRACK;
     }
 
-    private static CubismOperation resolveCompoundOperation(final HistoryEntryDetail detail) {
-        if (detail != null && detail.group().isPresent()) {
-            for (final HistoryEntryDetail child : detail.group().orElseThrow().children()) {
-                for (final HistoryTarget target : child.targets()) {
-                    final CubismOperation fromTarget = operationForTargetType(target.type());
-                    if (fromTarget != null) {
-                        return fromTarget;
-                    }
-                }
+    private static Optional<NativeHistoryOperations.Resolution> resolveCompound(final HistoryEntryDetail detail) {
+        if (detail == null || detail.group().isEmpty()) {
+            return Optional.empty();
+        }
+        final List<HistoryEntryDetail> leaves = new ArrayList<>();
+        final int[] visitedNodes = new int[1];
+        final Set<HistoryGroup> activeGroups = Collections.newSetFromMap(new IdentityHashMap<>());
+        if (!flattenCompound(detail.group().orElseThrow(), leaves, 0, visitedNodes, activeGroups) || leaves.isEmpty()) {
+            return Optional.empty();
+        }
+        CubismOperation combined = null;
+        Optional<String> sharedSubject = null;
+        boolean sameSubject = true;
+        for (final HistoryEntryDetail leaf : leaves) {
+            final Optional<NativeHistoryOperations.Resolution> resolved = resolveCompoundLeaf(leaf);
+            if (resolved.isEmpty()) {
+                return Optional.empty();
+            }
+            final NativeHistoryOperations.Resolution value = resolved.orElseThrow();
+            combined = combineCompoundOperations(combined, value.operation());
+            if (combined == null) {
+                return Optional.empty();
+            }
+            if (sharedSubject == null) {
+                sharedSubject = value.subjectId();
+            } else if (!sharedSubject.equals(value.subjectId())) {
+                sameSubject = false;
             }
         }
-        return CubismOperation.UPDATE_EDITOR_UI_STATE;
+        if (combined == null || combined == CubismOperation.EXECUTE_EDITOR_COMMAND) {
+            return Optional.empty();
+        }
+        return Optional.of(new NativeHistoryOperations.Resolution(
+                combined, sameSubject && sharedSubject != null ? sharedSubject : Optional.empty()));
+    }
+
+    private static boolean flattenCompound(
+            final HistoryGroup group,
+            final List<HistoryEntryDetail> leaves,
+            final int depth,
+            final int[] visitedNodes,
+            final Set<HistoryGroup> activeGroups) {
+        if (group == null || group.truncated() || group.children().isEmpty() || depth > MAX_COMPOUND_DEPTH) {
+            return false;
+        }
+        if (!activeGroups.add(group)) {
+            return false;
+        }
+        try {
+            for (final HistoryEntryDetail child : group.children()) {
+                if (child == null || ++visitedNodes[0] > MAX_COMPOUND_NODES) {
+                    return false;
+                }
+                if (child.group().isPresent()) {
+                    if (!flattenCompound(child.group().orElseThrow(), leaves, depth + 1, visitedNodes, activeGroups)) {
+                        return false;
+                    }
+                } else {
+                    leaves.add(child);
+                }
+            }
+            return true;
+        } finally {
+            activeGroups.remove(group);
+        }
+    }
+
+    private static Optional<NativeHistoryOperations.Resolution> resolveCompoundLeaf(final HistoryEntryDetail leaf) {
+        if (!leaf.targets().isEmpty()) {
+            CubismOperation swingOp = null;
+            boolean allMapped = true;
+            for (final HistoryTarget target : leaf.targets()) {
+                final CubismOperation fromTarget = operationForTargetType(target.type());
+                if (fromTarget == null) {
+                    allMapped = false;
+                    break;
+                }
+                if (swingOp != null && swingOp != fromTarget) {
+                    return Optional.empty();
+                }
+                swingOp = fromTarget;
+            }
+            if (allMapped && swingOp != null) {
+                return Optional.of(new NativeHistoryOperations.Resolution(swingOp, singleTargetSubject(leaf)));
+            }
+            if (swingOp != null) {
+                return Optional.empty();
+            }
+        }
+        final NativeHistoryOperations.Resolution nativeResolution = NativeHistoryOperations.resolve(leaf);
+        if (nativeResolution.operation() != CubismOperation.EXECUTE_EDITOR_COMMAND) {
+            return Optional.of(nativeResolution);
+        }
+        return Optional.empty();
+    }
+
+    private static Optional<String> singleTargetSubject(final HistoryEntryDetail leaf) {
+        if (leaf.targets().size() != 1) {
+            return Optional.empty();
+        }
+        return leaf.targets().get(0).id();
+    }
+
+    private static CubismOperation combineCompoundOperations(
+            final CubismOperation current, final CubismOperation next) {
+        if (current == null || current == next) {
+            return next;
+        }
+        if ((current == CubismOperation.SET_ROTATION_DEFORMER_BASE_ANGLE
+                        && next == CubismOperation.REPLACE_ROTATION_DEFORMER_FORM)
+                || (current == CubismOperation.REPLACE_ROTATION_DEFORMER_FORM
+                        && next == CubismOperation.SET_ROTATION_DEFORMER_BASE_ANGLE)) {
+            return CubismOperation.REPLACE_ROTATION_DEFORMER_FORM;
+        }
+        return null;
     }
 
     private static CubismOperation operationForTargetType(final String type) {
@@ -313,16 +454,19 @@ public final class SwingUndoIngress implements AutoCloseable {
             return null;
         }
         return switch (type) {
-            case "PHYSICS_SETTINGS", "PHYSICS_PRESET", "PHYSICS_SETTINGS_SET" ->
+            case "PHYSICS_SETTINGS", "PHYSICS_PRESET", "PHYSICS_SETTINGS_SET", "SWING.PHYSICS" ->
                 CubismOperation.UPDATE_PHYSICS_SETTINGS;
-            case "ATLAS_ITEM", "ATLAS_LAYER", "ATLAS_CANVAS", "ATLAS_TAB" -> CubismOperation.UPDATE_MODEL_TEXTURES;
-            case "TEMPLATE_TRANSFORM" -> CubismOperation.APPLY_TEMPLATE_TRANSFORM;
-            case "SCENE_BLENDING_SETTINGS" -> CubismOperation.UPDATE_SCENE_BLENDING_SETTINGS;
+            case "ATLAS_ITEM", "ATLAS_LAYER", "ATLAS_CANVAS", "ATLAS_TAB", "SWING.ATLAS_EDITOR" ->
+                CubismOperation.UPDATE_MODEL_TEXTURES;
+            case "TEMPLATE_TRANSFORM", "SWING.TEMPLATE" -> CubismOperation.APPLY_TEMPLATE_TRANSFORM;
+            case "SCENE_BLENDING_SETTINGS", "SWING.SCENE_BLENDING" -> CubismOperation.UPDATE_SCENE_BLENDING_SETTINGS;
             case "MOVIE_ATTR", "ANIME_ATTR" -> CubismOperation.UPDATE_ANIMATION_ATTRIBUTE;
             case "MOVIE_SCENE", "ANIME_SCENE" -> CubismOperation.UPDATE_ANIMATION_SCENE;
-            case "MOVIE_TRACK", "MOVIE_EFFECT" -> CubismOperation.UPDATE_ANIMATION_TRACK;
-            case "MORPH_TEXTURE", "MORPH_RELOCATOR", "MORPH_TAB" -> CubismOperation.UPDATE_MORPH_EDITOR;
-            case "DESIGN_LAYER" -> CubismOperation.UPDATE_DESIGN_LAYER;
+            case "MOVIE_TRACK", "MOVIE_EFFECT", "SWING.MOVIE_TRACK", "SWING.MOVIE_EDITOR", "SWING.ANIME" ->
+                CubismOperation.UPDATE_ANIMATION_TRACK;
+            case "MORPH_TEXTURE", "MORPH_RELOCATOR", "MORPH_TAB", "SWING.MORPH_EDITOR" ->
+                CubismOperation.UPDATE_MORPH_EDITOR;
+            case "DESIGN_LAYER", "SWING.DESIGN_LAYER" -> CubismOperation.UPDATE_DESIGN_LAYER;
             default -> null;
         };
     }
@@ -346,7 +490,7 @@ public final class SwingUndoIngress implements AutoCloseable {
                 continue;
             }
             try {
-                recordPosition(snapshotProvider.recordSwingObservation(manager, swingResolver, kind));
+                recordPosition(snapshotProvider.observeSwing(manager, swingResolver, kind));
             } catch (Throwable failure) {
                 FatalErrors.rethrowIfFatal(failure);
                 failures.increment();

@@ -279,6 +279,68 @@ public class UnchangedFramePredicateTest {
                 clean(), withField(clean(), "model", new Object()), params(1f), params(1f)));
     }
 
+    @Test
+    void selectionEqualsUsesIndexedLoopForRandomAccessAndFallsBackForNonRandomAccess() {
+        final Object a = new Object(), b = new Object(), c = new Object();
+        assertTrue(UnchangedFramePredicate.selectionEquals(null, null));
+        assertFalse(UnchangedFramePredicate.selectionEquals(List.of(a), null));
+        assertFalse(UnchangedFramePredicate.selectionEquals(null, List.of(a)));
+
+        final List<Object> same = List.of(a, b);
+        assertTrue(UnchangedFramePredicate.selectionEquals(same, same));
+
+        final class NoIteratorRandomAccessList extends java.util.AbstractList<Object>
+                implements java.util.RandomAccess {
+            private final Object[] items;
+
+            NoIteratorRandomAccessList(final Object... items) {
+                this.items = items;
+            }
+
+            @Override
+            public Object get(final int index) {
+                return items[index];
+            }
+
+            @Override
+            public int size() {
+                return items.length;
+            }
+
+            @Override
+            public java.util.Iterator<Object> iterator() {
+                throw new AssertionError("RandomAccess selectionEquals must not allocate iterator");
+            }
+
+            @Override
+            public java.util.ListIterator<Object> listIterator() {
+                throw new AssertionError("RandomAccess selectionEquals must not allocate listIterator");
+            }
+
+            @Override
+            public java.util.ListIterator<Object> listIterator(final int index) {
+                throw new AssertionError("RandomAccess selectionEquals must not allocate listIterator");
+            }
+
+            @Override
+            public Object[] toArray() {
+                throw new AssertionError("RandomAccess selectionEquals must not copy via toArray");
+            }
+        }
+
+        final List<Object> proxyAb = new NoIteratorRandomAccessList(a, b);
+        final List<Object> immutableAb = List.of(a, b);
+        assertTrue(UnchangedFramePredicate.selectionEquals(proxyAb, immutableAb));
+        assertFalse(UnchangedFramePredicate.selectionEquals(new NoIteratorRandomAccessList(a, c), immutableAb));
+        assertFalse(UnchangedFramePredicate.selectionEquals(new NoIteratorRandomAccessList(a), immutableAb));
+        assertFalse(UnchangedFramePredicate.selectionEquals(new NoIteratorRandomAccessList(a, null), immutableAb));
+
+        final java.util.LinkedList<Object> linkedAb = new java.util.LinkedList<>(List.of(a, b));
+        final java.util.LinkedList<Object> linkedAc = new java.util.LinkedList<>(List.of(a, c));
+        assertTrue(UnchangedFramePredicate.selectionEquals(linkedAb, immutableAb));
+        assertFalse(UnchangedFramePredicate.selectionEquals(linkedAc, immutableAb));
+    }
+
     private static Frame withDoc(final Frame f, final long v) {
         return new Frame(
                 f.model(),

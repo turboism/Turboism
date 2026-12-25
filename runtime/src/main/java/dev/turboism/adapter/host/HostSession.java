@@ -247,6 +247,11 @@ public final class HostSession implements RuntimeHostAdapterAccess, AutoCloseabl
     }
 
     @Override
+    public void attachEventBroker(final dev.turboism.core.event.RuntimeEventBroker broker) {
+        coordinators.attachEventBroker(broker);
+    }
+
+    @Override
     public RuntimeHostAdapters adapters() {
         return coordinators.dynamic().view();
     }
@@ -326,6 +331,11 @@ public final class HostSession implements RuntimeHostAdapterAccess, AutoCloseabl
     @Override
     public EditorObjectLifecycleCoordinator editorObjectLifecycle() {
         return coordinators.editorObjectLifecycle();
+    }
+
+    @Override
+    public dev.turboism.adapter.cubism.editor.history.NativeEditIngressSession nativeEditIngress() {
+        return coordinators.nativeEditIngress();
     }
 
     @Override
@@ -554,6 +564,7 @@ public final class HostSession implements RuntimeHostAdapterAccess, AutoCloseabl
                 textureAtlasLayouts(),
                 textureAtlasNativeInvocations(),
                 editorObjectLifecycle(),
+                nativeEditIngress(),
                 projectFileLifecycle(),
                 editorLifecycleEvents(),
                 physicsEditorCoordinator(),
@@ -585,7 +596,8 @@ public final class HostSession implements RuntimeHostAdapterAccess, AutoCloseabl
                 previewSurfaces(),
                 textureAtlasEditorSession(),
                 textureAtlasAlgorithms(),
-                textureAtlasAutoLayoutDispatch());
+                textureAtlasAutoLayoutDispatch(),
+                coordinators::attachEventBroker);
     }
 
     /**
@@ -628,6 +640,7 @@ public final class HostSession implements RuntimeHostAdapterAccess, AutoCloseabl
         dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.connect(hostClassLoader);
         dev.turboism.adapter.cubism.editor.NativeExpressionPoseBridge.configureHost(null, hostClassLoader);
         dev.turboism.adapter.cubism.editor.NativeMotionSyncServiceBridge.configureHost(null, hostClassLoader);
+        dev.turboism.adapter.cubism.editor.OwViewerSessionKernel.configureHost(null, hostClassLoader);
         if (coordinators.cubismLog() instanceof dev.turboism.adapter.cubism.service.log.CubismLogServiceHost host) {
             host.connect(hostClassLoader);
         }

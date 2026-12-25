@@ -299,8 +299,7 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
             }
             specs.put(owner, ownerMethods);
             for (final MethodSpec spec : ownerMethods) {
-                final List<String> shape = ReviewedMethodShape.resolveExpected(
-                        CONTRACT_ID, "default", refBytes, owner, spec.name(), spec.descriptor());
+                final List<String> shape = ReviewedMethodShape.read(refBytes, owner, spec.name(), spec.descriptor());
                 if (shape == null) {
                     throw new IllegalArgumentException(
                             "reviewed method absent: " + owner + "." + spec.name() + spec.descriptor());
@@ -405,6 +404,46 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
         return failure == null && expected > 0 && matchedTopologyHookSites() == expected;
     }
 
+    /**
+     * Returns expected matched-site count across all deformer local epoch hook owners in this artifact.
+     *
+     * @return expected deformer local epoch hook site count
+     */
+    public int expectedDeformerHookSites() {
+        int sum = 0;
+        for (final Map.Entry<String, List<MethodSpec>> entry : specsByOwner.entrySet()) {
+            if (WarpDeformEditTarget.isDeformerEpochHookOwner(entry.getKey())) {
+                sum += entry.getValue().size();
+            }
+        }
+        return sum;
+    }
+
+    /**
+     * Returns observed matched-site count across all deformer local epoch hook owners in this artifact.
+     *
+     * @return matched deformer local epoch hook site count observed so far
+     */
+    public int matchedDeformerHookSites() {
+        int sum = 0;
+        for (final String owner : specsByOwner.keySet()) {
+            if (WarpDeformEditTarget.isDeformerEpochHookOwner(owner)) {
+                sum += matchesByOwner.getOrDefault(owner, 0);
+            }
+        }
+        return sum;
+    }
+
+    /**
+     * Returns whether every required deformer local epoch hook for this artifact has been woven cleanly.
+     *
+     * @return {@code true} when all deformer local epoch hooks matched without refusal
+     */
+    public boolean deformerHooksReady() {
+        final int expected = expectedDeformerHookSites();
+        return failure == null && expected > 0 && matchedDeformerHookSites() == expected;
+    }
+
     @Override
     public byte[] transform(
             final Module module,
@@ -427,14 +466,10 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
             }
             for (final MethodSpec spec : expectedMethods) {
                 final MethodKey key = new MethodKey(name, spec.name(), spec.descriptor());
-                if (!ReviewedMethodShape.matches(
-                        CONTRACT_ID,
-                        "default",
-                        referenceShapes.get(key),
-                        bytes,
-                        name,
-                        spec.name(),
-                        spec.descriptor())) {
+                final List<String> expectedShape = referenceShapes.get(key);
+                final List<String> observedShape =
+                        ReviewedMethodShape.read(bytes, name, spec.name(), spec.descriptor());
+                if (expectedShape == null || !expectedShape.equals(observedShape)) {
                     failure = "warp-deform-edit method shape mismatch: " + name + "." + spec.name() + spec.descriptor();
                     return null;
                 }
@@ -491,12 +526,28 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
             }
         }
         if (WarpDeformEditTarget.WARP_DEFORMER_OWNER.equals(owner)) {
-            return new EntryVoidBoolGateAdapter(
-                    out,
-                    BezierGridBridge.TRANSFORM_CANVAS_TO_LOCAL_PROPERTY,
-                    MH_CANVAS_TO_LOCAL_DESC,
-                    new int[] {0, 1, 2, 3},
-                    new int[] {Opcodes.ALOAD, Opcodes.ALOAD, Opcodes.ALOAD, Opcodes.ILOAD});
+            if (WarpDeformEditTarget.TRANSFORM_CANVAS_TO_LOCAL_METHOD.equals(methodName)) {
+                return new EntryVoidBoolGateAdapter(
+                        out,
+                        BezierGridBridge.TRANSFORM_CANVAS_TO_LOCAL_PROPERTY,
+                        MH_CANVAS_TO_LOCAL_DESC,
+                        new int[] {0, 1, 2, 3},
+                        new int[] {Opcodes.ALOAD, Opcodes.ALOAD, Opcodes.ALOAD, Opcodes.ILOAD});
+            }
+            final boolean guardFastTransform = WarpDeformEditTarget.SET_INTERPOLATED_FORM_METHOD.equals(methodName)
+                    || WarpDeformEditTarget.SET_DEFORMED_FORM_METHOD.equals(methodName);
+            return new EditSubtreeMethodWeavers.LocalDeformerEpochEntryAdapter(out, guardFastTransform);
+        }
+        if (WarpDeformEditTarget.ROT_DEFORMER_OWNER.equals(owner)) {
+            final boolean guardFastTransform = WarpDeformEditTarget.SET_INTERPOLATED_FORM_METHOD.equals(methodName)
+                    || WarpDeformEditTarget.SET_DEFORMED_FORM_METHOD.equals(methodName);
+            return new EditSubtreeMethodWeavers.LocalDeformerEpochEntryAdapter(out, guardFastTransform);
+        }
+        if (WarpDeformEditTarget.AC_DEFORMER_OWNER.equals(owner)) {
+            return new EditSubtreeMethodWeavers.LocalDeformerEpochEntryAdapter(out, true);
+        }
+        if (WarpDeformEditTarget.AC_PARAMETER_CONTROLLABLE_OWNER.equals(owner)) {
+            return new EditSubtreeMethodWeavers.LocalDeformerEpochEntryAdapter(out, false);
         }
         if (WarpDeformEditTarget.SIMPLE_GRID_OWNER.equals(owner)) {
             return new Get01ExQuadAdapter(out);
@@ -1023,10 +1074,60 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
             case WarpDeformEditTarget.GMESH2_OWNER ->
                 List.of(new MethodSpec(
                         WarpDeformEditTarget.SET_POSITIONS_METHOD, WarpDeformEditTarget.SET_POSITIONS_DESCRIPTOR));
-            case WarpDeformEditTarget.WARP_DEFORMER_OWNER ->
+            case WarpDeformEditTarget.AC_PARAMETER_CONTROLLABLE_OWNER ->
                 List.of(new MethodSpec(
-                        WarpDeformEditTarget.TRANSFORM_CANVAS_TO_LOCAL_METHOD,
-                        WarpDeformEditTarget.TRANSFORM_CANVAS_TO_LOCAL_DESCRIPTOR));
+                        WarpDeformEditTarget.RECOVER_METHOD, WarpDeformEditTarget.VOID_NO_ARG_DESCRIPTOR));
+            case WarpDeformEditTarget.AC_DEFORMER_OWNER ->
+                List.of(
+                        new MethodSpec(
+                                WarpDeformEditTarget.SET_DIRTY_DEFORMED_FORM_METHOD,
+                                WarpDeformEditTarget.SET_BOOLEAN_DESCRIPTOR),
+                        new MethodSpec(
+                                WarpDeformEditTarget.SET_COPIED_UPDATE_VERSION_METHOD,
+                                WarpDeformEditTarget.SET_INT_DESCRIPTOR));
+            case WarpDeformEditTarget.WARP_DEFORMER_OWNER ->
+                List.of(
+                        new MethodSpec(
+                                WarpDeformEditTarget.TRANSFORM_CANVAS_TO_LOCAL_METHOD,
+                                WarpDeformEditTarget.TRANSFORM_CANVAS_TO_LOCAL_DESCRIPTOR),
+                        new MethodSpec(
+                                WarpDeformEditTarget.SET_ANIMATED_FORM_METHOD,
+                                WarpDeformEditTarget.ACFORM_PARAM_DESCRIPTOR),
+                        new MethodSpec(
+                                WarpDeformEditTarget.SET_ANIMATED_FORM_METHOD,
+                                WarpDeformEditTarget.WARP_FORM_PARAM_DESCRIPTOR),
+                        new MethodSpec(
+                                WarpDeformEditTarget.SET_LOCAL_ANIMATED_FORM_METHOD,
+                                WarpDeformEditTarget.ACFORM_PARAM_DESCRIPTOR),
+                        new MethodSpec(
+                                WarpDeformEditTarget.SET_LOCAL_ANIMATED_FORM_METHOD,
+                                WarpDeformEditTarget.WARP_FORM_PARAM_DESCRIPTOR),
+                        new MethodSpec(
+                                WarpDeformEditTarget.SET_INTERPOLATED_FORM_METHOD,
+                                WarpDeformEditTarget.WARP_FORM_PARAM_DESCRIPTOR),
+                        new MethodSpec(
+                                WarpDeformEditTarget.SET_DEFORMED_FORM_METHOD,
+                                WarpDeformEditTarget.WARP_FORM_PARAM_DESCRIPTOR));
+            case WarpDeformEditTarget.ROT_DEFORMER_OWNER ->
+                List.of(
+                        new MethodSpec(
+                                WarpDeformEditTarget.SET_ANIMATED_FORM_METHOD,
+                                WarpDeformEditTarget.ACFORM_PARAM_DESCRIPTOR),
+                        new MethodSpec(
+                                WarpDeformEditTarget.SET_ANIMATED_FORM_METHOD,
+                                WarpDeformEditTarget.ROT_FORM_PARAM_DESCRIPTOR),
+                        new MethodSpec(
+                                WarpDeformEditTarget.SET_LOCAL_ANIMATED_FORM_METHOD,
+                                WarpDeformEditTarget.ACFORM_PARAM_DESCRIPTOR),
+                        new MethodSpec(
+                                WarpDeformEditTarget.SET_LOCAL_ANIMATED_FORM_METHOD,
+                                WarpDeformEditTarget.ROT_FORM_PARAM_DESCRIPTOR),
+                        new MethodSpec(
+                                WarpDeformEditTarget.SET_INTERPOLATED_FORM_METHOD,
+                                WarpDeformEditTarget.ROT_FORM_PARAM_DESCRIPTOR),
+                        new MethodSpec(
+                                WarpDeformEditTarget.SET_DEFORMED_FORM_METHOD,
+                                WarpDeformEditTarget.ROT_FORM_PARAM_DESCRIPTOR));
             case WarpDeformEditTarget.ROT_FORM_OWNER ->
                 List.of(new MethodSpec(
                         WarpDeformEditTarget.ROT_TRANSFORM_EXE_METHOD,

@@ -5,6 +5,8 @@ import java.awt.Shape;
 import java.awt.geom.Area;
 import java.awt.geom.PathIterator;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
 
 /**
@@ -27,6 +29,44 @@ final class TextureAtlasOutlineExtractor {
 
     /** Outcome of converting one item's host shapes. */
     record Extraction(TextureAtlasOutline outline, boolean holesFilled, int ringCount) {}
+
+    private static final class RingInfo {
+        final double[][] vertices;
+        final double absArea;
+        final double minX;
+        final double minY;
+        final double maxX;
+        final double maxY;
+        private Area area;
+
+        RingInfo(final double[][] vertices, final double absArea) {
+            this.vertices = vertices;
+            this.absArea = absArea;
+            double loX = Double.POSITIVE_INFINITY;
+            double loY = Double.POSITIVE_INFINITY;
+            double hiX = Double.NEGATIVE_INFINITY;
+            double hiY = Double.NEGATIVE_INFINITY;
+            for (final double[] vertex : vertices) {
+                final double x = vertex[0];
+                final double y = vertex[1];
+                if (x < loX) loX = x;
+                if (y < loY) loY = y;
+                if (x > hiX) hiX = x;
+                if (y > hiY) hiY = y;
+            }
+            this.minX = loX;
+            this.minY = loY;
+            this.maxX = hiX;
+            this.maxY = hiY;
+        }
+
+        Area getArea() {
+            if (area == null) {
+                area = toArea(vertices);
+            }
+            return area;
+        }
+    }
 
     /**
      * Extracts outer rings from the given shapes; {@code null}/empty input yields
@@ -51,25 +91,43 @@ final class TextureAtlasOutlineExtractor {
         if (union == null || union.isEmpty()) {
             return null;
         }
-        final List<double[][]> rings = new ArrayList<>();
+        final List<RingInfo> ringInfos = new ArrayList<>();
         for (final double[][] ring : flatten(union)) {
-            if (Math.abs(signedArea(ring)) >= MIN_AREA && ring.length >= 3) {
-                rings.add(ring);
+            if (ring.length >= 3) {
+                final double absArea = Math.abs(signedArea(ring));
+                if (absArea >= MIN_AREA) {
+                    ringInfos.add(new RingInfo(ring, absArea));
+                }
             }
+        }
+        if (ringInfos.isEmpty()) {
+            return null;
+        }
+        if (ringInfos.size() == 1) {
+            return new Extraction(new TextureAtlasOutline(List.<double[][]>of(ringInfos.get(0).vertices)), false, 1);
         }
         // classify by containment rather than winding convention: a ring whose
         // interior lies inside another ring is a hole (conservative, does not
-        // rely on Area's orientation output)
-        final List<Area> areas = new ArrayList<>();
-        for (final double[][] ring : rings) {
-            areas.add(toArea(ring));
-        }
-        final List<double[][]> outer = new ArrayList<>();
+        // rely on Area's orientation output). Pre-filter by AABB containment and
+        // area before lazily constructing candidate outer Areas.
+        final RingInfo[] byMinX = ringInfos.toArray(new RingInfo[0]);
+        Arrays.sort(byMinX, Comparator.comparingDouble((RingInfo r) -> r.minX));
+        final List<double[][]> outer = new ArrayList<>(ringInfos.size());
         boolean holes = false;
-        for (int i = 0; i < rings.size(); i++) {
+        for (final RingInfo inner : ringInfos) {
             boolean contained = false;
-            for (int j = 0; j < rings.size(); j++) {
-                if (i != j && contains(areas.get(j), rings.get(i))) {
+            for (final RingInfo candidate : byMinX) {
+                if (candidate.minX > inner.minX) {
+                    break;
+                }
+                if (candidate == inner
+                        || candidate.absArea <= inner.absArea
+                        || candidate.maxX < inner.maxX
+                        || candidate.minY > inner.minY
+                        || candidate.maxY < inner.maxY) {
+                    continue;
+                }
+                if (contains(candidate.getArea(), inner.vertices)) {
                     contained = true;
                     break;
                 }
@@ -77,7 +135,7 @@ final class TextureAtlasOutlineExtractor {
             if (contained) {
                 holes = true;
             } else {
-                outer.add(rings.get(i));
+                outer.add(inner.vertices);
             }
         }
         if (outer.isEmpty()) {

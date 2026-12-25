@@ -92,6 +92,7 @@ class HostSessionCompositionApiTest {
                         "textureAtlasLayouts():dev.turboism.adapter.cubism.textureatlas.TextureAtlasLayoutCoordinator",
                         "textureAtlasNativeInvocations():dev.turboism.adapter.cubism.textureatlas.TextureAtlasNativeInvocationCoordinator",
                         "editorObjectLifecycle():dev.turboism.adapter.cubism.lifecycle.EditorObjectLifecycleCoordinator",
+                        "nativeEditIngress():dev.turboism.adapter.cubism.editor.history.NativeEditIngressSession",
                         "projectFileLifecycle():dev.turboism.adapter.cubism.lifecycle.ProjectFileLifecycleCoordinator",
                         "editorLifecycleEvents():dev.turboism.adapter.cubism.lifecycle.EditorLifecycleCoordinator",
                         "physicsEditorCoordinator():dev.turboism.adapter.cubism.physics.PhysicsEditorCoordinator",
@@ -129,6 +130,7 @@ class HostSessionCompositionApiTest {
                         "adapterAccess():dev.turboism.adapter.host.RuntimeHostAdapterAccess",
                         "objectContextMenuHandler():dev.turboism.ui.context.NativeObjectContextMenuBridge$Handler",
                         "parameterPointMenuHandler():dev.turboism.ui.context.NativeParameterPointContextMenuBridge$Handler",
+                        "attachEventBroker(dev.turboism.core.event.RuntimeEventBroker):void",
                         "close():void"),
                 publicMethodSignatures(HostSession.class));
         assertEquals(

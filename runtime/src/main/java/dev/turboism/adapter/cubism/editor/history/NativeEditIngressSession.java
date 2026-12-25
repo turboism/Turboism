@@ -1,16 +1,44 @@
 package dev.turboism.adapter.cubism.editor.history;
 
+import dev.turboism.core.event.PluginEventOwnerKey;
+import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
+import dev.turboism.sdk.cubism.ProjectContentKind;
+import dev.turboism.sdk.cubism.ProjectFileOperationResult;
+import dev.turboism.sdk.cubism.ProjectFileOperationType;
 import dev.turboism.sdk.cubism.event.CubismOperation;
+import dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent;
 import dev.turboism.sdk.cubism.event.CubismOperationOrigin;
+import dev.turboism.sdk.cubism.event.DeformerLockEvent;
+import dev.turboism.sdk.cubism.event.DeformerOpacityEvent;
+import dev.turboism.sdk.cubism.event.DeformerVisibilityEvent;
+import dev.turboism.sdk.cubism.event.DrawableGeometryEvent;
+import dev.turboism.sdk.cubism.event.DrawableLockEvent;
+import dev.turboism.sdk.cubism.event.DrawableOpacityEvent;
+import dev.turboism.sdk.cubism.event.DrawableVisibilityEvent;
 import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
+import dev.turboism.sdk.cubism.event.ModelUpdateEvent;
+import dev.turboism.sdk.cubism.event.PartNameEvent;
+import dev.turboism.sdk.cubism.event.PartOpacityEvent;
+import dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent;
+import dev.turboism.sdk.cubism.event.RotationDeformerBaseAngleEvent;
+import dev.turboism.sdk.cubism.event.RotationDeformerFormEvent;
+import dev.turboism.sdk.cubism.event.WarpDeformerGridEvent;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
+import dev.turboism.sdk.event.EventBus;
+import dev.turboism.sdk.event.EventPriority;
+import dev.turboism.sdk.plugin.Registration;
+import java.util.ArrayList;
+import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.stream.Stream;
 
 /**
  * Owns one native edit ingress for the life of one host connection.
@@ -37,6 +65,47 @@ public final class NativeEditIngressSession implements AutoCloseable {
 
     private static final String COMPONENT = "native-edit-ingress";
 
+    private static final List<Class<? extends EventBus.TurboismEvent>> BEFORE_EVENT_TYPES = List.of(
+            HistoryLifecycleEvent.Before.class,
+            CubismOperationLifecycleEvent.Before.class,
+            ModelUpdateEvent.Before.class);
+
+    private static final List<Class<? extends EventBus.TurboismEvent>> OBSERVATION_EVENT_TYPES =
+            Stream.<Class<? extends EventBus.TurboismEvent>>concat(
+                            BEFORE_EVENT_TYPES.stream(),
+                            Stream.of(
+                                    HistoryLifecycleEvent.On.class,
+                                    HistoryLifecycleEvent.After.class,
+                                    CubismOperationLifecycleEvent.On.class,
+                                    CubismOperationLifecycleEvent.After.class,
+                                    ModelUpdateEvent.On.class,
+                                    ModelUpdateEvent.After.class,
+                                    DrawableOpacityEvent.On.class,
+                                    DrawableOpacityEvent.After.class,
+                                    DrawableVisibilityEvent.On.class,
+                                    DrawableVisibilityEvent.After.class,
+                                    DrawableLockEvent.On.class,
+                                    DrawableLockEvent.After.class,
+                                    DrawableGeometryEvent.On.class,
+                                    DrawableGeometryEvent.After.class,
+                                    DeformerOpacityEvent.On.class,
+                                    DeformerOpacityEvent.After.class,
+                                    DeformerVisibilityEvent.On.class,
+                                    DeformerVisibilityEvent.After.class,
+                                    DeformerLockEvent.On.class,
+                                    DeformerLockEvent.After.class,
+                                    RotationDeformerBaseAngleEvent.On.class,
+                                    RotationDeformerBaseAngleEvent.After.class,
+                                    RotationDeformerFormEvent.On.class,
+                                    RotationDeformerFormEvent.After.class,
+                                    WarpDeformerGridEvent.On.class,
+                                    WarpDeformerGridEvent.After.class,
+                                    PartOpacityEvent.On.class,
+                                    PartOpacityEvent.After.class,
+                                    PartNameEvent.On.class,
+                                    PartNameEvent.After.class))
+                    .toList();
+
     /** Observer notified on the host event thread when a standalone {@code CUndoManager} mutates. */
     @FunctionalInterface
     public interface StandaloneManagerObserver {
@@ -55,12 +124,18 @@ public final class NativeEditIngressSession implements AutoCloseable {
     private final Consumer<Runnable> eventThread;
     private final HistoryLifecycleEvents historyEvents;
     private final Consumer<HistoryEntryDetail> observedDetailConsumer;
+    private final BooleanSupplier legacyHookDemand;
     private volatile StandaloneManagerObserver standaloneManagerObserver = (manager, resolver, kind) -> {};
+    private volatile RuntimeEventBroker eventBroker;
+    private volatile boolean observationDemand = true;
+    private volatile boolean beforeDemand = true;
     private final AtomicBoolean drainScheduled = new AtomicBoolean();
     private final AtomicBoolean rebindScheduled = new AtomicBoolean();
+    private final AtomicBoolean baselineSyncScheduled = new AtomicBoolean();
     private final AtomicBoolean closed = new AtomicBoolean();
 
     private final Object bindLock = new Object();
+    private Registration projectFileSubscription;
     private volatile BindingRequest requested;
     private BindingRequest queuedRebind;
     private NativeEditIngress ingress;
@@ -118,11 +193,175 @@ public final class NativeEditIngressSession implements AutoCloseable {
             final Consumer<Runnable> eventThread,
             final HistoryLifecycleEvents historyEvents,
             final Consumer<HistoryEntryDetail> observedDetailConsumer) {
+        this(publisher, beforeSink, eventThread, historyEvents, observedDetailConsumer, () -> false);
+    }
+
+    /**
+     * Creates a session with explicit history lifecycle event publication, post-commit
+     * object-state observation, and a legacy lifecycle hook demand supplier.
+     *
+     * @param publisher              receives confirmed host-observed operations
+     * @param beforeSink             receives native edit starts observed at the hook, off the host stack
+     * @param eventThread            posts a bounded amount of work onto the host event thread
+     * @param historyEvents          publishes history lifecycle events
+     * @param observedDetailConsumer receives decoded non-SDK-authored history details after commit
+     * @param legacyHookDemand       returns {@code true} when any legacy lifecycle hook is registered
+     */
+    public NativeEditIngressSession(
+            final NativeEditIngress.Publisher publisher,
+            final NativeEditBeginBridge.BeforeSink beforeSink,
+            final Consumer<Runnable> eventThread,
+            final HistoryLifecycleEvents historyEvents,
+            final Consumer<HistoryEntryDetail> observedDetailConsumer,
+            final BooleanSupplier legacyHookDemand) {
         this.publisher = Objects.requireNonNull(publisher, "publisher");
         this.beforeSink = Objects.requireNonNull(beforeSink, "beforeSink");
         this.eventThread = Objects.requireNonNull(eventThread, "eventThread");
         this.historyEvents = Objects.requireNonNull(historyEvents, "historyEvents");
         this.observedDetailConsumer = Objects.requireNonNull(observedDetailConsumer, "observedDetailConsumer");
+        this.legacyHookDemand = Objects.requireNonNull(legacyHookDemand, "legacyHookDemand");
+    }
+
+    /**
+     * Attaches the session event broker so observation and {@code Before} demand are derived
+     * event-driven from active plugin subscriptions, and successful model open/create completions
+     * trigger coalesced rebinding without imperative fanout from the session composition root.
+     *
+     * @param broker session event broker
+     */
+    public void attachEventBroker(final RuntimeEventBroker broker) {
+        final RuntimeEventBroker value = Objects.requireNonNull(broker, "broker");
+        final PluginEventOwnerKey owner = value.pluginOwner("turboism.runtime.native-edit-ingress");
+        final Registration previous;
+        synchronized (bindLock) {
+            if (closed.get()) {
+                return;
+            }
+            if (eventBroker != null && eventBroker != value && !eventBroker.isSynchronousOnly()) {
+                throw new IllegalStateException("Native edit ingress already belongs to another Runtime event broker.");
+            }
+            if (eventBroker == value) {
+                return;
+            }
+            eventBroker = value;
+            previous = projectFileSubscription;
+            projectFileSubscription = value.subscribeInternal(
+                    owner, ProjectFileLifecycleEvent.After.class, EventPriority.HIGHEST, this::onProjectFileAfter);
+        }
+        if (previous != null) {
+            previous.close();
+        }
+        value.addSubscriptionDemandListener(this::onSubscriptionDemand);
+        refreshDemand();
+    }
+
+    /**
+     * Re-evaluates observation and {@code Before} demand from the attached event broker and legacy
+     * lifecycle hooks, updating the active ingress and bridges without polling.
+     */
+    public void refreshDemand() {
+        final boolean newBefore = computeBeforeDemand();
+        final boolean newObservation = newBefore || computeObservationDemand();
+        final boolean wokeUp;
+        synchronized (bindLock) {
+            final boolean wasObserving = observationDemand;
+            observationDemand = newObservation;
+            beforeDemand = newBefore;
+            final NativeEditIngress activeIngress = ingress;
+            if (activeIngress != null) {
+                activeIngress.setDemandEnabled(newObservation);
+                NativeEditBeginBridge.setDemandEnabled(newBefore);
+            }
+            wokeUp = !closed.get() && !wasObserving && newObservation && activeIngress != null;
+        }
+        if (wokeUp) {
+            postBaselineSync();
+        }
+    }
+
+    /** {@return whether any observer currently requires native undo observation} */
+    public boolean hasObservationDemand() {
+        return observationDemand;
+    }
+
+    /** {@return whether any observer currently requires {@code Before} edit-start observation} */
+    public boolean hasBeforeDemand() {
+        return beforeDemand;
+    }
+
+    boolean isCanvasMoveGestureAttached() {
+        synchronized (bindLock) {
+            return ingress != null && ingress.isCanvasMoveGestureAttached();
+        }
+    }
+
+    private void onSubscriptionDemand(final Class<?> ignoredEventType) {
+        refreshDemand();
+    }
+
+    private boolean computeBeforeDemand() {
+        final RuntimeEventBroker broker = eventBroker;
+        if (broker == null || broker.isSynchronousOnly()) {
+            return true;
+        }
+        for (Class<? extends EventBus.TurboismEvent> type : BEFORE_EVENT_TYPES) {
+            if (broker.hasObserversFor(type)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean computeObservationDemand() {
+        if (legacyHookDemand.getAsBoolean()) {
+            return true;
+        }
+        final RuntimeEventBroker broker = eventBroker;
+        if (broker == null || broker.isSynchronousOnly()) {
+            return true;
+        }
+        for (Class<? extends EventBus.TurboismEvent> type : OBSERVATION_EVENT_TYPES) {
+            if (broker.hasObserversFor(type)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void postBaselineSync() {
+        if (closed.get()) return;
+        if (!baselineSyncScheduled.compareAndSet(false, true)) return;
+        try {
+            eventThread.accept(this::runBaselineSync);
+        } catch (Throwable refused) {
+            FatalErrors.rethrowIfFatal(refused);
+            baselineSyncScheduled.set(false);
+        }
+    }
+
+    private void runBaselineSync() {
+        baselineSyncScheduled.set(false);
+        final NativeEditIngress current;
+        synchronized (bindLock) {
+            if (closed.get() || !observationDemand) return;
+            current = ingress;
+        }
+        if (current == null) return;
+        try {
+            current.syncBaseline();
+        } catch (RuntimeException ignored) {
+            // A baseline resync failure must not escape onto the host event thread.
+        }
+    }
+
+    private void onProjectFileAfter(final ProjectFileLifecycleEvent.After event) {
+        final ProjectFileOperationResult result = event.result();
+        if (result.succeeded()
+                && result.request().kind() == ProjectContentKind.MODEL
+                && (result.request().operation() == ProjectFileOperationType.OPEN
+                        || result.request().operation() == ProjectFileOperationType.CREATE)) {
+            retryBinding();
+        }
     }
 
     /**
@@ -244,6 +483,7 @@ public final class NativeEditIngressSession implements AutoCloseable {
             closeLocked();
             final NativeEditIngress candidate = new NativeEditIngress(
                     request.resolver(), resolved, publisher, this::requestDrain, historyEvents, observedDetailConsumer);
+            candidate.setDemandEnabled(observationDemand);
             try {
                 candidate.attach();
             } catch (RuntimeException refused) {
@@ -261,7 +501,9 @@ public final class NativeEditIngressSession implements AutoCloseable {
             // drain. Binding it here keeps one drain order: observed starts first, then the
             // observation that the commit produced.
             NativeEditBeginBridge.bind(beforeSink, this::requestDrain);
+            NativeEditBeginBridge.setDemandEnabled(beforeDemand);
             NativeUndoManagerBridge.bind(this::requestDrain);
+            NativeUndoManagerBridge.setPrimaryManager(resolved);
             manager = resolved;
             this.generation = request.generation();
             bindCount++;
@@ -290,9 +532,15 @@ public final class NativeEditIngressSession implements AutoCloseable {
     @Override
     public void close() {
         closed.set(true);
+        final Registration subscription;
         synchronized (bindLock) {
+            subscription = projectFileSubscription;
+            projectFileSubscription = null;
             clearPendingRebindLocked();
             closeLocked();
+        }
+        if (subscription != null) {
+            subscription.close();
         }
     }
 
@@ -349,23 +597,43 @@ public final class NativeEditIngressSession implements AutoCloseable {
         drainScheduled.set(false);
         final NativeEditIngress current;
         final BindingRequest activeRequest;
+        final boolean observeNow;
+        final boolean beforeNow;
         synchronized (bindLock) {
             current = ingress;
             activeRequest = requested;
+            observeNow = observationDemand;
+            beforeNow = beforeDemand;
         }
         if (current == null && activeRequest == null) return;
         try {
+            boolean ranPrimary = false;
             if (current != null) {
-                NativeEditBeginBridge.drain(label -> {
-                    historyEvents.before(HistoryLifecycleEvent.Kind.RECORD, Optional.empty());
-                    beforeSink.nativeEditStarted(label);
-                });
-                current.drain();
+                if (beforeNow || NativeEditBeginBridge.hasPending()) {
+                    NativeEditBeginBridge.drain(label -> {
+                        historyEvents.before(HistoryLifecycleEvent.Kind.RECORD, Optional.empty());
+                        beforeSink.nativeEditStarted(label);
+                    });
+                    ranPrimary = true;
+                }
+                if (observeNow) {
+                    current.drain();
+                    ranPrimary = true;
+                }
             }
-            final int standaloneEvents = activeRequest == null
-                    ? 0
-                    : NativeUndoManagerBridge.drain(event -> handleNativeManagerEvent(event, activeRequest));
-            if (current != null || standaloneEvents > 0) {
+            final int standaloneEvents;
+            if (activeRequest == null) {
+                standaloneEvents = 0;
+            } else {
+                final IdentityHashMap<Object, HistoryLifecycleEvent.Kind> pendingStandaloneObservations =
+                        new IdentityHashMap<>();
+                final List<Object> standaloneObservationOrder = new ArrayList<>();
+                standaloneEvents = NativeUndoManagerBridge.drain(event -> handleNativeManagerEvent(
+                        event, activeRequest, pendingStandaloneObservations, standaloneObservationOrder));
+                flushStandaloneObservations(
+                        activeRequest.resolver(), pendingStandaloneObservations, standaloneObservationOrder);
+            }
+            if (ranPrimary || standaloneEvents > 0) {
                 synchronized (bindLock) {
                     drainCount++;
                 }
@@ -376,7 +644,10 @@ public final class NativeEditIngressSession implements AutoCloseable {
     }
 
     private void handleNativeManagerEvent(
-            final NativeUndoManagerBridge.DrainedEvent event, final BindingRequest activeRequest) {
+            final NativeUndoManagerBridge.DrainedEvent event,
+            final BindingRequest activeRequest,
+            final IdentityHashMap<Object, HistoryLifecycleEvent.Kind> pendingObservations,
+            final List<Object> observationOrder) {
         Object primary;
         synchronized (bindLock) {
             primary = this.manager;
@@ -400,10 +671,8 @@ public final class NativeEditIngressSession implements AutoCloseable {
                     case REDO -> HistoryLifecycleEvent.Kind.REDO;
                     case CLEAR, REVERT, UNDO_REDO_TO -> HistoryLifecycleEvent.Kind.MOVE_TO;
                 };
-        try {
-            standaloneManagerObserver.observe(event.manager(), activeRequest.resolver(), lifecycleKind);
-        } catch (Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
+        if (pendingObservations.put(event.manager(), lifecycleKind) == null) {
+            observationOrder.add(event.manager());
         }
         final Optional<String> label = resolveStandaloneEditLabel(activeRequest.resolver(), event);
         switch (event.operation()) {
@@ -420,6 +689,23 @@ public final class NativeEditIngressSession implements AutoCloseable {
                         CubismOperationOrigin.HOST_UI,
                         Optional.empty(),
                         Optional.empty());
+        }
+    }
+
+    private void flushStandaloneObservations(
+            final VerifiedMemberResolver resolver,
+            final IdentityHashMap<Object, HistoryLifecycleEvent.Kind> pendingObservations,
+            final List<Object> observationOrder) {
+        for (final Object standaloneManager : observationOrder) {
+            final HistoryLifecycleEvent.Kind kind = pendingObservations.remove(standaloneManager);
+            if (kind == null) {
+                continue;
+            }
+            try {
+                standaloneManagerObserver.observe(standaloneManager, resolver, kind);
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+            }
         }
     }
 
@@ -493,6 +779,7 @@ public final class NativeEditIngressSession implements AutoCloseable {
         manager = null;
         generation = -1;
         drainScheduled.set(false);
+        baselineSyncScheduled.set(false);
         if (current != null) current.close();
     }
 }

@@ -1,0 +1,121 @@
+{
+  "format": "turboism.bytecode.contract",
+  "schemaVersion": 1,
+  "contractId": "swing-undo",
+  "status": "VERIFIED",
+  "cubismVersion": "5.3.05",
+  "methods": {
+    "primaryAddEdit": {
+      "owner": "jp/noids/ui/l/n",
+      "method": "addEdit",
+      "descriptor": "(Ljavax/swing/undo/UndoableEdit;)Z",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "primaryUndo": {
+      "owner": "jp/noids/ui/l/n",
+      "method": "undo",
+      "descriptor": "()V",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "primaryRedo": {
+      "owner": "jp/noids/ui/l/n",
+      "method": "redo",
+      "descriptor": "()V",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "primaryUndoOrRedo": {
+      "owner": "jp/noids/ui/l/n",
+      "method": "undoOrRedo",
+      "descriptor": "()V",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "primaryDiscardAllEdits": {
+      "owner": "jp/noids/ui/l/n",
+      "method": "discardAllEdits",
+      "descriptor": "()V",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "primaryEndGroup": {
+      "owner": "jp/noids/ui/l/n",
+      "method": "c",
+      "descriptor": "()V",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "altAddEdit": {
+      "owner": "jp/noids/ui/l/g",
+      "method": "addEdit",
+      "descriptor": "(Ljavax/swing/undo/UndoableEdit;)Z",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "altUndo": {
+      "owner": "jp/noids/ui/l/g",
+      "method": "undo",
+      "descriptor": "()V",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "altRedo": {
+      "owner": "jp/noids/ui/l/g",
+      "method": "redo",
+      "descriptor": "()V",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "altDiscardAllEdits": {
+      "owner": "jp/noids/ui/l/g",
+      "method": "b",
+      "descriptor": "()V",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "tableProcessKeyEvent": {
+      "owner": "com/live2d/ui/swingImpl/E",
+      "method": "processKeyEvent",
+      "descriptor": "(Ljava/awt/event/KeyEvent;)V",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "tableStopCellEditing": {
+      "owner": "com/live2d/ui/swingImpl/E$d",
+      "method": "stopCellEditing",
+      "descriptor": "()Z",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    }
+  },
+  "metadata": {
+    "transformer": "SwingUndoTransformer",
+    "description": "Versioned bytecode method-shape contract for SwingUndoTransformer."
+  }
+}
