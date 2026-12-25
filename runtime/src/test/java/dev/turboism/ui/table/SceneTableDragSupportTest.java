@@ -32,10 +32,18 @@ final class SceneTableDragSupportTest {
 
         final SceneTableDragSupport.DragOverlay overlay = new SceneTableDragSupport.DragOverlay(table);
         overlay.startDrag(0, new Point(5, 5));
-        overlay.updateDrag(new Point(5, table.getRowHeight() * 2 + 5));
+        final int dragY = table.getRowHeight() * 2 + 5;
+        overlay.updateDrag(new Point(5, dragY));
         assertEquals(2, overlay.targetRow());
+        assertEquals(table.getRowHeight() * 2, overlay.currentGhostY(), 0.01f);
         assertFalse(overlay.contains(5, 5));
         overlay.finish();
+        for (final java.lang.reflect.Field field : SceneTableDragSupport.DragOverlay.class.getDeclaredFields()) {
+            assertFalse(
+                    javax.swing.Timer.class.isAssignableFrom(field.getType())
+                            || java.util.Timer.class.isAssignableFrom(field.getType()),
+                    "DragOverlay must not retain any Timer field: " + field.getName());
+        }
     }
 
     @Test

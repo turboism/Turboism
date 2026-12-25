@@ -38,8 +38,6 @@ import javax.swing.table.JTableHeader;
 public final class SceneTableHostOperations
         implements RuntimeSceneTableService.Host, dev.turboism.ui.filter.PaletteFilterHostOperations.SceneFilterSink {
 
-    private static final int FAST_CONNECT_ATTEMPTS = 8;
-    private static final int CONNECT_DELAY_MS = 250;
     private static final int DRAG_THRESHOLD_PX = 4;
     private static final int SCENE_COLUMN_COUNT = 3;
     private static final java.util.regex.Pattern UUID_PATTERN =
@@ -52,7 +50,6 @@ public final class SceneTableHostOperations
     private final RuntimeSceneTableService service;
     private final ProfileLoader profileLoader;
     private final PaletteLocator paletteLocator;
-    private final RetryScheduler retryScheduler;
     private final AuthoritativeReorderCommitter reorderCommitter;
     private final AtomicLong connectionToken = new AtomicLong();
     private volatile State state = State.DISCONNECTED;
@@ -82,29 +79,19 @@ public final class SceneTableHostOperations
         this(
                 SceneTableHostProfile::bindArtifact,
                 SceneTableHostOperations::resolvePalette,
-                (delay, operation) -> {
-                    final javax.swing.Timer retry = new javax.swing.Timer(delay, ignored -> operation.run());
-                    retry.setRepeats(false);
-                    retry.start();
-                },
                 NativeSceneReorderCommitter.INSTANCE);
     }
 
-    SceneTableHostOperations(
-            final ProfileLoader profileLoader,
-            final PaletteLocator paletteLocator,
-            final RetryScheduler retryScheduler) {
-        this(profileLoader, paletteLocator, retryScheduler, NativeSceneReorderCommitter.INSTANCE);
+    SceneTableHostOperations(final ProfileLoader profileLoader, final PaletteLocator paletteLocator) {
+        this(profileLoader, paletteLocator, NativeSceneReorderCommitter.INSTANCE);
     }
 
     SceneTableHostOperations(
             final ProfileLoader profileLoader,
             final PaletteLocator paletteLocator,
-            final RetryScheduler retryScheduler,
             final AuthoritativeReorderCommitter reorderCommitter) {
         this.profileLoader = Objects.requireNonNull(profileLoader, "profileLoader");
         this.paletteLocator = Objects.requireNonNull(paletteLocator, "paletteLocator");
-        this.retryScheduler = Objects.requireNonNull(retryScheduler, "retryScheduler");
         this.reorderCommitter = Objects.requireNonNull(reorderCommitter, "reorderCommitter");
         service = new RuntimeSceneTableService(this);
     }
@@ -125,7 +112,7 @@ public final class SceneTableHostOperations
 
     /**
      * Verifies and pre-binds the actual host contract before Scene palette discovery starts.
-     * Unsupported artifacts and artifact-read or member-binding failures never enter polling.
+     * Unsupported artifacts and artifact-read or member-binding failures never attach listeners.
      */
     public State connect(final Path verifiedArtifact, final ClassLoader hostClassLoader) {
         Objects.requireNonNull(verifiedArtifact, "verifiedArtifact");
@@ -152,7 +139,7 @@ public final class SceneTableHostOperations
             detachCurrent();
             bindings = bound;
             installDiscoveryListener(bound, token);
-            pollForPalette(bound, token, 0);
+            tryAttachImmediately(bound, token);
         });
         return state;
     }
@@ -163,7 +150,7 @@ public final class SceneTableHostOperations
         });
     }
 
-    private void pollForPalette(final SceneTableHostProfile.Bound bound, final long token, final int attempt) {
+    private void tryAttachImmediately(final SceneTableHostProfile.Bound bound, final long token) {
         if (token != connectionToken.get() || state != State.CONNECTING) return;
         final Object nativePalette;
         try {
@@ -177,20 +164,11 @@ public final class SceneTableHostOperations
                 if (attachNow(nativePalette, bound)) {
                     removeDiscoveryListener();
                     if (token == connectionToken.get()) state = State.CONNECTED;
-                } else {
-                    schedulePoll(bound, token, attempt + 1);
                 }
             } catch (RuntimeException | LinkageError failure) {
                 failConnection(token);
             }
-            return;
         }
-        schedulePoll(bound, token, attempt + 1);
-    }
-
-    private void schedulePoll(final SceneTableHostProfile.Bound bound, final long token, final int attempt) {
-        if (attempt >= FAST_CONNECT_ATTEMPTS) return;
-        retryScheduler.schedule(CONNECT_DELAY_MS, () -> onEdt(() -> pollForPalette(bound, token, attempt)));
     }
 
     private void installDiscoveryListener(final SceneTableHostProfile.Bound bound, final long token) {
@@ -210,7 +188,14 @@ public final class SceneTableHostOperations
             onEdt(() -> {
                 pendingDiscoveryCheck = false;
                 if (token != connectionToken.get() || state != State.CONNECTING) return;
-                final Object found = findScenePalette(candidate, bound);
+                final Object found;
+                try {
+                    final Object direct = findScenePalette(candidate, bound);
+                    found = direct != null ? direct : paletteLocator.resolve(bound);
+                } catch (RuntimeException | LinkageError failure) {
+                    failConnection(token);
+                    return;
+                }
                 if (found != null) {
                     try {
                         if (attachNow(found, bound)) {
@@ -230,7 +215,7 @@ public final class SceneTableHostOperations
                             AWTEvent.COMPONENT_EVENT_MASK | AWTEvent.CONTAINER_EVENT_MASK | AWTEvent.WINDOW_EVENT_MASK);
             discoveryListener = listener;
         } catch (RuntimeException ignored) {
-            // Headless environments without a functional toolkit rely on initial startup polls.
+            // Headless environments without a functional toolkit rely on immediate lookup or explicit attach().
         }
     }
 
@@ -1038,11 +1023,6 @@ public final class SceneTableHostOperations
     @FunctionalInterface
     interface PaletteLocator {
         Object resolve(SceneTableHostProfile.Bound profile);
-    }
-
-    @FunctionalInterface
-    interface RetryScheduler {
-        void schedule(int delayMillis, Runnable operation);
     }
 
     @FunctionalInterface

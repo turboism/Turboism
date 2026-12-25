@@ -1,0 +1,54 @@
+id: no-recursive-oneshot-swing-timer
+valid:
+  - |
+    class OneShotDebounce {
+      void schedule() {
+        Timer debounce = new Timer(120, e -> applyFilter());
+        debounce.setRepeats(false);
+        debounce.start();
+      }
+    }
+  - |
+    class OneShotField {
+      private final javax.swing.Timer delay = new javax.swing.Timer(120, e -> refresh());
+      OneShotField() {
+        delay.setRepeats(false);
+      }
+    }
+invalid:
+  - |
+    class RecursiveOneShotPoll {
+      void poll(int attempt) {
+        javax.swing.Timer retry = new javax.swing.Timer(250, e -> poll(attempt + 1));
+        retry.setRepeats(false);
+        retry.start();
+      }
+    }
+  - |
+    class RecursiveOneShotSwingInvokeLater {
+      void poll() {
+        Timer retry = new Timer(250, e -> SwingUtilities.invokeLater(() -> this.poll()));
+        retry.setRepeats(false);
+        retry.start();
+      }
+    }
+  - |
+    class SelfRestartingOneShotField {
+      private javax.swing.Timer retry;
+      void start() {
+        retry = new javax.swing.Timer(250, e -> {
+          if (notReady()) {
+            retry.restart();
+          }
+        });
+        retry.setRepeats(false);
+        retry.start();
+      }
+    }
+  - |
+    class SelfStartingOneShotField {
+      private final Timer retry = new Timer(250, e -> this.retry.start());
+      SelfStartingOneShotField() {
+        retry.setRepeats(false);
+      }
+    }

@@ -22,7 +22,6 @@ ignores:
   - runtime/src/main/java/dev/turboism/task/FixedDelayTaskHandle.java
   - runtime/src/main/java/dev/turboism/task/RuntimeTaskCompletionDispatcher.java
   - runtime/src/main/java/dev/turboism/ui/RuntimeUiScheduler.java
-  - runtime/src/main/java/dev/turboism/ui/table/SceneTableHostOperations.java
   - runtime/src/main/java/dev/turboism/update/FrameworkUpdateDownloader.java
   - runtime/src/main/java/dev/turboism/update/HttpUpdateTransport.java
   - runtime/src/main/java/dev/turboism/update/RuntimeUpdateService.java

@@ -1,0 +1,58 @@
+id: no-recursive-oneshot-swing-timer
+language: Java
+severity: error
+message: >-
+  Recursive or self-restarting one-shot javax.swing.Timer loops are disallowed in production code.
+  Drive updates from AWT/component/lifecycle events instead of rescheduling a Timer from its own callback.
+files:
+  - core/*/src/main/java/**/*.java
+  - bootstrap/src/main/java/**/*.java
+  - runtime/src/main/java/**/*.java
+  - plugins/**/src/main/java/**/*.java
+  - sdk/src/main/java/**/*.java
+rule:
+  any:
+    - all:
+        - any:
+            - pattern: new Timer($DELAY, $LISTENER)
+            - pattern: new javax.swing.Timer($DELAY, $LISTENER)
+        - inside:
+            kind: method_declaration
+            stopBy: end
+            has:
+              field: name
+              pattern: $METHOD
+        - has:
+            field: arguments
+            has:
+              any:
+                - pattern: $METHOD($$$)
+                - pattern: this.$METHOD($$$)
+                - pattern: this::$METHOD
+              stopBy: end
+            stopBy: end
+    - all:
+        - any:
+            - pattern: new Timer($DELAY, $LISTENER)
+            - pattern: new javax.swing.Timer($DELAY, $LISTENER)
+        - any:
+            - inside:
+                kind: variable_declarator
+                has:
+                  field: name
+                  pattern: $TIMER
+            - inside:
+                kind: assignment_expression
+                has:
+                  field: left
+                  pattern: $TIMER
+        - has:
+            field: arguments
+            has:
+              any:
+                - pattern: $TIMER.start()
+                - pattern: $TIMER.restart()
+                - pattern: this.$TIMER.start()
+                - pattern: this.$TIMER.restart()
+              stopBy: end
+            stopBy: end
