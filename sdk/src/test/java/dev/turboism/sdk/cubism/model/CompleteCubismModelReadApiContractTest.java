@@ -436,6 +436,8 @@ class CompleteCubismModelReadApiContractTest {
                 "exportRawImagePsd",
                 "modelImageGroups",
                 "rawImages",
+                "rebindModelImage",
+                "rebindTextureAtlasRegion",
                 "registerImageAndBind",
                 "relations",
                 "removeModelImage",
