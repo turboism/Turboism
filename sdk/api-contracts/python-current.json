@@ -20855,6 +20855,73 @@
           "fields": {},
           "is_dataclass": false,
           "methods": {
+            "close_window": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "NativeExpressionPoseService.ViewerWindowState"
+              }
+            ],
+            "create_expression": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "expression_name"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "file_name"
+                  }
+                ],
+                "return_annotation": "NativeExpressionPoseService.ExpressionSnapshot"
+              }
+            ],
+            "create_pose": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "file_name"
+                  }
+                ],
+                "return_annotation": "NativeExpressionPoseService.PoseSnapshot"
+              }
+            ],
+            "delete_expression": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "expression_name"
+                  }
+                ],
+                "return_annotation": "NativeExpressionPoseService.ViewerWindowState"
+              }
+            ],
+            "delete_pose": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "NativeExpressionPoseService.ViewerWindowState"
+              }
+            ],
             "expression": [
               {
                 "is_async": false,
@@ -20870,12 +20937,71 @@
                 "return_annotation": "NativeExpressionPoseService.ExpressionSnapshot"
               }
             ],
+            "import_expression": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "expression_name"
+                  },
+                  {
+                    "annotation": "_sdk_ui.UserFileHandle",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "source_file"
+                  }
+                ],
+                "return_annotation": "NativeExpressionPoseService.ExpressionSnapshot"
+              }
+            ],
+            "import_pose": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "_sdk_ui.UserFileHandle",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "source_file"
+                  }
+                ],
+                "return_annotation": "NativeExpressionPoseService.PoseSnapshot"
+              }
+            ],
             "list_expressions": [
               {
                 "is_async": false,
                 "kind": "method",
                 "params": [],
                 "return_annotation": "list[NativeExpressionPoseService.ExpressionSnapshot]"
+              }
+            ],
+            "open_project": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "_sdk_ui.UserFileHandle",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "model3_json_file"
+                  }
+                ],
+                "return_annotation": "NativeExpressionPoseService.ViewerWindowState"
+              }
+            ],
+            "open_window": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "NativeExpressionPoseService.ViewerWindowState"
               }
             ],
             "pose": [
@@ -20958,6 +21084,29 @@
                   }
                 ],
                 "return_annotation": "NativeExpressionPoseService.PoseSnapshot"
+              }
+            ],
+            "save_project": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "NativeExpressionPoseService.ViewerWindowState"
+              }
+            ],
+            "save_project_as": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "_sdk_ui.UserFileHandle",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "target_file"
+                  }
+                ],
+                "return_annotation": "NativeExpressionPoseService.ViewerWindowState"
               }
             ],
             "sync_pose_preview": [
@@ -21349,6 +21498,73 @@
           },
           "is_dataclass": false,
           "methods": {
+            "close_window": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "NativeExpressionPoseService.ViewerWindowState"
+              }
+            ],
+            "create_expression": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "expression_name"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "file_name"
+                  }
+                ],
+                "return_annotation": "NativeExpressionPoseService.ExpressionSnapshot"
+              }
+            ],
+            "create_pose": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "file_name"
+                  }
+                ],
+                "return_annotation": "NativeExpressionPoseService.PoseSnapshot"
+              }
+            ],
+            "delete_expression": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "expression_name"
+                  }
+                ],
+                "return_annotation": "NativeExpressionPoseService.ViewerWindowState"
+              }
+            ],
+            "delete_pose": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "NativeExpressionPoseService.ViewerWindowState"
+              }
+            ],
             "expression": [
               {
                 "is_async": false,
@@ -21364,12 +21580,71 @@
                 "return_annotation": "NativeExpressionPoseService.ExpressionSnapshot"
               }
             ],
+            "import_expression": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "expression_name"
+                  },
+                  {
+                    "annotation": "_sdk_ui.UserFileHandle",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "source_file"
+                  }
+                ],
+                "return_annotation": "NativeExpressionPoseService.ExpressionSnapshot"
+              }
+            ],
+            "import_pose": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "_sdk_ui.UserFileHandle",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "source_file"
+                  }
+                ],
+                "return_annotation": "NativeExpressionPoseService.PoseSnapshot"
+              }
+            ],
             "list_expressions": [
               {
                 "is_async": false,
                 "kind": "method",
                 "params": [],
                 "return_annotation": "list[NativeExpressionPoseService.ExpressionSnapshot]"
+              }
+            ],
+            "open_project": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "_sdk_ui.UserFileHandle",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "model3_json_file"
+                  }
+                ],
+                "return_annotation": "NativeExpressionPoseService.ViewerWindowState"
+              }
+            ],
+            "open_window": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "NativeExpressionPoseService.ViewerWindowState"
               }
             ],
             "pose": [
@@ -21452,6 +21727,29 @@
                   }
                 ],
                 "return_annotation": "NativeExpressionPoseService.PoseSnapshot"
+              }
+            ],
+            "save_project": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "NativeExpressionPoseService.ViewerWindowState"
+              }
+            ],
+            "save_project_as": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "_sdk_ui.UserFileHandle",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "target_file"
+                  }
+                ],
+                "return_annotation": "NativeExpressionPoseService.ViewerWindowState"
               }
             ],
             "sync_pose_preview": [

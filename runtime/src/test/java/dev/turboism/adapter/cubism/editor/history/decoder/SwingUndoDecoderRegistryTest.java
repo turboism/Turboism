@@ -883,13 +883,128 @@ final class SwingUndoDecoderRegistryTest {
         field.set(target, value);
     }
 
-    private static final class DynamicClassLoader extends ClassLoader {
+    @Test
+    void tier2IndexedDispatchAvoidsLoadingUnmatchedCandidatesAndRespectsClassLoaderAndCapabilities() throws Exception {
+        final TrackingDynamicClassLoader loader = new TrackingDynamicClassLoader();
+        final VerifiedMemberResolver baseResolver =
+                EditorSwingHistorySliceLoader.loadForVersion("5.3.05", loader).orElseThrow();
+        final VerifiedMemberResolver resolver = dev.turboism.mapping.verification.TestVerifiedResolvers.create(
+                "5.3.05",
+                EditorSwingHistorySliceLoader.ADAPTER_SLICE_ID,
+                Set.of(EditorSwingHistorySliceLoader.CAPABILITY_SWING_SEMANTIC_READ),
+                Map.of(EditorSwingHistorySliceLoader.CAPABILITY_SWING_SEMANTIC_READ, List.of("hook:swing-hook")),
+                baseResolver.verifiedSelectors(),
+                loader);
+
+        final StaticSelector settingsClassSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.PHYSICS_SETTING_EDIT_CLASS_ALIAS);
+        final StaticSelector guidFieldSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.PHYSICS_SETTING_EDIT_GUID_ALIAS);
+        final StaticSelector beforeFieldSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.PHYSICS_SETTING_EDIT_BEFORE_ALIAS);
+        final StaticSelector afterFieldSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.PHYSICS_SETTING_EDIT_AFTER_ALIAS);
+        final StaticSelector getNameSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.PHYSICS_SETTING_NAME_ALIAS);
+
+        final String guidInternal = internalFromDescriptor(guidFieldSel.descriptor());
+        final Class<?> guidType = defineToStringBean(loader, guidInternal, "PhysHair1");
+        final Class<?> settingsType = defineSimpleBean(
+                loader, getNameSel.ownerInternalName(), Map.of(getNameSel.memberName(), "Ljava/lang/String;"));
+        final Object guidVal = guidType.getDeclaredConstructor().newInstance();
+        final Object beforeVal = instantiateBean(settingsType, Map.of(getNameSel.memberName(), "HairOld"));
+        final Object afterVal = instantiateBean(settingsType, Map.of(getNameSel.memberName(), "HairNew"));
+
+        final Class<?> editClass = defineUndoEditWithFields(
+                loader,
+                settingsClassSel.ownerInternalName(),
+                "Edit Physics Settings",
+                List.of(guidFieldSel, beforeFieldSel, afterFieldSel));
+        final Object edit = editClass.getDeclaredConstructor().newInstance();
+        setField(edit, guidFieldSel.memberName(), guidVal);
+        setField(edit, beforeFieldSel.memberName(), beforeVal);
+        setField(edit, afterFieldSel.memberName(), afterVal);
+
+        loader.clearRequested();
+        final SwingUndoDecoderRegistry.SwingDecodeResult matched = registry.decode(resolver, edit);
+        assertTrue(matched.tier2());
+        assertEquals("SWING.PHYSICS", matched.domain());
+
+        final String matchedBinaryName = settingsClassSel.ownerInternalName().replace('/', '.');
+        final Set<String> unmatchedConcreteEditNames = resolver.verifiedSelectors().stream()
+                .filter(s -> s.kind() == StaticSelector.Kind.CLASS)
+                .filter(s -> !EditorSwingHistorySliceLoader.MANAGER_CLASS_ALIAS.equals(s.alias()))
+                .filter(s -> !EditorSwingHistorySliceLoader.BASE_EDIT_CLASS_ALIAS.equals(s.alias()))
+                .map(s -> s.ownerInternalName().replace('/', '.'))
+                .filter(name -> !name.equals(matchedBinaryName))
+                .collect(Collectors.toSet());
+        for (final String unmatched : unmatchedConcreteEditNames) {
+            assertFalse(
+                    loader.requestedClasses().contains(unmatched),
+                    "Unmatched Swing Tier-2 candidate class must not be loaded: " + unmatched);
+        }
+
+        // Tier-1 fallback on an unmapped edit must not load any host classes.
+        loader.clearRequested();
+        final AbstractUndoableEdit genericEdit = new AbstractUndoableEdit() {
+            @Override
+            public String getPresentationName() {
+                return "Generic";
+            }
+        };
+        final SwingUndoDecoderRegistry.SwingDecodeResult tier1 = registry.decode(resolver, genericEdit);
+        assertFalse(tier1.tier2());
+        assertTrue(
+                loader.requestedClasses().isEmpty(),
+                "Tier-1 fallback must not trigger host class loads: " + loader.requestedClasses());
+
+        // Same-named class defined in a non-host ClassLoader must be rejected from Tier-2 dispatch.
+        final DynamicClassLoader foreignLoader = new DynamicClassLoader();
+        final Class<?> foreignEditClass = defineUndoEditWithFields(
+                foreignLoader,
+                settingsClassSel.ownerInternalName(),
+                "Edit Physics Settings",
+                List.of(guidFieldSel, beforeFieldSel, afterFieldSel));
+        final Object foreignEdit = foreignEditClass.getDeclaredConstructor().newInstance();
+        final SwingUndoDecoderRegistry.SwingDecodeResult foreignResult = registry.decode(resolver, foreignEdit);
+        assertFalse(foreignResult.tier2(), "Foreign ClassLoader edit must not match Tier-2 indexed route");
+
+        // Dynamic capability toggles must take effect immediately on the cached Tier-2 dispatch table.
+        resolver.deferCapabilitiesRequiringHook("swing-hook");
+        assertFalse(registry.decode(resolver, edit).tier2());
+
+        resolver.completeHookBinding("swing-hook");
+        assertTrue(registry.decode(resolver, edit).tier2());
+
+        resolver.disableCapabilitiesRequiringHook("swing-hook");
+        assertFalse(registry.decode(resolver, edit).tier2());
+    }
+
+    private static class DynamicClassLoader extends ClassLoader {
         DynamicClassLoader() {
             super(SwingUndoDecoderRegistryTest.class.getClassLoader());
         }
 
         Class<?> define(final String binaryName, final byte[] bytes) {
             return defineClass(binaryName, bytes, 0, bytes.length);
+        }
+    }
+
+    private static final class TrackingDynamicClassLoader extends DynamicClassLoader {
+        private final Set<String> requested = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+        @Override
+        protected Class<?> loadClass(final String name, final boolean resolve) throws ClassNotFoundException {
+            requested.add(name);
+            return super.loadClass(name, resolve);
+        }
+
+        void clearRequested() {
+            requested.clear();
+        }
+
+        Set<String> requestedClasses() {
+            return Set.copyOf(requested);
         }
     }
 }

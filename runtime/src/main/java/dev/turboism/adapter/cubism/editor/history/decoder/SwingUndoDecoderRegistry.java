@@ -8,6 +8,7 @@ import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecode
 
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.EditorSwingHistorySliceLoader;
+import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.history.HistoryAction;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
@@ -16,11 +17,14 @@ import dev.turboism.sdk.cubism.history.HistoryOrigin;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.WeakHashMap;
 import javax.swing.undo.UndoableEdit;
 
 /**
@@ -71,6 +75,18 @@ public final class SwingUndoDecoderRegistry {
         }
     }
 
+    @FunctionalInterface
+    interface Tier2Handler {
+        Optional<HistoryEntryDetail> decode(VerifiedMemberResolver resolver, Object edit, String label);
+    }
+
+    @FunctionalInterface
+    interface Tier2RouteRegistrar {
+        void register(String classAlias, Set<String> requiredAliases, Tier2Handler handler);
+    }
+
+    private record Tier2Route(Set<String> requiredAliases, Tier2Handler handler) {}
+
     private final SwingPhysicsUndoDecoder physics = new SwingPhysicsUndoDecoder();
     private final SwingTemplateUndoDecoder template = new SwingTemplateUndoDecoder();
     private final SwingSceneBlendingUndoDecoder sceneBlending = new SwingSceneBlendingUndoDecoder();
@@ -82,6 +98,7 @@ public final class SwingUndoDecoderRegistry {
     private final SwingAnimeUndoDecoder anime = new SwingAnimeUndoDecoder();
     private final SwingUiCoreUndoDecoder uiCore = new SwingUiCoreUndoDecoder();
     private final SwingLegacyUiUndoDecoder legacyUi = new SwingLegacyUiUndoDecoder();
+    private final Map<VerifiedMemberResolver, Map<String, Tier2Route>> tier2DispatchCache = new WeakHashMap<>();
 
     static Set<String> declaredTier2TargetTypes() {
         final java.util.LinkedHashSet<String> types = new java.util.LinkedHashSet<>();
@@ -194,47 +211,70 @@ public final class SwingUndoDecoderRegistry {
 
     private Optional<HistoryEntryDetail> decodeTier2(
             final VerifiedMemberResolver resolver, final Object edit, final String label) {
-        Optional<HistoryEntryDetail> decoded = physics.decode(resolver, edit, label);
-        if (decoded.isPresent()) {
-            return decoded;
+        final Class<?> editClass = edit.getClass();
+        if (editClass.getClassLoader() != resolver.hostClassLoader()) {
+            return Optional.empty();
         }
-        decoded = template.decode(resolver, edit, label);
-        if (decoded.isPresent()) {
-            return decoded;
+        final Tier2Route route = tier2DispatchTable(resolver).get(editClass.getName());
+        if (route == null || !SwingUndoDecoderSupport.authorized(resolver, route.requiredAliases())) {
+            return Optional.empty();
         }
-        decoded = sceneBlending.decode(resolver, edit, label);
-        if (decoded.isPresent()) {
-            return decoded;
+        return route.handler().decode(resolver, edit, label);
+    }
+
+    private Map<String, Tier2Route> tier2DispatchTable(final VerifiedMemberResolver resolver) {
+        synchronized (tier2DispatchCache) {
+            final Map<String, Tier2Route> cached = tier2DispatchCache.get(resolver);
+            if (cached != null) {
+                return cached;
+            }
         }
-        decoded = atlas.decode(resolver, edit, label);
-        if (decoded.isPresent()) {
-            return decoded;
+        final Map<String, Tier2Route> built = buildTier2DispatchTable(resolver);
+        synchronized (tier2DispatchCache) {
+            final Map<String, Tier2Route> existing = tier2DispatchCache.get(resolver);
+            if (existing != null) {
+                return existing;
+            }
+            tier2DispatchCache.put(resolver, built);
+            return built;
         }
-        decoded = movie.decode(resolver, edit, label);
-        if (decoded.isPresent()) {
-            return decoded;
+    }
+
+    private Map<String, Tier2Route> buildTier2DispatchTable(final VerifiedMemberResolver resolver) {
+        final Map<String, Tier2Route> routes = new HashMap<>();
+        final Tier2RouteRegistrar registrar = (classAlias, requiredAliases, handler) -> {
+            if (!hasAllAliases(resolver, requiredAliases) || !resolver.hasAlias(classAlias)) {
+                return;
+            }
+            final StaticSelector selector = resolver.verifiedSelector(classAlias);
+            if (selector.kind() != StaticSelector.Kind.CLASS) {
+                return;
+            }
+            routes.putIfAbsent(
+                    selector.ownerInternalName().replace('/', '.'), new Tier2Route(requiredAliases, handler));
+        };
+
+        physics.registerExactRoutes(registrar);
+        template.registerExactRoutes(registrar);
+        sceneBlending.registerExactRoutes(registrar);
+        atlas.registerExactRoutes(registrar);
+        movie.registerExactRoutes(registrar);
+        movieEditor.registerExactRoutes(registrar);
+        morphEditor.registerExactRoutes(registrar);
+        designLayer.registerExactRoutes(registrar);
+        anime.registerExactRoutes(registrar);
+        uiCore.registerExactRoutes(registrar);
+        legacyUi.registerExactRoutes(resolver, registrar);
+        return Map.copyOf(routes);
+    }
+
+    private static boolean hasAllAliases(final VerifiedMemberResolver resolver, final Set<String> requiredAliases) {
+        for (final String alias : requiredAliases) {
+            if (!resolver.hasAlias(alias)) {
+                return false;
+            }
         }
-        decoded = movieEditor.decode(resolver, edit, label);
-        if (decoded.isPresent()) {
-            return decoded;
-        }
-        decoded = morphEditor.decode(resolver, edit, label);
-        if (decoded.isPresent()) {
-            return decoded;
-        }
-        decoded = designLayer.decode(resolver, edit, label);
-        if (decoded.isPresent()) {
-            return decoded;
-        }
-        decoded = anime.decode(resolver, edit, label);
-        if (decoded.isPresent()) {
-            return decoded;
-        }
-        decoded = uiCore.decode(resolver, edit, label);
-        if (decoded.isPresent()) {
-            return decoded;
-        }
-        return legacyUi.decode(resolver, edit, label);
+        return true;
     }
 
     static String normalizedSummary(final String domain) {

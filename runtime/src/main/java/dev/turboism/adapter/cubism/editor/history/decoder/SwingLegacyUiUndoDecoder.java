@@ -44,7 +44,8 @@ final class SwingLegacyUiUndoDecoder {
 
     private static final Map<VerifiedMemberResolver, Map<String, LegacyEditDescriptor>> CACHE = new WeakHashMap<>();
 
-    private record LegacyEditDescriptor(String classAlias, String slug, List<String> fieldAliases) {}
+    private record LegacyEditDescriptor(
+            String classAlias, String slug, List<String> fieldAliases, Set<String> requiredAliases) {}
 
     static Set<String> declaredTargetTypes() {
         return Set.of("LEGACY_UI_EDIT");
@@ -58,19 +59,38 @@ final class SwingLegacyUiUndoDecoder {
         return Set.of("history.swing.legacy-ui.before-unavailable", "history.swing.legacy-ui.fields-unavailable");
     }
 
+    void registerExactRoutes(
+            final VerifiedMemberResolver resolver, final SwingUndoDecoderRegistry.Tier2RouteRegistrar registrar) {
+        for (final LegacyEditDescriptor descriptor : descriptorIndex(resolver).values()) {
+            if (!descriptor.fieldAliases().isEmpty()) {
+                registrar.register(
+                        descriptor.classAlias(),
+                        descriptor.requiredAliases(),
+                        (r, edit, label) -> Optional.of(decodeDescriptor(r, edit, label, descriptor)));
+            }
+        }
+    }
+
     Optional<HistoryEntryDetail> decode(final VerifiedMemberResolver resolver, final Object edit, final String label) {
-        final String internalName = edit.getClass().getName().replace('.', '/');
+        final Class<?> editClass = edit.getClass();
+        if (editClass.getClassLoader() != resolver.hostClassLoader()) {
+            return Optional.empty();
+        }
+        final String internalName = editClass.getName().replace('.', '/');
         final LegacyEditDescriptor descriptor = descriptorIndex(resolver).get(internalName);
-        if (descriptor == null || descriptor.fieldAliases().isEmpty()) {
+        if (descriptor == null
+                || descriptor.fieldAliases().isEmpty()
+                || !authorized(resolver, descriptor.requiredAliases())) {
             return Optional.empty();
         }
-        final Set<String> required =
-                new LinkedHashSet<>(descriptor.fieldAliases().size() + 1);
-        required.add(descriptor.classAlias());
-        required.addAll(descriptor.fieldAliases());
-        if (!authorized(resolver, required)) {
-            return Optional.empty();
-        }
+        return Optional.of(decodeDescriptor(resolver, edit, label, descriptor));
+    }
+
+    private HistoryEntryDetail decodeDescriptor(
+            final VerifiedMemberResolver resolver,
+            final Object edit,
+            final String label,
+            final LegacyEditDescriptor descriptor) {
 
         final List<Optional<Object>> values =
                 new ArrayList<>(descriptor.fieldAliases().size());
@@ -92,14 +112,14 @@ final class SwingLegacyUiUndoDecoder {
             }
         }
         if (!fullChanges.isEmpty()) {
-            return Optional.of(new HistoryEntryDetail(
+            return new HistoryEntryDetail(
                     summary(label),
                     HistoryAction.DetailLevel.FULL,
                     HistoryOrigin.hostUnattributed(),
                     List.of(target),
                     List.copyOf(fullChanges),
                     Optional.empty(),
-                    Optional.empty()));
+                    Optional.empty());
         }
 
         final List<HistoryChange> partialChanges = new ArrayList<>();
@@ -117,16 +137,16 @@ final class SwingLegacyUiUndoDecoder {
             }
         }
         if (!partialChanges.isEmpty()) {
-            return Optional.of(new HistoryEntryDetail(
+            return new HistoryEntryDetail(
                     summary(label),
                     HistoryAction.DetailLevel.PARTIAL,
                     HistoryOrigin.hostUnattributed(),
                     List.of(target),
                     List.copyOf(partialChanges),
                     Optional.empty(),
-                    Optional.of("history.swing.legacy-ui.before-unavailable")));
+                    Optional.of("history.swing.legacy-ui.before-unavailable"));
         }
-        return Optional.of(new HistoryEntryDetail(
+        return new HistoryEntryDetail(
                 summary(label),
                 HistoryAction.DetailLevel.PARTIAL,
                 HistoryOrigin.hostUnattributed(),
@@ -139,7 +159,7 @@ final class SwingLegacyUiUndoDecoder {
                         Optional.empty(),
                         OBJECT_CONTEXT)),
                 Optional.empty(),
-                Optional.of("history.swing.legacy-ui.fields-unavailable")));
+                Optional.of("history.swing.legacy-ui.fields-unavailable"));
     }
 
     private static Optional<String> formatValue(final Object value) {
@@ -190,7 +210,14 @@ final class SwingLegacyUiUndoDecoder {
             final String owner = entry.getKey();
             final List<String> fields = fieldAliasesByOwner.getOrDefault(owner, List.of());
             fields.sort(Comparator.comparingInt(SwingLegacyUiUndoDecoder::fieldOrder));
-            built.put(owner, new LegacyEditDescriptor(entry.getValue(), slugByOwner.get(owner), List.copyOf(fields)));
+            final List<String> immutableFields = List.copyOf(fields);
+            final Set<String> required = new LinkedHashSet<>(immutableFields.size() + 1);
+            required.add(entry.getValue());
+            required.addAll(immutableFields);
+            built.put(
+                    owner,
+                    new LegacyEditDescriptor(
+                            entry.getValue(), slugByOwner.get(owner), immutableFields, Set.copyOf(required)));
         }
         final Map<String, LegacyEditDescriptor> immutable = Map.copyOf(built);
         synchronized (CACHE) {

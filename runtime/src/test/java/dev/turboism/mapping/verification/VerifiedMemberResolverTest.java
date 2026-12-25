@@ -795,4 +795,150 @@ class VerifiedMemberResolverTest {
         assertEquals("first:a", applyMethod.invoke(firstProxy, "a"));
         assertEquals("second:b", applyMethod.invoke(secondProxy, "b"));
     }
+
+    @Test
+    void isExactInstanceMatchesWithoutLoadingHostClassAndEnforcesClassLoaderAttestation() throws Exception {
+        final String hostName = SyntheticHost.class.getName();
+        final String resourcePath = hostName.replace('.', '/') + ".class";
+        final byte[] hostBytes;
+        try (var stream = SyntheticHost.class.getClassLoader().getResourceAsStream(resourcePath)) {
+            assertTrue(stream != null, "Expected class bytes for " + hostName);
+            hostBytes = stream.readAllBytes();
+        }
+
+        final String unloadedName = "dev.turboism.mapping.verification.NeverLoadedCandidateHost";
+        final java.util.Set<String> loadedNames = java.util.concurrent.ConcurrentHashMap.newKeySet();
+        final ClassLoader trackingLoader = new ClassLoader(SyntheticHost.class.getClassLoader()) {
+            private Class<?> defined;
+
+            Class<?> predefineHost() {
+                if (defined == null) {
+                    defined = defineClass(hostName, hostBytes, 0, hostBytes.length);
+                }
+                return defined;
+            }
+
+            @Override
+            protected synchronized Class<?> loadClass(final String name, final boolean resolve)
+                    throws ClassNotFoundException {
+                loadedNames.add(name);
+                if (hostName.equals(name)) {
+                    final Class<?> type = predefineHost();
+                    if (resolve) {
+                        resolveClass(type);
+                    }
+                    return type;
+                }
+                return super.loadClass(name, resolve);
+            }
+        };
+
+        final Class<?> hostType =
+                trackingLoader.getClass().getDeclaredMethod("predefineHost").invoke(trackingLoader)
+                                instanceof Class<?> c
+                        ? c
+                        : null;
+        assertTrue(hostType != null);
+        final Object hostInstance = hostType.getDeclaredConstructor().newInstance();
+        loadedNames.clear();
+
+        final VerifiedMemberResolver resolver = new VerifiedMemberResolver(
+                plan(
+                        StaticSelector.classSelector("fixture.host", hostName.replace('.', '/')),
+                        StaticSelector.classSelector("fixture.unloaded", unloadedName.replace('.', '/'))),
+                trackingLoader);
+
+        assertTrue(resolver.isExactInstance("fixture.host", hostInstance));
+        assertFalse(resolver.isExactInstance("fixture.unloaded", hostInstance));
+        assertFalse(resolver.isExactInstance("fixture.host", new SyntheticHost()));
+        assertFalse(resolver.isExactInstance("fixture.host", null));
+        assertTrue(loadedNames.isEmpty(), "isExactInstance must not load any host classes: " + loadedNames);
+        assertThrows(VerifiedAccessException.class, () -> resolver.isExactInstance("fixture.unverified", hostInstance));
+    }
+
+    @Test
+    void multipleAliasesForSameOwnerClassResolveOwnerClassOnlyOnce() throws Exception {
+        final String hostName = SyntheticHost.class.getName();
+        final String resourcePath = hostName.replace('.', '/') + ".class";
+        final byte[] hostBytes;
+        try (var stream = SyntheticHost.class.getClassLoader().getResourceAsStream(resourcePath)) {
+            assertTrue(stream != null, "Expected class bytes for " + hostName);
+            hostBytes = stream.readAllBytes();
+        }
+
+        final java.util.concurrent.atomic.AtomicInteger hostLoads = new java.util.concurrent.atomic.AtomicInteger();
+        final ClassLoader countingLoader = new ClassLoader(SyntheticHost.class.getClassLoader()) {
+            private Class<?> defined;
+
+            @Override
+            protected synchronized Class<?> loadClass(final String name, final boolean resolve)
+                    throws ClassNotFoundException {
+                if (hostName.equals(name)) {
+                    hostLoads.incrementAndGet();
+                    if (defined == null) {
+                        defined = defineClass(name, hostBytes, 0, hostBytes.length);
+                    }
+                    if (resolve) {
+                        resolveClass(defined);
+                    }
+                    return defined;
+                }
+                return super.loadClass(name, resolve);
+            }
+        };
+
+        final String owner = hostName.replace('.', '/');
+        final VerifiedMemberResolver resolver = new VerifiedMemberResolver(
+                plan(
+                        StaticSelector.classSelector("fixture.host.class", owner),
+                        StaticSelector.staticMethod(
+                                "fixture.host.static-value",
+                                owner,
+                                "staticValue",
+                                "()Ljava/lang/String;",
+                                StaticSelector.ACCESS_PUBLIC),
+                        StaticSelector.method(
+                                "fixture.host.instance-value",
+                                owner,
+                                "instanceValue",
+                                "()Ljava/lang/String;",
+                                StaticSelector.ACCESS_PUBLIC)),
+                countingLoader);
+
+        assertEquals("static", resolver.invokeStatic("fixture.host.static-value"));
+        assertEquals(1, hostLoads.get(), "First alias should load owner class once");
+
+        final Object hostInstance =
+                countingLoader.loadClass(hostName).getDeclaredConstructor().newInstance();
+        final int loadsAfterInstantiation = hostLoads.get();
+        assertEquals("instance", resolver.invoke("fixture.host.instance-value", hostInstance));
+        assertTrue(resolver.isInstance("fixture.host.class", hostInstance));
+        assertEquals(
+                loadsAfterInstantiation,
+                hostLoads.get(),
+                "Additional aliases sharing ownerInternalName must reuse cached owner Class<?> without reloading");
+    }
+
+    @Test
+    void authorizesFeatureRejectsNullArgumentsAndNullAliasElements() {
+        final VerifiedMemberResolver resolver = new VerifiedMemberResolver(
+                plan(StaticSelector.classSelector("fixture.host", internalName(SyntheticHost.class))),
+                SyntheticHost.class.getClassLoader());
+        final java.util.Set<String> setWithNull = java.util.Collections.singleton(null);
+
+        assertThrows(
+                NullPointerException.class,
+                () -> resolver.authorizesFeature(null, "cubism.project.read", java.util.Set.of("fixture.host")));
+        assertThrows(
+                NullPointerException.class,
+                () -> resolver.authorizesFeature(
+                        "adapter.project-workspace.readonly", null, java.util.Set.of("fixture.host")));
+        assertThrows(
+                NullPointerException.class,
+                () -> resolver.authorizesFeature("adapter.project-workspace.readonly", "cubism.project.read", null));
+        assertThrows(
+                NullPointerException.class,
+                () -> resolver.authorizesFeature(
+                        "adapter.project-workspace.readonly", "cubism.project.read", setWithNull));
+    }
 }

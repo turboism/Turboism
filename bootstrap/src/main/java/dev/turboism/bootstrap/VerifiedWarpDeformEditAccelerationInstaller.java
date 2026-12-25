@@ -58,6 +58,7 @@ final class VerifiedWarpDeformEditAccelerationInstaller implements VerifiedHookI
     private final VerifiedHookHandle<WarpDeformEditTarget> handle =
             new VerifiedHookHandle<>(() -> new IllegalStateException(REFUSED_MESSAGE));
     private ProjectFileLifecycleCoordinator projectFileLifecycle;
+    private volatile WarpDeformEditTransformer transformer;
     private WarpDeformEditBridge bridge;
 
     VerifiedWarpDeformEditAccelerationInstaller(final InstallContext context) {
@@ -75,12 +76,10 @@ final class VerifiedWarpDeformEditAccelerationInstaller implements VerifiedHookI
                 ADMISSION,
                 FEATURE_NAME,
                 VerifiedWarpDeformEditAccelerationInstaller::resolve,
-                new WeavePlan<>(
-                        VerifiedWarpDeformEditAccelerationInstaller::targets,
-                        VerifiedWarpDeformEditAccelerationInstaller::sitesProven),
+                new WeavePlan<>(this::targets, VerifiedWarpDeformEditAccelerationInstaller::sitesProven),
                 (target, launch) -> {
-                    final WarpDeformEditBridge created =
-                            new WarpDeformEditBridge(launch.hostLoader(), projectFileLifecycle);
+                    final WarpDeformEditBridge created = new WarpDeformEditBridge(
+                            launch.hostLoader(), projectFileLifecycle, this::topologyHooksReady);
                     this.bridge = created;
                     return BridgeLayer.of(created::install, created);
                 },
@@ -103,8 +102,7 @@ final class VerifiedWarpDeformEditAccelerationInstaller implements VerifiedHookI
                 context, CANDIDATES, WarpDeformEditTarget::forReviewedVersion);
     }
 
-    private static List<WeaveTarget> targets(final WarpDeformEditTarget target, final WeaveSource source)
-            throws Exception {
+    private List<WeaveTarget> targets(final WarpDeformEditTarget target, final WeaveSource source) throws Exception {
         final List<Class<?>> loadedClasses =
                 new ArrayList<>(target.targetClasses().size());
         final Map<String, byte[]> references = new LinkedHashMap<>();
@@ -113,21 +111,27 @@ final class VerifiedWarpDeformEditAccelerationInstaller implements VerifiedHookI
             loadedClasses.add(loaded);
             references.put(internalName, source.referenceBytes(loaded));
         }
-        final WarpDeformEditTransformer transformer =
+        final WarpDeformEditTransformer createdTransformer =
                 new WarpDeformEditTransformer(source.loader(), source.artifact(), references, target);
+        this.transformer = createdTransformer;
         final List<WeaveTarget> weaveTargets = new ArrayList<>(loadedClasses.size());
         for (int i = 0; i < loadedClasses.size(); i++) {
             final String internalName = target.targetClasses().get(i);
             final Class<?> loaded = loadedClasses.get(i);
-            final int expectedForOwner = transformer.expectedMatchesFor(internalName);
+            final int expectedForOwner = createdTransformer.expectedMatchesFor(internalName);
             weaveTargets.add(WeaveTarget.single(
                     loaded,
-                    transformer,
+                    createdTransformer,
                     expectedForOwner,
-                    () -> transformer.matchesFor(internalName),
-                    transformer::failure));
+                    () -> createdTransformer.matchesFor(internalName),
+                    createdTransformer::failure));
         }
         return weaveTargets;
+    }
+
+    private boolean topologyHooksReady() {
+        final WarpDeformEditTransformer active = this.transformer;
+        return active != null && active.topologyHooksReady();
     }
 
     private static String sitesProven(final List<WeaveTarget> targets) {
@@ -191,5 +195,6 @@ final class VerifiedWarpDeformEditAccelerationInstaller implements VerifiedHookI
     public synchronized void close() {
         handle.close();
         bridge = null;
+        transformer = null;
     }
 }

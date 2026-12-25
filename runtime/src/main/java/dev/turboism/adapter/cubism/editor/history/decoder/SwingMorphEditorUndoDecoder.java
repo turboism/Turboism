@@ -64,6 +64,16 @@ final class SwingMorphEditorUndoDecoder {
     private static final String TAB_AFTER =
             "cubism.editor-swing-history.domain.morph-editor.jp-live2d-cubism-ui-morph-texture-relocator3-impl-a-b.after-index";
 
+    private static final Set<String> TEX_MEMBER_ALIASES =
+            Set.of(TEX_MEMBER_CLASS, TEX_MEMBER_TEXTURE, TEX_MEMBER_INDEX);
+    private static final Set<String> TEX_CREATE_ALIASES =
+            Set.of(TEX_CREATE_CLASS, TEX_CREATE_TEXTURE, TEX_CREATE_NAME, TEX_CREATE_INDEX);
+    private static final Set<String> TEX_REORDER_ALIASES =
+            Set.of(TEX_REORDER_CLASS, TEX_REORDER_TEXTURE, TEX_REORDER_BEFORE, TEX_REORDER_AFTER);
+    private static final Set<String> RELOCATOR_ALIASES =
+            Set.of(RELOCATOR_CLASS, RELOCATOR_DRAW, RELOCATOR_SOURCE, RELOCATOR_INDEX);
+    private static final Set<String> TAB_ALIASES = Set.of(TAB_CLASS, TAB_BEFORE, TAB_AFTER);
+
     static Set<String> declaredTargetTypes() {
         return Set.of("MORPH_TEXTURE", "MORPH_RELOCATOR", "MORPH_TAB");
     }
@@ -79,6 +89,14 @@ final class SwingMorphEditorUndoDecoder {
                 "history.swing.morph-editor.reorder-partial",
                 "history.swing.morph-editor.relocator-partial",
                 "history.swing.morph-editor.tab-partial");
+    }
+
+    void registerExactRoutes(final SwingUndoDecoderRegistry.Tier2RouteRegistrar registrar) {
+        registrar.register(TEX_MEMBER_CLASS, TEX_MEMBER_ALIASES, this::decodeTextureMembership);
+        registrar.register(TEX_CREATE_CLASS, TEX_CREATE_ALIASES, this::decodeTextureCreate);
+        registrar.register(TEX_REORDER_CLASS, TEX_REORDER_ALIASES, this::decodeTextureReorder);
+        registrar.register(RELOCATOR_CLASS, RELOCATOR_ALIASES, this::decodeRelocator);
+        registrar.register(TAB_CLASS, TAB_ALIASES, this::decodeTabSwitch);
     }
 
     Optional<HistoryEntryDetail> decode(final VerifiedMemberResolver resolver, final Object edit, final String label) {
@@ -102,7 +120,7 @@ final class SwingMorphEditorUndoDecoder {
 
     private Optional<HistoryEntryDetail> decodeTextureMembership(
             final VerifiedMemberResolver resolver, final Object edit, final String label) {
-        if (!authorized(resolver, Set.of(TEX_MEMBER_CLASS, TEX_MEMBER_TEXTURE, TEX_MEMBER_INDEX))) {
+        if (!authorized(resolver, TEX_MEMBER_ALIASES)) {
             return Optional.empty();
         }
         final Optional<String> texId =
@@ -126,7 +144,7 @@ final class SwingMorphEditorUndoDecoder {
 
     private Optional<HistoryEntryDetail> decodeTextureCreate(
             final VerifiedMemberResolver resolver, final Object edit, final String label) {
-        if (!authorized(resolver, Set.of(TEX_CREATE_CLASS, TEX_CREATE_TEXTURE, TEX_CREATE_NAME, TEX_CREATE_INDEX))) {
+        if (!authorized(resolver, TEX_CREATE_ALIASES)) {
             return Optional.empty();
         }
         final Optional<String> texId =
@@ -152,8 +170,7 @@ final class SwingMorphEditorUndoDecoder {
 
     private Optional<HistoryEntryDetail> decodeTextureReorder(
             final VerifiedMemberResolver resolver, final Object edit, final String label) {
-        if (!authorized(
-                resolver, Set.of(TEX_REORDER_CLASS, TEX_REORDER_TEXTURE, TEX_REORDER_BEFORE, TEX_REORDER_AFTER))) {
+        if (!authorized(resolver, TEX_REORDER_ALIASES)) {
             return Optional.empty();
         }
         final Optional<String> texId =
@@ -176,7 +193,7 @@ final class SwingMorphEditorUndoDecoder {
 
     private Optional<HistoryEntryDetail> decodeRelocator(
             final VerifiedMemberResolver resolver, final Object edit, final String label) {
-        if (!authorized(resolver, Set.of(RELOCATOR_CLASS, RELOCATOR_DRAW, RELOCATOR_SOURCE, RELOCATOR_INDEX))) {
+        if (!authorized(resolver, RELOCATOR_ALIASES)) {
             return Optional.empty();
         }
         final Optional<String> draw =
@@ -202,7 +219,7 @@ final class SwingMorphEditorUndoDecoder {
 
     private Optional<HistoryEntryDetail> decodeTabSwitch(
             final VerifiedMemberResolver resolver, final Object edit, final String label) {
-        if (!authorized(resolver, Set.of(TAB_CLASS, TAB_BEFORE, TAB_AFTER))) {
+        if (!authorized(resolver, TAB_ALIASES)) {
             return Optional.empty();
         }
         final HistoryTarget target = new HistoryTarget("MORPH_TAB", Optional.empty(), Optional.empty());

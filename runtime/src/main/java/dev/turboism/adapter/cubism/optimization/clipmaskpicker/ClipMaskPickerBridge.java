@@ -39,6 +39,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
@@ -99,11 +100,13 @@ public final class ClipMaskPickerBridge implements AutoCloseable {
     private final Set<Object> inFlightSources =
             Collections.synchronizedSet(Collections.newSetFromMap(new IdentityHashMap<>()));
     private final ConcurrentLinkedDeque<ThumbnailRequest> pendingQueue = new ConcurrentLinkedDeque<>();
+    private final AtomicInteger pendingCount = new AtomicInteger();
     private final ConcurrentLinkedQueue<ReadyThumbnail> readyQueue = new ConcurrentLinkedQueue<>();
     private final AtomicBoolean flushScheduled = new AtomicBoolean();
-    private final AtomicBoolean workerScheduled = new AtomicBoolean();
+    private final AtomicInteger activeWorkers = new AtomicInteger();
     private final AtomicBoolean closed = new AtomicBoolean();
     private final AtomicBoolean awtListenerInstalled = new AtomicBoolean();
+    private final int workerCount;
     private final ExecutorService executor;
     private final PopupToggleController toggleController = new PopupToggleController();
 
@@ -115,6 +118,14 @@ public final class ClipMaskPickerBridge implements AutoCloseable {
      * @throws ReflectiveOperationException when any reviewed host member cannot be resolved
      */
     public ClipMaskPickerBridge(final ClassLoader hostLoader, final ClipMaskPickerTarget target)
+            throws ReflectiveOperationException {
+        this(
+                hostLoader,
+                target,
+                Math.min(MAX_WORKERS, Math.max(1, Runtime.getRuntime().availableProcessors() / 2)));
+    }
+
+    ClipMaskPickerBridge(final ClassLoader hostLoader, final ClipMaskPickerTarget target, final int workerCount)
             throws ReflectiveOperationException {
         Objects.requireNonNull(hostLoader, "hostLoader");
         Objects.requireNonNull(target, "target");
@@ -166,10 +177,9 @@ public final class ClipMaskPickerBridge implements AutoCloseable {
         cIconConstructor.setAccessible(true);
         this.placeholderCIcon = cIconConstructor.newInstance(PLACEHOLDER_SWING_ICON);
 
-        final int workerCount =
-                Math.min(MAX_WORKERS, Math.max(1, Runtime.getRuntime().availableProcessors() / 2));
+        this.workerCount = Math.min(MAX_WORKERS, Math.max(1, workerCount));
         this.executor = RuntimeThreads.fixedLane(
-                workerCount, WORKER_QUEUE_CAPACITY, RuntimeThreads.daemonThreads(WORKER_THREAD_PREFIX));
+                this.workerCount, WORKER_QUEUE_CAPACITY, RuntimeThreads.daemonThreads(WORKER_THREAD_PREFIX));
 
         this.treeInitHandle = lookup.findVirtual(
                         ClipMaskPickerBridge.class, "onTreeCreated", MethodType.methodType(void.class, Object.class))
@@ -200,6 +210,7 @@ public final class ClipMaskPickerBridge implements AutoCloseable {
         System.getProperties().remove(TREE_INIT_SLOT_KEY, treeInitHandle);
         System.getProperties().remove(ICON_SLOT_KEY, iconHandle);
         pendingQueue.clear();
+        pendingCount.set(0);
         readyQueue.clear();
         inFlightSources.clear();
         executor.shutdownNow();
@@ -303,18 +314,31 @@ public final class ClipMaskPickerBridge implements AutoCloseable {
         }
         // Push to head (LIFO) so rows currently inside the viewport render before scrolled-past rows.
         pendingQueue.addFirst(new ThumbnailRequest(artMeshSource, new WeakReference<>(tree)));
-        while (pendingQueue.size() > MAX_PENDING_TASKS) {
+        pendingCount.incrementAndGet();
+        while (pendingCount.get() > MAX_PENDING_TASKS) {
             final ThumbnailRequest dropped = pendingQueue.pollLast();
-            if (dropped != null) {
-                inFlightSources.remove(dropped.source());
+            if (dropped == null) {
+                break;
             }
+            pendingCount.decrementAndGet();
+            inFlightSources.remove(dropped.source());
         }
-        if (workerScheduled.compareAndSet(false, true)) {
-            try {
-                executor.execute(this::drainPendingRequests);
-            } catch (final RuntimeException rejected) {
-                workerScheduled.set(false);
-                inFlightSources.remove(artMeshSource);
+        scheduleWorkerIfNeeded();
+    }
+
+    private void scheduleWorkerIfNeeded() {
+        while (!closed.get()) {
+            final int current = activeWorkers.get();
+            if (current >= workerCount) {
+                return;
+            }
+            if (activeWorkers.compareAndSet(current, current + 1)) {
+                try {
+                    executor.execute(this::drainPendingRequests);
+                } catch (final RuntimeException rejected) {
+                    activeWorkers.decrementAndGet();
+                }
+                return;
             }
         }
     }
@@ -326,16 +350,13 @@ public final class ClipMaskPickerBridge implements AutoCloseable {
                 if (request == null) {
                     return;
                 }
+                pendingCount.decrementAndGet();
                 processRequest(request);
             }
         } finally {
-            workerScheduled.set(false);
-            if (!closed.get() && !pendingQueue.isEmpty() && workerScheduled.compareAndSet(false, true)) {
-                try {
-                    executor.execute(this::drainPendingRequests);
-                } catch (final RuntimeException ignored) {
-                    workerScheduled.set(false);
-                }
+            activeWorkers.decrementAndGet();
+            if (!closed.get() && !pendingQueue.isEmpty()) {
+                scheduleWorkerIfNeeded();
             }
         }
     }

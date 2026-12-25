@@ -335,6 +335,8 @@ final class VerifiedMatrixScratchInstaller implements AutoCloseable {
                     || properties.containsKey(MatrixScratchBridge.CALLBACK_PROPERTY)
                     || properties.containsKey(MatrixScratchBridge.RENDER_CALLBACK_PROPERTY)
                     || properties.containsKey(MatrixScratchBridge.SORTING_CALLBACK_PROPERTY)
+                    || properties.containsKey(MatrixScratchBridge.SORT_BATCH_BEGIN_PROPERTY)
+                    || properties.containsKey(MatrixScratchBridge.SORT_BATCH_END_PROPERTY)
                     || properties.containsKey(MatrixScratchBridge.STATS_PROPERTY)) {
                 throw new IllegalStateException("matrix admission slot is occupied");
             }
@@ -342,6 +344,8 @@ final class VerifiedMatrixScratchInstaller implements AutoCloseable {
             properties.put(MatrixScratchBridge.CALLBACK_PROPERTY, bridge.callback());
             properties.put(MatrixScratchBridge.RENDER_CALLBACK_PROPERTY, bridge.renderCallback());
             properties.put(MatrixScratchBridge.SORTING_CALLBACK_PROPERTY, bridge.sortingCallback());
+            properties.put(MatrixScratchBridge.SORT_BATCH_BEGIN_PROPERTY, bridge.sortBatchBeginCallback());
+            properties.put(MatrixScratchBridge.SORT_BATCH_END_PROPERTY, bridge.sortBatchEndCallback());
             properties.put(MatrixScratchBridge.STATS_PROPERTY, bridge.statistics());
         }
         final Map<Class<?>, byte[]> recheck = VerifiedHookInstallerSupport.captureLoadedBytes(
@@ -374,6 +378,12 @@ final class VerifiedMatrixScratchInstaller implements AutoCloseable {
             if (installed.get(MatrixScratchBridge.SORTING_CALLBACK_PROPERTY) == bridge.sortingCallback()) {
                 installed.remove(MatrixScratchBridge.SORTING_CALLBACK_PROPERTY);
             }
+            if (installed.get(MatrixScratchBridge.SORT_BATCH_BEGIN_PROPERTY) == bridge.sortBatchBeginCallback()) {
+                installed.remove(MatrixScratchBridge.SORT_BATCH_BEGIN_PROPERTY);
+            }
+            if (installed.get(MatrixScratchBridge.SORT_BATCH_END_PROPERTY) == bridge.sortBatchEndCallback()) {
+                installed.remove(MatrixScratchBridge.SORT_BATCH_END_PROPERTY);
+            }
             if (installed.get(MatrixScratchBridge.STATS_PROPERTY) == bridge.statistics()) {
                 installed.remove(MatrixScratchBridge.STATS_PROPERTY);
             }
@@ -391,6 +401,8 @@ final class VerifiedMatrixScratchInstaller implements AutoCloseable {
                     || installed.get(MatrixScratchBridge.CALLBACK_PROPERTY) != bridge.callback()
                     || installed.get(MatrixScratchBridge.RENDER_CALLBACK_PROPERTY) != bridge.renderCallback()
                     || installed.get(MatrixScratchBridge.SORTING_CALLBACK_PROPERTY) != bridge.sortingCallback()
+                    || installed.get(MatrixScratchBridge.SORT_BATCH_BEGIN_PROPERTY) != bridge.sortBatchBeginCallback()
+                    || installed.get(MatrixScratchBridge.SORT_BATCH_END_PROPERTY) != bridge.sortBatchEndCallback()
                     || installed.get(MatrixScratchBridge.STATS_PROPERTY) != bridge.statistics();
             if (ownershipChanged) {
                 throw new IllegalStateException("matrix admission ownership changed");

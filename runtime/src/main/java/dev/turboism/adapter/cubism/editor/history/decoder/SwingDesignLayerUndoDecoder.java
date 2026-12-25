@@ -68,6 +68,17 @@ final class SwingDesignLayerUndoDecoder {
     private static final String LAYER_STATE_AFTER =
             "cubism.editor-swing-history.domain.design-layer.jp-noids-design-layer-b-w.after";
 
+    private static final Set<String> REORDER_ALIASES =
+            Set.of(REORDER_CLASS, REORDER_LAYER_REF, REORDER_BEFORE, REORDER_AFTER);
+    private static final Set<String> REF_MEMBER_ALIASES =
+            Set.of(REF_MEMBER_CLASS, REF_MEMBER_LAYER_REF, REF_MEMBER_INDEX, REF_MEMBER_ADDED);
+    private static final Set<String> LAYER_MEMBER_ALIASES =
+            Set.of(LAYER_MEMBER_CLASS, LAYER_MEMBER_LAYER, LAYER_MEMBER_INDEX, LAYER_MEMBER_ADDED);
+    private static final Set<String> REF_STATE_ALIASES =
+            Set.of(REF_STATE_CLASS, REF_STATE_TARGET, REF_STATE_BEFORE, REF_STATE_AFTER);
+    private static final Set<String> LAYER_STATE_ALIASES =
+            Set.of(LAYER_STATE_CLASS, LAYER_STATE_TARGET, LAYER_STATE_BEFORE, LAYER_STATE_AFTER);
+
     static Set<String> declaredTargetTypes() {
         return Set.of("DESIGN_LAYER");
     }
@@ -83,34 +94,82 @@ final class SwingDesignLayerUndoDecoder {
                 "history.swing.design-layer.state-partial");
     }
 
+    void registerExactRoutes(final SwingUndoDecoderRegistry.Tier2RouteRegistrar registrar) {
+        registrar.register(REORDER_CLASS, REORDER_ALIASES, this::decodeReorder);
+        registrar.register(
+                REF_MEMBER_CLASS,
+                REF_MEMBER_ALIASES,
+                (resolver, edit, label) -> decodeMembership(
+                        resolver,
+                        edit,
+                        label,
+                        REF_MEMBER_ALIASES,
+                        REF_MEMBER_LAYER_REF,
+                        REF_MEMBER_INDEX,
+                        REF_MEMBER_ADDED));
+        registrar.register(
+                LAYER_MEMBER_CLASS,
+                LAYER_MEMBER_ALIASES,
+                (resolver, edit, label) -> decodeMembership(
+                        resolver,
+                        edit,
+                        label,
+                        LAYER_MEMBER_ALIASES,
+                        LAYER_MEMBER_LAYER,
+                        LAYER_MEMBER_INDEX,
+                        LAYER_MEMBER_ADDED));
+        registrar.register(
+                REF_STATE_CLASS,
+                REF_STATE_ALIASES,
+                (resolver, edit, label) -> decodeStateChange(
+                        resolver, edit, label, REF_STATE_ALIASES, REF_STATE_TARGET, REF_STATE_BEFORE, REF_STATE_AFTER));
+        registrar.register(
+                LAYER_STATE_CLASS,
+                LAYER_STATE_ALIASES,
+                (resolver, edit, label) -> decodeStateChange(
+                        resolver,
+                        edit,
+                        label,
+                        LAYER_STATE_ALIASES,
+                        LAYER_STATE_TARGET,
+                        LAYER_STATE_BEFORE,
+                        LAYER_STATE_AFTER));
+    }
+
     Optional<HistoryEntryDetail> decode(final VerifiedMemberResolver resolver, final Object edit, final String label) {
         if (isExactInstance(resolver, REORDER_CLASS, edit)) {
             return decodeReorder(resolver, edit, label);
         }
         if (isExactInstance(resolver, REF_MEMBER_CLASS, edit)) {
             return decodeMembership(
-                    resolver, edit, label, REF_MEMBER_CLASS, REF_MEMBER_LAYER_REF, REF_MEMBER_INDEX, REF_MEMBER_ADDED);
+                    resolver,
+                    edit,
+                    label,
+                    REF_MEMBER_ALIASES,
+                    REF_MEMBER_LAYER_REF,
+                    REF_MEMBER_INDEX,
+                    REF_MEMBER_ADDED);
         }
         if (isExactInstance(resolver, LAYER_MEMBER_CLASS, edit)) {
             return decodeMembership(
                     resolver,
                     edit,
                     label,
-                    LAYER_MEMBER_CLASS,
+                    LAYER_MEMBER_ALIASES,
                     LAYER_MEMBER_LAYER,
                     LAYER_MEMBER_INDEX,
                     LAYER_MEMBER_ADDED);
         }
         if (isExactInstance(resolver, REF_STATE_CLASS, edit)) {
             return decodeStateChange(
-                    resolver, edit, label, REF_STATE_CLASS, REF_STATE_TARGET, REF_STATE_BEFORE, REF_STATE_AFTER);
+                    resolver, edit, label, REF_STATE_ALIASES, REF_STATE_TARGET, REF_STATE_BEFORE, REF_STATE_AFTER);
         }
         if (isExactInstance(resolver, LAYER_STATE_CLASS, edit)) {
             return decodeStateChange(
                     resolver,
                     edit,
                     label,
-                    LAYER_STATE_CLASS,
+                    LAYER_STATE_ALIASES,
                     LAYER_STATE_TARGET,
                     LAYER_STATE_BEFORE,
                     LAYER_STATE_AFTER);
@@ -120,7 +179,7 @@ final class SwingDesignLayerUndoDecoder {
 
     private Optional<HistoryEntryDetail> decodeReorder(
             final VerifiedMemberResolver resolver, final Object edit, final String label) {
-        if (!authorized(resolver, Set.of(REORDER_CLASS, REORDER_LAYER_REF, REORDER_BEFORE, REORDER_AFTER))) {
+        if (!authorized(resolver, REORDER_ALIASES)) {
             return Optional.empty();
         }
         final Optional<String> id =
@@ -145,11 +204,11 @@ final class SwingDesignLayerUndoDecoder {
             final VerifiedMemberResolver resolver,
             final Object edit,
             final String label,
-            final String classAlias,
+            final Set<String> requiredAliases,
             final String targetAlias,
             final String indexAlias,
             final String addedAlias) {
-        if (!authorized(resolver, Set.of(classAlias, targetAlias, indexAlias, addedAlias))) {
+        if (!authorized(resolver, requiredAliases)) {
             return Optional.empty();
         }
         final Optional<String> id = readField(resolver, targetAlias, edit).flatMap(v -> optionalText(v, MAX_ID_LENGTH));
@@ -174,11 +233,11 @@ final class SwingDesignLayerUndoDecoder {
             final VerifiedMemberResolver resolver,
             final Object edit,
             final String label,
-            final String classAlias,
+            final Set<String> requiredAliases,
             final String targetAlias,
             final String beforeAlias,
             final String afterAlias) {
-        if (!authorized(resolver, Set.of(classAlias, targetAlias, beforeAlias, afterAlias))) {
+        if (!authorized(resolver, requiredAliases)) {
             return Optional.empty();
         }
         final Optional<String> id = readField(resolver, targetAlias, edit).flatMap(v -> optionalText(v, MAX_ID_LENGTH));

@@ -43,6 +43,7 @@ final class McpRegisteredTool {
     private final boolean transactionEligible;
     private final McpVersionSupport versionSupport;
     private final boolean exactOutputSchema;
+    private final boolean supportsJobAwait;
     private final Handler rawHandler;
     private final Handler publicHandler;
 
@@ -62,6 +63,7 @@ final class McpRegisteredTool {
         this.transactionEligible = transactionEligible;
         this.versionSupport = Objects.requireNonNull(versionSupport, "versionSupport");
         this.exactOutputSchema = exactOutputSchema;
+        this.supportsJobAwait = declaresJobAwait(this.publicDefinition);
         this.rawHandler = Objects.requireNonNull(rawHandler, "rawHandler");
         this.publicHandler = Objects.requireNonNull(publicHandler, "publicHandler");
         validateRegistration();
@@ -268,6 +270,10 @@ final class McpRegisteredTool {
         return exactOutputSchema;
     }
 
+    boolean supportsJobAwait() {
+        return supportsJobAwait;
+    }
+
     Map<String, Object> invokePublic(final Map<String, Object> arguments) {
         return publicHandler.call(arguments);
     }
@@ -334,6 +340,16 @@ final class McpRegisteredTool {
                 }
             }
         }
+    }
+
+    private static boolean declaresJobAwait(final Map<String, Object> definition) {
+        if (!(definition.get(INPUT_SCHEMA) instanceof Map<?, ?> schema)) {
+            return false;
+        }
+        if (!(schema.get("properties") instanceof Map<?, ?> properties)) {
+            return false;
+        }
+        return properties.containsKey(McpJobAwait.PARAM);
     }
 
     private static McpOperationEffect inferLegacyEffect(final Map<String, Object> definition) {

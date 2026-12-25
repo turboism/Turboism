@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.clipmask;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -10,6 +11,8 @@ import static org.objectweb.asm.Opcodes.*;
 
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
@@ -431,6 +434,373 @@ final class ClipMaskScissorBridgeTest {
             assertCollected(inFlightRefs[3], "in-flight matrix values after close()");
         } finally {
             bridge.close();
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void snapshotPassSkipsClippingLookupAndMatchesFallbackBounds() throws Exception {
+        final Loader loader = syntheticHost();
+        final ClipMaskScissorBridge bridge = new ClipMaskScissorBridge(loader, "5.3.04");
+        bridge.install();
+        try {
+            final Function<Object, Consumer<Boolean>> clearSlot = (Function<Object, Consumer<Boolean>>)
+                    System.getProperties().get(ClipMaskScissorBridge.CLEAR_PROPERTY);
+
+            final int[] appliedScissorBox = new int[4];
+            final AtomicInteger entityCalls = new AtomicInteger();
+            final AtomicInteger componentsCalls = new AtomicInteger();
+            final AtomicInteger validMasksCalls = new AtomicInteger();
+
+            final Object gl = newTrackingGl(loader, 1000, 1000, appliedScissorBox);
+            final Object texture = newSyntheticTexture(loader, 1000, 1000, 7);
+            final TrackedScene scene =
+                    newTrackedScene(loader, gl, texture, entityCalls, componentsCalls, validMasksCalls, false);
+
+            // Frame 1 (fallback): warm up dirty rectangle with full clear.
+            bridge.beganPass(scene.renderSystem(), scene.clippedRenderer());
+            final Consumer<Boolean> warmRestore = clearSlot.apply(scene.context());
+            assertNotNull(warmRestore);
+            warmRestore.accept(Boolean.TRUE);
+            bridge.endedPass();
+            bridge.endedFrame();
+
+            // Frame 2 (fallback): scissored clear using 2-arg beganPass.
+            entityCalls.set(0);
+            componentsCalls.set(0);
+            validMasksCalls.set(0);
+            bridge.beganPass(scene.renderSystem(), scene.clippedRenderer());
+            final Consumer<Boolean> fallbackRestore = clearSlot.apply(scene.context());
+            assertNotNull(fallbackRestore);
+            final int[] fallbackBox = appliedScissorBox.clone();
+            fallbackRestore.accept(Boolean.TRUE);
+            bridge.endedPass();
+            bridge.endedFrame();
+            assertEquals(1, entityCalls.get(), "fallback path reads clipped renderer entity");
+            assertEquals(1, componentsCalls.get(), "fallback path reads clipped entity components");
+            assertEquals(1, validMasksCalls.get(), "fallback path reads valid masks");
+            assertEquals(1L, bridge.snapshot().get("scissorPasses"));
+
+            // Frame 3 (snapshot): 4-arg beganPass with trailing unused slot skips all 3 lookups.
+            entityCalls.set(0);
+            componentsCalls.set(0);
+            validMasksCalls.set(0);
+            final Object[] snapshot = new Object[] {scene.maskEntity(), null};
+            bridge.beganPass(scene.renderSystem(), scene.clippedRenderer(), snapshot, 1);
+            final Consumer<Boolean> snapshotRestore = clearSlot.apply(scene.context());
+            assertNotNull(snapshotRestore);
+            final int[] snapshotBox = appliedScissorBox.clone();
+            snapshotRestore.accept(Boolean.TRUE);
+            bridge.endedPass();
+
+            assertEquals(0, entityCalls.get(), "snapshot pass must not call rendererEntity on clipped renderer");
+            assertEquals(0, componentsCalls.get(), "snapshot pass must not call entityComponents");
+            assertEquals(0, validMasksCalls.get(), "snapshot pass must not call clippingValidMasks");
+            assertArrayEquals(fallbackBox, snapshotBox, "snapshot scissor box must match fallback");
+            assertEquals(2L, bridge.snapshot().get("scissorPasses"));
+            assertEquals(0L, bridge.snapshot().get("failures"));
+        } finally {
+            bridge.close();
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void invalidAndNullSnapshotsFallBackSafelyAndReentrantBeganPassOverwritesState() throws Exception {
+        final Loader loader = syntheticHost();
+        final ClipMaskScissorBridge bridge = new ClipMaskScissorBridge(loader, "5.3.04");
+        bridge.install();
+        try {
+            final Function<Object, Consumer<Boolean>> clearSlot = (Function<Object, Consumer<Boolean>>)
+                    System.getProperties().get(ClipMaskScissorBridge.CLEAR_PROPERTY);
+
+            final int[] appliedScissorBox = new int[4];
+            final AtomicInteger entityCalls = new AtomicInteger();
+            final AtomicInteger componentsCalls = new AtomicInteger();
+            final AtomicInteger validMasksCalls = new AtomicInteger();
+
+            final Object gl = newTrackingGl(loader, 1000, 1000, appliedScissorBox);
+            final Object texture = newSyntheticTexture(loader, 1000, 1000, 7);
+            final TrackedScene scene =
+                    newTrackedScene(loader, gl, texture, entityCalls, componentsCalls, validMasksCalls, false);
+
+            // Warm up dirty tracking.
+            bridge.beganPass(scene.renderSystem(), scene.clippedRenderer(), new Object[] {scene.maskEntity()}, 1);
+            clearSlot.apply(scene.context()).accept(Boolean.TRUE);
+            bridge.endedPass();
+            bridge.endedFrame();
+
+            // Invalid maskCount (0 and > masks.length) normalizes to fallback without throwing.
+            entityCalls.set(0);
+            bridge.beganPass(scene.renderSystem(), scene.clippedRenderer(), new Object[] {scene.maskEntity()}, 0);
+            clearSlot.apply(scene.context()).accept(Boolean.TRUE);
+            bridge.endedPass();
+            assertEquals(1, entityCalls.get(), "maskCount <= 0 falls back to clipping lookup");
+            assertEquals(1L, bridge.snapshot().get("scissorPasses"));
+
+            entityCalls.set(0);
+            bridge.beganPass(scene.renderSystem(), scene.clippedRenderer(), new Object[] {scene.maskEntity()}, 5);
+            clearSlot.apply(scene.context()).accept(Boolean.TRUE);
+            bridge.endedPass();
+            assertEquals(1, entityCalls.get(), "maskCount > masks.length falls back to clipping lookup");
+            assertEquals(2L, bridge.snapshot().get("scissorPasses"));
+
+            // Null element inside snapshot forces full clear (maskBounds returns null) and drops dirty rect.
+            final long fullClearsBeforeNull = bridge.snapshot().get("fullClearPasses");
+            entityCalls.set(0);
+            bridge.beganPass(scene.renderSystem(), scene.clippedRenderer(), new Object[] {null}, 1);
+            clearSlot.apply(scene.context()).accept(Boolean.TRUE);
+            bridge.endedPass();
+            assertEquals(0, entityCalls.get(), "null element in snapshot is handled directly without fallback lookup");
+            assertEquals(fullClearsBeforeNull + 1L, bridge.snapshot().get("fullClearPasses"));
+            assertEquals(0L, bridge.snapshot().get("trackedTextures"));
+
+            // Re-entrant beganPass without endedPass aborts pending state and overwrites currentMasks.
+            bridge.beganPass(scene.renderSystem(), scene.clippedRenderer(), new Object[] {scene.maskEntity()}, 1);
+            clearSlot.apply(scene.context()).accept(Boolean.TRUE);
+            bridge.endedPass();
+            assertEquals(1L, bridge.snapshot().get("trackedTextures"));
+
+            bridge.beganPass(scene.renderSystem(), scene.clippedRenderer(), new Object[] {null}, 1);
+            assertNotNull(clearSlot.apply(scene.context()));
+            // Re-enter without calling afterClear or endedPass.
+            bridge.beganPass(scene.renderSystem(), scene.clippedRenderer(), new Object[] {scene.maskEntity()}, 1);
+            assertEquals(0L, bridge.snapshot().get("trackedTextures"), "re-entrant beganPass must abort pending");
+            clearSlot.apply(scene.context()).accept(Boolean.TRUE);
+            bridge.endedPass();
+            assertEquals(1L, bridge.snapshot().get("trackedTextures"), "new valid snapshot must succeed cleanly");
+            assertEquals(0L, bridge.snapshot().get("failures"));
+        } finally {
+            bridge.close();
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void fallbackPathUsesIndexedAccessForRandomAccessLists() throws Exception {
+        final Loader loader = syntheticHost();
+        final ClipMaskScissorBridge bridge = new ClipMaskScissorBridge(loader, "5.3.04");
+        bridge.install();
+        try {
+            final Function<Object, Consumer<Boolean>> clearSlot = (Function<Object, Consumer<Boolean>>)
+                    System.getProperties().get(ClipMaskScissorBridge.CLEAR_PROPERTY);
+
+            final int[] appliedScissorBox = new int[4];
+            final AtomicInteger entityCalls = new AtomicInteger();
+            final AtomicInteger componentsCalls = new AtomicInteger();
+            final AtomicInteger validMasksCalls = new AtomicInteger();
+
+            final Object gl = newTrackingGl(loader, 1000, 1000, appliedScissorBox);
+            final Object texture = newSyntheticTexture(loader, 1000, 1000, 7);
+            final TrackedScene scene =
+                    newTrackedScene(loader, gl, texture, entityCalls, componentsCalls, validMasksCalls, true);
+
+            bridge.beganPass(scene.renderSystem(), scene.clippedRenderer());
+            final Consumer<Boolean> restore = clearSlot.apply(scene.context());
+            assertNotNull(restore);
+            restore.accept(Boolean.TRUE);
+            bridge.endedPass();
+
+            assertEquals(1, entityCalls.get());
+            assertEquals(1, componentsCalls.get());
+            assertEquals(1, validMasksCalls.get());
+            assertEquals(1L, bridge.snapshot().get("clearPasses"));
+            assertEquals(0L, bridge.snapshot().get("failures"));
+        } finally {
+            bridge.close();
+        }
+    }
+
+    @Test
+    void endedPassAndCloseReleaseSnapshotMaskReferences() throws Exception {
+        final Loader loader = syntheticHost();
+        final ClipMaskScissorBridge bridge = new ClipMaskScissorBridge(loader, "5.3.04");
+        bridge.install();
+        try {
+            final WeakReference<Object[]> afterEndedPass = beginSnapshotPassAndEnd(bridge, true);
+            assertCollected(afterEndedPass, "currentMasks array after endedPass()");
+
+            final WeakReference<Object[]> afterClose = beginSnapshotPassAndEnd(bridge, false);
+            bridge.close();
+            assertCollected(afterClose, "currentMasks array after close()");
+        } finally {
+            bridge.close();
+        }
+    }
+
+    private static WeakReference<Object[]> beginSnapshotPassAndEnd(
+            final ClipMaskScissorBridge bridge, final boolean endPass) {
+        final Object[] snapshot = new Object[] {new Object()};
+        bridge.beganPass(new Object(), new Object(), snapshot, 1);
+        if (endPass) {
+            bridge.endedPass();
+        }
+        return new WeakReference<>(snapshot);
+    }
+
+    private static Object newTrackingGl(
+            final Loader loader, final int viewportWidth, final int viewportHeight, final int[] lastScissorBox)
+            throws Exception {
+        final AtomicBoolean scissorEnabled = new AtomicBoolean(false);
+        final int[] scissorBox = {0, 0, viewportWidth, viewportHeight};
+        return Proxy.newProxyInstance(
+                loader, new Class<?>[] {loader.loadClass("com.jogamp.opengl.GL")}, (proxy, method, args) -> {
+                    switch (method.getName()) {
+                        case "glGetIntegerv" -> {
+                            final int pname = (int) args[0];
+                            final int[] out = (int[]) args[1];
+                            final int offset = (int) args[2];
+                            if (pname == 0x0BA2) {
+                                out[offset] = 0;
+                                out[offset + 1] = 0;
+                                out[offset + 2] = viewportWidth;
+                                out[offset + 3] = viewportHeight;
+                            } else if (pname == 0x0C10) {
+                                System.arraycopy(scissorBox, 0, out, offset, 4);
+                            }
+                            return null;
+                        }
+                        case "glIsEnabled" -> {
+                            return scissorEnabled.get();
+                        }
+                        case "glEnable" -> {
+                            scissorEnabled.set(true);
+                            return null;
+                        }
+                        case "glDisable" -> {
+                            scissorEnabled.set(false);
+                            return null;
+                        }
+                        case "glScissor" -> {
+                            scissorBox[0] = (int) args[0];
+                            scissorBox[1] = (int) args[1];
+                            scissorBox[2] = (int) args[2];
+                            scissorBox[3] = (int) args[3];
+                            System.arraycopy(scissorBox, 0, lastScissorBox, 0, 4);
+                            return null;
+                        }
+                        default -> throw new UnsupportedOperationException(method.getName());
+                    }
+                });
+    }
+
+    private static TrackedScene newTrackedScene(
+            final Loader loader,
+            final Object gl,
+            final Object texture,
+            final AtomicInteger entityCalls,
+            final AtomicInteger componentsCalls,
+            final AtomicInteger validMasksCalls,
+            final boolean forbidIterators)
+            throws Exception {
+        final Object lease = Proxy.newProxyInstance(
+                loader,
+                new Class<?>[] {loader.loadClass("com.live2d.graphics3d.rendering.a")},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "a" -> gl;
+                    case "b" -> texture;
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
+
+        final Class<?> renderSystemClass = loader.loadClass("com.live2d.graphics3d.rendering.e");
+        final Object renderSystem = renderSystemClass.getConstructor().newInstance();
+        renderSystemClass.getField("f").set(renderSystem, lease);
+
+        final float[] identity = {
+            1, 0, 0, 0,
+            0, 1, 0, 0,
+            0, 0, 1, 0,
+            0, 0, 0, 1
+        };
+        final Object matrix = Proxy.newProxyInstance(
+                loader,
+                new Class<?>[] {loader.loadClass("com.live2d.graphics3d.type.GMatrix44")},
+                (proxy, method, args) -> identity);
+        final Object camera = Proxy.newProxyInstance(
+                loader,
+                new Class<?>[] {loader.loadClass("com.live2d.graphics3d.GCamera")},
+                (proxy, method, args) -> matrix);
+        final Object context = Proxy.newProxyInstance(
+                loader, new Class<?>[] {loader.loadClass("com.live2d.graphics3d.a")}, (proxy, method, args) -> camera);
+        final Object mesh = Proxy.newProxyInstance(
+                loader,
+                new Class<?>[] {loader.loadClass("com.live2d.graphics3d.mesh.a")},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "getPositions" -> new float[] {-0.25f, -0.25f, 0.25f, 0.25f};
+                    case "getStep" -> 2;
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
+        final Object container = Proxy.newProxyInstance(
+                loader,
+                new Class<?>[] {loader.loadClass("com.live2d.graphics3d.component.GMeshContainer")},
+                (proxy, method, args) -> mesh);
+        final Object transform = Proxy.newProxyInstance(
+                loader,
+                new Class<?>[] {loader.loadClass("com.live2d.graphics3d.component.GTransform")},
+                (proxy, method, args) -> matrix);
+
+        final Object[] maskEntityHolder = new Object[1];
+        final Object maskRenderer = Proxy.newProxyInstance(
+                loader,
+                new Class<?>[] {loader.loadClass("com.live2d.graphics3d.component.GMeshRenderer")},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "getMeshContainer" -> container;
+                    case "getEntity" -> maskEntityHolder[0];
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
+        final Object maskEntity = Proxy.newProxyInstance(
+                loader,
+                new Class<?>[] {loader.loadClass("com.live2d.graphics3d.entity.GEntity")},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "getRenderer" -> maskRenderer;
+                    case "getTransform" -> transform;
+                    case "getComponents" -> List.of();
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
+        maskEntityHolder[0] = maskEntity;
+
+        final List<Object> maskList =
+                forbidIterators ? new NoIteratorRandomAccessList<>(List.of(maskEntity)) : List.of(maskEntity);
+        final Object clipping = Proxy.newProxyInstance(
+                loader,
+                new Class<?>[] {loader.loadClass("com.live2d.graphics3d.component.GClipping")},
+                (proxy, method, args) -> {
+                    validMasksCalls.incrementAndGet();
+                    return maskList;
+                });
+        final Iterable<Object> components = forbidIterators
+                ? new NoIteratorRandomAccessList<>(List.of(clipping))
+                : () -> List.of(clipping).iterator();
+        final Object clippedEntity = Proxy.newProxyInstance(
+                loader,
+                new Class<?>[] {loader.loadClass("com.live2d.graphics3d.entity.GEntity")},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "getComponents" -> {
+                        componentsCalls.incrementAndGet();
+                        yield components;
+                    }
+                    default -> null;
+                });
+        final Object clippedRenderer = Proxy.newProxyInstance(
+                loader,
+                new Class<?>[] {loader.loadClass("com.live2d.graphics3d.component.AGRenderer")},
+                (proxy, method, args) -> {
+                    entityCalls.incrementAndGet();
+                    return clippedEntity;
+                });
+        return new TrackedScene(renderSystem, clippedRenderer, maskEntity, context);
+    }
+
+    private record TrackedScene(Object renderSystem, Object clippedRenderer, Object maskEntity, Object context) {}
+
+    private static final class NoIteratorRandomAccessList<E> extends ArrayList<E> {
+        NoIteratorRandomAccessList(final List<E> elements) {
+            super(elements);
+        }
+
+        @Override
+        public Iterator<E> iterator() {
+            throw new AssertionError("iterator() must not be called on RandomAccess list");
         }
     }
 

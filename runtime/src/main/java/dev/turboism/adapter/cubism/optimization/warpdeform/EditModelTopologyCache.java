@@ -61,6 +61,7 @@ final class EditModelTopologyCache {
     long lastGridMutationEpoch;
     long lastLocalMeshEpoch;
     long lastDirectLocalMeshEpoch;
+    long lastTopologyMutationEpoch;
     long lastExternalMutationVersion;
     int emptyOrNullGMeshCount;
     int lastAliasesCount;
@@ -199,7 +200,39 @@ final class EditModelTopologyCache {
             final List<?> visibleMeshesArg,
             final EditSubtreeHandles h)
             throws Throwable {
+        return matchesVisibleMeshes(visibleMeshesArg)
+                && matchesGlobalsAndBoundary(model, modelSource, doc, viewCtx, updCtx, renderCtx, visibleMeshesArg, h)
+                && matchesFullTopologyBody(model, h);
+    }
+
+    private boolean matchesVisibleMeshes(final List<?> visibleMeshesArg) {
+        if (visibleMeshes == null || visibleMeshesArg == null || visibleMeshesArg.size() != visibleMeshes.length) {
+            return false;
+        }
+        for (int i = 0; i < visibleMeshes.length; i++) {
+            if (!matchesWeakRef(visibleMeshes[i], visibleMeshesArg.get(i))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Tier-1 O(1) validation executed every frame: weak-reference identities, visible-mesh count,
+     * global render/appearance scalars, subdivision guard, and alias count.
+     */
+    boolean matchesGlobalsAndBoundary(
+            final Object model,
+            final Object modelSource,
+            final Object doc,
+            final Object viewCtx,
+            final Object updCtx,
+            final Object renderCtx,
+            final List<?> visibleMeshesArg,
+            final EditSubtreeHandles h)
+            throws Throwable {
         if (!validBaseline
+                || h == null
                 || !matchesWeakRef(modelRef, model)
                 || !matchesWeakRef(modelSourceRef, modelSource)
                 || !matchesWeakRef(documentRef, doc)
@@ -210,12 +243,6 @@ final class EditModelTopologyCache {
         if (visibleMeshes == null || visibleMeshesArg == null || visibleMeshesArg.size() != visibleMeshes.length) {
             return false;
         }
-        for (int i = 0; i < visibleMeshes.length; i++) {
-            if (!matchesWeakRef(visibleMeshes[i], visibleMeshesArg.get(i))) {
-                return false;
-            }
-        }
-        final EditSubtreeCompiledAccessors.HostOps acc = h.acc;
         final Object baseColor = (Object) h.modelGetBaseColor.invokeExact(model);
         final long baseHash = EditSubtreeHandles.packCColorRgba(h, baseColor);
         final int opacityBits = Float.floatToRawIntBits((float) h.modelGetOpacity.invokeExact(model));
@@ -251,9 +278,21 @@ final class EditModelTopologyCache {
         final Object aliasesObj =
                 h.modelGetAllAliases == null ? null : (Object) h.modelGetAllAliases.invokeExact(model);
         final int aliasSize = aliasesObj instanceof List<?> list ? list.size() : 0;
-        if (aliasSize != lastAliasesCount || aliasSize > 0) {
-            return false;
-        }
+        return aliasSize == lastAliasesCount && aliasSize <= 0;
+    }
+
+    /**
+     * Tier-2 full-model structural and visibility validation, run only when topology epoch gating
+     * is unavailable or a mutation epoch changed.
+     */
+    boolean matchesFullTopology(final Object model, final List<?> visibleMeshesArg, final EditSubtreeHandles h)
+            throws Throwable {
+        return matchesVisibleMeshes(visibleMeshesArg) && matchesFullTopologyBody(model, h);
+    }
+
+    private boolean matchesFullTopologyBody(final Object model, final EditSubtreeHandles h) throws Throwable {
+        final EditSubtreeCompiledAccessors.HostOps acc = h.acc;
+        final boolean optimizeMesh = lastOptimizeArtMesh;
 
         final List<?> parts = acc.modelGetAllParts(model);
         if (parts == null || parts.size() != lastPartsCount) {

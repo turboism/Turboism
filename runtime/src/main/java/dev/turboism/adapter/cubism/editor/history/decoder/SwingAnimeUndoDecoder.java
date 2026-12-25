@@ -46,6 +46,11 @@ final class SwingAnimeUndoDecoder {
     private static final String SCENE_AFTER_END =
             "cubism.editor-swing-history.domain.anime.jp-live2d-anime-ctrl-a-f.after-end";
 
+    private static final Set<String> ATTR_ALIASES =
+            Set.of(ATTR_CLASS, ATTR_TARGET, ATTR_PROPERTY, ATTR_BEFORE, ATTR_AFTER);
+    private static final Set<String> SCENE_ALIASES =
+            Set.of(SCENE_CLASS, SCENE_TARGET, SCENE_BEFORE_START, SCENE_BEFORE_END, SCENE_AFTER_START, SCENE_AFTER_END);
+
     static Set<String> declaredTargetTypes() {
         return Set.of("ANIME_ATTR", "ANIME_SCENE");
     }
@@ -56,6 +61,11 @@ final class SwingAnimeUndoDecoder {
 
     static Set<String> declaredDiagnosticCodes() {
         return Set.of("history.swing.anime.attr-partial", "history.swing.anime.scene-partial");
+    }
+
+    void registerExactRoutes(final SwingUndoDecoderRegistry.Tier2RouteRegistrar registrar) {
+        registrar.register(ATTR_CLASS, ATTR_ALIASES, this::decodeAttrEdit);
+        registrar.register(SCENE_CLASS, SCENE_ALIASES, this::decodeSceneRangeEdit);
     }
 
     Optional<HistoryEntryDetail> decode(final VerifiedMemberResolver resolver, final Object edit, final String label) {
@@ -70,7 +80,7 @@ final class SwingAnimeUndoDecoder {
 
     private Optional<HistoryEntryDetail> decodeAttrEdit(
             final VerifiedMemberResolver resolver, final Object edit, final String label) {
-        if (!authorized(resolver, Set.of(ATTR_CLASS, ATTR_TARGET, ATTR_PROPERTY, ATTR_BEFORE, ATTR_AFTER))) {
+        if (!authorized(resolver, ATTR_ALIASES)) {
             return Optional.empty();
         }
         final Optional<Object> attr = readField(resolver, ATTR_TARGET, edit);
@@ -116,15 +126,7 @@ final class SwingAnimeUndoDecoder {
 
     private Optional<HistoryEntryDetail> decodeSceneRangeEdit(
             final VerifiedMemberResolver resolver, final Object edit, final String label) {
-        if (!authorized(
-                resolver,
-                Set.of(
-                        SCENE_CLASS,
-                        SCENE_TARGET,
-                        SCENE_BEFORE_START,
-                        SCENE_BEFORE_END,
-                        SCENE_AFTER_START,
-                        SCENE_AFTER_END))) {
+        if (!authorized(resolver, SCENE_ALIASES)) {
             return Optional.empty();
         }
         final Optional<Object> scene = readField(resolver, SCENE_TARGET, edit);

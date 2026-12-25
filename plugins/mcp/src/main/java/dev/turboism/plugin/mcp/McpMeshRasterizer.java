@@ -277,7 +277,37 @@ final class McpMeshRasterizer {
             float[] positions,
             float[] uvs,
             int[] indices,
-            TexturePixels pixels) {}
+            TexturePixels pixels,
+            double[] aabb) {
+        PickMesh(
+                final String id,
+                final String name,
+                final String parentDeformerId,
+                final String parentPartId,
+                final int drawOrder,
+                final int stableOrder,
+                final float opacity,
+                final boolean visibleInHierarchy,
+                final float[] positions,
+                final float[] uvs,
+                final int[] indices,
+                final TexturePixels pixels) {
+            this(
+                    id,
+                    name,
+                    parentDeformerId,
+                    parentPartId,
+                    drawOrder,
+                    stableOrder,
+                    opacity,
+                    visibleInHierarchy,
+                    positions,
+                    uvs,
+                    indices,
+                    pixels,
+                    null);
+        }
+    }
 
     /** Deformer or Part hierarchy entry returned in hit-picking chains. */
     record ChainNode(String id, String name, String kind) {
@@ -891,149 +921,224 @@ final class McpMeshRasterizer {
 
         final double[][] meshAabbs = new double[topToBottom.size()][];
         for (int i = 0; i < topToBottom.size(); i++) {
-            meshAabbs[i] = computePositionAabb(topToBottom.get(i).positions());
+            final PickMesh mesh = topToBottom.get(i);
+            final double[] precomputed = mesh.aabb();
+            meshAabbs[i] = (precomputed != null && precomputed.length >= 4)
+                    ? precomputed
+                    : computePositionAabb(mesh.positions());
         }
 
         final Map<String, List<ChainNode>> deformerChainCache = new HashMap<>();
         final Map<String, List<ChainNode>> partChainCache = new HashMap<>();
         final List<PickPointResult> results = new ArrayList<>(queryPoints.size());
         final double[] texCoord = new double[2];
+        final ClosestTriangleScratch closestScratch = new ClosestTriangleScratch();
 
         for (PickQueryPoint query : queryPoints) {
             final double mx = transform != null ? transform.pixelToModelX(query.x()) : query.x();
             final double my = transform != null ? transform.pixelToModelY(query.y()) : query.y();
             final PickQueryPoint modelPoint = new PickQueryPoint(mx, my);
             final List<PickHit> hits = new ArrayList<>();
+            int exactHitCount = 0;
 
-            for (int mIdx = 0; mIdx < topToBottom.size(); mIdx++) {
-                final double[] aabb = meshAabbs[mIdx];
-                if (aabb == null
-                        || mx < aabb[0] - radiusModel
-                        || mx > aabb[2] + radiusModel
-                        || my < aabb[1] - radiusModel
-                        || my > aabb[3] + radiusModel) {
-                    continue;
-                }
-                final PickMesh mesh = topToBottom.get(mIdx);
-                final float[] pos = mesh.positions();
-                final float[] uvs = mesh.uvs();
-                final int[] indices = mesh.indices();
-                final int vertexCount = pos.length / 2;
-                final int uvCount = uvs.length / 2;
-                if (vertexCount < 3 || indices.length < 3) {
-                    continue;
-                }
-
-                PickHit bestMeshHit = null;
-                for (int t = 0; t + 2 < indices.length; t += 3) {
-                    final int i0 = indices[t];
-                    final int i1 = indices[t + 1];
-                    final int i2 = indices[t + 2];
-                    if (i0 < 0 || i1 < 0 || i2 < 0 || i0 >= vertexCount || i1 >= vertexCount || i2 >= vertexCount) {
+            if (maxHitsPerPoint > 0) {
+                for (int mIdx = 0; mIdx < topToBottom.size(); mIdx++) {
+                    final double[] aabb = meshAabbs[mIdx];
+                    if (aabb == null
+                            || mx < aabb[0] - radiusModel
+                            || mx > aabb[2] + radiusModel
+                            || my < aabb[1] - radiusModel
+                            || my > aabb[3] + radiusModel) {
                         continue;
                     }
-                    final double x0 = pos[i0 * 2];
-                    final double y0 = pos[i0 * 2 + 1];
-                    final double x1 = pos[i1 * 2];
-                    final double y1 = pos[i1 * 2 + 1];
-                    final double x2 = pos[i2 * 2];
-                    final double y2 = pos[i2 * 2 + 1];
-                    final double area = edgeFunction(x0, y0, x1, y1, x2, y2);
-                    if (!Double.isFinite(area) || Math.abs(area) < MIN_AREA_EPSILON) {
+                    final PickMesh mesh = topToBottom.get(mIdx);
+                    final float[] pos = mesh.positions();
+                    final float[] uvs = mesh.uvs();
+                    final int[] indices = mesh.indices();
+                    final int vertexCount = pos.length / 2;
+                    final int uvCount = uvs.length / 2;
+                    if (vertexCount < 3 || indices.length < 3) {
                         continue;
                     }
-                    final double invArea = 1.0 / area;
-                    double w0 = edgeFunction(x1, y1, x2, y2, mx, my) * invArea;
-                    double w1 = edgeFunction(x2, y2, x0, y0, mx, my) * invArea;
-                    double w2 = 1.0 - w0 - w1;
-                    final double dist;
-                    final double hitX;
-                    final double hitY;
-                    if (w0 >= -MIN_AREA_EPSILON && w1 >= -MIN_AREA_EPSILON && w2 >= -MIN_AREA_EPSILON) {
-                        w0 = clamp01(w0);
-                        w1 = clamp01(w1);
-                        w2 = clamp01(1.0 - w0 - w1);
-                        dist = 0.0;
-                        hitX = mx;
-                        hitY = my;
-                    } else if (radiusModel > 0.0) {
-                        final ClosestTrianglePoint closest = closestPointOnTriangle(mx, my, x0, y0, x1, y1, x2, y2);
-                        if (closest.distance() > radiusModel) {
+
+                    boolean hasBest = false;
+                    int bestTriIndex = -1;
+                    int bestI0 = 0;
+                    int bestI1 = 0;
+                    int bestI2 = 0;
+                    double bestW0 = 0.0;
+                    double bestW1 = 0.0;
+                    double bestW2 = 0.0;
+                    double bestHitX = 0.0;
+                    double bestHitY = 0.0;
+                    double bestDist = Double.POSITIVE_INFINITY;
+                    double bestU = 0.0;
+                    double bestV = 0.0;
+                    boolean bestHasSampledAlpha = false;
+                    double bestSampledAlpha = 0.0;
+                    double bestEffectiveAlpha = Double.NEGATIVE_INFINITY;
+                    double searchLimit = radiusModel;
+
+                    for (int t = 0; t + 2 < indices.length; t += 3) {
+                        final int i0 = indices[t];
+                        final int i1 = indices[t + 1];
+                        final int i2 = indices[t + 2];
+                        if (i0 < 0 || i1 < 0 || i2 < 0 || i0 >= vertexCount || i1 >= vertexCount || i2 >= vertexCount) {
                             continue;
                         }
-                        dist = closest.distance();
-                        hitX = closest.x();
-                        hitY = closest.y();
-                        w0 = closest.w0();
-                        w1 = closest.w1();
-                        w2 = closest.w2();
-                    } else {
-                        continue;
-                    }
+                        final double x0 = pos[i0 * 2];
+                        final double y0 = pos[i0 * 2 + 1];
+                        final double x1 = pos[i1 * 2];
+                        final double y1 = pos[i1 * 2 + 1];
+                        final double x2 = pos[i2 * 2];
+                        final double y2 = pos[i2 * 2 + 1];
 
-                    final double u;
-                    final double v;
-                    if (i0 < uvCount && i1 < uvCount && i2 < uvCount) {
-                        u = w0 * uvs[i0 * 2] + w1 * uvs[i1 * 2] + w2 * uvs[i2 * 2];
-                        v = w0 * uvs[i0 * 2 + 1] + w1 * uvs[i1 * 2 + 1] + w2 * uvs[i2 * 2 + 1];
-                    } else {
-                        u = 0.0;
-                        v = 0.0;
+                        final double triMinX = Math.min(x0, Math.min(x1, x2));
+                        final double triMaxX = Math.max(x0, Math.max(x1, x2));
+                        final double triMinY = Math.min(y0, Math.min(y1, y2));
+                        final double triMaxY = Math.max(y0, Math.max(y1, y2));
+                        final double marginX =
+                                searchLimit + MIN_EXTENT_EPSILON + (triMaxX - triMinX) * (2.0 * MIN_AREA_EPSILON);
+                        final double marginY =
+                                searchLimit + MIN_EXTENT_EPSILON + (triMaxY - triMinY) * (2.0 * MIN_AREA_EPSILON);
+                        if (mx < triMinX - marginX
+                                || mx > triMaxX + marginX
+                                || my < triMinY - marginY
+                                || my > triMaxY + marginY) {
+                            continue;
+                        }
+
+                        final double area = edgeFunction(x0, y0, x1, y1, x2, y2);
+                        if (!Double.isFinite(area) || Math.abs(area) < MIN_AREA_EPSILON) {
+                            continue;
+                        }
+                        final double invArea = 1.0 / area;
+                        double w0 = edgeFunction(x1, y1, x2, y2, mx, my) * invArea;
+                        double w1 = edgeFunction(x2, y2, x0, y0, mx, my) * invArea;
+                        double w2 = 1.0 - w0 - w1;
+                        final double dist;
+                        final double hitX;
+                        final double hitY;
+                        if (w0 >= -MIN_AREA_EPSILON && w1 >= -MIN_AREA_EPSILON && w2 >= -MIN_AREA_EPSILON) {
+                            w0 = clamp01(w0);
+                            w1 = clamp01(w1);
+                            w2 = clamp01(1.0 - w0 - w1);
+                            dist = 0.0;
+                            hitX = mx;
+                            hitY = my;
+                        } else if (radiusModel > 0.0) {
+                            if (!findClosestPointOnTriangleWithin(
+                                    mx, my, x0, y0, x1, y1, x2, y2, searchLimit, radiusModel, closestScratch)) {
+                                continue;
+                            }
+                            dist = closestScratch.distance;
+                            hitX = closestScratch.x;
+                            hitY = closestScratch.y;
+                            w0 = closestScratch.w0;
+                            w1 = closestScratch.w1;
+                            w2 = closestScratch.w2;
+                        } else {
+                            continue;
+                        }
+
+                        if (hasBest && dist > bestDist + MIN_EXTENT_EPSILON) {
+                            continue;
+                        }
+
+                        final double u;
+                        final double v;
+                        if (i0 < uvCount && i1 < uvCount && i2 < uvCount) {
+                            u = w0 * uvs[i0 * 2] + w1 * uvs[i1 * 2] + w2 * uvs[i2 * 2];
+                            v = w0 * uvs[i0 * 2 + 1] + w1 * uvs[i1 * 2 + 1] + w2 * uvs[i2 * 2 + 1];
+                        } else {
+                            u = 0.0;
+                            v = 0.0;
+                        }
+                        final boolean hasSampledAlpha;
+                        final double sampledAlphaValue;
+                        final double effectiveAlpha;
+                        if (mesh.pixels() != null && i0 < uvCount && i1 < uvCount && i2 < uvCount) {
+                            mesh.pixels().uvToPixel(u, v, texCoord);
+                            final int sampled = sampleBilinear(mesh.pixels(), texCoord[0], texCoord[1]);
+                            final double alpha = ((sampled >>> ALPHA_SHIFT) & CHANNEL_MASK) / CHANNEL_SCALE;
+                            hasSampledAlpha = true;
+                            sampledAlphaValue = alpha;
+                            effectiveAlpha = alpha * mesh.opacity();
+                        } else {
+                            hasSampledAlpha = false;
+                            sampledAlphaValue = 0.0;
+                            effectiveAlpha = mesh.opacity();
+                        }
+                        if (!includeTransparent && effectiveAlpha <= MIN_EXTENT_EPSILON) {
+                            continue;
+                        }
+                        if (!hasBest
+                                || dist < bestDist - MIN_EXTENT_EPSILON
+                                || (Math.abs(dist - bestDist) <= MIN_EXTENT_EPSILON
+                                        && effectiveAlpha > bestEffectiveAlpha)) {
+                            hasBest = true;
+                            bestTriIndex = t / 3;
+                            bestI0 = i0;
+                            bestI1 = i1;
+                            bestI2 = i2;
+                            bestW0 = w0;
+                            bestW1 = w1;
+                            bestW2 = w2;
+                            bestHitX = hitX;
+                            bestHitY = hitY;
+                            bestDist = dist;
+                            bestU = u;
+                            bestV = v;
+                            bestHasSampledAlpha = hasSampledAlpha;
+                            bestSampledAlpha = sampledAlphaValue;
+                            bestEffectiveAlpha = effectiveAlpha;
+                            searchLimit = Math.min(radiusModel, bestDist + MIN_EXTENT_EPSILON);
+                            if (bestDist == 0.0
+                                    && (mesh.pixels() == null
+                                            || bestEffectiveAlpha >= mesh.opacity() - MIN_AREA_EPSILON)) {
+                                break;
+                            }
+                        }
                     }
-                    final Double sampledAlpha;
-                    final double effectiveAlpha;
-                    if (mesh.pixels() != null && i0 < uvCount && i1 < uvCount && i2 < uvCount) {
-                        mesh.pixels().uvToPixel(u, v, texCoord);
-                        final int sampled = sampleBilinear(mesh.pixels(), texCoord[0], texCoord[1]);
-                        final double alpha = ((sampled >>> ALPHA_SHIFT) & CHANNEL_MASK) / CHANNEL_SCALE;
-                        sampledAlpha = alpha;
-                        effectiveAlpha = alpha * mesh.opacity();
-                    } else {
-                        sampledAlpha = null;
-                        effectiveAlpha = mesh.opacity();
-                    }
-                    if (!includeTransparent && effectiveAlpha <= MIN_EXTENT_EPSILON) {
-                        continue;
-                    }
-                    if (bestMeshHit == null
-                            || dist < bestMeshHit.distanceModel() - MIN_EXTENT_EPSILON
-                            || (Math.abs(dist - bestMeshHit.distanceModel()) <= MIN_EXTENT_EPSILON
-                                    && effectiveAlpha > bestMeshHit.effectiveAlpha())) {
-                        final Double distPx = transform != null ? dist * transform.scale() : null;
+                    if (hasBest) {
+                        final Double distPx = transform != null ? bestDist * transform.scale() : null;
                         final List<ChainNode> deformerChain = resolveChain(
                                 mesh.parentDeformerId(), deformerNodes, deformerParents, deformerChainCache);
                         final List<ChainNode> partChain =
                                 resolveChain(mesh.parentPartId(), partNodes, partParents, partChainCache);
-                        bestMeshHit = new PickHit(
+                        hits.add(new PickHit(
                                 mesh.id(),
                                 mesh.name(),
                                 mesh.drawOrder(),
                                 mesh.stableOrder(),
                                 mesh.opacity(),
                                 mesh.visibleInHierarchy(),
-                                t / 3,
-                                i0,
-                                i1,
-                                i2,
-                                w0,
-                                w1,
-                                w2,
-                                hitX,
-                                hitY,
-                                dist,
+                                bestTriIndex,
+                                bestI0,
+                                bestI1,
+                                bestI2,
+                                bestW0,
+                                bestW1,
+                                bestW2,
+                                bestHitX,
+                                bestHitY,
+                                bestDist,
                                 distPx,
-                                u,
-                                v,
-                                sampledAlpha,
-                                effectiveAlpha,
+                                bestU,
+                                bestV,
+                                bestHasSampledAlpha ? bestSampledAlpha : null,
+                                bestEffectiveAlpha,
                                 mesh.parentDeformerId(),
                                 deformerChain,
                                 mesh.parentPartId(),
-                                partChain);
+                                partChain));
+                        if (bestDist <= MIN_EXTENT_EPSILON) {
+                            exactHitCount++;
+                            if (exactHitCount >= maxHitsPerPoint) {
+                                break;
+                            }
+                        }
                     }
-                }
-                if (bestMeshHit != null) {
-                    hits.add(bestMeshHit);
                 }
             }
 
@@ -1064,7 +1169,14 @@ final class McpMeshRasterizer {
 
     private record ProjectedInspectMesh(InspectMesh mesh, double[] sx, double[] sy, int vertexCount) {}
 
-    private record ClosestTrianglePoint(double x, double y, double w0, double w1, double w2, double distance) {}
+    private static final class ClosestTriangleScratch {
+        double x;
+        double y;
+        double w0;
+        double w1;
+        double w2;
+        double distance;
+    }
 
     private static ViewTransform computeViewTransform(
             final ModelRoi roi,
@@ -1536,7 +1648,7 @@ final class McpMeshRasterizer {
         return immutable;
     }
 
-    private static ClosestTrianglePoint closestPointOnTriangle(
+    private static boolean findClosestPointOnTriangleWithin(
             final double px,
             final double py,
             final double ax,
@@ -1544,43 +1656,81 @@ final class McpMeshRasterizer {
             final double bx,
             final double by,
             final double cx,
-            final double cy) {
-        final ClosestTrianglePoint e0 = closestOnSegment(px, py, ax, ay, bx, by, 1, 0);
-        final ClosestTrianglePoint e1 = closestOnSegment(px, py, bx, by, cx, cy, 0, 1);
-        final ClosestTrianglePoint e2 = closestOnSegment(px, py, cx, cy, ax, ay, 2, 2);
-        ClosestTrianglePoint best = e0;
-        if (e1.distance() < best.distance()) {
-            best = e1;
-        }
-        if (e2.distance() < best.distance()) {
-            best = e2;
-        }
-        return best;
-    }
+            final double cy,
+            final double maxDist,
+            final double radiusModel,
+            final ClosestTriangleScratch out) {
+        final double abx = bx - ax;
+        final double aby = by - ay;
+        final double abLenSq = abx * abx + aby * aby;
+        final double t0 = abLenSq <= MIN_AREA_EPSILON ? 0.0 : clamp01(((px - ax) * abx + (py - ay) * aby) / abLenSq);
+        double bestX = ax + t0 * abx;
+        double bestY = ay + t0 * aby;
+        final double dx0 = px - bestX;
+        final double dy0 = py - bestY;
+        double bestDistSq = dx0 * dx0 + dy0 * dy0;
+        double bestT = t0;
+        int bestEdge = 0;
 
-    private static ClosestTrianglePoint closestOnSegment(
-            final double px,
-            final double py,
-            final double x0,
-            final double y0,
-            final double x1,
-            final double y1,
-            final int edgeModeA,
-            final int edgeModeB) {
-        final double dx = x1 - x0;
-        final double dy = y1 - y0;
-        final double lenSq = dx * dx + dy * dy;
-        final double t = lenSq <= MIN_AREA_EPSILON ? 0.0 : clamp01(((px - x0) * dx + (py - y0) * dy) / lenSq);
-        final double cx = x0 + t * dx;
-        final double cy = y0 + t * dy;
-        final double dist = Math.hypot(px - cx, py - cy);
-        if (edgeModeA == 1 && edgeModeB == 0) {
-            return new ClosestTrianglePoint(cx, cy, 1.0 - t, t, 0.0, dist);
+        final double bcx = cx - bx;
+        final double bcy = cy - by;
+        final double bcLenSq = bcx * bcx + bcy * bcy;
+        final double t1 = bcLenSq <= MIN_AREA_EPSILON ? 0.0 : clamp01(((px - bx) * bcx + (py - by) * bcy) / bcLenSq);
+        final double x1 = bx + t1 * bcx;
+        final double y1 = by + t1 * bcy;
+        final double dx1 = px - x1;
+        final double dy1 = py - y1;
+        final double distSq1 = dx1 * dx1 + dy1 * dy1;
+        if (distSq1 < bestDistSq) {
+            bestX = x1;
+            bestY = y1;
+            bestDistSq = distSq1;
+            bestT = t1;
+            bestEdge = 1;
         }
-        if (edgeModeA == 0 && edgeModeB == 1) {
-            return new ClosestTrianglePoint(cx, cy, 0.0, 1.0 - t, t, dist);
+
+        final double cax = ax - cx;
+        final double cay = ay - cy;
+        final double caLenSq = cax * cax + cay * cay;
+        final double t2 = caLenSq <= MIN_AREA_EPSILON ? 0.0 : clamp01(((px - cx) * cax + (py - cy) * cay) / caLenSq);
+        final double x2 = cx + t2 * cax;
+        final double y2 = cy + t2 * cay;
+        final double dx2 = px - x2;
+        final double dy2 = py - y2;
+        final double distSq2 = dx2 * dx2 + dy2 * dy2;
+        if (distSq2 < bestDistSq) {
+            bestX = x2;
+            bestY = y2;
+            bestDistSq = distSq2;
+            bestT = t2;
+            bestEdge = 2;
         }
-        return new ClosestTrianglePoint(cx, cy, t, 0.0, 1.0 - t, dist);
+
+        final double maxDistSq = Math.nextUp(maxDist * maxDist);
+        if (!(bestDistSq <= maxDistSq)) {
+            return false;
+        }
+        final double dist = Math.sqrt(bestDistSq);
+        if (!(dist <= radiusModel && dist <= maxDist)) {
+            return false;
+        }
+        out.x = bestX;
+        out.y = bestY;
+        out.distance = dist;
+        if (bestEdge == 0) {
+            out.w0 = 1.0 - bestT;
+            out.w1 = bestT;
+            out.w2 = 0.0;
+        } else if (bestEdge == 1) {
+            out.w0 = 0.0;
+            out.w1 = 1.0 - bestT;
+            out.w2 = bestT;
+        } else {
+            out.w0 = bestT;
+            out.w1 = 0.0;
+            out.w2 = 1.0 - bestT;
+        }
+        return true;
     }
 
     /** Scales an ARGB raster to fit within {@code maxDimension} while preserving aspect ratio. */
