@@ -31,6 +31,7 @@ import socket
 import struct
 import sys
 import threading
+import time
 import traceback
 import types
 import warnings
@@ -2722,6 +2723,14 @@ class BridgeConnection:
         one_way = bool(frame.get("async", True))
         ctx_handle = frame.get("ctx")
         owner_id = frame.get("owner")
+        raw_evt = frame.get("evt")
+        event_type = raw_evt if isinstance(raw_evt, str) and raw_evt else None
+        raw_slow_ns = frame.get("slowNs")
+        slow_threshold_ns = (
+            int(raw_slow_ns)
+            if isinstance(raw_slow_ns, int) and not isinstance(raw_slow_ns, bool) and raw_slow_ns > 0
+            else 0
+        )
         with self._cb_lock:
             target = self._callbacks.get(cb_id)
         if target is None:
@@ -2766,23 +2775,85 @@ class BridgeConnection:
         pushed_sync_cb = not one_way and isinstance(req_id, int) and not isinstance(req_id, bool)
         if pushed_sync_cb:
             sync_cb_stack.append(int(req_id))
+        started_ns = time.perf_counter_ns() if one_way else 0
         try:
             args = [self.from_wire(a) for a in (frame.get("a") or [])]
             res = fn(*args)
             if not one_way and req_id is not None:
                 self.send_frame({"t": "CBR", "id": req_id, "ok": True, "v": self.to_wire(res)})
+            elif one_way and event_type is not None and slow_threshold_ns > 0:
+                elapsed_ns = time.perf_counter_ns() - started_ns
+                if elapsed_ns >= slow_threshold_ns:
+                    self._send_callback_diagnostic(
+                        cb_id=cb_id,
+                        owner_id=owner_id,
+                        ctx_handle=ctx_handle,
+                        method_name=method_name,
+                        event_type=event_type,
+                        status="slow",
+                        elapsed_ns=elapsed_ns,
+                    )
         except Exception as exc:  # noqa: BLE001
             if not one_way and req_id is not None:
                 self.send_frame(
                     {"t": "CBR", "id": req_id, "ok": False, "msg": f"{type(exc).__name__}: {exc}"}
                 )
             else:
+                elapsed_ns = time.perf_counter_ns() - started_ns
                 traceback.print_exc(file=sys.__stderr__)
                 sys.__stderr__.flush()
+                if event_type is not None:
+                    self._send_callback_diagnostic(
+                        cb_id=cb_id,
+                        owner_id=owner_id,
+                        ctx_handle=ctx_handle,
+                        method_name=method_name,
+                        event_type=event_type,
+                        status="failed",
+                        elapsed_ns=elapsed_ns,
+                        err_type=type(exc).__name__,
+                        msg=f"{type(exc).__name__}: {exc}",
+                    )
         finally:
             if pushed_sync_cb:
                 sync_cb_stack.pop()
             _THREAD_STATE.owner_id = None
+
+    def _send_callback_diagnostic(
+        self,
+        *,
+        cb_id: int,
+        owner_id: Any,
+        ctx_handle: Any,
+        method_name: Any,
+        event_type: str,
+        status: str,
+        elapsed_ns: int,
+        err_type: str | None = None,
+        msg: str | None = None,
+    ) -> None:
+        diag_frame: dict[str, Any] = {
+            "t": "CB_DIAG",
+            "cb": cb_id,
+            "evt": event_type,
+            "status": status,
+            "elapsedNs": max(0, int(elapsed_ns)),
+        }
+        if isinstance(owner_id, str) and owner_id:
+            diag_frame["owner"] = owner_id
+        if ctx_handle is not None:
+            diag_frame["ctx"] = int(ctx_handle)
+        if isinstance(method_name, str) and method_name:
+            diag_frame["m"] = method_name
+        if err_type:
+            diag_frame["errType"] = err_type
+        if msg:
+            diag_frame["msg"] = msg
+        try:
+            self.send_frame(diag_frame)
+        except Exception:  # noqa: BLE001
+            # Diagnostic telemetry must never crash the callback worker thread.
+            pass
 
 
 # ---------------------------------------------------------------------------
