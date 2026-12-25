@@ -17,6 +17,9 @@ import dev.turboism.sdk.cubism.model.AutoCreateDeformersResult;
 import dev.turboism.sdk.cubism.model.AutoDeformerSlot;
 import dev.turboism.sdk.cubism.model.Deformer;
 import dev.turboism.sdk.cubism.model.DeformerContainmentReport;
+import dev.turboism.sdk.cubism.model.DeformerDeleteAndReflectResult;
+import dev.turboism.sdk.cubism.model.ModelObjectKind;
+import dev.turboism.sdk.cubism.model.ModelObjectReference;
 import dev.turboism.sdk.cubism.model.RotationDeformer;
 import dev.turboism.sdk.cubism.model.WarpDeformer;
 import java.util.ArrayList;
@@ -24,6 +27,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -42,6 +46,7 @@ final class McpDeformerLifecycleDomain {
     static final String ORIGINAL_SHAPE = "turboism.deformer.original_shape";
     static final String ADD_ROTATION_PARAMETER = "turboism.deformer.add_rotation_parameter";
     static final String VALIDATE_CONTAINMENT = "turboism.deformer.validate_containment";
+    static final String DELETE_AND_REFLECT = "turboism.deformer.delete_and_reflect";
 
     static final String OP_AUTO_CREATE = "auto_create";
     static final String OP_SMART_EXPAND = "smart_expand";
@@ -52,6 +57,7 @@ final class McpDeformerLifecycleDomain {
     static final String OP_ORIGINAL_SHAPE_DELETE = "delete";
     static final String OP_ADD_ROTATION_PARAMETER = "add_rotation_parameter";
     static final String OP_VALIDATE_CONTAINMENT = "validate_containment";
+    static final String OP_DELETE_AND_REFLECT = "delete_and_reflect";
 
     private static final List<String> ORIGINAL_SHAPE_OPS = List.of(
             OP_ORIGINAL_SHAPE_INSPECT, OP_ORIGINAL_SHAPE_RESTORE, OP_ORIGINAL_SHAPE_UPDATE, OP_ORIGINAL_SHAPE_DELETE);
@@ -68,6 +74,10 @@ final class McpDeformerLifecycleDomain {
     private static final Set<String> ADD_ROTATION_PARAM_KEYS =
             Set.of("expectedState", "deformerId", "parameterName", "parameterId", "maxAngle");
     private static final Set<String> VALIDATE_CONTAINMENT_KEYS = Set.of("deformerId");
+    private static final Set<String> DELETE_AND_REFLECT_KEYS = Set.of("expectedState", "deformerId");
+    private static final List<String> CHILD_KINDS = Arrays.stream(ModelObjectKind.values())
+            .map(k -> k.name().toLowerCase(Locale.ROOT))
+            .toList();
 
     private final McpExecutionBridge execution;
     private final Supplier<McpStoredAuthoringDomain.Context> contextSupplier;
@@ -216,7 +226,25 @@ final class McpDeformerLifecycleDomain {
                                                 v50,
                                                 "Runs read-only evaluated parent-child containment validation on one or all WarpDeformers."))),
                         execution,
-                        this::validateContainment)));
+                        this::validateContainment),
+                McpRegisteredTool.typed(
+                        deleteAndReflectDefinition(),
+                        McpOperationEffect.UNDOABLE_WRITE,
+                        McpExecutionAffinity.UI_THREAD,
+                        true,
+                        McpVersionSupport.exact(
+                                "cubism.deformer.lifecycle.delete-and-reflect",
+                                v50,
+                                List.of(
+                                        McpVersionSupport.OperationSupport.available(
+                                                OP_DELETE_AND_REFLECT,
+                                                McpOperationEffect.UNDOABLE_WRITE,
+                                                true,
+                                                McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
+                                                v50,
+                                                "Reflects a deformer's deformation and parameter keys onto its direct children and deletes the deformer inside one native Undo entry."))),
+                        execution,
+                        this::deleteAndReflect)));
     }
 
     private Map<String, Object> autoCreate(final Map<String, Object> args) {
@@ -398,6 +426,47 @@ final class McpDeformerLifecycleDomain {
             output.put("parameterName", parameterName);
             output.put("parameterId", created.value());
             output.put("maxAngle", maxAngle);
+            output.put("undoEnvelope", "STANDALONE_NATIVE_UNDO");
+            attachReadbackState(output);
+            return envelope(Collections.unmodifiableMap(output));
+        } catch (RuntimeException failure) {
+            return error(failure);
+        }
+    }
+
+    private Map<String, Object> deleteAndReflect(final Map<String, Object> args) {
+        try {
+            if (!DELETE_AND_REFLECT_KEYS.containsAll(args.keySet())) {
+                throw new IllegalArgumentException("Unknown argument in deformer.delete_and_reflect");
+            }
+            final Map<String, Object> expectedState = parseStrictWave1State(args.get("expectedState"));
+            final DeformerId deformerId = new DeformerId(requiredText(args, "deformerId"));
+            final McpStoredAuthoringDomain.Context active = contextSupplier.get();
+            if (!matchesStrictWave1State(expectedState, active.binding())) {
+                return staleStateError();
+            }
+            final Deformer deformer = active.model().deformers().find(deformerId);
+            final DeformerDeleteAndReflectResult result = deformer.deleteAndReflectToChildren();
+            final List<Map<String, Object>> affectedChildren =
+                    new ArrayList<>(result.affectedChildren().size());
+            for (final ModelObjectReference child : result.affectedChildren()) {
+                final Map<String, Object> row = new LinkedHashMap<>();
+                row.put("kind", child.kind().name().toLowerCase(Locale.ROOT));
+                row.put("id", child.id());
+                affectedChildren.add(Collections.unmodifiableMap(row));
+            }
+            final List<String> reflectedParameters = result.reflectedParameters().stream()
+                    .map(ParameterId::value)
+                    .toList();
+
+            final Map<String, Object> output = new LinkedHashMap<>();
+            output.put("ok", true);
+            output.put("operation", OP_DELETE_AND_REFLECT);
+            output.put("deformerId", result.deletedDeformerId().value());
+            output.put("affectedChildCount", affectedChildren.size());
+            output.put("affectedChildren", Collections.unmodifiableList(affectedChildren));
+            output.put("reflectedParameterCount", reflectedParameters.size());
+            output.put("reflectedParameters", reflectedParameters);
             output.put("undoEnvelope", "STANDALONE_NATIVE_UNDO");
             attachReadbackState(output);
             return envelope(Collections.unmodifiableMap(output));
@@ -687,6 +756,36 @@ final class McpDeformerLifecycleDomain {
                 VALIDATE_CONTAINMENT,
                 "Validate Evaluated Warp Deformer Containment",
                 "Read-only evaluated parent-child containment validator for one or all WarpDeformers on Cubism 5.0.00+, detecting ArtMesh vertices and child deformer points outside their parent WarpDeformer boundary.",
+                inputSchema,
+                outputSchema);
+    }
+
+    private static Map<String, Object> deleteAndReflectDefinition() {
+        final Map<String, Object> inputSchema = object(
+                linked(entry("expectedState", strictWave1Schema()), entry("deformerId", text(MAX_ID_LENGTH))),
+                List.of("expectedState", "deformerId"));
+        final Map<String, Object> childItem = object(
+                linked(entry("kind", enumSchema(CHILD_KINDS)), entry("id", text(MAX_ID_LENGTH))),
+                List.of("kind", "id"));
+        final Map<String, Object> outputSchema = object(
+                linked(
+                        entry("ok", Map.of("type", "boolean")),
+                        entry("operation", constant(OP_DELETE_AND_REFLECT)),
+                        entry("deformerId", text(MAX_ID_LENGTH)),
+                        entry("affectedChildCount", nonNegativeInteger()),
+                        entry("affectedChildren", array(childItem)),
+                        entry("reflectedParameterCount", nonNegativeInteger()),
+                        entry("reflectedParameters", array(text(MAX_ID_LENGTH))),
+                        entry("undoEnvelope", stringSchema()),
+                        entry("state", strictWave1Schema()),
+                        entry("readbackUnavailable", booleanSchema()),
+                        entry("error", stringSchema()),
+                        entry("message", stringSchema())),
+                List.of("ok"));
+        return writeToolDefinition(
+                DELETE_AND_REFLECT,
+                "Delete Deformer and Reflect to Children",
+                "Reflects a deformer's deformation and bound parameter keyforms onto its direct child objects, reparents those children, and deletes the deformer on Cubism 5.0.00+ inside one native Undo entry.",
                 inputSchema,
                 outputSchema);
     }

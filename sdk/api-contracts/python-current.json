@@ -38202,6 +38202,14 @@
           "fields": {},
           "is_dataclass": false,
           "methods": {
+            "delete_and_reflect_to_children": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "DeformerDeleteAndReflectResult"
+              }
+            ],
             "delete_original_shape": [
               {
                 "is_async": false,
@@ -38783,6 +38791,30 @@
               "annotation": "int",
               "has_default": true,
               "order": 3
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "DeformerDeleteAndReflectResult": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "affected_children": {
+              "annotation": "list[ModelObjectReference]",
+              "has_default": true,
+              "order": 1
+            },
+            "deleted_deformer_id": {
+              "annotation": "_sdk_cubism_id.DeformerId",
+              "has_default": true,
+              "order": 0
+            },
+            "reflected_parameters": {
+              "annotation": "list[_sdk_cubism_id.ParameterId]",
+              "has_default": true,
+              "order": 2
             }
           },
           "is_dataclass": true,
@@ -41829,6 +41861,11 @@
               "annotation": "ModelObjectDeletePolicy",
               "has_default": false,
               "order": 1
+            },
+            "REFLECT_TO_CHILDREN": {
+              "annotation": "ModelObjectDeletePolicy",
+              "has_default": false,
+              "order": 2
             },
             "REJECT_REFERENCED": {
               "annotation": "ModelObjectDeletePolicy",
@@ -50451,6 +50488,7 @@
         "DeformerContainmentReport",
         "DeformerContainmentValidator",
         "DeformerContainmentViolation",
+        "DeformerDeleteAndReflectResult",
         "DeformerEntry",
         "DeformerRename",
         "Deformers",

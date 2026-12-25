@@ -6902,6 +6902,16 @@
     "supportedVersions": [ ],
     "reason": "SDK model handle method on CubismModelAccess accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
   }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.Deformer#deleteAndReflectToChildren()Ldev/turboism/sdk/cubism/model/DeformerDeleteAndReflectResult;",
+    "classification": "MCP_WRITE_UNDOABLE",
+    "endpoint": "turboism.deformer.delete_and_reflect",
+    "operation": "delete_and_reflect",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Deletes a deformer and reflects its deformation and parameter keyforms onto direct children in a single native Undo group with strict state preconditions across Cubism 5.0.00-5.3.05."
+  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Deformer#deleteOriginalShape()V",
     "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.deformer.original_shape",

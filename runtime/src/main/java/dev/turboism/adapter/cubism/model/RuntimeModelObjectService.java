@@ -123,6 +123,23 @@ public final class RuntimeModelObjectService implements ModelObjectService {
         final ModelObjectDeletePolicy checkedPolicy = Objects.requireNonNull(policy, "policy");
         translate("Delete model object", () -> {
             final CubismModel model = activeModel();
+            if (checkedPolicy == ModelObjectDeletePolicy.REFLECT_TO_CHILDREN) {
+                switch (checkedTarget.kind()) {
+                    case WARP_DEFORMER ->
+                        model.warpDeformers()
+                                .find(new DeformerId(checkedTarget.id()))
+                                .deleteAndReflectToChildren();
+                    case ROTATION_DEFORMER ->
+                        model.rotationDeformers()
+                                .find(new DeformerId(checkedTarget.id()))
+                                .deleteAndReflectToChildren();
+                    default ->
+                        throw new IllegalArgumentException(
+                                "REFLECT_TO_CHILDREN delete policy is only supported for deformers: "
+                                        + checkedTarget.kind());
+                }
+                return null;
+            }
             if (checkedPolicy == ModelObjectDeletePolicy.REJECT_REFERENCED) {
                 ensureUnreferenced(model, checkedTarget);
             }
