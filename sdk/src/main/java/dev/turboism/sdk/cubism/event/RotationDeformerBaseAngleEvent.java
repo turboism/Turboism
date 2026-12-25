@@ -2,8 +2,10 @@ package dev.turboism.sdk.cubism.event;
 
 import dev.turboism.sdk.CubismEditor;
 import dev.turboism.sdk.cubism.model.RotationDeformer;
+import dev.turboism.sdk.event.CancellableEvent;
 import dev.turboism.sdk.event.TurboismEvent;
 import java.util.Objects;
+import java.util.Optional;
 
 /** Typed states of the Rotation Deformer base-angle write event family. */
 @CubismEditor
@@ -20,11 +22,12 @@ public sealed interface RotationDeformerBaseAngleEvent extends TurboismEvent
     RotationDeformer deformer();
 
     /** Synchronous state published before the host base-angle write. */
-    final class Before implements RotationDeformerBaseAngleEvent {
+    final class Before implements RotationDeformerBaseAngleEvent, CancellableEvent {
         private final RotationDeformer deformer;
         private final float requestedAngle;
         private final CallbackScope callbackScope;
         private float angle;
+        private volatile String cancellationReason;
 
         /**
          * Creates a new {@code Before} instance.
@@ -90,6 +93,31 @@ public sealed interface RotationDeformerBaseAngleEvent extends TurboismEvent
         public void setAngle(final float angle) {
             if (callbackScope != null) callbackScope.requireOpen();
             this.angle = angle;
+        }
+
+        @Override
+        public void cancel(final String reason) {
+            if (callbackScope != null) {
+                callbackScope.requireOpen();
+            }
+            if (cancellationReason != null) {
+                return;
+            }
+            Objects.requireNonNull(reason, "reason");
+            if (reason.isBlank()) {
+                throw new IllegalArgumentException("reason must not be blank");
+            }
+            cancellationReason = reason;
+        }
+
+        @Override
+        public boolean isCancelled() {
+            return cancellationReason != null;
+        }
+
+        @Override
+        public Optional<String> cancellationReason() {
+            return Optional.ofNullable(cancellationReason);
         }
 
         /** One Runtime-owned mutable callback scope. */

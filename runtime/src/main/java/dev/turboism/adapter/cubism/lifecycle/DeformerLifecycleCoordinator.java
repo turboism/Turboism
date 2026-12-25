@@ -120,7 +120,7 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
             final RuntimeEventBroker broker = registrations.eventBroker();
             if (broker != null) {
                 final Deformer detached = DetachedDeformer.capture(deformer, deformer.getOpacity());
-                effective = broker.publishRuntimeTransform(
+                final RuntimeEventBroker.TransformResult<Float> result = broker.publishRuntimeCancellableTransform(
                         DeformerOpacityEvent.Before.class,
                         effective,
                         candidate -> {
@@ -139,6 +139,10 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
                             };
                         },
                         event -> ((DeformerOpacityEvent.Before) event).opacity());
+                if (result.isCancelled()) {
+                    return;
+                }
+                effective = result.value();
             } else {
                 for (LifecycleRegistrationSupport.Registration<PluginHooks> registration :
                         registrations.registrations()) {
@@ -195,7 +199,7 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
             final RuntimeEventBroker broker = registrations.eventBroker();
             if (broker != null) {
                 final Deformer detached = DetachedDeformer.capture(deformer, deformer.getOpacity());
-                effective = broker.publishRuntimeTransform(
+                final RuntimeEventBroker.TransformResult<Boolean> result = broker.publishRuntimeCancellableTransform(
                         DeformerVisibilityEvent.Before.class,
                         effective,
                         candidate -> {
@@ -215,6 +219,10 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
                         },
                         event -> ((DeformerVisibilityEvent.Before) event).visible(),
                         ignored -> true);
+                if (result.isCancelled()) {
+                    return;
+                }
+                effective = result.value();
             } else {
                 for (LifecycleRegistrationSupport.Registration<PluginHooks> registration :
                         registrations.registrations()) {
@@ -265,7 +273,7 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
             final RuntimeEventBroker broker = registrations.eventBroker();
             if (broker != null) {
                 final Deformer detached = DetachedDeformer.capture(deformer, deformer.getOpacity());
-                effective = broker.publishRuntimeTransform(
+                final RuntimeEventBroker.TransformResult<Boolean> result = broker.publishRuntimeCancellableTransform(
                         DeformerLockEvent.Before.class,
                         effective,
                         candidate -> {
@@ -285,6 +293,10 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
                         },
                         event -> ((DeformerLockEvent.Before) event).locked(),
                         ignored -> true);
+                if (result.isCancelled()) {
+                    return;
+                }
+                effective = result.value();
             } else {
                 for (LifecycleRegistrationSupport.Registration<PluginHooks> registration :
                         registrations.registrations()) {
@@ -338,7 +350,7 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
             if (broker != null) {
                 final WarpDeformer detached =
                         DetachedWarpDeformer.capture(deformer, deformer.getOpacity(), deformer.grid());
-                effective = broker.publishRuntimeTransform(
+                final RuntimeEventBroker.TransformResult<WarpGrid> result = broker.publishRuntimeCancellableTransform(
                         WarpDeformerGridEvent.Before.class,
                         effective,
                         candidate -> {
@@ -358,6 +370,10 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
                         },
                         event -> ((WarpDeformerGridEvent.Before) event).grid(),
                         Objects::nonNull);
+                if (result.isCancelled()) {
+                    return;
+                }
+                effective = result.value();
             } else {
                 for (LifecycleRegistrationSupport.Registration<PluginHooks> registration :
                         registrations.registrations()) {
@@ -412,7 +428,7 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
             if (broker != null) {
                 final RotationDeformer detached = DetachedRotationDeformer.capture(
                         deformer, deformer.getOpacity(), deformer.baseAngle(), deformer.form());
-                effective = broker.publishRuntimeTransform(
+                final RuntimeEventBroker.TransformResult<Float> result = broker.publishRuntimeCancellableTransform(
                         RotationDeformerBaseAngleEvent.Before.class,
                         effective,
                         candidate -> {
@@ -431,6 +447,10 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
                             };
                         },
                         event -> ((RotationDeformerBaseAngleEvent.Before) event).angle());
+                if (result.isCancelled()) {
+                    return;
+                }
+                effective = result.value();
             } else {
                 for (LifecycleRegistrationSupport.Registration<PluginHooks> registration :
                         registrations.registrations()) {
@@ -495,26 +515,32 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
             if (broker != null) {
                 final RotationDeformer detached = DetachedRotationDeformer.capture(
                         deformer, deformer.getOpacity(), deformer.baseAngle(), deformer.form());
-                effective = broker.publishRuntimeTransform(
-                        RotationDeformerFormEvent.Before.class,
-                        effective,
-                        candidate -> {
-                            final RotationDeformerFormEvent.Before.Callback callback =
-                                    RotationDeformerFormEvent.Before.openCallback(detached, requested, candidate);
-                            return new RuntimeEventBroker.TransformCallback() {
-                                @Override
-                                public RotationDeformerFormEvent.Before event() {
-                                    return callback.event();
-                                }
+                final RuntimeEventBroker.TransformResult<RotationDeformerForm> result =
+                        broker.publishRuntimeCancellableTransform(
+                                RotationDeformerFormEvent.Before.class,
+                                effective,
+                                candidate -> {
+                                    final RotationDeformerFormEvent.Before.Callback callback =
+                                            RotationDeformerFormEvent.Before.openCallback(
+                                                    detached, requested, candidate);
+                                    return new RuntimeEventBroker.TransformCallback() {
+                                        @Override
+                                        public RotationDeformerFormEvent.Before event() {
+                                            return callback.event();
+                                        }
 
-                                @Override
-                                public void close() {
-                                    callback.close();
-                                }
-                            };
-                        },
-                        event -> ((RotationDeformerFormEvent.Before) event).form(),
-                        Objects::nonNull);
+                                        @Override
+                                        public void close() {
+                                            callback.close();
+                                        }
+                                    };
+                                },
+                                event -> ((RotationDeformerFormEvent.Before) event).form(),
+                                Objects::nonNull);
+                if (result.isCancelled()) {
+                    return;
+                }
+                effective = result.value();
             } else {
                 for (LifecycleRegistrationSupport.Registration<PluginHooks> registration :
                         registrations.registrations()) {

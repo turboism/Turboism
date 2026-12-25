@@ -16,14 +16,17 @@ import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.event.CubismOperationEvent;
 import dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent;
 import dev.turboism.sdk.cubism.event.CubismOperationOrigin;
+import dev.turboism.sdk.cubism.event.EditorExitEvent;
 import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelUpdateEvent;
 import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
+import dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent;
 import dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent;
 import dev.turboism.sdk.cubism.mirror.MirrorConflictEvent;
 import dev.turboism.sdk.cubism.mirror.MirrorRelationHealthEvent;
 import dev.turboism.sdk.cubism.mirror.MirrorRelationHealthStatus;
 import dev.turboism.sdk.cubism.preview.PreviewFocusEvent;
+import dev.turboism.sdk.event.CancellableEvent;
 import dev.turboism.sdk.permission.CubismPermissionException;
 import dev.turboism.sdk.runtime.PluginLifecycleEvent;
 import dev.turboism.sdk.ui.surface.HostPanelSurfaceEvent;
@@ -82,8 +85,23 @@ class EventFamilyPermissionContractTest {
         assertEquals(Set.of(PermissionIds.CONFIG_READ), requiredPermissions(PluginConfigChangedEvent.On.class));
         assertEquals(Set.of(PermissionIds.CONFIG_READ), requiredPermissions(PluginConfigChangedEvent.After.class));
         assertEquals(Set.of(PermissionIds.CONFIG_WRITE), requiredPermissions(PluginConfigChangedEvent.Before.class));
+        assertEquals(Set.of(), requiredPermissions(CancellableEvent.class));
+    }
+
+    @Test
+    void beforeVetoEventsRequireTheirDedicatedDomainInterceptPermissions() {
         assertEquals(
-                Set.of(PermissionIds.CONFIG_WRITE), requiredPermissions(dev.turboism.sdk.event.CancellableEvent.class));
+                Set.of(PermissionIds.PROJECT_INTERCEPT),
+                requiredPermissions(ProjectFileLifecycleEvent.BeforeVeto.class));
+        assertEquals(Set.of(PermissionIds.EDITOR_INTERCEPT), requiredPermissions(EditorExitEvent.BeforeVeto.class));
+        assertEquals(
+                Set.of(PermissionIds.ACTION_INTERCEPT), requiredPermissions(ActionInvocationEvent.BeforeVeto.class));
+        assertEquals(
+                Set.of(PermissionIds.BACKUP_INTERCEPT), requiredPermissions(BackupLifecycleEvent.BeforeVeto.class));
+
+        // Family roots and observation phases remain unwidened.
+        assertEquals(Set.of(PermissionIds.BACKUP), requiredPermissions(BackupLifecycleEvent.class));
+        assertEquals(Set.of(PermissionIds.ACTION_INVOCATION), requiredPermissions(ActionInvocationEvent.class));
     }
 
     @Test
@@ -253,7 +271,7 @@ class EventFamilyPermissionContractTest {
             for (final Class<?> nested : family.getDeclaredClasses()) {
                 if (dev.turboism.sdk.event.EventBus.TurboismEvent.class.isAssignableFrom(nested)) {
                     assertTrue(
-                            families.stream().anyMatch(registered -> registered.isAssignableFrom(nested)),
+                            RuntimeEventContractCatalog.isRuntimeOwned(nested),
                             "Nested runtime-owned event type is not guarded by RuntimeEventContractCatalog: "
                                     + nested.getName());
                 }
@@ -296,6 +314,14 @@ class EventFamilyPermissionContractTest {
         private static final String VIEWPORT_READ = dev.turboism.sdk.permission.PermissionIds.TURBOISM_UI_VIEWPORT_READ;
         private static final String PROJECT_READ =
                 dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_PROJECT_READ;
+        private static final String PROJECT_INTERCEPT =
+                dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_PROJECT_INTERCEPT;
+        private static final String EDITOR_INTERCEPT =
+                dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_EDITOR_INTERCEPT;
+        private static final String BACKUP_INTERCEPT =
+                dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_BACKUP_INTERCEPT;
+        private static final String ACTION_INTERCEPT =
+                dev.turboism.sdk.permission.PermissionIds.TURBOISM_ACTION_INVOCATION_INTERCEPT;
     }
 
     /** Probes the runtime contract catalog without an escaping exception. */

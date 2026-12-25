@@ -82,7 +82,8 @@ final class VerifiedWarpDeformEditAccelerationInstaller implements VerifiedHookI
                             launch.hostLoader(),
                             projectFileLifecycle,
                             this::topologyHooksReady,
-                            this::deformerHooksReady);
+                            this::deformerHooksReady,
+                            this::glueHooksReady);
                     this.bridge = created;
                     return BridgeLayer.of(created::install, created);
                 },
@@ -140,6 +141,11 @@ final class VerifiedWarpDeformEditAccelerationInstaller implements VerifiedHookI
     private boolean deformerHooksReady() {
         final WarpDeformEditTransformer active = this.transformer;
         return active != null && active.deformerHooksReady();
+    }
+
+    private boolean glueHooksReady() {
+        final WarpDeformEditTransformer active = this.transformer;
+        return active != null && active.glueHooksReady();
     }
 
     private static String sitesProven(final List<WeaveTarget> targets) {

@@ -17,6 +17,7 @@ import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.sdk.appearance.AppearanceBase;
 import dev.turboism.sdk.appearance.AppearanceChangedEvent;
 import dev.turboism.sdk.appearance.AppearanceStatus;
+import dev.turboism.sdk.config.PluginConfigChangedEvent;
 import dev.turboism.sdk.cubism.backup.BackupArtifact;
 import dev.turboism.sdk.cubism.backup.BackupCompletedEvent;
 import dev.turboism.sdk.cubism.event.ParameterValueEvent;
@@ -24,6 +25,7 @@ import dev.turboism.sdk.cubism.event.SelectionChangedEvent;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.Parameter;
 import dev.turboism.sdk.cubism.service.query.SelectionSummary;
+import dev.turboism.sdk.event.CancellableEvent;
 import dev.turboism.sdk.event.SubscribeEvent;
 import dev.turboism.sdk.event.TurboismEvent;
 import dev.turboism.sdk.permission.CubismPermissionException;
@@ -939,6 +941,273 @@ class RuntimeEventBrokerTest {
         assertTrue(delivered.await(1, TimeUnit.SECONDS));
         assertEquals(List.of(), diagnostics);
         scheduler.shutdown();
+    }
+
+    @Test
+    void publishRuntimeCancellableSkipsInactiveSubscriptionAndShortCircuitsOnFirstVeto() {
+        final RuntimeScheduler scheduler = scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final RuntimeEventBroker.Owner owner = broker.admit("dev.example.veto.order");
+            final List<String> invoked = new ArrayList<>();
+            final AtomicReference<Registration> closedByFirst = new AtomicReference<>();
+
+            broker.subscribe(owner.key(), PluginConfigChangedEvent.Before.class, event -> {
+                invoked.add("first");
+                closedByFirst.get().close();
+            });
+            closedByFirst.set(broker.subscribe(owner.key(), PluginConfigChangedEvent.Before.class, event -> {
+                invoked.add("second-closed");
+                event.cancel("must not run");
+            }));
+            broker.subscribe(owner.key(), PluginConfigChangedEvent.Before.class, event -> {
+                invoked.add("third-vetoes");
+                event.cancel("veto-from-third");
+            });
+            broker.subscribe(owner.key(), PluginConfigChangedEvent.Before.class, event -> {
+                invoked.add("fourth-short-circuited");
+                event.cancel("veto-from-fourth");
+            });
+            owner.activate();
+
+            final var reason = broker.publishRuntimeCancellableScoped(PluginConfigChangedEvent.Before.class, () -> {
+                final var cb = PluginConfigChangedEvent.Before.openCallback(
+                        "dev.example.p", "settings.json", java.util.Optional.empty());
+                return new RuntimeEventBroker.CancellableCallback() {
+                    @Override
+                    public CancellableEvent event() {
+                        return cb.event();
+                    }
+
+                    @Override
+                    public void close() {
+                        cb.close();
+                    }
+                };
+            });
+
+            assertEquals(java.util.Optional.of("veto-from-third"), reason);
+            assertEquals(List.of("first", "third-vetoes"), invoked);
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void publishRuntimeCancellableRetainsVetoReasonWhenSubscriberThrowsAfterCancel() {
+        final RuntimeScheduler scheduler = scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final RuntimeEventBroker.Owner owner = broker.admit("dev.example.veto.throw");
+            final AtomicBoolean secondCalled = new AtomicBoolean(false);
+
+            broker.subscribe(owner.key(), PluginConfigChangedEvent.Before.class, event -> {
+                event.cancel("retained-before-throw");
+                throw new IllegalStateException("boom after cancel");
+            });
+            broker.subscribe(owner.key(), PluginConfigChangedEvent.Before.class, event -> secondCalled.set(true));
+            owner.activate();
+
+            final var reason = broker.publishRuntimeCancellableScoped(PluginConfigChangedEvent.Before.class, () -> {
+                final var cb = PluginConfigChangedEvent.Before.openCallback(
+                        "dev.example.p", "settings.json", java.util.Optional.empty());
+                return new RuntimeEventBroker.CancellableCallback() {
+                    @Override
+                    public CancellableEvent event() {
+                        return cb.event();
+                    }
+
+                    @Override
+                    public void close() {
+                        cb.close();
+                    }
+                };
+            });
+
+            assertEquals(java.util.Optional.of("retained-before-throw"), reason);
+            assertFalse(secondCalled.get(), "subsequent subscribers must be skipped after retained veto + throw");
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void publishRuntimeCancellableEnforcesReentrancyDepthLimitWithoutStackOverflow() {
+        final RuntimeScheduler scheduler = scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final RuntimeEventBroker.Owner owner = broker.admit("dev.example.veto.reentrant");
+            final AtomicInteger depthObserved = new AtomicInteger(0);
+
+            broker.subscribe(owner.key(), PluginConfigChangedEvent.Before.class, event -> {
+                depthObserved.incrementAndGet();
+                broker.publishRuntimeCancellableScoped(PluginConfigChangedEvent.Before.class, () -> {
+                    final var cb = PluginConfigChangedEvent.Before.openCallback(
+                            "dev.example.p", "loop.json", java.util.Optional.empty());
+                    return new RuntimeEventBroker.CancellableCallback() {
+                        @Override
+                        public CancellableEvent event() {
+                            return cb.event();
+                        }
+
+                        @Override
+                        public void close() {
+                            cb.close();
+                        }
+                    };
+                });
+            });
+            owner.activate();
+
+            broker.publishRuntimeCancellableScoped(PluginConfigChangedEvent.Before.class, () -> {
+                final var cb = PluginConfigChangedEvent.Before.openCallback(
+                        "dev.example.p", "loop.json", java.util.Optional.empty());
+                return new RuntimeEventBroker.CancellableCallback() {
+                    @Override
+                    public CancellableEvent event() {
+                        return cb.event();
+                    }
+
+                    @Override
+                    public void close() {
+                        cb.close();
+                    }
+                };
+            });
+
+            assertEquals(16, depthObserved.get());
+
+            // Verify depth counter cleanly unwound to 0 so a subsequent call runs normally.
+            depthObserved.set(0);
+            broker.publishRuntimeCancellableScoped(PluginConfigChangedEvent.Before.class, () -> {
+                final var cb = PluginConfigChangedEvent.Before.openCallback(
+                        "dev.example.p", "loop.json", java.util.Optional.empty());
+                return new RuntimeEventBroker.CancellableCallback() {
+                    @Override
+                    public CancellableEvent event() {
+                        return cb.event();
+                    }
+
+                    @Override
+                    public void close() {
+                        cb.close();
+                    }
+                };
+            });
+            assertEquals(16, depthObserved.get());
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void publishRuntimeCancellableClosesCallbackScopeSoPostCloseCancelFails() {
+        final RuntimeScheduler scheduler = scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final RuntimeEventBroker.Owner owner = broker.admit("dev.example.veto.scope");
+            final AtomicReference<PluginConfigChangedEvent.Before> leaked = new AtomicReference<>();
+
+            broker.subscribe(owner.key(), PluginConfigChangedEvent.Before.class, leaked::set);
+            owner.activate();
+
+            final var reason = broker.publishRuntimeCancellableScoped(PluginConfigChangedEvent.Before.class, () -> {
+                final var cb = PluginConfigChangedEvent.Before.openCallback(
+                        "dev.example.p", "scope.json", java.util.Optional.empty());
+                return new RuntimeEventBroker.CancellableCallback() {
+                    @Override
+                    public CancellableEvent event() {
+                        return cb.event();
+                    }
+
+                    @Override
+                    public void close() {
+                        cb.close();
+                    }
+                };
+            });
+
+            assertTrue(reason.isEmpty());
+            assertThrows(IllegalStateException.class, () -> leaked.get().cancel("too late"));
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void publishRuntimeCancellableTransformSupportsTransformAndVetoWithShortCircuit() {
+        final RuntimeScheduler scheduler = scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final RuntimeEventBroker.Owner owner = broker.admit("dev.example.transform.veto");
+            final AtomicBoolean thirdCalled = new AtomicBoolean(false);
+            final AtomicReference<ParameterValueEvent.Before> leaked = new AtomicReference<>();
+
+            broker.subscribe(owner.key(), ParameterValueEvent.Before.class, event -> {
+                leaked.set(event);
+                event.setValue(event.value() + 5.0F);
+            });
+            broker.subscribe(owner.key(), ParameterValueEvent.Before.class, event -> {
+                if (event.value() > 10.0F) {
+                    event.cancel("exceeded threshold");
+                    throw new RuntimeException("post-veto exception");
+                }
+            });
+            broker.subscribe(owner.key(), ParameterValueEvent.Before.class, event -> thirdCalled.set(true));
+            owner.activate();
+
+            // Non-vetoed path transforms normally.
+            final var allowed = broker.publishRuntimeCancellableTransform(
+                    ParameterValueEvent.Before.class,
+                    2.0F,
+                    v -> {
+                        final var cb = ParameterValueEvent.Before.openCallback(new TestParameter(), 1.0F, v);
+                        return new RuntimeEventBroker.TransformCallback() {
+                            @Override
+                            public TurboismEvent event() {
+                                return cb.event();
+                            }
+
+                            @Override
+                            public void close() {
+                                cb.close();
+                            }
+                        };
+                    },
+                    e -> ((ParameterValueEvent.Before) e).value(),
+                    Float::isFinite);
+            assertFalse(allowed.isCancelled());
+            assertEquals(7.0F, allowed.value());
+            assertTrue(thirdCalled.get());
+            assertThrows(IllegalStateException.class, () -> leaked.get().cancel("closed"));
+
+            // Vetoed path retains reason across non-fatal throw and short-circuits third subscriber.
+            thirdCalled.set(false);
+            final var vetoed = broker.publishRuntimeCancellableTransform(
+                    ParameterValueEvent.Before.class,
+                    8.0F,
+                    v -> {
+                        final var cb = ParameterValueEvent.Before.openCallback(new TestParameter(), 1.0F, v);
+                        return new RuntimeEventBroker.TransformCallback() {
+                            @Override
+                            public TurboismEvent event() {
+                                return cb.event();
+                            }
+
+                            @Override
+                            public void close() {
+                                cb.close();
+                            }
+                        };
+                    },
+                    e -> ((ParameterValueEvent.Before) e).value(),
+                    Float::isFinite);
+            assertTrue(vetoed.isCancelled());
+            assertEquals(java.util.Optional.of("exceeded threshold"), vetoed.cancellationReason());
+            assertFalse(thirdCalled.get());
+        } finally {
+            scheduler.shutdown();
+        }
     }
 
     private static void await(final CountDownLatch latch) {

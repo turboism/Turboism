@@ -76,11 +76,12 @@ public final class NativeProjectLifecycleBridge {
      *
      * @param displayName host-supplied document name; blank or null falls back to the file name
      * @param file the file being opened, or null for a newly created document
+     * @return {@code true} to proceed with the host operation, or {@code false} when vetoed
      */
-    public static void beginModelOpen(final String displayName, final File file) {
+    public static boolean beginModelOpen(final String displayName, final File file) {
         final NativeProjectLifecycleBridge bridge = INSTALLED.get();
-        if (bridge == null) return;
-        bridge.safeBeginOpen(ProjectContentKind.MODEL, displayName, file, null);
+        if (bridge == null) return true;
+        return bridge.safeBeginOpen(ProjectContentKind.MODEL, displayName, file, null);
     }
 
     /**
@@ -90,11 +91,12 @@ public final class NativeProjectLifecycleBridge {
      *
      * @param animation the host animation object being opened, inspected reflectively for its name
      * @param file the file being opened, or null for a newly created animation
+     * @return {@code true} to proceed with the host operation, or {@code false} when vetoed
      */
-    public static void beginAnimationOpen(final Object animation, final File file) {
+    public static boolean beginAnimationOpen(final Object animation, final File file) {
         final NativeProjectLifecycleBridge bridge = INSTALLED.get();
-        if (bridge == null) return;
-        bridge.safeBeginOpen(
+        if (bridge == null) return true;
+        return bridge.safeBeginOpen(
                 ProjectContentKind.ANIMATION,
                 bridge.stringProperty(animation, "getName").orElseGet(() -> fileName(file)),
                 file,
@@ -111,8 +113,9 @@ public final class NativeProjectLifecycleBridge {
      * @param content the open host content object
      * @param kindOrdinal ordinal into {@code ProjectContentKind}
      * @param operationOrdinal ordinal into {@code ProjectFileOperationType}
+     * @return {@code true} to proceed with the host operation, or {@code false} when vetoed
      */
-    public static void beginContent(final Object content, final int kindOrdinal, final int operationOrdinal) {
+    public static boolean beginContent(final Object content, final int kindOrdinal, final int operationOrdinal) {
         if (CONTENT_INGRESS_SEEN.compareAndSet(false, true)) {
             dev.turboism.runtime.log.RuntimeDiagnostics.info(
                     "lifecycle",
@@ -123,8 +126,8 @@ public final class NativeProjectLifecycleBridge {
                             + enumNameOrDash(ProjectFileOperationType.values(), operationOrdinal));
         }
         final NativeProjectLifecycleBridge bridge = INSTALLED.get();
-        if (bridge == null) return;
-        bridge.safeBeginExisting(
+        if (bridge == null) return true;
+        return bridge.safeBeginExisting(
                 content,
                 enumValue(ProjectContentKind.values(), kindOrdinal, "kindOrdinal"),
                 enumValue(ProjectFileOperationType.values(), operationOrdinal, "operationOrdinal"));
@@ -173,10 +176,12 @@ public final class NativeProjectLifecycleBridge {
      * {@code beforeEditorExit} phase and pushes the resulting invocation onto this thread's exit stack.
      * A failure to begin leaves an empty frame, so the matching completion becomes a no-op and the host
      * exit is never blocked by plugin state.
+     *
+     * @return {@code true} to proceed with the host exit, or {@code false} when vetoed
      */
-    public static void beforeEditorExit() {
+    public static boolean beforeEditorExit() {
         final NativeProjectLifecycleBridge bridge = INSTALLED.get();
-        if (bridge == null) return;
+        if (bridge == null) return true;
         try {
             EditorLifecycleCoordinator.ExitInvocation invocation = null;
             try {
@@ -185,12 +190,17 @@ public final class NativeProjectLifecycleBridge {
                 FatalErrors.rethrowIfFatal(ignored);
                 // Preserve a frame so a nested failed begin cannot complete the outer exit.
             }
+            if (invocation != null && invocation.isCancelled()) {
+                bridge.editor.completeExit(invocation, false, null);
+                return false;
+            }
             bridge.exits.get().push(invocation == null ? EMPTY_EXIT : new ExitFrame(invocation));
         } catch (Throwable ignored) {
             FatalErrors.rethrowIfFatal(ignored);
             // Frame allocation and delayed class resolution are part of native ingress too.
             reportSwallowed("beforeEditorExit", ignored);
         }
+        return true;
     }
 
     /**
@@ -219,18 +229,19 @@ public final class NativeProjectLifecycleBridge {
         bridge.safeCompleteExit(false, Objects.requireNonNull(failure, "failure"));
     }
 
-    private void safeBeginOpen(
+    private boolean safeBeginOpen(
             final ProjectContentKind kind, final String displayName, final File file, final Object subject) {
         try {
-            beginOpen(kind, displayName, file, subject);
+            return beginOpen(kind, displayName, file, subject);
         } catch (Throwable ignored) {
             FatalErrors.rethrowIfFatal(ignored);
             reportSwallowed("beginOpen", ignored);
             pushSkippedFileSafely();
+            return true;
         }
     }
 
-    private void beginOpen(
+    private boolean beginOpen(
             final ProjectContentKind kind, final String displayName, final File file, final Object subject) {
         final ProjectFileOperationType operation =
                 file == null ? ProjectFileOperationType.CREATE : ProjectFileOperationType.OPEN;
@@ -240,17 +251,24 @@ public final class NativeProjectLifecycleBridge {
                 Optional.empty(),
                 normalizedDisplayName(displayName, file),
                 Optional.ofNullable(file).map(File::getName));
-        files.get().push(new FileInvocation(projectFiles.begin(request), subject, null));
+        final ProjectFileLifecycleCoordinator.Invocation invocation = projectFiles.begin(request);
+        if (invocation.isCancelled()) {
+            projectFiles.complete(invocation, placeholder(request), false, null);
+            return false;
+        }
+        files.get().push(new FileInvocation(invocation, subject, null));
+        return true;
     }
 
-    private void safeBeginExisting(
+    private boolean safeBeginExisting(
             final Object content, final ProjectContentKind kind, final ProjectFileOperationType operation) {
         try {
-            beginExisting(content, kind, operation);
+            return beginExisting(content, kind, operation);
         } catch (Throwable ignored) {
             FatalErrors.rethrowIfFatal(ignored);
             reportSwallowed("beginContent", ignored);
             pushSkippedFileSafely();
+            return true;
         }
     }
 
@@ -262,12 +280,18 @@ public final class NativeProjectLifecycleBridge {
         }
     }
 
-    private void beginExisting(
+    private boolean beginExisting(
             final Object content, final ProjectContentKind kind, final ProjectFileOperationType operation) {
         final ProjectContentSnapshot beforeSnapshot = snapshot(content, kind, null);
         final ProjectFileOperation request = new ProjectFileOperation(
                 kind, operation, Optional.of(beforeSnapshot.contentId()), beforeSnapshot.name(), fileName(content));
-        files.get().push(new FileInvocation(projectFiles.begin(request), content, beforeSnapshot));
+        final ProjectFileLifecycleCoordinator.Invocation invocation = projectFiles.begin(request);
+        if (invocation.isCancelled()) {
+            projectFiles.complete(invocation, beforeSnapshot, false, null);
+            return false;
+        }
+        files.get().push(new FileInvocation(invocation, content, beforeSnapshot));
+        return true;
     }
 
     private void safeCompleteFile(final Object returnedContent, final boolean succeeded, final Throwable failure) {

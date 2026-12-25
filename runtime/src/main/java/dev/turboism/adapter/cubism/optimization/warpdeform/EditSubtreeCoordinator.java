@@ -4,7 +4,6 @@ import dev.turboism.adapter.cubism.optimization.ExternalMutationVersion;
 import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.ref.WeakReference;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.IdentityHashMap;
@@ -41,8 +40,10 @@ final class EditSubtreeCoordinator {
     private final AtomicLong directLocalMeshEpoch;
     private final AtomicLong topologyMutationEpoch;
     private final AtomicLong localDeformerEpoch;
+    private final AtomicLong localGlueEpoch;
     private final BooleanSupplier topologyEpochGatingReady;
     private final BooleanSupplier deformerEpochGatingReady;
+    private final BooleanSupplier glueEpochGatingReady;
     final MutatedDeformerRegistry deformerMutationRegistry;
     final WeakIdentityMap<Object, EditModelTopologyCache> modelCaches = new WeakIdentityMap<>();
     private final ThreadLocal<Boolean> inFastPath = ThreadLocal.withInitial(() -> Boolean.FALSE);
@@ -52,6 +53,7 @@ final class EditSubtreeCoordinator {
     private final ThreadLocal<IdentityHashMap<Object, Boolean>> mutatedDeformerSourcesScratch =
             ThreadLocal.withInitial(IdentityHashMap::new);
     private final ThreadLocal<MorphScratch> morphScratch = ThreadLocal.withInitial(MorphScratch::new);
+    private final ThreadLocal<FrameWorkspace> frameWorkspace = ThreadLocal.withInitial(FrameWorkspace::new);
 
     final LongAdder fastModelUpdates = new LongAdder();
     final LongAdder fallbackModelUpdates = new LongAdder();
@@ -67,6 +69,8 @@ final class EditSubtreeCoordinator {
     final LongAdder topologyFullValidationFallbacks = new LongAdder();
     final LongAdder deformerEpochFastPathHits = new LongAdder();
     final LongAdder deformerFullScanFallbacks = new LongAdder();
+    final LongAdder glueEpochFastPathHits = new LongAdder();
+    final LongAdder glueFullScanFallbacks = new LongAdder();
 
     EditSubtreeCoordinator(final EditSubtreeHandles handles, final SubtreeParallelExecutor parallelExecutor) {
         this(
@@ -150,6 +154,36 @@ final class EditSubtreeCoordinator {
             final ThreadLocal<Boolean> fastMeshTransformThread,
             final BooleanSupplier topologyEpochGatingReady,
             final BooleanSupplier deformerEpochGatingReady) {
+        this(
+                handles,
+                parallelExecutor,
+                meshKeyformEpoch,
+                gridMutationEpoch,
+                localMeshEpoch,
+                directLocalMeshEpoch,
+                topologyMutationEpoch,
+                localDeformerEpoch,
+                new AtomicLong(),
+                fastMeshTransformThread,
+                topologyEpochGatingReady,
+                deformerEpochGatingReady,
+                () -> false);
+    }
+
+    EditSubtreeCoordinator(
+            final EditSubtreeHandles handles,
+            final SubtreeParallelExecutor parallelExecutor,
+            final AtomicLong meshKeyformEpoch,
+            final AtomicLong gridMutationEpoch,
+            final AtomicLong localMeshEpoch,
+            final AtomicLong directLocalMeshEpoch,
+            final AtomicLong topologyMutationEpoch,
+            final AtomicLong localDeformerEpoch,
+            final AtomicLong localGlueEpoch,
+            final ThreadLocal<Boolean> fastMeshTransformThread,
+            final BooleanSupplier topologyEpochGatingReady,
+            final BooleanSupplier deformerEpochGatingReady,
+            final BooleanSupplier glueEpochGatingReady) {
         this.h = handles;
         this.parallelExecutor = parallelExecutor;
         this.meshKeyformEpoch = meshKeyformEpoch;
@@ -158,9 +192,11 @@ final class EditSubtreeCoordinator {
         this.directLocalMeshEpoch = directLocalMeshEpoch;
         this.topologyMutationEpoch = topologyMutationEpoch;
         this.localDeformerEpoch = localDeformerEpoch;
+        this.localGlueEpoch = localGlueEpoch;
         this.fastMeshTransformThread = fastMeshTransformThread;
         this.topologyEpochGatingReady = topologyEpochGatingReady == null ? () -> false : topologyEpochGatingReady;
         this.deformerEpochGatingReady = deformerEpochGatingReady == null ? () -> false : deformerEpochGatingReady;
+        this.glueEpochGatingReady = glueEpochGatingReady == null ? () -> false : glueEpochGatingReady;
         this.deformerMutationRegistry = new MutatedDeformerRegistry();
         if (parallelExecutor != null) {
             parallelExecutor.setMeshThreadMarker(fastMeshTransformThread);
@@ -183,6 +219,19 @@ final class EditSubtreeCoordinator {
             FatalErrors.rethrowIfFatal(t);
             return false;
         }
+    }
+
+    boolean isGlueEpochGatingReady() {
+        try {
+            return glueEpochGatingReady.getAsBoolean();
+        } catch (final Throwable t) {
+            FatalErrors.rethrowIfFatal(t);
+            return false;
+        }
+    }
+
+    FrameWorkspace currentThreadWorkspace() {
+        return frameWorkspace.get();
     }
 
     /**
@@ -224,6 +273,7 @@ final class EditSubtreeCoordinator {
         latestCacheRef = null;
         deformerMutationRegistry.clear();
         morphScratch.remove();
+        frameWorkspace.remove();
         inFastPath.remove();
         fastMeshTransformThread.remove();
         activeEditSourcesScratch.remove();
@@ -399,6 +449,7 @@ final class EditSubtreeCoordinator {
             final long startDirectMeshEpoch = directLocalMeshEpoch.get();
             final long startTopologyEpoch = topologyMutationEpoch.get();
             final long startLocalDeformerEpoch = localDeformerEpoch.get();
+            final long startGlueMutationEpoch = localGlueEpoch.get();
             final long startExternalMutationVersion = ExternalMutationVersion.read();
             cache.captureFullBaseline(
                     model,
@@ -419,6 +470,7 @@ final class EditSubtreeCoordinator {
             cache.lastDirectLocalMeshEpoch = startDirectMeshEpoch;
             cache.lastTopologyMutationEpoch = startTopologyEpoch;
             cache.lastLocalDeformerEpoch = startLocalDeformerEpoch;
+            cache.lastGlueMutationEpoch = startGlueMutationEpoch;
             cache.lastExternalMutationVersion = startExternalMutationVersion;
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
@@ -443,7 +495,7 @@ final class EditSubtreeCoordinator {
                 || model == null
                 || recent.skipThread != Thread.currentThread()
                 || !recent.matchesModel(model)
-                || recent.activeDirtyMeshes == null
+                || (recent.activeDirtyMeshStampArray == null && recent.activeDirtyMeshes == null)
                 || recent.visibleMeshes == null) {
             return false;
         }
@@ -452,7 +504,13 @@ final class EditSubtreeCoordinator {
             return false;
         }
         final int i = idx;
-        final boolean skip = i < recent.activeDirtyMeshes.length && !recent.activeDirtyMeshes[i];
+        final boolean skip;
+        if (recent.activeDirtyMeshStampArray != null) {
+            skip = i < recent.activeDirtyMeshStampArray.length
+                    && recent.activeDirtyMeshStampArray[i] != recent.activeDirtyMeshStamp;
+        } else {
+            skip = i < recent.activeDirtyMeshes.length && !recent.activeDirtyMeshes[i];
+        }
         if (--recent.remainingAppearanceChecks <= 0) {
             recent.disarmAppearanceSkip();
         }
@@ -530,6 +588,7 @@ final class EditSubtreeCoordinator {
         final long startLocalMeshEpoch = localMeshEpoch.get();
         final long startDirectMeshEpoch = directLocalMeshEpoch.get();
         final long startLocalDeformerEpoch = localDeformerEpoch.get();
+        final long startGlueMutationEpoch = localGlueEpoch.get();
         final boolean gridMutated = startGridEpoch != c.lastGridMutationEpoch;
         final boolean meshKfMutated = gridMutated || startMeshKfEpoch != c.lastMeshKeyformEpoch;
         IdentityHashMap<Object, Boolean> mutatedDefSources = null;
@@ -544,80 +603,80 @@ final class EditSubtreeCoordinator {
         }
 
         final int nDef = c.deformers.length;
-        final boolean[] rootDirty = new boolean[nDef];
-        final boolean[] needsReinterp = new boolean[nDef];
-        final boolean[] dirtyDef = new boolean[nDef];
-
-        if (!detectDirtyRootDeformers(
-                c,
-                activeEditSources,
-                checkAllDefKf,
-                mutatedDefSources,
-                startLocalDeformerEpoch,
-                rootDirty,
-                needsReinterp,
-                dirtyDef)) {
-            return false;
-        }
-
-        // Verify no local ArtMesh changes occurred (mesh-brush/vertex edits fall back to native).
         final int nMesh = c.visibleMeshes.length;
-        if (!verifyLocalMeshesUnchanged(
-                c,
-                nMesh,
-                activeEditSources,
-                startMeshKfEpoch,
-                startGridEpoch,
-                startLocalMeshEpoch,
-                startDirectMeshEpoch)) {
-            return false;
-        }
-
-        // Propagate dirty strictly down the deformer child DAG.
-        propagateDeformerDirt(c, rootDirty, dirtyDef);
-
-        // If any ArtPath is attached inside the dirty subtree, fall back to full update safely.
-        if (c.hasArtPaths) {
-            for (final int depDefIdx : c.artPathDeformerIdx) {
-                if (depDefIdx >= 0 && dirtyDef[depDefIdx]) {
-                    return false;
-                }
-            }
-        }
-
-        final boolean[] dirtyMesh = new boolean[nMesh];
-        for (int m = 0; m < nMesh; m++) {
-            final int p = c.meshParentDeformerIdx[m];
-            if (p >= 0 && dirtyDef[p]) {
-                dirtyMesh[m] = true;
-            }
-        }
-
         final int nAff = c.affecters.length;
-        final boolean[] dirtyGlue = new boolean[nAff];
-        boolean anyGlueDirty = false;
-        if (nAff > 0) {
-            if (!c.allAffectersGlue) {
+        final FrameWorkspace ws = currentThreadWorkspace();
+        final int stamp = ws.beginFrame(nDef, nMesh, nAff);
+        try {
+            if (!detectDirtyRootDeformers(
+                    c,
+                    activeEditSources,
+                    checkAllDefKf,
+                    mutatedDefSources,
+                    startLocalDeformerEpoch,
+                    h.acc,
+                    ws,
+                    stamp)) {
                 return false;
             }
-            anyGlueDirty = computeDirtyGlueClosure(c, dirtyMesh, dirtyGlue);
-            if (anyGlueDirty) {
-                if (h.updaterUpdateAffectersSubset == null) {
-                    return false;
-                }
-                for (int g = 0; g < nAff; g++) {
-                    if (dirtyGlue[g] && (c.glueMeshAVisibleIdx[g] < 0 || c.glueMeshBVisibleIdx[g] < 0)) {
-                        // Fall back when a dirty glue references a mesh outside the visible subset.
+
+            // Verify no local ArtMesh changes occurred (mesh-brush/vertex edits fall back to native).
+            if (!verifyLocalMeshesUnchanged(
+                    c,
+                    nMesh,
+                    activeEditSources,
+                    startMeshKfEpoch,
+                    startGridEpoch,
+                    startLocalMeshEpoch,
+                    startDirectMeshEpoch)) {
+                return false;
+            }
+
+            // Propagate dirty strictly down the deformer child DAG.
+            propagateDeformerDirt(c, ws, stamp);
+
+            // If any ArtPath is attached inside the dirty subtree, fall back to full update safely.
+            if (c.hasArtPaths) {
+                for (final int depDefIdx : c.artPathDeformerIdx) {
+                    if (depDefIdx >= 0 && ws.dirtyDefStamp[depDefIdx] == stamp) {
                         return false;
                     }
                 }
             }
-        }
 
-        final EditSubtreeCompiledAccessors.HostOps acc = h.acc;
+            // Collect dirty ArtMeshes strictly from dirty deformers via pre-built deformerChildMeshes adjacency.
+            for (int k = 0; k < ws.dirtyDefCount; k++) {
+                final int defIdx = ws.dirtyDefList[k];
+                for (final int m : c.deformerChildMeshes[defIdx]) {
+                    ws.markDirtyMesh(m, stamp);
+                }
+            }
 
-        for (int i = 0; i < nDef; i++) {
-            if (needsReinterp[i]) {
+            boolean anyGlueDirty = false;
+            if (nAff > 0) {
+                if (!c.allAffectersGlue) {
+                    return false;
+                }
+                anyGlueDirty = computeDirtyGlueClosure(
+                        c, activeEditSources, startGlueMutationEpoch, startGridEpoch, ws, stamp);
+                if (anyGlueDirty) {
+                    if (h.updaterUpdateAffectersSubset == null) {
+                        return false;
+                    }
+                    for (int k = 0; k < ws.dirtyGlueCount; k++) {
+                        final int g = ws.dirtyGlueList[k];
+                        if (c.glueMeshAVisibleIdx[g] < 0 || c.glueMeshBVisibleIdx[g] < 0) {
+                            // Fall back when a dirty glue references a mesh outside the visible subset.
+                            return false;
+                        }
+                    }
+                }
+            }
+
+            final EditSubtreeCompiledAccessors.HostOps acc = h.acc;
+
+            for (int k = 0; k < ws.needsReinterpCount; k++) {
+                final int i = ws.needsReinterpList[k];
                 final Object deformer = EditModelTopologyCache.deref(c.deformers[i]);
                 if (deformer == null) {
                     return false;
@@ -628,175 +687,178 @@ final class EditSubtreeCoordinator {
                     return false;
                 }
             }
-        }
 
-        // Execute all dirty deformer subtrees via single-dispatch DAG continuation stealing plus ArtMeshes.
-        int dirtyDefCount = 0;
-        for (final boolean flag : dirtyDef) {
-            if (flag) {
-                dirtyDefCount++;
-            }
-        }
-        final int[] dirtyDefIndices =
-                collectDirtyIndicesInDagOrder(c.deformerChildren, c.deformerParentIdx, rootDirty, dirtyDef);
-        if (dirtyDefIndices == null) {
-            // Cached DAG and dirty set disagree; run the native update rather than guess an order.
-            return false;
-        }
-        final int[] dirtyMeshIndices = collectTrueIndices(dirtyMesh);
-
-        // Materialize strong local snapshots for dirty nodes before mutating host state or dispatching workers.
-        final Object[] resolvedDeformers = new Object[nDef];
-        for (final int defIdx : dirtyDefIndices) {
-            final Object d = EditModelTopologyCache.deref(c.deformers[defIdx]);
-            if (d == null) {
+            // Execute all dirty deformer subtrees via single-dispatch DAG continuation stealing plus ArtMeshes.
+            final int dirtyDefCount = ws.dirtyDefCount;
+            final int dagCount = collectDirtyIndicesInDagOrder(
+                    c.deformerChildren,
+                    c.deformerParentIdx,
+                    ws.rootDirtyList,
+                    ws.rootDirtyCount,
+                    ws.dirtyDefStamp,
+                    stamp,
+                    dirtyDefCount,
+                    ws.dirtyDefDagOrder);
+            if (dagCount < 0) {
+                // Cached DAG and dirty set disagree; run the native update rather than guess an order.
                 return false;
             }
-            resolvedDeformers[defIdx] = d;
-            final int pIdx = c.deformerParentIdx[defIdx];
-            if (pIdx >= 0 && resolvedDeformers[pIdx] == null) {
-                final Object p = EditModelTopologyCache.deref(c.deformers[pIdx]);
-                if (p == null) {
+            ws.dirtyDefDagCount = dagCount;
+            final int initialDirtyMeshCount = ws.dirtyMeshCount;
+
+            // Materialize strong local snapshots for dirty nodes before mutating host state or dispatching workers.
+            for (int k = 0; k < dagCount; k++) {
+                final int defIdx = ws.dirtyDefDagOrder[k];
+                final Object d = EditModelTopologyCache.deref(c.deformers[defIdx]);
+                if (d == null) {
                     return false;
                 }
-                resolvedDeformers[pIdx] = p;
-            }
-        }
-        final Object[] resolvedDirtyMeshes = new Object[dirtyMeshIndices.length];
-        final Object[] resolvedDirtyMeshParents = new Object[dirtyMeshIndices.length];
-        for (int pos = 0; pos < dirtyMeshIndices.length; pos++) {
-            final int mIdx = dirtyMeshIndices[pos];
-            final Object mesh = EditModelTopologyCache.deref(c.visibleMeshes[mIdx]);
-            if (mesh == null) {
-                return false;
-            }
-            resolvedDirtyMeshes[pos] = mesh;
-            final int pIdx = c.meshParentDeformerIdx[mIdx];
-            if (pIdx >= 0) {
-                Object p = resolvedDeformers[pIdx];
-                if (p == null) {
-                    p = EditModelTopologyCache.deref(c.deformers[pIdx]);
+                ws.setResolvedDeformer(defIdx, d);
+                final int pIdx = c.deformerParentIdx[defIdx];
+                if (pIdx >= 0 && ws.resolvedDeformers[pIdx] == null) {
+                    final Object p = EditModelTopologyCache.deref(c.deformers[pIdx]);
                     if (p == null) {
                         return false;
                     }
-                    resolvedDeformers[pIdx] = p;
+                    ws.setResolvedDeformer(pIdx, p);
                 }
-                resolvedDirtyMeshParents[pos] = p;
             }
-        }
+            for (int pos = 0; pos < initialDirtyMeshCount; pos++) {
+                final int mIdx = ws.dirtyMeshList[pos];
+                final Object mesh = EditModelTopologyCache.deref(c.visibleMeshes[mIdx]);
+                if (mesh == null) {
+                    return false;
+                }
+                ws.resolvedDirtyMeshes[pos] = mesh;
+                ws.resolvedDirtyMeshParents[pos] = null;
+                ws.resolvedDirtyMeshCount = pos + 1;
+                final int pIdx = c.meshParentDeformerIdx[mIdx];
+                if (pIdx >= 0) {
+                    Object p = ws.resolvedDeformers[pIdx];
+                    if (p == null) {
+                        p = EditModelTopologyCache.deref(c.deformers[pIdx]);
+                        if (p == null) {
+                            return false;
+                        }
+                        ws.setResolvedDeformer(pIdx, p);
+                    }
+                    ws.resolvedDirtyMeshParents[pos] = p;
+                }
+            }
 
-        // Update model timestamp without clearing clean siblings' parameter-outside flags.
-        acc.modelSetLastUpdatedTime(model, System.currentTimeMillis());
+            // Update model timestamp without clearing clean siblings' parameter-outside flags.
+            acc.modelSetLastUpdatedTime(model, System.currentTimeMillis());
 
-        final Object canvasCoordType = h.canvasCoordType.get();
-        fastMeshTransformThread.set(Boolean.TRUE);
-        try {
-            // Canvas translations can preserve both keyform versions and position hashes.
-            for (int i = 0; i < nDef; i++) {
-                if (needsReinterp[i]) {
+            final Object canvasCoordType = h.canvasCoordType.get();
+            fastMeshTransformThread.set(Boolean.TRUE);
+            try {
+                // Canvas translations can preserve both keyform versions and position hashes.
+                for (int k = 0; k < ws.needsReinterpCount; k++) {
+                    final int i = ws.needsReinterpList[k];
                     reinterpolateDeformer(
-                            resolvedDeformers[i],
+                            ws.resolvedDeformers[i],
                             c.deformerParentIdx[i] >= 0,
                             c.isWarp[i],
                             c.isRotation[i],
                             paramSet,
                             updCtx);
                 }
-            }
-            if (dirtyDefIndices.length > 0 || dirtyMeshIndices.length > 0) {
-                if (parallelExecutor.isParallelCapable()
-                        && dirtyDefIndices.length >= SubtreeParallelExecutor.MIN_PARALLEL_DEFORMERS) {
-                    parallelDeformerLevels.increment();
+                if (dagCount > 0 || initialDirtyMeshCount > 0) {
+                    if (parallelExecutor.isParallelCapable()
+                            && dagCount >= SubtreeParallelExecutor.MIN_PARALLEL_DEFORMERS) {
+                        parallelDeformerLevels.increment();
+                    }
+                    if (parallelExecutor.isParallelCapable()
+                            && initialDirtyMeshCount >= SubtreeParallelExecutor.MIN_PARALLEL_MESHES) {
+                        parallelMeshBatches.increment();
+                    }
+                    parallelExecutor.executeDagAndMeshes(
+                            ws.dirtyDefDagOrder,
+                            dagCount,
+                            ws.dirtyDefStamp,
+                            stamp,
+                            c.deformerChildren,
+                            c.deformerParentIdx,
+                            defIdx -> evaluateDirtyDeformerUnchecked(c, ws.resolvedDeformers, defIdx, acc),
+                            initialDirtyMeshCount,
+                            pos -> acc.prepareAndTransformArtMesh(
+                                    ws.resolvedDirtyMeshes[pos], ws.resolvedDirtyMeshParents[pos], canvasCoordType));
                 }
-                if (parallelExecutor.isParallelCapable()
-                        && dirtyMeshIndices.length >= SubtreeParallelExecutor.MIN_PARALLEL_MESHES) {
-                    parallelMeshBatches.increment();
-                }
-                parallelExecutor.executeDagAndMeshes(
-                        dirtyDefIndices,
-                        dirtyDef,
-                        c.deformerChildren,
-                        c.deformerParentIdx,
-                        defIdx -> evaluateDirtyDeformerUnchecked(c, resolvedDeformers, defIdx, acc),
-                        dirtyMeshIndices.length,
-                        pos -> acc.prepareAndTransformArtMesh(
-                                resolvedDirtyMeshes[pos], resolvedDirtyMeshParents[pos], canvasCoordType));
-            }
-            dirtyDeformersProcessed.add(dirtyDefCount);
-            skippedDeformers.add(nDef - dirtyDefCount);
+                dirtyDeformersProcessed.add(dirtyDefCount);
+                skippedDeformers.add(nDef - dirtyDefCount);
 
-            // Recompute only dirty CGlue connected components (affecter subset supported on 5.2+).
-            if (anyGlueDirty) {
-                final List<Object> glueMeshes = new ArrayList<>();
-                final List<Object> dirtyGlues = new ArrayList<>();
-                final boolean[] glueMeshAdded = new boolean[nMesh];
-                for (int g = 0; g < nAff; g++) {
-                    if (!dirtyGlue[g]) {
-                        continue;
-                    }
-                    final Object aff = EditModelTopologyCache.deref(c.affecters[g]);
-                    if (aff == null) {
-                        return false;
-                    }
-                    dirtyGlues.add(aff);
-                    final int a = c.glueMeshAVisibleIdx[g];
-                    final int b = c.glueMeshBVisibleIdx[g];
-                    if (a >= 0 && !glueMeshAdded[a]) {
-                        glueMeshAdded[a] = true;
-                        final Object meshA = EditModelTopologyCache.deref(c.visibleMeshes[a]);
-                        if (meshA == null) {
+                // Recompute only dirty CGlue connected components (affecter subset supported on 5.2+).
+                if (anyGlueDirty) {
+                    final ArrayList<Object> glueMeshes = ws.glueMeshesScratch;
+                    final ArrayList<Object> dirtyGlues = ws.dirtyGluesScratch;
+                    for (int k = 0; k < ws.dirtyGlueCount; k++) {
+                        final int g = ws.dirtyGlueList[k];
+                        final Object aff = EditModelTopologyCache.deref(c.affecters[g]);
+                        if (aff == null) {
                             return false;
                         }
-                        h.meshSetAffectedForm.invokeExact(meshA, (Object) null);
-                        glueMeshes.add(meshA);
-                        dirtyMesh[a] = true;
-                    }
-                    if (b >= 0 && !glueMeshAdded[b]) {
-                        glueMeshAdded[b] = true;
-                        final Object meshB = EditModelTopologyCache.deref(c.visibleMeshes[b]);
-                        if (meshB == null) {
-                            return false;
+                        dirtyGlues.add(aff);
+                        final int a = c.glueMeshAVisibleIdx[g];
+                        final int b = c.glueMeshBVisibleIdx[g];
+                        if (a >= 0 && ws.glueMeshAddedStamp[a] != stamp) {
+                            ws.glueMeshAddedStamp[a] = stamp;
+                            final Object meshA = EditModelTopologyCache.deref(c.visibleMeshes[a]);
+                            if (meshA == null) {
+                                return false;
+                            }
+                            h.meshSetAffectedForm.invokeExact(meshA, (Object) null);
+                            glueMeshes.add(meshA);
+                            ws.markDirtyMesh(a, stamp);
                         }
-                        h.meshSetAffectedForm.invokeExact(meshB, (Object) null);
-                        glueMeshes.add(meshB);
-                        dirtyMesh[b] = true;
+                        if (b >= 0 && ws.glueMeshAddedStamp[b] != stamp) {
+                            ws.glueMeshAddedStamp[b] = stamp;
+                            final Object meshB = EditModelTopologyCache.deref(c.visibleMeshes[b]);
+                            if (meshB == null) {
+                                return false;
+                            }
+                            h.meshSetAffectedForm.invokeExact(meshB, (Object) null);
+                            glueMeshes.add(meshB);
+                            ws.markDirtyMesh(b, stamp);
+                        }
+                    }
+                    if (!dirtyGlues.isEmpty()) {
+                        final float glueIntensity = (float) h.updCtxGetGlueIntensity.invokeExact(updCtx);
+                        h.updaterUpdateAffectersSubset.invokeExact(
+                                updater,
+                                model,
+                                paramSet,
+                                (Object) glueMeshes,
+                                (Object) dirtyGlues,
+                                updCtx,
+                                glueIntensity);
                     }
                 }
-                if (!dirtyGlues.isEmpty()) {
-                    final float glueIntensity = (float) h.updCtxGetGlueIntensity.invokeExact(updCtx);
-                    h.updaterUpdateAffectersSubset.invokeExact(
-                            updater, model, paramSet, (Object) glueMeshes, (Object) dirtyGlues, updCtx, glueIntensity);
+            } finally {
+                fastMeshTransformThread.remove();
+            }
+
+            // Refresh snapshots strictly for dirty meshes and arm appearance-skip for clean siblings.
+            final int finalDirtyMeshes = ws.dirtyMeshCount;
+            for (int k = 0; k < finalDirtyMeshes; k++) {
+                final int m = ws.dirtyMeshList[k];
+                final Object meshSrc = EditModelTopologyCache.deref(c.visibleMeshSources[m]);
+                final boolean isSel = meshSrc != null && activeEditSources.containsKey(meshSrc);
+                if (!c.recordMeshSnapshot(m, isSel, meshKfMutated || isSel, h, fullArrayHashes)) {
+                    return false;
                 }
             }
-        } finally {
-            fastMeshTransformThread.remove();
-        }
+            c.armAppearanceSkip(Thread.currentThread(), ws.dirtyMeshStamp, stamp, nMesh);
+            dirtyMeshesProcessed.add(finalDirtyMeshes);
+            skippedMeshes.add(nMesh - finalDirtyMeshes);
 
-        // Refresh snapshots strictly for dirty meshes and arm appearance-skip for clean siblings.
-        int finalDirtyMeshes = 0;
-        for (int m = 0; m < nMesh; m++) {
-            if (!dirtyMesh[m]) {
-                continue;
+            // Refresh baseline snapshots strictly for dirty deformers & dirty glues, bumping deformer overlay epochs.
+            if (dirtyDefCount > 0 || anyGlueDirty) {
+                c.nextEpoch++;
             }
-            finalDirtyMeshes++;
-            final Object meshSrc = EditModelTopologyCache.deref(c.visibleMeshSources[m]);
-            final boolean isSel = meshSrc != null && activeEditSources.containsKey(meshSrc);
-            if (!c.recordMeshSnapshot(m, isSel, meshKfMutated || isSel, h, fullArrayHashes)) {
-                return false;
-            }
-        }
-        c.armAppearanceSkip(Thread.currentThread(), dirtyMesh);
-        dirtyMeshesProcessed.add(finalDirtyMeshes);
-        skippedMeshes.add(nMesh - finalDirtyMeshes);
-
-        // Refresh baseline snapshots strictly for dirty deformers & dirty glues, bumping deformer overlay epochs.
-        if (dirtyDefCount > 0 || anyGlueDirty) {
-            c.nextEpoch++;
-        }
-        if (dirtyDefCount > 0) {
-            final Long epochBoxed = Long.valueOf(c.nextEpoch);
-            for (int i = 0; i < nDef; i++) {
-                if (dirtyDef[i]) {
+            if (dirtyDefCount > 0) {
+                final Long epochBoxed = Long.valueOf(c.nextEpoch);
+                for (int k = 0; k < dagCount; k++) {
+                    final int i = ws.dirtyDefDagOrder[k];
                     final Object src = EditModelTopologyCache.deref(c.deformerSources[i]);
                     if (src == null) {
                         return false;
@@ -807,53 +869,162 @@ final class EditSubtreeCoordinator {
                     if (!c.recordDeformerSnapshot(i, isSel, recomputeDefKf, h, fullArrayHashes)) {
                         return false;
                     }
-                    c.deformerEpochs.put(resolvedDeformers[i], epochBoxed);
+                    c.deformerEpochs.put(ws.resolvedDeformers[i], epochBoxed);
                     final int pIdx = c.deformerParentIdx[i];
                     if (c.isRotation[i] && pIdx >= 0 && c.isRotation[pIdx]) {
-                        c.deformerEpochs.put(resolvedDeformers[pIdx], epochBoxed);
+                        c.deformerEpochs.put(ws.resolvedDeformers[pIdx], epochBoxed);
                     }
                 }
             }
-        }
-        if (anyGlueDirty) {
-            for (int g = 0; g < nAff; g++) {
-                if (dirtyGlue[g]) {
-                    c.recordGlueSnapshot(g, h);
+            if (anyGlueDirty) {
+                for (int k = 0; k < ws.dirtyGlueCount; k++) {
+                    c.recordGlueSnapshot(ws.dirtyGlueList[k], h);
                 }
             }
+            c.lastDeformerKeyformEpoch = startDefKfEpoch;
+            c.lastMeshKeyformEpoch = startMeshKfEpoch;
+            c.lastGridMutationEpoch = startGridEpoch;
+            c.lastLocalMeshEpoch = startLocalMeshEpoch;
+            c.lastDirectLocalMeshEpoch = startDirectMeshEpoch;
+            c.lastLocalDeformerEpoch = startLocalDeformerEpoch;
+            c.lastGlueMutationEpoch = startGlueMutationEpoch;
+            if (mutatedDefSources != null) {
+                mutatedDefSources.clear();
+            }
+            return true;
+        } finally {
+            ws.clearResolvedRefs();
         }
-        c.lastDeformerKeyformEpoch = startDefKfEpoch;
-        c.lastMeshKeyformEpoch = startMeshKfEpoch;
-        c.lastGridMutationEpoch = startGridEpoch;
-        c.lastLocalMeshEpoch = startLocalMeshEpoch;
-        c.lastDirectLocalMeshEpoch = startDirectMeshEpoch;
-        c.lastLocalDeformerEpoch = startLocalDeformerEpoch;
-        if (mutatedDefSources != null) {
-            mutatedDefSources.clear();
-        }
-        return true;
     }
 
-    private boolean detectDirtyRootDeformers(
+    boolean detectDirtyRootDeformers(
             final EditModelTopologyCache c,
             final IdentityHashMap<Object, Boolean> activeEditSources,
             final boolean checkAllDefKeyforms,
             final IdentityHashMap<Object, Boolean> mutatedDefSources,
             final long startLocalDeformerEpoch,
-            final boolean[] rootDirty,
-            final boolean[] needsReinterp,
-            final boolean[] dirtyDef)
+            final EditSubtreeCompiledAccessors.HostOps acc,
+            final FrameWorkspace ws,
+            final int stamp)
             throws Throwable {
-        return detectDirtyRootDeformers(
-                c,
-                activeEditSources,
-                checkAllDefKeyforms,
-                mutatedDefSources,
-                startLocalDeformerEpoch,
-                h.acc,
-                rootDirty,
-                needsReinterp,
-                dirtyDef);
+        pruneUnselected(c.selectedDeformerBaselines, activeEditSources);
+        final boolean canPrune = isDeformerEpochGatingReady()
+                && c.unsupportedDeformerCount == 0
+                && c.missingChildDeformedFormCount == 0
+                && c.animatedDeformerCount == 0
+                && !checkAllDefKeyforms
+                && startLocalDeformerEpoch == c.lastLocalDeformerEpoch;
+        if (canPrune) {
+            deformerEpochFastPathHits.increment();
+            if (!activeEditSources.isEmpty()) {
+                for (final Object activeSrc : activeEditSources.keySet()) {
+                    final int[] indices = c.deformerIndicesBySource.get(activeSrc);
+                    if (indices == null) {
+                        continue;
+                    }
+                    for (final int i : indices) {
+                        if (!detectSingleDeformerDirty(
+                                c, i, activeEditSources, false, mutatedDefSources, acc, ws, stamp)) {
+                            return false;
+                        }
+                    }
+                }
+            }
+            if (mutatedDefSources != null && !mutatedDefSources.isEmpty()) {
+                for (final Object mutatedSrc : mutatedDefSources.keySet()) {
+                    if (activeEditSources.containsKey(mutatedSrc)) {
+                        continue;
+                    }
+                    final int[] indices = c.deformerIndicesBySource.get(mutatedSrc);
+                    if (indices == null) {
+                        continue;
+                    }
+                    for (final int i : indices) {
+                        if (!detectSingleDeformerDirty(
+                                c, i, activeEditSources, false, mutatedDefSources, acc, ws, stamp)) {
+                            return false;
+                        }
+                    }
+                }
+            }
+            return true;
+        }
+        deformerFullScanFallbacks.increment();
+        for (int i = 0; i < c.deformers.length; i++) {
+            if (!detectSingleDeformerDirty(
+                    c, i, activeEditSources, checkAllDefKeyforms, mutatedDefSources, acc, ws, stamp)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private boolean detectSingleDeformerDirty(
+            final EditModelTopologyCache c,
+            final int i,
+            final IdentityHashMap<Object, Boolean> activeEditSources,
+            final boolean checkAllDefKeyforms,
+            final IdentityHashMap<Object, Boolean> mutatedDefSources,
+            final EditSubtreeCompiledAccessors.HostOps acc,
+            final FrameWorkspace ws,
+            final int stamp)
+            throws Throwable {
+        final Object d = EditModelTopologyCache.deref(c.deformers[i]);
+        final Object src = EditModelTopologyCache.deref(c.deformerSources[i]);
+        if (d == null || src == null) {
+            return false;
+        }
+        if (acc.deformerGetAnimatedForm(d) != null || acc.deformerGetLocalAnimatedForm(d) != null) {
+            return false;
+        }
+        if (!c.isWarp[i] && !c.isRotation[i]) {
+            return false;
+        }
+        if (c.deformerParentIdx[i] >= 0 && acc.deformerGetDeformedForm(d) == null) {
+            return false;
+        }
+        final int srcVer = acc.sourceGetUpdateVersion(src);
+        final int copiedVer = acc.deformerGetCopiedUpdateVersion(d);
+        final boolean mutatedHook = mutatedDefSources != null && mutatedDefSources.containsKey(src);
+        final boolean checkKf = checkAllDefKeyforms || activeEditSources.containsKey(src) || mutatedHook;
+        final int kfStamp =
+                checkKf ? EditModelTopologyCache.computeKeyformVersionStamp(src, acc) : c.lastDefKeyformVersionStamp[i];
+        boolean versionOrKeyformChanged = mutatedHook
+                || srcVer != c.lastDefSourceUpdateVer[i]
+                || copiedVer != srcVer
+                || kfStamp != c.lastDefKeyformVersionStamp[i];
+
+        boolean formMutated = versionOrKeyformChanged || acc.deformerGetDirtyDeformedForm(d);
+        final Object form = acc.deformerGetInterpolatedForm(d);
+        if (!formMutated
+                && (!EditModelTopologyCache.matchesWeakRef(c.lastDefInterpForm[i], form)
+                        || (form != null && acc.formGetEditVersion(form) != c.lastDefInterpEditVer[i]))) {
+            formMutated = true;
+        }
+        if (!versionOrKeyformChanged && activeEditSources.containsKey(src)) {
+            final EditModelTopologyCache.SelectedDeformerBaseline sb = c.selectedDeformerBaselines.get(src);
+            if (sb == null) {
+                // First frame seeing this selected deformer evaluates its subtree once and records baseline.
+                versionOrKeyformChanged = true;
+                formMutated = true;
+            } else {
+                final int diff = sb.diff(src, form, c.isWarp[i], c.isRotation[i], h, fullArrayHashes);
+                if (diff == EditModelTopologyCache.SelectedDeformerBaseline.DIFF_KEYFORM) {
+                    versionOrKeyformChanged = true;
+                    formMutated = true;
+                } else if (diff == EditModelTopologyCache.SelectedDeformerBaseline.DIFF_LOCAL) {
+                    formMutated = true;
+                }
+            }
+        }
+        // Canvas edits can change descendant geometry without changing local forms or keyform versions.
+        final boolean refreshCanvas = c.lastEditing && c.isWarp[i] && activeEditSources.containsKey(src);
+        if (formMutated || refreshCanvas) {
+            final boolean reinterp = versionOrKeyformChanged
+                    || (h != null && !(boolean) h.updaterOptimizeUpdateParam.invokeExact(h.updaterInstance.get()));
+            ws.markRootDirty(i, stamp, reinterp);
+        }
+        return true;
     }
 
     boolean detectDirtyRootDeformers(
@@ -1166,64 +1337,117 @@ final class EditSubtreeCoordinator {
     }
 
     private static void propagateDeformerDirt(
-            final EditModelTopologyCache c, final boolean[] rootDirty, final boolean[] dirtyDef) {
-        final ArrayDeque<Integer> queue = new ArrayDeque<>();
-        for (int i = 0; i < rootDirty.length; i++) {
-            if (rootDirty[i]) {
-                queue.add(i);
-            }
-        }
-        while (!queue.isEmpty()) {
-            final int parent = queue.removeFirst();
+            final EditModelTopologyCache c, final FrameWorkspace ws, final int stamp) {
+        int head = 0;
+        while (head < ws.dirtyDefCount) {
+            final int parent = ws.dirtyDefList[head++];
             for (final int child : c.deformerChildren[parent]) {
-                if (!dirtyDef[child]) {
-                    dirtyDef[child] = true;
-                    queue.add(child);
-                }
+                ws.markDirtyDef(child, stamp);
             }
         }
     }
 
-    private boolean computeDirtyGlueClosure(
-            final EditModelTopologyCache c, final boolean[] dirtyMesh, final boolean[] dirtyGlue) throws Throwable {
-        boolean any = false;
-        final ArrayDeque<Integer> meshQueue = new ArrayDeque<>();
-        for (int g = 0; g < c.affecters.length; g++) {
-            final boolean ownDirty = c.isGlueDirty(g, h);
-            final int a = c.glueMeshAVisibleIdx[g];
-            final int b = c.glueMeshBVisibleIdx[g];
-            if (ownDirty || (a >= 0 && dirtyMesh[a]) || (b >= 0 && dirtyMesh[b])) {
-                dirtyGlue[g] = true;
-                any = true;
-                if (a >= 0) {
-                    meshQueue.add(a);
+    boolean computeDirtyGlueClosure(
+            final EditModelTopologyCache c,
+            final IdentityHashMap<Object, Boolean> activeEditSources,
+            final long startGlueMutationEpoch,
+            final long startGridEpoch,
+            final FrameWorkspace ws,
+            final int stamp)
+            throws Throwable {
+        return computeDirtyGlueClosure(c, activeEditSources, startGlueMutationEpoch, startGridEpoch, h.acc, ws, stamp);
+    }
+
+    boolean computeDirtyGlueClosure(
+            final EditModelTopologyCache c,
+            final IdentityHashMap<Object, Boolean> activeEditSources,
+            final long startGlueMutationEpoch,
+            final long startGridEpoch,
+            final EditSubtreeCompiledAccessors.HostOps acc,
+            final FrameWorkspace ws,
+            final int stamp)
+            throws Throwable {
+        final int[] meshQueue = ws.glueMeshQueue;
+        int qHead = 0;
+        int qTail = 0;
+        final boolean canPrune = isGlueEpochGatingReady()
+                && startGlueMutationEpoch == c.lastGlueMutationEpoch
+                && startGridEpoch == c.lastGridMutationEpoch;
+        if (canPrune) {
+            glueEpochFastPathHits.increment();
+            if (!activeEditSources.isEmpty()) {
+                for (final Object activeSrc : activeEditSources.keySet()) {
+                    final int[] indices = c.glueIndicesBySource.get(activeSrc);
+                    if (indices == null) {
+                        continue;
+                    }
+                    for (final int g : indices) {
+                        if (c.isGlueDirty(g, acc)) {
+                            ws.markDirtyGlue(g, stamp);
+                            final int a = c.glueMeshAVisibleIdx[g];
+                            final int b = c.glueMeshBVisibleIdx[g];
+                            if (a >= 0 && ws.glueMeshQueuedStamp[a] != stamp) {
+                                ws.glueMeshQueuedStamp[a] = stamp;
+                                meshQueue[qTail++] = a;
+                            }
+                            if (b >= 0 && ws.glueMeshQueuedStamp[b] != stamp) {
+                                ws.glueMeshQueuedStamp[b] = stamp;
+                                meshQueue[qTail++] = b;
+                            }
+                        }
+                    }
                 }
-                if (b >= 0) {
-                    meshQueue.add(b);
+            }
+            for (int k = 0; k < ws.dirtyMeshCount; k++) {
+                final int m = ws.dirtyMeshList[k];
+                if (ws.glueMeshQueuedStamp[m] != stamp) {
+                    ws.glueMeshQueuedStamp[m] = stamp;
+                    meshQueue[qTail++] = m;
+                }
+            }
+        } else {
+            glueFullScanFallbacks.increment();
+            for (int g = 0; g < c.affecters.length; g++) {
+                final boolean ownDirty = c.isGlueDirty(g, acc);
+                final int a = c.glueMeshAVisibleIdx[g];
+                final int b = c.glueMeshBVisibleIdx[g];
+                if (ownDirty
+                        || (a >= 0 && ws.dirtyMeshStamp[a] == stamp)
+                        || (b >= 0 && ws.dirtyMeshStamp[b] == stamp)) {
+                    ws.markDirtyGlue(g, stamp);
+                    if (a >= 0 && ws.glueMeshQueuedStamp[a] != stamp) {
+                        ws.glueMeshQueuedStamp[a] = stamp;
+                        meshQueue[qTail++] = a;
+                    }
+                    if (b >= 0 && ws.glueMeshQueuedStamp[b] != stamp) {
+                        ws.glueMeshQueuedStamp[b] = stamp;
+                        meshQueue[qTail++] = b;
+                    }
                 }
             }
         }
-        while (!meshQueue.isEmpty()) {
-            final int m = meshQueue.removeFirst();
+        while (qHead < qTail) {
+            final int m = meshQueue[qHead++];
             final int[] glues = c.meshGlueAdjacency[m];
             if (glues == null) {
                 continue;
             }
             for (final int g : glues) {
-                if (!dirtyGlue[g]) {
-                    dirtyGlue[g] = true;
+                if (ws.markDirtyGlue(g, stamp)) {
                     final int a = c.glueMeshAVisibleIdx[g];
                     final int b = c.glueMeshBVisibleIdx[g];
-                    if (a >= 0) {
-                        meshQueue.add(a);
+                    if (a >= 0 && ws.glueMeshQueuedStamp[a] != stamp) {
+                        ws.glueMeshQueuedStamp[a] = stamp;
+                        meshQueue[qTail++] = a;
                     }
-                    if (b >= 0) {
-                        meshQueue.add(b);
+                    if (b >= 0 && ws.glueMeshQueuedStamp[b] != stamp) {
+                        ws.glueMeshQueuedStamp[b] = stamp;
+                        meshQueue[qTail++] = b;
                     }
                 }
             }
         }
-        return any;
+        return ws.dirtyGlueCount > 0;
     }
 
     private void reinterpolateDeformer(
@@ -1607,21 +1831,213 @@ final class EditSubtreeCoordinator {
         return tail == count ? out : null;
     }
 
-    private static int[] collectTrueIndices(final boolean[] flags) {
-        int count = 0;
-        for (final boolean f : flags) {
-            if (f) {
-                count++;
+    static int collectDirtyIndicesInDagOrder(
+            final int[][] deformerChildren,
+            final int[] deformerParentIdx,
+            final int[] rootDirtyList,
+            final int rootDirtyCount,
+            final int[] dirtyDefStamp,
+            final int stamp,
+            final int expectedDirtyCount,
+            final int[] out) {
+        int head = 0;
+        int tail = 0;
+        for (int k = 0; k < rootDirtyCount; k++) {
+            final int i = rootDirtyList[k];
+            if (i < 0 || i >= dirtyDefStamp.length || dirtyDefStamp[i] != stamp) {
+                continue;
+            }
+            final int parent = i < deformerParentIdx.length ? deformerParentIdx[i] : -1;
+            if (parent >= 0 && parent < dirtyDefStamp.length && dirtyDefStamp[parent] == stamp) {
+                continue;
+            }
+            if (tail >= expectedDirtyCount || tail >= out.length) {
+                return -1;
+            }
+            out[tail++] = i;
+        }
+        while (head < tail) {
+            final int parent = out[head++];
+            if (parent >= deformerChildren.length) {
+                continue;
+            }
+            final int[] children = deformerChildren[parent];
+            if (children == null) {
+                continue;
+            }
+            for (final int child : children) {
+                if (child < 0 || child >= dirtyDefStamp.length || dirtyDefStamp[child] != stamp) {
+                    continue;
+                }
+                if (tail >= expectedDirtyCount || tail >= out.length) {
+                    // Duplicate child edge or a cycle: refuse instead of overflowing the array.
+                    return -1;
+                }
+                out[tail++] = child;
             }
         }
-        final int[] out = new int[count];
-        int k = 0;
-        for (int i = 0; i < flags.length; i++) {
-            if (flags[i]) {
-                out[k++] = i;
+        return tail == expectedDirtyCount ? tail : -1;
+    }
+
+    /** Per-thread lazily grown generational stamp and compact dirty-index workspace for zero-allocation steady frames. */
+    static final class FrameWorkspace {
+        int frameStamp;
+
+        int[] rootDirtyStamp = new int[0];
+        int[] needsReinterpStamp = new int[0];
+        int[] dirtyDefStamp = new int[0];
+        int[] dirtyMeshStamp = new int[0];
+        int[] dirtyGlueStamp = new int[0];
+        int[] glueMeshAddedStamp = new int[0];
+        int[] glueMeshQueuedStamp = new int[0];
+
+        int[] rootDirtyList = new int[0];
+        int rootDirtyCount;
+        int[] needsReinterpList = new int[0];
+        int needsReinterpCount;
+        int[] dirtyDefList = new int[0];
+        int dirtyDefCount;
+        int[] dirtyDefDagOrder = new int[0];
+        int dirtyDefDagCount;
+        int[] dirtyMeshList = new int[0];
+        int dirtyMeshCount;
+        int[] dirtyGlueList = new int[0];
+        int dirtyGlueCount;
+        int[] glueMeshQueue = new int[0];
+
+        Object[] resolvedDeformers = new Object[0];
+        int[] touchedResolvedDefSlots = new int[0];
+        int touchedResolvedDefCount;
+        Object[] resolvedDirtyMeshes = new Object[0];
+        Object[] resolvedDirtyMeshParents = new Object[0];
+        int resolvedDirtyMeshCount;
+
+        final ArrayList<Object> glueMeshesScratch = new ArrayList<>();
+        final ArrayList<Object> dirtyGluesScratch = new ArrayList<>();
+
+        int beginFrame(final int nDef, final int nMesh, final int nAff) {
+            ensureDeformerCapacity(nDef);
+            ensureMeshCapacity(nMesh);
+            ensureAffecterCapacity(nAff);
+            if (frameStamp == Integer.MAX_VALUE) {
+                Arrays.fill(rootDirtyStamp, 0);
+                Arrays.fill(needsReinterpStamp, 0);
+                Arrays.fill(dirtyDefStamp, 0);
+                Arrays.fill(dirtyMeshStamp, 0);
+                Arrays.fill(dirtyGlueStamp, 0);
+                Arrays.fill(glueMeshAddedStamp, 0);
+                Arrays.fill(glueMeshQueuedStamp, 0);
+                frameStamp = 0;
+            }
+            frameStamp++;
+            rootDirtyCount = 0;
+            needsReinterpCount = 0;
+            dirtyDefCount = 0;
+            dirtyDefDagCount = 0;
+            dirtyMeshCount = 0;
+            dirtyGlueCount = 0;
+            touchedResolvedDefCount = 0;
+            resolvedDirtyMeshCount = 0;
+            glueMeshesScratch.clear();
+            dirtyGluesScratch.clear();
+            return frameStamp;
+        }
+
+        void ensureDeformerCapacity(final int nDef) {
+            if (rootDirtyStamp.length < nDef) {
+                rootDirtyStamp = new int[nDef];
+                needsReinterpStamp = new int[nDef];
+                dirtyDefStamp = new int[nDef];
+                rootDirtyList = new int[nDef];
+                needsReinterpList = new int[nDef];
+                dirtyDefList = new int[nDef];
+                dirtyDefDagOrder = new int[nDef];
+                resolvedDeformers = new Object[nDef];
+                touchedResolvedDefSlots = new int[nDef];
             }
         }
-        return out;
+
+        void ensureMeshCapacity(final int nMesh) {
+            if (dirtyMeshStamp.length < nMesh) {
+                dirtyMeshStamp = new int[nMesh];
+                glueMeshAddedStamp = new int[nMesh];
+                glueMeshQueuedStamp = new int[nMesh];
+                dirtyMeshList = new int[nMesh];
+                glueMeshQueue = new int[nMesh];
+                resolvedDirtyMeshes = new Object[nMesh];
+                resolvedDirtyMeshParents = new Object[nMesh];
+            }
+        }
+
+        void ensureAffecterCapacity(final int nAff) {
+            if (dirtyGlueStamp.length < nAff) {
+                dirtyGlueStamp = new int[nAff];
+                dirtyGlueList = new int[nAff];
+            }
+        }
+
+        void markRootDirty(final int idx, final int stamp, final boolean reinterp) {
+            if (rootDirtyStamp[idx] != stamp) {
+                rootDirtyStamp[idx] = stamp;
+                rootDirtyList[rootDirtyCount++] = idx;
+            }
+            if (dirtyDefStamp[idx] != stamp) {
+                dirtyDefStamp[idx] = stamp;
+                dirtyDefList[dirtyDefCount++] = idx;
+            }
+            if (reinterp && needsReinterpStamp[idx] != stamp) {
+                needsReinterpStamp[idx] = stamp;
+                needsReinterpList[needsReinterpCount++] = idx;
+            }
+        }
+
+        boolean markDirtyDef(final int idx, final int stamp) {
+            if (dirtyDefStamp[idx] != stamp) {
+                dirtyDefStamp[idx] = stamp;
+                dirtyDefList[dirtyDefCount++] = idx;
+                return true;
+            }
+            return false;
+        }
+
+        boolean markDirtyMesh(final int idx, final int stamp) {
+            if (dirtyMeshStamp[idx] != stamp) {
+                dirtyMeshStamp[idx] = stamp;
+                dirtyMeshList[dirtyMeshCount++] = idx;
+                return true;
+            }
+            return false;
+        }
+
+        boolean markDirtyGlue(final int idx, final int stamp) {
+            if (dirtyGlueStamp[idx] != stamp) {
+                dirtyGlueStamp[idx] = stamp;
+                dirtyGlueList[dirtyGlueCount++] = idx;
+                return true;
+            }
+            return false;
+        }
+
+        void setResolvedDeformer(final int idx, final Object deformer) {
+            if (resolvedDeformers[idx] == null) {
+                touchedResolvedDefSlots[touchedResolvedDefCount++] = idx;
+            }
+            resolvedDeformers[idx] = deformer;
+        }
+
+        void clearResolvedRefs() {
+            for (int k = 0; k < touchedResolvedDefCount; k++) {
+                resolvedDeformers[touchedResolvedDefSlots[k]] = null;
+            }
+            touchedResolvedDefCount = 0;
+            for (int k = 0; k < resolvedDirtyMeshCount; k++) {
+                resolvedDirtyMeshes[k] = null;
+                resolvedDirtyMeshParents[k] = null;
+            }
+            resolvedDirtyMeshCount = 0;
+            glueMeshesScratch.clear();
+            dirtyGluesScratch.clear();
+        }
     }
 
     static final class MorphKeyEntry {

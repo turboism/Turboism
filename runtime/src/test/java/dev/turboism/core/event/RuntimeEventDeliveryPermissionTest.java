@@ -10,10 +10,16 @@ import dev.turboism.core.runtime.DefaultWorkBudgetPolicy;
 import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.core.runtime.work.PluginWorkExecutorRegistry;
 import dev.turboism.permissions.PermissionChecker;
+import dev.turboism.sdk.action.ActionInvocationEvent;
+import dev.turboism.sdk.config.PluginConfigChangedEvent;
 import dev.turboism.sdk.cubism.backup.BackupCompletedEvent;
+import dev.turboism.sdk.cubism.backup.BackupLifecycleEvent;
+import dev.turboism.sdk.cubism.event.EditorExitEvent;
 import dev.turboism.sdk.cubism.event.ParameterValueEvent;
+import dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.Parameter;
+import dev.turboism.sdk.event.CancellableEvent;
 import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.event.SubscribeEvent;
 import dev.turboism.sdk.permission.CubismPermissionException;
@@ -244,6 +250,180 @@ class RuntimeEventDeliveryPermissionTest {
 
         assertEquals(2.0F, transformed, "unauthorized subscriber must not transform");
         assertTrue(observed.isEmpty());
+    }
+
+    @Test
+    void broadCancellableEventSubscriberOnlyReceivesPermittedDomains() {
+        final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler());
+        final PluginEventBus configOnlyBus = new PluginEventBus(
+                broker,
+                broker.pluginOwner("dev.example.config.only"),
+                grantingOnly(PermissionIds.TURBOISM_EVENT_SUBSCRIBE, PermissionIds.TURBOISM_CONFIG_PLUGIN_WRITE));
+        final List<Class<?>> seen = new CopyOnWriteArrayList<>();
+        configOnlyBus.subscribe(CancellableEvent.class, event -> {
+            seen.add(event.getClass());
+            event.cancel("vetoed by config-only subscriber");
+        });
+
+        // Allowed: PluginConfigChangedEvent.Before
+        final var configVeto = broker.publishRuntimeCancellableScoped(PluginConfigChangedEvent.Before.class, () -> {
+            final var cb = PluginConfigChangedEvent.Before.openCallback(
+                    "dev.example.target", "config.json", java.util.Optional.empty());
+            return new RuntimeEventBroker.CancellableCallback() {
+                @Override
+                public CancellableEvent event() {
+                    return cb.event();
+                }
+
+                @Override
+                public void close() {
+                    cb.close();
+                }
+            };
+        });
+        assertTrue(configVeto.isPresent(), "config-write subscriber may veto config change");
+
+        // Denied: ProjectFileLifecycleEvent.BeforeVeto
+        final var projectOp = new dev.turboism.sdk.cubism.ProjectFileOperation(
+                dev.turboism.sdk.cubism.ProjectContentKind.MODEL,
+                dev.turboism.sdk.cubism.ProjectFileOperationType.SAVE,
+                java.util.Optional.empty(),
+                "ModelA",
+                java.util.Optional.empty());
+        final var projectVeto =
+                broker.publishRuntimeCancellableScoped(ProjectFileLifecycleEvent.BeforeVeto.class, () -> {
+                    final var cb = ProjectFileLifecycleEvent.BeforeVeto.openCallback(projectOp);
+                    return new RuntimeEventBroker.CancellableCallback() {
+                        @Override
+                        public CancellableEvent event() {
+                            return cb.event();
+                        }
+
+                        @Override
+                        public void close() {
+                            cb.close();
+                        }
+                    };
+                });
+        assertTrue(projectVeto.isEmpty(), "config-write subscriber must not receive project veto");
+
+        // Denied: EditorExitEvent.BeforeVeto
+        final var editorSnapshot = new dev.turboism.sdk.cubism.EditorLifecycleSnapshot("5.3.02", CLOCK.instant());
+        final var editorVeto = broker.publishRuntimeCancellableScoped(EditorExitEvent.BeforeVeto.class, () -> {
+            final var cb = EditorExitEvent.BeforeVeto.openCallback(editorSnapshot);
+            return new RuntimeEventBroker.CancellableCallback() {
+                @Override
+                public CancellableEvent event() {
+                    return cb.event();
+                }
+
+                @Override
+                public void close() {
+                    cb.close();
+                }
+            };
+        });
+        assertTrue(editorVeto.isEmpty(), "config-write subscriber must not receive editor exit veto");
+
+        // Denied: ActionInvocationEvent.BeforeVeto
+        final var actionVeto = broker.publishRuntimeCancellableScoped(ActionInvocationEvent.BeforeVeto.class, () -> {
+            final var cb = ActionInvocationEvent.BeforeVeto.openCallback(
+                    new ActionInvocationEvent("dev.example.p", "act.1", java.util.Optional.empty(), false, false));
+            return new RuntimeEventBroker.CancellableCallback() {
+                @Override
+                public CancellableEvent event() {
+                    return cb.event();
+                }
+
+                @Override
+                public void close() {
+                    cb.close();
+                }
+            };
+        });
+        assertTrue(actionVeto.isEmpty(), "config-write subscriber must not receive action veto");
+
+        // Denied: BackupLifecycleEvent.BeforeVeto
+        final var backupVeto = broker.publishRuntimeCancellableScoped(BackupLifecycleEvent.BeforeVeto.class, () -> {
+            final var cb = BackupLifecycleEvent.BeforeVeto.openCallback("backupNow");
+            return new RuntimeEventBroker.CancellableCallback() {
+                @Override
+                public CancellableEvent event() {
+                    return cb.event();
+                }
+
+                @Override
+                public void close() {
+                    cb.close();
+                }
+            };
+        });
+        assertTrue(backupVeto.isEmpty(), "config-write subscriber must not receive backup veto");
+
+        // Denied: ParameterValueEvent.Before (model intercept)
+        final var paramResult = broker.publishRuntimeCancellableTransform(
+                ParameterValueEvent.Before.class,
+                1.0F,
+                v -> {
+                    final var cb = ParameterValueEvent.Before.openCallback(new TestParameter(), 1.0F, v);
+                    return new RuntimeEventBroker.TransformCallback() {
+                        @Override
+                        public EventBus.TurboismEvent event() {
+                            return cb.event();
+                        }
+
+                        @Override
+                        public void close() {
+                            cb.close();
+                        }
+                    };
+                },
+                e -> ((ParameterValueEvent.Before) e).value(),
+                Float::isFinite);
+        assertFalse(paramResult.isCancelled(), "config-write subscriber must not receive model intercept veto");
+        assertEquals(List.of(PluginConfigChangedEvent.Before.class), seen);
+    }
+
+    @Test
+    void modelObserveWithoutProjectInterceptDoesNotReceiveProjectBeforeVeto() {
+        final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler());
+        final PluginEventBus observerBus = new PluginEventBus(
+                broker,
+                broker.pluginOwner("dev.example.observer"),
+                grantingOnly(
+                        PermissionIds.TURBOISM_EVENT_SUBSCRIBE,
+                        PermissionIds.TURBOISM_CUBISM_MODEL_OBSERVE,
+                        PermissionIds.TURBOISM_CUBISM_PROJECT_READ));
+        final AtomicBoolean received = new AtomicBoolean(false);
+        observerBus.subscribe(ProjectFileLifecycleEvent.class, event -> {
+            if (event instanceof ProjectFileLifecycleEvent.BeforeVeto veto) {
+                received.set(true);
+                veto.cancel("should never run");
+            }
+        });
+
+        final var projectOp = new dev.turboism.sdk.cubism.ProjectFileOperation(
+                dev.turboism.sdk.cubism.ProjectContentKind.MODEL,
+                dev.turboism.sdk.cubism.ProjectFileOperationType.OPEN,
+                java.util.Optional.empty(),
+                "ModelA",
+                java.util.Optional.empty());
+        final var veto = broker.publishRuntimeCancellableScoped(ProjectFileLifecycleEvent.BeforeVeto.class, () -> {
+            final var cb = ProjectFileLifecycleEvent.BeforeVeto.openCallback(projectOp);
+            return new RuntimeEventBroker.CancellableCallback() {
+                @Override
+                public CancellableEvent event() {
+                    return cb.event();
+                }
+
+                @Override
+                public void close() {
+                    cb.close();
+                }
+            };
+        });
+        assertTrue(veto.isEmpty());
+        assertFalse(received.get());
     }
 
     @Test
