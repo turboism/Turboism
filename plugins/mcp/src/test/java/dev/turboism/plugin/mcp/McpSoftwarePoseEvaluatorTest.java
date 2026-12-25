@@ -194,7 +194,7 @@ final class McpSoftwarePoseEvaluatorTest {
     }
 
     @Test
-    void reportsDiagnosticsForMorphKeysAndClippingMasks() {
+    void evaluatesMorphKeysAndClippingMasksWithoutUnimplementedDiagnostics() {
         var paramX = mockParameter("X", "guid-x", -1f, 1f, 0f, 0f);
         var warpWithMorph = mockWarpDeformer(
                 "warp-morph",
@@ -203,18 +203,25 @@ final class McpSoftwarePoseEvaluatorTest {
                 List.of(),
                 List.of(),
                 List.of(new WarpMorphSnapshot.Key(
-                        "guid-x", 1f, new WarpMorphSnapshot.Form("form-m", grid2x2(0f, 0f, 1000f, 1000f), 1.0f))));
+                        "guid-x", 1f, new WarpMorphSnapshot.Form("form-m", grid2x2(100f, 0f, 1100f, 1000f), 1.0f))));
         var maskedMesh = mockQuadArtMesh(
-                "mesh-masked", null, List.of(), List.of(), List.of(), 0xffff00ff, List.of(new ArtMeshId("mask-1")));
+                "mesh-masked",
+                "warp-morph",
+                List.of(),
+                List.of(),
+                List.of(),
+                0xffff00ff,
+                List.of(new ArtMeshId("mask-1")));
 
         var env = new TestEnv(List.of(paramX), List.of(warpWithMorph), List.of(maskedMesh));
         var snapshot = McpSoftwarePoseEvaluator.captureSnapshot(env.facade, env.render, null);
-        assertTrue(
-                snapshot.diagnostics().stream().anyMatch(d -> d.contains("warp-morph") && d.contains("morph")),
-                snapshot.diagnostics().toString());
-        assertTrue(
-                snapshot.diagnostics().stream().anyMatch(d -> d.contains("mesh-masked") && d.contains("clipping")),
-                snapshot.diagnostics().toString());
+        assertTrue(snapshot.diagnostics().isEmpty(), snapshot.diagnostics().toString());
+
+        var atZero = McpSoftwarePoseEvaluator.evaluatePose(snapshot, Map.of("X", 0f));
+        var atOne = McpSoftwarePoseEvaluator.evaluatePose(snapshot, Map.of("X", 1f));
+        assertEquals(1, atOne.size());
+        assertEquals(List.of("mask-1"), atOne.get(0).maskIds());
+        assertTrue(atOne.get(0).positions()[0] > atZero.get(0).positions()[0] + 50f);
     }
 
     @Test
