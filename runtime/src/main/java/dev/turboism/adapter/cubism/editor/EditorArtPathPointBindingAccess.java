@@ -17,6 +17,8 @@ import dev.turboism.mapping.verification.selector.EditorArtPathPointBindingSelec
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.model.ArtPathPointBinding;
 import dev.turboism.sdk.cubism.model.TriangleSurfacePoint;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -134,7 +136,7 @@ final class EditorArtPathPointBindingAccess {
         }
 
         final Object extension = getOrCreateExtension(current.source());
-        final Map<Object, Object> bindingMap = mutableBindingMap(extension);
+        final Map<?, ?> bindingMap = bindingMap(extension);
         final boolean hadPrevious = bindingMap.containsKey(pointGuid);
         final Object previousValue = bindingMap.get(pointGuid);
         final String action = "Turboism: Bind ArtPath Point to ArtMesh";
@@ -155,7 +157,7 @@ final class EditorArtPathPointBindingAccess {
                             Float.valueOf(surfacePoint.weight3()));
                     final Object bindingData = resolver.construct(
                             "cubism.editor-model.art-path-point-to-art-mesh-binding-data.create", targetMeshGuid, pit);
-                    bindingMap.put(pointGuid, bindingData);
+                    putBindingEntry(bindingMap, pointGuid, bindingData);
                 })
                 .verifyApplied(() -> readBindings(modelSource, current.source()).stream()
                         .filter(binding -> binding.pointIndex() == pointIndex)
@@ -164,7 +166,7 @@ final class EditorArtPathPointBindingAccess {
                         .orElse(false))
                 .compensate(() -> {
                     if (hadPrevious) {
-                        bindingMap.put(pointGuid, previousValue);
+                        putBindingEntry(bindingMap, pointGuid, previousValue);
                     } else {
                         bindingMap.remove(pointGuid);
                     }
@@ -203,7 +205,7 @@ final class EditorArtPathPointBindingAccess {
         if (extension == null) {
             return;
         }
-        final Map<Object, Object> bindingMap = mutableBindingMap(extension);
+        final Map<?, ?> bindingMap = bindingMap(extension);
         if (!bindingMap.containsKey(pointGuid)) {
             return;
         }
@@ -217,7 +219,7 @@ final class EditorArtPathPointBindingAccess {
                 .admit((edit, transactionLabel) -> admitExtensionUndo(edit, extension, action))
                 .mutate(() -> bindingMap.remove(pointGuid))
                 .verifyApplied(() -> !bindingMap.containsKey(pointGuid))
-                .compensate(() -> bindingMap.put(pointGuid, previousValue))
+                .compensate(() -> putBindingEntry(bindingMap, pointGuid, previousValue))
                 .restored(() -> bindingMap.containsKey(pointGuid))
                 .refresh(BINDING_REFRESH)
                 .build());
@@ -239,7 +241,7 @@ final class EditorArtPathPointBindingAccess {
         if (extension == null) {
             return;
         }
-        final Map<Object, Object> bindingMap = mutableBindingMap(extension);
+        final Map<?, ?> bindingMap = bindingMap(extension);
         if (bindingMap.isEmpty()) {
             return;
         }
@@ -255,7 +257,9 @@ final class EditorArtPathPointBindingAccess {
                 .verifyApplied(bindingMap::isEmpty)
                 .compensate(() -> {
                     bindingMap.clear();
-                    bindingMap.putAll(snapshot);
+                    for (Map.Entry<Object, Object> entry : snapshot.entrySet()) {
+                        putBindingEntry(bindingMap, entry.getKey(), entry.getValue());
+                    }
                 })
                 .restored(() -> bindingMap.size() == snapshot.size())
                 .refresh(BINDING_REFRESH)
@@ -400,9 +404,31 @@ final class EditorArtPathPointBindingAccess {
         return map;
     }
 
-    @SuppressWarnings("unchecked")
-    private Map<Object, Object> mutableBindingMap(final Object extension) {
-        return (Map<Object, Object>) bindingMap(extension);
+    private static final Method MAP_PUT = resolveMapPutMethod();
+
+    private static Method resolveMapPutMethod() {
+        try {
+            return Map.class.getMethod("put", Object.class, Object.class);
+        } catch (NoSuchMethodException e) {
+            throw new IllegalStateException("java.util.Map.put(Object, Object) is unavailable.", e);
+        }
+    }
+
+    private static void putBindingEntry(final Map<?, ?> map, final Object key, final Object value) {
+        try {
+            MAP_PUT.invoke(map, key, value);
+        } catch (InvocationTargetException e) {
+            final Throwable cause = e.getCause();
+            if (cause instanceof RuntimeException runtimeException) {
+                throw runtimeException;
+            }
+            if (cause instanceof Error error) {
+                throw error;
+            }
+            throw new IllegalStateException("Failed to update Editor ArtPath point-binding map.", cause);
+        } catch (IllegalAccessException e) {
+            throw new IllegalStateException("Failed to access Editor ArtPath point-binding map.", e);
+        }
     }
 
     private void admitExtensionUndo(final Object edit, final Object extension, final String action) {

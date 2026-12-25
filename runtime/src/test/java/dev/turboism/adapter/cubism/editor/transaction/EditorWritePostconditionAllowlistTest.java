@@ -39,6 +39,7 @@ class EditorWritePostconditionAllowlistTest {
     /** Every write that reads its result back, so a missing readback is visible as a site change. */
     private static final Set<String> READBACK_SITES = Set.of(
             "EditorAliasAccess#cubism.alias.write",
+            "EditorArtPathPointBindingAccess#cubism.art-path.point-binding",
             "EditorBackedCubismModelAccess#turboism.cubism.parameter.set-value",
             "EditorBackedCubismModelAccess#turboism.cubism.parameter.update-definition",
             "EditorDefaultKeyformLockAccess#cubism.model.set-default-keyform-locked",

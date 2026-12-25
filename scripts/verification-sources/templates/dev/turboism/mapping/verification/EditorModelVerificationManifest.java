@@ -10,6 +10,7 @@ import dev.turboism.mapping.verification.selector.EditorArtMeshMorphSelectorCont
 import dev.turboism.mapping.verification.selector.EditorArtPathAuthoringSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorArtPathBrushCatalogSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorArtPathKeyformSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorArtPathPointBindingSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorArtPathSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorAutoFaceWriteSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorAutoYureReadSelectorContract;
@@ -540,7 +541,10 @@ public final class EditorModelVerificationManifest {
                                                     EditorArtPathBrushCatalogSelectorContract.DETAIL_READ_ALIASES),
                                             union(
                                                     EditorArtPathBrushCatalogSelectorContract.WRITE_REQUIRED_ALIASES,
-                                                    EditorArtPathKeyformSelectorContract.COLOR_REQUIRED_ALIASES))))));
+                                                    union(
+                                                            EditorArtPathKeyformSelectorContract.COLOR_REQUIRED_ALIASES,
+                                                            EditorArtPathPointBindingSelectorContract
+                                                                    .REQUIRED_ALIASES)))))));
 
     /**
      * Declared type-relation selectors shared by every reviewed record: each
@@ -3116,7 +3120,9 @@ public final class EditorModelVerificationManifest {
                 union(
                         union(
                                 EditorArtPathSelectorContract.REQUIRED_ALIASES,
-                                EditorArtPathKeyformSelectorContract.COLOR_REQUIRED_ALIASES),
+                                union(
+                                        EditorArtPathKeyformSelectorContract.COLOR_REQUIRED_ALIASES,
+                                        EditorArtPathPointBindingSelectorContract.REQUIRED_ALIASES)),
                         union(
                                 EditorArtPathBrushCatalogSelectorContract.DETAIL_READ_ALIASES,
                                 EditorArtPathBrushCatalogSelectorContract.WRITE_REQUIRED_ALIASES)));
