@@ -13435,12 +13435,6 @@
         "template": 0
       }
     ],
-    "cubism.editor-model.animation.save-animation": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 0
-      }
-    ],
     "cubism.editor-model.resource-data.class": [
       {
         "versions": "5.0.00-5.3.05",
@@ -13448,12 +13442,6 @@
       }
     ],
     "cubism.editor-model.resource-data.custom-name": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 0
-      }
-    ],
-    "cubism.editor-model.resource-data.guid": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 0
@@ -13489,12 +13477,6 @@
         "template": 0
       }
     ],
-    "cubism.editor-model.resource-data.type-name": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 0
-      }
-    ],
     "cubism.editor-model.resource-entry.class": [
       {
         "versions": "5.0.00-5.3.05",
@@ -13502,12 +13484,6 @@
       }
     ],
     "cubism.editor-model.resource-entry.guid": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 0
-      }
-    ],
-    "cubism.editor-model.resource-entry.name": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 0
@@ -13556,12 +13532,6 @@
       }
     ],
     "cubism.editor-model.resource-group.create": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 0
-      }
-    ],
-    "cubism.editor-model.resource-group.guid": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 0
@@ -13627,18 +13597,6 @@
         "template": 3
       }
     ],
-    "cubism.editor-model.resource-manager.resource-group-list": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 0
-      }
-    ],
-    "cubism.editor-model.resource-manager.resource-ref-list": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 0
-      }
-    ],
     "cubism.editor-model.resource-manager.root-group": [
       {
         "versions": "5.0.00-5.3.05",
@@ -13675,19 +13633,7 @@
         "template": 0
       }
     ],
-    "cubism.editor-model.resource-ref.type-name": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 0
-      }
-    ],
     "cubism.editor-model.resource-ref.users": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 0
-      }
-    ],
-    "cubism.editor-model.scene-source.resource-manager": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 0

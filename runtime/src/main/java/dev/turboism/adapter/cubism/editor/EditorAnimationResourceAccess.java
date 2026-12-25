@@ -527,7 +527,7 @@ final class EditorAnimationResourceAccess {
         for (Object scene : scenes) {
             final String sceneGuid = guidText(core.resolver.invoke("cubism.editor-model.scene-source.guid", scene));
             final String sceneName =
-                    nonNullString(core.resolver.invoke("cubism.editor-model.scene-source.name", scene));
+                    nonNullString(core.resolver.invoke("cubism.editor-model.scene-source.scene-name", scene));
             final Object rootTrack = core.resolver.invoke("cubism.editor-model.scene-source.root-track", scene);
             indexTracks(rootTrack, sceneGuid, sceneName, index, 0);
         }

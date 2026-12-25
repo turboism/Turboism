@@ -300,7 +300,7 @@ class EditorAnimationResourceAccessTest {
             selectors.add(EditorTestFixtures.method(
                     "cubism.editor-model.scene-source.guid", FakeScene.class, "getGuid", "()Ljava/lang/String;"));
             selectors.add(EditorTestFixtures.method(
-                    "cubism.editor-model.scene-source.name", FakeScene.class, "getName", "()Ljava/lang/String;"));
+                    "cubism.editor-model.scene-source.scene-name", FakeScene.class, "getName", "()Ljava/lang/String;"));
             selectors.add(EditorTestFixtures.method(
                     "cubism.editor-model.scene-source.root-track",
                     FakeScene.class,
@@ -341,11 +341,6 @@ class EditorAnimationResourceAccessTest {
             selectors.add(StaticSelector.classSelector(
                     "cubism.editor-model.resource-data.class", EditorTestFixtures.internal(FakeResourceData.class)));
             selectors.add(EditorTestFixtures.method(
-                    "cubism.editor-model.resource-data.guid",
-                    FakeResourceData.class,
-                    "getGuid",
-                    "()Ljava/lang/String;"));
-            selectors.add(EditorTestFixtures.method(
                     "cubism.editor-model.resource-data.name",
                     FakeResourceData.class,
                     "getName",
@@ -374,11 +369,6 @@ class EditorAnimationResourceAccessTest {
                     "(Ljava/lang/String;)V"));
             selectors.add(StaticSelector.classSelector(
                     "cubism.editor-model.resource-group.class", EditorTestFixtures.internal(FakeResourceGroup.class)));
-            selectors.add(EditorTestFixtures.method(
-                    "cubism.editor-model.resource-group.guid",
-                    FakeResourceGroup.class,
-                    "getGuid",
-                    "()Ljava/lang/String;"));
             selectors.add(EditorTestFixtures.method(
                     "cubism.editor-model.resource-group.name",
                     FakeResourceGroup.class,

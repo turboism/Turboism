@@ -68,7 +68,7 @@ public enum EditorFileCommand {
      * Export the active animation document together with its linked resources into a self-contained
      * directory package or deterministic ZIP archive without UI dialogs.
      */
-    EXPORT_COLLECTED_ANIMATION(UserFileMode.WRITE, ReviewedVersions.since("5.0.00"));
+    EXPORT_COLLECTED_ANIMATION(UserFileMode.WRITE, Set.of());
 
     private final UserFileMode mode;
     private final Set<String> supportedVersions;

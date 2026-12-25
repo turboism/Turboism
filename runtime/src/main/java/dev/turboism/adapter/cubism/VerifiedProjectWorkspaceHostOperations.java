@@ -528,7 +528,7 @@ public final class VerifiedProjectWorkspaceHostOperations implements ProjectWork
         try {
             if (!resolver.authorizesFeature(
                     dev.turboism.mapping.verification.ProjectWorkspaceVerificationManifest.ADAPTER_SLICE_ID,
-                    "cubism.project.snapshot",
+                    "cubism.project.read",
                     dev.turboism.mapping.verification.ProjectWorkspaceVerificationManifest
                             .ANIMATION_RESOURCE_ALIASES)) {
                 return List.of();

@@ -1500,7 +1500,9 @@ public final class EditorModelVerificationManifest {
                 "cubism.editor-model.motion-sync.write",
                 EditorArtPathAuthoringSelectorContract.CAPABILITY_ID,
                 EditorParameterBindingWriteSelectorContract.ART_PATH_CAPABILITY_ID,
-                EditorParameterInterpolationSelectorContract.ART_PATH_CAPABILITY_ID);
+                EditorParameterInterpolationSelectorContract.ART_PATH_CAPABILITY_ID,
+                EditorAnimationResourceSelectorContract.READ_CAPABILITY_ID,
+                EditorAnimationResourceSelectorContract.WRITE_CAPABILITY_ID);
     }
 
     private static Set<String> cubism5_0_01Capabilities() {
@@ -3189,7 +3191,9 @@ public final class EditorModelVerificationManifest {
                                         EditorArtPathPointBindingSelectorContract.REQUIRED_ALIASES)),
                         union(
                                 EditorArtPathBrushCatalogSelectorContract.DETAIL_READ_ALIASES,
-                                EditorArtPathBrushCatalogSelectorContract.WRITE_REQUIRED_ALIASES)));
+                                union(
+                                        EditorArtPathBrushCatalogSelectorContract.WRITE_REQUIRED_ALIASES,
+                                        EditorAnimationResourceSelectorContract.WRITE_REQUIRED_ALIASES))));
     }
 
     private static Set<String> cubism5_0_01Aliases() {
