@@ -15,6 +15,13 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiFunction;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -406,6 +413,223 @@ final class SceneHandlerCacheBridgeTest {
                 assertEquals(2L, stats.get("hits"));
                 assertEquals(1L, stats.get("misses"));
                 assertEquals(1L, stats.get("observerFailures"));
+            }
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void steadyStateLookupsReuseSameImmutableListInstanceWithoutRebuilding() throws Exception {
+        try (HostFixture f = compileFixture()) {
+            try (SceneHandlerCacheBridge bridge = new SceneHandlerCacheBridge(f.loader)) {
+                bridge.install();
+                final Function<Object, Object> getFn =
+                        (Function<Object, Object>) System.getProperties().get(SceneHandlerCacheBridge.GET_PROPERTY);
+                final BiFunction<Object, Object, Object> putFn = (BiFunction<Object, Object, Object>)
+                        System.getProperties().get(SceneHandlerCacheBridge.PUT_PROPERTY);
+
+                final Object sceneRoot = f.newEntity(false, null);
+                final Object h1 = f.newMouseHandler();
+                final Object h2 = f.newMouseHandler();
+                final List<Object> mutableSource = new ArrayList<>(List.of(h1, h2));
+
+                putFn.apply(sceneRoot, mutableSource);
+                mutableSource.clear();
+
+                final List<Object> first = (List<Object>) getFn.apply(sceneRoot);
+                final List<Object> second = (List<Object>) getFn.apply(sceneRoot);
+                final List<Object> third = (List<Object>) getFn.apply(sceneRoot);
+
+                assertEquals(List.of(h1, h2), first);
+                assertSame(first, second);
+                assertSame(first, third);
+                assertThrows(UnsupportedOperationException.class, () -> first.add(f.newMouseHandler()));
+
+                final Object emptyScene = f.newEntity(false, null);
+                putFn.apply(emptyScene, new ArrayList<>());
+                final List<Object> emptyFirst = (List<Object>) getFn.apply(emptyScene);
+                final List<Object> emptySecond = (List<Object>) getFn.apply(emptyScene);
+                assertSame(List.of(), emptyFirst);
+                assertSame(emptyFirst, emptySecond);
+
+                final Map<String, Long> stats = bridge.snapshot();
+                assertEquals(5L, stats.get("lookups"));
+                assertEquals(5L, stats.get("hits"));
+                assertEquals(0L, stats.get("misses"));
+                assertEquals(0L, stats.get("observerFailures"));
+            }
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void switchingBetweenSceneGraphsRewarmsFastHitPath() throws Exception {
+        try (HostFixture f = compileFixture()) {
+            try (SceneHandlerCacheBridge bridge = new SceneHandlerCacheBridge(f.loader)) {
+                bridge.install();
+                final Function<Object, Object> getFn =
+                        (Function<Object, Object>) System.getProperties().get(SceneHandlerCacheBridge.GET_PROPERTY);
+                final BiFunction<Object, Object, Object> putFn = (BiFunction<Object, Object, Object>)
+                        System.getProperties().get(SceneHandlerCacheBridge.PUT_PROPERTY);
+
+                final Object sceneA = f.newEntity(false, null);
+                final Object sceneB = f.newEntity(false, null);
+                final Object hA = f.newMouseHandler();
+                final Object hB = f.newMouseHandler();
+
+                putFn.apply(sceneA, new ArrayList<>(List.of(hA)));
+                putFn.apply(sceneB, new ArrayList<>(List.of(hB)));
+
+                final List<Object> b1 = (List<Object>) getFn.apply(sceneB);
+                final List<Object> b2 = (List<Object>) getFn.apply(sceneB);
+                assertEquals(List.of(hB), b1);
+                assertSame(b1, b2);
+
+                final List<Object> a1 = (List<Object>) getFn.apply(sceneA);
+                final List<Object> a2 = (List<Object>) getFn.apply(sceneA);
+                assertEquals(List.of(hA), a1);
+                assertSame(a1, a2);
+
+                final List<Object> b3 = (List<Object>) getFn.apply(sceneB);
+                final List<Object> b4 = (List<Object>) getFn.apply(sceneB);
+                assertSame(b1, b3);
+                assertSame(b1, b4);
+
+                final Map<String, Long> stats = bridge.snapshot();
+                assertEquals(6L, stats.get("lookups"));
+                assertEquals(6L, stats.get("hits"));
+                assertEquals(0L, stats.get("misses"));
+                assertEquals(0L, stats.get("invalidations"));
+            }
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void deferredEntityFlushFallsBackFromFastHitForOverlayAndHandlerSubtree() throws Exception {
+        try (HostFixture f = compileFixture()) {
+            try (SceneHandlerCacheBridge bridge = new SceneHandlerCacheBridge(f.loader)) {
+                bridge.install();
+                final Function<Object, Object> getFn =
+                        (Function<Object, Object>) System.getProperties().get(SceneHandlerCacheBridge.GET_PROPERTY);
+                final BiFunction<Object, Object, Object> putFn = (BiFunction<Object, Object, Object>)
+                        System.getProperties().get(SceneHandlerCacheBridge.PUT_PROPERTY);
+                final Consumer<Object> invalidateFn =
+                        (Consumer<Object>) System.getProperties().get(SceneHandlerCacheBridge.INVALIDATE_PROPERTY);
+
+                final Object sceneRoot = f.newEntity(false, null);
+                final Object overlay = f.newEntity(false, null);
+                final Object mouseNode = f.newEntity(true, null);
+                final Object nestedParent = f.newEntity(false, mouseNode);
+                final Object handler = f.newMouseHandler();
+
+                putFn.apply(sceneRoot, new ArrayList<>(List.of(handler)));
+                final List<Object> initial = (List<Object>) getFn.apply(sceneRoot);
+                assertEquals(List.of(handler), initial);
+
+                // Non-handler overlay forces fallback from fast-hit, scans once, preserves cached list.
+                invalidateFn.accept(overlay);
+                assertEquals(0, f.scanCount(overlay));
+                final List<Object> afterOverlay = (List<Object>) getFn.apply(sceneRoot);
+                assertEquals(1, f.scanCount(overlay));
+                assertSame(initial, afterOverlay);
+                assertSame(initial, getFn.apply(sceneRoot));
+
+                // Handler-bearing subtree forces fallback from fast-hit and invalidates live cache.
+                invalidateFn.accept(nestedParent);
+                assertEquals(0, f.scanCount(nestedParent));
+                assertNull(getFn.apply(sceneRoot));
+                assertEquals(1, f.scanCount(nestedParent));
+
+                final Map<String, Long> stats = bridge.snapshot();
+                assertEquals(4L, stats.get("lookups"));
+                assertEquals(3L, stats.get("hits"));
+                assertEquals(1L, stats.get("misses"));
+                assertEquals(1L, stats.get("invalidations"));
+                assertEquals(1L, stats.get("skippedInvalidations"));
+                assertEquals(0L, stats.get("observerFailures"));
+            }
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void concurrentLookupsAndInvalidationsNeverReturnStaleListAfterInvalidation() throws Exception {
+        try (HostFixture f = compileFixture()) {
+            try (SceneHandlerCacheBridge bridge = new SceneHandlerCacheBridge(f.loader)) {
+                bridge.install();
+                final Function<Object, Object> getFn =
+                        (Function<Object, Object>) System.getProperties().get(SceneHandlerCacheBridge.GET_PROPERTY);
+                final BiFunction<Object, Object, Object> putFn = (BiFunction<Object, Object, Object>)
+                        System.getProperties().get(SceneHandlerCacheBridge.PUT_PROPERTY);
+                final Consumer<Object> invalidateFn =
+                        (Consumer<Object>) System.getProperties().get(SceneHandlerCacheBridge.INVALIDATE_PROPERTY);
+
+                final Object sceneRoot = f.newEntity(false, null);
+                final Object mouseNode = f.newEntity(true, null);
+                final Object nestedParent = f.newEntity(false, mouseNode);
+                final AtomicReference<Object> retiredHandler = new AtomicReference<>();
+                final AtomicBoolean running = new AtomicBoolean(true);
+                final AtomicReference<Throwable> readerFailure = new AtomicReference<>();
+                final CountDownLatch started = new CountDownLatch(2);
+
+                final ExecutorService pool = Executors.newFixedThreadPool(2);
+                try {
+                    final List<Future<?>> readers = new ArrayList<>();
+                    for (int t = 0; t < 2; t++) {
+                        readers.add(pool.submit(() -> {
+                            started.countDown();
+                            try {
+                                while (running.get()) {
+                                    final Object forbidden = retiredHandler.get();
+                                    final List<Object> result = (List<Object>) getFn.apply(sceneRoot);
+                                    if (result != null && forbidden != null && result.contains(forbidden)) {
+                                        readerFailure.compareAndSet(
+                                                null,
+                                                new AssertionError("Observed stale handler list after invalidation"));
+                                        running.set(false);
+                                        return;
+                                    }
+                                }
+                            } catch (final Throwable failure) {
+                                readerFailure.compareAndSet(null, failure);
+                                running.set(false);
+                            }
+                        }));
+                    }
+
+                    assertTrue(started.await(5L, TimeUnit.SECONDS));
+                    for (int round = 0; round < 150 && running.get(); round++) {
+                        final Object currentHandler = f.newMouseHandler();
+                        retiredHandler.set(null);
+                        putFn.apply(sceneRoot, List.of(currentHandler));
+                        assertEquals(List.of(currentHandler), getFn.apply(sceneRoot));
+                        Thread.yield();
+
+                        if ((round & 1) == 0) {
+                            invalidateFn.accept(currentHandler);
+                        } else {
+                            invalidateFn.accept(nestedParent);
+                            assertNull(getFn.apply(sceneRoot));
+                        }
+                        retiredHandler.set(currentHandler);
+                        assertNull(getFn.apply(sceneRoot));
+                        Thread.yield();
+                    }
+
+                    running.set(false);
+                    for (final Future<?> reader : readers) {
+                        reader.get(5L, TimeUnit.SECONDS);
+                    }
+                } finally {
+                    running.set(false);
+                    pool.shutdownNow();
+                }
+
+                assertNull(readerFailure.get(), () -> "Reader failed: " + readerFailure.get());
+                final Map<String, Long> stats = bridge.snapshot();
+                assertEquals(0L, stats.get("observerFailures"));
+                assertEquals(stats.get("lookups"), stats.get("hits") + stats.get("misses"));
             }
         }
     }
