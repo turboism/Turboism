@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.optimization.export;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.image.BufferedImage;
@@ -12,7 +13,12 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.Random;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ForkJoinPool;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 import kotlin.Unit;
@@ -226,6 +232,129 @@ final class EdgeAndDownscaleParityTest {
                     }
                 }
             }
+        }
+    }
+
+    @Test
+    void fastOpsSequentialModeMatchesParallelBitForBitAndSkipsForkJoinFanOut() throws Exception {
+        final Random random = new Random(TEST_SEED + 10);
+
+        // 1. DownscaleFastOp (above PARALLEL_PIXEL_THRESHOLD = 262_144, dstHeight >= 64)
+        final int dsSrcW = 1024;
+        final int dsSrcH = 512;
+        final int dsScale = 2;
+        final int dsDstW = dsSrcW / dsScale;
+        final int dsDstH = dsSrcH / dsScale;
+        final int[] dsSrc = new int[dsSrcW * dsSrcH];
+        for (int i = 0; i < dsSrc.length; i++) {
+            dsSrc[i] = random.nextInt();
+        }
+        final int[] dsParallel = new int[dsDstW * dsDstH];
+        final int[] dsSequential = new int[dsDstW * dsDstH];
+        DownscaleFastOp.downscaleBox(dsScale, dsSrc, dsSrcW, dsSrcH, dsParallel, dsDstW, dsDstH, 0, true, false);
+
+        // 2. EdgeExtendFastOp (width > COL_STRIP_WIDTH = 512 and pixels >= PARALLEL_PIXEL_THRESHOLD = 65_536)
+        final BufferedImage extendBase = createRandomArgbImage(1024, 128, random);
+        final BufferedImage extendParallel = copyArgb(extendBase);
+        final BufferedImage extendSequential = copyArgb(extendBase);
+        assertTrue(EdgeExtendFastOp.tryExtendEdgeColor(extendParallel, 8, null, true, false));
+
+        // 3. EdgeCleanFastOp (pixels >= PARALLEL_PIXEL_THRESHOLD = 65_536, both white and grey fill)
+        final BufferedImage cleanBase = createSparseAtlasImage(320, 260, random);
+        final int[] cleanSrc = pixelsOf(cleanBase);
+        final int[] cleanWhiteParallel = new int[cleanSrc.length];
+        final int[] cleanWhiteSequential = new int[cleanSrc.length];
+        final int[] cleanGreyParallel = new int[cleanSrc.length];
+        final int[] cleanGreySequential = new int[cleanSrc.length];
+        EdgeCleanFastOp.cleanPixels(cleanSrc, 320, 260, 3, false, cleanWhiteParallel, true, false);
+        EdgeCleanFastOp.cleanPixels(cleanSrc, 320, 260, 3, true, cleanGreyParallel, true, false);
+
+        // Execute all three ops with allowParallel=false inside an isolated ForkJoinPool.
+        // If any op invoked IntStream.parallel(), ForkJoinPool would fork subtasks and spawn > 1 worker.
+        final AtomicInteger createdWorkers = new AtomicInteger();
+        final ForkJoinPool.ForkJoinWorkerThreadFactory countingFactory = pool -> {
+            createdWorkers.incrementAndGet();
+            return ForkJoinPool.defaultForkJoinWorkerThreadFactory.newThread(pool);
+        };
+        final ForkJoinPool isolatedPool = new ForkJoinPool(4, countingFactory, null, false);
+        try {
+            isolatedPool
+                    .submit(() -> {
+                        final long stealsBefore = isolatedPool.getStealCount();
+                        DownscaleFastOp.downscaleBox(
+                                dsScale, dsSrc, dsSrcW, dsSrcH, dsSequential, dsDstW, dsDstH, 0, false, true);
+                        assertTrue(EdgeExtendFastOp.tryExtendEdgeColor(extendSequential, 8, null, false, true));
+                        EdgeCleanFastOp.cleanPixels(cleanSrc, 320, 260, 3, false, cleanWhiteSequential, false, true);
+                        EdgeCleanFastOp.cleanPixels(cleanSrc, 320, 260, 3, true, cleanGreySequential, false, true);
+                        assertEquals(
+                                stealsBefore,
+                                isolatedPool.getStealCount(),
+                                "allowParallel=false ops must not trigger additional work stealing");
+                    })
+                    .get();
+            assertEquals(
+                    1,
+                    createdWorkers.get(),
+                    "allowParallel=false ops must not fork parallel subtasks onto ForkJoinPool");
+        } finally {
+            isolatedPool.shutdownNow();
+        }
+
+        assertArrayEquals(dsParallel, dsSequential, "Downscale sequential output must match parallel bit-for-bit");
+        assertArrayEquals(
+                pixelsOf(extendParallel),
+                pixelsOf(extendSequential),
+                "EdgeExtend sequential output must match parallel bit-for-bit");
+        assertArrayEquals(
+                cleanWhiteParallel,
+                cleanWhiteSequential,
+                "EdgeClean white-fill sequential output must match parallel bit-for-bit");
+        assertArrayEquals(
+                cleanGreyParallel,
+                cleanGreySequential,
+                "EdgeClean grey-fill sequential output must match parallel bit-for-bit");
+    }
+
+    @Test
+    void fastOpsAbortCooperativelyWhenThreadIsInterrupted() throws Exception {
+        final Random random = new Random(TEST_SEED + 11);
+        final int[] dsSrc = new int[512 * 512];
+        Arrays.fill(dsSrc, 0xFF112233);
+        final int[] dsDst = new int[256 * 256];
+        Arrays.fill(dsDst, 0x12345678);
+
+        final BufferedImage extendImage = createRandomArgbImage(256, 256, random);
+        final int[] extendBefore = Arrays.copyOf(pixelsOf(extendImage), pixelsOf(extendImage).length);
+
+        final int[] cleanSrc = pixelsOf(createSparseAtlasImage(256, 256, random));
+        final int[] cleanDst = new int[cleanSrc.length];
+        Arrays.fill(cleanDst, 0x12345678);
+
+        final ExecutorService worker = Executors.newSingleThreadExecutor();
+        try {
+            worker.submit(() -> {
+                        Thread.currentThread().interrupt();
+                        DownscaleFastOp.downscaleBox(2, dsSrc, 512, 512, dsDst, 256, 256, 0, false, true);
+                        assertTrue(Thread.currentThread().isInterrupted(), "Downscale must preserve interrupt flag");
+                        assertEquals(0x12345678, dsDst[0], "Interrupted downscale must exit before writing dst");
+
+                        assertFalse(
+                                EdgeExtendFastOp.tryExtendEdgeColor(extendImage, 8, null, false, true),
+                                "Interrupted EdgeExtend must return false");
+                        assertTrue(Thread.currentThread().isInterrupted(), "EdgeExtend must preserve interrupt flag");
+                        assertArrayEquals(
+                                extendBefore,
+                                pixelsOf(extendImage),
+                                "Interrupted EdgeExtend must exit before mutating image");
+
+                        EdgeCleanFastOp.cleanPixels(cleanSrc, 256, 256, 3, false, cleanDst, false, true);
+                        assertTrue(Thread.currentThread().isInterrupted(), "EdgeClean must preserve interrupt flag");
+                        assertEquals(0x12345678, cleanDst[0], "Interrupted EdgeClean must exit before writing out");
+                        return null;
+                    })
+                    .get();
+        } finally {
+            worker.shutdownNow();
         }
     }
 
