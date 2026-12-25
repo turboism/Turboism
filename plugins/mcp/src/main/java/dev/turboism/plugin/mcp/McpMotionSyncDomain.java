@@ -12,16 +12,19 @@ import static dev.turboism.plugin.mcp.McpWriteResults.envelope;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.MotionSyncSettings;
+import dev.turboism.sdk.cubism.motionsync.MotionSyncService;
 import dev.turboism.sdk.ui.UserFileAccessService;
 import dev.turboism.sdk.ui.UserFileMode;
 import dev.turboism.sdk.ui.UserFileReadResult;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -42,15 +45,51 @@ final class McpMotionSyncDomain {
 
     static final String READ = "turboism.motion_sync.read";
     static final String APPLY = "turboism.motion_sync.apply";
+    static final String PRESETS = "turboism.motion_sync.presets";
+    static final String IO = "turboism.motion_sync.io";
+    static final String OW_PREVIEW = "turboism.motion_sync.ow_preview";
 
     static final String OP_REPLACE = "replace";
     static final String OP_BAKE = "bake";
+    static final String OP_PRESETS_LIST = "list";
+    static final String OP_PRESETS_GET = "get";
+    static final String OP_PRESETS_CREATE = "create";
+    static final String OP_PRESETS_RENAME = "rename";
+    static final String OP_PRESETS_DELETE = "delete";
+    static final String OP_PRESETS_EXPORT_XML = "export_xml";
+    static final String OP_PRESETS_EXPORT_JSON = "export_json";
+    static final String OP_PRESETS_SAVE = "save";
+    static final String OP_PRESETS_RESET = "reset";
+    static final String OP_IO_EXPORT_JSON = "export_json";
+    static final String OP_IO_IMPORT_JSON = "import_json";
+    static final String OP_OW_STATE = "state";
+    static final String OP_OW_LOAD_AUDIO = "load_audio";
+    static final String OP_OW_CONTROL = "control";
+    static final String OP_OW_ANALYZED_RESULT = "analyzed_result";
+
     private static final List<String> OPERATIONS = List.of(OP_REPLACE, OP_BAKE);
+    private static final List<String> PRESET_OPERATIONS = List.of(
+            OP_PRESETS_LIST,
+            OP_PRESETS_GET,
+            OP_PRESETS_CREATE,
+            OP_PRESETS_RENAME,
+            OP_PRESETS_DELETE,
+            OP_PRESETS_EXPORT_XML,
+            OP_PRESETS_EXPORT_JSON,
+            OP_PRESETS_SAVE,
+            OP_PRESETS_RESET);
+    private static final List<String> IO_OPERATIONS = List.of(OP_IO_EXPORT_JSON, OP_IO_IMPORT_JSON);
+    private static final List<String> OW_OPERATIONS =
+            List.of(OP_OW_STATE, OP_OW_LOAD_AUDIO, OP_OW_CONTROL, OP_OW_ANALYZED_RESULT);
+    private static final List<String> OW_CONTROL_ACTIONS =
+            List.of("RESTART", "RESUME", "STOP", "CLOSE_CLIP", "RESET_POSITION", "CLEAR", "SYNC_STATE");
 
     private static final int MAX_ID_LENGTH = 256;
     private static final int MAX_SETTINGS = 64;
     private static final int MAX_ITEMS = 128;
     private static final int MAX_AUDIO_BYTES = 64 * 1024 * 1024;
+    private static final int MAX_JSON_BYTES = 8 * 1024 * 1024;
+    private static final int MAX_XML_BYTES = 8 * 1024 * 1024;
     private static final Set<String> READ_KEYS = Set.of();
     private static final Set<String> APPLY_KEYS = Set.of(
             "expectedState",
@@ -62,26 +101,56 @@ final class McpMotionSyncDomain {
             "startFrame",
             "options",
             "target");
+    private static final Set<String> PRESETS_KEYS = Set.of(
+            "operation",
+            "idOrName",
+            "id",
+            "name",
+            "mapping",
+            "presetId",
+            "newName",
+            "presetIds",
+            "settings",
+            "outputGrantId");
+    private static final Set<String> IO_KEYS =
+            Set.of("expectedState", "operation", "outputGrantId", "inputGrantId", "json");
+    private static final Set<String> OW_PREVIEW_KEYS =
+            Set.of("operation", "audioGrantId", "action", "repeat", "selectedSettingId");
 
     private final UserFileAccessService userFiles;
     private final McpFileGrantDomain grants;
     private final McpExecutionBridge execution;
     private final Supplier<McpStoredAuthoringDomain.Context> contextSupplier;
+    private final Supplier<MotionSyncService> motionSyncSupplier;
 
     McpMotionSyncDomain(
             final UserFileAccessService userFiles,
             final McpFileGrantDomain grants,
             final McpExecutionBridge execution,
             final Supplier<McpStoredAuthoringDomain.Context> contextSupplier) {
+        this(userFiles, grants, execution, contextSupplier, MotionSyncService::unavailable);
+    }
+
+    McpMotionSyncDomain(
+            final UserFileAccessService userFiles,
+            final McpFileGrantDomain grants,
+            final McpExecutionBridge execution,
+            final Supplier<McpStoredAuthoringDomain.Context> contextSupplier,
+            final Supplier<MotionSyncService> motionSyncSupplier) {
         this.userFiles = Objects.requireNonNull(userFiles, "userFiles");
         this.grants = Objects.requireNonNull(grants, "grants");
         this.execution = Objects.requireNonNull(execution, "execution");
         this.contextSupplier = Objects.requireNonNull(contextSupplier, "contextSupplier");
+        this.motionSyncSupplier = Objects.requireNonNull(motionSyncSupplier, "motionSyncSupplier");
     }
 
     McpToolCatalog tools() {
+        final List<String> allVersions =
+                ReviewedVersions.since("5.0.00").stream().sorted().toList();
         final List<String> versions =
                 ReviewedVersions.since("5.1.00").stream().sorted().toList();
+        final List<String> analyzedVersions =
+                ReviewedVersions.since("5.2.00").stream().sorted().toList();
         return McpToolCatalog.of(List.of(
                 McpRegisteredTool.typed(
                         readDefinition(),
@@ -128,7 +197,145 @@ final class McpMotionSyncDomain {
                                                         + "Standalone animation-timeline Undo write (not modeling-transaction eligible: "
                                                         + "targets the animation scene ACEditMode rather than the modeling EditMode)."))),
                         execution,
-                        this::apply)));
+                        this::apply),
+                McpRegisteredTool.typed(
+                        presetsDefinition(),
+                        McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                        McpExecutionAffinity.UI_THREAD,
+                        false,
+                        McpVersionSupport.exact(
+                                "cubism.motionsync.presets",
+                                allVersions,
+                                List.of(
+                                        McpVersionSupport.OperationSupport.available(
+                                                OP_PRESETS_LIST,
+                                                McpOperationEffect.READ,
+                                                false,
+                                                McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                                allVersions,
+                                                "Lists built-in and user MotionSync presets."),
+                                        McpVersionSupport.OperationSupport.available(
+                                                OP_PRESETS_GET,
+                                                McpOperationEffect.READ,
+                                                false,
+                                                McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                                allVersions,
+                                                "Reads a single MotionSync preset by ID or display name."),
+                                        McpVersionSupport.OperationSupport.available(
+                                                OP_PRESETS_CREATE,
+                                                McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                                                false,
+                                                McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                                allVersions,
+                                                "Creates a user MotionSync preset and persists the external preset store."),
+                                        McpVersionSupport.OperationSupport.available(
+                                                OP_PRESETS_RENAME,
+                                                McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                                                false,
+                                                McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                                allVersions,
+                                                "Renames a MotionSync preset and persists the external preset store."),
+                                        McpVersionSupport.OperationSupport.available(
+                                                OP_PRESETS_DELETE,
+                                                McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                                                false,
+                                                McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                                allVersions,
+                                                "Deletes user MotionSync presets without confirmation dialogs while preserving defaults."),
+                                        McpVersionSupport.OperationSupport.available(
+                                                OP_PRESETS_EXPORT_XML,
+                                                McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                                                false,
+                                                McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                                allVersions,
+                                                "Exports merged MotionSync presets XML inline or through an authorized write grant."),
+                                        McpVersionSupport.OperationSupport.available(
+                                                OP_PRESETS_EXPORT_JSON,
+                                                McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                                                false,
+                                                McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                                allVersions,
+                                                "Exports supplied MotionSync settings in .motionsync3.json format inline or via write grant."),
+                                        McpVersionSupport.OperationSupport.available(
+                                                OP_PRESETS_SAVE,
+                                                McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                                                false,
+                                                McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                                allVersions,
+                                                "Persists user MotionSync presets to disk."),
+                                        McpVersionSupport.OperationSupport.available(
+                                                OP_PRESETS_RESET,
+                                                McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                                                false,
+                                                McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                                allVersions,
+                                                "Resets user MotionSync presets back to Cubism factory defaults."))),
+                        execution,
+                        this::presets),
+                McpRegisteredTool.typed(
+                        ioDefinition(),
+                        McpOperationEffect.UNDOABLE_WRITE,
+                        McpExecutionAffinity.UI_THREAD,
+                        true,
+                        McpVersionSupport.exact(
+                                "cubism.motionsync.io",
+                                allVersions,
+                                List.of(
+                                        McpVersionSupport.OperationSupport.available(
+                                                OP_IO_EXPORT_JSON,
+                                                McpOperationEffect.READ,
+                                                false,
+                                                McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                                allVersions,
+                                                "Exports active model MotionSync settings as standalone .motionsync3.json without MOC3 export."),
+                                        McpVersionSupport.OperationSupport.available(
+                                                OP_IO_IMPORT_JSON,
+                                                McpOperationEffect.UNDOABLE_WRITE,
+                                                true,
+                                                McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
+                                                allVersions,
+                                                "Imports standalone .motionsync3.json into the active model inside a modeling Undo transaction."))),
+                        execution,
+                        this::io),
+                McpRegisteredTool.typed(
+                        owPreviewDefinition(),
+                        McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                        McpExecutionAffinity.UI_THREAD,
+                        false,
+                        McpVersionSupport.exact(
+                                "cubism.motionsync.ow_preview",
+                                allVersions,
+                                List.of(
+                                        McpVersionSupport.OperationSupport.available(
+                                                OP_OW_STATE,
+                                                McpOperationEffect.READ,
+                                                false,
+                                                McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                                allVersions,
+                                                "Reads event-driven OWViewer OWData_MotionSync audio preview state."),
+                                        McpVersionSupport.OperationSupport.available(
+                                                OP_OW_LOAD_AUDIO,
+                                                McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                                                false,
+                                                McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                                allVersions,
+                                                "Loads an authorized WAV audio grant into OWData_MotionSync for live preview."),
+                                        McpVersionSupport.OperationSupport.available(
+                                                OP_OW_CONTROL,
+                                                McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                                                false,
+                                                McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                                allVersions,
+                                                "Controls OWData_MotionSync playback, repeat, and active setting selection."),
+                                        McpVersionSupport.OperationSupport.available(
+                                                OP_OW_ANALYZED_RESULT,
+                                                McpOperationEffect.READ,
+                                                false,
+                                                McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                                analyzedVersions,
+                                                "Reads structured OWData_MotionSync#getAnalyzedResult frame samples on Cubism 5.2.00+."))),
+                        execution,
+                        this::owPreview)));
     }
 
     private Map<String, Object> read(final Map<String, Object> args) {
@@ -694,5 +901,499 @@ final class McpMotionSyncDomain {
                         + "mutation. Requires a fresh expectedState token from turboism.motion_sync.read.",
                 inputSchema,
                 applyOutputSchema());
+    }
+
+    // -------------------------------------------------------------------------
+    // Presets tool (turboism.motion_sync.presets)
+    // -------------------------------------------------------------------------
+
+    private Map<String, Object> presets(final Map<String, Object> args) {
+        try {
+            if (!PRESETS_KEYS.containsAll(args.keySet())) {
+                throw new IllegalArgumentException("Unknown argument in motion_sync.presets");
+            }
+            final String operation = requiredText(args, "operation");
+            if (!PRESET_OPERATIONS.contains(operation)) {
+                throw new IllegalArgumentException("operation must be one of " + String.join(", ", PRESET_OPERATIONS));
+            }
+            final MotionSyncService service = motionSyncSupplier.get();
+            return switch (operation) {
+                case OP_PRESETS_LIST -> {
+                    final MotionSyncService.PresetCatalog catalog = service.listPresets();
+                    yield envelope(linked(
+                            entry("ok", true),
+                            entry("operation", operation),
+                            entry("available", catalog.available()),
+                            entry("hasCustomizedPresets", catalog.hasCustomizedPresets()),
+                            entry("presetCount", catalog.presets().size()),
+                            entry("presets", projectPresets(catalog.presets()))));
+                }
+                case OP_PRESETS_GET -> {
+                    final String idOrName = requiredText(args, "idOrName");
+                    final Optional<MotionSyncService.PresetEntry> found = service.preset(idOrName);
+                    final Map<String, Object> output = new LinkedHashMap<>();
+                    output.put("ok", true);
+                    output.put("operation", operation);
+                    output.put("found", found.isPresent());
+                    found.ifPresent(entry -> output.put("preset", projectPreset(entry)));
+                    yield envelope(Collections.unmodifiableMap(output));
+                }
+                case OP_PRESETS_CREATE -> {
+                    final String id = requiredText(args, "id");
+                    final String name = requiredText(args, "name");
+                    final Optional<MotionSyncSettings.Mapping> mapping = args.get("mapping") == null
+                            ? Optional.empty()
+                            : Optional.of(parseMapping(args.get("mapping")));
+                    final MotionSyncService.PresetEntry created =
+                            service.createPreset(new MotionSyncService.CreatePresetRequest(id, name, mapping));
+                    yield envelope(linked(
+                            entry("ok", true),
+                            entry("operation", operation),
+                            entry("undoEnvelope", "EXTERNAL_PRESET_STORE"),
+                            entry("preset", projectPreset(created))));
+                }
+                case OP_PRESETS_RENAME -> {
+                    final String presetId = requiredText(args, "presetId");
+                    final String newName = requiredText(args, "newName");
+                    final MotionSyncService.PresetEntry updated = service.renamePreset(presetId, newName);
+                    yield envelope(linked(
+                            entry("ok", true),
+                            entry("operation", operation),
+                            entry("undoEnvelope", "EXTERNAL_PRESET_STORE"),
+                            entry("preset", projectPreset(updated))));
+                }
+                case OP_PRESETS_DELETE -> {
+                    final List<String> ids = parseStringList(args.get("presetIds"), "presetIds");
+                    final MotionSyncService.DeletePresetsResult result = service.deletePresets(ids);
+                    yield envelope(linked(
+                            entry("ok", true),
+                            entry("operation", operation),
+                            entry("undoEnvelope", "EXTERNAL_PRESET_STORE"),
+                            entry("deletedIds", result.deletedIds()),
+                            entry("skippedDefaultIds", result.skippedDefaultIds())));
+                }
+                case OP_PRESETS_EXPORT_XML -> {
+                    final byte[] xmlBytes = service.exportPresetsXml();
+                    final String outputGrantId = optionalText(args, "outputGrantId", "");
+                    final Map<String, Object> output = new LinkedHashMap<>();
+                    output.put("ok", true);
+                    output.put("operation", operation);
+                    output.put("byteLength", xmlBytes.length);
+                    if (!outputGrantId.isBlank()) {
+                        writeAuthorizedBytes(outputGrantId, "xml", xmlBytes, MAX_XML_BYTES);
+                        output.put("undoEnvelope", "EXTERNAL_FILE_WRITE");
+                        output.put("writtenToGrant", true);
+                    } else {
+                        output.put("xml", new String(xmlBytes, StandardCharsets.UTF_8));
+                    }
+                    yield envelope(Collections.unmodifiableMap(output));
+                }
+                case OP_PRESETS_EXPORT_JSON -> {
+                    final List<MotionSyncSettings.Setting> settings = parseSettings(args.get("settings"));
+                    final MotionSyncService.MotionSyncJsonExportResult result = service.exportPresetsJson(settings);
+                    final String outputGrantId = optionalText(args, "outputGrantId", "");
+                    final Map<String, Object> output = new LinkedHashMap<>();
+                    output.put("ok", true);
+                    output.put("operation", operation);
+                    output.put("available", result.available());
+                    output.put("settingCount", result.settingCount());
+                    if (!outputGrantId.isBlank()) {
+                        writeAuthorizedBytes(outputGrantId, "json", result.utf8Bytes(), MAX_JSON_BYTES);
+                        output.put("undoEnvelope", "EXTERNAL_FILE_WRITE");
+                        output.put("writtenToGrant", true);
+                    } else {
+                        output.put("json", result.json());
+                    }
+                    yield envelope(Collections.unmodifiableMap(output));
+                }
+                case OP_PRESETS_SAVE -> {
+                    service.savePresets();
+                    yield envelope(linked(
+                            entry("ok", true),
+                            entry("operation", operation),
+                            entry("undoEnvelope", "EXTERNAL_PRESET_STORE")));
+                }
+                case OP_PRESETS_RESET -> {
+                    final MotionSyncService.PresetCatalog catalog = service.resetPresets();
+                    yield envelope(linked(
+                            entry("ok", true),
+                            entry("operation", operation),
+                            entry("undoEnvelope", "EXTERNAL_PRESET_STORE"),
+                            entry("available", catalog.available()),
+                            entry("hasCustomizedPresets", catalog.hasCustomizedPresets()),
+                            entry("presetCount", catalog.presets().size()),
+                            entry("presets", projectPresets(catalog.presets()))));
+                }
+                default -> throw new IllegalArgumentException("Unsupported presets operation: " + operation);
+            };
+        } catch (RuntimeException failure) {
+            return unsupportedError(failure);
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Standalone .motionsync3.json I/O tool (turboism.motion_sync.io)
+    // -------------------------------------------------------------------------
+
+    private Map<String, Object> io(final Map<String, Object> args) {
+        try {
+            if (!IO_KEYS.containsAll(args.keySet())) {
+                throw new IllegalArgumentException("Unknown argument in motion_sync.io");
+            }
+            final String operation = requiredText(args, "operation");
+            if (!IO_OPERATIONS.contains(operation)) {
+                throw new IllegalArgumentException("operation must be one of " + String.join(", ", IO_OPERATIONS));
+            }
+            final MotionSyncService service = motionSyncSupplier.get();
+            if (OP_IO_EXPORT_JSON.equals(operation)) {
+                final MotionSyncService.MotionSyncJsonExportResult result = service.exportMotionSyncJson();
+                final String outputGrantId = optionalText(args, "outputGrantId", "");
+                final Map<String, Object> output = new LinkedHashMap<>();
+                output.put("ok", true);
+                output.put("operation", operation);
+                output.put("available", result.available());
+                output.put("settingCount", result.settingCount());
+                if (!outputGrantId.isBlank()) {
+                    writeAuthorizedBytes(outputGrantId, "json", result.utf8Bytes(), MAX_JSON_BYTES);
+                    output.put("undoEnvelope", "EXTERNAL_FILE_WRITE");
+                    output.put("writtenToGrant", true);
+                } else {
+                    output.put("json", result.json());
+                }
+                return envelope(Collections.unmodifiableMap(output));
+            }
+            // OP_IO_IMPORT_JSON
+            final Map<String, Object> expectedState = parseOptionalBindingWave1State(args.get("expectedState"));
+            final McpStoredAuthoringDomain.Context active = contextSupplier.get();
+            if (!matchesOptionalBindingWave1State(expectedState, active.binding())) {
+                return unsupportedError(
+                        "STALE_STATE",
+                        "Document, model, or history state changed since expectedState was captured; "
+                                + "re-read motion_sync.read.");
+            }
+            final String inputGrantId = optionalText(args, "inputGrantId", "");
+            final byte[] jsonBytes;
+            if (!inputGrantId.isBlank()) {
+                jsonBytes = readAuthorizedBytes(inputGrantId, "json", MAX_JSON_BYTES);
+            } else if (args.get("json") instanceof String inlineJson && !inlineJson.isBlank()) {
+                jsonBytes = inlineJson.getBytes(StandardCharsets.UTF_8);
+            } else {
+                throw new IllegalArgumentException(
+                        "import_json requires either inputGrantId or a non-blank json payload.");
+            }
+            final MotionSyncService.MotionSyncJsonImportResult imported = service.importMotionSyncJson(jsonBytes);
+            final Map<String, Object> output = new LinkedHashMap<>();
+            output.put("ok", true);
+            output.put("operation", operation);
+            output.put("available", imported.available());
+            output.put("undoEnvelope", "STANDALONE_NATIVE_UNDO");
+            output.put("importedSettingCount", imported.importedSettingCount());
+            output.put(
+                    "settings",
+                    imported.settings() == null
+                            ? List.of()
+                            : projectSettings(imported.settings().settings()));
+            try {
+                output.put("state", contextSupplier.get().binding());
+            } catch (RuntimeException readbackFailure) {
+                output.put("readbackUnavailable", true);
+            }
+            return envelope(Collections.unmodifiableMap(output));
+        } catch (RuntimeException failure) {
+            return unsupportedError(failure);
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // OWViewer Audio Preview tool (turboism.motion_sync.ow_preview)
+    // -------------------------------------------------------------------------
+
+    private Map<String, Object> owPreview(final Map<String, Object> args) {
+        try {
+            if (!OW_PREVIEW_KEYS.containsAll(args.keySet())) {
+                throw new IllegalArgumentException("Unknown argument in motion_sync.ow_preview");
+            }
+            final String operation = requiredText(args, "operation");
+            if (!OW_OPERATIONS.contains(operation)) {
+                throw new IllegalArgumentException("operation must be one of " + String.join(", ", OW_OPERATIONS));
+            }
+            final MotionSyncService service = motionSyncSupplier.get();
+            return switch (operation) {
+                case OP_OW_STATE -> {
+                    final MotionSyncService.OwAudioPreviewState state = service.owAudioState();
+                    yield envelope(projectOwState(operation, null, state));
+                }
+                case OP_OW_LOAD_AUDIO -> {
+                    final String audioGrantId = requiredText(args, "audioGrantId");
+                    final byte[] wavBytes = readAuthorizedBytes(audioGrantId, "wav", MAX_AUDIO_BYTES);
+                    Path tempAudio = null;
+                    try {
+                        tempAudio = Files.createTempFile("turboism-ow-motionsync-", ".wav");
+                        Files.write(tempAudio, wavBytes);
+                        final MotionSyncService.OwAudioPreviewState updated = service.loadOwAudio(tempAudio);
+                        yield envelope(projectOwState(operation, "LIVE_PREVIEW_SESSION", updated));
+                    } catch (IOException io) {
+                        throw new IllegalStateException(
+                                "Failed to stage authorized WAV audio for OWViewer preview", io);
+                    } finally {
+                        if (tempAudio != null) {
+                            try {
+                                Files.deleteIfExists(tempAudio);
+                            } catch (IOException ignored) {
+                                // Best-effort cleanup of temp staging file.
+                            }
+                        }
+                    }
+                }
+                case OP_OW_CONTROL -> {
+                    final String rawAction = optionalText(args, "action", "");
+                    final MotionSyncService.OwAudioControlAction action = rawAction.isBlank()
+                            ? null
+                            : MotionSyncService.OwAudioControlAction.valueOf(rawAction.toUpperCase(Locale.ROOT));
+                    final Boolean repeat = args.get("repeat") instanceof Boolean b ? b : null;
+                    if (args.containsKey("repeat") && args.get("repeat") != null && repeat == null) {
+                        throw new IllegalArgumentException("repeat must be a boolean");
+                    }
+                    final String selectedSettingId = optionalText(args, "selectedSettingId", "");
+                    final MotionSyncService.OwAudioControlRequest request = new MotionSyncService.OwAudioControlRequest(
+                            action, repeat, selectedSettingId.isBlank() ? null : selectedSettingId);
+                    final MotionSyncService.OwAudioPreviewState updated = service.controlOwAudio(request);
+                    yield envelope(projectOwState(operation, "LIVE_PREVIEW_SESSION", updated));
+                }
+                case OP_OW_ANALYZED_RESULT -> {
+                    final MotionSyncService.OwAudioPreviewState state = service.owAudioState();
+                    final Optional<MotionSyncService.OwAnalyzedResult> analyzed =
+                            state.analyzedResultSupported() ? service.owAnalyzedResult() : Optional.empty();
+                    final Map<String, Object> output = new LinkedHashMap<>();
+                    output.put("ok", true);
+                    output.put("operation", operation);
+                    output.put("available", state.available());
+                    output.put("viewerOpen", state.viewerOpen());
+                    output.put("analyzedResultSupported", state.analyzedResultSupported());
+                    output.put("capabilityNote", state.capabilityNote());
+                    analyzed.ifPresent(res -> output.put("analyzedResult", projectAnalyzedResult(res)));
+                    yield envelope(Collections.unmodifiableMap(output));
+                }
+                default -> throw new IllegalArgumentException("Unsupported ow_preview operation: " + operation);
+            };
+        } catch (RuntimeException failure) {
+            return unsupportedError(failure);
+        }
+    }
+
+    private byte[] readAuthorizedBytes(final String grantId, final String extension, final int maxBytes) {
+        final String session = McpRequestRegistry.currentSessionId();
+        try (McpFileGrantDomain.Lease lease = grants.consume(session, grantId, UserFileMode.READ, extension)) {
+            final UserFileReadResult<byte[]> read =
+                    execution.stage(() -> userFiles.readBytesBounded(lease.handle(), maxBytes));
+            if (read == null || read.value().isEmpty() || read.truncated()) {
+                throw new IllegalArgumentException("Failed to read authorized " + extension + " payload");
+            }
+            return read.value().get();
+        }
+    }
+
+    private void writeAuthorizedBytes(
+            final String grantId, final String extension, final byte[] bytes, final int maxBytes) {
+        final String session = McpRequestRegistry.currentSessionId();
+        try (McpFileGrantDomain.Lease lease = grants.consume(session, grantId, UserFileMode.WRITE, extension)) {
+            execution.stage(() -> userFiles.writeBytesAtomicBounded(lease.handle(), bytes, maxBytes));
+        }
+    }
+
+    private static MotionSyncSettings.Mapping parseMapping(final Object raw) {
+        final Map<String, Object> mMap = asMap(raw, "mapping");
+        final MotionSyncSettings.SyncType syncType =
+                MotionSyncSettings.SyncType.valueOf(optionalText(mMap, "syncType", "CRI"));
+        final MotionSyncSettings.UseCaseType useCase =
+                MotionSyncSettings.UseCaseType.valueOf(optionalText(mMap, "useCase", "MOUTH"));
+        final List<MotionSyncSettings.CubismParameter> cubismParams =
+                parseCubismParameters(mMap.get("cubismParameters"));
+        final List<MotionSyncSettings.AudioParameter> audioParams = parseAudioParameters(mMap.get("audioParameters"));
+        final Map<String, MotionSyncSettings.MappingItem> mappingItems = parseMappingItems(mMap.get("mappingItems"));
+        return new MotionSyncSettings.Mapping(syncType, useCase, cubismParams, audioParams, mappingItems);
+    }
+
+    private static List<String> parseStringList(final Object raw, final String name) {
+        if (!(raw instanceof List<?> list) || list.size() > MAX_ITEMS) {
+            throw new IllegalArgumentException(name + " must be an array up to " + MAX_ITEMS + " entries");
+        }
+        final List<String> out = new ArrayList<>(list.size());
+        for (final Object item : list) {
+            if (!(item instanceof String text) || text.isBlank() || text.length() > MAX_ID_LENGTH) {
+                throw new IllegalArgumentException(name + " entries must be non-blank strings");
+            }
+            out.add(text);
+        }
+        return out;
+    }
+
+    private static List<Map<String, Object>> projectPresets(final List<MotionSyncService.PresetEntry> presets) {
+        final List<Map<String, Object>> rows = new ArrayList<>(presets.size());
+        for (final MotionSyncService.PresetEntry entry : presets) {
+            rows.add(projectPreset(entry));
+        }
+        return Collections.unmodifiableList(rows);
+    }
+
+    private static Map<String, Object> projectPreset(final MotionSyncService.PresetEntry entry) {
+        final Map<String, Object> map = new LinkedHashMap<>();
+        map.put("id", entry.id());
+        map.put("name", entry.name());
+        map.put("guid", entry.guid());
+        map.put("builtIn", entry.builtIn());
+        return Collections.unmodifiableMap(map);
+    }
+
+    private static Map<String, Object> projectOwState(
+            final String operation, final String undoEnvelope, final MotionSyncService.OwAudioPreviewState state) {
+        final Map<String, Object> output = new LinkedHashMap<>();
+        output.put("ok", true);
+        output.put("operation", operation);
+        if (undoEnvelope != null) {
+            output.put("undoEnvelope", undoEnvelope);
+        }
+        output.put("available", state.available());
+        output.put("viewerOpen", state.viewerOpen());
+        output.put("audioLoaded", state.audioLoaded());
+        output.put("audioFileName", state.audioFileName());
+        output.put("playing", state.playing());
+        output.put("repeat", state.repeat());
+        output.put("positionMicroSec", state.positionMicroSec());
+        output.put("selectedSettingId", state.selectedSettingId());
+        output.put("analyzedResultSupported", state.analyzedResultSupported());
+        output.put("capabilityNote", state.capabilityNote());
+        state.analyzedResult().ifPresent(res -> output.put("analyzedResult", projectAnalyzedResult(res)));
+        return Collections.unmodifiableMap(output);
+    }
+
+    private static Map<String, Object> projectAnalyzedResult(final MotionSyncService.OwAnalyzedResult result) {
+        final List<Map<String, Object>> samples =
+                new ArrayList<>(result.samples().size());
+        for (final MotionSyncService.OwAnalyzedFrameSample sample : result.samples()) {
+            samples.add(linked(
+                    entry("frameIndex", sample.frameIndex()), entry("parameterValues", sample.parameterValues())));
+        }
+        return linked(
+                entry("frameCount", result.frameCount()),
+                entry("empty", result.empty()),
+                entry("parameterIds", result.parameterIds()),
+                entry("samples", Collections.unmodifiableList(samples)));
+    }
+
+    private static Map<String, Object> presetsDefinition() {
+        final Map<String, Object> inputSchema = object(
+                linked(
+                        entry("operation", Map.of("type", "string", "enum", PRESET_OPERATIONS)),
+                        entry("idOrName", text(MAX_ID_LENGTH)),
+                        entry("id", text(MAX_ID_LENGTH)),
+                        entry("name", text(MAX_ID_LENGTH)),
+                        entry("mapping", Map.of("type", "object")),
+                        entry("presetId", text(MAX_ID_LENGTH)),
+                        entry("newName", text(MAX_ID_LENGTH)),
+                        entry("presetIds", Map.of("type", "array", "items", text(MAX_ID_LENGTH))),
+                        entry("settings", Map.of("type", "array", "items", Map.of("type", "object"))),
+                        entry("outputGrantId", text(MAX_ID_LENGTH))),
+                List.of("operation"));
+        final Map<String, Object> outputSchema = object(
+                linked(
+                        entry("ok", Map.of("type", "boolean")),
+                        entry("operation", Map.of("type", "string", "enum", PRESET_OPERATIONS)),
+                        entry("undoEnvelope", Map.of("type", "string")),
+                        entry("available", Map.of("type", "boolean")),
+                        entry("hasCustomizedPresets", Map.of("type", "boolean")),
+                        entry("presetCount", nonNegativeInteger()),
+                        entry("presets", Map.of("type", "array", "items", Map.of("type", "object"))),
+                        entry("found", Map.of("type", "boolean")),
+                        entry("preset", Map.of("type", "object")),
+                        entry("deletedIds", Map.of("type", "array", "items", text(MAX_ID_LENGTH))),
+                        entry("skippedDefaultIds", Map.of("type", "array", "items", text(MAX_ID_LENGTH))),
+                        entry("byteLength", nonNegativeInteger()),
+                        entry("settingCount", nonNegativeInteger()),
+                        entry("writtenToGrant", Map.of("type", "boolean")),
+                        entry("xml", Map.of("type", "string")),
+                        entry("json", Map.of("type", "string")),
+                        entry("error", Map.of("type", "string")),
+                        entry("message", Map.of("type", "string"))),
+                List.of("ok"));
+        return writeToolDefinition(
+                PRESETS,
+                "Manage MotionSync Presets",
+                "Lists, reads, creates, renames, deletes (preserving defaults without modal dialogs), "
+                        + "exports (XML/JSON), saves, and resets Cubism MotionSync presets via MotionSyncPresetManager.",
+                inputSchema,
+                outputSchema);
+    }
+
+    private static Map<String, Object> ioDefinition() {
+        final Map<String, Object> inputSchema = object(
+                linked(
+                        entry("expectedState", optionalBindingWave1Schema()),
+                        entry("operation", Map.of("type", "string", "enum", IO_OPERATIONS)),
+                        entry("outputGrantId", text(MAX_ID_LENGTH)),
+                        entry("inputGrantId", text(MAX_ID_LENGTH)),
+                        entry("json", Map.of("type", "string"))),
+                List.of("operation"));
+        final Map<String, Object> outputSchema = object(
+                linked(
+                        entry("ok", Map.of("type", "boolean")),
+                        entry("operation", Map.of("type", "string", "enum", IO_OPERATIONS)),
+                        entry("available", Map.of("type", "boolean")),
+                        entry("undoEnvelope", Map.of("type", "string")),
+                        entry("settingCount", nonNegativeInteger()),
+                        entry("importedSettingCount", nonNegativeInteger()),
+                        entry("writtenToGrant", Map.of("type", "boolean")),
+                        entry("json", Map.of("type", "string")),
+                        entry("settings", Map.of("type", "array", "items", settingSchema())),
+                        entry("state", optionalBindingWave1Schema()),
+                        entry("readbackUnavailable", Map.of("type", "boolean")),
+                        entry("error", Map.of("type", "string")),
+                        entry("message", Map.of("type", "string"))),
+                List.of("ok"));
+        return writeToolDefinition(
+                IO,
+                "Standalone MotionSync JSON Import and Export",
+                "Exports the active model's standalone .motionsync3.json without triggering a full MOC3 export "
+                        + "(operation='export_json') or imports standalone .motionsync3.json inside a modeling Undo "
+                        + "transaction (operation='import_json'). File I/O uses authorized UserFileAccessService grants.",
+                inputSchema,
+                outputSchema);
+    }
+
+    private static Map<String, Object> owPreviewDefinition() {
+        final Map<String, Object> inputSchema = object(
+                linked(
+                        entry("operation", Map.of("type", "string", "enum", OW_OPERATIONS)),
+                        entry("audioGrantId", text(MAX_ID_LENGTH)),
+                        entry("action", Map.of("type", "string", "enum", OW_CONTROL_ACTIONS)),
+                        entry("repeat", Map.of("type", "boolean")),
+                        entry("selectedSettingId", text(MAX_ID_LENGTH))),
+                List.of("operation"));
+        final Map<String, Object> outputSchema = object(
+                linked(
+                        entry("ok", Map.of("type", "boolean")),
+                        entry("operation", Map.of("type", "string", "enum", OW_OPERATIONS)),
+                        entry("undoEnvelope", Map.of("type", "string")),
+                        entry("available", Map.of("type", "boolean")),
+                        entry("viewerOpen", Map.of("type", "boolean")),
+                        entry("audioLoaded", Map.of("type", "boolean")),
+                        entry("audioFileName", Map.of("type", "string")),
+                        entry("playing", Map.of("type", "boolean")),
+                        entry("repeat", Map.of("type", "boolean")),
+                        entry("positionMicroSec", nonNegativeInteger()),
+                        entry("selectedSettingId", Map.of("type", "string")),
+                        entry("analyzedResultSupported", Map.of("type", "boolean")),
+                        entry("capabilityNote", Map.of("type", "string")),
+                        entry("analyzedResult", Map.of("type", "object")),
+                        entry("error", Map.of("type", "string")),
+                        entry("message", Map.of("type", "string"))),
+                List.of("ok"));
+        return writeToolDefinition(
+                OW_PREVIEW,
+                "Original Workflow Viewer MotionSync Audio Preview",
+                "Inspects and controls event-driven OWViewer OWData_MotionSync audio playback and analysis "
+                        + "(state, load_audio via authorized WAV grant, control, and 5.2.00+ analyzed_result).",
+                inputSchema,
+                outputSchema);
     }
 }
