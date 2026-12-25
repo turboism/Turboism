@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Fail-closed verification for one assembled Turboism product release."""
+
 from __future__ import annotations
 
 import argparse
@@ -37,10 +38,9 @@ def load_forbidden_cubism_jars() -> frozenset[str]:
 def verify_no_forbidden_cubism_jars(names: Iterable[str], context: str) -> None:
     """Reject Cubism runtime JAR basenames from a release payload or directory."""
     forbidden_names = load_forbidden_cubism_jars()
-    forbidden = sorted({
-        name for name in names
-        if PurePosixPath(name).name.lower() in forbidden_names
-    })
+    forbidden = sorted(
+        {name for name in names if PurePosixPath(name).name.lower() in forbidden_names}
+    )
     if forbidden:
         raise ValueError(f"{context} contains forbidden Cubism JAR(s): {forbidden}")
 
@@ -127,24 +127,29 @@ def release_artifacts(
     include_installer: bool = True,
 ) -> list[Path]:
     import sys
+
     module_root = str(Path(__file__).resolve().parent)
     if module_root not in sys.path:
         sys.path.insert(0, module_root)
     from turboism_release.channels import require_version
+
     require_version(version, channel)
     from turboism_release.artifact_layout import (
         DEVELOPER_PRIMARY,
         format_artifact_name,
         product_primary,
     )
+
     product_patterns = product_primary(dist, version)
     if not include_installer:
         # Pre-signing candidate builds skip the NSIS installer until the signing job packages receipts.
         product_patterns = tuple(
             pattern for pattern in product_patterns if not pattern.startswith("TurboismInstaller-")
         )
-    primary = [dist / format_artifact_name(name, version)
-               for name in (*product_patterns, *DEVELOPER_PRIMARY)]
+    primary = [
+        dist / format_artifact_name(name, version)
+        for name in (*product_patterns, *DEVELOPER_PRIMARY)
+    ]
     return sorted(primary + [path.with_name(path.name + ".sha256") for path in primary])
 
 
@@ -159,9 +164,7 @@ def verify_sdk_jar(path: Path, version: str, windows_stage: Path | None) -> None
     if not staged.is_file() or staged.is_symlink():
         raise ValueError(f"staged SDK library is missing or unsafe: {staged}")
     if sha256(staged) != sha256(path):
-        raise ValueError(
-            f"SDK artifact bytes differ from the shipped runtime library: {path}"
-        )
+        raise ValueError(f"SDK artifact bytes differ from the shipped runtime library: {path}")
 
 
 def verify_event_processor_jar(path: Path) -> None:
@@ -171,13 +174,9 @@ def verify_event_processor_jar(path: Path) -> None:
     with zipfile.ZipFile(path) as archive:
         names = set(archive.namelist())
         if processor_class not in names:
-            raise ValueError(
-                f"event-processor artifact lacks SubscribeEventProcessor: {path}"
-            )
+            raise ValueError(f"event-processor artifact lacks SubscribeEventProcessor: {path}")
         if service_entry not in names:
-            raise ValueError(
-                f"event-processor artifact lacks Processor service descriptor: {path}"
-            )
+            raise ValueError(f"event-processor artifact lacks Processor service descriptor: {path}")
         providers = [
             line.strip()
             for line in archive.read(service_entry).decode("utf-8").splitlines()
@@ -240,6 +239,7 @@ def verify(
         raise ValueError("release plugin roster is required")
     plugins = release_plugin_modules(release_plugins)
     from turboism_release.artifact_layout import legacy_layout
+
     if legacy_layout(dist, version):
         verify_zip(dist / f"turboism-{version}-thin.zip", version, full=False, plugins=plugins)
         verify_zip(dist / f"turboism-{version}-full.zip", version, full=True, plugins=plugins)
@@ -250,7 +250,9 @@ def verify(
     verify_event_processor_jar(dist / f"turboism-event-processor-{version}.jar")
     from turboism_release.artifact_layout import pep440_version
 
-    verify_python_sdk_wheel(dist / f"turboism_sdk-{pep440_version(version)}-py3-none-any.whl", version)
+    verify_python_sdk_wheel(
+        dist / f"turboism_sdk-{pep440_version(version)}-py3-none-any.whl", version
+    )
 
 
 COMPAT_SCRIPT_ENGINE_SCRIPT_MARKER = "# turboism-retired-script-engine-compatibility-shim"
@@ -288,9 +290,13 @@ def verify_optional_engine(dist: Path, version: str, windows_stage: Path | None 
         try:
             manifest = json.loads(standard.read("script-engine.json").decode("utf-8"))
         except (UnicodeError, ValueError) as failure:
-            raise ValueError("standard package contains invalid script-engine compatibility manifest") from failure
+            raise ValueError(
+                "standard package contains invalid script-engine compatibility manifest"
+            ) from failure
         if manifest != COMPAT_SCRIPT_ENGINE_MANIFEST:
-            raise ValueError("standard package contains invalid script-engine compatibility manifest")
+            raise ValueError(
+                "standard package contains invalid script-engine compatibility manifest"
+            )
         expected_shim = f"graal/lib/graal-host-{version}-turboism.jar"
         host_entries = [name for name in names if name.startswith("graal/lib/graal-host-")]
         if host_entries != [expected_shim]:
@@ -299,7 +305,9 @@ def verify_optional_engine(dist: Path, version: str, windows_stage: Path | None 
             with zipfile.ZipFile(io.BytesIO(standard.read(expected_shim))) as shim_jar:
                 manifest_text = shim_jar.read("META-INF/MANIFEST.MF").decode("utf-8")
         except (KeyError, UnicodeError, zipfile.BadZipFile) as failure:
-            raise ValueError("standard package contains invalid Graal host compatibility shim") from failure
+            raise ValueError(
+                "standard package contains invalid Graal host compatibility shim"
+            ) from failure
         if GRAAL_HOST_SHIM_MANIFEST_LINE not in manifest_text.replace("\r\n", "\n").splitlines():
             raise ValueError("standard package contains invalid Graal host compatibility shim")
 
@@ -314,7 +322,9 @@ def artifact_manifest(
     include_installer: bool = True,
 ) -> dict:
     """Return a deterministic manifest without writing into the release dist."""
-    verify(dist, version, release_plugins, windows_stage, channel, include_installer=include_installer)
+    verify(
+        dist, version, release_plugins, windows_stage, channel, include_installer=include_installer
+    )
     artifacts = []
     for path in release_artifacts(dist, version, channel, include_installer=include_installer):
         suffix = ".sha256" if path.name.endswith(".sha256") else path.suffix.lower()
@@ -325,12 +335,14 @@ def artifact_manifest(
             ".whl": "application/octet-stream",
             ".sha256": "text/plain",
         }[suffix]
-        artifacts.append({
-            "name": path.name,
-            "mediaType": media_type,
-            "size": path.stat().st_size,
-            "sha256": sha256(path),
-        })
+        artifacts.append(
+            {
+                "name": path.name,
+                "mediaType": media_type,
+                "size": path.stat().st_size,
+                "sha256": sha256(path),
+            }
+        )
     return {
         "format": "turboism.framework-artifacts",
         "schemaVersion": 1,
@@ -346,10 +358,16 @@ def write_manifest(path: Path, document: dict) -> None:
     temporary = Path(name)
     try:
         with os.fdopen(descriptor, "wb") as output:
-            output.write(json.dumps(
-                document, ensure_ascii=False, allow_nan=False,
-                separators=(",", ":"), sort_keys=True,
-            ).encode("utf-8") + b"\n")
+            output.write(
+                json.dumps(
+                    document,
+                    ensure_ascii=False,
+                    allow_nan=False,
+                    separators=(",", ":"),
+                    sort_keys=True,
+                ).encode("utf-8")
+                + b"\n"
+            )
             output.flush()
             os.fsync(output.fileno())
         os.replace(temporary, path)
@@ -363,14 +381,17 @@ def main() -> None:
     parser.add_argument("--channel", choices=["stable", "beta", "nightly"], default="stable")
     parser.add_argument("--dist", required=True, type=Path)
     parser.add_argument("--release-plugins", required=True, type=Path)
-    parser.add_argument("--windows-stage", type=Path,
-                        help="optional path to the Windows shared staging directory")
     parser.add_argument(
-        "--manifest-output", type=Path,
+        "--windows-stage", type=Path, help="optional path to the Windows shared staging directory"
+    )
+    parser.add_argument(
+        "--manifest-output",
+        type=Path,
         help="optional output outside dist for a deterministic framework artifact manifest",
     )
     parser.add_argument(
-        "--skip-installer", action="store_true",
+        "--skip-installer",
+        action="store_true",
         help="verify only the pre-signing ZIP and developer JARs without the NSIS installer",
     )
     args = parser.parse_args()

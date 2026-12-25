@@ -27,9 +27,7 @@ def git(*args: str) -> str:
 
 
 def snapshot(tag: str, core: str) -> Sections:
-    paths = git(
-        "ls-tree", "--name-only", tag, HISTORY, NOTES.format(core=core)
-    ).splitlines()
+    paths = git("ls-tree", "--name-only", tag, HISTORY, NOTES.format(core=core)).splitlines()
     if HISTORY in paths:
         data = json.loads(git("show", f"{tag}:{HISTORY}"))
         for release in data["releases"]:
@@ -65,15 +63,10 @@ def build() -> None:
         print("Using committed beta history in a shallow checkout.")
         return
     dates = dict(
-        line.split()
-        for line in git(*TAG_LIST).splitlines()
-        if TAG.fullmatch(line.split()[0])
+        line.split() for line in git(*TAG_LIST).splitlines() if TAG.fullmatch(line.split()[0])
     )
     existing = (
-        {
-            item["version"]: item
-            for item in json.loads(OUTPUT.read_text(encoding="utf-8"))
-        }
+        {item["version"]: item for item in json.loads(OUTPUT.read_text(encoding="utf-8"))}
         if OUTPUT.exists()
         else {}
     )
@@ -95,21 +88,16 @@ def build() -> None:
                 sections = delta(snapshot(tag, core), seen)
                 if not sections and previous:
                     subjects = git(*SUBJECTS, f"{previous}..{tag}").splitlines()
-                    sections = delta(
-                        {CHANGED: [{EN: title} for title in subjects]}, seen
-                    )
+                    sections = delta({CHANGED: [{EN: title} for title in subjects]}, seen)
                 existing[version] = {
                     "version": version,
                     "date": dates[tag],
-                    "previousVersion": previous
-                    and changelog.normalize_version(previous),
+                    "previousVersion": previous and changelog.normalize_version(previous),
                     "sections": sections,
                 }
         previous = tag
     versions = sorted(existing, key=cmp_to_key(changelog.compare_semver), reverse=True)
-    output = json.dumps(
-        [existing[key] for key in versions], ensure_ascii=False, indent=2
-    )
+    output = json.dumps([existing[key] for key in versions], ensure_ascii=False, indent=2)
     if not OUTPUT.exists() or OUTPUT.read_text(encoding="utf-8").strip() != output:
         OUTPUT.write_text(output + "\n", encoding="utf-8", newline="\n")
 

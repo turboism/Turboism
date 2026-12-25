@@ -1,4 +1,5 @@
 """Cubism version adaptation and static verification matrix package."""
+
 from __future__ import annotations
 
 from .artifacts import (

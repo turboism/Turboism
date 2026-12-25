@@ -12,6 +12,7 @@ status/result/triage are refreshed.
 Reads the queue database and evidence strictly read-only; never submits,
 cancels or retries jobs.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -25,7 +26,12 @@ from typing import Any
 import host_validation_queue as queue
 import host_validation_triage as triage
 
-LEDGER = Path(__file__).resolve().parents[2] / "validation" / "cubism-version-matrix" / "campaign-jobs.json"
+LEDGER = (
+    Path(__file__).resolve().parents[2]
+    / "validation"
+    / "cubism-version-matrix"
+    / "campaign-jobs.json"
+)
 SCOPE = "cov3 queue-synced terminal evidence"
 FINAL_STATES = frozenset({"succeeded", "failed", "timed_out", "blocked"})
 
@@ -46,8 +52,9 @@ def load_ledger(path: Path) -> dict[str, Any]:
 
 def write_ledger(path: Path, data: dict[str, Any]) -> None:
     text = json.dumps(data, indent=1, ensure_ascii=False) + "\n"
-    with tempfile.NamedTemporaryFile("w", dir=path.parent, delete=False,
-                                     encoding="utf-8") as stream:
+    with tempfile.NamedTemporaryFile(
+        "w", dir=path.parent, delete=False, encoding="utf-8"
+    ) as stream:
         stream.write(text)
         temp = Path(stream.name)
     temp.replace(path)
@@ -80,8 +87,11 @@ def result_object(row: dict[str, Any]) -> dict[str, Any]:
             "evidenceDir": relative_evidence_dir(row),
         }
     return {
-        "runId": "", "terminalState": row["state"],
-        "validationStatus": None, "exitCode": None, "cleanup": None,
+        "runId": "",
+        "terminalState": row["state"],
+        "validationStatus": None,
+        "exitCode": None,
+        "cleanup": None,
         "evidenceDir": "",
     }
 
@@ -115,8 +125,9 @@ def step_request_key(row: dict[str, Any], step: dict[str, Any]) -> str:
     return f"{row['request_key']}#{step['name']}"
 
 
-def build_step_entry(row: dict[str, Any], record: dict[str, Any],
-                     step: dict[str, Any]) -> dict[str, Any]:
+def build_step_entry(
+    row: dict[str, Any], record: dict[str, Any], step: dict[str, Any]
+) -> dict[str, Any]:
     """One ledger row per session step, recorded under the step's original
     task spec with viaSession pointing back at the session job."""
     entry: dict[str, Any] = {
@@ -131,15 +142,15 @@ def build_step_entry(row: dict[str, Any], record: dict[str, Any],
     }
     if step.get("durationMillis") is not None:
         entry["result"]["stepDurationMillis"] = step["durationMillis"]
-    if (row["state"] in FINAL_STATES and step["status"] != "PASS"
-            and record["category"] != "PASS"):
+    if row["state"] in FINAL_STATES and step["status"] != "PASS" and record["category"] != "PASS":
         entry["triage"] = triage_object(record)
     entry["scope"] = SCOPE
     return entry
 
 
-def merge_step_entry(entry: dict[str, Any], row: dict[str, Any],
-                     record: dict[str, Any], step: dict[str, Any]) -> bool:
+def merge_step_entry(
+    entry: dict[str, Any], row: dict[str, Any], record: dict[str, Any], step: dict[str, Any]
+) -> bool:
     """Refresh a session-step entry in place; returns True when changed."""
     changed = False
     status = "FINAL" if row["state"] in FINAL_STATES else "CANCELLED"
@@ -158,8 +169,7 @@ def merge_step_entry(entry: dict[str, Any], row: dict[str, Any],
     elif entry.get("result") != result:
         entry["result"] = result
         changed = True
-    if (row["state"] in FINAL_STATES and step["status"] != "PASS"
-            and record["category"] != "PASS"):
+    if row["state"] in FINAL_STATES and step["status"] != "PASS" and record["category"] != "PASS":
         triage = triage_object(record)
         if entry.get("triage") != triage:
             entry["triage"] = triage
@@ -172,13 +182,11 @@ def triage_object(record: dict[str, Any]) -> dict[str, Any]:
     return {
         "category": record["category"],
         "ruleId": record["ruleId"],
-        "signature": (
-            f"{signature['class']}: {signature['message']}" if signature else None),
+        "signature": (f"{signature['class']}: {signature['message']}" if signature else None),
     }
 
 
-def merge_entry(entry: dict[str, Any], row: dict[str, Any],
-                record: dict[str, Any]) -> bool:
+def merge_entry(entry: dict[str, Any], row: dict[str, Any], record: dict[str, Any]) -> bool:
     """Refresh queue-derived fields in place; returns True when changed."""
     changed = False
     status = "FINAL" if row["state"] in FINAL_STATES else "CANCELLED"
@@ -213,18 +221,26 @@ def merge_entry(entry: dict[str, Any], row: dict[str, Any],
     return changed
 
 
-def sync(ledger: dict[str, Any], rows: list[dict[str, Any]],
-         records: dict[str, dict[str, Any]],
-         *, jobs_root: Path | None = None,
-         prepared_root: Path | None = None) -> dict[str, int]:
+def sync(
+    ledger: dict[str, Any],
+    rows: list[dict[str, Any]],
+    records: dict[str, dict[str, Any]],
+    *,
+    jobs_root: Path | None = None,
+    prepared_root: Path | None = None,
+) -> dict[str, int]:
     by_job = {entry.get("jobId"): entry for entry in ledger["jobs"] if entry.get("jobId")}
     by_key = {entry.get("requestKey"): entry for entry in ledger["jobs"] if entry.get("requestKey")}
     stats = {"added": 0, "updated": 0, "unchanged": 0, "skipped": 0}
     for row in rows:
         record = records[row["job_id"]]
-        steps = (triage.session_steps(
-            row, jobs_root=jobs_root, prepared_root=prepared_root,
-            validation_root=None) if jobs_root is not None else [])
+        steps = (
+            triage.session_steps(
+                row, jobs_root=jobs_root, prepared_root=prepared_root, validation_root=None
+            )
+            if jobs_root is not None
+            else []
+        )
         if steps:
             # A session job maps back to one ledger row per probe step.
             for step in steps:
@@ -250,17 +266,20 @@ def sync(ledger: dict[str, Any], rows: list[dict[str, Any]],
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Idempotently merge terminal queue outcomes and triage into campaign-jobs.json")
+        description="Idempotently merge terminal queue outcomes and triage into campaign-jobs.json"
+    )
     parser.add_argument("--ledger", default=str(LEDGER))
     parser.add_argument("--queue-db", default=str(queue.account_root() / "queue.sqlite3"))
     parser.add_argument("--rules", default=None)
     select = parser.add_mutually_exclusive_group()
     select.add_argument("--job", action="append", dest="jobs", metavar="JOB_ID")
     select.add_argument("--request-key-prefix", metavar="PREFIX")
-    select.add_argument("--all-terminal", action="store_true",
-                        help="sync every terminal job (default)")
-    parser.add_argument("--dry-run", action="store_true",
-                        help="print the planned diff without writing the ledger")
+    select.add_argument(
+        "--all-terminal", action="store_true", help="sync every terminal job (default)"
+    )
+    parser.add_argument(
+        "--dry-run", action="store_true", help="print the planned diff without writing the ledger"
+    )
     parser.add_argument("--json", action="store_true")
     return parser
 
@@ -270,32 +289,39 @@ def main(argv: list[str] | None = None) -> int:
     database, ledger_path = Path(args.queue_db), Path(args.ledger)
     root = database.parent
     rules = triage.load_rules(Path(args.rules) if args.rules else None)
-    rows = triage.iter_rows(database, job_ids=args.jobs,
-                            request_key_prefix=args.request_key_prefix,
-                            terminal_only=not args.jobs and not args.request_key_prefix)
+    rows = triage.iter_rows(
+        database,
+        job_ids=args.jobs,
+        request_key_prefix=args.request_key_prefix,
+        terminal_only=not args.jobs and not args.request_key_prefix,
+    )
     if not rows:
         print("no matching jobs", file=sys.stderr)
         return 1
     jobs_root, prepared_root = root / "jobs", root / "prepared"
-    records = {row["job_id"]: triage.triage_row(
-        row, rules, jobs_root=jobs_root, prepared_root=prepared_root,
-        validation_root=None) for row in rows}
+    records = {
+        row["job_id"]: triage.triage_row(
+            row, rules, jobs_root=jobs_root, prepared_root=prepared_root, validation_root=None
+        )
+        for row in rows
+    }
     ledger = load_ledger(ledger_path)
     before = json.dumps(ledger, indent=1, ensure_ascii=False)
-    stats = sync(ledger, rows, records,
-                 jobs_root=jobs_root, prepared_root=prepared_root)
+    stats = sync(ledger, rows, records, jobs_root=jobs_root, prepared_root=prepared_root)
     after = json.dumps(ledger, indent=1, ensure_ascii=False)
     if args.dry_run:
-        for line in difflib.unified_diff(before.splitlines(), after.splitlines(),
-                                         lineterm="", n=1):
+        for line in difflib.unified_diff(before.splitlines(), after.splitlines(), lineterm="", n=1):
             print(line)
         print(json.dumps({"dryRun": True, **stats}))
         return 0
     if stats["added"] or stats["updated"]:
         write_ledger(ledger_path, ledger)
-    print(json.dumps(stats) if args.json else
-          f"ledger: +{stats['added']} added, {stats['updated']} updated, "
-          f"{stats['unchanged']} unchanged")
+    print(
+        json.dumps(stats)
+        if args.json
+        else f"ledger: +{stats['added']} added, {stats['updated']} updated, "
+        f"{stats['unchanged']} unchanged"
+    )
     return 0
 
 

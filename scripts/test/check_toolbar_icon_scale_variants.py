@@ -10,6 +10,7 @@ needs no Pillow and no host. Every problem is reported at once, with the file an
 
 Usage: check_toolbar_icon_scale_variants.py [repo-root]
 """
+
 from __future__ import annotations
 
 import json
@@ -36,7 +37,7 @@ def png_size(path: Path) -> tuple[int, int] | None:
         return None
     if len(header) < PNG_HEADER_BYTES or not header.startswith(PNG_SIGNATURE):
         return None
-    width, height = struct.unpack(">II", header[PNG_WIDTH_OFFSET:PNG_HEIGHT_OFFSET + 4])
+    width, height = struct.unpack(">II", header[PNG_WIDTH_OFFSET : PNG_HEIGHT_OFFSET + 4])
     return width, height
 
 
@@ -47,7 +48,9 @@ def mesh_toolbar_plugins(root: Path) -> list[Path]:
         try:
             meta = json.loads(descriptor.read_text(encoding="utf-8"))
         except (OSError, ValueError) as failure:
-            raise SystemExit(f"FAIL: cannot read plugin descriptor {descriptor}: {failure}") from failure
+            raise SystemExit(
+                f"FAIL: cannot read plugin descriptor {descriptor}: {failure}"
+            ) from failure
         permissions = [entry.get("id") for entry in meta.get("permissions") or []]
         if MESH_TOOLBAR_PERMISSION in permissions:
             plugins.append(descriptor.parents[5])
@@ -73,7 +76,9 @@ def missing_variants(icon: Path) -> list[str]:
             continue
         actual = png_size(variant)
         if actual != expected:
-            problems.append(f"{variant}: expected {expected[0]}x{expected[1]} pixels for {percent}%, got {actual}")
+            problems.append(
+                f"{variant}: expected {expected[0]}x{expected[1]} pixels for {percent}%, got {actual}"
+            )
     return problems
 
 
@@ -89,7 +94,10 @@ def main(argv: list[str]) -> int:
             checked += 1
             problems.extend(missing_variants(icon))
     if problems:
-        print("FAIL: mesh-toolbar icons must ship 40, 48, 56 and 64 pixel scale variants", file=sys.stderr)
+        print(
+            "FAIL: mesh-toolbar icons must ship 40, 48, 56 and 64 pixel scale variants",
+            file=sys.stderr,
+        )
         for problem in problems:
             print(f"  {problem}", file=sys.stderr)
         return 1

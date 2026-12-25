@@ -20,6 +20,7 @@ Protocol (markers stream live into turboism-home/logs/runtime/*/turboism-*.log):
 
 Usage: uinput-assisted-ui.py <queue-dir>
 """
+
 import glob
 import os
 import re
@@ -61,8 +62,7 @@ def log(msg):
 
 
 def find_log():
-    files = glob.glob(
-        os.path.join(QUEUE, "turboism-home/logs/runtime/*/turboism-*.log"))
+    files = glob.glob(os.path.join(QUEUE, "turboism-home/logs/runtime/*/turboism-*.log"))
     return max(files, key=os.path.getmtime) if files else None
 
 
@@ -84,8 +84,11 @@ def pointer_pos():
     try:
         out = subprocess.run(
             ["xdotool", "getmouselocation", "--shell"],
-            capture_output=True, text=True, timeout=3,
-            env={**os.environ, "DISPLAY": ":0"}).stdout
+            capture_output=True,
+            text=True,
+            timeout=3,
+            env={**os.environ, "DISPLAY": ":0"},
+        ).stdout
         mx = re.search(r"^X=(\d+)", out, re.M)
         my = re.search(r"^Y=(\d+)", out, re.M)
         if mx and my:
@@ -139,8 +142,11 @@ def window_at(x, y):
     try:
         out = subprocess.run(
             ["xdotool", "getmouselocation", "--shell"],
-            capture_output=True, text=True, timeout=3,
-            env={**os.environ, "DISPLAY": ":0"}).stdout
+            capture_output=True,
+            text=True,
+            timeout=3,
+            env={**os.environ, "DISPLAY": ":0"},
+        ).stdout
         m = re.search(r"^WINDOW=(\d+)", out, re.M)
         pos_w = int(m.group(1)) if m else None
     except Exception:
@@ -150,10 +156,17 @@ def window_at(x, y):
 
 def cubism_window():
     try:
-        out = subprocess.run(
-            ["xdotool", "search", "--name", "Live2D Cubism Editor"],
-            capture_output=True, text=True, timeout=3,
-            env={**os.environ, "DISPLAY": ":0"}).stdout.strip().split()
+        out = (
+            subprocess.run(
+                ["xdotool", "search", "--name", "Live2D Cubism Editor"],
+                capture_output=True,
+                text=True,
+                timeout=3,
+                env={**os.environ, "DISPLAY": ":0"},
+            )
+            .stdout.strip()
+            .split()
+        )
         return int(out[0]) if out else None
     except Exception:
         return None
@@ -161,9 +174,12 @@ def cubism_window():
 
 def activate(wid):
     if wid:
-        subprocess.run(["xdotool", "windowactivate", "--sync", str(wid)],
-                       capture_output=True, timeout=4,
-                       env={**os.environ, "DISPLAY": ":0"})
+        subprocess.run(
+            ["xdotool", "windowactivate", "--sync", str(wid)],
+            capture_output=True,
+            timeout=4,
+            env={**os.environ, "DISPLAY": ":0"},
+        )
 
 
 OFF_X, OFF_Y = 4, 10  # fallback until calibrated
@@ -208,8 +224,7 @@ def calibrate(log_path, cw):
             break
     OFF_X, OFF_Y = minx - ax, miny - ay
     calibrated = True
-    log(f"calibrated: X rect {minx},{miny}..{maxx},{maxy} "
-        f"awt={ax},{ay} off={OFF_X},{OFF_Y}")
+    log(f"calibrated: X rect {minx},{miny}..{maxx},{maxy} awt={ax},{ay} off={OFF_X},{OFF_Y}")
 
 
 log(f"driver armed: queue={QUEUE} dev={ui.device.path}")
@@ -225,8 +240,7 @@ while time.time() < DEADLINE:
     except OSError:
         time.sleep(1)
         continue
-    if "WARP_MIRROR_PROBE_JVM_EXIT" in content or \
-       "WARP_MIRROR_PROBE_RESULT" in content:
+    if "WARP_MIRROR_PROBE_JVM_EXIT" in content or "WARP_MIRROR_PROBE_RESULT" in content:
         log("probe finished — driver exit")
         break
 
@@ -236,8 +250,8 @@ while time.time() < DEADLINE:
 
     targets = []
     for m in re.finditer(
-            r"WARP_MIRROR_UI_CLICK_TARGET seq=(\d+) x=(-?\d+) y=(-?\d+) mod=(\w+)",
-            content):
+        r"WARP_MIRROR_UI_CLICK_TARGET seq=(\d+) x=(-?\d+) y=(-?\d+) mod=(\w+)", content
+    ):
         seq = int(m.group(1))
         if seq > last_seq:
             targets.append((seq, int(m.group(2)), int(m.group(3)), m.group(4)))

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Unit tests for structured changelog parsing, validation, range queries, and CLI."""
+
 from __future__ import annotations
 
 import io
@@ -37,7 +38,9 @@ def _sample_document() -> dict:
                 "compareBase": "1.1.0",
                 "summary": {"en": "Summary 1.2.0.", "zh": "1.2.0 摘要。"},
                 "sections": {
-                    "added": [{"en": "Added C.", "zh": "新增 C。", "ja": "C 追加。", "ko": "C 추가."}],
+                    "added": [
+                        {"en": "Added C.", "zh": "新增 C。", "ja": "C 追加。", "ko": "C 추가."}
+                    ],
                     "fixed": [{"en": "Fixed C only in English."}],
                 },
             },
@@ -47,8 +50,12 @@ def _sample_document() -> dict:
                 "previousVersion": "1.0.0",
                 "compareBase": "1.0.0",
                 "sections": {
-                    "added": [{"en": "Added B.", "zh": "新增 B。", "ja": "B 追加。", "ko": "B 추가."}],
-                    "changed": [{"en": "Changed B.", "zh": "变更 B。", "ja": "B 変更。", "ko": "B 변경."}],
+                    "added": [
+                        {"en": "Added B.", "zh": "新增 B。", "ja": "B 追加。", "ko": "B 추가."}
+                    ],
+                    "changed": [
+                        {"en": "Changed B.", "zh": "变更 B。", "ja": "B 変更。", "ko": "B 변경."}
+                    ],
                 },
             },
             {
@@ -125,7 +132,17 @@ class StructuredChangelogTest(unittest.TestCase):
             buffer = io.StringIO()
             with redirect_stdout(buffer):
                 rc = cli.main(
-                    ["--root", str(root), "diff", "1.0.0", "1.2.0", "--lang", "en", "--format", "json"]
+                    [
+                        "--root",
+                        str(root),
+                        "diff",
+                        "1.0.0",
+                        "1.2.0",
+                        "--lang",
+                        "en",
+                        "--format",
+                        "json",
+                    ]
                 )
             self.assertEqual(rc, 0)
             payload = json.loads(buffer.getvalue())

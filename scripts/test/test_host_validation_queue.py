@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Queue contracts use private temporary roots and never launch Cubism."""
+
 from __future__ import annotations
 
 import concurrent.futures
@@ -31,6 +32,7 @@ import host_validation as cli
 
 class IsolatedBackend:
     """Only runs in test temporary directories; never invokes a host executable."""
+
     def busy(self, owned_markers=frozenset()):
         return []
 
@@ -54,11 +56,20 @@ class IsolatedBackend:
             os._exit(92)  # No durable proof: even an actually empty fake host must quarantine.
         finished = time.monotonic()
         with (store.root / "intervals.jsonl").open("a") as stream:
-            stream.write(json.dumps({"jobId": job["job_id"], "start": started, "end": finished}) + "\n")
+            stream.write(
+                json.dumps({"jobId": job["job_id"], "start": started, "end": finished}) + "\n"
+            )
         cancelled = store.jobs(job["job_id"])[0]["cancel_requested"]
-        return {"schemaVersion": 1, "jobId": job["job_id"], "attemptId": job["attempt_id"], "runId": job["run_id"],
-                "preparedDigest": job["digest"], "cleanup": "safe", "validationStatus": "FAIL",
-                "terminalState": "cancelled" if cancelled else "failed"}
+        return {
+            "schemaVersion": 1,
+            "jobId": job["job_id"],
+            "attemptId": job["attempt_id"],
+            "runId": job["run_id"],
+            "preparedDigest": job["digest"],
+            "cleanup": "safe",
+            "validationStatus": "FAIL",
+            "terminalState": "cancelled" if cancelled else "failed",
+        }
 
 
 def worker_process(root, stop, maximum):
@@ -81,27 +92,68 @@ class StoreFixture:
 
     @staticmethod
     def evidence(job: dict) -> dict:
-        return {"schemaVersion": 1, "jobId": job["job_id"], "attemptId": job["attempt_id"],
-                "runId": job["run_id"], "preparedDigest": job["digest"],
-                "cleanup": "safe", "validationStatus": "PASS",
-                "identityVerified": True, "fixtureUnchanged": True, "normalExit": True}
+        return {
+            "schemaVersion": 1,
+            "jobId": job["job_id"],
+            "attemptId": job["attempt_id"],
+            "runId": job["run_id"],
+            "preparedDigest": job["digest"],
+            "cleanup": "safe",
+            "validationStatus": "PASS",
+            "identityVerified": True,
+            "fixtureUnchanged": True,
+            "normalExit": True,
+        }
 
 
 class FinalVerdictRecoveryTest(StoreFixture, unittest.TestCase):
     def final_fixture(self):
         self.job()
         job = self.store.claim()
-        identity = {"jobId": job["job_id"], "attemptId": job["attempt_id"], "runId": job["run_id"], "preparedDigest": job["digest"]}
-        entry = {"pid": 999999999, "startTicks": "1", "bootId": "synthetic-boot", "uid": os.getuid(), "gid": os.getgid()}
-        kernel = {"originalCgroupBound": True, "errors": [], "bootId": "synthetic-boot",
-            "cgroupPath": "/test-only/scope", "cgroupDevice": 1, "cgroupInode": 2,
-            "finalReading": {"kind": "destroyed"}}
-        proof = {"schemaVersion": 1, **identity, "cleanup": "safe", "bootId": "synthetic-boot",
-            "scopeUnit": "test-only.scope", "cgroupPath": "/test-only/scope", "cgroupDevice": 1,
-            "cgroupInode": 2, "entryIdentity": entry, "kernelProof": kernel}
-        final = {**self.evidence(job), "finalizedBy": "contained-supervisor", "terminalState": "succeeded",
-            "containment": proof, "details": {"taskOwnedCleanup": True,
-            "postContainmentChecks": {"terminalResult": {"passed": True}}}}
+        identity = {
+            "jobId": job["job_id"],
+            "attemptId": job["attempt_id"],
+            "runId": job["run_id"],
+            "preparedDigest": job["digest"],
+        }
+        entry = {
+            "pid": 999999999,
+            "startTicks": "1",
+            "bootId": "synthetic-boot",
+            "uid": os.getuid(),
+            "gid": os.getgid(),
+        }
+        kernel = {
+            "originalCgroupBound": True,
+            "errors": [],
+            "bootId": "synthetic-boot",
+            "cgroupPath": "/test-only/scope",
+            "cgroupDevice": 1,
+            "cgroupInode": 2,
+            "finalReading": {"kind": "destroyed"},
+        }
+        proof = {
+            "schemaVersion": 1,
+            **identity,
+            "cleanup": "safe",
+            "bootId": "synthetic-boot",
+            "scopeUnit": "test-only.scope",
+            "cgroupPath": "/test-only/scope",
+            "cgroupDevice": 1,
+            "cgroupInode": 2,
+            "entryIdentity": entry,
+            "kernelProof": kernel,
+        }
+        final = {
+            **self.evidence(job),
+            "finalizedBy": "contained-supervisor",
+            "terminalState": "succeeded",
+            "containment": proof,
+            "details": {
+                "taskOwnedCleanup": True,
+                "postContainmentChecks": {"terminalResult": {"passed": True}},
+            },
+        }
         directory = self.root / "jobs" / job["job_id"]
         (directory / "evidence").mkdir(parents=True)
         queue.atomic_json(directory / "evidence/lifecycle-result.json", final)
@@ -120,10 +172,14 @@ class FinalVerdictRecoveryTest(StoreFixture, unittest.TestCase):
     def test_operator_recovery_uses_same_complete_final_verdict(self):
         job, directory, _ = self.final_fixture()
         self.store.quarantine(job["job_id"], "simulated outcome write failure")
-        with mock.patch.object(hvq.worker, "external_sessions", return_value=[]), \
-                mock.patch.object(queue, "external_sessions", return_value=[]):
+        with (
+            mock.patch.object(hvq.worker, "external_sessions", return_value=[]),
+            mock.patch.object(queue, "external_sessions", return_value=[]),
+        ):
             self.assertTrue(queue.recover(self.store, job["job_id"])["safe"])
-            self.assertTrue(queue.recover(self.store, job["job_id"], "Reviewed durable final proof")["safe"])
+            self.assertTrue(
+                queue.recover(self.store, job["job_id"], "Reviewed durable final proof")["safe"]
+            )
         self.assertEqual("idle", self.store.host()["state"])
         self.assertFalse((directory / "outcome.json").exists())
 
@@ -135,10 +191,14 @@ class FinalVerdictRecoveryTest(StoreFixture, unittest.TestCase):
             queue.durable_outcome(self.store, job)  # Auto path stays fail-closed.
         queue.Worker(self.store, IsolatedBackend()).reconcile()
         self.assertEqual("quarantined", self.store.jobs(job["job_id"])[0]["state"])
-        with mock.patch.object(hvq.worker, "external_sessions", return_value=[]), \
-                mock.patch.object(queue, "external_sessions", return_value=[]):
+        with (
+            mock.patch.object(hvq.worker, "external_sessions", return_value=[]),
+            mock.patch.object(queue, "external_sessions", return_value=[]),
+        ):
             self.assertTrue(queue.recover(self.store, job["job_id"])["safe"])
-            report = queue.recover(self.store, job["job_id"], "Kernel containment proven; verdict lost")
+            report = queue.recover(
+                self.store, job["job_id"], "Kernel containment proven; verdict lost"
+            )
         self.assertTrue(report["safe"])
         self.assertEqual("failed", report["evidence"]["terminalState"])
         self.assertEqual("UNKNOWN", report["evidence"]["validationStatus"])
@@ -150,9 +210,18 @@ class FinalVerdictRecoveryTest(StoreFixture, unittest.TestCase):
         (directory / "evidence/lifecycle-result.json").unlink()
         self.store.quarantine(job["job_id"], "simulated supervisor crash after cleanup")
         original = json.loads((directory / "containment.json").read_text())
-        for change in ({"state": "BOUND"}, {"cleanup": "unknown"},
-                {"attemptId": "other"}, {"kernelProof": {**original["kernelProof"], "errors": ["x"]}},
-                {"kernelProof": {**original["kernelProof"], "finalReading": {"kind": "same", "populated": 3}}}):
+        for change in (
+            {"state": "BOUND"},
+            {"cleanup": "unknown"},
+            {"attemptId": "other"},
+            {"kernelProof": {**original["kernelProof"], "errors": ["x"]}},
+            {
+                "kernelProof": {
+                    **original["kernelProof"],
+                    "finalReading": {"kind": "same", "populated": 3},
+                }
+            },
+        ):
             queue.atomic_json(directory / "containment.json", {**original, **change})
             with self.assertRaises(queue.QueueError):
                 queue.durable_outcome(self.store, job, allow_containment_recovery=True)
@@ -166,9 +235,11 @@ class FinalVerdictRecoveryTest(StoreFixture, unittest.TestCase):
     def test_preliminary_or_incomplete_kernel_proof_cannot_recover(self):
         job, directory, final = self.final_fixture()
         original = json.loads((directory / "containment.json").read_text())
-        for replacement in ({**final, "finalizedBy": "runner"},
-                {**final, "details": {"taskOwnedCleanup": True}},
-                {**final, "attemptId": "other"}):
+        for replacement in (
+            {**final, "finalizedBy": "runner"},
+            {**final, "details": {"taskOwnedCleanup": True}},
+            {**final, "attemptId": "other"},
+        ):
             queue.atomic_json(directory / "evidence/lifecycle-result.json", replacement)
             with self.assertRaises(queue.QueueError):
                 queue.durable_outcome(self.store, job)
@@ -201,8 +272,9 @@ class FinalVerdictRecoveryTest(StoreFixture, unittest.TestCase):
 
 class QueueStoreTest(StoreFixture, unittest.TestCase):
     def test_20_independent_submitters_persist_without_worker(self) -> None:
-        with concurrent.futures.ProcessPoolExecutor(max_workers=20,
-                mp_context=multiprocessing.get_context("spawn")) as pool:
+        with concurrent.futures.ProcessPoolExecutor(
+            max_workers=20, mp_context=multiprocessing.get_context("spawn")
+        ) as pool:
             ids = list(pool.map(submit_process, [str(self.root)] * 20, range(20)))
         self.assertEqual(20, len(set(ids)))
         reopened = queue.Store(self.root)
@@ -227,8 +299,12 @@ class QueueStoreTest(StoreFixture, unittest.TestCase):
         self.assertEqual(first["job_id"], owned["job_id"])
         self.assertIsNone(queue.Store(self.root).claim())
         evidence = self.evidence(owned)
-        for key, bad in (("cleanup", "unknown"), ("attemptId", "other"),
-                         ("normalExit", False), ("fixtureUnchanged", False)):
+        for key, bad in (
+            ("cleanup", "unknown"),
+            ("attemptId", "other"),
+            ("normalExit", False),
+            ("fixtureUnchanged", False),
+        ):
             with self.subTest(key=key), self.assertRaises(queue.QueueError):
                 self.store.complete(owned["job_id"], "succeeded", {**evidence, key: bad})
             self.assertIsNone(self.store.claim())
@@ -238,7 +314,8 @@ class QueueStoreTest(StoreFixture, unittest.TestCase):
             self.store.complete(owned["job_id"], "succeeded", evidence)
 
     def test_unknown_cleanup_quarantines_even_after_restart(self) -> None:
-        self.job("first"); self.job("second")
+        self.job("first")
+        self.job("second")
         owned = self.store.claim()
         self.store.quarantine(owned["job_id"], "unconfirmed cleanup")
         self.assertIsNone(queue.Store(self.root).claim())
@@ -298,14 +375,21 @@ class QueueStoreTest(StoreFixture, unittest.TestCase):
 
     def test_home_override_cannot_split_production_admission(self) -> None:
         original = queue.account_root()
-        with mock.patch.dict(os.environ, {"HOME": self.temp.name, "XDG_STATE_HOME": self.temp.name}):
+        with mock.patch.dict(
+            os.environ, {"HOME": self.temp.name, "XDG_STATE_HOME": self.temp.name}
+        ):
             self.assertEqual(original, queue.account_root())
 
     def test_malformed_or_unknown_evidence_schema_never_releases_host(self) -> None:
         self.job()
         job = self.store.claim()
-        for evidence in (None, [], {}, {**self.evidence(job), "schemaVersion": 2},
-                         {**self.evidence(job), "schemaVersion": True}):
+        for evidence in (
+            None,
+            [],
+            {},
+            {**self.evidence(job), "schemaVersion": 2},
+            {**self.evidence(job), "schemaVersion": True},
+        ):
             with self.subTest(evidence=evidence), self.assertRaises(queue.QueueError):
                 self.store.complete(job["job_id"], "failed", evidence)
         self.assertEqual("owned", self.store.host()["state"])
@@ -318,8 +402,10 @@ class QueueStoreTest(StoreFixture, unittest.TestCase):
         directory.mkdir()
         evidence = {**self.evidence(job), "terminalState": "succeeded", "normalExit": False}
         queue.atomic_json(directory / "outcome.json", evidence)
-        with mock.patch.object(hvq.worker, "external_sessions", return_value=[]), \
-                mock.patch.object(queue, "external_sessions", return_value=[]):
+        with (
+            mock.patch.object(hvq.worker, "external_sessions", return_value=[]),
+            mock.patch.object(queue, "external_sessions", return_value=[]),
+        ):
             self.assertFalse(queue.recover(self.store, job["job_id"])["safe"])
             self.assertFalse(queue.recover(self.store, job["job_id"], "reviewed")["safe"])
             self.assertEqual("quarantined", self.store.host()["state"])
@@ -329,14 +415,18 @@ class QueueStoreTest(StoreFixture, unittest.TestCase):
             self.assertEqual("quarantined", self.store.host()["state"])
             self.assertTrue(queue.recover(self.store, job["job_id"], "reviewed")["safe"])
         self.assertEqual("idle", self.store.host()["state"])
-        self.assertEqual(1, len([e for e in self.store.events() if e["kind"] == "operator-recovery"]))
+        self.assertEqual(
+            1, len([e for e in self.store.events() if e["kind"] == "operator-recovery"])
+        )
 
     def test_recovery_audit_failure_does_not_release_host(self) -> None:
         self.job()
         job = self.store.claim()
         with mock.patch.object(self.store, "event", side_effect=OSError("disk full")):
             with self.assertRaises(OSError):
-                self.store.complete(job["job_id"], "succeeded", self.evidence(job), recovery_reason="reviewed")
+                self.store.complete(
+                    job["job_id"], "succeeded", self.evidence(job), recovery_reason="reviewed"
+                )
         self.assertEqual("owned", self.store.host()["state"])
         self.assertEqual("starting", self.store.jobs(job["job_id"])[0]["state"])
 
@@ -359,21 +449,27 @@ class TransientLockTest(StoreFixture, unittest.TestCase):
         job = self.store.claim()
         directory = self.root / "jobs" / job["job_id"]
         directory.mkdir(parents=True)
-        queue.atomic_json(directory / "outcome.json", {**self.evidence(job), "terminalState": "succeeded"})
+        queue.atomic_json(
+            directory / "outcome.json", {**self.evidence(job), "terminalState": "succeeded"}
+        )
         return job, directory
 
     def test_supervisor_read_retry_tolerates_locking_protocol(self) -> None:
         job = self.job("request")
         original = self.store.jobs
         calls = 0
+
         def flaky(job_id=None):
             nonlocal calls
             calls += 1
             if calls <= 2:
                 raise sqlite3.OperationalError("locking protocol")
             return original(job_id)
-        with mock.patch.object(self.store, "jobs", side_effect=flaky), \
-                mock.patch.object(queue.time, "sleep"):
+
+        with (
+            mock.patch.object(self.store, "jobs", side_effect=flaky),
+            mock.patch.object(queue.time, "sleep"),
+        ):
             rows = self.store.jobs_retry(job["job_id"])
         self.assertEqual(3, calls)
         self.assertEqual(job["job_id"], rows[0]["job_id"])
@@ -383,12 +479,14 @@ class TransientLockTest(StoreFixture, unittest.TestCase):
         evidence = json.loads((directory / "outcome.json").read_text())
         original = self.store.complete
         calls = 0
+
         def flaky(*args, **kwargs):
             nonlocal calls
             calls += 1
             if calls <= 2:
                 raise sqlite3.OperationalError("locking protocol")
             return original(*args, **kwargs)
+
         with mock.patch.object(self.store, "complete", side_effect=flaky):
             queue.Worker(self.store, IsolatedBackend()).finish(job)
         self.assertEqual(3, calls)
@@ -400,8 +498,9 @@ class TransientLockTest(StoreFixture, unittest.TestCase):
     def test_lock_outage_defers_durable_verdict_instead_of_quarantining(self) -> None:
         job, directory = self.durable_job()
         worker = queue.Worker(self.store, IsolatedBackend())
-        with mock.patch.object(self.store, "complete",
-                               side_effect=sqlite3.OperationalError("locking protocol")):
+        with mock.patch.object(
+            self.store, "complete", side_effect=sqlite3.OperationalError("locking protocol")
+        ):
             worker.reconcile()
         # The attempt keeps its durable verdict and stays schedulable; it is
         # neither quarantined nor fabricated into a terminal outcome.
@@ -415,16 +514,21 @@ class TransientLockTest(StoreFixture, unittest.TestCase):
 
     def test_status_reads_a_private_snapshot_without_writable_store(self) -> None:
         job = self.job("status-check")
-        with mock.patch.object(queue, "account_root", return_value=self.root), \
-                mock.patch.object(queue, "Store", side_effect=AssertionError("Store must not be built")), \
-                contextlib.redirect_stdout(io.StringIO()) as output, \
-                contextlib.redirect_stderr(io.StringIO()):
+        with (
+            mock.patch.object(queue, "account_root", return_value=self.root),
+            mock.patch.object(
+                queue, "Store", side_effect=AssertionError("Store must not be built")
+            ),
+            contextlib.redirect_stdout(io.StringIO()) as output,
+            contextlib.redirect_stderr(io.StringIO()),
+        ):
             self.assertEqual(0, cli.main(["status", "--json"]))
             report = json.loads(output.getvalue().strip().splitlines()[-1])
             self.assertEqual("idle", report["host"]["state"])
             self.assertEqual(job["job_id"], report["jobs"][0]["job_id"])
             self.assertFalse(report["workerOnline"])
-            output.truncate(0); output.seek(0)
+            output.truncate(0)
+            output.seek(0)
             self.assertEqual(0, cli.main(["status", job["job_id"], "--json"]))
             report = json.loads(output.getvalue().strip().splitlines()[-1])
             self.assertEqual(job["job_id"], report["jobs"][0]["job_id"])
@@ -441,21 +545,46 @@ class PreparedStoreTest(unittest.TestCase):
         self.source = self.base / "source"
         self.preview = self.source / "scripts/preview"
         self.preview.mkdir(parents=True)
-        for name in ("run-cubism-host-validation.sh", "host-validation-env.sh", "host-validation-transport.sh",
-                     "archive-cubism-host-evidence.sh", "host_validation.py", "host_validation_queue.py",
-                     "host_validation_containment.py", "host_validation_evidence.py"):
+        for name in (
+            "run-cubism-host-validation.sh",
+            "host-validation-env.sh",
+            "host-validation-transport.sh",
+            "archive-cubism-host-evidence.sh",
+            "host_validation.py",
+            "host_validation_queue.py",
+            "host_validation_containment.py",
+            "host_validation_evidence.py",
+        ):
             (self.preview / name).write_text("# test fixture, never executed\n")
         (self.preview / "hvq").mkdir()
         (self.preview / "hvq/__init__.py").write_text("# test fixture, never executed\n")
         subprocess.run(["git", "init", "-q", str(self.source)], check=True)
         subprocess.run(["git", "add", "."], cwd=self.source, check=True)
-        subprocess.run(["git", "-c", "user.name=Queue Test", "-c", "user.email=test@example.invalid",
-                        "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false", "commit", "-qm", "fixture"],
-                       cwd=self.source, check=True)
+        subprocess.run(
+            [
+                "git",
+                "-c",
+                "user.name=Queue Test",
+                "-c",
+                "user.email=test@example.invalid",
+                "-c",
+                "core.hooksPath=/dev/null",
+                "-c",
+                "commit.gpgsign=false",
+                "commit",
+                "-qm",
+                "fixture",
+            ],
+            cwd=self.source,
+            check=True,
+        )
         self.input = self.base / "input with spaces.jar"
         self.input.write_bytes(b"original artifact")
-        self.request = {"schemaVersion": 1, "environment": {},
-                        "argv": ["--name", "test", "--agent", str(self.input), "--version", "5302"]}
+        self.request = {
+            "schemaVersion": 1,
+            "environment": {},
+            "argv": ["--name", "test", "--agent", str(self.input), "--version", "5302"],
+        }
 
     def test_snapshot_survives_source_changes_and_removal(self) -> None:
         prepared = self.prepared.capture(self.request, self.source, "test:5302")
@@ -464,6 +593,7 @@ class PreparedStoreTest(unittest.TestCase):
         self.input.write_bytes(b"changed artifact")
         self.input.unlink()
         import shutil
+
         shutil.rmtree(self.source)
         self.assertEqual(b"original artifact", copied.read_bytes())
         self.assertEqual(prepared, self.prepared.load(prepared["digest"]))
@@ -478,6 +608,7 @@ class PreparedStoreTest(unittest.TestCase):
 
     def test_missing_hvq_package_rejected_before_submission(self) -> None:
         import shutil
+
         shutil.rmtree(self.preview / "hvq")
         with self.assertRaisesRegex(queue.QueueError, "missing canonical runner/helper: hvq"):
             self.prepared.capture(self.request, self.source, "test:5302")
@@ -486,7 +617,9 @@ class PreparedStoreTest(unittest.TestCase):
     def test_snapshot_includes_hvq_package(self) -> None:
         (self.preview / "hvq/submodule.py").write_text("# submodule fixture\n")
         prepared = self.prepared.capture(self.request, self.source, "test:5302")
-        snapshot_hvq = self.store.root / "prepared" / prepared["digest"] / "tool/scripts/preview/hvq"
+        snapshot_hvq = (
+            self.store.root / "prepared" / prepared["digest"] / "tool/scripts/preview/hvq"
+        )
         self.assertTrue((snapshot_hvq / "__init__.py").is_file())
         self.assertTrue((snapshot_hvq / "submodule.py").is_file())
 
@@ -514,22 +647,46 @@ class PreparedStoreTest(unittest.TestCase):
         self.assertEqual([], self.store.jobs())
 
     def test_linux_env_is_snapshotted_and_replayed_verbatim(self) -> None:
-        request = {**self.request, "argv": [*self.request["argv"],
-            "--linux-env", "mesa_glthread=true", "--linux-env", "GALLIUM_HUD_PERIOD=0.5"]}
+        request = {
+            **self.request,
+            "argv": [
+                *self.request["argv"],
+                "--linux-env",
+                "mesa_glthread=true",
+                "--linux-env",
+                "GALLIUM_HUD_PERIOD=0.5",
+            ],
+        }
         prepared = self.prepared.capture(request, self.source, "test:5302")
         command = self.prepared.command(prepared["digest"], self.base / "evidence")
-        values = [command[index + 1] for index, argument in enumerate(command) if argument == "--linux-env"]
+        values = [
+            command[index + 1]
+            for index, argument in enumerate(command)
+            if argument == "--linux-env"
+        ]
         self.assertEqual(["mesa_glthread=true", "GALLIUM_HUD_PERIOD=0.5"], values)
         reloaded = self.prepared.capture(request, self.source, "test:5302")
         self.assertEqual(prepared["digest"], reloaded["digest"])
 
     def test_linux_env_whitelist_rejects_unreviewed_names_and_values(self) -> None:
-        for assignment in ("LD_PRELOAD=/tmp/pwned.so", "PATH=/tmp", "WINEPREFIX=/other",
-                           "Mesa_Debug=1", "MESA_debug=1", "mesa_glthread_driver=1",
-                           "mesa_glthread", "mesa_glthread=", "mesa_glthread=true;touch-x",
-                           "mesa_glthread=$(touch-x)", "mesa_glthread=true false"):
+        for assignment in (
+            "LD_PRELOAD=/tmp/pwned.so",
+            "PATH=/tmp",
+            "WINEPREFIX=/other",
+            "Mesa_Debug=1",
+            "MESA_debug=1",
+            "mesa_glthread_driver=1",
+            "mesa_glthread",
+            "mesa_glthread=",
+            "mesa_glthread=true;touch-x",
+            "mesa_glthread=$(touch-x)",
+            "mesa_glthread=true false",
+        ):
             with self.subTest(assignment=assignment):
-                request = {**self.request, "argv": [*self.request["argv"], "--linux-env", assignment]}
+                request = {
+                    **self.request,
+                    "argv": [*self.request["argv"], "--linux-env", assignment],
+                }
                 with self.assertRaises(queue.QueueError):
                     self.prepared.capture(request, self.source, "test:5302")
         self.assertEqual([], self.store.jobs())
@@ -549,26 +706,31 @@ class PreparedStoreTest(unittest.TestCase):
         self.input.symlink_to(self.preview / "run-cubism-host-validation.sh")
         with self.assertRaisesRegex(queue.QueueError, "symlink"):
             self.prepared.capture(self.request, self.source, "test:5302")
-        self.input.unlink(); self.input.write_text("# custom")
+        self.input.unlink()
+        self.input.write_text("# custom")
         self.request["argv"] = ["--remote-post-launch", str(self.input)]
         with self.assertRaisesRegex(queue.QueueError, "dependency inventory"):
             self.prepared.capture(self.request, self.source, "test:5302")
 
     def test_copy_race_fails_closed(self) -> None:
         original = queue.shutil.copyfile
+
         def changing(source, destination):
             result = original(source, destination)
             if source == self.input:
                 self.input.write_bytes(b"raced")
             return result
+
         with mock.patch.object(queue.shutil, "copyfile", side_effect=changing):
             with self.assertRaisesRegex(queue.QueueError, "changed while"):
                 self.prepared.capture(self.request, self.source, "test:5302")
         self.assertEqual([], list((self.store.root / "prepared").iterdir()))
 
     def test_unknown_arguments_and_environment_are_not_executed(self) -> None:
-        for request in ({**self.request, "argv": ["--command", "touch /never"]},
-                        {**self.request, "environment": {"TURBOISM_SECRET": "secret"}}):
+        for request in (
+            {**self.request, "argv": ["--command", "touch /never"]},
+            {**self.request, "environment": {"TURBOISM_SECRET": "secret"}},
+        ):
             with self.assertRaises(queue.QueueError):
                 self.prepared.capture(request, self.source, "test:5302")
         with self.assertRaises(queue.QueueError):
@@ -599,14 +761,20 @@ class PreparedStoreTest(unittest.TestCase):
     def test_proton_directory_scan_errors_are_not_partial_inventory(self):
         runtime = Path(self.temp.name) / "proton"
         runtime.mkdir()
+
         def failing_walk(*args, **kwargs):
             kwargs["onerror"](PermissionError("unreadable subtree"))
             return iter(())
+
         with mock.patch.object(queue.os, "walk", side_effect=failing_walk):
             with self.assertRaises(queue.QueueError):
                 queue.runtime_digest(runtime)
+
     def test_host_runtime_dependency_drift_blocks_execution(self) -> None:
-        request = {**self.request, "argv": [*self.request["argv"], "--proton-runner", str(self.input)]}
+        request = {
+            **self.request,
+            "argv": [*self.request["argv"], "--proton-runner", str(self.input)],
+        }
         prepared = self.prepared.capture(request, self.source, "test:5302")
         self.input.write_bytes(b"different installed runtime")
         with self.assertRaisesRegex(queue.QueueError, "runtime dependency changed"):
@@ -619,14 +787,26 @@ class PreparedStoreTest(unittest.TestCase):
         niri.write_text("# installed niri fixture\n")
         alias = self.base / "niri-alias"
         alias.symlink_to(niri)
-        argv = [*self.request["argv"], "--focus-editor-window", "--editor-window-niri", str(alias),
-                "--editor-window-python", sys.executable]
+        argv = [
+            *self.request["argv"],
+            "--focus-editor-window",
+            "--editor-window-niri",
+            str(alias),
+            "--editor-window-python",
+            sys.executable,
+        ]
         with mock.patch.object(queue.shutil, "which", return_value=str(niri)):
-            prepared = self.prepared.capture({**self.request, "argv": argv}, self.source, "test:5302")
-        snapshot = self.store.root / "prepared" / prepared["digest"] / "tool/scripts/preview" / helper.name
+            prepared = self.prepared.capture(
+                {**self.request, "argv": argv}, self.source, "test:5302"
+            )
+        snapshot = (
+            self.store.root / "prepared" / prepared["digest"] / "tool/scripts/preview" / helper.name
+        )
         self.assertEqual(helper.read_bytes(), snapshot.read_bytes())
-        self.assertEqual({"--editor-window-niri", "--editor-window-python"},
-                         {item["option"] for item in prepared["hostDependencies"]})
+        self.assertEqual(
+            {"--editor-window-niri", "--editor-window-python"},
+            {item["option"] for item in prepared["hostDependencies"]},
+        )
         helper.unlink()
         alias.unlink()
         alias.symlink_to(self.input)
@@ -640,42 +820,80 @@ class PreparedStoreTest(unittest.TestCase):
         (self.preview / "focus-cubism-validation-window.py").write_text("# helper fixture\n")
         niri = self.base / "niri"
         niri.write_text("# niri fixture\n")
-        valid = ["--focus-editor-window", "--editor-window-niri", str(niri),
-                 "--editor-window-python", sys.executable]
-        for flags in (["--focus-editor-window"], valid[:-1],
-                      [*valid[:-1], str(self.input)], ["--editor-window-niri", str(niri)]):
-            with self.subTest(flags=flags), mock.patch.object(queue.shutil, "which", return_value=str(niri)):
+        valid = [
+            "--focus-editor-window",
+            "--editor-window-niri",
+            str(niri),
+            "--editor-window-python",
+            sys.executable,
+        ]
+        for flags in (
+            ["--focus-editor-window"],
+            valid[:-1],
+            [*valid[:-1], str(self.input)],
+            ["--editor-window-niri", str(niri)],
+        ):
+            with (
+                self.subTest(flags=flags),
+                mock.patch.object(queue.shutil, "which", return_value=str(niri)),
+            ):
                 with self.assertRaises(queue.QueueError):
-                    self.prepared.capture({**self.request, "argv": [*self.request["argv"], *flags]},
-                                          self.source, "test:5302")
+                    self.prepared.capture(
+                        {**self.request, "argv": [*self.request["argv"], *flags]},
+                        self.source,
+                        "test:5302",
+                    )
 
     def test_only_enumerated_fps_hook_is_allowed(self) -> None:
-        for flag, name in (("--remote-pre-launch", "agent-validation-remote-pre-launch.sh"),
-                           ("--remote-post-launch", "fps-resize-driver.sh"),
-                           ("--client-script", "mcp-host-validation-client.py")):
+        for flag, name in (
+            ("--remote-pre-launch", "agent-validation-remote-pre-launch.sh"),
+            ("--remote-post-launch", "fps-resize-driver.sh"),
+            ("--client-script", "mcp-host-validation-client.py"),
+        ):
             source = self.preview / name
             source.write_text("# unreviewed test fixture\n")
-            with self.subTest(flag=flag), self.assertRaisesRegex(queue.QueueError, "dependency inventory"):
-                self.prepared.capture({**self.request, "argv": [flag, str(source)]}, self.source, "test:5302")
+            with (
+                self.subTest(flag=flag),
+                self.assertRaisesRegex(queue.QueueError, "dependency inventory"),
+            ):
+                self.prepared.capture(
+                    {**self.request, "argv": [flag, str(source)]}, self.source, "test:5302"
+                )
         fps = self.preview / "fps-resize-driver.sh"
         with self.assertRaisesRegex(queue.QueueError, "background/args-only"):
-            self.prepared.capture({**self.request, "argv": ["--remote-pre-launch", str(fps)]}, self.source, "fps:5302")
+            self.prepared.capture(
+                {**self.request, "argv": ["--remote-pre-launch", str(fps)]}, self.source, "fps:5302"
+            )
 
     def mcp_request(self):
         client = self.preview / "mcp-host-validation-client.py"
         client.write_text("# reviewed stdlib-client fixture, never executed\n")
-        return {"schemaVersion": 1, "environment": {}, "argv": [
-            "--name", "mcp", "--version", "5302", "--agent", str(self.input),
-            "--client-script", str(client) + ":mcp-host-validation-client.py",
-            "--client-python", str(Path(sys.executable).resolve()),
-            "--result-file", "state/mcp-host-validation.properties",
-            "--require-fixture-unchanged"]}
+        return {
+            "schemaVersion": 1,
+            "environment": {},
+            "argv": [
+                "--name",
+                "mcp",
+                "--version",
+                "5302",
+                "--agent",
+                str(self.input),
+                "--client-script",
+                str(client) + ":mcp-host-validation-client.py",
+                "--client-python",
+                str(Path(sys.executable).resolve()),
+                "--result-file",
+                "state/mcp-host-validation.properties",
+                "--require-fixture-unchanged",
+            ],
+        }
 
     def test_mcp_client_snapshot_and_pinned_interpreter(self):
         request = self.mcp_request()
         descriptor = self.prepared.capture(request, self.source, "mcp:5302")
-        dependency = next(item for item in descriptor["hostDependencies"]
-                          if item["option"] == "mcp-client-python")
+        dependency = next(
+            item for item in descriptor["hostDependencies"] if item["option"] == "mcp-client-python"
+        )
         self.assertEqual(str(Path(sys.executable).resolve()), dependency["path"])
         command = self.prepared.command(descriptor["digest"], self.base / "evidence")
         frozen = Path(command[command.index("--client-script") + 1].split(":", 1)[0])
@@ -686,129 +904,231 @@ class PreparedStoreTest(unittest.TestCase):
 
     def test_claude_observer_pins_exact_runtime_and_closed_manifest(self):
         request = self.mcp_request()
-        argv = request['argv']
-        argv[argv.index('--version') + 1] = '5303'
-        bundle = self.base / 'claude-bundle'
-        helper = bundle / 'native-observe'
+        argv = request["argv"]
+        argv[argv.index("--version") + 1] = "5303"
+        bundle = self.base / "claude-bundle"
+        helper = bundle / "native-observe"
         helper.mkdir(parents=True)
-        (helper / 'probe.jar').write_bytes(b'never executed')
-        release = self.base / '.local/lib/node_modules/@anthropic-ai/claude-code'
-        entry = release / 'bin/claude.exe'
+        (helper / "probe.jar").write_bytes(b"never executed")
+        release = self.base / ".local/lib/node_modules/@anthropic-ai/claude-code"
+        entry = release / "bin/claude.exe"
         entry.parent.mkdir(parents=True)
-        entry.write_bytes(b'isolated fake installed runtime')
+        entry.write_bytes(b"isolated fake installed runtime")
         entry.chmod(0o700)
-        java = self.base / 'java-fixture'
-        java.write_bytes(b'isolated fake java')
+        java = self.base / "java-fixture"
+        java.write_bytes(b"isolated fake java")
         java.chmod(0o700)
-        manifest = {'schemaVersion': 2, 'harness': 'claude', 'javaExecutable': str(java),
-                    'claudeReleaseRoot': str(release), 'claudeExecutable': str(entry), 'claudeVersion': '2.1.284'}
-        (helper / 'runtime.json').write_text(json.dumps(manifest))
-        argv += ['--bundle-root', str(bundle), '--jvm-option', '-Dturboism.validation.readOnlyInspection=true',
-                 '--jvm-option', '-Dturboism.validation.nativeObservation=true']
-        for name in ('probe.jar', 'runtime.json'):
-            argv += ['--home-file', str(helper / name) + ':native-observe/' + name]
-        with mock.patch('hvq.snapshot.Path.home', return_value=self.base), \
-                mock.patch('hvq.snapshot.shutil.which', side_effect=lambda name: str(java if name == 'java' else entry)):
-            descriptor = self.prepared.capture(request, self.source, 'mcp:5303@native-observe')
-            for field, value in [('harness', 'other'), ('claudeVersion', 'unknown'), ('claudeExecutable', str(java)),
-                                 ('claudeReleaseRoot', str(self.base)), ('extra', True)]:
-                (helper / 'runtime.json').write_text(json.dumps({**manifest, field: value}))
+        manifest = {
+            "schemaVersion": 2,
+            "harness": "claude",
+            "javaExecutable": str(java),
+            "claudeReleaseRoot": str(release),
+            "claudeExecutable": str(entry),
+            "claudeVersion": "2.1.284",
+        }
+        (helper / "runtime.json").write_text(json.dumps(manifest))
+        argv += [
+            "--bundle-root",
+            str(bundle),
+            "--jvm-option",
+            "-Dturboism.validation.readOnlyInspection=true",
+            "--jvm-option",
+            "-Dturboism.validation.nativeObservation=true",
+        ]
+        for name in ("probe.jar", "runtime.json"):
+            argv += ["--home-file", str(helper / name) + ":native-observe/" + name]
+        with (
+            mock.patch("hvq.snapshot.Path.home", return_value=self.base),
+            mock.patch(
+                "hvq.snapshot.shutil.which",
+                side_effect=lambda name: str(java if name == "java" else entry),
+            ),
+        ):
+            descriptor = self.prepared.capture(request, self.source, "mcp:5303@native-observe")
+            for field, value in [
+                ("harness", "other"),
+                ("claudeVersion", "unknown"),
+                ("claudeExecutable", str(java)),
+                ("claudeReleaseRoot", str(self.base)),
+                ("extra", True),
+            ]:
+                (helper / "runtime.json").write_text(json.dumps({**manifest, field: value}))
                 with self.subTest(field=field), self.assertRaises(queue.QueueError):
-                    self.prepared.capture(request, self.source, 'mcp:5303@native-observe')
-            (helper / 'runtime.json').write_text(json.dumps(manifest))
-        self.assertEqual(3, len([d for d in descriptor['hostDependencies'] if d['option'].startswith('native-observer-')]))
-        entry.write_bytes(b'changed installed runtime')
-        with self.assertRaisesRegex(queue.QueueError, 'runtime dependency changed'):
-            self.prepared.command(descriptor['digest'], self.base / 'evidence')
+                    self.prepared.capture(request, self.source, "mcp:5303@native-observe")
+            (helper / "runtime.json").write_text(json.dumps(manifest))
+        self.assertEqual(
+            3,
+            len(
+                [
+                    d
+                    for d in descriptor["hostDependencies"]
+                    if d["option"].startswith("native-observer-")
+                ]
+            ),
+        )
+        entry.write_bytes(b"changed installed runtime")
+        with self.assertRaisesRegex(queue.QueueError, "runtime dependency changed"):
+            self.prepared.command(descriptor["digest"], self.base / "evidence")
 
     def test_codex_observer_pins_model_and_runtime(self):
         request = self.mcp_request()
-        argv = request['argv']
-        argv[argv.index('--version') + 1] = '5303'
-        bundle = self.base / 'codex-bundle'
-        helper = bundle / 'native-observe'
+        argv = request["argv"]
+        argv[argv.index("--version") + 1] = "5303"
+        bundle = self.base / "codex-bundle"
+        helper = bundle / "native-observe"
         helper.mkdir(parents=True)
-        (helper / 'probe.jar').write_bytes(b'never executed')
-        release = self.base / '.local/lib/node_modules/@openai/codex'
-        entry = release / 'bin/codex.js'
+        (helper / "probe.jar").write_bytes(b"never executed")
+        release = self.base / ".local/lib/node_modules/@openai/codex"
+        entry = release / "bin/codex.js"
         entry.parent.mkdir(parents=True)
-        entry.write_bytes(b'fake pinned codex entry')
-        java, node = self.base / 'java-fixture', self.base / 'node-fixture'
+        entry.write_bytes(b"fake pinned codex entry")
+        java, node = self.base / "java-fixture", self.base / "node-fixture"
         for path in (java, node):
-            path.write_bytes(b'fake runtime')
+            path.write_bytes(b"fake runtime")
             path.chmod(0o700)
-        manifest = {'schemaVersion': 3, 'harness': 'codex', 'javaExecutable': str(java),
-                    'nodeExecutable': str(node), 'codexReleaseRoot': str(release), 'codexEntrypoint': str(entry),
-                    'codexVersion': '0.159.2', 'model': 'gpt-6.1-sol'}
-        (helper / 'runtime.json').write_text(json.dumps(manifest))
-        argv += ['--bundle-root', str(bundle), '--jvm-option', '-Dturboism.validation.readOnlyInspection=true',
-                 '--jvm-option', '-Dturboism.validation.nativeObservation=true']
-        for name in ('probe.jar', 'runtime.json'):
-            argv += ['--home-file', str(helper / name) + ':native-observe/' + name]
-        with mock.patch('hvq.snapshot.Path.home', return_value=self.base), \
-                mock.patch('hvq.snapshot.shutil.which', side_effect=lambda name: str({'java': java, 'node': node, 'codex': entry}[name])):
-            descriptor = self.prepared.capture(request, self.source, 'mcp:5303@native-observe')
-            edit_manifest = {**manifest, 'schemaVersion': 4, 'workflow': 'keyform-edit'}
-            (helper / 'runtime.json').write_text(json.dumps(edit_manifest))
+        manifest = {
+            "schemaVersion": 3,
+            "harness": "codex",
+            "javaExecutable": str(java),
+            "nodeExecutable": str(node),
+            "codexReleaseRoot": str(release),
+            "codexEntrypoint": str(entry),
+            "codexVersion": "0.159.2",
+            "model": "gpt-6.1-sol",
+        }
+        (helper / "runtime.json").write_text(json.dumps(manifest))
+        argv += [
+            "--bundle-root",
+            str(bundle),
+            "--jvm-option",
+            "-Dturboism.validation.readOnlyInspection=true",
+            "--jvm-option",
+            "-Dturboism.validation.nativeObservation=true",
+        ]
+        for name in ("probe.jar", "runtime.json"):
+            argv += ["--home-file", str(helper / name) + ":native-observe/" + name]
+        with (
+            mock.patch("hvq.snapshot.Path.home", return_value=self.base),
+            mock.patch(
+                "hvq.snapshot.shutil.which",
+                side_effect=lambda name: str({"java": java, "node": node, "codex": entry}[name]),
+            ),
+        ):
+            descriptor = self.prepared.capture(request, self.source, "mcp:5303@native-observe")
+            edit_manifest = {**manifest, "schemaVersion": 4, "workflow": "keyform-edit"}
+            (helper / "runtime.json").write_text(json.dumps(edit_manifest))
             with self.assertRaises(queue.QueueError):
-                self.prepared.capture(request, self.source, 'mcp:5303@native-observe')
-            argv[argv.index('-Dturboism.validation.nativeObservation=true')] = '-Dturboism.validation.nativeEditing=true'
-            edit_descriptor = self.prepared.capture(request, self.source, 'mcp:5303@native-edit')
-            self.assertNotEqual(descriptor['digest'], edit_descriptor['digest'])
-            (helper / 'runtime.json').write_text(json.dumps(manifest))
+                self.prepared.capture(request, self.source, "mcp:5303@native-observe")
+            argv[argv.index("-Dturboism.validation.nativeObservation=true")] = (
+                "-Dturboism.validation.nativeEditing=true"
+            )
+            edit_descriptor = self.prepared.capture(request, self.source, "mcp:5303@native-edit")
+            self.assertNotEqual(descriptor["digest"], edit_descriptor["digest"])
+            (helper / "runtime.json").write_text(json.dumps(manifest))
             with self.assertRaises(queue.QueueError):
-                self.prepared.capture(request, self.source, 'mcp:5303@native-edit')
-            argv[argv.index('-Dturboism.validation.nativeEditing=true')] = '-Dturboism.validation.nativeObservation=true'
-            for field, value in [('model', 'other'), ('codexVersion', 'unknown'), ('codexEntrypoint', str(java)),
-                                 ('codexReleaseRoot', str(self.base)), ('extra', True)]:
-                (helper / 'runtime.json').write_text(json.dumps({**manifest, field: value}))
+                self.prepared.capture(request, self.source, "mcp:5303@native-edit")
+            argv[argv.index("-Dturboism.validation.nativeEditing=true")] = (
+                "-Dturboism.validation.nativeObservation=true"
+            )
+            for field, value in [
+                ("model", "other"),
+                ("codexVersion", "unknown"),
+                ("codexEntrypoint", str(java)),
+                ("codexReleaseRoot", str(self.base)),
+                ("extra", True),
+            ]:
+                (helper / "runtime.json").write_text(json.dumps({**manifest, field: value}))
                 with self.subTest(field=field), self.assertRaises(queue.QueueError):
-                    self.prepared.capture(request, self.source, 'mcp:5303@native-observe')
-            (helper / 'runtime.json').write_text(json.dumps(manifest))
-        self.assertEqual(4, len([d for d in descriptor['hostDependencies'] if d['option'].startswith('native-observer-')]))
-        entry.write_bytes(b'changed installed runtime')
-        with self.assertRaisesRegex(queue.QueueError, 'runtime dependency changed'):
-            self.prepared.command(descriptor['digest'], self.base / 'evidence')
+                    self.prepared.capture(request, self.source, "mcp:5303@native-observe")
+            (helper / "runtime.json").write_text(json.dumps(manifest))
+        self.assertEqual(
+            4,
+            len(
+                [
+                    d
+                    for d in descriptor["hostDependencies"]
+                    if d["option"].startswith("native-observer-")
+                ]
+            ),
+        )
+        entry.write_bytes(b"changed installed runtime")
+        with self.assertRaisesRegex(queue.QueueError, "runtime dependency changed"):
+            self.prepared.command(descriptor["digest"], self.base / "evidence")
 
     def test_native_observer_pins_installed_runtime_and_requires_exact_lane(self):
         request = self.mcp_request()
-        argv = request['argv']
-        argv[argv.index('--version') + 1] = '5303'
-        bundle = self.base / 'native-bundle'
-        helper = bundle / 'native-observe'
+        argv = request["argv"]
+        argv[argv.index("--version") + 1] = "5303"
+        bundle = self.base / "native-bundle"
+        helper = bundle / "native-observe"
         helper.mkdir(parents=True)
-        (helper / 'probe.jar').write_bytes(b'isolated-never-executed-jar')
-        release = self.base / '.pi/agent/install/releases/1.2.0'
-        entry = release / 'node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js'
+        (helper / "probe.jar").write_bytes(b"isolated-never-executed-jar")
+        release = self.base / ".pi/agent/install/releases/1.2.0"
+        entry = release / "node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js"
         entry.parent.mkdir(parents=True)
-        entry.write_text('// isolated never-executed Pi')
-        executable = self.base / 'runtime-executable'
-        executable.write_text('# isolated runtime fixture')
+        entry.write_text("// isolated never-executed Pi")
+        executable = self.base / "runtime-executable"
+        executable.write_text("# isolated runtime fixture")
         executable.chmod(0o700)
-        manifest = {'schemaVersion': 1, 'javaExecutable': str(executable), 'nodeExecutable': str(executable),
-                    'piReleaseRoot': str(release), 'piEntrypoint': str(entry), 'piVersion': '1.2.0', 'excludedVisionProviders': []}
-        (helper / 'runtime.json').write_text(json.dumps(manifest))
-        argv += ['--bundle-root', str(bundle), '--jvm-option', '-Dturboism.validation.readOnlyInspection=true',
-                 '--jvm-option', '-Dturboism.validation.nativeObservation=true']
-        for name in ('probe.jar', 'runtime.json'):
-            argv += ['--home-file', str(helper / name) + ':native-observe/' + name]
-        with mock.patch('hvq.snapshot.Path.home', return_value=self.base), \
-                mock.patch('hvq.snapshot.shutil.which', return_value=str(executable)):
-            descriptor = self.prepared.capture(request, self.source, 'mcp:5303@native-observe')
-            for field, value in [('excludedVisionProviders', ['p', 'p']), ('excludedVisionProviders', ['../other']),
-                                 ('nodeExecutable', str(entry)), ('piReleaseRoot', str(self.base))]:
-                (helper / 'runtime.json').write_text(json.dumps({**manifest, field: value}))
+        manifest = {
+            "schemaVersion": 1,
+            "javaExecutable": str(executable),
+            "nodeExecutable": str(executable),
+            "piReleaseRoot": str(release),
+            "piEntrypoint": str(entry),
+            "piVersion": "1.2.0",
+            "excludedVisionProviders": [],
+        }
+        (helper / "runtime.json").write_text(json.dumps(manifest))
+        argv += [
+            "--bundle-root",
+            str(bundle),
+            "--jvm-option",
+            "-Dturboism.validation.readOnlyInspection=true",
+            "--jvm-option",
+            "-Dturboism.validation.nativeObservation=true",
+        ]
+        for name in ("probe.jar", "runtime.json"):
+            argv += ["--home-file", str(helper / name) + ":native-observe/" + name]
+        with (
+            mock.patch("hvq.snapshot.Path.home", return_value=self.base),
+            mock.patch("hvq.snapshot.shutil.which", return_value=str(executable)),
+        ):
+            descriptor = self.prepared.capture(request, self.source, "mcp:5303@native-observe")
+            for field, value in [
+                ("excludedVisionProviders", ["p", "p"]),
+                ("excludedVisionProviders", ["../other"]),
+                ("nodeExecutable", str(entry)),
+                ("piReleaseRoot", str(self.base)),
+            ]:
+                (helper / "runtime.json").write_text(json.dumps({**manifest, field: value}))
                 with self.subTest(field=field, value=value), self.assertRaises(queue.QueueError):
-                    self.prepared.capture(request, self.source, 'mcp:5303@native-observe')
-            (helper / 'runtime.json').write_text(json.dumps(manifest))
-        self.assertEqual(3, len([d for d in descriptor['hostDependencies'] if d['option'].startswith('native-observer-')]))
-        with self.assertRaises(queue.QueueError): self.prepared.capture(request, self.source, 'mcp:5303')
+                    self.prepared.capture(request, self.source, "mcp:5303@native-observe")
+            (helper / "runtime.json").write_text(json.dumps(manifest))
+        self.assertEqual(
+            3,
+            len(
+                [
+                    d
+                    for d in descriptor["hostDependencies"]
+                    if d["option"].startswith("native-observer-")
+                ]
+            ),
+        )
         with self.assertRaises(queue.QueueError):
-            self.prepared.capture({**request, 'argv': argv + ['--jvm-option', '-Dturboism.validation.headEditing=true']},
-                                  self.source, 'mcp:5303@native-observe')
-        entry.write_text('// installed code changed')
-        with self.assertRaisesRegex(queue.QueueError, 'runtime dependency changed'):
-            self.prepared.command(descriptor['digest'], self.base / 'evidence')
+            self.prepared.capture(request, self.source, "mcp:5303")
+        with self.assertRaises(queue.QueueError):
+            self.prepared.capture(
+                {
+                    **request,
+                    "argv": argv + ["--jvm-option", "-Dturboism.validation.headEditing=true"],
+                },
+                self.source,
+                "mcp:5303@native-observe",
+            )
+        entry.write_text("// installed code changed")
+        with self.assertRaisesRegex(queue.QueueError, "runtime dependency changed"):
+            self.prepared.command(descriptor["digest"], self.base / "evidence")
 
     def test_mcp_client_accepts_exact_catalogued_versions_only(self):
         from host_validation_evidence import HOSTS
@@ -832,8 +1152,12 @@ class PreparedStoreTest(unittest.TestCase):
             self.prepared.capture(request, self.source, "mcp:5302@inspect")
         request["argv"].extend(["--jvm-option", "-Dturboism.validation.readOnlyInspection=true"])
         self.prepared.capture(request, self.source, "mcp:5302@inspect")
-        for extra in ["-Dturboism.validation.readOnlyInspection=false", "-Dturboism.validation.readOnlyInspection=true",
-                      "-Dturboism.validation.freeFixture=true", "-Dturboism.validation.ownedMoc=true"]:
+        for extra in [
+            "-Dturboism.validation.readOnlyInspection=false",
+            "-Dturboism.validation.readOnlyInspection=true",
+            "-Dturboism.validation.freeFixture=true",
+            "-Dturboism.validation.ownedMoc=true",
+        ]:
             with self.subTest(extra=extra), self.assertRaises(queue.QueueError):
                 changed = {**request, "argv": request["argv"] + ["--jvm-option", extra]}
                 self.prepared.capture(changed, self.source, "mcp:5302@inspect")
@@ -846,8 +1170,12 @@ class PreparedStoreTest(unittest.TestCase):
             self.prepared.capture(request, self.source, "mcp:5303@head-edit")
         argv.extend(["--jvm-option", "-Dturboism.validation.headEditing=true"])
         self.prepared.capture(request, self.source, "mcp:5303@head-edit")
-        for extra in ("-Dturboism.validation.headEditing=false", "-Dturboism.validation.headEditing=true",
-                      "-Dturboism.validation.readOnlyInspection=true", "-Dturboism.validation.freeFixture=true"):
+        for extra in (
+            "-Dturboism.validation.headEditing=false",
+            "-Dturboism.validation.headEditing=true",
+            "-Dturboism.validation.readOnlyInspection=true",
+            "-Dturboism.validation.freeFixture=true",
+        ):
             with self.subTest(extra=extra), self.assertRaises(queue.QueueError):
                 changed = {**request, "argv": argv + ["--jvm-option", extra]}
                 self.prepared.capture(changed, self.source, "mcp:5303@head-edit")
@@ -863,10 +1191,18 @@ class PreparedStoreTest(unittest.TestCase):
             self.prepared.capture(request, self.source, "mcp:5303@head-save")
         argv.extend(["--jvm-option", "-Dturboism.validation.headPersistence=true"])
         self.prepared.capture(request, self.source, "mcp:5303@head-save")
-        for extra in ("-Dturboism.validation.headPersistence=false", "-Dturboism.validation.headPersistence=true",
-                      "-Dturboism.validation.headEditing=true", "-Dturboism.validation.readOnlyInspection=true"):
+        for extra in (
+            "-Dturboism.validation.headPersistence=false",
+            "-Dturboism.validation.headPersistence=true",
+            "-Dturboism.validation.headEditing=true",
+            "-Dturboism.validation.readOnlyInspection=true",
+        ):
             with self.subTest(extra=extra), self.assertRaises(queue.QueueError):
-                self.prepared.capture({**request, "argv": argv + ["--jvm-option", extra]}, self.source, "mcp:5303@head-save")
+                self.prepared.capture(
+                    {**request, "argv": argv + ["--jvm-option", extra]},
+                    self.source,
+                    "mcp:5303@head-save",
+                )
         argv[argv.index("--version") + 1] = "5302"
         with self.assertRaises(queue.QueueError):
             self.prepared.capture(request, self.source, "mcp:5302@head-save")
@@ -875,24 +1211,38 @@ class PreparedStoreTest(unittest.TestCase):
         request = self.mcp_request()
         argv = request["argv"]
         argv[argv.index("--version") + 1] = "5303"
-        with self.assertRaises(queue.QueueError): self.prepared.capture(request, self.source, "mcp:5303@head-qa")
+        with self.assertRaises(queue.QueueError):
+            self.prepared.capture(request, self.source, "mcp:5303@head-qa")
         argv.extend(["--jvm-option", "-Dturboism.validation.headPoseQA=true"])
         self.prepared.capture(request, self.source, "mcp:5303@head-qa")
-        for extra in ("-Dturboism.validation.headPoseQA=false", "-Dturboism.validation.headPoseQA=true",
-                      "-Dturboism.validation.headEditing=true", "-Dturboism.validation.headPersistence=true"):
+        for extra in (
+            "-Dturboism.validation.headPoseQA=false",
+            "-Dturboism.validation.headPoseQA=true",
+            "-Dturboism.validation.headEditing=true",
+            "-Dturboism.validation.headPersistence=true",
+        ):
             with self.subTest(extra=extra), self.assertRaises(queue.QueueError):
-                self.prepared.capture({**request, "argv": argv + ["--jvm-option", extra]}, self.source, "mcp:5303@head-qa")
+                self.prepared.capture(
+                    {**request, "argv": argv + ["--jvm-option", extra]},
+                    self.source,
+                    "mcp:5303@head-qa",
+                )
         argv[argv.index("--version") + 1] = "5302"
-        with self.assertRaises(queue.QueueError): self.prepared.capture(request, self.source, "mcp:5302@head-qa")
+        with self.assertRaises(queue.QueueError):
+            self.prepared.capture(request, self.source, "mcp:5302@head-qa")
 
     def test_mcp_free_fixture_requires_reviewed_variant_and_preparation(self):
         request = self.mcp_request()
         self.prepared.capture(request, self.source, "mcp:5302@standard")
         required = [
-            "--jvm-option", "-Dturboism.validation.startFree=true",
-            "--jvm-option", "-Dturboism.validation.freeFixture=true",
-            "--jvm-option", "-Dturboism.optimization.mesaGlThread=false",
-            "--linux-env", "mesa_glthread=false",
+            "--jvm-option",
+            "-Dturboism.validation.startFree=true",
+            "--jvm-option",
+            "-Dturboism.validation.freeFixture=true",
+            "--jvm-option",
+            "-Dturboism.optimization.mesaGlThread=false",
+            "--linux-env",
+            "mesa_glthread=false",
         ]
         request["argv"] += required
         self.prepared.capture(request, self.source, "mcp:5302@free-fixture")
@@ -900,41 +1250,74 @@ class PreparedStoreTest(unittest.TestCase):
             self.prepared.capture(request, self.source, "mcp:5302@unknown")
         for index in range(0, len(required), 2):
             broken = self.mcp_request()
-            broken["argv"] += required[:index] + required[index + 2:]
-            with self.subTest(index=index), self.assertRaisesRegex(queue.QueueError, "requires exact SDK"):
+            broken["argv"] += required[:index] + required[index + 2 :]
+            with (
+                self.subTest(index=index),
+                self.assertRaisesRegex(queue.QueueError, "requires exact SDK"),
+            ):
                 self.prepared.capture(broken, self.source, "mcp:5302@free-fixture")
         wrong = self.mcp_request()
         with self.assertRaises(queue.QueueError):
             self.prepared.capture(wrong, self.source, "mcp:5304@free-fixture")
-        for value in ("-Dturboism.validation.freeFixture=false", "-Dturboism.validation.startFree=true"):
+        for value in (
+            "-Dturboism.validation.freeFixture=false",
+            "-Dturboism.validation.startFree=true",
+        ):
             shadowed = self.mcp_request()
             shadowed["argv"] += required + ["--jvm-option", value]
-            with self.subTest(value=value), self.assertRaisesRegex(queue.QueueError, "requires exact SDK"):
+            with (
+                self.subTest(value=value),
+                self.assertRaisesRegex(queue.QueueError, "requires exact SDK"),
+            ):
                 self.prepared.capture(shadowed, self.source, "mcp:5302@free-fixture")
 
     def edit_protocol_request(self, version="5304"):
-        client = self.source / "validation/protocol-edit-compat-host-probe/client/protocol_edit_host_probe.py"
+        client = (
+            self.source
+            / "validation/protocol-edit-compat-host-probe/client/protocol_edit_host_probe.py"
+        )
         client.parent.mkdir(parents=True, exist_ok=True)
         client.write_text("# reviewed stdlib client fixture, never executed\n")
-        return {"schemaVersion": 1, "environment": {}, "argv": [
-            "--name", "edit-protocol", "--version", version, "--agent", str(self.input),
-            "--client-script", str(client) + ":protocol-edit-host-probe.py",
-            "--client-python", str(Path(sys.executable).resolve()),
-            "--result-file", "state/edit-protocol-host-validation-result.properties",
-            "--require-fixture-unchanged"]}
+        return {
+            "schemaVersion": 1,
+            "environment": {},
+            "argv": [
+                "--name",
+                "edit-protocol",
+                "--version",
+                version,
+                "--agent",
+                str(self.input),
+                "--client-script",
+                str(client) + ":protocol-edit-host-probe.py",
+                "--client-python",
+                str(Path(sys.executable).resolve()),
+                "--result-file",
+                "state/edit-protocol-host-validation-result.properties",
+                "--require-fixture-unchanged",
+            ],
+        }
 
     def edit_protocol_assisted_options(self):
         agent = self.base / "native-startup-assistance-agent.jar"
         agent.write_bytes(b"aux agent fixture")
-        return ["--aux-agent", str(agent) + ":native-startup-assistance-agent.jar",
-                "--jvm-option", "-Dturboism.validation.startupAssistance=true",
-                "--jvm-option", "-Dturboism.optimization.mesaGlThread=false",
-                "--linux-env", "mesa_glthread=false"]
+        return [
+            "--aux-agent",
+            str(agent) + ":native-startup-assistance-agent.jar",
+            "--jvm-option",
+            "-Dturboism.validation.startupAssistance=true",
+            "--jvm-option",
+            "-Dturboism.optimization.mesaGlThread=false",
+            "--linux-env",
+            "mesa_glthread=false",
+        ]
 
     def test_edit_protocol_client_accepts_every_manifest_variant(self):
         """Every declared edit-protocol variant must pass dependency admission:
         the queue froze rep-r1 specs because the reviewer only knew the bare spec."""
-        manifest_path = Path(__file__).resolve().parents[2] / "scripts/preview/host-validation-tasks.json"
+        manifest_path = (
+            Path(__file__).resolve().parents[2] / "scripts/preview/host-validation-tasks.json"
+        )
         tasks = json.loads(manifest_path.read_text())["tasks"]
         variants = sorted(tasks["edit-protocol"]["variants"])
         self.assertEqual({"assisted", "standard"}, set(variants))
@@ -946,9 +1329,13 @@ class PreparedStoreTest(unittest.TestCase):
                 if variant == "assisted":
                     request["argv"] += self.edit_protocol_assisted_options()
                 with self.subTest(version=version, variant=variant):
-                    self.prepared.capture(request, self.source, "edit-protocol:" + version + "@" + variant)
+                    self.prepared.capture(
+                        request, self.source, "edit-protocol:" + version + "@" + variant
+                    )
         with self.assertRaises(queue.QueueError):
-            self.prepared.capture(self.edit_protocol_request(), self.source, "edit-protocol:5304@unknown")
+            self.prepared.capture(
+                self.edit_protocol_request(), self.source, "edit-protocol:5304@unknown"
+            )
 
     def test_edit_protocol_assisted_requires_exact_aux_inventory(self):
         request = self.edit_protocol_request()
@@ -956,7 +1343,9 @@ class PreparedStoreTest(unittest.TestCase):
             self.prepared.capture(request, self.source, "edit-protocol:5304@assisted")
         broken = self.edit_protocol_request()
         broken["argv"] += self.edit_protocol_assisted_options()
-        broken["argv"][broken["argv"].index("--jvm-option") + 1] = "-Dturboism.validation.startupAssistance=false"
+        broken["argv"][broken["argv"].index("--jvm-option") + 1] = (
+            "-Dturboism.validation.startupAssistance=false"
+        )
         with self.assertRaisesRegex(queue.QueueError, "assisted variant"):
             self.prepared.capture(broken, self.source, "edit-protocol:5304@assisted")
         wrong_aux = self.edit_protocol_request()
@@ -971,17 +1360,21 @@ class PreparedStoreTest(unittest.TestCase):
         cases = []
         for flag in ("--client-python", "--client-script", "--result-file"):
             index = original.index(flag)
-            cases.append(original[:index] + original[index + 2:])
-            cases.append(original + original[index:index + 2])
-        cases.extend([
-            original + ["--remote-post-launch", str(self.input)],
-            original + ["--focus-editor-window"],
-            original + ["--version", "5203"],
-            [item for item in original if item != "--require-fixture-unchanged"],
-        ])
-        for flag, value in (("--client-python", str(self.input)),
-                            ("--client-script", str(self.input) + ":mcp-host-validation-client.py"),
-                            ("--client-script", str(self.preview / "mcp-host-validation-client.py") + ":other.py")):
+            cases.append(original[:index] + original[index + 2 :])
+            cases.append(original + original[index : index + 2])
+        cases.extend(
+            [
+                original + ["--remote-post-launch", str(self.input)],
+                original + ["--focus-editor-window"],
+                original + ["--version", "5203"],
+                [item for item in original if item != "--require-fixture-unchanged"],
+            ]
+        )
+        for flag, value in (
+            ("--client-python", str(self.input)),
+            ("--client-script", str(self.input) + ":mcp-host-validation-client.py"),
+            ("--client-script", str(self.preview / "mcp-host-validation-client.py") + ":other.py"),
+        ):
             changed = original.copy()
             changed[changed.index(flag) + 1] = value
             cases.append(changed)
@@ -1010,13 +1403,25 @@ class PreparedStoreTest(unittest.TestCase):
         names = ("measure-task-memory.py", "host_memory_identity.py", "host_resource_counters.py")
         for name in (*names, "start-task-memory-observer.sh"):
             (directory / name).write_text("# isolated inventory fixture, never executed\n")
-        argv = ["--name", "native-resource", "--version", "5302", "--agent", str(self.input),
-                "--remote-pre-launch", str(directory / "start-task-memory-observer.sh"),
-                "--remote-pre-launch-background", "--remote-pre-launch-arg", str(Path(sys.executable).resolve())]
+        argv = [
+            "--name",
+            "native-resource",
+            "--version",
+            "5302",
+            "--agent",
+            str(self.input),
+            "--remote-pre-launch",
+            str(directory / "start-task-memory-observer.sh"),
+            "--remote-pre-launch-background",
+            "--remote-pre-launch-arg",
+            str(Path(sys.executable).resolve()),
+        ]
         for name in names:
             argv.extend(["--home-file", str(directory / name) + ":validation/" + name])
-        reviewed = (self.source / "scripts/preview/reviewed_host_artifacts.py",
-                    self.source / "compatibility/cubism/reviewed-releases.json")
+        reviewed = (
+            self.source / "scripts/preview/reviewed_host_artifacts.py",
+            self.source / "compatibility/cubism/reviewed-releases.json",
+        )
         for path in reviewed:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text("# isolated inventory fixture, never executed\n")
@@ -1026,10 +1431,18 @@ class PreparedStoreTest(unittest.TestCase):
     def test_memory_closure_frozen_and_interpreter_recorded(self):
         request = self.memory_request()
         descriptor = self.prepared.capture(request, self.source, "native-resource:5302")
-        dependency = next(item for item in descriptor["hostDependencies"] if item["option"] == "memory-observer-python")
+        dependency = next(
+            item
+            for item in descriptor["hostDependencies"]
+            if item["option"] == "memory-observer-python"
+        )
         self.assertEqual(str(Path(sys.executable).resolve()), dependency["path"])
         command = self.prepared.command(descriptor["digest"], self.base / "evidence")
-        frozen = [Path(command[i + 1].split(":", 1)[0]) for i, value in enumerate(command) if value == "--home-file"]
+        frozen = [
+            Path(command[i + 1].split(":", 1)[0])
+            for i, value in enumerate(command)
+            if value == "--home-file"
+        ]
         self.assertEqual(5, len(frozen))
         for path in (self.source / "scripts/test").iterdir():
             path.unlink()
@@ -1044,15 +1457,21 @@ class PreparedStoreTest(unittest.TestCase):
     def test_memory_missing_shadowed_substituted_or_wrong_protocol_rejected(self):
         original = self.memory_request()["argv"]
         helper = original.index("--home-file")
-        cases = [original[:helper] + original[helper + 2:],
-                 original + original[helper:helper + 2],
-                 original + ["--home-dir", str(self.source) + ":validation"],
-                 original + ["--remote-pre-launch-args-only"],
-                 original + ["--remote-pre-launch", str(self.source / "scripts/test/start-task-memory-observer.sh")],
-                 original + ["--remote-pre-launch-arg", "extra"],
-                 original + ["--version", "5203"],
-                 original + ["--remote-post-launch", str(self.input)],
-                 [item for item in original if item != "--remote-pre-launch-background"]]
+        cases = [
+            original[:helper] + original[helper + 2 :],
+            original + original[helper : helper + 2],
+            original + ["--home-dir", str(self.source) + ":validation"],
+            original + ["--remote-pre-launch-args-only"],
+            original
+            + [
+                "--remote-pre-launch",
+                str(self.source / "scripts/test/start-task-memory-observer.sh"),
+            ],
+            original + ["--remote-pre-launch-arg", "extra"],
+            original + ["--version", "5203"],
+            original + ["--remote-post-launch", str(self.input)],
+            [item for item in original if item != "--remote-pre-launch-background"],
+        ]
         substitute = original.copy()
         substitute[helper + 1] = str(self.input) + ":validation/measure-task-memory.py"
         cases.append(substitute)
@@ -1061,7 +1480,9 @@ class PreparedStoreTest(unittest.TestCase):
         cases.append(alternate)
         for argv in cases:
             with self.subTest(argv=argv), self.assertRaises(queue.QueueError):
-                self.prepared.capture({"schemaVersion": 1, "argv": argv}, self.source, "native-resource:5302")
+                self.prepared.capture(
+                    {"schemaVersion": 1, "argv": argv}, self.source, "native-resource:5302"
+                )
         with self.assertRaises(queue.QueueError):
             self.prepared.capture({"schemaVersion": 1, "argv": original}, self.source, "other:5302")
         self.assertEqual([], list((self.store.root / "prepared").iterdir()))
@@ -1087,26 +1508,50 @@ class PreparedStoreTest(unittest.TestCase):
         with self.assertRaisesRegex(queue.QueueError, "language argument"):
             self.prepared.capture(
                 {**self.request, "argv": [*self.request["argv"], "--remote-pre-launch", str(hook)]},
-                self.source, "host-locale:5302")
+                self.source,
+                "host-locale:5302",
+            )
         prepared = self.prepared.capture(
-            {**self.request, "argv": [*self.request["argv"], "--remote-pre-launch", str(hook),
-                                       "--remote-pre-launch-arg", "ja"]},
-            self.source, "host-locale:5302")
+            {
+                **self.request,
+                "argv": [
+                    *self.request["argv"],
+                    "--remote-pre-launch",
+                    str(hook),
+                    "--remote-pre-launch-arg",
+                    "ja",
+                ],
+            },
+            self.source,
+            "host-locale:5302",
+        )
         names = sorted(Path(entry["source"]).name for entry in prepared["sourceInputs"])
-        self.assertEqual(["host-locale-environment-language-hook.sh", "input with spaces.jar"], names)
+        self.assertEqual(
+            ["host-locale-environment-language-hook.sh", "input with spaces.jar"], names
+        )
         # The same file name is not an approval outside scripts/preview.
         outside = self.base / hook.name
         outside.write_text("# unreviewed copy\n")
         with self.assertRaisesRegex(queue.QueueError, "dependency inventory"):
             self.prepared.capture(
-                {**self.request, "argv": [*self.request["argv"], "--remote-pre-launch", str(outside)]},
-                self.source, "host-locale:5302")
+                {
+                    **self.request,
+                    "argv": [*self.request["argv"], "--remote-pre-launch", str(outside)],
+                },
+                self.source,
+                "host-locale:5302",
+            )
         # A pre-cleanup or post-launch hook is still rejected: the inventory lists
         # pre-launch hooks only.
         with self.assertRaisesRegex(queue.QueueError, "dependency inventory"):
             self.prepared.capture(
-                {**self.request, "argv": [*self.request["argv"], "--remote-post-launch", str(hook)]},
-                self.source, "host-locale:5302")
+                {
+                    **self.request,
+                    "argv": [*self.request["argv"], "--remote-post-launch", str(hook)],
+                },
+                self.source,
+                "host-locale:5302",
+            )
 
     def test_direct_nmt_hook_requires_exact_diagnostic_context(self) -> None:
         hook = self.preview / "stage-direct-nmt-launcher.py"
@@ -1114,91 +1559,164 @@ class PreparedStoreTest(unittest.TestCase):
         base_argv = list(self.request["argv"])
         base_argv[base_argv.index("--name") + 1] = "atlas-image-shadow"
         base_argv[base_argv.index("--version") + 1] = "5303"
-        argv = [*base_argv,
-                "--remote-pre-launch", str(hook), "--require-fixture-unchanged",
-                "--plugin", str(self.input) + ":probe.jar",
-                "--jvm-option", "-XX:+DisableAttachMechanism",
-                "--jvm-option", "-Dturboism.validation.atlasImageShadow.resourceObservation=true",
-                "--jvm-option", "-Dturboism.validation.observerFree.optIn=T099_NMT_HEAP_PAGES_DIAGNOSTIC_V1"]
-        prepared = self.prepared.capture({**self.request, "argv": argv}, self.source, "atlas-image-shadow:5303")
-        captured = next(item for item in prepared["sourceInputs"] if Path(item["source"]).name == hook.name)
+        argv = [
+            *base_argv,
+            "--remote-pre-launch",
+            str(hook),
+            "--require-fixture-unchanged",
+            "--plugin",
+            str(self.input) + ":probe.jar",
+            "--jvm-option",
+            "-XX:+DisableAttachMechanism",
+            "--jvm-option",
+            "-Dturboism.validation.atlasImageShadow.resourceObservation=true",
+            "--jvm-option",
+            "-Dturboism.validation.observerFree.optIn=T099_NMT_HEAP_PAGES_DIAGNOSTIC_V1",
+        ]
+        prepared = self.prepared.capture(
+            {**self.request, "argv": argv}, self.source, "atlas-image-shadow:5303"
+        )
+        captured = next(
+            item for item in prepared["sourceInputs"] if Path(item["source"]).name == hook.name
+        )
         self.assertEqual(queue.file_digest(hook), prepared["inventory"][captured["path"]])
         # A captured hook remains usable when the source changes; it is a frozen input.
         hook.write_text("changed source\n")
         command = self.prepared.command(prepared["digest"], self.base / "nmt-evidence")
-        self.assertIn("reviewed fixture", Path(command[command.index("--remote-pre-launch") + 1]).read_text())
-        invalid = [argv + ["--remote-pre-launch-background"], argv + ["--remote-pre-launch-args-only"],
-                   argv + ["--remote-pre-launch-arg", "extra"], argv + ["--remote-post-launch", str(hook)],
-                   [item.replace("resourceObservation=true", "resourceObservation=false") for item in argv],
-                   [item.replace("T099_NMT_HEAP_PAGES_DIAGNOSTIC_V1", "other-token") for item in argv]]
-        version = list(argv); version[version.index("--version") + 1] = "5302"; invalid.append(version)
-        outside = self.base / hook.name; outside.write_text("unreviewed copy\n")
-        outside_argv = list(argv); outside_argv[outside_argv.index("--remote-pre-launch") + 1] = str(outside)
+        self.assertIn(
+            "reviewed fixture", Path(command[command.index("--remote-pre-launch") + 1]).read_text()
+        )
+        invalid = [
+            argv + ["--remote-pre-launch-background"],
+            argv + ["--remote-pre-launch-args-only"],
+            argv + ["--remote-pre-launch-arg", "extra"],
+            argv + ["--remote-post-launch", str(hook)],
+            [
+                item.replace("resourceObservation=true", "resourceObservation=false")
+                for item in argv
+            ],
+            [item.replace("T099_NMT_HEAP_PAGES_DIAGNOSTIC_V1", "other-token") for item in argv],
+        ]
+        version = list(argv)
+        version[version.index("--version") + 1] = "5302"
+        invalid.append(version)
+        outside = self.base / hook.name
+        outside.write_text("unreviewed copy\n")
+        outside_argv = list(argv)
+        outside_argv[outside_argv.index("--remote-pre-launch") + 1] = str(outside)
         with self.assertRaisesRegex(queue.QueueError, "dependency inventory"):
-            self.prepared.capture({**self.request, "argv": outside_argv}, self.source, "atlas-image-shadow:5303")
+            self.prepared.capture(
+                {**self.request, "argv": outside_argv}, self.source, "atlas-image-shadow:5303"
+            )
         for request in invalid:
             with self.subTest(argv=request), self.assertRaises(queue.QueueError):
-                self.prepared.capture({**self.request, "argv": request}, self.source, "atlas-image-shadow:5303")
+                self.prepared.capture(
+                    {**self.request, "argv": request}, self.source, "atlas-image-shadow:5303"
+                )
         with self.assertRaises(queue.QueueError):
             self.prepared.capture({**self.request, "argv": argv}, self.source, "other:5303")
         final_hook = self.preview / "capture-direct-nmt-launcher.py"
         final_hook.write_text("# stdlib-only final capture fixture, never executed\n")
         final_argv = [*argv, "--remote-pre-cleanup", str(final_hook)]
-        captured_final = self.prepared.capture({**self.request, "argv": final_argv}, self.source, "atlas-image-shadow:5303")
+        captured_final = self.prepared.capture(
+            {**self.request, "argv": final_argv}, self.source, "atlas-image-shadow:5303"
+        )
         final_hook.write_text("changed final hook\n")
         command = self.prepared.command(captured_final["digest"], self.base / "final-nmt-evidence")
-        self.assertIn("final capture fixture", Path(command[command.index("--remote-pre-cleanup") + 1]).read_text())
-        invalid_final = [final_argv + ["--remote-pre-launch-background"],
-                         [x.replace("T099_NMT_HEAP_PAGES_DIAGNOSTIC_V1", "wrong") for x in final_argv]]
+        self.assertIn(
+            "final capture fixture",
+            Path(command[command.index("--remote-pre-cleanup") + 1]).read_text(),
+        )
+        invalid_final = [
+            final_argv + ["--remote-pre-launch-background"],
+            [x.replace("T099_NMT_HEAP_PAGES_DIAGNOSTIC_V1", "wrong") for x in final_argv],
+        ]
         without_launch = list(final_argv)
-        index = without_launch.index("--remote-pre-launch"); del without_launch[index:index + 2]
+        index = without_launch.index("--remote-pre-launch")
+        del without_launch[index : index + 2]
         invalid_final.append(without_launch)
-        wrong_stage = list(final_argv); wrong_stage[wrong_stage.index("--remote-pre-cleanup")] = "--remote-post-launch"
+        wrong_stage = list(final_argv)
+        wrong_stage[wrong_stage.index("--remote-pre-cleanup")] = "--remote-post-launch"
         invalid_final.append(wrong_stage)
-        outside_final = self.base / final_hook.name; outside_final.write_text("unreviewed\n")
-        wrong_path = list(final_argv); wrong_path[wrong_path.index("--remote-pre-cleanup") + 1] = str(outside_final)
+        outside_final = self.base / final_hook.name
+        outside_final.write_text("unreviewed\n")
+        wrong_path = list(final_argv)
+        wrong_path[wrong_path.index("--remote-pre-cleanup") + 1] = str(outside_final)
         invalid_final.append(wrong_path)
         for request in invalid_final:
             with self.subTest(argv=request), self.assertRaises(queue.QueueError):
-                self.prepared.capture({**self.request, "argv": request}, self.source, "atlas-image-shadow:5303")
+                self.prepared.capture(
+                    {**self.request, "argv": request}, self.source, "atlas-image-shadow:5303"
+                )
         self.assertEqual([], self.store.jobs())
 
     def test_external_psd_rss_hook_protocol_and_dependency_snapshot(self) -> None:
         hook = self.source / queue.EXTERNAL_PSD_RSS_HOOK
         hook.parent.mkdir(parents=True)
         hook.write_text("# self-contained reviewed RSS test fixture; never executed\n")
-        argv = ["--name", "external-psd-edit-pipeline", "--version", "5302",
-                "--agent", str(self.input), "--remote-post-launch", str(hook),
-                "--result-file", "state/dev.turboism.validation.externalpsd/external-psd-edit-result.properties"]
-        for key, value in (("phase", "pipeline"), ("contentProfile", "f1"),
-                           ("cycles", "10"), ("performance", "1")):
+        argv = [
+            "--name",
+            "external-psd-edit-pipeline",
+            "--version",
+            "5302",
+            "--agent",
+            str(self.input),
+            "--remote-post-launch",
+            str(hook),
+            "--result-file",
+            "state/dev.turboism.validation.externalpsd/external-psd-edit-result.properties",
+        ]
+        for key, value in (
+            ("phase", "pipeline"),
+            ("contentProfile", "f1"),
+            ("cycles", "10"),
+            ("performance", "1"),
+        ):
             argv += ["--jvm-option", f"-Dturboism.validation.externalpsd.{key}={value}"]
-        prepared = self.prepared.capture({**self.request, "argv": argv}, self.source, "external-psd:5302")
+        prepared = self.prepared.capture(
+            {**self.request, "argv": argv}, self.source, "external-psd:5302"
+        )
         command = self.prepared.command(prepared["digest"], self.base / "evidence")
         frozen = Path(command[command.index("--remote-post-launch") + 1])
         self.assertEqual(hook.read_bytes(), frozen.read_bytes())
         hook.write_text("# later source change\n")
         self.assertNotEqual(hook.read_bytes(), frozen.read_bytes())
         self.prepared.load(prepared["digest"])
-        for suffix in (["--jvm-option", "-Dturboism.validation.externalpsd.phase=gui"],
-                       ["--jvm-option", "-Dturboism.validation.externalpsd.contentProfile=control7"],
-                       ["--jvm-option", "-Dturboism.validation.externalpsd.cycles=1"],
-                       ["--jvm-option", "-Dturboism.validation.externalpsd.performance=0"],
-                       ["--trigger", "gui-ready.flag"], ["--version", "5303"],
-                       ["--remote-pre-launch-arg", "extra"], ["--remote-pre-launch-background"]):
-            with self.subTest(suffix=suffix), self.assertRaisesRegex(queue.QueueError, "RSS hook requires"):
-                self.prepared.capture({**self.request, "argv": [*argv, *suffix]}, self.source, "external-psd:5302")
+        for suffix in (
+            ["--jvm-option", "-Dturboism.validation.externalpsd.phase=gui"],
+            ["--jvm-option", "-Dturboism.validation.externalpsd.contentProfile=control7"],
+            ["--jvm-option", "-Dturboism.validation.externalpsd.cycles=1"],
+            ["--jvm-option", "-Dturboism.validation.externalpsd.performance=0"],
+            ["--trigger", "gui-ready.flag"],
+            ["--version", "5303"],
+            ["--remote-pre-launch-arg", "extra"],
+            ["--remote-pre-launch-background"],
+        ):
+            with (
+                self.subTest(suffix=suffix),
+                self.assertRaisesRegex(queue.QueueError, "RSS hook requires"),
+            ):
+                self.prepared.capture(
+                    {**self.request, "argv": [*argv, *suffix]}, self.source, "external-psd:5302"
+                )
         for flag in ("--remote-pre-launch", "--remote-pre-cleanup"):
             changed = list(argv)
             changed[changed.index("--remote-post-launch")] = flag
-            with self.subTest(flag=flag), self.assertRaisesRegex(queue.QueueError, "dependency inventory"):
-                self.prepared.capture({**self.request, "argv": changed}, self.source, "external-psd:5302")
+            with (
+                self.subTest(flag=flag),
+                self.assertRaisesRegex(queue.QueueError, "dependency inventory"),
+            ):
+                self.prepared.capture(
+                    {**self.request, "argv": changed}, self.source, "external-psd:5302"
+                )
         outside = self.preview / "rss.py"
         outside.write_text("# unreviewed location\n")
         changed = list(argv)
         changed[changed.index(str(hook))] = str(outside)
         with self.assertRaisesRegex(queue.QueueError, "dependency inventory"):
-            self.prepared.capture({**self.request, "argv": changed}, self.source, "external-psd:5302")
+            self.prepared.capture(
+                {**self.request, "argv": changed}, self.source, "external-psd:5302"
+            )
 
     def test_reviewed_plugin_management_restart_hook_is_admitted(self) -> None:
         hook = self.preview / "plugin-management-restart-remote-pre-launch.sh"
@@ -1208,30 +1726,66 @@ class PreparedStoreTest(unittest.TestCase):
         with self.assertRaisesRegex(queue.QueueError, "staged state"):
             self.prepared.capture(
                 {**self.request, "argv": [*self.request["argv"], "--remote-pre-launch", str(hook)]},
-                self.source, "plugin-management-direct-jar-restart:5302")
+                self.source,
+                "plugin-management-direct-jar-restart:5302",
+            )
         state = self.base / "restart-state-source"
         state.mkdir()
         prepared = self.prepared.capture(
-            {**self.request, "argv": [*self.request["argv"], "--remote-pre-launch", str(hook),
-                                       "--home-dir", str(state) + ":restart-state"]},
-            self.source, "plugin-management-direct-jar-restart:5302")
+            {
+                **self.request,
+                "argv": [
+                    *self.request["argv"],
+                    "--remote-pre-launch",
+                    str(hook),
+                    "--home-dir",
+                    str(state) + ":restart-state",
+                ],
+            },
+            self.source,
+            "plugin-management-direct-jar-restart:5302",
+        )
         names = sorted(Path(entry["source"]).name for entry in prepared["sourceInputs"])
-        self.assertEqual(["input with spaces.jar", "plugin-management-restart-remote-pre-launch.sh",
-                          "restart-state-source"], names)
+        self.assertEqual(
+            [
+                "input with spaces.jar",
+                "plugin-management-restart-remote-pre-launch.sh",
+                "restart-state-source",
+            ],
+            names,
+        )
         # The same file name is not an approval outside scripts/preview.
         outside = self.base / hook.name
         outside.write_text("# unreviewed copy\n")
         with self.assertRaisesRegex(queue.QueueError, "dependency inventory"):
             self.prepared.capture(
-                {**self.request, "argv": [*self.request["argv"], "--remote-pre-launch", str(outside),
-                                           "--home-dir", str(state) + ":restart-state"]},
-                self.source, "plugin-management-direct-jar-restart:5302")
+                {
+                    **self.request,
+                    "argv": [
+                        *self.request["argv"],
+                        "--remote-pre-launch",
+                        str(outside),
+                        "--home-dir",
+                        str(state) + ":restart-state",
+                    ],
+                },
+                self.source,
+                "plugin-management-direct-jar-restart:5302",
+            )
+
     def test_reviewed_pointer_observer_hook_is_admitted_with_full_protocol(self) -> None:
         observer = self.preview / "history-pointer-observer.py"
         observer.write_text("# reviewed read-only pointer collector fixture\n")
-        argv = ["--remote-pre-launch", str(observer),
-                "--remote-pre-launch-background", "--remote-pre-launch-args-only",
-                "--remote-pre-launch-arg", "--task-id", "--remote-pre-launch-arg", "{TASK_ID}"]
+        argv = [
+            "--remote-pre-launch",
+            str(observer),
+            "--remote-pre-launch-background",
+            "--remote-pre-launch-args-only",
+            "--remote-pre-launch-arg",
+            "--task-id",
+            "--remote-pre-launch-arg",
+            "{TASK_ID}",
+        ]
         prepared = self.prepared.capture({**self.request, "argv": argv}, self.source, "test:5302")
         staged = [entry["path"] for entry in prepared["sourceInputs"]]
         self.assertTrue(any(path.endswith("history-pointer-observer.py") for path in staged))
@@ -1240,23 +1794,53 @@ class PreparedStoreTest(unittest.TestCase):
         observer = self.preview / "history-pointer-observer.py"
         observer.write_text("# reviewed read-only pointer collector fixture\n")
         with self.assertRaisesRegex(queue.QueueError, "task-id protocol"):
-            self.prepared.capture({**self.request, "argv": [
-                "--remote-pre-launch", str(observer),
-                "--remote-pre-launch-background", "--remote-pre-launch-args-only"]},
-                self.source, "test:5302")
+            self.prepared.capture(
+                {
+                    **self.request,
+                    "argv": [
+                        "--remote-pre-launch",
+                        str(observer),
+                        "--remote-pre-launch-background",
+                        "--remote-pre-launch-args-only",
+                    ],
+                },
+                self.source,
+                "test:5302",
+            )
         with self.assertRaisesRegex(queue.QueueError, "task-id protocol"):
-            self.prepared.capture({**self.request, "argv": [
-                "--remote-pre-launch", str(observer),
-                "--remote-pre-launch-background", "--remote-pre-launch-args-only",
-                "--remote-pre-launch-arg", "{TASK_ID}"]}, self.source, "test:5302")
+            self.prepared.capture(
+                {
+                    **self.request,
+                    "argv": [
+                        "--remote-pre-launch",
+                        str(observer),
+                        "--remote-pre-launch-background",
+                        "--remote-pre-launch-args-only",
+                        "--remote-pre-launch-arg",
+                        "{TASK_ID}",
+                    ],
+                },
+                self.source,
+                "test:5302",
+            )
 
     def test_real_runner_prepare_snapshot_and_replay_are_host_side_effect_free(self) -> None:
         tools = Path(__file__).resolve().parents[1] / "preview"
-        for name in ("run-cubism-host-validation.sh", "host-validation-env.sh", "host-validation-transport.sh",
-                     "archive-cubism-host-evidence.sh", "fps-resize-driver.sh",
-                     "host_validation.py", "host_validation_queue.py", "host_validation_retention.py",
-                     "host_validation_static_gates.py", "host_validation_fixtures.py", "reviewed_host_artifacts.py",
-                     "host_validation_containment.py", "host_validation_evidence.py"):
+        for name in (
+            "run-cubism-host-validation.sh",
+            "host-validation-env.sh",
+            "host-validation-transport.sh",
+            "archive-cubism-host-evidence.sh",
+            "fps-resize-driver.sh",
+            "host_validation.py",
+            "host_validation_queue.py",
+            "host_validation_retention.py",
+            "host_validation_static_gates.py",
+            "host_validation_fixtures.py",
+            "reviewed_host_artifacts.py",
+            "host_validation_containment.py",
+            "host_validation_evidence.py",
+        ):
             queue.copy_verified(tools / name, self.preview / name)
         reviewed_relative = "compatibility/cubism/reviewed-releases.json"
         queue.copy_verified(tools.parents[1] / reviewed_relative, self.source / reviewed_relative)
@@ -1267,6 +1851,7 @@ class PreparedStoreTest(unittest.TestCase):
         # The enqueue path now runs the bundle-linkage gate, which parses the
         # declared jars; the synthetic agent/aux input must be a real zip.
         import zipfile
+
         with zipfile.ZipFile(self.input, "w"):
             pass
         fixture = self.base / "fixture.cmo3"
@@ -1280,18 +1865,39 @@ class PreparedStoreTest(unittest.TestCase):
         # models a real host-local wrapper even though nothing runs it here.
         (self.base / "proton-wrapper").write_text("#!/bin/sh\nexit 0\n")
         (self.base / "proton-wrapper").chmod(0o700)
-        command = ["bash", str(self.preview / "run-cubism-host-validation.sh"),
-                   "--name", "test", "--version", "5302", "--bundle-root", str(self.base),
-                   "--agent", str(self.input), "--aux-agent", str(self.input) + ":probe.jar",
-                   "--fixture-host", str(fixture),
-                   "--host-root", str(host), "--golden-prefix", str(self.base / "golden"),
-                   "--proton-runner", str(self.base / "proton"),
-                   "--proton-wrapper", str(self.base / "proton-wrapper"), "--result-file", "state/result.txt"]
+        command = [
+            "bash",
+            str(self.preview / "run-cubism-host-validation.sh"),
+            "--name",
+            "test",
+            "--version",
+            "5302",
+            "--bundle-root",
+            str(self.base),
+            "--agent",
+            str(self.input),
+            "--aux-agent",
+            str(self.input) + ":probe.jar",
+            "--fixture-host",
+            str(fixture),
+            "--host-root",
+            str(host),
+            "--golden-prefix",
+            str(self.base / "golden"),
+            "--proton-runner",
+            str(self.base / "proton"),
+            "--proton-wrapper",
+            str(self.base / "proton-wrapper"),
+            "--result-file",
+            "state/result.txt",
+        ]
         # The bundle may not contain the queue itself: use a dedicated input directory.
         bundle = self.base / "bundle"
         bundle.mkdir()
         command[command.index("--bundle-root") + 1] = str(bundle)
-        preparation = subprocess.run([*command, "--prepare-dir", str(prepared_dir)], env=env, capture_output=True, text=True)
+        preparation = subprocess.run(
+            [*command, "--prepare-dir", str(prepared_dir)], env=env, capture_output=True, text=True
+        )
         self.assertEqual(0, preparation.returncode, preparation.stderr)
         request = json.loads((prepared_dir / "runner-request.json").read_text())
         descriptor = self.prepared.capture(request, self.source, "test:5302")
@@ -1304,8 +1910,11 @@ class PreparedStoreTest(unittest.TestCase):
         (injection / "sitecustomize.py").write_text(
             "from pathlib import Path\nimport host_validation_queue as q\n"
             "import hvq.common\nimport hvq.store\n"
-            f"hvq.common.account_root = hvq.store.account_root = q.account_root = lambda: Path({str(self.store.root)!r})\n")
-        client_env = {key: value for key, value in env.items() if not key.startswith("TURBOISM_QUEUE_")}
+            f"hvq.common.account_root = hvq.store.account_root = q.account_root = lambda: Path({str(self.store.root)!r})\n"
+        )
+        client_env = {
+            key: value for key, value in env.items() if not key.startswith("TURBOISM_QUEUE_")
+        }
         client_env["PYTHONPATH"] = os.pathsep.join((str(injection), str(self.preview)))
         # This isolated interpreter resolves the account root to its tiny test queue;
         # use a test-sized storage reserve, never alter the production policy.
@@ -1315,7 +1924,9 @@ class PreparedStoreTest(unittest.TestCase):
         worker = context.Process(target=worker_process, args=(str(self.store.root), stop, 1))
         worker.start()
         try:
-            direct = subprocess.run(command, env=client_env, capture_output=True, text=True, timeout=15)
+            direct = subprocess.run(
+                command, env=client_env, capture_output=True, text=True, timeout=15
+            )
             self.assertEqual(1, direct.returncode, direct.stderr + direct.stdout)
             worker.join(5)
             self.assertEqual(0, worker.exitcode)
@@ -1347,9 +1958,22 @@ class WorkerTest(StoreFixture, unittest.TestCase):
         self.job()
         job = self.store.claim()
         parent, child = queue.socket.socketpair()
-        with queue.FileLock(self.store.root / "worker.lock") as worker_lock, queue.FileLock(self.store.root / "admission.lock") as admission:
-            process = multiprocessing.get_context("fork").Process(target=queue.supervised_attempt,
-                args=(self.store.root, job, IsolatedBackend(), admission.fd, worker_lock.fd, child, parent))
+        with (
+            queue.FileLock(self.store.root / "worker.lock") as worker_lock,
+            queue.FileLock(self.store.root / "admission.lock") as admission,
+        ):
+            process = multiprocessing.get_context("fork").Process(
+                target=queue.supervised_attempt,
+                args=(
+                    self.store.root,
+                    job,
+                    IsolatedBackend(),
+                    admission.fd,
+                    worker_lock.fd,
+                    child,
+                    parent,
+                ),
+            )
             process.start()
             child.close()
             try:
@@ -1375,7 +1999,9 @@ class WorkerTest(StoreFixture, unittest.TestCase):
                 first = store.submit("prepared", "digest", key)
                 second = store.submit("prepared", "digest", "next")
                 stop = multiprocessing.get_context("spawn").Event()
-                process = multiprocessing.get_context("spawn").Process(target=worker_process, args=(str(store.root), stop, 1))
+                process = multiprocessing.get_context("spawn").Process(
+                    target=worker_process, args=(str(store.root), stop, 1)
+                )
                 process.start()
                 try:
                     process.join(8)
@@ -1384,17 +2010,21 @@ class WorkerTest(StoreFixture, unittest.TestCase):
                     self.assertEqual("queued", store.jobs(second["job_id"])[0]["state"])
                     queue.Worker(store, IsolatedBackend()).reconcile()
                     self.assertEqual("quarantined", store.host()["state"])
-                    self.assertFalse((store.root / "jobs" / first["job_id"] / "outcome.json").exists())
+                    self.assertFalse(
+                        (store.root / "jobs" / first["job_id"] / "outcome.json").exists()
+                    )
                 finally:
                     stop.set()
                     if process.is_alive():
                         process.terminate()
                         process.join(5)
+
     def start_worker(self, maximum=1):
         context = multiprocessing.get_context("spawn")
         stop = context.Event()
         process = context.Process(target=worker_process, args=(str(self.root), stop, maximum))
         process.start()
+
         def cleanup():
             stop.set()
             queue.wake(self.store)
@@ -1402,6 +2032,7 @@ class WorkerTest(StoreFixture, unittest.TestCase):
             if process.is_alive():
                 process.terminate()  # Only the explicit test process, never Cubism.
                 process.join(5)
+
         self.addCleanup(cleanup)
         return process, stop
 
@@ -1418,7 +2049,9 @@ class WorkerTest(StoreFixture, unittest.TestCase):
         process, _ = self.start_worker(21)
         process.join(12)
         self.assertEqual(0, process.exitcode)
-        intervals = [json.loads(line) for line in (self.root / "intervals.jsonl").read_text().splitlines()]
+        intervals = [
+            json.loads(line) for line in (self.root / "intervals.jsonl").read_text().splitlines()
+        ]
         self.assertEqual([job["job_id"] for job in jobs], [row["jobId"] for row in intervals])
         self.assertEqual(20, len(intervals) - 1)
         for before, after in zip(intervals, intervals[1:]):
@@ -1450,7 +2083,8 @@ class WorkerTest(StoreFixture, unittest.TestCase):
         self.assertIsNone(self.store.claim())
 
     def test_crash_after_claim_never_requeues_attempt(self):
-        self.job("first"); self.job("second")
+        self.job("first")
+        self.job("second")
         first = self.store.claim()
         queue.Worker(self.store, IsolatedBackend()).reconcile()
         restored = self.store.jobs(first["job_id"])[0]
@@ -1486,7 +2120,9 @@ class WorkerTest(StoreFixture, unittest.TestCase):
         self.assertEqual("failed", self.store.jobs(first["job_id"])[0]["state"])
         self.assertEqual("failed", self.store.jobs(second["job_id"])[0]["state"])
         self.assertEqual("idle", self.store.host()["state"])
-        intervals = [json.loads(row) for row in (self.root / "intervals.jsonl").read_text().splitlines()]
+        intervals = [
+            json.loads(row) for row in (self.root / "intervals.jsonl").read_text().splitlines()
+        ]
         self.assertEqual([first["job_id"], second["job_id"]], [row["jobId"] for row in intervals])
         self.assertLessEqual(intervals[1]["start"] - intervals[0]["end"], 5)
 
@@ -1513,9 +2149,15 @@ class WorkerTest(StoreFixture, unittest.TestCase):
 class AdmissionTest(StoreFixture, unittest.TestCase):
     def helper(self, job, fd, *, inherit=True, scope_verified=True):
         environment = dict(os.environ)
-        environment.update({"TURBOISM_QUEUE_JOB_ID": job["job_id"],
-            "TURBOISM_QUEUE_ATTEMPT_ID": job["attempt_id"], "TURBOISM_QUEUE_RUN_ID": job["run_id"],
-            "TURBOISM_QUEUE_ADMISSION_FD": str(fd), "TURBOISM_QUEUE_SUPERVISOR_PID": str(os.getpid())})
+        environment.update(
+            {
+                "TURBOISM_QUEUE_JOB_ID": job["job_id"],
+                "TURBOISM_QUEUE_ATTEMPT_ID": job["attempt_id"],
+                "TURBOISM_QUEUE_RUN_ID": job["run_id"],
+                "TURBOISM_QUEUE_ADMISSION_FD": str(fd),
+                "TURBOISM_QUEUE_SUPERVISOR_PID": str(os.getpid()),
+            }
+        )
         code = (
             "import sys; from pathlib import Path; sys.path.insert(0,sys.argv[1]); "
             "import host_validation_queue as q, hvq.common as c, hvq.runner as r; "
@@ -1525,13 +2167,20 @@ class AdmissionTest(StoreFixture, unittest.TestCase):
             # Isolate queue/FD/ancestry rules. Kernel containment has its own tests.
             code += "r.verify_containment_membership = q.verify_containment_membership = lambda store,job: {'testOnly':True}; "
         code += "print(q.canonical_json(q.validate_admission()))"
-        return subprocess.run([sys.executable, "-c", code, str(Path(queue.__file__).parent), str(self.root)],
-            pass_fds=(fd,) if inherit else (), env=environment, text=True, capture_output=True)
+        return subprocess.run(
+            [sys.executable, "-c", code, str(Path(queue.__file__).parent), str(self.root)],
+            pass_fds=(fd,) if inherit else (),
+            env=environment,
+            text=True,
+            capture_output=True,
+        )
 
     def test_inherited_locked_fd_and_live_ancestor_are_required(self):
         self.job()
         job = self.store.claim()
-        self.store.acknowledge(job["job_id"], job["attempt_id"], queue.process_identity(os.getpid()))
+        self.store.acknowledge(
+            job["job_id"], job["attempt_id"], queue.process_identity(os.getpid())
+        )
         with queue.FileLock(self.root / "admission.lock") as lock:
             result = self.helper(job, lock.fd)
             self.assertEqual(0, result.returncode, result.stderr)
@@ -1546,16 +2195,20 @@ class AdmissionTest(StoreFixture, unittest.TestCase):
             os.close(fd)
 
     def test_bare_environment_and_quarantined_attempt_cannot_launch(self):
-        self.job(); job = self.store.claim()
+        self.job()
+        job = self.store.claim()
         with queue.FileLock(self.root / "admission.lock") as lock:
             self.assertNotEqual(0, self.helper(job, lock.fd).returncode)  # no ACK
-            self.store.acknowledge(job["job_id"], job["attempt_id"], queue.process_identity(os.getpid()))
+            self.store.acknowledge(
+                job["job_id"], job["attempt_id"], queue.process_identity(os.getpid())
+            )
             self.store.quarantine(job["job_id"], "lost cleanup")
             self.assertNotEqual(0, self.helper(job, lock.fd).returncode)
 
 
 class OrphanDispositionTest(StoreFixture, unittest.TestCase):
     """Cross-boot orphan disposition; synthetic identities on temporary roots only."""
+
     OLD_BOOT = "11111111-2222-3333-4444-555555555555"
 
     def setUp(self) -> None:
@@ -1575,21 +2228,43 @@ class OrphanDispositionTest(StoreFixture, unittest.TestCase):
         stage.mkdir()
         (stage / "fixture.cmo3").write_bytes(b"source")
         (stage / "agent.jar").write_bytes(b"synthetic-not-executable")
-        descriptor = {"schemaVersion": 1, "taskSpec": "test",
+        descriptor = {
+            "schemaVersion": 1,
+            "taskSpec": "test",
             "source": {"worktree": str(self.sources)},
             "sourceInputs": [{"source": str(self.sources / "model.cmo3")}],
             "hostDependencies": [],
-            "argv": ["--name", "test", "--version", "5302", "--run-label", "one",
-                "--host-root", str(self.host), "--golden-prefix", str(Path(self.temp.name) / "golden"),
-                "--fixture-host", "@INPUT@/fixture.cmo3", "--agent", "@INPUT@/agent.jar"],
-            "inventory": queue.tree_inventory(stage)}
+            "argv": [
+                "--name",
+                "test",
+                "--version",
+                "5302",
+                "--run-label",
+                "one",
+                "--host-root",
+                str(self.host),
+                "--golden-prefix",
+                str(Path(self.temp.name) / "golden"),
+                "--fixture-host",
+                "@INPUT@/fixture.cmo3",
+                "--agent",
+                "@INPUT@/agent.jar",
+            ],
+            "inventory": queue.tree_inventory(stage),
+        }
         digest = queue.digest_json(descriptor)
         queue.atomic_json(stage / "prepared.json", {**descriptor, "digest": digest})
         stage.rename(self.root / "prepared" / digest)
         info = (self.root / "prepared" / digest).stat()
         with self.store.transaction() as db:
-            db.execute("INSERT INTO retention_objects(kind,object_id,created_at,metadata) VALUES('prepared',?,?,?)",
-                       (digest, time.time(), queue.canonical_json({"device": info.st_dev, "inode": info.st_ino})))
+            db.execute(
+                "INSERT INTO retention_objects(kind,object_id,created_at,metadata) VALUES('prepared',?,?,?)",
+                (
+                    digest,
+                    time.time(),
+                    queue.canonical_json({"device": info.st_dev, "inode": info.st_ino}),
+                ),
+            )
         return digest
 
     def disposed_orphan(self):
@@ -1598,8 +2273,9 @@ class OrphanDispositionTest(StoreFixture, unittest.TestCase):
         self.confirm(job["job_id"], approval)
         return job, approval
 
-    def orphan(self, *, boot=None, state="running", reason="lost supervisor",
-               updated=1000.5, evidence=True) -> tuple:
+    def orphan(
+        self, *, boot=None, state="running", reason="lost supervisor", updated=1000.5, evidence=True
+    ) -> tuple:
         """A started attempt whose recorded identities all belong to an old boot."""
         boot = self.OLD_BOOT if boot is None else boot
         job = self.store.submit(self.prepared, self.prepared, "orphan-" + uuid.uuid4().hex)
@@ -1607,21 +2283,48 @@ class OrphanDispositionTest(StoreFixture, unittest.TestCase):
         identity = {"pid": 999999999, "startTicks": 1, "bootId": boot, "uid": os.getuid()}
         entry = {**identity, "gid": os.getgid()}
         with self.store.transaction() as db:
-            db.execute("""UPDATE jobs SET state=?,attempt_id=?,run_id=?,identity_json=?,
+            db.execute(
+                """UPDATE jobs SET state=?,attempt_id=?,run_id=?,identity_json=?,
                           reason=?,updated_at=? WHERE job_id=?""",
-                       (state, attempt, run, queue.canonical_json(identity),
-                        reason, updated, job["job_id"]))
+                (
+                    state,
+                    attempt,
+                    run,
+                    queue.canonical_json(identity),
+                    reason,
+                    updated,
+                    job["job_id"],
+                ),
+            )
         directory = self.root / "jobs" / job["job_id"]
         (directory / "evidence").mkdir(parents=True)
-        containment = {"schemaVersion": 1, "jobId": job["job_id"], "attemptId": attempt,
-            "runId": run, "preparedDigest": self.prepared, "state": "BOUND", "cleanup": "unknown",
-            "bootId": boot, "scopeUnit": "synthetic.scope", "cgroupPath": "/synthetic/scope",
-            "cgroupDevice": 1, "cgroupInode": 2, "entryIdentity": entry}
+        containment = {
+            "schemaVersion": 1,
+            "jobId": job["job_id"],
+            "attemptId": attempt,
+            "runId": run,
+            "preparedDigest": self.prepared,
+            "state": "BOUND",
+            "cleanup": "unknown",
+            "bootId": boot,
+            "scopeUnit": "synthetic.scope",
+            "cgroupPath": "/synthetic/scope",
+            "cgroupDevice": 1,
+            "cgroupInode": 2,
+            "entryIdentity": entry,
+        }
         queue.atomic_json(directory / "containment.json", containment)
         queue.atomic_json(directory / "runner-identity.json", queue.scope_identity(entry))
-        preliminary = {"schemaVersion": 1, "jobId": job["job_id"], "attemptId": attempt,
-            "runId": run, "preparedDigest": self.prepared, "cleanup": "unknown",
-            "validationStatus": "UNKNOWN", "details": {}}
+        preliminary = {
+            "schemaVersion": 1,
+            "jobId": job["job_id"],
+            "attemptId": attempt,
+            "runId": run,
+            "preparedDigest": self.prepared,
+            "cleanup": "unknown",
+            "validationStatus": "UNKNOWN",
+            "details": {},
+        }
         queue.atomic_json(directory / "evidence/lifecycle-result.json", preliminary)
         (directory / "evidence/final-hashes.properties").write_text("fixture=abc\n")
         (directory / "runner.log").write_text("partial log")
@@ -1687,10 +2390,18 @@ class OrphanDispositionTest(StoreFixture, unittest.TestCase):
         cases.append((job["job_id"], "IDENTITY_INVALID"))
         job, _, _ = self.orphan()
         (self.root / "jobs" / job["job_id"] / "outcome.json").write_text(
-            queue.canonical_json({"schemaVersion": 1, "jobId": job["job_id"],
-                "attemptId": job["attempt_id"], "runId": job["run_id"],
-                "preparedDigest": self.prepared, "cleanup": "unknown",
-                "terminalState": "failed"}))
+            queue.canonical_json(
+                {
+                    "schemaVersion": 1,
+                    "jobId": job["job_id"],
+                    "attemptId": job["attempt_id"],
+                    "runId": job["run_id"],
+                    "preparedDigest": self.prepared,
+                    "cleanup": "unknown",
+                    "terminalState": "failed",
+                }
+            )
+        )
         cases.append((job["job_id"], "FINAL_VERDICT_PRESENT"))
         for job_id, code in cases:
             report = self.inspect(job_id)
@@ -1727,9 +2438,16 @@ class OrphanDispositionTest(StoreFixture, unittest.TestCase):
     def test_heartbeat_actors_must_match_recorded_identities(self) -> None:
         job, directory, _ = self.orphan()
         actor = json.loads(job["identity_json"])
-        heartbeat = {"schemaVersion": 1, "jobId": job["job_id"], "attemptId": job["attempt_id"],
-                     "runId": job["run_id"], "preparedDigest": job["digest"],
-                     "observedAt": 1.0, "supervisor": actor, "runner": actor}
+        heartbeat = {
+            "schemaVersion": 1,
+            "jobId": job["job_id"],
+            "attemptId": job["attempt_id"],
+            "runId": job["run_id"],
+            "preparedDigest": job["digest"],
+            "observedAt": 1.0,
+            "supervisor": actor,
+            "runner": actor,
+        }
         queue.atomic_json(directory / "heartbeat.json", heartbeat)
         report = self.inspect(job["job_id"])
         self.assertTrue(report["canConfirm"], report)
@@ -1744,15 +2462,19 @@ class OrphanDispositionTest(StoreFixture, unittest.TestCase):
 
     def test_preliminary_lifecycle_copies_must_bind_this_attempt(self) -> None:
         job, directory, task = self.orphan()
-        for path in (directory / "evidence/lifecycle-result.json",
-                     task / "evidence/lifecycle-result.json"):
+        for path in (
+            directory / "evidence/lifecycle-result.json",
+            task / "evidence/lifecycle-result.json",
+        ):
             original = json.loads(path.read_text())
-            for mutation in ({**original, "attemptId": str(uuid.uuid4())},
-                             {**original, "runId": "queue-" + uuid.uuid4().hex},
-                             {**original, "preparedDigest": "e" * 64},
-                             {**original, "schemaVersion": 2},
-                             ["not", "an", "object"],
-                             {"schemaVersion": 1}):
+            for mutation in (
+                {**original, "attemptId": str(uuid.uuid4())},
+                {**original, "runId": "queue-" + uuid.uuid4().hex},
+                {**original, "preparedDigest": "e" * 64},
+                {**original, "schemaVersion": 2},
+                ["not", "an", "object"],
+                {"schemaVersion": 1},
+            ):
                 queue.atomic_json(path, mutation)
                 report = self.inspect(job["job_id"])
                 self.assertFalse(report["canConfirm"], (path, mutation))
@@ -1766,9 +2488,11 @@ class OrphanDispositionTest(StoreFixture, unittest.TestCase):
         wrong = "e" * 64
         with self.store.transaction() as db:
             db.execute("UPDATE jobs SET digest=? WHERE job_id=?", (wrong, job["job_id"]))
-        for path in (directory / "containment.json",
-                     directory / "evidence/lifecycle-result.json",
-                     task / "evidence/lifecycle-result.json"):
+        for path in (
+            directory / "containment.json",
+            directory / "evidence/lifecycle-result.json",
+            task / "evidence/lifecycle-result.json",
+        ):
             value = json.loads(path.read_text())
             value["preparedDigest"] = wrong
             queue.atomic_json(path, value)
@@ -1783,8 +2507,10 @@ class OrphanDispositionTest(StoreFixture, unittest.TestCase):
 
     def rewrite_audit(self, event_id, payload):
         with self.store.transaction() as db:
-            db.execute("UPDATE events SET payload=? WHERE event_id=?",
-                       (queue.canonical_json(payload), event_id))
+            db.execute(
+                "UPDATE events SET payload=? WHERE event_id=?",
+                (queue.canonical_json(payload), event_id),
+            )
 
     def test_replay_rejects_tampered_audit_fields(self) -> None:
         job, approval = self.disposed_orphan()
@@ -1826,26 +2552,38 @@ class OrphanDispositionTest(StoreFixture, unittest.TestCase):
     def test_replay_rejects_row_that_disagrees_with_audit(self) -> None:
         job, approval = self.disposed_orphan()
         with self.store.transaction() as db:
-            db.execute("UPDATE jobs SET run_id=?,digest=? WHERE job_id=?",
-                       ("queue-" + uuid.uuid4().hex, "f" * 64, job["job_id"]))
+            db.execute(
+                "UPDATE jobs SET run_id=?,digest=? WHERE job_id=?",
+                ("queue-" + uuid.uuid4().hex, "f" * 64, job["job_id"]),
+            )
         with self.assertRaises(disposition.Rejected):
             self.confirm(job["job_id"], approval)
         with self.store.transaction() as db:
-            db.execute("UPDATE jobs SET run_id=?,digest=? WHERE job_id=?",
-                       (job["run_id"], job["digest"], job["job_id"]))
+            db.execute(
+                "UPDATE jobs SET run_id=?,digest=? WHERE job_id=?",
+                (job["run_id"], job["digest"], job["job_id"]),
+            )
         self.assertTrue(self.confirm(job["job_id"], approval)["replayed"])
 
     def test_identity_fields_use_exact_producer_types(self) -> None:
-        for field, value in (("pid", 999999999.75), ("pid", "999999999"),
-                             ("pid", True), ("startTicks", 1.75), ("startTicks", " 1"),
-                             ("uid", os.getuid() + 0.75), ("uid", str(os.getuid())),
-                             ("uid", True)):
+        for field, value in (
+            ("pid", 999999999.75),
+            ("pid", "999999999"),
+            ("pid", True),
+            ("startTicks", 1.75),
+            ("startTicks", " 1"),
+            ("uid", os.getuid() + 0.75),
+            ("uid", str(os.getuid())),
+            ("uid", True),
+        ):
             job, _, _ = self.orphan()
             supervisor = json.loads(job["identity_json"])
             supervisor[field] = value
             with self.store.transaction() as db:
-                db.execute("UPDATE jobs SET identity_json=? WHERE job_id=?",
-                           (queue.canonical_json(supervisor), job["job_id"]))
+                db.execute(
+                    "UPDATE jobs SET identity_json=? WHERE job_id=?",
+                    (queue.canonical_json(supervisor), job["job_id"]),
+                )
             report = self.inspect(job["job_id"])
             self.assertFalse(report["canConfirm"], (field, value))
             self.assertNotIn("approvalDigest", report)
@@ -1860,8 +2598,10 @@ class OrphanDispositionTest(StoreFixture, unittest.TestCase):
 
     def test_non_regular_lifecycle_member_is_rejected(self) -> None:
         job, _, task = self.orphan()
-        for path in (task / "evidence/lifecycle-result.json",
-                     self.root / "jobs" / job["job_id"] / "evidence/lifecycle-result.json"):
+        for path in (
+            task / "evidence/lifecycle-result.json",
+            self.root / "jobs" / job["job_id"] / "evidence/lifecycle-result.json",
+        ):
             original = path.read_bytes()
             path.unlink()
             path.mkdir()
@@ -1875,8 +2615,14 @@ class OrphanDispositionTest(StoreFixture, unittest.TestCase):
     def test_replay_requires_exact_audit_key_set(self) -> None:
         job, approval = self.disposed_orphan()
         event_id, payload = self.audit_payload(job["job_id"])
-        for missing in ("previousReason", "previousUpdatedAt", "fromState",
-                        "recordedAt", "operatorUid", "evidenceInventory"):
+        for missing in (
+            "previousReason",
+            "previousUpdatedAt",
+            "fromState",
+            "recordedAt",
+            "operatorUid",
+            "evidenceInventory",
+        ):
             with self.subTest(missing=missing):
                 broken = {k: v for k, v in payload.items() if k != missing}
                 self.rewrite_audit(event_id, broken)
@@ -1898,13 +2644,13 @@ class OrphanDispositionTest(StoreFixture, unittest.TestCase):
             self.confirm(job["job_id"], approval)
         self.rewrite_audit(event_id, payload)
         with self.store.transaction() as db:
-            db.execute("UPDATE jobs SET prepared_id=? WHERE job_id=?",
-                       ("e" * 64, job["job_id"]))
+            db.execute("UPDATE jobs SET prepared_id=? WHERE job_id=?", ("e" * 64, job["job_id"]))
         with self.assertRaises(disposition.Rejected):
             self.confirm(job["job_id"], approval)
         with self.store.transaction() as db:
-            db.execute("UPDATE jobs SET prepared_id=? WHERE job_id=?",
-                       (job["prepared_id"], job["job_id"]))
+            db.execute(
+                "UPDATE jobs SET prepared_id=? WHERE job_id=?", (job["prepared_id"], job["job_id"])
+            )
         self.assertTrue(self.confirm(job["job_id"], approval)["replayed"])
         (directory / "evidence/final-hashes.properties").write_text("changed=1\n")
         with self.assertRaises(disposition.Rejected):
@@ -1915,11 +2661,13 @@ class OrphanDispositionTest(StoreFixture, unittest.TestCase):
         approval = self.inspect(job["job_id"])["approvalDigest"]
         target = self.root / "worker.lock"
         real_open, raced = os.open, []
+
         def race(path, flags, *args, **kwargs):
             if isinstance(path, (str, Path)) and Path(path) == target and not raced:
                 raced.append(True)
                 target.unlink()
             return real_open(path, flags, *args, **kwargs)
+
         with mock.patch.object(os, "open", side_effect=race):
             with self.assertRaises(OSError):
                 self.confirm(job["job_id"], approval)
@@ -1930,15 +2678,18 @@ class OrphanDispositionTest(StoreFixture, unittest.TestCase):
         os.close(fd)
         database = self.root / "queue.sqlite3"
         real_connect, raced_db = disposition.sqlite3.connect, []
+
         def race_connect(value, *args, **kwargs):
             opened = str(value)
             if opened.startswith("file:"):
                 from urllib.parse import unquote, urlsplit
+
                 opened = unquote(urlsplit(opened).path)
             if opened == str(database) and not raced_db:
                 raced_db.append(True)
                 database.unlink()
             return real_connect(value, *args, **kwargs)
+
         with mock.patch.object(disposition.sqlite3, "connect", side_effect=race_connect):
             with self.assertRaises(queue.QueueError):
                 self.confirm(job["job_id"], approval)
@@ -1971,16 +2722,21 @@ class OrphanDispositionTest(StoreFixture, unittest.TestCase):
             identity["pid"] -= 1
             identity["startTicks"] += 1
             return queue.canonical_json(identity)
+
         with self.store.transaction() as db:
-            db.execute("UPDATE jobs SET identity_json=? WHERE job_id=?",
-                       (drift(job["identity_json"]), job["job_id"]))
+            db.execute(
+                "UPDATE jobs SET identity_json=? WHERE job_id=?",
+                (drift(job["identity_json"]), job["job_id"]),
+            )
         self.assertNotEqual(approval, self.inspect(job["job_id"])["approvalDigest"])
         with self.assertRaises(disposition.Rejected):
             self.confirm(job["job_id"], approval)
         job, approval = self.disposed_orphan()
         with self.store.transaction() as db:
-            db.execute("UPDATE jobs SET identity_json=? WHERE job_id=?",
-                       (drift(job["identity_json"]), job["job_id"]))
+            db.execute(
+                "UPDATE jobs SET identity_json=? WHERE job_id=?",
+                (drift(job["identity_json"]), job["job_id"]),
+            )
         with self.assertRaises(disposition.Rejected):
             self.confirm(job["job_id"], approval)
 
@@ -1990,24 +2746,27 @@ class OrphanDispositionTest(StoreFixture, unittest.TestCase):
         self.confirm(first["job_id"], self.inspect(first["job_id"])["approvalDigest"])
         self.assertTrue(self.inspect(second["job_id"])["canConfirm"])
         with self.store.transaction() as db:
-            db.execute("DELETE FROM events WHERE job_id=? AND kind='operator-abandoned'",
-                       (first["job_id"],))
+            db.execute(
+                "DELETE FROM events WHERE job_id=? AND kind='operator-abandoned'",
+                (first["job_id"],),
+            )
         report = self.inspect(second["job_id"])
         self.assertFalse(report["canConfirm"])
-        self.assertIn("CURRENT_OR_UNKNOWN_ACTIVITY",
-                      {entry["code"] for entry in report["blockers"]})
+        self.assertIn(
+            "CURRENT_OR_UNKNOWN_ACTIVITY", {entry["code"] for entry in report["blockers"]}
+        )
 
     def test_active_row_with_prior_audit_cannot_receive_a_second(self) -> None:
         job, approval = self.disposed_orphan()
         with self.store.transaction() as db:
-            db.execute("UPDATE jobs SET state=?,reason=?,updated_at=? WHERE job_id=?",
-                       (job["state"], job["reason"], job["updated_at"], job["job_id"]))
+            db.execute(
+                "UPDATE jobs SET state=?,reason=?,updated_at=? WHERE job_id=?",
+                (job["state"], job["reason"], job["updated_at"], job["job_id"]),
+            )
         report = self.inspect(job["job_id"])
         self.assertFalse(report["canConfirm"])
-        self.assertIn("UNVERIFIED_DISPOSITION",
-                      {entry["code"] for entry in report["blockers"]})
-        audits = [row for row in self.store.events()
-                  if row["kind"] == "operator-abandoned"]
+        self.assertIn("UNVERIFIED_DISPOSITION", {entry["code"] for entry in report["blockers"]})
+        audits = [row for row in self.store.events() if row["kind"] == "operator-abandoned"]
         self.assertEqual(1, len(audits))
 
     def test_replaced_lock_during_acquisition_never_commits(self) -> None:
@@ -2019,14 +2778,18 @@ class OrphanDispositionTest(StoreFixture, unittest.TestCase):
             real_flock, raced, replacements = fcntl.flock, [], []
 
             def race(fd, operation, *, _target=target, _original=original):
-                if (not raced and operation == fcntl.LOCK_EX | fcntl.LOCK_NB
-                        and os.fstat(fd).st_ino == _original):
+                if (
+                    not raced
+                    and operation == fcntl.LOCK_EX | fcntl.LOCK_NB
+                    and os.fstat(fd).st_ino == _original
+                ):
                     raced.append(True)
                     _target.unlink()
                     replacement = os.open(_target, os.O_CREAT | os.O_EXCL | os.O_RDWR, 0o600)
                     replacements.append(replacement)
                     real_flock(replacement, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 return real_flock(fd, operation)
+
             try:
                 with mock.patch.object(fcntl, "flock", side_effect=race):
                     with self.assertRaises(queue.QueueError):
@@ -2042,26 +2805,30 @@ class OrphanDispositionTest(StoreFixture, unittest.TestCase):
 
     def test_non_regular_member_is_refused_without_blocking(self) -> None:
         preview = Path(disposition.__file__).resolve().parent
-        child = ("import sys,json\n"
-                 "from pathlib import Path\n"
-                 "sys.path.insert(0, sys.argv[1])\n"
-                 "import host_validation_disposition as d\n"
-                 "r = d.inspect(Path(sys.argv[2]), sys.argv[3], busy=lambda: [])\n"
-                 "print(json.dumps({'canConfirm': r['canConfirm'], 'blockers': r['blockers']}))\n")
+        child = (
+            "import sys,json\n"
+            "from pathlib import Path\n"
+            "sys.path.insert(0, sys.argv[1])\n"
+            "import host_validation_disposition as d\n"
+            "r = d.inspect(Path(sys.argv[2]), sys.argv[3], busy=lambda: [])\n"
+            "print(json.dumps({'canConfirm': r['canConfirm'], 'blockers': r['blockers']}))\n"
+        )
         job, directory, _ = self.orphan()
         member = directory / "evidence" / "final-hashes.properties"
         member.unlink()
         member.mkdir()
         for kind in ("dir", "fifo"):
             proc = subprocess.run(
-                [sys.executable, "-B", "-c", child,
-                 str(preview), str(self.root), job["job_id"]],
-                capture_output=True, text=True, timeout=15, check=False)
+                [sys.executable, "-B", "-c", child, str(preview), str(self.root), job["job_id"]],
+                capture_output=True,
+                text=True,
+                timeout=15,
+                check=False,
+            )
             self.assertEqual(0, proc.returncode, proc.stderr)
             report = json.loads(proc.stdout)
             self.assertFalse(report["canConfirm"], kind)
-            self.assertIn("IDENTITY_INVALID",
-                          {entry["code"] for entry in report["blockers"]}, kind)
+            self.assertIn("IDENTITY_INVALID", {entry["code"] for entry in report["blockers"]}, kind)
             member.rmdir() if kind == "dir" else member.unlink()
             if kind == "dir":
                 os.mkfifo(member, 0o600)
@@ -2072,13 +2839,21 @@ class OrphanDispositionTest(StoreFixture, unittest.TestCase):
         self.confirm(first["job_id"], self.inspect(first["job_id"])["approvalDigest"])
         self.assertTrue(self.inspect(second["job_id"])["canConfirm"])
         event_id, payload = self.audit_payload(first["job_id"])
-        for field, value in (("fromState", []), ("jobId", 123), ("toState", True),
-                             ("rootIdentity", {}), ("reason", "bad\x00reason")):
+        for field, value in (
+            ("fromState", []),
+            ("jobId", 123),
+            ("toState", True),
+            ("rootIdentity", {}),
+            ("reason", "bad\x00reason"),
+        ):
             self.rewrite_audit(event_id, {**payload, field: value})
             report = self.inspect(second["job_id"])
             self.assertFalse(report["canConfirm"], field)
-            self.assertIn("CURRENT_OR_UNKNOWN_ACTIVITY",
-                          {entry["code"] for entry in report["blockers"]}, field)
+            self.assertIn(
+                "CURRENT_OR_UNKNOWN_ACTIVITY",
+                {entry["code"] for entry in report["blockers"]},
+                field,
+            )
             self.rewrite_audit(event_id, payload)
         self.assertTrue(self.inspect(second["job_id"])["canConfirm"])
 
@@ -2096,6 +2871,7 @@ class OrphanDispositionTest(StoreFixture, unittest.TestCase):
                     hashes.write_text("changed-after-inventory=1\n")
                     changed.append(True)
             return real_read(path)
+
         with mock.patch.object(disposition, "_bounded_json", side_effect=race):
             with self.assertRaises(disposition.Rejected):
                 self.confirm(job["job_id"], approval)
@@ -2145,28 +2921,46 @@ class OrphanDispositionTest(StoreFixture, unittest.TestCase):
     @mock.patch.object(queue, "external_sessions", new=lambda: [])
     def test_cli_dispatch_never_constructs_store_or_accepts_overrides(self) -> None:
         job, _, _ = self.orphan()
-        with mock.patch.object(queue, "Store", side_effect=AssertionError("Store built")), \
-                mock.patch.object(queue, "account_root", return_value=self.root), \
-                contextlib.redirect_stdout(io.StringIO()):
+        with (
+            mock.patch.object(queue, "Store", side_effect=AssertionError("Store built")),
+            mock.patch.object(queue, "account_root", return_value=self.root),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
             self.assertEqual(0, cli.main(["abandon", "--inspect", job["job_id"], "--json"]))
             self.assertEqual(2, cli.main(["abandon", "--inspect", "not-a-uuid"]))
         parser = cli.build_parser(Path("unused"))
-        for argv in (["abandon"], ["abandon", "--inspect", "x", "--confirm", "y"],
-                     ["abandon", "--inspect", "x", "--force"],
-                     ["abandon", "--inspect", "x", "--boot-id", "b"],
-                     ["abandon", "--inspect", "x", "--queue-root", "/tmp"],
-                     ["abandon", "--inspect", "x", "--fake"]):
+        for argv in (
+            ["abandon"],
+            ["abandon", "--inspect", "x", "--confirm", "y"],
+            ["abandon", "--inspect", "x", "--force"],
+            ["abandon", "--inspect", "x", "--boot-id", "b"],
+            ["abandon", "--inspect", "x", "--queue-root", "/tmp"],
+            ["abandon", "--inspect", "x", "--fake"],
+        ):
             with self.subTest(argv=argv), self.assertRaises(SystemExit):
                 parser.parse_args(argv)
 
     def test_safety_checks_survive_optimized_interpreter(self) -> None:
         job, _, _ = self.orphan(boot=queue.process_identity(os.getpid())["bootId"])
-        code = ("import sys, json; sys.path.insert(0, sys.argv[1]); "
-                "import host_validation_disposition as d; "
-                "print(json.dumps(d.inspect(__import__('pathlib').Path(sys.argv[2]), sys.argv[3], busy=lambda: [])))")
-        result = subprocess.run([sys.executable, "-B", "-O", "-c", code,
-                                 str(Path(queue.__file__).parent), str(self.root), job["job_id"]],
-                                text=True, capture_output=True)
+        code = (
+            "import sys, json; sys.path.insert(0, sys.argv[1]); "
+            "import host_validation_disposition as d; "
+            "print(json.dumps(d.inspect(__import__('pathlib').Path(sys.argv[2]), sys.argv[3], busy=lambda: [])))"
+        )
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-B",
+                "-O",
+                "-c",
+                code,
+                str(Path(queue.__file__).parent),
+                str(self.root),
+                job["job_id"],
+            ],
+            text=True,
+            capture_output=True,
+        )
         self.assertEqual(0, result.returncode, result.stderr)
         report = json.loads(result.stdout)
         self.assertIn("SAME_BOOT", {b["code"] for b in report["blockers"]})
@@ -2193,17 +2987,19 @@ class OrphanDispositionTest(StoreFixture, unittest.TestCase):
         self.assertEqual(job["run_id"], row["run_id"])
         self.assertIsNone(row["evidence_json"])
         self.assertEqual(0, row["cancel_requested"])
-        self.assertEqual({"state": "idle", "job_id": None},
-                         {k: self.store.host()[k] for k in ("state", "job_id")})
+        self.assertEqual(
+            {"state": "idle", "job_id": None},
+            {k: self.store.host()[k] for k in ("state", "job_id")},
+        )
         self.assertEqual(before_other, self.store.jobs(other["job_id"])[0])
         events = [e for e in self.store.events() if e["kind"] == "operator-abandoned"]
         self.assertEqual(1, len(events))
         self.assertEqual(receipt["approvalDigest"], events[0]["payload"]["approvalDigest"])
         self.assertEqual("lost supervisor", events[0]["payload"]["previousReason"])
-        changed = {k for k, v in queue.tree_inventory(self.root).items()
-                   if before_root.get(k) != v}
-        self.assertLessEqual(set(changed),
-                             {"queue.sqlite3", "queue.sqlite3-wal", "queue.sqlite3-shm"})
+        changed = {k for k, v in queue.tree_inventory(self.root).items() if before_root.get(k) != v}
+        self.assertLessEqual(
+            set(changed), {"queue.sqlite3", "queue.sqlite3-wal", "queue.sqlite3-shm"}
+        )
 
     def test_confirm_rejections_and_stale_approval(self) -> None:
         job, directory, _ = self.orphan()
@@ -2252,10 +3048,12 @@ class OrphanDispositionTest(StoreFixture, unittest.TestCase):
         job, _, _ = self.orphan()
         approval = self.inspect(job["job_id"])["approvalDigest"]
         original = queue.canonical_json
+
         def fail_audit(value):
             if isinstance(value, dict) and value.get("disposition") == "ABANDONED_UNVERIFIED":
                 raise OSError("disk full")
             return original(value)
+
         with mock.patch.object(queue, "canonical_json", side_effect=fail_audit):
             with self.assertRaises(OSError):
                 self.confirm(job["job_id"], approval)
@@ -2268,17 +3066,21 @@ class OrphanDispositionTest(StoreFixture, unittest.TestCase):
         job, _, _ = self.orphan()
         approval = self.inspect(job["job_id"])["approvalDigest"]
         results = []
+
         def attempt():
             try:
                 results.append(self.confirm(job["job_id"], approval))
             except queue.QueueError as failure:
                 results.append(failure)
+
         threads = [threading.Thread(target=attempt) for _ in range(4)]
         for thread in threads:
             thread.start()
         for thread in threads:
             thread.join()
-        self.assertEqual(1, len([e for e in self.store.events() if e["kind"] == "operator-abandoned"]))
+        self.assertEqual(
+            1, len([e for e in self.store.events() if e["kind"] == "operator-abandoned"])
+        )
         self.assertEqual("abandoned", self.store.jobs(job["job_id"])[0]["state"])
         replay = self.confirm(job["job_id"], approval)
         self.assertTrue(replay["replayed"])
@@ -2292,10 +3094,14 @@ class OrphanDispositionTest(StoreFixture, unittest.TestCase):
         self.assertTrue(replayed["replayed"])
         self.assertEqual(receipt["previousReason"], replayed["previousReason"])
         self.assertEqual(receipt["recordedAt"], replayed["recordedAt"])
-        self.assertEqual(1, len([e for e in self.store.events() if e["kind"] == "operator-abandoned"]))
+        self.assertEqual(
+            1, len([e for e in self.store.events() if e["kind"] == "operator-abandoned"])
+        )
         with self.assertRaises(disposition.Rejected) as caught:
             self.confirm(job["job_id"], approval, "different reason")
-        self.assertIn("CONFLICTING_CONFIRMATION", {b["code"] for b in caught.exception.report["blockers"]})
+        self.assertIn(
+            "CONFLICTING_CONFIRMATION", {b["code"] for b in caught.exception.report["blockers"]}
+        )
         with self.assertRaises(disposition.Rejected):
             self.confirm(job["job_id"], "0" * 64)
         with self.store.transaction() as db:
@@ -2307,7 +3113,8 @@ class OrphanDispositionTest(StoreFixture, unittest.TestCase):
     def test_cli_confirm_contract_and_exit_codes(self) -> None:
         job, _, _ = self.orphan()
         args = cli.build_parser(Path("unused")).parse_args(
-            ["abandon", "--inspect", job["job_id"], "--json"])
+            ["abandon", "--inspect", job["job_id"], "--json"]
+        )
         with contextlib.redirect_stdout(io.StringIO()) as output:
             self.assertEqual(0, disposition.cli(args, root=self.root))
         report = json.loads(output.getvalue())
@@ -2315,8 +3122,17 @@ class OrphanDispositionTest(StoreFixture, unittest.TestCase):
         parser = cli.build_parser(Path("unused"))
         args = parser.parse_args(["abandon", "--confirm", job["job_id"], "--reason", "x"])
         self.assertEqual(2, disposition.cli(args, root=self.root))
-        args = parser.parse_args(["abandon", "--confirm", job["job_id"],
-                                  "--approval", report["approvalDigest"], "--reason", "reviewed"])
+        args = parser.parse_args(
+            [
+                "abandon",
+                "--confirm",
+                job["job_id"],
+                "--approval",
+                report["approvalDigest"],
+                "--reason",
+                "reviewed",
+            ]
+        )
         with contextlib.redirect_stdout(io.StringIO()) as output:
             self.assertEqual(0, disposition.cli(args, root=self.root))
         receipt = json.loads(output.getvalue())
@@ -2325,9 +3141,17 @@ class OrphanDispositionTest(StoreFixture, unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()) as output:
             self.assertEqual(0, disposition.cli(args, root=self.root))
         self.assertTrue(json.loads(output.getvalue())["replayed"])
-        conflict = parser.parse_args(["abandon", "--confirm", job["job_id"],
-                                      "--approval", report["approvalDigest"],
-                                      "--reason", "conflicting operator note"])
+        conflict = parser.parse_args(
+            [
+                "abandon",
+                "--confirm",
+                job["job_id"],
+                "--approval",
+                report["approvalDigest"],
+                "--reason",
+                "conflicting operator note",
+            ]
+        )
         with contextlib.redirect_stdout(io.StringIO()) as output:
             self.assertEqual(75, disposition.cli(conflict, root=self.root))
         refusal = json.loads(output.getvalue())
@@ -2342,8 +3166,9 @@ class OrphanDispositionTest(StoreFixture, unittest.TestCase):
         return orphans
 
     def confirm_release(self, job_id, approval, reason="reviewed cross-boot orphans", busy=None):
-        return disposition.confirm_release(self.root, job_id, approval, reason,
-                                           busy=busy or (lambda: []))
+        return disposition.confirm_release(
+            self.root, job_id, approval, reason, busy=busy or (lambda: [])
+        )
 
     def release_report(self, job_id, busy=None):
         report = self.inspect(job_id, busy=busy)
@@ -2397,8 +3222,10 @@ class OrphanDispositionTest(StoreFixture, unittest.TestCase):
         self.assertEqual(orphans[2][0]["job_id"], receipt["previousJobId"])
         self.assertEqual(3, len(receipt["receipts"]))
         self.assertFalse(receipt["verificationAccepted"])
-        self.assertEqual({"state": "idle", "job_id": None},
-                         {k: self.store.host()[k] for k in ("state", "job_id")})
+        self.assertEqual(
+            {"state": "idle", "job_id": None},
+            {k: self.store.host()[k] for k in ("state", "job_id")},
+        )
         for job, _, _ in orphans:
             row = self.store.jobs(job["job_id"])[0]
             self.assertEqual("abandoned", row["state"])
@@ -2408,10 +3235,10 @@ class OrphanDispositionTest(StoreFixture, unittest.TestCase):
         released = [e for e in self.store.events() if e["kind"] == "operator-host-released"]
         self.assertEqual(1, len(released))
         self.assertEqual(approval, released[0]["payload"]["approvalDigest"])
-        changed = {k for k, v in queue.tree_inventory(self.root).items()
-                   if before.get(k) != v}
-        self.assertLessEqual(set(changed),
-                             {"queue.sqlite3", "queue.sqlite3-wal", "queue.sqlite3-shm"})
+        changed = {k for k, v in queue.tree_inventory(self.root).items() if before.get(k) != v}
+        self.assertLessEqual(
+            set(changed), {"queue.sqlite3", "queue.sqlite3-wal", "queue.sqlite3-shm"}
+        )
         # The released host admits new work again.
         submitted = self.job("after-release")
         self.assertEqual(submitted["job_id"], self.store.claim()["job_id"])
@@ -2428,8 +3255,9 @@ class OrphanDispositionTest(StoreFixture, unittest.TestCase):
         self.assertEqual(before, queue.tree_inventory(self.root))
         with self.assertRaises(disposition.Rejected) as caught:
             self.confirm_release(orphans[0][0]["job_id"], approval, "a different reason")
-        self.assertIn("CONFLICTING_CONFIRMATION",
-                      {b["code"] for b in caught.exception.report["blockers"]})
+        self.assertIn(
+            "CONFLICTING_CONFIRMATION", {b["code"] for b in caught.exception.report["blockers"]}
+        )
         with self.assertRaises(disposition.Rejected):
             self.confirm_release(orphans[0][0]["job_id"], "0" * 64)
         events = [e for e in self.store.events() if e["kind"] == "operator-host-released"]
@@ -2441,8 +3269,7 @@ class OrphanDispositionTest(StoreFixture, unittest.TestCase):
         release = self.release_report(orphans[0][0]["job_id"])
         self.assertFalse(release["canConfirm"])
         self.assertNotIn("approvalDigest", release)
-        self.assertIn("CURRENT_OR_UNKNOWN_ACTIVITY",
-                      {b["code"] for b in release["blockers"]})
+        self.assertIn("CURRENT_OR_UNKNOWN_ACTIVITY", {b["code"] for b in release["blockers"]})
         with self.assertRaises(disposition.Rejected):
             self.confirm_release(orphans[0][0]["job_id"], "0" * 64)
         self.assertEqual("quarantined", self.store.host()["state"])
@@ -2454,19 +3281,22 @@ class OrphanDispositionTest(StoreFixture, unittest.TestCase):
             db.execute("UPDATE host SET job_id=? WHERE singleton=1", (marker["job_id"],))
         release = self.release_report(orphans[0][0]["job_id"])
         self.assertFalse(release["canConfirm"])
-        self.assertIn("HOST_QUARANTINE_NOT_ORPHAN",
-                      {b["code"] for b in release["blockers"]})
-        self.assertIn("CURRENT_OR_UNKNOWN_ACTIVITY",
-                      {b["code"] for b in release["blockers"]})
+        self.assertIn("HOST_QUARANTINE_NOT_ORPHAN", {b["code"] for b in release["blockers"]})
+        self.assertIn("CURRENT_OR_UNKNOWN_ACTIVITY", {b["code"] for b in release["blockers"]})
 
     def test_release_refuses_queued_work_worker_and_external_sessions(self) -> None:
         orphans = self.quarantined_orphans(2)
         queued = self.job("queued-work")
         release = self.release_report(orphans[0][0]["job_id"])
         self.assertFalse(release["canConfirm"])
-        self.assertIn(queued["job_id"],
-                      next(b["detail"] for b in release["blockers"]
-                           if b["code"] == "CURRENT_OR_UNKNOWN_ACTIVITY"))
+        self.assertIn(
+            queued["job_id"],
+            next(
+                b["detail"]
+                for b in release["blockers"]
+                if b["code"] == "CURRENT_OR_UNKNOWN_ACTIVITY"
+            ),
+        )
         with self.store.transaction() as db:
             db.execute("DELETE FROM jobs WHERE job_id=?", (queued["job_id"],))
         queue.atomic_json(self.root / "worker.json", queue.process_identity(os.getpid()))
@@ -2483,14 +3313,22 @@ class OrphanDispositionTest(StoreFixture, unittest.TestCase):
         # recover's evidence path, never to administrative release.
         orphans = self.quarantined_orphans(2)
         job, directory, _ = orphans[1]
-        (directory / "outcome.json").write_text(queue.canonical_json(
-            {"schemaVersion": 1, "jobId": job["job_id"], "attemptId": job["attempt_id"],
-             "runId": job["run_id"], "preparedDigest": self.prepared,
-             "cleanup": "unknown", "terminalState": "failed"}))
+        (directory / "outcome.json").write_text(
+            queue.canonical_json(
+                {
+                    "schemaVersion": 1,
+                    "jobId": job["job_id"],
+                    "attemptId": job["attempt_id"],
+                    "runId": job["run_id"],
+                    "preparedDigest": self.prepared,
+                    "cleanup": "unknown",
+                    "terminalState": "failed",
+                }
+            )
+        )
         release = self.release_report(orphans[0][0]["job_id"])
         self.assertFalse(release["canConfirm"])
-        self.assertIn("CURRENT_OR_UNKNOWN_ACTIVITY",
-                      {b["code"] for b in release["blockers"]})
+        self.assertIn("CURRENT_OR_UNKNOWN_ACTIVITY", {b["code"] for b in release["blockers"]})
 
     def test_release_confirm_needs_exact_digest_and_member_anchor(self) -> None:
         orphans = self.quarantined_orphans(2)
@@ -2507,8 +3345,9 @@ class OrphanDispositionTest(StoreFixture, unittest.TestCase):
             self.confirm_release(terminal["job_id"], approval)
         self.assertIn("IDENTITY_INVALID", {b["code"] for b in caught.exception.report["blockers"]})
         self.assertEqual("quarantined", self.store.host()["state"])
-        self.assertEqual([], [e for e in self.store.events()
-                              if e["kind"] == "operator-host-released"])
+        self.assertEqual(
+            [], [e for e in self.store.events() if e["kind"] == "operator-host-released"]
+        )
         self.assertEqual("quarantined", self.store.jobs(orphans[0][0]["job_id"])[0]["state"])
 
     def test_release_confirm_lock_contention_never_writes(self) -> None:
@@ -2533,18 +3372,29 @@ class OrphanDispositionTest(StoreFixture, unittest.TestCase):
     def test_cli_release_confirm_contract_and_exit_codes(self) -> None:
         orphans = self.quarantined_orphans(2)
         parser = cli.build_parser(Path("unused"))
-        inspect_args = parser.parse_args(["abandon", "--inspect", orphans[0][0]["job_id"], "--json"])
+        inspect_args = parser.parse_args(
+            ["abandon", "--inspect", orphans[0][0]["job_id"], "--json"]
+        )
         with contextlib.redirect_stdout(io.StringIO()) as output:
             self.assertEqual(0, disposition.cli(inspect_args, root=self.root))
         report = json.loads(output.getvalue())
         self.assertFalse(report["canConfirm"])
         approval = report["hostRelease"]["approvalDigest"]
-        args = parser.parse_args(["abandon", "--confirm-all-cross-boot",
-                                  orphans[0][0]["job_id"], "--reason", "x"])
+        args = parser.parse_args(
+            ["abandon", "--confirm-all-cross-boot", orphans[0][0]["job_id"], "--reason", "x"]
+        )
         self.assertEqual(2, disposition.cli(args, root=self.root))
-        args = parser.parse_args(["abandon", "--confirm-all-cross-boot",
-                                  orphans[0][0]["job_id"], "--approval", approval,
-                                  "--reason", "reviewed reboot orphans"])
+        args = parser.parse_args(
+            [
+                "abandon",
+                "--confirm-all-cross-boot",
+                orphans[0][0]["job_id"],
+                "--approval",
+                approval,
+                "--reason",
+                "reviewed reboot orphans",
+            ]
+        )
         with contextlib.redirect_stdout(io.StringIO()) as output:
             self.assertEqual(0, disposition.cli(args, root=self.root))
         receipt = json.loads(output.getvalue())
@@ -2552,12 +3402,23 @@ class OrphanDispositionTest(StoreFixture, unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()) as output:
             self.assertEqual(0, disposition.cli(args, root=self.root))
         self.assertTrue(json.loads(output.getvalue())["replayed"])
-        for argv in (["abandon", "--confirm", "x", "--confirm-all-cross-boot", "y"],
-                     ["abandon", "--inspect", "x", "--confirm-all-cross-boot", "y"]):
+        for argv in (
+            ["abandon", "--confirm", "x", "--confirm-all-cross-boot", "y"],
+            ["abandon", "--inspect", "x", "--confirm-all-cross-boot", "y"],
+        ):
             with self.subTest(argv=argv), self.assertRaises(SystemExit):
                 parser.parse_args(argv)
-        single = parser.parse_args(["abandon", "--confirm", orphans[1][0]["job_id"],
-                                    "--approval", approval, "--reason", "reviewed"])
+        single = parser.parse_args(
+            [
+                "abandon",
+                "--confirm",
+                orphans[1][0]["job_id"],
+                "--approval",
+                approval,
+                "--reason",
+                "reviewed",
+            ]
+        )
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(75, disposition.cli(single, root=self.root))
 
@@ -2576,7 +3437,9 @@ class OrphanDispositionTest(StoreFixture, unittest.TestCase):
         with self.assertRaises(queue.QueueError):
             self.store.quarantine(job_id, "x")
         with self.assertRaises(queue.QueueError):
-            self.store.validate_completion(self.store.jobs(job_id)[0], "abandoned", self.evidence(job))
+            self.store.validate_completion(
+                self.store.jobs(job_id)[0], "abandoned", self.evidence(job)
+            )
         again = self.store.submit(self.prepared, self.prepared, job["request_key"])
         self.assertEqual(job_id, again["job_id"])
         self.assertEqual("abandoned", again["state"])

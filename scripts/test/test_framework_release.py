@@ -44,9 +44,7 @@ RELEASE_PLUGINS = Path("packaging/release-plugins.txt")
 FORBIDDEN_CUBISM_JARS = Path("packaging/forbidden-cubism-jars.txt")
 ROSTER = [
     line.strip().split(":")[-1]
-    for line in (ROOT / RELEASE_PLUGINS)
-    .read_text(encoding="utf-8")
-    .splitlines()
+    for line in (ROOT / RELEASE_PLUGINS).read_text(encoding="utf-8").splitlines()
     if line.strip()
 ]
 
@@ -69,9 +67,7 @@ def compatibility_shim_jar() -> bytes:
     return data.getvalue()
 
 
-def agent_jar(
-    public: bytes, policy: dict | None = None, keyring: dict | None = None
-) -> bytes:
+def agent_jar(public: bytes, policy: dict | None = None, keyring: dict | None = None) -> bytes:
     data = io.BytesIO()
     fields = {
         "Manifest-Version": "1.0",
@@ -85,21 +81,16 @@ def agent_jar(
     with zipfile.ZipFile(data, "w") as jar:
         jar.writestr(
             "META-INF/MANIFEST.MF",
-            "\r\n".join(f"{key}: {value}" for key, value in fields.items())
-            + "\r\n\r\n",
+            "\r\n".join(f"{key}: {value}" for key, value in fields.items()) + "\r\n\r\n",
         )
         jar.writestr(
             "META-INF/turboism/framework-version.properties",
             "\n".join(f"{key}={value}" for key, value in properties.items()) + "\n",
         )
         if policy is not None:
-            jar.writestr(
-                "META-INF/turboism/" + CLIENT_RESOURCE, canonical_bytes(policy) + b"\n"
-            )
+            jar.writestr("META-INF/turboism/" + CLIENT_RESOURCE, canonical_bytes(policy) + b"\n")
         if keyring is not None:
-            jar.writestr(
-                "META-INF/turboism/" + KEYS_RESOURCE, canonical_bytes(keyring) + b"\n"
-            )
+            jar.writestr("META-INF/turboism/" + KEYS_RESOURCE, canonical_bytes(keyring) + b"\n")
     return data.getvalue()
 
 
@@ -123,9 +114,7 @@ def plugin_jar(module: str) -> bytes:
         for suffix in ("en", "zh_Hans", "ja", "ko"):
             jar.writestr(
                 f"META-INF/turboism/i18n/messages_{suffix}.properties",
-                "plugin.name=Fixture "
-                + module
-                + "\nplugin.description=fixture plugin\n",
+                "plugin.name=Fixture " + module + "\nplugin.description=fixture plugin\n",
             )
     return data.getvalue()
 
@@ -176,9 +165,7 @@ class Workspace:
             for name in POLICY["frameworkRootFiles"]
         }
         for name in POLICY.get("compatibilityRootFiles", []):
-            payload[name] = (
-                ROOT / "packaging/windows-installer/compatibility" / name
-            ).read_bytes()
+            payload[name] = (ROOT / "packaging/windows-installer/compatibility" / name).read_bytes()
         payload["turboism-agent.jar"] = self.agent
         sdk_name = "sdk-%s.jar" % VERSION
         payload["graal/lib/" + sdk_name] = b"lib:" + sdk_name.encode("ascii") + b"\n"
@@ -192,9 +179,7 @@ class Workspace:
             target = self.staging / name
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(data)
-        (self.staging / "config.template.json").write_text(
-            '{"template":true}\n', encoding="utf-8"
-        )
+        (self.staging / "config.template.json").write_text('{"template":true}\n', encoding="utf-8")
         self.payload = payload
         self.plugins = plugins
 
@@ -217,9 +202,7 @@ class Workspace:
                     "layout": POLICY["layout"],
                     "identity": IDENTITY,
                     "files": entries,
-                    "excludedPaths": sorted(
-                        [*POLICY["excludedStateFiles"], *self.plugins]
-                    ),
+                    "excludedPaths": sorted([*POLICY["excludedStateFiles"], *self.plugins]),
                 }
             )
             + b"\n"
@@ -349,9 +332,7 @@ class Workspace:
             build_output.read_bytes()
         )
         wheel_name = f"turboism_sdk-{VERSION}-py3-none-any.whl"
-        wheel_output = (
-            self.root / "build/worktree/test-worktree/python-sdk-dist/dist" / wheel_name
-        )
+        wheel_output = self.root / "build/worktree/test-worktree/python-sdk-dist/dist" / wheel_name
         wheel_output.parent.mkdir(parents=True, exist_ok=True)
         wheel_output.write_bytes(b"python-sdk-wheel:" + VERSION.encode("ascii") + b"\n")
         (self.dist / wheel_name).write_bytes(wheel_output.read_bytes())
@@ -363,9 +344,7 @@ class FrameworkReleaseFixture(unittest.TestCase):
         self.addCleanup(self.temporary.cleanup)
         self.home = Path(self.temporary.name)
         self.key = self.home / "temporary.pem"
-        framework_update.openssl(
-            ["genpkey", "-algorithm", "Ed25519", "-out", str(self.key)]
-        )
+        framework_update.openssl(["genpkey", "-algorithm", "Ed25519", "-out", str(self.key)])
         self.key.chmod(0o600)
         self.public = framework_update.openssl(
             ["pkey", "-in", str(self.key), "-pubout", "-outform", "DER"]
@@ -451,9 +430,7 @@ class RepackagingShellTest(FrameworkReleaseFixture):
     def test_skip_gradle_reuses_verified_developer_assets_and_restores_them(self):
         archive = self.first_pass()
         first_dist = {
-            path.name: sha256(path)
-            for path in self.workspace.dist.iterdir()
-            if path.is_file()
+            path.name: sha256(path) for path in self.workspace.dist.iterdir() if path.is_file()
         }
         self.assertIn(f"turboism-event-processor-{VERSION}.jar", first_dist)
         self.assertIn(f"turboism-sdk-{VERSION}.jar", first_dist)
@@ -468,9 +445,7 @@ class RepackagingShellTest(FrameworkReleaseFixture):
         )
         self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
         second_dist = {
-            path.name: sha256(path)
-            for path in self.workspace.dist.iterdir()
-            if path.is_file()
+            path.name: sha256(path) for path in self.workspace.dist.iterdir() if path.is_file()
         }
         self.assertEqual(
             first_dist[f"turboism-event-processor-{VERSION}.jar"],
@@ -499,9 +474,7 @@ class RepackagingShellTest(FrameworkReleaseFixture):
 
     def test_skip_gradle_ignores_a_local_gradle_event_processor(self):
         archive = self.first_pass()
-        published = (
-            self.workspace.dist / f"turboism-event-processor-{VERSION}.jar"
-        ).read_bytes()
+        published = (self.workspace.dist / f"turboism-event-processor-{VERSION}.jar").read_bytes()
         # A different same-version JAR appears in the local Gradle output; skip-gradle must not adopt it.
         (self.workspace.developer / f"event-processor-{VERSION}.jar").write_bytes(
             b"different:" + published
@@ -512,9 +485,7 @@ class RepackagingShellTest(FrameworkReleaseFixture):
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(
-            (
-                self.workspace.dist / f"turboism-event-processor-{VERSION}.jar"
-            ).read_bytes(),
+            (self.workspace.dist / f"turboism-event-processor-{VERSION}.jar").read_bytes(),
             published,
         )
         self.assertTrue(archive.is_file())
@@ -537,9 +508,7 @@ class RepackagingShellTest(FrameworkReleaseFixture):
             evidence["payload"]["excluded"],
             len(POLICY["excludedStateFiles"]) + len(ROSTER),
         )
-        with zipfile.ZipFile(
-            self.workspace.dist / f"turboism-{VERSION}.zip"
-        ) as package:
+        with zipfile.ZipFile(self.workspace.dist / f"turboism-{VERSION}.zip") as package:
             names = set(package.namelist())
         # The release ZIP really carries the mutable state and plugin exclusions the producer refuses to own.
         self.assertIn("config.json", names)
@@ -632,9 +601,7 @@ class VerificationContractTest(FrameworkReleaseFixture):
 
     def test_beta_candidate_adapts_the_real_identity(self):
         self.first_pass()
-        stock = self.sign(
-            evidence=None, prerelease_evidence=self.workspace.prerelease_candidate()
-        )
+        stock = self.sign(evidence=None, prerelease_evidence=self.workspace.prerelease_candidate())
         self.assertEqual(stock["identity"], IDENTITY)
 
     def test_nightly_is_refused_by_the_signing_channels(self):
@@ -667,9 +634,7 @@ class ShippedActivationTest(FrameworkReleaseFixture):
 
     def shipped_agent_variant(self, policy: dict | None, keyring: dict | None) -> Path:
         archive = self.first_pass()
-        self.replace_member(
-            archive, "turboism-agent.jar", agent_jar(self.public, policy, keyring)
-        )
+        self.replace_member(archive, "turboism-agent.jar", agent_jar(self.public, policy, keyring))
         return archive
 
     def test_missing_client_resources_are_refused_before_any_key_is_read(self):
@@ -701,9 +666,7 @@ class ShippedActivationTest(FrameworkReleaseFixture):
             "revoked": [],
         }
         self.shipped_agent_variant(client_policy(), not_provisioned)
-        with self.assertRaisesRegex(
-            ReleaseError, "not provisioned in the shipped client keyring"
-        ):
+        with self.assertRaisesRegex(ReleaseError, "not provisioned in the shipped client keyring"):
             self.sign()
         revoked = {
             "schemaVersion": 1,
@@ -723,8 +686,7 @@ class ShippedActivationTest(FrameworkReleaseFixture):
                     "schemaVersion": 1,
                     "keys": {
                         "framework-test": base64.b64encode(
-                            b"\x30\x2a\x30\x05\x06\x03\x2b\x65\x70\x03\x21\x00"
-                            + b"k" * 32
+                            b"\x30\x2a\x30\x05\x06\x03\x2b\x65\x70\x03\x21\x00" + b"k" * 32
                         ).decode("ascii")
                     },
                     "revoked": [],
@@ -782,8 +744,11 @@ class WorkflowCommandExecutionTest(FrameworkReleaseFixture):
             "--documents": workspace.documents,
             "--evidence-output": workspace.bundle / "framework-bootstrap-evidence.json",
         }
-        values = {"--key-id": "framework-test", "--minimum-updater": "0.68.0",
-                  "--private-key-env": self.key_variable}
+        values = {
+            "--key-id": "framework-test",
+            "--minimum-updater": "0.68.0",
+            "--private-key-env": self.key_variable,
+        }
         bound: list[str] = []
         index = 0
         while index < len(command):
@@ -804,10 +769,13 @@ class WorkflowCommandExecutionTest(FrameworkReleaseFixture):
     def run_cli(self, command: list[str]) -> subprocess.CompletedProcess:
         script = ROOT / "scripts/release/prepare-framework-release.py"
         # The extracted line starts with the interpreter/script pair; run it through this interpreter.
-        start = next(index for index, token in enumerate(command)
-                     if token.endswith("prepare-framework-release.py"))
+        start = next(
+            index
+            for index, token in enumerate(command)
+            if token.endswith("prepare-framework-release.py")
+        )
         return subprocess.run(
-            [sys.executable, str(script), *command[start + 1:]],
+            [sys.executable, str(script), *command[start + 1 :]],
             cwd=ROOT,
             encoding="utf-8",
             errors="replace",
@@ -818,24 +786,31 @@ class WorkflowCommandExecutionTest(FrameworkReleaseFixture):
     def test_workflow_sign_and_verify_commands_run_without_a_keyring_file(self):
         self.first_pass()
         workflow = ROOT / ".github/workflows/framework-release-signing.yml"
-        sign = self.bind(workflow_cli_arguments(workflow, "Sign the audited payload with the short-lived release key"))
+        sign = self.bind(
+            workflow_cli_arguments(
+                workflow, "Sign the audited payload with the short-lived release key"
+            )
+        )
         # The shipped agent JAR is the only keyring authority; no extra bundle may be required.
         self.assertNotIn("--client-trusted-keys", sign)
         self.assertFalse((self.workspace.root / "build/framework-signing").exists())
         signed = self.run_cli(sign)
         self.assertEqual(signed.returncode, 0, signed.stdout + signed.stderr)
         packaged = self.workspace.assemble(
-            "--bootstrap-receipt-dir", "build/release-orchestrator/framework-update")
+            "--bootstrap-receipt-dir", "build/release-orchestrator/framework-update"
+        )
         self.assertEqual(packaged.returncode, 0, packaged.stdout + packaged.stderr)
         verify = self.bind(
-            workflow_cli_arguments(workflow, "Prove the final payload matches the signature"))
+            workflow_cli_arguments(workflow, "Prove the final payload matches the signature")
+        )
         self.assertNotIn("--client-trusted-keys", verify)
         verified = self.run_cli(verify)
         self.assertEqual(verified.returncode, 0, verified.stdout + verified.stderr)
         evidence = self.evidence()
         self.assertEqual(evidence["identity"], IDENTITY)
-        self.assertEqual(evidence["archive"]["sha256"],
-                         sha256(self.workspace.dist / f"turboism-{VERSION}.zip"))
+        self.assertEqual(
+            evidence["archive"]["sha256"], sha256(self.workspace.dist / f"turboism-{VERSION}.zip")
+        )
 
 
 class WorkflowContractTest(unittest.TestCase):
@@ -847,9 +822,7 @@ class WorkflowContractTest(unittest.TestCase):
         self.assertNotIn("secrets.", workflow)
         self.assertIn("vars.FRAMEWORK_UPDATE_SIGNING_ENABLED == 'true'", workflow)
         self.assertIn("needs.preflight.outputs.channel != 'nightly'", workflow)
-        self.assertIn(
-            "uses: ./.github/workflows/framework-release-signing.yml", workflow
-        )
+        self.assertIn("uses: ./.github/workflows/framework-release-signing.yml", workflow)
         # Nightly keeps the ordinary full-package path and never reaches the feed publisher.
         self.assertNotIn("publish-framework.mjs", workflow)
         self.assertLess(
@@ -870,11 +843,7 @@ class WorkflowContractTest(unittest.TestCase):
         self.assertNotIn("PYPI_PUBLISH_ENABLED", workflow)
         for job_name, job in jobs.items():
             environment = job.get("environment")
-            env_name = (
-                environment.get("name")
-                if isinstance(environment, dict)
-                else environment
-            )
+            env_name = environment.get("name") if isinstance(environment, dict) else environment
             self.assertNotEqual(env_name, "pypi", job_name)
             for step in job.get("steps", []):
                 self.assertNotIn(
@@ -901,9 +870,7 @@ class WorkflowContractTest(unittest.TestCase):
         self.assertIn("runAttempt", workflow)
         # The updater floor is an explicit operator baseline; it must never follow the target version.
         self.assertIn("FRAMEWORK_UPDATE_MINIMUM_UPDATER", workflow)
-        self.assertIn(
-            "Set the repository variable FRAMEWORK_UPDATE_MINIMUM_UPDATER", workflow
-        )
+        self.assertIn("Set the repository variable FRAMEWORK_UPDATE_MINIMUM_UPDATER", workflow)
         self.assertNotIn("turboismFrameworkVersion", workflow)
         self.assertIn("prepare-framework-release.py verify", workflow)
         self.assertIn("--skip-gradle", workflow)
@@ -950,12 +917,8 @@ class WorkflowContractTest(unittest.TestCase):
         recheck = steps.index(
             "Re-verify the framework package against its shipped activation resources"
         )
-        admit = steps.index(
-            "Stage immutable framework objects and request feed admission"
-        )
-        promote = steps.index(
-            "Verify payload then create or resume official tag and Release"
-        )
+        admit = steps.index("Stage immutable framework objects and request feed admission")
+        promote = steps.index("Verify payload then create or resume official tag and Release")
         self.assertLess(plugin, reject)
         self.assertLess(reject, recheck)
         self.assertLess(recheck, admit)
@@ -974,8 +937,7 @@ class WorkflowContractTest(unittest.TestCase):
         rollback = next(
             item
             for item in job["steps"]
-            if item.get("name")
-            == "Withdraw the feed release when GitHub promotion is refused"
+            if item.get("name") == "Withdraw the feed release when GitHub promotion is refused"
         )
         self.assertEqual(
             rollback.get("if"),
@@ -984,8 +946,7 @@ class WorkflowContractTest(unittest.TestCase):
         preflight = next(
             item
             for item in job["steps"]
-            if item.get("name")
-            == "Preflight candidate payload before any remote mutation"
+            if item.get("name") == "Preflight candidate payload before any remote mutation"
         )
         self.assertIn("--framework-publish", preflight.get("run", ""))
         self.assertIn("--framework-reactivate", preflight.get("run", ""))
@@ -1003,23 +964,15 @@ class WorkflowContractTest(unittest.TestCase):
             'if [ "$FEED_ACTION" = initialize ]; then FLAGS+=(--initialize); fi',
             workflow,
         )
-        self.assertIn(
-            'if [ "$REACTIVATE" = true ]; then FLAGS+=(--reactivate); fi', workflow
-        )
-        self.assertIn(
-            "framework_publish", document[True]["workflow_dispatch"]["inputs"]
-        )
+        self.assertIn('if [ "$REACTIVATE" = true ]; then FLAGS+=(--reactivate); fi', workflow)
+        self.assertIn("framework_publish", document[True]["workflow_dispatch"]["inputs"])
         self.assertEqual(
-            document[True]["workflow_dispatch"]["inputs"]["framework_publish"][
-                "default"
-            ],
+            document[True]["workflow_dispatch"]["inputs"]["framework_publish"]["default"],
             "admit",
         )
         # Only the two R2 writers may see the R2 credentials.
         token_steps = [
-            step.get("name")
-            for step in job["steps"]
-            if "CLOUDFLARE_API_TOKEN" in json.dumps(step)
+            step.get("name") for step in job["steps"] if "CLOUDFLARE_API_TOKEN" in json.dumps(step)
         ]
         self.assertEqual(
             token_steps,
@@ -1071,11 +1024,7 @@ class WorkflowContractTest(unittest.TestCase):
         promo_doc = yaml.safe_load(self.text("release-github-only.yml"))
         publish = promo_doc["jobs"]["publish"]
         promo_steps = publish["steps"]
-        promote_idx = next(
-            i
-            for i, step in enumerate(promo_steps)
-            if step.get("id") == "promote"
-        )
+        promote_idx = next(i for i, step in enumerate(promo_steps) if step.get("id") == "promote")
         promo_attest_idx = next(
             i
             for i, step in enumerate(promo_steps)
@@ -1116,9 +1065,7 @@ class WorkflowContractTest(unittest.TestCase):
             },
         )
         builder_steps = builder["steps"]
-        stage_idx = next(
-            i for i, step in enumerate(builder_steps) if step.get("id") == "market"
-        )
+        stage_idx = next(i for i, step in enumerate(builder_steps) if step.get("id") == "market")
         plugin_attest_idx = next(
             i
             for i, step in enumerate(builder_steps)
@@ -1151,12 +1098,8 @@ class WorkflowContractTest(unittest.TestCase):
         )
         self.assertEqual(plugin_attest["uses"], promo_attest["uses"])
 
-        market_idx = next(
-            i for i, step in enumerate(promo_steps) if step.get("id") == "market"
-        )
-        provider_idx = next(
-            i for i, step in enumerate(promo_steps) if step.get("id") == "provider"
-        )
+        market_idx = next(i for i, step in enumerate(promo_steps) if step.get("id") == "market")
+        provider_idx = next(i for i, step in enumerate(promo_steps) if step.get("id") == "provider")
         verify_idx = next(
             i
             for i, step in enumerate(promo_steps)

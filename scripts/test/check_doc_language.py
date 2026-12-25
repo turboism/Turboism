@@ -23,6 +23,7 @@ batch is being converted.
 
 Usage: check_doc_language.py [--root PATH] [--paths PATH ...] [--all] [--report] [--quiet]
 """
+
 from __future__ import annotations
 
 import argparse
@@ -36,10 +37,14 @@ from pathlib import Path
 # converted, so one empty entry stands for its root.
 POLICY_SCOPE = ("",)
 
-_CJK = re.compile(r"[\u3000-\u303f\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff01-\uff60\uffe0-\uffe6]")
+_CJK = re.compile(
+    r"[\u3000-\u303f\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff01-\uff60\uffe0-\uffe6]"
+)
 _DOC_SUFFIXES = frozenset({".md", ".markdown", ".txt", ".rst", ".adoc"})
 _CODE_SUFFIXES = frozenset({".java", ".kt", ".kts", ".py", ".sh", ".ps1", ".mjs", ".js", ".ts"})
-_SKIP_DIRS = frozenset({".git", ".gradle", ".idea", ".codegraph", "build", "node_modules", "out", "dist"})
+_SKIP_DIRS = frozenset(
+    {".git", ".gradle", ".idea", ".codegraph", "build", "node_modules", "out", "dist"}
+)
 # Localized products: translated docs, message bundles, installer language packs,
 # release-note translations, and end-user license translations.
 _LOCALIZED_PATH = re.compile(
@@ -51,18 +56,20 @@ _LOCALIZED_NAME = re.compile(
     re.IGNORECASE,
 )
 # Multilingual content and localized data fields, documented per entry.
-LOCALIZED_FILES = frozenset({
-    # Startup motto catalog: the quotes are intentionally multilingual content.
-    "bootstrap/src/main/resources/META-INF/turboism/startup-quotes.txt",
-    # Localized compatibility-matrix string tables, one entry per language.
-    "scripts/compat_matrix/strings.py",
-    # Reviewed Cubism feature timeline carries localized display names per feature.
-    "compatibility/cubism/official-feature-timeline.json",
-    # Paseo workspace configuration addresses a Chinese-speaking operator.
-    "paseo.json",
-    # Verbatim capture of the localized plugin dialog the host rendered, kept as evidence.
-    "validation/texture-atlas-current-page/real-heavy/layout-dialog.txt",
-})
+LOCALIZED_FILES = frozenset(
+    {
+        # Startup motto catalog: the quotes are intentionally multilingual content.
+        "bootstrap/src/main/resources/META-INF/turboism/startup-quotes.txt",
+        # Localized compatibility-matrix string tables, one entry per language.
+        "scripts/compat_matrix/strings.py",
+        # Reviewed Cubism feature timeline carries localized display names per feature.
+        "compatibility/cubism/official-feature-timeline.json",
+        # Paseo workspace configuration addresses a Chinese-speaking operator.
+        "paseo.json",
+        # Verbatim capture of the localized plugin dialog the host rendered, kept as evidence.
+        "validation/texture-atlas-current-page/real-heavy/layout-dialog.txt",
+    }
+)
 # A line whose CJK share dominates its Latin letters is translated prose. A quoted
 # native caption inside an English sentence is data and is removed before the ratio
 # is measured.
@@ -160,7 +167,9 @@ def offending_lines(text: str, suffix: str) -> list[int]:
     """Return the 1-based lines of one file that carry forbidden non-English text."""
     lines = text.splitlines()
     if suffix in _DOC_SUFFIXES:
-        return [number for number, line in enumerate(lines, 1) if _CJK.search(line) and is_prose(line)]
+        return [
+            number for number, line in enumerate(lines, 1) if _CJK.search(line) and is_prose(line)
+        ]
     if suffix not in _CODE_SUFFIXES:
         return []
     return comment_prose_lines(text, suffix)
@@ -210,12 +219,23 @@ def resolve_seeds(root: Path, arguments: argparse.Namespace) -> list[Path]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Fail when repository documentation or code comments are not English.")
-    parser.add_argument("root", nargs="?", default=None, help="repository root, default: this checkout")
-    parser.add_argument("--paths", nargs="*", default=None,
-                        help="only scan these repository-relative files or directories")
-    parser.add_argument("--all", action="store_true",
-                        help="audit the whole repository, which is now the default scope")
+    parser = argparse.ArgumentParser(
+        description="Fail when repository documentation or code comments are not English."
+    )
+    parser.add_argument(
+        "root", nargs="?", default=None, help="repository root, default: this checkout"
+    )
+    parser.add_argument(
+        "--paths",
+        nargs="*",
+        default=None,
+        help="only scan these repository-relative files or directories",
+    )
+    parser.add_argument(
+        "--all",
+        action="store_true",
+        help="audit the whole repository, which is now the default scope",
+    )
     parser.add_argument("--report", action="store_true", help="print every offending line number")
     parser.add_argument("--quiet", action="store_true", help="print nothing on success")
     arguments = parser.parse_args(argv)
@@ -228,7 +248,9 @@ def main(argv: list[str] | None = None) -> int:
     missing = [seed for seed in seeds if not seed.exists()]
     if missing:
         print(
-            "Documentation language check failed: " + ", ".join(str(seed) for seed in missing) + " does not exist",
+            "Documentation language check failed: "
+            + ", ".join(str(seed) for seed in missing)
+            + " does not exist",
             file=sys.stderr,
         )
         return 1
@@ -242,13 +264,19 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
         for relative, lines in failures:
-            detail = ", ".join(str(line) for line in lines) if arguments.report else f"{len(lines)} line(s)"
+            detail = (
+                ", ".join(str(line) for line in lines)
+                if arguments.report
+                else f"{len(lines)} line(s)"
+            )
             print(f"- {relative}: {detail}", file=sys.stderr)
         return 1
     if not arguments.quiet:
         scope = ", ".join(str(seed.relative_to(root)) or "." for seed in seeds)
         subject = "the whole repository" if seeds == [root] else scope
-        print(f"PASS: default documentation is English under {subject}; localized products are exempt")
+        print(
+            f"PASS: default documentation is English under {subject}; localized products are exempt"
+        )
     return 0
 
 

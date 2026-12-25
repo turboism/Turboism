@@ -68,6 +68,7 @@ Usage:
   generate_compatibility_matrix.py --generated-only [--root REPO]
       Write only the untracked build product.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -261,20 +262,13 @@ def main(argv: list[str] | None = None) -> int:
     # A single render serves both the freshness comparison and materialization:
     # regenerating after a failed check would hide the drift it just reported.
     outputs = render_all(root)
-    generated = {
-        rel: content for rel, content in outputs.items() if is_generated_output(rel)
-    }
-    committed = {
-        rel: content
-        for rel, content in outputs.items()
-        if not is_generated_output(rel)
-    }
+    generated = {rel: content for rel, content in outputs.items() if is_generated_output(rel)}
+    committed = {rel: content for rel, content in outputs.items() if not is_generated_output(rel)}
     if args.check:
         stale = [
             rel
             for rel, content in sorted(committed.items())
-            if not (root / rel).is_file()
-            or (root / rel).read_text(encoding="utf-8") != content
+            if not (root / rel).is_file() or (root / rel).read_text(encoding="utf-8") != content
         ]
         if stale:
             sys.stderr.write(

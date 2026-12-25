@@ -1,4 +1,5 @@
 """Full compatibility matrix generation pipeline."""
+
 from __future__ import annotations
 
 import json
@@ -10,6 +11,7 @@ from .readme import update_readme
 from .render_json import render_market_plugins
 from .render_markdown import render_capabilities_doc, render_plugins_doc
 
+
 def render_all(root: Path) -> dict[str, str]:
     matrix = build_matrix(root)
     outputs: dict[str, str] = {
@@ -17,11 +19,9 @@ def render_all(root: Path) -> dict[str, str]:
     }
     for locale in ("en", "zh", "ja", "ko"):
         suffix = DOC_SUFFIX[locale]
-        outputs[(DOCS_DIR / f"plugins{suffix}.md").as_posix()] = render_plugins_doc(
+        outputs[(DOCS_DIR / f"plugins{suffix}.md").as_posix()] = render_plugins_doc(matrix, locale)
+        outputs[(DOCS_DIR / f"capabilities{suffix}.md").as_posix()] = render_capabilities_doc(
             matrix, locale
-        )
-        outputs[(DOCS_DIR / f"capabilities{suffix}.md").as_posix()] = (
-            render_capabilities_doc(matrix, locale)
         )
     for plugin in matrix["plugins"]:
         module = root / "plugins" / plugin["directory"]
@@ -30,16 +30,19 @@ def render_all(root: Path) -> dict[str, str]:
                 module.relative_to(root)
                 / "src/main/resources/META-INF/turboism/cubism-versions.json"
             ).as_posix()
-        ] = json.dumps(
-            {
-                "format": "turboism.plugin-cubism-versions/v1",
-                "plugin": plugin["id"],
-                "supportedVersions": plugin["supportedVersions"],
-                "fullFeatureVersions": plugin["fullFeatureVersions"],
-            },
-            ensure_ascii=False,
-            indent=1,
-        ) + "\n"
+        ] = (
+            json.dumps(
+                {
+                    "format": "turboism.plugin-cubism-versions/v1",
+                    "plugin": plugin["id"],
+                    "supportedVersions": plugin["supportedVersions"],
+                    "fullFeatureVersions": plugin["fullFeatureVersions"],
+                },
+                ensure_ascii=False,
+                indent=1,
+            )
+            + "\n"
+        )
         for readme_name in README_HEADINGS:
             path = module / readme_name
             if not path.is_file():

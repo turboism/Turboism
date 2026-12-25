@@ -31,8 +31,7 @@ public final class EditorIntegrationSettingsDialogSelectorContract {
     public static final String ADAPTER_SLICE_ID = "${record:cubism-5.2.03-editor-model.json:adapterSliceId}";
 
     /** Capability gating the native-dialog edit-checkbox injection feature. */
-    public static final String EDIT_TOGGLE_CAPABILITY_ID =
-        "cubism.integration.external-app-settings.edit-toggle";
+    public static final String EDIT_TOGGLE_CAPABILITY_ID = "cubism.integration.external-app-settings.edit-toggle";
 
     /**
      * The complete member set the edit-toggle feature needs on the host: the dialog
@@ -41,14 +40,13 @@ public final class EditorIntegrationSettingsDialogSelectorContract {
      * Admission checks this set under {@link #EDIT_TOGGLE_CAPABILITY_ID}.
      */
     public static final Set<String> REQUIRED_ALIASES = Set.of(
-        "cubism.integration.external-app-settings.dialog.class",
-        "cubism.integration.external-app-settings.dialog.remote-checkbox",
-        "cubism.integration.external-app-settings.checkbox.jcheckbox",
-        "cubism.integration.external-app-settings.dialog.build",
-        "cubism.integration.external-app-settings.config.instance",
-        "cubism.integration.external-app-settings.config.read",
-        "cubism.integration.external-app-settings.config.write"
-    );
+            "cubism.integration.external-app-settings.dialog.class",
+            "cubism.integration.external-app-settings.dialog.remote-checkbox",
+            "cubism.integration.external-app-settings.checkbox.jcheckbox",
+            "cubism.integration.external-app-settings.dialog.build",
+            "cubism.integration.external-app-settings.config.instance",
+            "cubism.integration.external-app-settings.config.read",
+            "cubism.integration.external-app-settings.config.write");
 
     /**
      * The complete alias set bound in the reviewed records: {@link #REQUIRED_ALIASES} plus
@@ -57,52 +55,44 @@ public final class EditorIntegrationSettingsDialogSelectorContract {
      * match record selectors exactly, so they declare this union.
      */
     public static final Set<String> BOUND_ALIASES = Set.of(
-        "cubism.integration.external-app-settings.dialog.class",
-        "cubism.integration.external-app-settings.dialog.remote-checkbox",
-        "cubism.integration.external-app-settings.checkbox.jcheckbox",
-        "cubism.integration.external-app-settings.dialog.show",
-        "cubism.integration.external-app-settings.dialog.build",
-        "cubism.integration.external-app-settings.config.instance",
-        "cubism.integration.external-app-settings.config.read",
-        "cubism.integration.external-app-settings.config.write"
-    );
+            "cubism.integration.external-app-settings.dialog.class",
+            "cubism.integration.external-app-settings.dialog.remote-checkbox",
+            "cubism.integration.external-app-settings.checkbox.jcheckbox",
+            "cubism.integration.external-app-settings.dialog.show",
+            "cubism.integration.external-app-settings.dialog.build",
+            "cubism.integration.external-app-settings.config.instance",
+            "cubism.integration.external-app-settings.config.read",
+            "cubism.integration.external-app-settings.config.write");
 
     /** Alias of the {@code y.p} static field holding the remote-connect {@code CCheckBox}. */
     public static final String REMOTE_CHECKBOX_ALIAS =
-        "cubism.integration.external-app-settings.dialog.remote-checkbox";
+            "cubism.integration.external-app-settings.dialog.remote-checkbox";
 
     /** Alias of {@code CCheckBox.getJCheckBox()} returning the row-anchored JCheckBox. */
-    public static final String JCHECKBOX_ALIAS =
-        "cubism.integration.external-app-settings.checkbox.jcheckbox";
+    public static final String JCHECKBOX_ALIAS = "cubism.integration.external-app-settings.checkbox.jcheckbox";
 
     /**
      * Alias of the private {@code y.b(owner)} dialog build/reuse method — the Phase-2
      * re-injection seam. Its return runs after the row container is (re)built and before
      * the modal show call blocks, unlike {@code y.a}'s return which fires post-close.
      */
-    public static final String BUILD_HOOK_ALIAS =
-        "cubism.integration.external-app-settings.dialog.build";
+    public static final String BUILD_HOOK_ALIAS = "cubism.integration.external-app-settings.dialog.build";
 
     /** Alias of the {@code UUConfig.a} static singleton field. */
-    public static final String CONFIG_INSTANCE_ALIAS =
-        "cubism.integration.external-app-settings.config.instance";
+    public static final String CONFIG_INSTANCE_ALIAS = "cubism.integration.external-app-settings.config.instance";
 
     /** Alias of {@code UUConfig.a(String,Object)} — the defaulting config read. */
-    public static final String CONFIG_READ_ALIAS =
-        "cubism.integration.external-app-settings.config.read";
+    public static final String CONFIG_READ_ALIAS = "cubism.integration.external-app-settings.config.read";
 
     /** Alias of {@code UUConfig.b(String,Object)} — the config write-back. */
-    public static final String CONFIG_WRITE_ALIAS =
-        "cubism.integration.external-app-settings.config.write";
+    public static final String CONFIG_WRITE_ALIAS = "cubism.integration.external-app-settings.config.write";
 
     /**
      * Alias of the public {@code y.a(owner)} dialog-show entry, bound in the records as
      * reviewed evidence. Not part of {@link #REQUIRED_ALIASES}: the modal show blocks until
      * the dialog closes, so its return cannot seed the checkbox for the first open.
      */
-    public static final String SHOW_ALIAS =
-        "cubism.integration.external-app-settings.dialog.show";
+    public static final String SHOW_ALIAS = "cubism.integration.external-app-settings.dialog.show";
 
-    private EditorIntegrationSettingsDialogSelectorContract() {
-    }
+    private EditorIntegrationSettingsDialogSelectorContract() {}
 }

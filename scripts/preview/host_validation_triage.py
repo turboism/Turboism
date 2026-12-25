@@ -22,6 +22,7 @@ help, so those records are reclassified SYSTEMIC and left out of
 This tool only reads the queue database and run evidence. It never submits,
 cancels or retries jobs.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -33,34 +34,51 @@ from typing import Any
 
 import host_validation_queue as queue
 
-CATEGORIES = ("PASS", "SYSTEMIC", "INFRA_RETRYABLE", "ADMISSION_STATIC",
-              "CAPABILITY_BOUNDARY", "PROBE_DRIFT", "FIXTURE_UNSUITABLE",
-              "NO_EVIDENCE", "UNKNOWN")
+CATEGORIES = (
+    "PASS",
+    "SYSTEMIC",
+    "INFRA_RETRYABLE",
+    "ADMISSION_STATIC",
+    "CAPABILITY_BOUNDARY",
+    "PROBE_DRIFT",
+    "FIXTURE_UNSUITABLE",
+    "NO_EVIDENCE",
+    "UNKNOWN",
+)
 # A task/signature seen failing on at least this many distinct versions with
 # no PASS anywhere is systemic, not transient.
 SYSTEMIC_MIN_VERSIONS = 4
-TERMINAL_STATES = frozenset({"succeeded", "failed", "cancelled", "timed_out",
-                             "blocked", "abandoned"})
-JOB_SELECT = ("sequence,job_id,request_key,prepared_id,digest,state,reason,"
-              "run_id,evidence_json,created_at,updated_at")
+TERMINAL_STATES = frozenset(
+    {"succeeded", "failed", "cancelled", "timed_out", "blocked", "abandoned"}
+)
+JOB_SELECT = (
+    "sequence,job_id,request_key,prepared_id,digest,state,reason,"
+    "run_id,evidence_json,created_at,updated_at"
+)
 
 EXCEPTION_LINE = re.compile(
     r"^(?P<cls>[A-Za-z_$][\w.$]*?(?:Exception|Error|Throwable|Failure))"
-    r"(?::\s*(?P<msg>.*))?$")
+    r"(?::\s*(?P<msg>.*))?$"
+)
 CAUSED_LINE = re.compile(
     r"^caused by\s+(?P<cls>[A-Za-z_$][\w.$]*?(?:Exception|Error|Throwable))"
-    r"(?::\s*(?P<msg>.*))?$", re.IGNORECASE)
+    r"(?::\s*(?P<msg>.*))?$",
+    re.IGNORECASE,
+)
 FRAME_LINE = re.compile(r"^\s+at\s+(?P<cls>[\w.$]+)\.(?P<method>[\w$<>]+)\(")
 FAILURE_MARKER = re.compile(r"\b[A-Z0-9_]{2,}(?:VALIDATION_FAILURE|PROBE_FAILURE|_FAILURE)\b")
 RESULT_MARKER = re.compile(
     r"\b[A-Z0-9_]{2,}_RESULT\s+status=|\b[A-Z0-9_]{2,}_(?:TIMED_OUT|TIMEOUT)\b"
-    r"|\bTIMED_OUT\b|\bNETWORK_UNAVAILABLE\b")
+    r"|\bTIMED_OUT\b|\bNETWORK_UNAVAILABLE\b"
+)
 HEX_RUN = re.compile(r"\b[0-9a-fA-F]{16,}\b")
 UUID_RUN = re.compile(r"\b[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\b")
 WINDOWS_PATH = re.compile(r"[A-Za-z]:\\[^\s\"'\]]+")
 UNIX_PATH = re.compile(r"(?<![\w.-])/(?:home|tmp|var|usr|opt|proc)/[^\s\"'\]]+")
 NUMBER_RUN = re.compile(r"\b\d+\b")
-TASK_SPEC = re.compile(r"^(?P<task>[A-Za-z0-9._-]+):(?P<version>\d{4})(?:@(?P<variant>[A-Za-z0-9._-]+))?$")
+TASK_SPEC = re.compile(
+    r"^(?P<task>[A-Za-z0-9._-]+):(?P<version>\d{4})(?:@(?P<variant>[A-Za-z0-9._-]+))?$"
+)
 VERSION_PREFIX = re.compile(r"^(\d{4})")
 
 
@@ -96,7 +114,7 @@ def extract_signature(log_text: str) -> dict[str, Any] | None:
         if match is None or match.group("cls") == "java.lang.Throwable":
             continue
         block: list[str] = []
-        for follow in lines[index + 1:]:
+        for follow in lines[index + 1 :]:
             if follow[:1].isspace() or CAUSED_LINE.match(follow):
                 block.append(follow)
             elif not follow.strip():
@@ -110,17 +128,25 @@ def extract_signature(log_text: str) -> dict[str, Any] | None:
         for item in block:
             caused = CAUSED_LINE.match(item.strip())
             if caused:
-                causes.append({"class": caused.group("cls"),
-                               "message": normalize_message(caused.group("msg") or "")})
+                causes.append(
+                    {
+                        "class": caused.group("cls"),
+                        "message": normalize_message(caused.group("msg") or ""),
+                    }
+                )
         frame = ""
         for item in block:
             found = FRAME_LINE.match(item)
             if found and found.group("cls").startswith("dev.turboism"):
                 frame = f"{found.group('cls')}.{found.group('method')}"
                 break
-        return {"class": match.group("cls"),
-                "message": normalize_message(match.group("msg") or ""),
-                "frame": frame, "line": index + 1, "causes": causes}
+        return {
+            "class": match.group("cls"),
+            "message": normalize_message(match.group("msg") or ""),
+            "frame": frame,
+            "line": index + 1,
+            "causes": causes,
+        }
     return None
 
 
@@ -138,7 +164,8 @@ def extract_markers(log_text: str, non_failure: frozenset[str]) -> dict[str, lis
 
 CONSOLE_ERROR = re.compile(
     r"^ERROR\s+\[\s*(?P<cls>[A-Za-z_$][\w.$]*?(?:Exception|Error|Throwable))"
-    r"(?::\s*(?P<msg>[^\]]*?))?\s*\]")
+    r"(?::\s*(?P<msg>[^\]]*?))?\s*\]"
+)
 
 
 def extract_console_markers(console_text: str, non_failure: frozenset[str]) -> list[str]:
@@ -151,8 +178,9 @@ def extract_console_markers(console_text: str, non_failure: frozenset[str]) -> l
             continue
         match = CONSOLE_ERROR.match(line.strip())
         if match:
-            markers.append(normalize_message(
-                f"{match.group('cls')}: {match.group('msg') or ''}", 200))
+            markers.append(
+                normalize_message(f"{match.group('cls')}: {match.group('msg') or ''}", 200)
+            )
     return markers
 
 
@@ -178,11 +206,14 @@ def result_properties(*directories: tuple[Path | None, str]) -> dict[str, Any]:
         for path in sorted(directory.glob(pattern)):
             merged.update(parse_properties(_read_text(path)))
     assertions = sorted(
-        key.rsplit(".", 1)[0] for key in merged
-        if key.startswith("assertion.") and key.endswith(".status"))
+        key.rsplit(".", 1)[0]
+        for key in merged
+        if key.startswith("assertion.") and key.endswith(".status")
+    )
     status = merged.get("status") or merged.get("terminal")
-    failures = [value for key, value in sorted(merged.items())
-                if re.fullmatch(r"failure\.\d+", key)]
+    failures = [
+        value for key, value in sorted(merged.items()) if re.fullmatch(r"failure\.\d+", key)
+    ]
     if status != "PASS":
         for key in ("export.diagnostic", "actual"):
             value = merged.get(key)
@@ -192,12 +223,16 @@ def result_properties(*directories: tuple[Path | None, str]) -> dict[str, Any]:
         "status": status,
         "failures": failures,
         "decodedErrors": [
-            decode_probe_value(value) for key, value in sorted(merged.items())
-            if re.fullmatch(r"error(?:\.\d+)?", key)],
+            decode_probe_value(value)
+            for key, value in sorted(merged.items())
+            if re.fullmatch(r"error(?:\.\d+)?", key)
+        ],
         "stepVerdicts": step_verdicts(merged, state_dirs),
         "unexpectedFailures": [
-            merged[f"{name}.actual"] for name in assertions
-            if name.endswith("unexpectedFailure") and f"{name}.actual" in merged],
+            merged[f"{name}.actual"]
+            for name in assertions
+            if name.endswith("unexpectedFailure") and f"{name}.actual" in merged
+        ],
         "assertionStatuses": {name: merged[f"{name}.status"] for name in assertions},
     }
 
@@ -206,6 +241,7 @@ def decode_probe_value(value: str) -> str:
     """Probe properties Base64-encode host-derived text; a value that does not
     decode cleanly is returned unchanged."""
     import base64
+
     try:
         return base64.b64decode(value, validate=True).decode("utf-8")
     except Exception:
@@ -220,9 +256,14 @@ def step_verdicts(merged: dict[str, str], state_dirs: list[Path]) -> list[str]:
     annotated with the step file's own diagnostic status token (e.g.
     SAVED_UNVERIFIED) when the step's result file is still readable."""
     verdicts = []
-    indices = sorted({
-        int(match.group(1)) for key in merged
-        for match in [re.fullmatch(r"step\.(\d+)\.\w+", key)] if match})
+    indices = sorted(
+        {
+            int(match.group(1))
+            for key in merged
+            for match in [re.fullmatch(r"step\.(\d+)\.\w+", key)]
+            if match
+        }
+    )
     for index in indices:
         spec = (merged.get(f"step.{index}.spec") or "").replace("\\:", ":")
         status = merged.get(f"step.{index}.status") or ""
@@ -232,8 +273,7 @@ def step_verdicts(merged: dict[str, str], state_dirs: list[Path]) -> list[str]:
     return verdicts
 
 
-def step_diagnostic(merged: dict[str, str], index: int,
-                    state_dirs: list[Path]) -> str:
+def step_diagnostic(merged: dict[str, str], index: int, state_dirs: list[Path]) -> str:
     relative = merged.get(f"step.{index}.result")
     if not relative:
         return ""
@@ -249,8 +289,9 @@ def step_diagnostic(merged: dict[str, str], index: int,
     return ""
 
 
-def evidence_directories(row: dict[str, Any], jobs_root: Path,
-                         validation_root: Path | None) -> tuple[Path, Path | None]:
+def evidence_directories(
+    row: dict[str, Any], jobs_root: Path, validation_root: Path | None
+) -> tuple[Path, Path | None]:
     outcome = row.get("outcome") or {}
     details = outcome.get("details") or {}
     job_evidence = jobs_root / row["job_id"] / "evidence"
@@ -275,16 +316,24 @@ def job_spec(row: dict[str, Any], prepared_root: Path) -> dict[str, Any]:
             spec = None
         match = TASK_SPEC.match(spec or "")
         if match:
-            return {"task": match.group("task"), "version": match.group("version"),
-                    "variant": match.group("variant"), "spec": spec}
+            return {
+                "task": match.group("task"),
+                "version": match.group("version"),
+                "variant": match.group("variant"),
+                "spec": spec,
+            }
     outcome = row.get("outcome") or {}
     task_dir = (outcome.get("details") or {}).get("taskDir") or ""
     parts = Path(task_dir).parts
     if len(parts) >= 3 and parts[-1].startswith("queue-"):
         version = VERSION_PREFIX.match(parts[-2])
         if version:
-            return {"task": parts[-3], "version": version.group(1),
-                    "variant": None, "spec": f"{parts[-3]}:{version.group(1)}"}
+            return {
+                "task": parts[-3],
+                "version": version.group(1),
+                "variant": None,
+                "spec": f"{parts[-3]}:{version.group(1)}",
+            }
     return {"task": None, "version": None, "variant": None, "spec": None}
 
 
@@ -299,8 +348,7 @@ def _regex_match(pattern: str, texts: list[str]) -> bool:
 
 
 def rule_matches(when: dict[str, Any], features: dict[str, Any]) -> bool:
-    for clause in ("state", "terminalState", "validationStatus", "resultStatus",
-                   "terminalPassed"):
+    for clause in ("state", "terminalState", "validationStatus", "resultStatus", "terminalPassed"):
         if clause in when and not _value_match([features[clause]], when[clause]):
             return False
     signature = features["signature"] or {"class": "", "message": "", "frame": "", "causes": []}
@@ -318,8 +366,9 @@ def rule_matches(when: dict[str, Any], features: dict[str, Any]) -> bool:
         return False
     if "failureText" in when and not _regex_match(when["failureText"], features["failureTexts"]):
         return False
-    if "evidenceProperty" in when \
-            and not _regex_match(when["evidenceProperty"], features["evidenceProperties"]):
+    if "evidenceProperty" in when and not _regex_match(
+        when["evidenceProperty"], features["evidenceProperties"]
+    ):
         return False
     return True
 
@@ -335,8 +384,14 @@ def load_rules(path: Path | None = None) -> dict[str, Any]:
     return data
 
 
-def triage_row(row: dict[str, Any], rules: dict[str, Any], *, jobs_root: Path,
-               prepared_root: Path, validation_root: Path | None) -> dict[str, Any]:
+def triage_row(
+    row: dict[str, Any],
+    rules: dict[str, Any],
+    *,
+    jobs_root: Path,
+    prepared_root: Path,
+    validation_root: Path | None,
+) -> dict[str, Any]:
     outcome = row.get("outcome") or {}
     job_evidence, run_evidence = evidence_directories(row, jobs_root, validation_root)
     log_text = _read_text(job_evidence / "turboism.log")
@@ -351,21 +406,29 @@ def triage_row(row: dict[str, Any], rules: dict[str, Any], *, jobs_root: Path,
     non_failure = frozenset(rules.get("nonFailureMarkers") or ())
     console_markers = extract_console_markers(console_text, non_failure)
     markers = extract_markers(log_text, non_failure)
-    terminal = ((outcome.get("details") or {}).get("postContainmentChecks") or {}
-                ).get("terminalResult") or {}
+    terminal = ((outcome.get("details") or {}).get("postContainmentChecks") or {}).get(
+        "terminalResult"
+    ) or {}
     for marker in terminal.get("failureMarkers") or []:
         normalized = normalize_message(str(marker), 200)
         if normalized not in markers["results"]:
             markers["results"].append(normalized)
     props = result_properties(
         (job_evidence / "result", "*.properties"),
-        (run_evidence.parent / "turboism-home" / "state" if run_evidence else None,
-         "**/*result*.properties"),
+        (
+            run_evidence.parent / "turboism-home" / "state" if run_evidence else None,
+            "**/*result*.properties",
+        ),
     )
     signature = extract_signature(log_text)
-    failure_texts = (markers["failures"] + props["failures"] + props["decodedErrors"]
-                     + props["stepVerdicts"] + props["unexpectedFailures"]
-                     + [value for name, value in props["assertionStatuses"].items()])
+    failure_texts = (
+        markers["failures"]
+        + props["failures"]
+        + props["decodedErrors"]
+        + props["stepVerdicts"]
+        + props["unexpectedFailures"]
+        + [value for name, value in props["assertionStatuses"].items()]
+    )
     evidence_props: dict[str, str] = {}
     for directory in (job_evidence, run_evidence):
         if directory is None:
@@ -384,46 +447,71 @@ def triage_row(row: dict[str, Any], rules: dict[str, Any], *, jobs_root: Path,
         "markers": markers["failures"] + markers["results"],
         "consoleMarkers": console_markers,
         "failureTexts": failure_texts,
-        "evidenceProperties": [f"{key}={value}"
-                               for key, value in sorted(evidence_props.items())],
+        "evidenceProperties": [f"{key}={value}" for key, value in sorted(evidence_props.items())],
     }
-    category, rule_id, advice = "UNKNOWN", None, "no rule matched; extend host-validation-triage-rules.json"
+    category, rule_id, advice = (
+        "UNKNOWN",
+        None,
+        "no rule matched; extend host-validation-triage-rules.json",
+    )
     for rule in rules["rules"]:
         if rule_matches(rule.get("when") or {}, features):
             category, rule_id = rule["category"], rule["id"]
             advice = rule.get("advice", "")
             break
     notes = []
-    no_signal = (not signature and not markers["failures"] and not markers["results"]
-                 and not console_markers and not props["failures"]
-                 and props["status"] is None and terminal.get("passed") is not True)
+    no_signal = (
+        not signature
+        and not markers["failures"]
+        and not markers["results"]
+        and not console_markers
+        and not props["failures"]
+        and props["status"] is None
+        and terminal.get("passed") is not True
+    )
     if category == "UNKNOWN" and no_signal and row["state"] in {"failed", "timed_out"}:
         category, rule_id = "NO_EVIDENCE", "no-evidence"
-        advice = ("no failure evidence anywhere; re-run the spec to regenerate "
-                  "evidence before attributing a cause")
+        advice = (
+            "no failure evidence anywhere; re-run the spec to regenerate "
+            "evidence before attributing a cause"
+        )
         if not log_text:
-            notes.append("no turboism.log in job-dir or run-dir evidence "
-                         "(retention may have reclaimed it)")
+            notes.append(
+                "no turboism.log in job-dir or run-dir evidence (retention may have reclaimed it)"
+            )
         else:
-            notes.append("turboism.log ends without any verdict signal "
-                         "(host exited before producing a verdict)")
+            notes.append(
+                "turboism.log ends without any verdict signal "
+                "(host exited before producing a verdict)"
+            )
     if not log_text and row["state"] in {"failed", "timed_out"} and category != "NO_EVIDENCE":
-        notes.append("no turboism.log in job-dir or run-dir evidence "
-                     "(retention may have reclaimed it)")
+        notes.append(
+            "no turboism.log in job-dir or run-dir evidence (retention may have reclaimed it)"
+        )
     if row["state"] in {"cancelled", "abandoned"} and category == "UNKNOWN":
         notes.append(f"job {row['state']} before a verdict; no failure evidence expected")
-    if (signature is None and not markers["failures"] and category == "UNKNOWN"
-            and row["state"] == "failed" and log_text):
+    if (
+        signature is None
+        and not markers["failures"]
+        and category == "UNKNOWN"
+        and row["state"] == "failed"
+        and log_text
+    ):
         notes.append("failed without an exception block or probe failure marker")
     spec = job_spec(row, prepared_root)
     return {
-        "jobId": row["job_id"], "requestKey": row["request_key"],
-        "sequence": row.get("sequence"), **spec,
-        "state": row["state"], "runId": row.get("run_id") or outcome.get("runId"),
+        "jobId": row["job_id"],
+        "requestKey": row["request_key"],
+        "sequence": row.get("sequence"),
+        **spec,
+        "state": row["state"],
+        "runId": row.get("run_id") or outcome.get("runId"),
         "terminalState": features["terminalState"],
         "validationStatus": features["validationStatus"],
         "resultStatus": props["status"],
-        "category": category, "ruleId": rule_id, "advice": advice,
+        "category": category,
+        "ruleId": rule_id,
+        "advice": advice,
         "signature": signature,
         "evidenceAvailable": bool(log_text),
         "evidenceSource": evidence_source if log_text else None,
@@ -431,8 +519,9 @@ def triage_row(row: dict[str, Any], rules: dict[str, Any], *, jobs_root: Path,
             "failureMarkers": markers["failures"][:8],
             "resultMarkers": markers["results"][:8],
             "consoleMarkers": console_markers[:8],
-            "terminalResult": {"mode": terminal.get("mode"),
-                               "passed": terminal.get("passed")} if terminal else None,
+            "terminalResult": {"mode": terminal.get("mode"), "passed": terminal.get("passed")}
+            if terminal
+            else None,
             "propFailures": props["failures"],
             "unexpectedFailures": props["unexpectedFailures"],
             "assertionStatuses": props["assertionStatuses"],
@@ -442,8 +531,9 @@ def triage_row(row: dict[str, Any], rules: dict[str, Any], *, jobs_root: Path,
     }
 
 
-def session_steps(row: dict[str, Any], jobs_root: Path,
-                  prepared_root: Path, validation_root: Path | None) -> list[dict[str, Any]]:
+def session_steps(
+    row: dict[str, Any], jobs_root: Path, prepared_root: Path, validation_root: Path | None
+) -> list[dict[str, Any]]:
     """Per-step records for a multi-probe session job.
 
     The coordinator plugin writes the aggregate
@@ -461,8 +551,8 @@ def session_steps(row: dict[str, Any], jobs_root: Path,
         task_dir = details.get("taskDir")
         if task_dir:
             text = _read_text(
-                Path(task_dir) / "turboism-home" / "state" / "session"
-                / "session-result.properties")
+                Path(task_dir) / "turboism-home" / "state" / "session" / "session-result.properties"
+            )
     if not text:
         return []
     props = parse_properties(text)
@@ -475,16 +565,18 @@ def session_steps(row: dict[str, Any], jobs_root: Path,
         # java.util.Properties.store escapes ':' in values written by the coordinator.
         spec = (props.get(f"step.{index}.spec") or "").replace("\\:", ":")
         match = TASK_SPEC.match(spec)
-        steps.append({
-            "name": (props.get(f"step.{index}.name") or f"step{index}").replace("\\:", ":"),
-            "spec": spec,
-            "task": match.group("task") if match else None,
-            "version": match.group("version") if match else None,
-            "variant": match.group("variant") if match else None,
-            "status": props.get(f"step.{index}.status") or "UNKNOWN",
-            "durationMillis": props.get(f"step.{index}.durationMillis"),
-            "result": props.get(f"step.{index}.result"),
-        })
+        steps.append(
+            {
+                "name": (props.get(f"step.{index}.name") or f"step{index}").replace("\\:", ":"),
+                "spec": spec,
+                "task": match.group("task") if match else None,
+                "version": match.group("version") if match else None,
+                "variant": match.group("variant") if match else None,
+                "status": props.get(f"step.{index}.status") or "UNKNOWN",
+                "durationMillis": props.get(f"step.{index}.durationMillis"),
+                "result": props.get(f"step.{index}.result"),
+            }
+        )
     return steps
 
 
@@ -499,9 +591,13 @@ def load_outcome(row: dict[str, Any]) -> dict[str, Any]:
     return parsed if isinstance(parsed, dict) else {}
 
 
-def iter_rows(database: Path, *, job_ids: list[str] | None = None,
-              request_key_prefix: str | None = None,
-              terminal_only: bool = False) -> list[dict[str, Any]]:
+def iter_rows(
+    database: Path,
+    *,
+    job_ids: list[str] | None = None,
+    request_key_prefix: str | None = None,
+    terminal_only: bool = False,
+) -> list[dict[str, Any]]:
     with queue.read_only_connection(database) as db:
         sql, params = f"SELECT {JOB_SELECT} FROM jobs", []
         clauses = []
@@ -530,7 +626,8 @@ def retry_plan(records: list[dict[str, Any]], all_records: list[dict[str, Any]])
     for record in all_records:
         if record["spec"] and record["category"] == "PASS":
             latest_pass[record["spec"]] = max(
-                record["sequence"] or 0, latest_pass.get(record["spec"], 0))
+                record["sequence"] or 0, latest_pass.get(record["spec"], 0)
+            )
     pending: dict[str, dict[str, Any]] = {}
     for record in records:
         if record["category"] != "INFRA_RETRYABLE" or not record["spec"]:
@@ -540,12 +637,18 @@ def retry_plan(records: list[dict[str, Any]], all_records: list[dict[str, Any]])
         key = record["spec"]
         if key not in pending or (record["sequence"] or 0) > (pending[key]["sequence"] or 0):
             pending[key] = record
-    specs = sorted(pending, key=lambda spec: (pending[spec]["sequence"] or 0))
+    specs = sorted(pending, key=lambda spec: pending[spec]["sequence"] or 0)
     return {
         "specs": specs,
-        "jobs": [{"spec": spec, "jobId": pending[spec]["jobId"],
-                  "requestKey": pending[spec]["requestKey"],
-                  "ruleId": pending[spec]["ruleId"]} for spec in specs],
+        "jobs": [
+            {
+                "spec": spec,
+                "jobId": pending[spec]["jobId"],
+                "requestKey": pending[spec]["requestKey"],
+                "ruleId": pending[spec]["ruleId"],
+            }
+            for spec in specs
+        ],
         "prepareArgv": specs,
         "note": "feed specs to host_validation.py prepare; submission is a manual step",
     }
@@ -571,8 +674,9 @@ def apply_systemic(records: list[dict[str, Any]], universe: list[dict[str, Any]]
     anywhere in ``universe``. Retrying a cross-version-identical failure
     cannot change the outcome, so SYSTEMIC records are excluded from
     --retry-plan. The original per-job category is kept in ``underlying``."""
-    tasks_with_pass = {record["task"] for record in universe
-                       if record["category"] == "PASS" and record["task"]}
+    tasks_with_pass = {
+        record["task"] for record in universe if record["category"] == "PASS" and record["task"]
+    }
     versions_by_signature: dict[tuple[str, str], set[str]] = {}
     for record in universe:
         if record["category"] in ("PASS", "NO_EVIDENCE"):
@@ -594,7 +698,8 @@ def apply_systemic(records: list[dict[str, Any]], universe: list[dict[str, Any]]
         record["notes"] = record.get("notes", []) + [
             f"same signature failed on {len(versions)} versions "
             f"({', '.join(sorted(versions))}) with no PASS for this task; "
-            "excluded from retry plans"]
+            "excluded from retry plans"
+        ]
 
 
 def summarize(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -602,8 +707,16 @@ def summarize(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
     for record in records:
         label = signature_label(record)
         key = (record["category"], label)
-        group = groups.setdefault(key, {"category": record["category"], "signature": label,
-                                        "ruleId": record["ruleId"], "count": 0, "jobs": []})
+        group = groups.setdefault(
+            key,
+            {
+                "category": record["category"],
+                "signature": label,
+                "ruleId": record["ruleId"],
+                "count": 0,
+                "jobs": [],
+            },
+        )
         group["count"] += 1
         group["jobs"].append(record["requestKey"])
     return sorted(groups.values(), key=lambda item: (-item["count"], item["category"]))
@@ -625,20 +738,32 @@ def _print_summary(records: list[dict[str, Any]], stream: Any) -> None:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Read-only root-cause triage of terminal host-validation queue jobs")
+        description="Read-only root-cause triage of terminal host-validation queue jobs"
+    )
     parser.add_argument("--queue-db", default=str(queue.account_root() / "queue.sqlite3"))
-    parser.add_argument("--rules", default=None,
-                        help="defaults to host-validation-triage-rules.json next to this script")
+    parser.add_argument(
+        "--rules",
+        default=None,
+        help="defaults to host-validation-triage-rules.json next to this script",
+    )
     select = parser.add_mutually_exclusive_group()
     select.add_argument("--job", action="append", dest="jobs", metavar="JOB_ID")
     select.add_argument("--request-key-prefix", metavar="PREFIX")
-    select.add_argument("--all-terminal", action="store_true",
-                        help="triage every job in a terminal state (default)")
-    parser.add_argument("--retry-plan", action="store_true",
-                        help="emit specs for INFRA_RETRYABLE jobs with no later PASS")
+    select.add_argument(
+        "--all-terminal", action="store_true", help="triage every job in a terminal state (default)"
+    )
+    parser.add_argument(
+        "--retry-plan",
+        action="store_true",
+        help="emit specs for INFRA_RETRYABLE jobs with no later PASS",
+    )
     parser.add_argument("--json", action="store_true", help="full per-job JSON records")
-    parser.add_argument("--unknown-top", type=int, default=10,
-                        help="top-N UNKNOWN signatures printed in the summary")
+    parser.add_argument(
+        "--unknown-top",
+        type=int,
+        default=10,
+        help="top-N UNKNOWN signatures printed in the summary",
+    )
     return parser
 
 
@@ -647,22 +772,35 @@ def main(argv: list[str] | None = None) -> int:
     database = Path(args.queue_db)
     root = database.parent
     rules = load_rules(Path(args.rules) if args.rules else None)
-    rows = iter_rows(database, job_ids=args.jobs,
-                     request_key_prefix=args.request_key_prefix,
-                     terminal_only=not args.jobs and not args.request_key_prefix)
+    rows = iter_rows(
+        database,
+        job_ids=args.jobs,
+        request_key_prefix=args.request_key_prefix,
+        terminal_only=not args.jobs and not args.request_key_prefix,
+    )
     if not rows:
         print("no matching jobs", file=sys.stderr)
         return 1
     jobs_root, prepared_root = root / "jobs", root / "prepared"
-    records = [triage_row(row, rules, jobs_root=jobs_root,
-                          prepared_root=prepared_root, validation_root=None)
-               for row in rows]
+    records = [
+        triage_row(
+            row, rules, jobs_root=jobs_root, prepared_root=prepared_root, validation_root=None
+        )
+        for row in rows
+    ]
     if args.retry_plan:
         if args.jobs or args.request_key_prefix:
             all_rows = iter_rows(database, terminal_only=True)
-            all_records = [triage_row(row, rules, jobs_root=jobs_root,
-                                      prepared_root=prepared_root, validation_root=None)
-                           for row in all_rows]
+            all_records = [
+                triage_row(
+                    row,
+                    rules,
+                    jobs_root=jobs_root,
+                    prepared_root=prepared_root,
+                    validation_root=None,
+                )
+                for row in all_rows
+            ]
         else:
             all_records = records
         apply_systemic(records, all_records)
@@ -676,7 +814,7 @@ def main(argv: list[str] | None = None) -> int:
     unknown = [group for group in summarize(records) if group["category"] == "UNKNOWN"]
     if unknown:
         print("\nUNKNOWN signatures (extend host-validation-triage-rules.json):", file=sys.stdout)
-        for group in unknown[:args.unknown_top]:
+        for group in unknown[: args.unknown_top]:
             print(f"  x{group['count']} {group['signature']}", file=sys.stdout)
     return 0
 

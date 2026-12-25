@@ -1,4 +1,5 @@
 """Turboism Cubism compatibility matrix generator package."""
+
 from __future__ import annotations
 
 from .constants import (

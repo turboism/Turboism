@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Immutable fixture inventory gate: safe paths, provenance, and full coverage."""
+
 from __future__ import annotations
 
 import json
@@ -60,14 +61,20 @@ def validate() -> None:
         case_id = case["id"]
         path = case["path"]
         path_parts = PurePosixPath(path).parts
-        if (case_id in ids or not re.fullmatch(r"[a-z0-9][a-z0-9-]+", case_id)
-                or not path_parts or path.startswith("/")
-                or any(part in {".", ".."} for part in path_parts)
-                or "\\" in path):
+        if (
+            case_id in ids
+            or not re.fullmatch(r"[a-z0-9][a-z0-9-]+", case_id)
+            or not path_parts
+            or path.startswith("/")
+            or any(part in {".", ".."} for part in path_parts)
+            or "\\" in path
+        ):
             raise ValueError(f"invalid snapshot id/path: {case_id}: {path}")
-        if (case["family"] not in ALLOWED_FAMILIES
-                or case["origin"] not in ALLOWED_ORIGINS
-                or not path.startswith(case["family"] + "/")):
+        if (
+            case["family"] not in ALLOWED_FAMILIES
+            or case["origin"] not in ALLOWED_ORIGINS
+            or not path.startswith(case["family"] + "/")
+        ):
             raise ValueError(f"invalid snapshot provenance: {case_id}")
         if case["origin"] == "verified-release-artifact":
             require_verified_provenance(case, case_id)
@@ -76,16 +83,21 @@ def validate() -> None:
             if not isinstance(document_path, str):
                 raise ValueError(f"invalid documentPath for {case_id}: {document_path}")
             document_parts = PurePosixPath(document_path).parts
-            if (not document_parts
-                    or document_path.startswith("/")
-                    or any(part in {".", ".."} for part in document_parts)
-                    or "\\" in document_path):
+            if (
+                not document_parts
+                or document_path.startswith("/")
+                or any(part in {".", ".."} for part in document_parts)
+                or "\\" in document_path
+            ):
                 raise ValueError(f"invalid documentPath for {case_id}: {document_path}")
         if path in covered:
             raise ValueError(f"duplicate snapshot path: {path}")
         full_path = ROOT.joinpath(*path_parts)
-        if (not full_path.is_file() or full_path.is_symlink()
-                or full_path.resolve().parent != ROOT.joinpath(*path_parts[:-1]).resolve()):
+        if (
+            not full_path.is_file()
+            or full_path.is_symlink()
+            or full_path.resolve().parent != ROOT.joinpath(*path_parts[:-1]).resolve()
+        ):
             raise ValueError(f"missing or unsafe fixture: {path}")
         if not isinstance(case.get("expectation"), str) or not case["expectation"]:
             raise ValueError(f"missing compatibility oracle: {case_id}")
@@ -98,7 +110,9 @@ def validate() -> None:
         if path.is_file() and path.name not in {"README.md", "manifest.json"}
     }
     if actual != covered:
-        raise ValueError(f"fixture inventory mismatch: unlisted={actual - covered}, missing={covered - actual}")
+        raise ValueError(
+            f"fixture inventory mismatch: unlisted={actual - covered}, missing={covered - actual}"
+        )
     print(f"checkGoldenSnapshotManifest: {len(covered)} immutable fixtures verified")
 
 

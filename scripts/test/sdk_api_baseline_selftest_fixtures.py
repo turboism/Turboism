@@ -1,4 +1,5 @@
 """Java fixture construction for the SDK API baseline shell selftest."""
+
 from __future__ import annotations
 
 import subprocess
@@ -24,11 +25,15 @@ def write_text(root: Path, relative: str, content: str) -> None:
 
 def compile_sources(source: Path, classes: Path) -> None:
     java_sources = sorted(str(path) for path in source.rglob("*.java"))
-    subprocess.run(["javac", "--release", "17", "-parameters", "-d", str(classes), *java_sources], check=True)
+    subprocess.run(
+        ["javac", "--release", "17", "-parameters", "-d", str(classes), *java_sources], check=True
+    )
 
 
 def create_archive(fixture: Path, classes: Path) -> None:
-    subprocess.run(["jar", "--create", "--file", str(fixture / "sdk.jar"), "-C", str(classes), "."], check=True)
+    subprocess.run(
+        ["jar", "--create", "--file", str(fixture / "sdk.jar"), "-C", str(classes), "."], check=True
+    )
 
 
 def sources(variant: str) -> dict[str, str]:
@@ -61,7 +66,7 @@ public @interface Incubating {}
 
 def marker_source(variant: str) -> str:
     number = "8" if variant == "changed-default" else "7"
-    return f'''package sample.api;
+    return f"""package sample.api;
 public @interface Marker {{
     int number() default {number};
     String text() default "A😀";
@@ -70,27 +75,27 @@ public @interface Marker {{
     Nested nested() default @Nested(name = "inside");
     int[] values() default {{1, 2}};
 }}
-'''
+"""
 
 
 def service_source(variant: str) -> str:
     fields = service_fields(variant)
     method = service_method(variant)
-    return f'''package sample.api;
+    return f"""package sample.api;
 import java.io.IOException;
 @Marker
 public interface Service<T extends Number> {{
 {fields}
     {method}
 }}
-'''
+"""
 
 
 def service_fields(variant: str) -> str:
     if variant == "reordered-fields":
-        return "    int COUNT = 3;\n    String NAME = \"stable\";"
+        return '    int COUNT = 3;\n    String NAME = "stable";'
     name = "changed" if variant == "changed-constant" else "stable"
-    return f"    String NAME = \"{name}\";\n    int COUNT = 3;"
+    return f'    String NAME = "{name}";\n    int COUNT = 3;'
 
 
 def service_method(variant: str) -> str:
@@ -109,7 +114,9 @@ def variant_sources(variant: str) -> dict[str, str]:
     if variant == "additive":
         return {"sample/api/Extra.java": "package sample.api;\npublic final class Extra {}\n"}
     if variant == "forbidden":
-        return {"com/live2d/privateapi/Host.java": "package com.live2d.privateapi;\npublic final class Host {}\n"}
+        return {
+            "com/live2d/privateapi/Host.java": "package com.live2d.privateapi;\npublic final class Host {}\n"
+        }
     if variant == "incubating":
         return {
             "sample/incubating/Experimental.java": """package sample.incubating;

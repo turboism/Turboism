@@ -1,4 +1,5 @@
 """Verify a same-SHA Beta candidate run before fast Stable promotion."""
+
 from __future__ import annotations
 
 import re
@@ -89,7 +90,9 @@ def _require_verified_jobs(jobs_payload: Any) -> None:
     if not isinstance(jobs, list) or type(total_count) is not int or total_count > len(jobs):
         raise ValueError("Beta source job enumeration is incomplete")
     for required_name in REQUIRED_BETA_JOBS:
-        matched = [job for job in jobs if isinstance(job, dict) and job.get("name") == required_name]
+        matched = [
+            job for job in jobs if isinstance(job, dict) and job.get("name") == required_name
+        ]
         if len(matched) != 1 or matched[0].get("conclusion") != SUCCESS_CONCLUSION:
             raise ValueError(
                 f"Beta source run must complete '{required_name}' successfully before fast Stable promotion"

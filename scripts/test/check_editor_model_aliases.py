@@ -24,6 +24,7 @@ has to be deleted).
 
 Usage: check_editor_model_aliases.py [repo-root] [--report]
 """
+
 from __future__ import annotations
 
 import argparse
@@ -61,19 +62,22 @@ BASE_RECORDS = (
     "build/generated/verification/cubism-5.3.02-editor-model.json",
 )
 ADDITIVE_RECORD = "build/generated/verification/cubism-5.3.03-editor-model.json"
-ADDITIVE_ALIASES = frozenset({
-    "cubism.editor-model.keyform-grid.keyforms-on-grid",
-    "cubism.editor-model.keyform-on-grid.form-guid",
-    "cubism.editor-model.undo.local-simple-factory-create",
-    "cubism.editor-model.undo.local-simple-factory-instance",
-})
+ADDITIVE_ALIASES = frozenset(
+    {
+        "cubism.editor-model.keyform-grid.keyforms-on-grid",
+        "cubism.editor-model.keyform-on-grid.form-guid",
+        "cubism.editor-model.undo.local-simple-factory-create",
+        "cubism.editor-model.undo.local-simple-factory-instance",
+    }
+)
 ALIAS_LITERAL = re.compile(r'"([^"]*)"')
 ALIAS_CONSTANT_DEFINITION = re.compile(
-    r'public\s+static\s+final\s+String\s+([A-Z][A-Z0-9_]*_ALIAS)\s*=\s*"([^"]*)"')
-ALIAS_CONSTANT_REFERENCE = re.compile(r'\.\s*([A-Z][A-Z0-9_]*_ALIAS)\b')
+    r'public\s+static\s+final\s+String\s+([A-Z][A-Z0-9_]*_ALIAS)\s*=\s*"([^"]*)"'
+)
+ALIAS_CONSTANT_REFERENCE = re.compile(r"\.\s*([A-Z][A-Z0-9_]*_ALIAS)\b")
 # Generated vocabularies are named ``<Family>Aliases`` by the generator, so a reference can only be
 # a vocabulary reference when the receiver is one of the classes a family declares.
-VOCABULARY_MEMBER = re.compile(r'\b([A-Z][A-Za-z0-9]*Aliases)\s*\.\s*([A-Z][A-Z0-9_]*)\b')
+VOCABULARY_MEMBER = re.compile(r"\b([A-Z][A-Za-z0-9]*Aliases)\s*\.\s*([A-Z][A-Z0-9_]*)\b")
 VERIFICATION_PATH = "/mapping/verification/"
 # OptimizationCatalog declares bootstrap HookContributor policyIds (hookIds),
 # not VerifiedMemberResolver member aliases.
@@ -81,27 +85,30 @@ OPTIMIZATION_CATALOG_PATH = "/config/optimization/"
 # Reviewed 5.2.03 selectors verified statically against the exact artifact but not yet
 # invoked by production. They stay admitted because runtime admission pins the record
 # roster exactly; any further unconsumed alias widens admission silently and must fail.
-REVIEWED_UNCONSUMED_ALIASES = frozenset({
-    "cubism.editor-model.morph-target.set-parameter",
-    "cubism.editor-model.morph-target.set-parameter-and-key-value",
-    "cubism.editor-model.parameter-controllable-source.internal-set-parent",
-    "cubism.editor-model.part-source.remove-child",
-    "cubism.editor-model.part.id",
-    # Parameter-lock row selectors (single/double-row sliders and paint): reviewed
-    # into the records for the parameter-lock plugin's draft packs; the runtime
-    # adapter does not invoke them yet, so they stay pinned rather than admitted.
-    "cubism.editor-model.parameter-single-row.slider",
-    "cubism.editor-model.parameter-single-row.paint",
-    "cubism.editor-model.parameter-double-row.slider",
-    "cubism.editor-model.parameter-double-row.paint",
-    "cubism.editor-model.parameter-double-row.secondary-slider",
-})
+REVIEWED_UNCONSUMED_ALIASES = frozenset(
+    {
+        "cubism.editor-model.morph-target.set-parameter",
+        "cubism.editor-model.morph-target.set-parameter-and-key-value",
+        "cubism.editor-model.parameter-controllable-source.internal-set-parent",
+        "cubism.editor-model.part-source.remove-child",
+        "cubism.editor-model.part.id",
+        # Parameter-lock row selectors (single/double-row sliders and paint): reviewed
+        # into the records for the parameter-lock plugin's draft packs; the runtime
+        # adapter does not invoke them yet, so they stay pinned rather than admitted.
+        "cubism.editor-model.parameter-single-row.slider",
+        "cubism.editor-model.parameter-single-row.paint",
+        "cubism.editor-model.parameter-double-row.slider",
+        "cubism.editor-model.parameter-double-row.paint",
+        "cubism.editor-model.parameter-double-row.secondary-slider",
+    }
+)
 # The resolver accessors whose arguments are selector aliases. Only the names that cannot be
 # confused with an unrelated ``invoke``/``bind`` helper pull in literals outside the reviewed
 # namespaces, so a mistyped namespace segment still fails closed.
 RESOLVER_ALIAS_POSITION = re.compile(
-    r'\.\s*(?:verifiedSelector|bindStatic|invokeStatic|readStaticField|createFunctionalProxy'
-    r'|isExactInstance|isInstance)\s*\(\s*"([^"]*)"')
+    r"\.\s*(?:verifiedSelector|bindStatic|invokeStatic|readStaticField|createFunctionalProxy"
+    r'|isExactInstance|isInstance)\s*\(\s*"([^"]*)"'
+)
 
 
 @dataclass(frozen=True)
@@ -200,7 +207,8 @@ def family_vocabulary(root: Path) -> dict[str, FamilyVocabulary]:
     if strict and strict != [ADMISSION_FAMILY]:
         raise ValueError(
             "admissionEqualsUse is only implemented for "
-            f"{ADMISSION_FAMILY}, declared by: {', '.join(strict)}")
+            f"{ADMISSION_FAMILY}, declared by: {', '.join(strict)}"
+        )
     if ADMISSION_FAMILY not in families or not families[ADMISSION_FAMILY].admission_equals_use:
         raise ValueError(f"{ADMISSION_FAMILY} must declare vocabulary.admissionEqualsUse")
     return families
@@ -293,10 +301,14 @@ def no_record_vocabulary(root: Path) -> NoRecordVocabulary:
         aliases.append(_pinned(entry, PinnedAlias, "alias"))
     for entry in document.get("localVocabulary") or ():
         local.append(_pinned(entry, LocalLiteral, "literal"))
-    return NoRecordVocabulary(namespaces=namespaces, aliases=tuple(aliases), local_vocabulary=tuple(local))
+    return NoRecordVocabulary(
+        namespaces=namespaces, aliases=tuple(aliases), local_vocabulary=tuple(local)
+    )
 
 
-def _pinned(entry: dict, kind: type[PinnedAlias] | type[LocalLiteral], field: str) -> PinnedAlias | LocalLiteral:
+def _pinned(
+    entry: dict, kind: type[PinnedAlias] | type[LocalLiteral], field: str
+) -> PinnedAlias | LocalLiteral:
     """Return one validated pin entry; unnamed or unreascribed entries fail closed."""
     for key in (field, "file", "reason"):
         value = entry.get(key) if isinstance(entry, dict) else None
@@ -471,7 +483,8 @@ def implementation_scan(
             for alias in sorted(members):
                 admit(alias, source)
             unresolved.extend(
-                f"{reference} ({source.relative_to(root).as_posix()})" for reference in missing)
+                f"{reference} ({source.relative_to(root).as_posix()})" for reference in missing
+            )
     return aliases, unresolved
 
 
@@ -510,8 +523,7 @@ def record_aliases(root: Path) -> tuple[set[str], dict[str, set[str]]]:
     missing = ADDITIVE_ALIASES - additive_record
     if missing:
         raise ValueError(
-            "5.3.03 reviewed record lacks required additive aliases: "
-            + ", ".join(sorted(missing))
+            "5.3.03 reviewed record lacks required additive aliases: " + ", ".join(sorted(missing))
         )
     per_record[Path(ADDITIVE_RECORD).name + " (admitted subset)"] = set(ADDITIVE_ALIASES)
     union |= ADDITIVE_ALIASES
@@ -536,26 +548,32 @@ def check(root: Path) -> tuple[list[str], Vocabulary]:
     overlap = sorted(set(pins) & set(local))
     if overlap:
         raise ValueError(
-            f"{NO_RECORD_PATH}: entries are both pinned and local vocabulary: "
-            + ", ".join(overlap))
+            f"{NO_RECORD_PATH}: entries are both pinned and local vocabulary: " + ", ".join(overlap)
+        )
 
     capabilities = capability_ids(root, families)
     unrecorded = sorted(
-        alias for alias in used
-        if alias not in declared and alias not in capabilities
-        and alias not in pins and alias not in local)
+        alias
+        for alias in used
+        if alias not in declared
+        and alias not in capabilities
+        and alias not in pins
+        and alias not in local
+    )
     recorded_pins = sorted(set(pins) & declared)
     stale_pins = sorted(set(pins) - used)
     drifted_pins = sorted(
-        alias for alias in set(pins) & used if pins[alias].file not in implementation[alias])
+        alias for alias in set(pins) & used if pins[alias].file not in implementation[alias]
+    )
     stale_local = sorted(set(local) - used)
     drifted_local = sorted(
-        literal for literal in set(local) & used if local[literal].file not in implementation[literal])
+        literal
+        for literal in set(local) & used
+        if local[literal].file not in implementation[literal]
+    )
 
     union, per_record = record_aliases(root)
-    admitted_implementation = {
-        alias for alias in used if alias.startswith(ADMISSION_PREFIX + ".")
-    }
+    admitted_implementation = {alias for alias in used if alias.startswith(ADMISSION_PREFIX + ".")}
     unused = sorted((union - admitted_implementation) - REVIEWED_UNCONSUMED_ALIASES)
     unconsumed_drift = sorted(REVIEWED_UNCONSUMED_ALIASES - union)
 
@@ -563,44 +581,54 @@ def check(root: Path) -> tuple[list[str], Vocabulary]:
     if unresolved:
         failures.append(
             f"FAIL: {len(unresolved)} generated alias vocabulary reference(s) name a constant "
-            "no record declares:")
+            "no record declares:"
+        )
         failures.extend(f"  {reference}" for reference in unresolved)
     if unrecorded:
         failures.append(
             f"FAIL: {len(unrecorded)} invoked host aliases lack reviewed evidence "
-            f"and are not pinned in {NO_RECORD_PATH}:")
+            f"and are not pinned in {NO_RECORD_PATH}:"
+        )
         failures.extend(f"  {alias}" for alias in unrecorded)
     if recorded_pins:
         failures.append(
             f"FAIL: {len(recorded_pins)} pinned no-record aliases are now declared by a "
-            "reviewed record; delete their pins:")
+            "reviewed record; delete their pins:"
+        )
         failures.extend(f"  {alias}" for alias in recorded_pins)
     if stale_pins:
         failures.append(
             f"FAIL: {len(stale_pins)} pinned no-record aliases are no longer used; "
-            "delete their pins:")
+            "delete their pins:"
+        )
         failures.extend(f"  {alias}" for alias in stale_pins)
     if drifted_pins:
         failures.append(
             f"FAIL: {len(drifted_pins)} pinned no-record aliases moved away from their pinned "
-            "file; update the pin:")
+            "file; update the pin:"
+        )
         failures.extend(f"  {alias} ({pins[alias].file})" for alias in drifted_pins)
     if stale_local:
         failures.append(
             f"FAIL: {len(stale_local)} local-vocabulary literals are no longer used; "
-            "delete their entries:")
+            "delete their entries:"
+        )
         failures.extend(f"  {literal}" for literal in stale_local)
     if drifted_local:
         failures.append(
             f"FAIL: {len(drifted_local)} local-vocabulary literals moved away from their "
-            "declared file; update the entry:")
+            "declared file; update the entry:"
+        )
         failures.extend(f"  {literal} ({local[literal].file})" for literal in drifted_local)
     if unused:
         failures.append(
-            f"FAIL: {len(unused)} reviewed {ADMISSION_FAMILY} aliases are unused and not pinned:")
+            f"FAIL: {len(unused)} reviewed {ADMISSION_FAMILY} aliases are unused and not pinned:"
+        )
         failures.extend(f"  {alias}" for alias in unused)
     if unconsumed_drift:
-        failures.append(f"FAIL: pinned reviewed-unconsumed {ADMISSION_FAMILY} aliases vanished from the records:")
+        failures.append(
+            f"FAIL: pinned reviewed-unconsumed {ADMISSION_FAMILY} aliases vanished from the records:"
+        )
         failures.extend(f"  {alias}" for alias in unconsumed_drift)
 
     measurement = Vocabulary(
@@ -656,7 +684,8 @@ def main() -> int:
         return 1
     print(
         f"PASS: {measurement.used} invoked host aliases are declared by "
-        f"{len(measurement.families)} reviewed families or pinned without a record")
+        f"{len(measurement.families)} reviewed families or pinned without a record"
+    )
     return 0
 
 

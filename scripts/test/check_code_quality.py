@@ -31,6 +31,7 @@ Six rules, all fail-closed:
 
 Usage: check_code_quality.py [repo-root] [--rules RULE[,RULE...]] [--report]
 """
+
 from __future__ import annotations
 
 import argparse
@@ -177,6 +178,7 @@ def _strip_java_comments_and_strings(source: str) -> str:
                 index += 1
     return "".join(output)
 
+
 ALL_RULES = (
     "javadoc",
     "javadoc-constructors",
@@ -210,7 +212,9 @@ HOST_MAPPING_GENERATED_EXEMPT = frozenset(
 HOST_NON_OBFUSCATED_SHORT_SEGMENTS = frozenset({"ui", "gl", "io", "id", "Id", "GL", "Ok"})
 HOST_NON_OBFUSCATED_SHORT_MEMBERS = HOST_NON_OBFUSCATED_SHORT_SEGMENTS | frozenset({"gc"})
 HOST_STRING_LITERAL_PATTERN = re.compile(r'"((?:[^"\\]|\\.)*)"')
-HOST_CLASS_REF_PATTERN = re.compile(r"(?:com[/.]live2d|jp[/.]live2d|jp[/.]noids)[/.][A-Za-z0-9_$/.-]+")
+HOST_CLASS_REF_PATTERN = re.compile(
+    r"(?:com[/.]live2d|jp[/.]live2d|jp[/.]noids)[/.][A-Za-z0-9_$/.-]+"
+)
 HOST_SHORT_OBFUSCATED_CLASS_PATTERN = re.compile(
     r"^[a-zA-Z]{1,2}(?:[/.][a-zA-Z]{1,2})+(?:\$[a-zA-Z0-9_]+)?$"
 )
@@ -238,15 +242,9 @@ HOST_REFLECTION_ARG1_CALL_PATTERN = re.compile(
 HOST_ASM_MEMBER_CALL_PATTERN = re.compile(
     r"\b(?:visitMethodInsn|visitFieldInsn|MethodInsnNode|FieldInsnNode)\s*\("
 )
-HOST_ASM_TYPE_CALL_PATTERN = re.compile(
-    r"\b(?:visitTypeInsn|TypeInsnNode)\s*\("
-)
-HOST_CLASS_LOAD_ARG0_CALL_PATTERN = re.compile(
-    r"\b(?:Class\.forName|loadClass|findClass)\s*\("
-)
-HOST_CLASS_LOAD_ARG1_CALL_PATTERN = re.compile(
-    r"\b(?:HostHandles\.load|tryOptionalLoad)\s*\("
-)
+HOST_ASM_TYPE_CALL_PATTERN = re.compile(r"\b(?:visitTypeInsn|TypeInsnNode)\s*\(")
+HOST_CLASS_LOAD_ARG0_CALL_PATTERN = re.compile(r"\b(?:Class\.forName|loadClass|findClass)\s*\(")
+HOST_CLASS_LOAD_ARG1_CALL_PATTERN = re.compile(r"\b(?:HostHandles\.load|tryOptionalLoad)\s*\(")
 HOST_ASM_VISITOR_CONTEXT_PATTERN = re.compile(
     r"\b(?:visitMethodInsn|visitFieldInsn|visitMethod|visitField|MethodInsnNode|FieldInsnNode|MethodNode|FieldNode)\b"
 )
@@ -470,9 +468,13 @@ def _javadoc_findings(root: Path, sources: list[Path]) -> list[tuple[str, str, s
     javac = _jdk_executable(home, "javac")
     java = _jdk_executable(home, "java")
     if javac is None:
-        raise QualityToolError(f"javadoc rule requires a complete JDK; {home / 'bin' / 'javac'} is missing")
+        raise QualityToolError(
+            f"javadoc rule requires a complete JDK; {home / 'bin' / 'javac'} is missing"
+        )
     if java is None:
-        raise QualityToolError(f"javadoc rule requires a complete JDK; {home / 'bin' / 'java'} is missing")
+        raise QualityToolError(
+            f"javadoc rule requires a complete JDK; {home / 'bin' / 'java'} is missing"
+        )
     try:
         with tempfile.TemporaryDirectory(prefix="turboism-quality-javadoc-") as work:
             workdir = Path(work)
@@ -480,8 +482,14 @@ def _javadoc_findings(root: Path, sources: list[Path]) -> list[tuple[str, str, s
             classes.mkdir()
             compile_result = subprocess.run(
                 [
-                    str(javac), "--release", "17", "-encoding", "UTF-8",
-                    "-d", str(classes), str(JAVADOC_HELPER),
+                    str(javac),
+                    "--release",
+                    "17",
+                    "-encoding",
+                    "UTF-8",
+                    "-d",
+                    str(classes),
+                    str(JAVADOC_HELPER),
                 ],
                 capture_output=True,
                 text=True,
@@ -495,10 +503,7 @@ def _javadoc_findings(root: Path, sources: list[Path]) -> list[tuple[str, str, s
                 )
             listing = workdir / "sources.txt"
             listing.write_text(
-                "".join(
-                    f"{source.relative_to(root).as_posix()}\t{source}\n"
-                    for source in sources
-                ),
+                "".join(f"{source.relative_to(root).as_posix()}\t{source}\n" for source in sources),
                 encoding="utf-8",
             )
             run = subprocess.run(
@@ -604,20 +609,14 @@ def check_naming(root: Path) -> list[str]:
         for source in java_sources(root, relative):
             display = source.relative_to(root).as_posix()
             if CUBISM_VERSION_TOKEN.search(source.stem):
-                failures.append(
-                    f"production type name encodes a Cubism version: {display}"
-                )
+                failures.append(f"production type name encodes a Cubism version: {display}")
                 continue
-            stripped = _strip_java_comments_and_strings(
-                source.read_text(encoding="utf-8")
-            )
+            stripped = _strip_java_comments_and_strings(source.read_text(encoding="utf-8"))
             if any(
                 CUBISM_VERSION_TOKEN.search(name)
                 for name in JAVA_TYPE_DECLARATION.findall(stripped)
             ):
-                failures.append(
-                    f"production type name encodes a Cubism version: {display}"
-                )
+                failures.append(f"production type name encodes a Cubism version: {display}")
     return failures
 
 
@@ -674,9 +673,7 @@ def check_startup_dialogs(root: Path) -> list[str]:
 
 def check_controlchars(root: Path) -> list[str]:
     candidates = [
-        source
-        for relative in CONTROL_CHAR_JAVA_ROOTS
-        for source in java_sources(root, relative)
+        source for relative in CONTROL_CHAR_JAVA_ROOTS for source in java_sources(root, relative)
     ]
     scripts = root / "scripts"
     if scripts.exists():
@@ -709,9 +706,7 @@ def _load_timer_allowlist(root: Path) -> dict[str, dict[str, object]]:
             f"failed to parse {TIMER_GUARDRAIL_ALLOWLIST_PATH}: {error}"
         ) from error
     if not isinstance(payload, dict) or not isinstance(payload.get("entries"), dict):
-        raise QualityToolError(
-            f"{TIMER_GUARDRAIL_ALLOWLIST_PATH} must contain an 'entries' object"
-        )
+        raise QualityToolError(f"{TIMER_GUARDRAIL_ALLOWLIST_PATH} must contain an 'entries' object")
     entries: dict[str, dict[str, object]] = {}
     for rel_path, meta in payload["entries"].items():
         max_matches = meta.get("max_matches") if isinstance(meta, dict) else None
@@ -893,7 +888,11 @@ def _is_obfuscated_host_class_ref(ref: str) -> bool:
         is_last = idx == len(parts) - 1
         if is_last:
             outer = subparts[0]
-            if len(outer) <= 2 and outer.isalpha() and outer not in HOST_NON_OBFUSCATED_SHORT_SEGMENTS:
+            if (
+                len(outer) <= 2
+                and outer.isalpha()
+                and outer not in HOST_NON_OBFUSCATED_SHORT_SEGMENTS
+            ):
                 return True
             if len(subparts) > 1 and any(
                 len(inner) <= 2
@@ -949,7 +948,9 @@ def _split_call_args(code: str, open_paren_index: int) -> list[str]:
     return args
 
 
-def _resolve_short_member_arg(expr: str, short_member_consts: dict[str, str]) -> tuple[str, str | None] | None:
+def _resolve_short_member_arg(
+    expr: str, short_member_consts: dict[str, str]
+) -> tuple[str, str | None] | None:
     expr = expr.strip()
     lit = HOST_SHORT_MEMBER_LITERAL_EXPR.fullmatch(expr)
     if lit:
@@ -966,7 +967,9 @@ def _resolve_short_member_arg(expr: str, short_member_consts: dict[str, str]) ->
     return None
 
 
-def _resolve_short_class_arg(expr: str, short_class_consts: dict[str, str]) -> tuple[str, str | None] | None:
+def _resolve_short_class_arg(
+    expr: str, short_class_consts: dict[str, str]
+) -> tuple[str, str | None] | None:
     expr = expr.strip()
     lit = HOST_STRING_LITERAL_EXPR.fullmatch(expr)
     if lit:
@@ -1028,7 +1031,14 @@ def _find_hardcoded_host_mappings(code_without_comments: str) -> list[tuple[int,
                 if resolved is not None:
                     member, const_name = resolved
                     line = code_without_comments.count("\n", 0, call_match.start()) + 1
-                    hits.append((line, _format_member_hit("hardcoded obfuscated reflection member", member, const_name)))
+                    hits.append(
+                        (
+                            line,
+                            _format_member_hit(
+                                "hardcoded obfuscated reflection member", member, const_name
+                            ),
+                        )
+                    )
 
     for call_match in HOST_ASM_MEMBER_CALL_PATTERN.finditer(code_without_comments):
         args = _split_call_args(code_without_comments, call_match.end() - 1)
@@ -1037,12 +1047,19 @@ def _find_hardcoded_host_mappings(code_without_comments: str) -> list[tuple[int,
             resolved_cls = _resolve_short_class_arg(args[1], short_class_consts)
             if resolved_cls is not None:
                 cls_val, const_name = resolved_cls
-                hits.append((line, _format_member_hit("obfuscated short ASM owner", cls_val, const_name)))
+                hits.append(
+                    (line, _format_member_hit("obfuscated short ASM owner", cls_val, const_name))
+                )
         if len(args) > 2:
             resolved_mem = _resolve_short_member_arg(args[2], short_member_consts)
             if resolved_mem is not None:
                 member, const_name = resolved_mem
-                hits.append((line, _format_member_hit("hardcoded obfuscated ASM member", member, const_name)))
+                hits.append(
+                    (
+                        line,
+                        _format_member_hit("hardcoded obfuscated ASM member", member, const_name),
+                    )
+                )
 
     for call_match in HOST_ASM_TYPE_CALL_PATTERN.finditer(code_without_comments):
         args = _split_call_args(code_without_comments, call_match.end() - 1)
@@ -1051,7 +1068,9 @@ def _find_hardcoded_host_mappings(code_without_comments: str) -> list[tuple[int,
             if resolved_cls is not None:
                 cls_val, const_name = resolved_cls
                 line = code_without_comments.count("\n", 0, call_match.start()) + 1
-                hits.append((line, _format_member_hit("obfuscated short ASM type", cls_val, const_name)))
+                hits.append(
+                    (line, _format_member_hit("obfuscated short ASM type", cls_val, const_name))
+                )
 
     for pattern, arg_idx in (
         (HOST_CLASS_LOAD_ARG0_CALL_PATTERN, 0),
@@ -1064,7 +1083,12 @@ def _find_hardcoded_host_mappings(code_without_comments: str) -> list[tuple[int,
                 if resolved_cls is not None:
                     cls_val, const_name = resolved_cls
                     line = code_without_comments.count("\n", 0, call_match.start()) + 1
-                    hits.append((line, _format_member_hit("obfuscated short host class", cls_val, const_name)))
+                    hits.append(
+                        (
+                            line,
+                            _format_member_hit("obfuscated short host class", cls_val, const_name),
+                        )
+                    )
 
     if short_member_consts and HOST_ASM_VISITOR_CONTEXT_PATTERN.search(code_without_comments):
         for eq_match in HOST_ASM_MEMBER_EQUALS_PATTERN.finditer(code_without_comments):
@@ -1079,7 +1103,12 @@ def _find_hardcoded_host_mappings(code_without_comments: str) -> list[tuple[int,
                 if member not in HOST_NON_OBFUSCATED_SHORT_MEMBERS:
                     line = code_without_comments.count("\n", 0, eq_match.start()) + 1
                     hits.append(
-                        (line, _format_member_hit("hardcoded obfuscated ASM member comparison", member, const_name))
+                        (
+                            line,
+                            _format_member_hit(
+                                "hardcoded obfuscated ASM member comparison", member, const_name
+                            ),
+                        )
                     )
 
     if has_live2d_class_literal:
@@ -1187,7 +1216,9 @@ def check_python_runtime_docstrings(root: Path) -> list[str]:
                     f"undocumented public Python runtime class {node.name}: "
                     f"{PYTHON_RUNTIME_PATH}:{node.lineno}"
                 )
-        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and not node.name.startswith("_"):
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and not node.name.startswith(
+            "_"
+        ):
             doc = ast.get_docstring(node)
             if not doc or not doc.strip():
                 failures.append(
@@ -1221,10 +1252,14 @@ def _load_task_plugin_aliases(root: Path) -> tuple[dict[str, str], list[str]]:
 def check_validation_catalog(root: Path) -> list[str]:
     """Fail closed if any first-party plugin lacks an active task or points to a deleted module."""
     plugins_dir = root / PLUGIN_ROOT
-    discovered = sorted(
-        path.relative_to(plugins_dir).parts[0]
-        for path in plugins_dir.glob("*/src/main/resources/META-INF/turboism/plugin.json")
-    ) if plugins_dir.is_dir() else []
+    discovered = (
+        sorted(
+            path.relative_to(plugins_dir).parts[0]
+            for path in plugins_dir.glob("*/src/main/resources/META-INF/turboism/plugin.json")
+        )
+        if plugins_dir.is_dir()
+        else []
+    )
     discovered_set = set(discovered)
 
     manifest_path = root / "scripts/preview/host-validation-tasks.json"
@@ -1438,10 +1473,7 @@ def _ratchet(
     module_overrides = module_overrides or {}
     ratcheted = [rule for rule in selected if rule in RATCHET_CONSTANTS]
     strict = [
-        failure
-        for rule in selected
-        if rule not in RATCHET_CONSTANTS
-        for failure in results[rule]
+        failure for rule in selected if rule not in RATCHET_CONSTANTS for failure in results[rule]
     ]
 
     for failure in strict:
@@ -1460,7 +1492,9 @@ def _ratchet(
             if len(findings) > maximum:
                 exceeded = True
                 added = len(findings) - maximum
-                label = "undocumented public API item(s)" if rule == "javadoc" else f"{rule} finding(s)"
+                label = (
+                    "undocumented public API item(s)" if rule == "javadoc" else f"{rule} finding(s)"
+                )
                 print(
                     f"FAIL: {added} new {label}: "
                     f"{len(findings)} findings exceeds the recorded backlog of {maximum}"

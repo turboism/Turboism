@@ -194,7 +194,9 @@ def parse_included_modules(settings_path: Path) -> set[str]:
     return {":" + match.lstrip(":") for match in SETTINGS_INCLUDE_PATTERN.findall(block)}
 
 
-def classify_square_grid(grid: list[list[str]], labels: list[str]) -> tuple[str, str, list[list[str]], list[list[str]], dict[str, int]]:
+def classify_square_grid(
+    grid: list[list[str]], labels: list[str]
+) -> tuple[str, str, list[list[str]], list[list[str]], dict[str, int]]:
     """Compute observed and overall AD classifications plus confirmed and unknown-inclusive SCCs."""
     size = len(labels)
     counts = {
@@ -264,7 +266,9 @@ def compute_suh_metrics(
         for col_idx in range(size):
             cell = square_grid[row_idx][col_idx]
             if row_idx == col_idx:
-                row_values.append(SUH_DIAGONAL_WEIGHT if cell == SYMBOL_DIAGONAL else SUH_ZERO_WEIGHT)
+                row_values.append(
+                    SUH_DIAGONAL_WEIGHT if cell == SYMBOL_DIAGONAL else SUH_ZERO_WEIGHT
+                )
             elif cell == SYMBOL_EFFECT or (include_unknowns and cell == SYMBOL_UNKNOWN):
                 row_values.append(alpha)
                 off_diagonal_nonzero += 1
@@ -274,8 +278,7 @@ def compute_suh_metrics(
 
     density = off_diagonal_nonzero / (size * (size - 1))
     col_norms_sq = [
-        sum(numeric[row_idx][col_idx] ** 2 for row_idx in range(size))
-        for col_idx in range(size)
+        sum(numeric[row_idx][col_idx] ** 2 for row_idx in range(size)) for col_idx in range(size)
     ]
 
     semangularity = 1.0
@@ -343,7 +346,9 @@ def check_structural_baseline(
             prod_adj[src].add(dst)
     prod_cycles = tarjan_sccs(sorted(graph_nodes), prod_adj)
     plugin_prod_edges = [
-        edge for edge in non_test_edges if edge[0].startswith(PLUGIN_PREFIX) and edge[2].startswith(PLUGIN_PREFIX)
+        edge
+        for edge in non_test_edges
+        if edge[0].startswith(PLUGIN_PREFIX) and edge[2].startswith(PLUGIN_PREFIX)
     ]
     runtime = inventory["runtime"]
 
@@ -376,7 +381,12 @@ def validate_repository_matrix(
 ) -> tuple[dict[str, Any] | None, list[str]]:
     """Run full schema, referential, path, inventory, and algebraic validation."""
     errors: list[str] = []
-    for rel, label in ((schema_rel, "schema"), (matrix_rel, "matrix"), (doc_rel, "doc"), (settings_rel, "settings")):
+    for rel, label in (
+        (schema_rel, "schema"),
+        (matrix_rel, "matrix"),
+        (doc_rel, "doc"),
+        (settings_rel, "settings"),
+    ):
         if not (root / rel).is_file():
             errors.append(f"missing required {label} file: {rel.as_posix()}")
     if errors:
@@ -419,7 +429,9 @@ def validate_repository_matrix(
             if fr_id not in requirements:
                 errors.append(f"domain {did} references unknown {fr_id}")
             elif requirements[fr_id]["domainId"] != did:
-                errors.append(f"{fr_id} declares domainId {requirements[fr_id]['domainId']}, listed under {did}")
+                errors.append(
+                    f"{fr_id} declares domainId {requirements[fr_id]['domainId']}, listed under {did}"
+                )
     if sorted(domain_fr_refs) != sorted(requirements.keys()):
         errors.append("domains.requirementIds must partition requirements exactly once")
 
@@ -427,7 +439,9 @@ def validate_repository_matrix(
     if len(dps) != len(matrix["designParameters"]):
         errors.append("duplicate designParameter id in designParameters")
     if len(dps) != len(requirements):
-        errors.append(f"Independence Axiom baseline requires equal FR and DP counts ({len(requirements)} vs {len(dps)})")
+        errors.append(
+            f"Independence Axiom baseline requires equal FR and DP counts ({len(requirements)} vs {len(dps)})"
+        )
 
     satisfied_frs: set[str] = set()
     for dp_id, dp in dps.items():
@@ -460,7 +474,9 @@ def validate_repository_matrix(
     for item in ordering:
         dp = dps.get(item["dpId"])
         if dp and dp["satisfiesFrId"] != item["frId"]:
-            errors.append(f"ordering index {item['index']} pairs {item['frId']} with {item['dpId']} (satisfies {dp['satisfiesFrId']})")
+            errors.append(
+                f"ordering index {item['index']} pairs {item['frId']} with {item['dpId']} (satisfies {dp['satisfiesFrId']})"
+            )
 
     if errors:
         return matrix, errors
@@ -478,9 +494,13 @@ def validate_repository_matrix(
             return matrix, errors
         for col_idx, cell in enumerate(row):
             if row_idx == col_idx and cell != SYMBOL_DIAGONAL:
-                errors.append(f"diagonal cell ({fr_id}, {ordered_dps[col_idx]}) must be 'X', got {cell!r}")
+                errors.append(
+                    f"diagonal cell ({fr_id}, {ordered_dps[col_idx]}) must be 'X', got {cell!r}"
+                )
             elif row_idx != col_idx and cell == SYMBOL_DIAGONAL:
-                errors.append(f"off-diagonal cell ({fr_id}, {ordered_dps[col_idx]}) must not use 'X'")
+                errors.append(
+                    f"off-diagonal cell ({fr_id}, {ordered_dps[col_idx]}) must not use 'X'"
+                )
         square_grid.append(row)
 
     fr_pos = {fr_id: idx for idx, fr_id in enumerate(ordered_frs)}
@@ -494,7 +514,9 @@ def validate_repository_matrix(
             continue
         sort_key = (fr_pos[key[0]], dp_pos[key[1]])
         if sort_key <= previous_sort_key:
-            errors.append(f"entries must be strictly sorted by ordering index; out-of-order at {key}")
+            errors.append(
+                f"entries must be strictly sorted by ordering index; out-of-order at {key}"
+            )
         previous_sort_key = sort_key
         if key in entry_map:
             errors.append(f"duplicate matrix entry for {key}")
@@ -509,15 +531,21 @@ def validate_repository_matrix(
         has_task = bool(entry.get("verificationTask"))
         if symbol == SYMBOL_DIAGONAL:
             if relation != "PRIMARY" or status != "OBSERVED":
-                errors.append(f"diagonal entry {key} must have relation=PRIMARY and evidenceStatus=OBSERVED")
+                errors.append(
+                    f"diagonal entry {key} must have relation=PRIMARY and evidenceStatus=OBSERVED"
+                )
         elif symbol == SYMBOL_EFFECT:
             if relation != "AFFECTS" or status not in {"OBSERVED", "HYPOTHESIS"}:
-                errors.append(f"effect entry {key} must have relation=AFFECTS and status OBSERVED|HYPOTHESIS")
+                errors.append(
+                    f"effect entry {key} must have relation=AFFECTS and status OBSERVED|HYPOTHESIS"
+                )
             if status != "OBSERVED" and not has_task:
                 errors.append(f"hypothesized effect entry {key} requires verificationTask")
         elif symbol == SYMBOL_UNKNOWN:
             if relation != "UNKNOWN" or status not in {"HYPOTHESIS", "UNVERIFIED"}:
-                errors.append(f"unknown entry {key} must have relation=UNKNOWN and status HYPOTHESIS|UNVERIFIED")
+                errors.append(
+                    f"unknown entry {key} must have relation=UNKNOWN and status HYPOTHESIS|UNVERIFIED"
+                )
             if not has_task:
                 errors.append(f"unknown entry {key} requires verificationTask")
 
@@ -533,7 +561,9 @@ def validate_repository_matrix(
                 if key not in entry_map:
                     errors.append(f"grid cell {key} is {cell!r} but has no evidence entry")
                 elif entry_map[key]["symbol"] != cell:
-                    errors.append(f"grid cell {key} is {cell!r} but entry symbol is {entry_map[key]['symbol']!r}")
+                    errors.append(
+                        f"grid cell {key} is {cell!r} but entry symbol is {entry_map[key]['symbol']!r}"
+                    )
                 elif cell == SYMBOL_EFFECT:
                     is_obs = entry_map[key]["evidenceStatus"] == "OBSERVED"
                     if row_idx > col_idx:
@@ -548,7 +578,9 @@ def validate_repository_matrix(
                             upper_hyp += 1
 
     pair_labels = [f"{fr}/{dp}" for fr, dp in zip(ordered_frs, ordered_dps)]
-    obs_class, overall_class, obs_sccs, pot_sccs, counts = classify_square_grid(square_grid, pair_labels)
+    obs_class, overall_class, obs_sccs, pot_sccs, counts = classify_square_grid(
+        square_grid, pair_labels
+    )
     analysis = matrix["analysis"]
     expected_analysis = {
         "observedClassification": obs_class,
@@ -565,7 +597,9 @@ def validate_repository_matrix(
     }
     for field, computed in expected_analysis.items():
         if analysis.get(field) != computed:
-            errors.append(f"analysis.{field}: recorded {analysis.get(field)!r}, computed {computed!r}")
+            errors.append(
+                f"analysis.{field}: recorded {analysis.get(field)!r}, computed {computed!r}"
+            )
 
     seq_steps = [step["step"] for step in analysis["triangularSequencing"]]
     if seq_steps != list(range(1, len(seq_steps) + 1)):
@@ -624,7 +658,9 @@ def validate_repository_matrix(
         seen_process_pairs.add(pair)
         sort_key = (dp_pos[dp_id], pv_pos[pv_id])
         if sort_key <= previous_process_key:
-            errors.append(f"processMatrix must be strictly sorted by (DP, PV) order; out-of-order at {pair}")
+            errors.append(
+                f"processMatrix must be strictly sorted by (DP, PV) order; out-of-order at {pair}"
+            )
         previous_process_key = sort_key
         covered_dps.add(dp_id)
         covered_pvs.add(pv_id)
@@ -666,8 +702,12 @@ def print_report(matrix: dict[str, Any]) -> None:
     analysis = matrix["analysis"]
     ordered_frs = [item["frId"] for item in matrix["ordering"]]
     square_grid = [matrix["grid"][fr_id] for fr_id in ordered_frs]
-    observed_metrics = compute_suh_metrics(square_grid, alpha=SUH_REFERENCE_ALPHA, include_unknowns=False)
-    inclusive_metrics = compute_suh_metrics(square_grid, alpha=SUH_REFERENCE_ALPHA, include_unknowns=True)
+    observed_metrics = compute_suh_metrics(
+        square_grid, alpha=SUH_REFERENCE_ALPHA, include_unknowns=False
+    )
+    inclusive_metrics = compute_suh_metrics(
+        square_grid, alpha=SUH_REFERENCE_ALPHA, include_unknowns=True
+    )
 
     print(f"== Axiomatic Design Matrix ({matrix['format']}) ==")
     print(f"Baseline snapshot:        {matrix['baselineSnapshot']}")
@@ -723,8 +763,12 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--root", type=Path, default=ROOT, help="repository root directory")
     modes = parser.add_mutually_exclusive_group(required=True)
-    modes.add_argument("--check", action="store_true", help="validate schema, paths, and AD classifications")
-    modes.add_argument("--report", action="store_true", help="print summary report after validating")
+    modes.add_argument(
+        "--check", action="store_true", help="validate schema, paths, and AD classifications"
+    )
+    modes.add_argument(
+        "--report", action="store_true", help="print summary report after validating"
+    )
     args = parser.parse_args(argv)
 
     matrix, errors = validate_repository_matrix(args.root.resolve())
@@ -740,7 +784,9 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     analysis = matrix["analysis"]
-    unknown_total = analysis["lowerTriangularUnknownCount"] + analysis["upperTriangularUnknownCount"]
+    unknown_total = (
+        analysis["lowerTriangularUnknownCount"] + analysis["upperTriangularUnknownCount"]
+    )
     print(
         "checkAxiomaticDesignMatrix: OK "
         f"({analysis['diagonalCount']} FR/DP pairs, "

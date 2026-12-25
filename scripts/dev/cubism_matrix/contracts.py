@@ -1,4 +1,5 @@
 """Selector contract compilation and capability requirement resolution."""
+
 from __future__ import annotations
 
 import json
@@ -9,7 +10,6 @@ import sys
 import tempfile
 
 from .constants import DEPS_SOURCE, GENERATE, MODEL_BINDING, ROOT, TYPE_TOKEN
-
 
 
 # ---------------------------------------------------------------------------
@@ -101,9 +101,7 @@ def contract_constants() -> dict[str, dict[str, object]]:
             capture_output=True,
         )
         src_root = tmp_path / "src"
-        names = [
-            ".".join(s.relative_to(src_root).with_suffix("").parts) for s in sources
-        ]
+        names = [".".join(s.relative_to(src_root).with_suffix("").parts) for s in sources]
         out = subprocess.run(
             ["java", "-cp", str(classes), "AliasTable"] + names,
             check=True,
@@ -113,8 +111,7 @@ def contract_constants() -> dict[str, dict[str, object]]:
     table: dict[str, dict[str, object]] = {}
     for cls, fields in json.loads(out).items():
         table[cls] = {
-            name: (v["v"] if v["t"] == "s" else frozenset(v["v"]))
-            for name, v in fields.items()
+            name: (v["v"] if v["t"] == "s" else frozenset(v["v"])) for name, v in fields.items()
         }
     # Runtime-side admission contracts referenced by
     # CapabilitySelectorDependencies.add(...) entries. They live outside the
@@ -148,9 +145,7 @@ def runtime_contract_constants() -> dict[str, dict[str, object]]:
         path = ROOT / "runtime/src/main/java" / relative
         text = path.read_text(encoding="utf-8")
         fields: dict[str, object] = {}
-        for match in re.finditer(
-            r'public static final String (\w+) =\s*"([^"]+)"', text
-        ):
+        for match in re.finditer(r'public static final String (\w+) =\s*"([^"]+)"', text):
             fields[match.group(1)] = match.group(2)
         for match in re.finditer(
             r"public static final Set<String> (\w+) =\s*Set\.of\(([^;]+?)\);",
@@ -212,8 +207,13 @@ def required_aliases(
         return frozenset(s["alias"] for s in selectors)
     aliases = set(required) | set(MODEL_BINDING)
     inspector = constants["EditorInspectorDrawableWriteNoAlphaCompositionSelectorContract"]
-    if capability == inspector["CAPABILITY_ID"] and cubism_version in inspector["SUPPORTED_CUBISM_VERSIONS"]:
-        aliases -= set(constants["EditorInspectorDrawableWriteSelectorContract"]["ALPHA_COMPOSITION_ALIASES"])
+    if (
+        capability == inspector["CAPABILITY_ID"]
+        and cubism_version in inspector["SUPPORTED_CUBISM_VERSIONS"]
+    ):
+        aliases -= set(
+            constants["EditorInspectorDrawableWriteSelectorContract"]["ALPHA_COMPOSITION_ALIASES"]
+        )
     tex = constants["EditorTextureSelectorContract"]
     if capability == tex["WRITE_CAPABILITY_ID"]:
         aliases.update(
@@ -222,10 +222,7 @@ def required_aliases(
             else tex["REMOVE_RAW_IMAGE_ALIASES"]
         )
     inst = constants["EditorModelInstanceReadSelectorContract"]
-    if (
-        capability == inst["CAPABILITY_ID"]
-        and cubism_version in inst["ONION_SKIN_ABSENT_VERSIONS"]
-    ):
+    if capability == inst["CAPABILITY_ID"] and cubism_version in inst["ONION_SKIN_ABSENT_VERSIONS"]:
         aliases -= set(inst["ONION_SKIN_ALIASES"])
     psd = constants["EditorRawImagePsdSelectorContract"]
     if (
@@ -238,17 +235,9 @@ def required_aliases(
         aliases.update(session["SESSION_ADMISSION_REQUIRED_ALIASES"])
         aliases.update(session["EDIT_SESSION_WRITE_ENVELOPE_ALIASES"])
     if "hook:native-edit-begin" in conditions:
-        aliases.update(
-            constants["EditorHistoryReadSelectorContract"]["REQUIRED_ALIASES"]
-        )
-        aliases.update(
-            constants["EditorHistoryIngressSelectorContract"]["REQUIRED_ALIASES"]
-        )
-        aliases.add(
-            constants["EditorHistoryIngressSelectorContract"][
-                "MODELING_EDIT_ENTRY_ALIAS"
-            ]
-        )
+        aliases.update(constants["EditorHistoryReadSelectorContract"]["REQUIRED_ALIASES"])
+        aliases.update(constants["EditorHistoryIngressSelectorContract"]["REQUIRED_ALIASES"])
+        aliases.add(constants["EditorHistoryIngressSelectorContract"]["MODELING_EDIT_ENTRY_ALIAS"])
     types = set()
     for selector in selectors:
         if selector["alias"] in aliases:

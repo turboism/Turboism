@@ -5,7 +5,6 @@ import com.izforge.izpack.api.adaptator.impl.XMLElementImpl;
 import com.izforge.izpack.api.data.InstallData;
 import com.izforge.izpack.api.exception.InstallerException;
 import com.izforge.izpack.api.resource.Messages;
-
 import java.io.IOException;
 import java.lang.reflect.Proxy;
 import java.nio.ByteBuffer;
@@ -46,8 +45,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  */
 public final class ConfigMergeRegression {
 
-    private static final String HEX64 =
-            "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    private static final String HEX64 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
     private static final long CURRENT_OPTIMIZATION_DEFAULTS_VERSION = 2L;
 
     public static void main(String[] args) throws Exception {
@@ -95,8 +93,8 @@ public final class ConfigMergeRegression {
 
     /** R8.3: strict number lexing. */
     private static void strictNumbers() {
-        String[] bad = {"01", "-01", "1.", "1e", "1e+", "1e-", ".5", "+1",
-                "1.2.3", "--1", "1a", "0x1", "1e1.5", "-", ""};
+        String[] bad = {"01", "-01", "1.", "1e", "1e+", "1e-", ".5", "+1", "1.2.3", "--1", "1a", "0x1", "1e1.5", "-", ""
+        };
         for (String n : bad) {
             try {
                 BoundedJson.parse("{\"x\":" + n + "}");
@@ -105,9 +103,21 @@ public final class ConfigMergeRegression {
                 check("strict number rejects '" + n + "'", true);
             }
         }
-        String[] good = {"0", "-0", "123", "-123", "0.5", "-0.25", "1e10",
-                "1E+10", "1e-5", "1.5e300", "123456789012345678901234567890",
-                "1e400", "10.25e-3"};
+        String[] good = {
+            "0",
+            "-0",
+            "123",
+            "-123",
+            "0.5",
+            "-0.25",
+            "1e10",
+            "1E+10",
+            "1e-5",
+            "1.5e300",
+            "123456789012345678901234567890",
+            "1e400",
+            "10.25e-3"
+        };
         for (String n : good) {
             try {
                 Object v = BoundedJson.parse("{\"x\":" + n + "}");
@@ -118,20 +128,17 @@ public final class ConfigMergeRegression {
         }
         // large exponent must round-trip as valid finite JSON
         String s = BoundedJson.serialize(BoundedJson.parse("{\"x\":1e400}"));
-        check("1e400 serializes as finite JSON (" + s + ")",
+        check(
+                "1e400 serializes as finite JSON (" + s + ")",
                 s.contains("1E+400") && !s.contains("Infinity") && !s.contains("NaN"));
         // large integers stay exact
-        String big = BoundedJson.serialize(
-                BoundedJson.parse("{\"x\":123456789012345678901234567890}"));
-        check("large integer round-trips exactly (" + big + ")",
-                big.contains("123456789012345678901234567890"));
+        String big = BoundedJson.serialize(BoundedJson.parse("{\"x\":123456789012345678901234567890}"));
+        check("large integer round-trips exactly (" + big + ")", big.contains("123456789012345678901234567890"));
     }
 
     /** JSON Unicode escapes accept only RFC 8259 ASCII hexadecimal digits. */
     private static void unicodeEscapeUsesAsciiHexOnly() throws Exception {
-        for (String[] fixture : List.of(
-                new String[] {"Arabic-Indic", "١"},
-                new String[] {"fullwidth", "０"})) {
+        for (String[] fixture : List.of(new String[] {"Arabic-Indic", "١"}, new String[] {"fullwidth", "０"})) {
             final String label = fixture[0];
             final String invalid = "{\"value\":\"\\u" + fixture[1] + "000\"}";
             try {
@@ -143,8 +150,8 @@ public final class ConfigMergeRegression {
 
             final Path home = Files.createTempDirectory("cfg-merge-unicode-");
             final Path config = home.resolve("config.json");
-            final byte[] source = ("{\"format\":\"turboism.runtime.config\","
-                    + "\"schemaVersion\":1,\"note\":\"\\u" + fixture[1] + "000\"}")
+            final byte[] source = ("{\"format\":\"turboism.runtime.config\"," + "\"schemaVersion\":1,\"note\":\"\\u"
+                            + fixture[1] + "000\"}")
                     .getBytes(StandardCharsets.UTF_8);
             try {
                 Files.write(config, source);
@@ -154,7 +161,8 @@ public final class ConfigMergeRegression {
                 } catch (ConfigMerge.ConfigException expected) {
                     check(label + " Unicode escape fails closed through config merge", true);
                 }
-                check(label + " Unicode escape leaves config bytes unchanged",
+                check(
+                        label + " Unicode escape leaves config bytes unchanged",
                         java.util.Arrays.equals(source, Files.readAllBytes(config)));
             } finally {
                 deleteTree(home);
@@ -175,7 +183,8 @@ public final class ConfigMergeRegression {
                 Files.writeString(fullConfig, validConfig("full"), StandardCharsets.UTF_8);
                 listener(fullHome, "full").beforePacks(List.of());
                 check("Windows x64 Full admits install", true);
-                check("Windows x64 Full preserves current-schema config bytes",
+                check(
+                        "Windows x64 Full preserves current-schema config bytes",
                         validConfig("full").equals(Files.readString(fullConfig, StandardCharsets.UTF_8)));
             } finally {
                 deleteTree(fullHome);
@@ -188,7 +197,8 @@ public final class ConfigMergeRegression {
                     Files.writeString(config, validConfig(mode), StandardCharsets.UTF_8);
                     listener(home, mode).beforePacks(List.of());
                     check("Windows " + mode + " proceeds without platform restrictions", true);
-                    check("Windows " + mode + " preserves current-schema config bytes",
+                    check(
+                            "Windows " + mode + " preserves current-schema config bytes",
                             validConfig(mode).equals(Files.readString(config, StandardCharsets.UTF_8)));
                 } finally {
                     deleteTree(home);
@@ -204,8 +214,7 @@ public final class ConfigMergeRegression {
         final Map<String, String> variables = new LinkedHashMap<>();
         variables.put(TurboismInstallerListener.INSTALL_PATH_VAR, home.toString());
         variables.put(TurboismInstallerListener.INSTALL_GROUP_VAR, mode);
-        variables.put(TurboismInstallerListener.BUNDLED_PLUGINS_VAR,
-                "dev.turboism.plugin.fixture");
+        variables.put(TurboismInstallerListener.BUNDLED_PLUGINS_VAR, "dev.turboism.plugin.fixture");
         final Messages messages = (Messages) Proxy.newProxyInstance(
                 ConfigMergeRegression.class.getClassLoader(),
                 new Class<?>[] {Messages.class},
@@ -252,20 +261,23 @@ public final class ConfigMergeRegression {
         Path dir = Files.createTempDirectory("cfg-merge-canon-");
         Path cfg = dir.resolve("config.json");
         try {
-            Files.write(cfg, ("{\"format\":\"turboism.runtime.config\",\"schemaVersion\":1,"
-                    + "\"worktreeId\":\"canonical-test\",\"logLevel\":\"DEBUG\"}")
-                    .getBytes(StandardCharsets.UTF_8));
+            Files.write(
+                    cfg,
+                    ("{\"format\":\"turboism.runtime.config\",\"schemaVersion\":1,"
+                                    + "\"worktreeId\":\"canonical-test\",\"logLevel\":\"DEBUG\"}")
+                            .getBytes(StandardCharsets.UTF_8));
             Map<String, Object> loaded = ConfigMerge.loadExisting(dir);
-            check("valid v1 loads and preserves unrelated fields",
+            check(
+                    "valid v1 loads and preserves unrelated fields",
                     loaded != null && "DEBUG".equals(loaded.get("logLevel")));
             String[] ownable = {
-                    "{\"schemaVersion\":1}",
-                    "{\"format\":\"turboism.runtime.config\",\"schemaVersion\":\"1\"}",
-                    "{\"format\":\"turboism.runtime.config\",\"schemaVersion\":2}",
-                    "{\"format\":\"turboism.runtime.config\",\"schemaVersion\":1.5}",
-                    "{\"format\":\"turboism.runtime.config\",\"schemaVersion\":1.0}",
-                    "{\"format\":\"turboism.runtime.config\",\"schemaVersion\":18446744073709551617}",
-                    "{\"unknownField\":true,\"schemaVersion\":9,\"logLevel\":\"DEBUG\"}",
+                "{\"schemaVersion\":1}",
+                "{\"format\":\"turboism.runtime.config\",\"schemaVersion\":\"1\"}",
+                "{\"format\":\"turboism.runtime.config\",\"schemaVersion\":2}",
+                "{\"format\":\"turboism.runtime.config\",\"schemaVersion\":1.5}",
+                "{\"format\":\"turboism.runtime.config\",\"schemaVersion\":1.0}",
+                "{\"format\":\"turboism.runtime.config\",\"schemaVersion\":18446744073709551617}",
+                "{\"unknownField\":true,\"schemaVersion\":9,\"logLevel\":\"DEBUG\"}",
             };
             for (String text : ownable) {
                 Files.write(cfg, text.getBytes(StandardCharsets.UTF_8));
@@ -274,7 +286,8 @@ public final class ConfigMergeRegression {
                     check("ownable document loads: " + text, document != null);
                     Map<String, Object> normalized = ConfigMerge.normalizeToCurrent(document);
                     ConfigMerge.validateCurrent(normalized);
-                    check("normalization emits valid v1: " + text,
+                    check(
+                            "normalization emits valid v1: " + text,
                             Long.valueOf(1L).equals(normalized.get("schemaVersion"))
                                     && "turboism.runtime.config".equals(normalized.get("format")));
                 } catch (ConfigMerge.ConfigException unexpected) {
@@ -282,8 +295,8 @@ public final class ConfigMergeRegression {
                 }
                 check("normalization never mutated the source", text.equals(Files.readString(cfg)));
             }
-            Files.write(cfg, "{\"format\":\"other.runtime.config\",\"schemaVersion\":1}"
-                    .getBytes(StandardCharsets.UTF_8));
+            Files.write(
+                    cfg, "{\"format\":\"other.runtime.config\",\"schemaVersion\":1}".getBytes(StandardCharsets.UTF_8));
             try {
                 ConfigMerge.loadExisting(dir);
                 check("foreign format is rejected", false);
@@ -306,35 +319,37 @@ public final class ConfigMergeRegression {
                     + "\"useTextIcon\":true,\"cubismJvm\":\"bundled\"}";
             Files.writeString(cfg, legacyText, StandardCharsets.UTF_8);
             Map<String, Object> legacy = ConfigMerge.loadExisting(dir);
-            check("schema-less legacy config is admitted as v0",
+            check(
+                    "schema-less legacy config is admitted as v0",
                     legacy != null && ConfigMerge.schemaVersion(legacy) == 0L);
             Map<String, Object> migrated = ConfigMerge.normalizeToCurrent(legacy);
-            check("v0 normalization publishes current identity",
+            check(
+                    "v0 normalization publishes current identity",
                     Long.valueOf(1L).equals(migrated.get("schemaVersion"))
                             && "turboism.runtime.config".equals(migrated.get("format")));
-            check("v0 normalization preserves user settings",
+            check(
+                    "v0 normalization preserves user settings",
                     "DEBUG".equals(migrated.get("logLevel"))
                             && List.of("custom-plugins").equals(migrated.get("pluginDirs"))
                             && List.of("dev.turboism.plugin.fixture").equals(migrated.get("disabledPlugins"))
                             && Boolean.TRUE.equals(migrated.get("useTextIcon")));
             @SuppressWarnings("unchecked")
             Map<String, Object> launcher = (Map<String, Object>) migrated.get("launcher");
-            check("v0 normalization lifts legacy JVM choice into launcher",
+            check(
+                    "v0 normalization lifts legacy JVM choice into launcher",
                     "bundled".equals(launcher.get("cubismJvm")));
 
             Map<String, Object> invalidKnownValue = new LinkedHashMap<>();
             invalidKnownValue.put("logLevel", "BOGUS");
             Map<String, Object> salvaged = ConfigMerge.normalizeToCurrent(invalidKnownValue);
             ConfigMerge.validateCurrent(salvaged);
-            check("invalid known value is dropped during normalization",
-                    !salvaged.containsKey("logLevel"));
+            check("invalid known value is dropped during normalization", !salvaged.containsKey("logLevel"));
 
             Map<String, Object> unknown = new LinkedHashMap<>();
             unknown.put("legacyUnknown", true);
             Map<String, Object> stripped = ConfigMerge.normalizeToCurrent(unknown);
             ConfigMerge.validateCurrent(stripped);
-            check("unknown fields are dropped during normalization",
-                    !stripped.containsKey("legacyUnknown"));
+            check("unknown fields are dropped during normalization", !stripped.containsKey("legacyUnknown"));
 
             Map<String, Object> future = new LinkedHashMap<>();
             future.put("format", "turboism.runtime.config");
@@ -342,27 +357,25 @@ public final class ConfigMergeRegression {
             future.put("worktreeId", "future-runtime");
             future.put("logLevel", "DEBUG");
             future.put("futureField", Map.of("nested", true));
-            future.put("launcher", Map.of("futureLauncherFlag", Boolean.TRUE,
-                    "memoryProfile", "balanced4g"));
+            future.put("launcher", Map.of("futureLauncherFlag", Boolean.TRUE, "memoryProfile", "balanced4g"));
             Map<String, Object> downgraded = ConfigMerge.normalizeToCurrent(future);
             ConfigMerge.validateCurrent(downgraded);
-            check("future schema normalizes to v1 keeping valid values",
+            check(
+                    "future schema normalizes to v1 keeping valid values",
                     Long.valueOf(1L).equals(downgraded.get("schemaVersion"))
                             && "future-runtime".equals(downgraded.get("worktreeId"))
                             && "DEBUG".equals(downgraded.get("logLevel"))
                             && !downgraded.containsKey("futureField")
-                            && "balanced4g".equals(
-                                    ((Map<?, ?>) downgraded.get("launcher")).get("memoryProfile"))
-                            && !((Map<?, ?>) downgraded.get("launcher"))
-                                    .containsKey("futureLauncherFlag"));
+                            && "balanced4g".equals(((Map<?, ?>) downgraded.get("launcher")).get("memoryProfile"))
+                            && !((Map<?, ?>) downgraded.get("launcher")).containsKey("futureLauncherFlag"));
 
             Map<String, Object> conflicted = new LinkedHashMap<>();
             conflicted.put("cubismJvm", "bundled");
             conflicted.put("launcher", Map.of("cubismJvm", "graalvm"));
             Map<String, Object> resolved = ConfigMerge.normalizeToCurrent(conflicted);
-            check("legacy root JVM field loses to launcher",
-                    "graalvm".equals(
-                            ((Map<?, ?>) resolved.get("launcher")).get("cubismJvm"))
+            check(
+                    "legacy root JVM field loses to launcher",
+                    "graalvm".equals(((Map<?, ?>) resolved.get("launcher")).get("cubismJvm"))
                             && !resolved.containsKey("cubismJvm"));
         } finally {
             deleteTree(dir);
@@ -571,10 +584,12 @@ public final class ConfigMergeRegression {
         config.put("maxLogStorageMiB", 100L);
         config.put("safeMode", Boolean.FALSE);
         config.put("useTextIcon", Boolean.TRUE);
-        config.put("hooks", Map.of(
-                "disabledIds", List.of(),
-                "denylistedClasses", List.of(),
-                "startup", Map.of("skipSplash", Boolean.FALSE)));
+        config.put(
+                "hooks",
+                Map.of(
+                        "disabledIds", List.of(),
+                        "denylistedClasses", List.of(),
+                        "startup", Map.of("skipSplash", Boolean.FALSE)));
         config.put("launcher", Map.of("cubismJvm", "graalvm"));
         return config;
     }
@@ -595,25 +610,33 @@ public final class ConfigMergeRegression {
             source.put("memoryLeakMitigation", value);
             source.put("psdPassThroughBlend", value);
             ConfigMerge.validateCurrent(source);
-            Map<String, Object> merged = ConfigMerge.applyPolicy(
-                    source, ConfigMerge.mergeDisabled(source, Set.of(), Set.of(), false));
+            Map<String, Object> merged =
+                    ConfigMerge.applyPolicy(source, ConfigMerge.mergeDisabled(source, Set.of(), Set.of(), false));
             ConfigMerge.validateCurrent(merged);
-            check("meshTriangulationEdgeIndex " + value + " survives installer upgrade",
+            check(
+                    "meshTriangulationEdgeIndex " + value + " survives installer upgrade",
                     value.equals(merged.get("meshTriangulationEdgeIndex")));
             check("atlasLoading " + value + " survives installer upgrade", value.equals(merged.get("atlasLoading")));
-            check("atlasInteractiveRender " + value + " survives installer upgrade",
+            check(
+                    "atlasInteractiveRender " + value + " survives installer upgrade",
                     value.equals(merged.get("atlasInteractiveRender")));
-            check("triangulationSpatialIndex " + value + " survives installer upgrade",
+            check(
+                    "triangulationSpatialIndex " + value + " survives installer upgrade",
                     value.equals(merged.get("triangulationSpatialIndex")));
-            check("modelOpenAcceleration " + value + " survives installer upgrade",
+            check(
+                    "modelOpenAcceleration " + value + " survives installer upgrade",
                     value.equals(merged.get("modelOpenAcceleration")));
-            check("runtimeExportAcceleration " + value + " survives installer upgrade",
+            check(
+                    "runtimeExportAcceleration " + value + " survives installer upgrade",
                     value.equals(merged.get("runtimeExportAcceleration")));
-            check("meshEditAcceleration " + value + " survives installer upgrade",
+            check(
+                    "meshEditAcceleration " + value + " survives installer upgrade",
                     value.equals(merged.get("meshEditAcceleration")));
-            check("memoryLeakMitigation " + value + " survives installer upgrade",
+            check(
+                    "memoryLeakMitigation " + value + " survives installer upgrade",
                     value.equals(merged.get("memoryLeakMitigation")));
-            check("psdPassThroughBlend " + value + " survives installer upgrade",
+            check(
+                    "psdPassThroughBlend " + value + " survives installer upgrade",
                     value.equals(merged.get("psdPassThroughBlend")));
         }
 
@@ -700,22 +723,19 @@ public final class ConfigMergeRegression {
         check("guide.showOnStartup boolean passes installer validation", true);
         check(
                 "normalization keeps a recorded guide dismissal",
-                Boolean.FALSE.equals(((Map<?, ?>)
-                                ConfigMerge.normalizeToCurrent(withGuide).get("guide"))
-                        .get("showOnStartup")));
+                Boolean.FALSE.equals(
+                        ((Map<?, ?>) ConfigMerge.normalizeToCurrent(withGuide).get("guide")).get("showOnStartup")));
         Map<String, Object> legacyGuide = new java.util.LinkedHashMap<>();
         legacyGuide.put("worktreeId", "legacy-guide");
         legacyGuide.put("guide", Map.of("showOnStartup", Boolean.FALSE));
         legacyGuide.put("futureField", Boolean.TRUE);
         check(
                 "normalization carries the guide state from a legacy document",
-                Boolean.FALSE.equals(((Map<?, ?>)
-                                ConfigMerge.normalizeToCurrent(legacyGuide).get("guide"))
-                        .get("showOnStartup")));
+                Boolean.FALSE.equals(
+                        ((Map<?, ?>) ConfigMerge.normalizeToCurrent(legacyGuide).get("guide")).get("showOnStartup")));
 
         Map<String, Object> withTextureAtlas = validRuntimeConfig();
-        withTextureAtlas.put("textureAtlas",
-                Map.of("algorithmId", "maxrects", "parallel", Boolean.TRUE));
+        withTextureAtlas.put("textureAtlas", Map.of("algorithmId", "maxrects", "parallel", Boolean.TRUE));
         ConfigMerge.validateCurrent(withTextureAtlas);
         check("textureAtlas fields pass installer validation", true);
         Map<String, Object> badLauncherZgc = validRuntimeConfig();
@@ -747,30 +767,25 @@ public final class ConfigMergeRegression {
         invalid.add(badLauncherMeshInterpolation);
 
         Map<String, Object> badLauncherProfile = validRuntimeConfig();
-        badLauncherProfile.put("launcher",
-                Map.of("cubismJvm", "bundled", "memoryProfile", "extreme16g"));
+        badLauncherProfile.put("launcher", Map.of("cubismJvm", "bundled", "memoryProfile", "extreme16g"));
         invalid.add(badLauncherProfile);
         Map<String, Object> badLauncherProfileType = validRuntimeConfig();
-        badLauncherProfileType.put("launcher",
-                Map.of("cubismJvm", "bundled", "memoryProfile", 42L));
+        badLauncherProfileType.put("launcher", Map.of("cubismJvm", "bundled", "memoryProfile", 42L));
         invalid.add(badLauncherProfileType);
 
         // Installer-only serialization/merge coverage for all profile tokens.
         // RuntimeInstallerConfigRoundTripTest supplies real runtime-saved input.
         for (final String tier : List.of("system", "balanced4g", "balanced4gFastSoft")) {
             Map<String, Object> persisted = validRuntimeConfig();
-            persisted.put("launcher",
-                    Map.of("cubismJvm", "bundled", "memoryProfile", tier));
+            persisted.put("launcher", Map.of("cubismJvm", "bundled", "memoryProfile", tier));
             Path profileHome = Files.createTempDirectory("cfg-profile-");
             ConfigMerge.write(profileHome, persisted);
             Map<String, Object> loaded = ConfigMerge.loadExisting(profileHome);
             ConfigMerge.validateCurrent(loaded);
-            Map<String, Object> relaunched = ConfigMerge.applyPolicy(
-                    loaded, ConfigMerge.mergeDisabled(loaded, Set.of(), Set.of(), false));
+            Map<String, Object> relaunched =
+                    ConfigMerge.applyPolicy(loaded, ConfigMerge.mergeDisabled(loaded, Set.of(), Set.of(), false));
             Object preserved = ((Map<?, ?>) relaunched.get("launcher")).get("memoryProfile");
-            check("launcher.memoryProfile " + tier
-                            + " survives installer upgrade",
-                    tier.equals(preserved));
+            check("launcher.memoryProfile " + tier + " survives installer upgrade", tier.equals(preserved));
         }
 
         Map<String, Object> persistedOpt = validRuntimeConfig();
@@ -779,14 +794,13 @@ public final class ConfigMergeRegression {
         ConfigMerge.write(optHome, persistedOpt);
         Map<String, Object> loadedOpt = ConfigMerge.loadExisting(optHome);
         ConfigMerge.validateCurrent(loadedOpt);
-        Map<String, Object> relaunchedOpt = ConfigMerge.applyPolicy(
-                loadedOpt, ConfigMerge.mergeDisabled(loadedOpt, Set.of(), Set.of(), false));
+        Map<String, Object> relaunchedOpt =
+                ConfigMerge.applyPolicy(loadedOpt, ConfigMerge.mergeDisabled(loadedOpt, Set.of(), Set.of(), false));
         Object preservedOpt = ((Map<?, ?>) relaunchedOpt.get("launcher")).get("meshInterpolation");
         check("launcher.meshInterpolation survives installer upgrade", Boolean.TRUE.equals(preservedOpt));
 
         Map<String, Object> persistedWarpOpt = validRuntimeConfig();
-        persistedWarpOpt.put(
-                "launcher", Map.of("cubismJvm", "bundled", "warpDeformEditAcceleration", Boolean.FALSE));
+        persistedWarpOpt.put("launcher", Map.of("cubismJvm", "bundled", "warpDeformEditAcceleration", Boolean.FALSE));
         Path warpOptHome = Files.createTempDirectory("cfg-warp-opt-");
         ConfigMerge.write(warpOptHome, persistedWarpOpt);
         Map<String, Object> loadedWarpOpt = ConfigMerge.loadExisting(warpOptHome);
@@ -794,9 +808,7 @@ public final class ConfigMergeRegression {
         Map<String, Object> relaunchedWarpOpt = ConfigMerge.applyPolicy(
                 loadedWarpOpt, ConfigMerge.mergeDisabled(loadedWarpOpt, Set.of(), Set.of(), false));
         Object preservedWarpOpt = ((Map<?, ?>) relaunchedWarpOpt.get("launcher")).get("warpDeformEditAcceleration");
-        check(
-                "launcher.warpDeformEditAcceleration survives installer upgrade",
-                Boolean.FALSE.equals(preservedWarpOpt));
+        check("launcher.warpDeformEditAcceleration survives installer upgrade", Boolean.FALSE.equals(preservedWarpOpt));
 
         for (int index = 0; index < invalid.size(); index++) {
             try {
@@ -814,9 +826,7 @@ public final class ConfigMergeRegression {
         current.put("worktreeId", "user-runtime");
         current.put("pluginDirs", List.of("custom-plugins"));
         current.put("logLevel", "DEBUG");
-        current.put("disabledPlugins", List.of(
-                "dev.turboism.plugin.alpha",
-                "dev.turboism.plugin.unrelated"));
+        current.put("disabledPlugins", List.of("dev.turboism.plugin.alpha", "dev.turboism.plugin.unrelated"));
 
         List<String> disabled = ConfigMerge.mergeDisabled(
                 current,
@@ -825,47 +835,49 @@ public final class ConfigMergeRegression {
                 false);
         Map<String, Object> updated = ConfigMerge.applyPolicy(current, disabled);
 
-        check("selection enables a reselected bundled plugin",
+        check(
+                "selection enables a reselected bundled plugin",
                 !((List<?>) updated.get("disabledPlugins")).contains("dev.turboism.plugin.alpha"));
-        check("selection disables an unchecked bundled plugin",
+        check(
+                "selection disables an unchecked bundled plugin",
                 ((List<?>) updated.get("disabledPlugins")).contains("dev.turboism.plugin.beta"));
-        check("selection preserves unrelated disabled plugins",
+        check(
+                "selection preserves unrelated disabled plugins",
                 ((List<?>) updated.get("disabledPlugins")).contains("dev.turboism.plugin.unrelated"));
-        check("selection preserves user-owned worktree and plugin paths",
+        check(
+                "selection preserves user-owned worktree and plugin paths",
                 "user-runtime".equals(updated.get("worktreeId"))
                         && List.of("custom-plugins").equals(updated.get("pluginDirs")));
-        check("selection preserves unrelated settings", "DEBUG".equals(updated.get("logLevel"))
-                && Boolean.TRUE.equals(updated.get("useTextIcon")));
+        check(
+                "selection preserves unrelated settings",
+                "DEBUG".equals(updated.get("logLevel")) && Boolean.TRUE.equals(updated.get("useTextIcon")));
         current.put("reduceAutoBackup", Boolean.TRUE);
         Map<String, Object> preserved = ConfigMerge.applyPolicy(current, disabled);
-        check("selection preserves reduceAutoBackup",
-                Boolean.TRUE.equals(preserved.get("reduceAutoBackup")));
+        check("selection preserves reduceAutoBackup", Boolean.TRUE.equals(preserved.get("reduceAutoBackup")));
         ConfigMerge.validateCurrent(preserved);
         ConfigMerge.validateCurrent(updated);
 
         Map<String, Object> sameSetDifferentOrder = new LinkedHashMap<>(updated);
-        sameSetDifferentOrder.put("disabledPlugins", List.of(
-                "dev.turboism.plugin.unrelated",
-                "dev.turboism.plugin.beta"));
-        check("selection no-op comparison ignores disabled plugin order",
+        sameSetDifferentOrder.put(
+                "disabledPlugins", List.of("dev.turboism.plugin.unrelated", "dev.turboism.plugin.beta"));
+        check(
+                "selection no-op comparison ignores disabled plugin order",
                 ConfigMerge.disabledSelectionMatches(sameSetDifferentOrder, disabled));
 
         // A default full install selects every bundled plugin, so a persisted acp entry must be
         // removed while an unrelated disabled id survives. The fresh template disables nothing.
         final Map<String, Object> acpDisabled = validRuntimeConfig();
-        acpDisabled.put("disabledPlugins", List.of(
-                "dev.turboism.plugin.acp",
-                "dev.turboism.plugin.unrelated"));
-        final Set<String> defaultBundled = Set.of(
-                "dev.turboism.plugin.acp",
-                "dev.turboism.plugin.mcp");
-        final List<String> defaultFull =
-                ConfigMerge.mergeDisabled(acpDisabled, defaultBundled, defaultBundled, false);
-        check("a default full selection enables the bundled acp plugin",
+        acpDisabled.put("disabledPlugins", List.of("dev.turboism.plugin.acp", "dev.turboism.plugin.unrelated"));
+        final Set<String> defaultBundled = Set.of("dev.turboism.plugin.acp", "dev.turboism.plugin.mcp");
+        final List<String> defaultFull = ConfigMerge.mergeDisabled(acpDisabled, defaultBundled, defaultBundled, false);
+        check(
+                "a default full selection enables the bundled acp plugin",
                 !defaultFull.contains("dev.turboism.plugin.acp"));
-        check("a default full selection preserves an unrelated disabled plugin",
+        check(
+                "a default full selection preserves an unrelated disabled plugin",
                 defaultFull.contains("dev.turboism.plugin.unrelated"));
-        check("the fresh config template disables no plugin",
+        check(
+                "the fresh config template disables no plugin",
                 !ConfigMerge.loadTemplate().containsKey("disabledPlugins"));
 
         Path oversizedHome = Files.createTempDirectory("cfg-write-limit-").resolve("new-home");
@@ -875,8 +887,7 @@ public final class ConfigMergeRegression {
             ConfigMerge.write(oversizedHome, oversized);
             check("oversized updated config is rejected before home creation", false);
         } catch (ConfigMerge.ConfigException expected) {
-            check("oversized updated config is rejected before home creation",
-                    !Files.exists(oversizedHome));
+            check("oversized updated config is rejected before home creation", !Files.exists(oversizedHome));
         } finally {
             deleteTree(oversizedHome.getParent());
         }
@@ -897,11 +908,11 @@ public final class ConfigMergeRegression {
             Files.writeString(config, original, StandardCharsets.UTF_8);
             listener(home, "lite").beforePacks(List.of());
             Map<String, Object> updated = ConfigMerge.loadExisting(home);
-            check("listener Lite disables the bundled plugin",
-                    updated != null
-                            && List.of("dev.turboism.plugin.fixture")
-                                    .equals(updated.get("disabledPlugins")));
-            check("listener selection preserves unrelated current fields",
+            check(
+                    "listener Lite disables the bundled plugin",
+                    updated != null && List.of("dev.turboism.plugin.fixture").equals(updated.get("disabledPlugins")));
+            check(
+                    "listener selection preserves unrelated current fields",
                     "listener-selection".equals(updated.get("worktreeId"))
                             && List.of("custom-plugins").equals(updated.get("pluginDirs"))
                             && "DEBUG".equals(updated.get("logLevel")));
@@ -917,7 +928,8 @@ public final class ConfigMergeRegression {
                     + "}\n";
             Files.writeString(config, semanticNoOp, StandardCharsets.UTF_8);
             listener(home, "lite").beforePacks(List.of());
-            check("listener preserves exact bytes for a semantic selection no-op",
+            check(
+                    "listener preserves exact bytes for a semantic selection no-op",
                     semanticNoOp.equals(Files.readString(config, StandardCharsets.UTF_8)));
         } finally {
             deleteTree(home);
@@ -934,8 +946,8 @@ public final class ConfigMergeRegression {
         final Path plugins = Files.createDirectories(home.resolve("plugins"));
         final Path retired = plugins.resolve("retired.jar");
         final Path config = home.resolve("config.json");
-        final String foreign = "{\"format\":\"other.runtime.config\","
-                + "\"schemaVersion\":1,\"worktreeId\":\"listener-invalid\"}";
+        final String foreign =
+                "{\"format\":\"other.runtime.config\"," + "\"schemaVersion\":1,\"worktreeId\":\"listener-invalid\"}";
         try {
             writePluginJar(retired, "dev.turboism.plugin.logfilter");
             Files.writeString(config, foreign, StandardCharsets.UTF_8);
@@ -946,7 +958,8 @@ public final class ConfigMergeRegression {
                 check("foreign config aborts listener", true);
             }
             check("foreign config leaves retired managed JAR untouched", Files.exists(retired));
-            check("foreign config bytes remain unchanged",
+            check(
+                    "foreign config bytes remain unchanged",
                     foreign.equals(Files.readString(config, StandardCharsets.UTF_8)));
 
             final String ownable = "{\"format\":\"turboism.runtime.config\","
@@ -956,7 +969,8 @@ public final class ConfigMergeRegression {
             listener(home, "lite").beforePacks(List.of());
             Map<String, Object> normalized = ConfigMerge.loadExisting(home);
             ConfigMerge.validateCurrent(normalized);
-            check("ownable invalid config normalizes instead of aborting",
+            check(
+                    "ownable invalid config normalizes instead of aborting",
                     normalized != null
                             && "listener-invalid".equals(normalized.get("worktreeId"))
                             && !normalized.containsKey("logLevel")
@@ -980,20 +994,24 @@ public final class ConfigMergeRegression {
                     + "\"worktreeId\":\"pre-normalize\",\"logLevel\":\"BOGUS\",\"legacyUnknown\":true}";
             Files.writeString(config, legacy, StandardCharsets.UTF_8);
             listener(home, "lite").beforePacks(List.of());
-            check("normalization keeps the pre-normalize config image",
+            check(
+                    "normalization keeps the pre-normalize config image",
                     Files.isRegularFile(backup, LinkOption.NOFOLLOW_LINKS)
                             && legacy.equals(Files.readString(backup, StandardCharsets.UTF_8)));
-            check("normalization still publishes the v1 document",
+            check(
+                    "normalization still publishes the v1 document",
                     !Files.readString(config, StandardCharsets.UTF_8).contains("legacyUnknown"));
 
             final String second = "{\"format\":\"turboism.runtime.config\",\"schemaVersion\":1,"
                     + "\"worktreeId\":\"pre-normalize\",\"safeMode\":\"false\"}";
             Files.writeString(config, second, StandardCharsets.UTF_8);
             listener(home, "lite").beforePacks(List.of());
-            check("a second normalization replaces the single image",
+            check(
+                    "a second normalization replaces the single image",
                     second.equals(Files.readString(backup, StandardCharsets.UTF_8)));
             try (var siblings = Files.list(home)) {
-                check("pre-normalize retention is exactly one file",
+                check(
+                        "pre-normalize retention is exactly one file",
                         siblings.filter(path -> path.getFileName().toString().contains("corrupt.bak"))
                                         .count()
                                 == 1);
@@ -1004,13 +1022,13 @@ public final class ConfigMergeRegression {
             Files.writeString(config, current, StandardCharsets.UTF_8);
             Files.deleteIfExists(backup);
             listener(home, "lite").beforePacks(List.of());
-            check("a current v1 selection update keeps no pre-normalize image",
+            check(
+                    "a current v1 selection update keeps no pre-normalize image",
                     !Files.exists(backup, LinkOption.NOFOLLOW_LINKS));
             Map<String, Object> applied = ConfigMerge.loadExisting(home);
-            check("a current v1 selection update still applies the selection",
-                    applied != null
-                            && List.of("dev.turboism.plugin.fixture")
-                                    .equals(applied.get("disabledPlugins")));
+            check(
+                    "a current v1 selection update still applies the selection",
+                    applied != null && List.of("dev.turboism.plugin.fixture").equals(applied.get("disabledPlugins")));
 
             // A symlinked image target is skipped, never followed or replaced.
             final Path outside = Files.createTempFile("cfg-pre-normalize-outside-", ".json");
@@ -1019,7 +1037,8 @@ public final class ConfigMergeRegression {
                 Files.createSymbolicLink(backup, outside);
                 Files.writeString(config, legacy, StandardCharsets.UTF_8);
                 listener(home, "lite").beforePacks(List.of());
-                check("a symlinked pre-normalize image is skipped without following it",
+                check(
+                        "a symlinked pre-normalize image is skipped without following it",
                         Files.isSymbolicLink(backup) && Files.size(outside) == 0L);
             } catch (UnsupportedOperationException | java.nio.file.FileSystemException unsupported) {
                 System.out.println("  skip: symbolic links are not creatable on this platform");
@@ -1043,11 +1062,73 @@ public final class ConfigMergeRegression {
         Path cfg = dir.resolve("config.json");
         try {
             byte[] malformed = new byte[] {
-                    '{', '"', 'f', 'o', 'r', 'm', 'a', 't', '"', ':', '"',
-                    't', 'u', 'r', 'b', 'o', 'i', 's', 'm', '.', 'r', 'u', 'n',
-                    't', 'i', 'm', 'e', '.', 'c', 'o', 'n', 'f', 'i', 'g', '"', ',',
-                    '"', 's', 'c', 'h', 'e', 'm', 'a', 'V', 'e', 'r', 's', 'i', 'o', 'n', '"', ':', '1', ',',
-                    '"', 'n', 'o', 't', 'e', '"', ':', '"', 'a', (byte) 0xFF, 'b', '"', '}'
+                '{',
+                '"',
+                'f',
+                'o',
+                'r',
+                'm',
+                'a',
+                't',
+                '"',
+                ':',
+                '"',
+                't',
+                'u',
+                'r',
+                'b',
+                'o',
+                'i',
+                's',
+                'm',
+                '.',
+                'r',
+                'u',
+                'n',
+                't',
+                'i',
+                'm',
+                'e',
+                '.',
+                'c',
+                'o',
+                'n',
+                'f',
+                'i',
+                'g',
+                '"',
+                ',',
+                '"',
+                's',
+                'c',
+                'h',
+                'e',
+                'm',
+                'a',
+                'V',
+                'e',
+                'r',
+                's',
+                'i',
+                'o',
+                'n',
+                '"',
+                ':',
+                '1',
+                ',',
+                '"',
+                'n',
+                'o',
+                't',
+                'e',
+                '"',
+                ':',
+                '"',
+                'a',
+                (byte) 0xFF,
+                'b',
+                '"',
+                '}'
             };
             Files.write(cfg, malformed);
             try {
@@ -1056,17 +1137,20 @@ public final class ConfigMergeRegression {
             } catch (ConfigMerge.ConfigException expected) {
                 check("malformed UTF-8 fails closed", true);
             }
-            check("malformed UTF-8 source bytes unchanged",
+            check(
+                    "malformed UTF-8 source bytes unchanged",
                     java.util.Arrays.equals(Files.readAllBytes(cfg), malformed));
             // contrast: the same document with valid UTF-8 loads and preserves
             // the unrelated field
             byte[] valid = ("{\"format\":\"turboism.runtime.config\",\"schemaVersion\":1,"
-                    + "\"worktreeId\":\"utf8-test\",\"diagnostics\":{\"note\":\"ab\"}}")
+                            + "\"worktreeId\":\"utf8-test\",\"diagnostics\":{\"note\":\"ab\"}}")
                     .getBytes(StandardCharsets.UTF_8);
             Files.write(cfg, valid);
             Map<String, Object> m = ConfigMerge.loadExisting(dir);
-            check("valid UTF-8 loads and preserves field",
-                    m != null && m.get("diagnostics") instanceof Map<?, ?>
+            check(
+                    "valid UTF-8 loads and preserves field",
+                    m != null
+                            && m.get("diagnostics") instanceof Map<?, ?>
                             && "ab".equals(((Map<?, ?>) m.get("diagnostics")).get("note")));
         } finally {
             deleteTree(dir);
@@ -1086,10 +1170,8 @@ public final class ConfigMergeRegression {
         Object v = BoundedJson.parse("\uFEFF" + doc);
         check("BOM-prefixed document parses", v instanceof Map);
         String s = BoundedJson.serialize(v);
-        check("serialization has no BOM",
-                !s.startsWith("\uFEFF") && s.contains("\"logLevel\":\"DEBUG\""));
-        check("non-BOM behavior unchanged",
-                "{\"a\":1}".equals(BoundedJson.serialize(BoundedJson.parse("{\"a\":1}"))));
+        check("serialization has no BOM", !s.startsWith("\uFEFF") && s.contains("\"logLevel\":\"DEBUG\""));
+        check("non-BOM behavior unchanged", "{\"a\":1}".equals(BoundedJson.serialize(BoundedJson.parse("{\"a\":1}"))));
         try {
             BoundedJson.parse("\uFEFF\uFEFF{}");
             check("double BOM fails closed", false);
@@ -1102,7 +1184,7 @@ public final class ConfigMergeRegression {
         } catch (BoundedJson.JsonException expected) {
             check("BOM-only document fails closed", true);
         }
-        String decoded = ConfigMerge.decodeUtf8Strict(new byte[]{(byte) 0xEF, (byte) 0xBB, (byte) 0xBF});
+        String decoded = ConfigMerge.decodeUtf8Strict(new byte[] {(byte) 0xEF, (byte) 0xBB, (byte) 0xBF});
         check("decodeUtf8Strict accepts BOM bytes", decoded.startsWith("\uFEFF"));
 
         Path dir = Files.createTempDirectory("cfg-merge-bom-");
@@ -1116,13 +1198,15 @@ public final class ConfigMergeRegression {
             System.arraycopy(body, 0, withBom, 3, body.length);
             Files.write(cfg, withBom);
             Map<String, Object> m = ConfigMerge.loadExisting(dir);
-            check("config merge with BOM input loads",
-                    m != null && "DEBUG".equals(m.get("logLevel")));
+            check("config merge with BOM input loads", m != null && "DEBUG".equals(m.get("logLevel")));
             ConfigMerge.write(dir, ConfigMerge.applyPolicy(m, List.of()));
             byte[] rewritten = Files.readAllBytes(cfg);
-            check("rewritten config has no BOM",
+            check(
+                    "rewritten config has no BOM",
                     rewritten.length >= 3
-                            && !(rewritten[0] == (byte) 0xEF && rewritten[1] == (byte) 0xBB && rewritten[2] == (byte) 0xBF)
+                            && !(rewritten[0] == (byte) 0xEF
+                                    && rewritten[1] == (byte) 0xBB
+                                    && rewritten[2] == (byte) 0xBF)
                             && new String(rewritten, StandardCharsets.UTF_8).startsWith("{"));
             check("rewritten config reloads", ConfigMerge.loadExisting(dir) != null);
         } finally {
@@ -1143,7 +1227,11 @@ public final class ConfigMergeRegression {
             int padLen = (int) BoundedJson.MAX_STRING_LEN;
             for (int i = 0; i < 3; i++) {
                 if (i > 0) sb.append(',');
-                sb.append("\"p").append(i).append("\":\"").append("x".repeat(padLen)).append("\"");
+                sb.append("\"p")
+                        .append(i)
+                        .append("\":\"")
+                        .append("x".repeat(padLen))
+                        .append("\"");
             }
             sb.append("}}");
             int spaces = (int) ConfigMerge.MAX_CONFIG_BYTES - sb.length();
@@ -1152,12 +1240,13 @@ public final class ConfigMergeRegression {
             check("boundary file is exactly MAX bytes", maxBytes.length == ConfigMerge.MAX_CONFIG_BYTES);
             Files.write(cfg, maxBytes);
             Map<String, Object> m = ConfigMerge.loadExisting(dir);
-            check("exactly MAX bytes still loads",
-                    m != null && m.get("diagnostics") instanceof Map<?, ?>
+            check(
+                    "exactly MAX bytes still loads",
+                    m != null
+                            && m.get("diagnostics") instanceof Map<?, ?>
                             && ((Map<?, ?>) m.get("diagnostics")).containsKey("p2"));
             // one more byte: the consumed-byte cap must fail closed, source intact
-            Files.write(cfg, (new String(maxBytes, StandardCharsets.UTF_8) + " ")
-                    .getBytes(StandardCharsets.UTF_8));
+            Files.write(cfg, (new String(maxBytes, StandardCharsets.UTF_8) + " ").getBytes(StandardCharsets.UTF_8));
             try {
                 ConfigMerge.loadExisting(dir);
                 check("MAX+1 bytes fails closed", false);
@@ -1184,22 +1273,26 @@ public final class ConfigMergeRegression {
         Path dir = Files.createTempDirectory("cfg-merge-growth-");
         Path file = dir.resolve("config.json");
         try {
-            Files.write(file, "{\"format\":\"turboism.runtime.config\",\"schemaVersion\":1}"
-                    .getBytes(StandardCharsets.UTF_8));
+            Files.write(
+                    file,
+                    "{\"format\":\"turboism.runtime.config\",\"schemaVersion\":1}".getBytes(StandardCharsets.UTF_8));
             AtomicBoolean writerDone = new AtomicBoolean(false);
-            Thread writer = new Thread(() -> {
-                try (FileChannel ch = FileChannel.open(file, StandardOpenOption.WRITE, StandardOpenOption.APPEND)) {
-                    ByteBuffer one = ByteBuffer.wrap(new byte[]{' '});
-                    long total = ConfigMerge.MAX_CONFIG_BYTES + (128L * 1024);
-                    for (long i = 0; i < total; i++) {
-                        one.rewind();
-                        ch.write(one);
-                    }
-                } catch (IOException e) {
-                    throw new RuntimeException(e);
-                }
-                writerDone.set(true);
-            }, "config-growth-writer");
+            Thread writer = new Thread(
+                    () -> {
+                        try (FileChannel ch =
+                                FileChannel.open(file, StandardOpenOption.WRITE, StandardOpenOption.APPEND)) {
+                            ByteBuffer one = ByteBuffer.wrap(new byte[] {' '});
+                            long total = ConfigMerge.MAX_CONFIG_BYTES + (128L * 1024);
+                            for (long i = 0; i < total; i++) {
+                                one.rewind();
+                                ch.write(one);
+                            }
+                        } catch (IOException e) {
+                            throw new RuntimeException(e);
+                        }
+                        writerDone.set(true);
+                    },
+                    "config-growth-writer");
             writer.start();
             boolean sawOversized = false;
             long maxConsumed = 0;
@@ -1240,10 +1333,8 @@ public final class ConfigMergeRegression {
             ConfigMerge.write(dir, ConfigMerge.applyPolicy(seedConfig(), List.of()));
             ConfigMerge.write(dir, ConfigMerge.applyPolicy(seedConfig(), List.of("dev.turboism.plugin.x")));
             String text = Files.readString(dir.resolve("config.json"));
-            check("second atomic write replaces the existing config",
-                    text.contains("dev.turboism.plugin.x"));
-            check("replacement keeps canonical identity",
-                    text.contains("\"format\":\"turboism.runtime.config\""));
+            check("second atomic write replaces the existing config", text.contains("dev.turboism.plugin.x"));
+            check("replacement keeps canonical identity", text.contains("\"format\":\"turboism.runtime.config\""));
             Map<String, Object> reloaded = ConfigMerge.loadExisting(dir);
             check("replaced config reloads as canonical v1", reloaded != null);
         } finally {
@@ -1255,22 +1346,22 @@ public final class ConfigMergeRegression {
     private static void eulaAcknowledgements() throws Exception {
         final Map<String, String> variables = new LinkedHashMap<>();
         final InstallData data = installData(variables);
-        final EulaAcknowledgementPanelAutomationHelper automation =
-                new EulaAcknowledgementPanelAutomationHelper();
+        final EulaAcknowledgementPanelAutomationHelper automation = new EulaAcknowledgementPanelAutomationHelper();
         final IXMLElement accepted = acknowledgementRecord(true);
 
         automation.runAutomated(data, accepted);
-        check("complete automated EULA record is accepted",
-                EulaAcknowledgements.allAccepted(data));
+        check("complete automated EULA record is accepted", EulaAcknowledgements.allAccepted(data));
 
         final IXMLElement omitted = acknowledgementRecord(true);
         omitted.removeChild(omitted.getChildren().get(0));
-        check("missing automated EULA acknowledgement fails closed",
+        check(
+                "missing automated EULA acknowledgement fails closed",
                 automatedEulaRejected(automation, installData(new LinkedHashMap<>()), omitted));
 
         final IXMLElement denied = acknowledgementRecord(true);
         denied.getChildren().get(0).setAttribute("accepted", "false");
-        check("false automated EULA acknowledgement fails closed",
+        check(
+                "false automated EULA acknowledgement fails closed",
                 automatedEulaRejected(automation, installData(new LinkedHashMap<>()), denied));
 
         final IXMLElement duplicate = acknowledgementRecord(true);
@@ -1278,21 +1369,23 @@ public final class ConfigMergeRegression {
         repeated.setAttribute("id", EulaAcknowledgements.KEYS[0]);
         repeated.setAttribute("accepted", "true");
         duplicate.addChild(repeated);
-        check("duplicate automated EULA acknowledgement fails closed",
+        check(
+                "duplicate automated EULA acknowledgement fails closed",
                 automatedEulaRejected(automation, installData(new LinkedHashMap<>()), duplicate));
 
         final IXMLElement unknown = acknowledgementRecord(true);
         unknown.getChildren().get(0).setAttribute("id", "unknown");
-        check("unknown automated EULA acknowledgement fails closed",
+        check(
+                "unknown automated EULA acknowledgement fails closed",
                 automatedEulaRejected(automation, installData(new LinkedHashMap<>()), unknown));
 
         final IXMLElement consoleRecord = new XMLElementImpl("panel");
         EulaAcknowledgements.writeRecord(true, consoleRecord);
-        check("console installation record contains four accepted acknowledgements",
-                consoleRecord.getChildrenNamed("acknowledgement").size()
-                        == EulaAcknowledgements.KEYS.length
-                        && consoleRecord.getChildrenNamed("acknowledgement").stream().allMatch(
-                                entry -> "true".equals(entry.getAttribute("accepted"))));
+        check(
+                "console installation record contains four accepted acknowledgements",
+                consoleRecord.getChildrenNamed("acknowledgement").size() == EulaAcknowledgements.KEYS.length
+                        && consoleRecord.getChildrenNamed("acknowledgement").stream()
+                                .allMatch(entry -> "true".equals(entry.getAttribute("accepted"))));
     }
 
     private static IXMLElement acknowledgementRecord(boolean accepted) {
@@ -1302,9 +1395,7 @@ public final class ConfigMergeRegression {
     }
 
     private static boolean automatedEulaRejected(
-            EulaAcknowledgementPanelAutomationHelper automation,
-            InstallData data,
-            IXMLElement root) {
+            EulaAcknowledgementPanelAutomationHelper automation, InstallData data, IXMLElement root) {
         try {
             automation.runAutomated(data, root);
             return false;
@@ -1354,9 +1445,11 @@ public final class ConfigMergeRegression {
         Files.writeString(cubismRoot.resolve("sentinel.txt"), "unchanged", StandardCharsets.UTF_8);
         try {
             String valid = "{\"format\":\"turboism.cubism.installation-state\",\"schemaVersion\":1,"
-                    + "\"launchMode\":\"independent\",\"installations\":[{\"root\":\"" + jsonPath(cubismRoot) + "\",\"version\":\"5.0.00\",\"selected\":true}],"
+                    + "\"launchMode\":\"independent\",\"installations\":[{\"root\":\"" + jsonPath(cubismRoot)
+                    + "\",\"version\":\"5.0.00\",\"selected\":true}],"
                     + "\"managedShortcuts\":[\"" + jsonPath(managed) + "\",\"" + jsonPath(modernManaged) + "\"],"
-                    + "\"managedShortcutHashes\":[{\"path\":\"" + jsonPath(managed) + "\",\"sha256\":\"" + sha256(managed) + "\"},"
+                    + "\"managedShortcutHashes\":[{\"path\":\"" + jsonPath(managed) + "\",\"sha256\":\""
+                    + sha256(managed) + "\"},"
                     + "{\"path\":\"" + jsonPath(modernManaged) + "\",\"sha256\":\"" + sha256(modernManaged) + "\"}]}";
             Files.writeString(home.resolve(ConfigMerge.INSTALLATION_STATE_FILE), valid, StandardCharsets.UTF_8);
             check("managed state cleanup removes owned shortcut", ConfigMerge.cleanupManagedState(home, shortcutDir));
@@ -1365,7 +1458,9 @@ public final class ConfigMergeRegression {
             check("unrelated shortcut preserved", Files.exists(unrelated));
             check("outside shortcut preserved", Files.exists(outside));
             check("valid managed state removed", !Files.exists(home.resolve(ConfigMerge.INSTALLATION_STATE_FILE)));
-            check("cleanup never writes Cubism root", Files.readString(cubismRoot.resolve("sentinel.txt")).equals("unchanged"));
+            check(
+                    "cleanup never writes Cubism root",
+                    Files.readString(cubismRoot.resolve("sentinel.txt")).equals("unchanged"));
 
             Files.createDirectories(backup.getParent());
             Files.write(takeover, originalBytes);
@@ -1373,16 +1468,24 @@ public final class ConfigMergeRegression {
             Files.write(takeover, managedBytes);
             String takeoverState = "{\"format\":\"turboism.cubism.installation-state\",\"schemaVersion\":1,"
                     + "\"launchMode\":\"takeover\",\"installations\":[],\"managedShortcuts\":[],\"shortcutTakeovers\":[{"
-                    + "\"shortcutPath\":\"" + jsonPath(takeover) + "\",\"backupPath\":\"installer/shortcut-backups/" + HEX64 + ".lnk\","
-                    + "\"originalSha256\":\"" + sha256Bytes(originalBytes) + "\",\"managedSha256\":\"" + sha256Bytes(managedBytes) + "\","
+                    + "\"shortcutPath\":\"" + jsonPath(takeover) + "\",\"backupPath\":\"installer/shortcut-backups/"
+                    + HEX64 + ".lnk\","
+                    + "\"originalSha256\":\"" + sha256Bytes(originalBytes) + "\",\"managedSha256\":\""
+                    + sha256Bytes(managedBytes) + "\","
                     + "\"root\":\"C:/Cubism 5.2\",\"variant\":\"normal\",\"status\":\"active\"}]}";
             Files.writeString(home.resolve(ConfigMerge.INSTALLATION_STATE_FILE), takeoverState, StandardCharsets.UTF_8);
             check("takeover cleanup restores exact original bytes", ConfigMerge.cleanupManagedState(home, shortcutDir));
-            check("takeover restored bytes match", java.util.Arrays.equals(Files.readAllBytes(takeover), originalBytes));
+            check(
+                    "takeover restored bytes match",
+                    java.util.Arrays.equals(Files.readAllBytes(takeover), originalBytes));
             check("takeover backup removed after restore", !Files.exists(backup));
             check("takeover backup directory removed when empty", !Files.exists(backup.getParent()));
-            check("takeover installer directory removed when empty", !Files.exists(backup.getParent().getParent()));
-            check("takeover state removed after restore", !Files.exists(home.resolve(ConfigMerge.INSTALLATION_STATE_FILE)));
+            check(
+                    "takeover installer directory removed when empty",
+                    !Files.exists(backup.getParent().getParent()));
+            check(
+                    "takeover state removed after restore",
+                    !Files.exists(home.resolve(ConfigMerge.INSTALLATION_STATE_FILE)));
 
             Files.createDirectories(backup.getParent());
             Files.write(takeover, originalBytes);
@@ -1390,14 +1493,15 @@ public final class ConfigMergeRegression {
             Files.write(takeover, "user-edited".getBytes(StandardCharsets.UTF_8));
             Files.writeString(home.resolve(ConfigMerge.INSTALLATION_STATE_FILE), takeoverState, StandardCharsets.UTF_8);
             check("takeover user edit is a conflict", !ConfigMerge.cleanupManagedState(home, shortcutDir));
-            check("conflict preserves edited shortcut", Files.readString(takeover).equals("user-edited"));
+            check(
+                    "conflict preserves edited shortcut",
+                    Files.readString(takeover).equals("user-edited"));
             check("conflict preserves backup", Files.exists(backup));
             check("conflict preserves state", Files.exists(home.resolve(ConfigMerge.INSTALLATION_STATE_FILE)));
         } finally {
             deleteTree(dir);
         }
     }
-
 
     /**
      * R12: backup confinement is exact-name and chain-validated at use time.
@@ -1420,11 +1524,14 @@ public final class ConfigMergeRegression {
         try {
             String takeoverState = "{\"format\":\"turboism.cubism.installation-state\",\"schemaVersion\":1,"
                     + "\"launchMode\":\"takeover\",\"installations\":[],\"managedShortcuts\":[],\"shortcutTakeovers\":[{"
-                    + "\"shortcutPath\":\"" + jsonPath(takeover) + "\",\"backupPath\":\"installer/shortcut-backups/" + HEX64 + ".lnk\","
-                    + "\"originalSha256\":\"" + sha256Bytes(original) + "\",\"managedSha256\":\"" + sha256Bytes(managed) + "\","
+                    + "\"shortcutPath\":\"" + jsonPath(takeover) + "\",\"backupPath\":\"installer/shortcut-backups/"
+                    + HEX64 + ".lnk\","
+                    + "\"originalSha256\":\"" + sha256Bytes(original) + "\",\"managedSha256\":\"" + sha256Bytes(managed)
+                    + "\","
                     + "\"root\":\"C:/Cubism 5.2\",\"variant\":\"normal\",\"status\":\"active\"}]}";
             Files.writeString(state, takeoverState, StandardCharsets.UTF_8);
-            check("normal confined backup restores exact bytes",
+            check(
+                    "normal confined backup restores exact bytes",
                     ConfigMerge.cleanupManagedState(home, shortcutDir)
                             && java.util.Arrays.equals(Files.readAllBytes(takeover), original));
 
@@ -1433,11 +1540,13 @@ public final class ConfigMergeRegression {
             Path relocated = home.resolve("installer/other/" + HEX64 + ".lnk");
             Files.createDirectories(relocated.getParent());
             Files.write(relocated, original);
-            Files.writeString(state,
+            Files.writeString(
+                    state,
                     takeoverState.replace("installer/shortcut-backups/" + HEX64, "installer/other/" + HEX64),
                     StandardCharsets.UTF_8);
             check("relocated backup path fails closed", !ConfigMerge.cleanupManagedState(home, shortcutDir));
-            check("relocated failure preserves managed shortcut",
+            check(
+                    "relocated failure preserves managed shortcut",
                     java.util.Arrays.equals(Files.readAllBytes(takeover), managed));
             check("relocated failure preserves state", Files.exists(state));
             check("relocated failure preserves backup", Files.exists(relocated));
@@ -1455,7 +1564,8 @@ public final class ConfigMergeRegression {
             }
             Files.writeString(state, takeoverState, StandardCharsets.UTF_8);
             check("linked backup directory fails closed", !ConfigMerge.cleanupManagedState(home, shortcutDir));
-            check("linked failure preserves managed shortcut",
+            check(
+                    "linked failure preserves managed shortcut",
                     java.util.Arrays.equals(Files.readAllBytes(takeover), managed));
             check("linked failure preserves state", Files.exists(state));
             check("linked failure preserves link target", Files.isDirectory(escape));
@@ -1469,16 +1579,17 @@ public final class ConfigMergeRegression {
     private static void windowsProgramsKnownFolder() throws Exception {
         Path dir = Files.createTempDirectory("known-programs-");
         try {
-            Path redirected = dir.resolve("redirected Start Menu/Programs").toAbsolutePath().normalize();
-            Path shortcut = WindowsProgramsPath.parse(
-                    "  " + redirected + System.lineSeparator());
-            check("redirected Programs known folder resolves exact Turboism directory",
+            Path redirected = dir.resolve("redirected Start Menu/Programs")
+                    .toAbsolutePath()
+                    .normalize();
+            Path shortcut = WindowsProgramsPath.parse("  " + redirected + System.lineSeparator());
+            check(
+                    "redirected Programs known folder resolves exact Turboism directory",
                     shortcut != null && shortcut.equals(redirected.resolve("Turboism")));
-            check("relative Programs path fails closed",
-                    WindowsProgramsPath.parse("relative/Programs") == null);
-            check("multi-line Programs output fails closed",
-                    WindowsProgramsPath.parse(
-                            redirected + System.lineSeparator() + "foreign") == null);
+            check("relative Programs path fails closed", WindowsProgramsPath.parse("relative/Programs") == null);
+            check(
+                    "multi-line Programs output fails closed",
+                    WindowsProgramsPath.parse(redirected + System.lineSeparator() + "foreign") == null);
         } finally {
             deleteTree(dir);
         }
@@ -1556,8 +1667,8 @@ public final class ConfigMergeRegression {
             Files.createDirectories(plugins.resolve("subdir"));
             // valid zip without the canonical descriptor -> preserved
             Path noDescriptor = plugins.resolve("render-opt.jar");
-            try (java.util.zip.ZipOutputStream zip = new java.util.zip.ZipOutputStream(
-                    Files.newOutputStream(noDescriptor))) {
+            try (java.util.zip.ZipOutputStream zip =
+                    new java.util.zip.ZipOutputStream(Files.newOutputStream(noDescriptor))) {
                 zip.putNextEntry(new java.util.zip.ZipEntry("META-INF/MANIFEST.MF"));
                 zip.write("Manifest-Version: 1.0\n".getBytes(StandardCharsets.UTF_8));
                 zip.closeEntry();
@@ -1597,18 +1708,23 @@ public final class ConfigMergeRegression {
 
             // disabledPlugins pruning: exactly the retired/superseded ids are pruned
             Map<String, Object> seed = seedConfig();
-            seed.put("disabledPlugins", List.of(
-                    "dev.turboism.plugin.logfilter",
-                    "dev.turboism.plugin.clipmask",
-                    "dev.turboism.plugin.perfopt",
-                    "dev.turboism.plugin.renderopt",
-                    "dev.turboism.plugin.backup",
-                    "dev.turboism.plugin.mesh-edit-mirror-axis-enhance",
-                    "dev.turboism.plugin.other"));
+            seed.put(
+                    "disabledPlugins",
+                    List.of(
+                            "dev.turboism.plugin.logfilter",
+                            "dev.turboism.plugin.clipmask",
+                            "dev.turboism.plugin.perfopt",
+                            "dev.turboism.plugin.renderopt",
+                            "dev.turboism.plugin.backup",
+                            "dev.turboism.plugin.mesh-edit-mirror-axis-enhance",
+                            "dev.turboism.plugin.other"));
             List<String> disabled = ConfigMerge.mergeDisabled(
-                    seed, java.util.Set.of("dev.turboism.plugin.mesh-edit-mirror-axis-enhance"),
-                    java.util.Set.of("dev.turboism.plugin.mesh-edit-mirror-axis-enhance"), false);
-            check("retired ids pruned from disabledPlugins",
+                    seed,
+                    java.util.Set.of("dev.turboism.plugin.mesh-edit-mirror-axis-enhance"),
+                    java.util.Set.of("dev.turboism.plugin.mesh-edit-mirror-axis-enhance"),
+                    false);
+            check(
+                    "retired ids pruned from disabledPlugins",
                     !disabled.contains("dev.turboism.plugin.logfilter")
                             && !disabled.contains("dev.turboism.plugin.clipmask")
                             && !disabled.contains("dev.turboism.plugin.perfopt")
@@ -1627,11 +1743,10 @@ public final class ConfigMergeRegression {
     }
 
     private static void writePluginJar(Path jar, String id) throws Exception {
-        try (java.util.zip.ZipOutputStream zip = new java.util.zip.ZipOutputStream(
-                Files.newOutputStream(jar))) {
+        try (java.util.zip.ZipOutputStream zip = new java.util.zip.ZipOutputStream(Files.newOutputStream(jar))) {
             zip.putNextEntry(new java.util.zip.ZipEntry(ConfigMerge.PLUGIN_JSON_ENTRY));
-            String meta = "{\"format\":\"turboism.plugin.meta\",\"schemaVersion\":3,"
-                    + "\"id\":\"" + id + "\",\"name\":\"Fixture " + id + "\"}";
+            String meta = "{\"format\":\"turboism.plugin.meta\",\"schemaVersion\":3," + "\"id\":\"" + id
+                    + "\",\"name\":\"Fixture " + id + "\"}";
             zip.write(meta.getBytes(StandardCharsets.UTF_8));
             zip.closeEntry();
         }

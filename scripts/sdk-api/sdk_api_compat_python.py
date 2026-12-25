@@ -4,6 +4,7 @@ Inspects the generated ``turboism`` Python SDK package (``.py`` + ``.pyi`` stubs
 hand-written runtime module (``scripts/python_sdk_template/_runtime.py``) purely via ``ast``
 (no runtime imports or side effects) and detects breaking changes against a baseline snapshot.
 """
+
 from __future__ import annotations
 
 import ast
@@ -21,44 +22,50 @@ PYTHON_SURFACE_FORMAT = "turboism.python-sdk-api-surface"
 PYTHON_SURFACE_SCHEMA_VERSION = 1
 
 # Dunder protocol methods that form part of the public Python API contract.
-PUBLIC_DUNDERS = frozenset({
-    "__init__",
-    "__enter__",
-    "__exit__",
-    "__aenter__",
-    "__aexit__",
-    "__await__",
-    "__iter__",
-    "__next__",
-    "__len__",
-    "__getitem__",
-    "__setitem__",
-    "__delitem__",
-    "__contains__",
-    "__call__",
-    "__bool__",
-})
+PUBLIC_DUNDERS = frozenset(
+    {
+        "__init__",
+        "__enter__",
+        "__exit__",
+        "__aenter__",
+        "__aexit__",
+        "__await__",
+        "__iter__",
+        "__next__",
+        "__len__",
+        "__getitem__",
+        "__setitem__",
+        "__delitem__",
+        "__contains__",
+        "__call__",
+        "__bool__",
+    }
+)
 
 # Internal typing / codegen helper imports that are not public SDK exports.
-_IGNORED_IMPORT_MODULES = frozenset({
-    "__future__",
-    "dataclasses",
-    "typing",
-    "typing_extensions",
-    "collections.abc",
-})
-_IGNORED_EXPORT_NAMES = frozenset({
-    "Any",
-    "Callable",
-    "ClassVar",
-    "Final",
-    "Iterator",
-    "Sequence",
-    "dataclass",
-    "overload",
-    "register_generated_class",
-    "annotations",
-})
+_IGNORED_IMPORT_MODULES = frozenset(
+    {
+        "__future__",
+        "dataclasses",
+        "typing",
+        "typing_extensions",
+        "collections.abc",
+    }
+)
+_IGNORED_EXPORT_NAMES = frozenset(
+    {
+        "Any",
+        "Callable",
+        "ClassVar",
+        "Final",
+        "Iterator",
+        "Sequence",
+        "dataclass",
+        "overload",
+        "register_generated_class",
+        "annotations",
+    }
+)
 
 
 def _is_public_name(name: str) -> bool:
@@ -116,40 +123,50 @@ def _extract_signature(
     first_default_idx = len(all_pos) - pos_defaults_count
 
     params: list[dict[str, Any]] = []
-    start_idx = 1 if (is_method and kind in ("method", "classmethod", "property") and all_pos) else 0
+    start_idx = (
+        1 if (is_method and kind in ("method", "classmethod", "property") and all_pos) else 0
+    )
     for idx in range(start_idx, len(all_pos)):
         arg = all_pos[idx]
         p_kind = "posonly" if idx < len(posonly) else "pos_or_kw"
-        params.append({
-            "name": arg.arg,
-            "kind": p_kind,
-            "has_default": idx >= first_default_idx,
-            "annotation": _unparse_opt(arg.annotation),
-        })
+        params.append(
+            {
+                "name": arg.arg,
+                "kind": p_kind,
+                "has_default": idx >= first_default_idx,
+                "annotation": _unparse_opt(arg.annotation),
+            }
+        )
 
     if args.vararg is not None:
-        params.append({
-            "name": args.vararg.arg,
-            "kind": "vararg",
-            "has_default": False,
-            "annotation": _unparse_opt(args.vararg.annotation),
-        })
+        params.append(
+            {
+                "name": args.vararg.arg,
+                "kind": "vararg",
+                "has_default": False,
+                "annotation": _unparse_opt(args.vararg.annotation),
+            }
+        )
 
     for kw_arg, kw_default in zip(args.kwonlyargs, args.kw_defaults):
-        params.append({
-            "name": kw_arg.arg,
-            "kind": "kwonly",
-            "has_default": kw_default is not None,
-            "annotation": _unparse_opt(kw_arg.annotation),
-        })
+        params.append(
+            {
+                "name": kw_arg.arg,
+                "kind": "kwonly",
+                "has_default": kw_default is not None,
+                "annotation": _unparse_opt(kw_arg.annotation),
+            }
+        )
 
     if args.kwarg is not None:
-        params.append({
-            "name": args.kwarg.arg,
-            "kind": "varkw",
-            "has_default": False,
-            "annotation": _unparse_opt(args.kwarg.annotation),
-        })
+        params.append(
+            {
+                "name": args.kwarg.arg,
+                "kind": "varkw",
+                "has_default": False,
+                "annotation": _unparse_opt(args.kwarg.annotation),
+            }
+        )
 
     return {
         "kind": kind,
@@ -209,7 +226,10 @@ def _extract_class(
                 continue
             stmt_decs = _decorator_names(stmt.decorator_list)
             # Ignore property setters/deleters when recording getter signatures.
-            if any(isinstance(d, ast.Attribute) and d.attr in ("setter", "deleter") for d in stmt.decorator_list):
+            if any(
+                isinstance(d, ast.Attribute) and d.attr in ("setter", "deleter")
+                for d in stmt.decorator_list
+            ):
                 continue
             sig = _extract_signature(stmt, is_method=True)
             if "overload" in stmt_decs:
@@ -281,9 +301,7 @@ def _extract_module_ast(tree: ast.Module) -> dict[str, Any]:
                 constants[name] = {"annotation": _unparse_opt(stmt.annotation)}
         elif isinstance(stmt, ast.Assign):
             deferred_node = (
-                deferred_classes.get(stmt.value.id)
-                if isinstance(stmt.value, ast.Name)
-                else None
+                deferred_classes.get(stmt.value.id) if isinstance(stmt.value, ast.Name) else None
             )
             for target in stmt.targets:
                 if isinstance(target, ast.Name):
@@ -358,11 +376,15 @@ def extract_python_package_surface(pkg_root: Path) -> dict[str, Any]:
     for init_py in sorted(pkg_root.rglob("__init__.py")):
         rel_dir = init_py.parent.relative_to(pkg_root)
         mod_name = pkg_name if rel_dir == Path(".") else f"{pkg_name}.{'.'.join(rel_dir.parts)}"
-        py_data = _extract_module_ast(ast.parse(init_py.read_text(encoding="utf-8"), filename=str(init_py)))
+        py_data = _extract_module_ast(
+            ast.parse(init_py.read_text(encoding="utf-8"), filename=str(init_py))
+        )
 
         init_pyi = init_py.with_suffix(".pyi")
         if init_pyi.is_file():
-            pyi_data = _extract_module_ast(ast.parse(init_pyi.read_text(encoding="utf-8"), filename=str(init_pyi)))
+            pyi_data = _extract_module_ast(
+                ast.parse(init_pyi.read_text(encoding="utf-8"), filename=str(init_pyi))
+            )
             # Use .pyi for rich typed signatures/overloads/fields, intersected with runtime .py exports
             # and symbol tables so a symbol dropped from runtime .py is never hidden by a stale .pyi.
             merged_exports = sorted(set(py_data["exports"]) & set(pyi_data["exports"]))
@@ -432,10 +454,10 @@ def _split_union_types(annotation: str) -> set[str]:
     """Split top-level ``A | B`` or ``Union[A, B]`` into member type strings."""
     cleaned = annotation.strip()
     if cleaned.startswith("Union[") and cleaned.endswith("]"):
-        cleaned = cleaned[len("Union["):-1]
+        cleaned = cleaned[len("Union[") : -1]
         return {part.strip() for part in _split_top_level(cleaned, ",")}
     if cleaned.startswith("Optional[") and cleaned.endswith("]"):
-        inner = cleaned[len("Optional["):-1].strip()
+        inner = cleaned[len("Optional[") : -1].strip()
         return {inner, "None"}
     parts = _split_top_level(cleaned, "|")
     if len(parts) > 1:
@@ -448,7 +470,7 @@ def _split_top_level(text: str, sep: str) -> list[str]:
     depth = 0
     start = 0
     for idx, ch in enumerate(text):
-        if ch in "([{" :
+        if ch in "([{":
             depth += 1
         elif ch in ")]}":
             depth = max(0, depth - 1)
@@ -472,7 +494,16 @@ _FIRST_ARG_COVARIANT_SUPERTYPES: dict[str, frozenset[str]] = {
     "set": frozenset({"AbstractSet", "Collection", "Iterable"}),
 }
 _COVARIANT_SAME_BASE: frozenset[str] = frozenset(
-    {"Iterator", "Iterable", "Sequence", "Collection", "AbstractSet", "frozenset", "Mapping", "Generator"}
+    {
+        "Iterator",
+        "Iterable",
+        "Sequence",
+        "Collection",
+        "AbstractSet",
+        "frozenset",
+        "Mapping",
+        "Generator",
+    }
 )
 # Narrow, one-time annotation-correction allowlist for unreleased Python SDK
 # stubs where the code generator previously emitted an inaccurate return hint
@@ -493,7 +524,7 @@ def _normalize_base_name(name: str) -> str:
     cleaned = name.strip()
     for prefix in _STRIPPED_QUALIFIERS:
         if cleaned.startswith(prefix):
-            return cleaned[len(prefix):]
+            return cleaned[len(prefix) :]
     return cleaned
 
 
@@ -515,7 +546,7 @@ def _parse_generic(annotation: str) -> tuple[str, list[str]] | None:
     if depth != 0:
         return None
     base = _normalize_base_name(cleaned[:open_idx])
-    inner = cleaned[open_idx + 1:-1].strip()
+    inner = cleaned[open_idx + 1 : -1].strip()
     args = [part.strip() for part in _split_top_level(inner, ",")] if inner else []
     return base, args
 
@@ -560,7 +591,12 @@ def _is_subtype(sub: str, sup: str) -> bool:
     sub_base, sub_args = sub_parsed
     sup_base, sup_args = sup_parsed
 
-    if sub_base == "Callable" and sup_base == "Callable" and len(sub_args) == 2 and len(sup_args) == 2:
+    if (
+        sub_base == "Callable"
+        and sup_base == "Callable"
+        and len(sub_args) == 2
+        and len(sup_args) == 2
+    ):
         if not _is_subtype(sub_args[1], sup_args[1]):
             return False
         if sup_args[0] == "...":
@@ -642,7 +678,9 @@ def _signature_incompatible_reason(
                     if not is_synthetic_upgrade:
                         return f"parameter at position {idx} renamed from '{op['name']}' to '{np['name']}'"
             if op["has_default"] and not np["has_default"]:
-                return f"optional parameter '{op['name']}' lost its default value and became required"
+                return (
+                    f"optional parameter '{op['name']}' lost its default value and became required"
+                )
             if not _param_type_compatible(op["annotation"], np["annotation"]):
                 return f"parameter '{op['name']}' type changed incompatibly from '{op['annotation']}' to '{np['annotation']}'"
         elif new_vararg is not None:
@@ -682,10 +720,7 @@ def _signature_incompatible_reason(
         not _return_type_compatible(old_ret, new_ret)
         and (symbol, old_ret, new_ret) not in _ALLOWED_RETURN_TYPE_MIGRATIONS
     ):
-        return (
-            f"return type changed incompatibly from '{old_ret}' "
-            f"to '{new_ret}'"
-        )
+        return f"return type changed incompatibly from '{old_ret}' to '{new_ret}'"
 
     return None
 
@@ -914,7 +949,9 @@ def check_python_compatibility(
                         )
                     )
                     continue
-                if not _return_type_compatible(old_fld.get("annotation"), new_fld.get("annotation")):
+                if not _return_type_compatible(
+                    old_fld.get("annotation"), new_fld.get("annotation")
+                ):
                     violations.append(
                         CompatibilityViolation(
                             surface="python",

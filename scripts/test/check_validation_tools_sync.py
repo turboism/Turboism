@@ -21,6 +21,7 @@ could reorder the tail the Runner and the evidence gate read.
 
 Usage: check_validation_tools_sync.py [repo-root] [--report]
 """
+
 from __future__ import annotations
 
 import argparse
@@ -115,9 +116,7 @@ SHARED_EVIDENCE_SOURCES = (
 
 # A local terminal rule: a method computing the verdict, or a PASS default that stands
 # when no assertion ran at all.
-LOCAL_TERMINAL_RE = re.compile(
-    r"\bcomputeTerminal\s*\(|\bString\s+terminal\s*=\s*\"PASS\""
-)
+LOCAL_TERMINAL_RE = re.compile(r"\bcomputeTerminal\s*\(|\bString\s+terminal\s*=\s*\"PASS\"")
 
 # A local trigger wait. SessionGate.trigger owns the poll loop, the standalone deadline and
 # the session turn/finished handling; nine probe copies of the loop had drifted apart before
@@ -219,11 +218,7 @@ def findings(root: Path):
         canonical = allowed[0]
         if not (root / canonical).is_file():
             violations.append(f"{canonical}: canonical shared source is missing")
-        found = sorted(
-            p.relative_to(root).as_posix()
-            for p in base.rglob(basename)
-            if p.is_file()
-        )
+        found = sorted(p.relative_to(root).as_posix() for p in base.rglob(basename) if p.is_file())
         extra = [p for p in found if p not in allowed]
         for path in extra:
             violations.append(

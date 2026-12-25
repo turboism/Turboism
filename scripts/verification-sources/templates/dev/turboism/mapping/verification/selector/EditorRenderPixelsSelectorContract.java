@@ -35,11 +35,10 @@ public final class EditorRenderPixelsSelectorContract {
 
     /** Aliases newly authorized for the native render read (Cubism 5.3.02 evidence). */
     public static final Set<String> NEW_ALIASES = Set.of(
-        "cubism.editor-model.model-source.get-rendered-image",
-        "cubism.editor-model.writable-image.class",
-        "cubism.editor-model.writable-image.j-buffered-image",
-        "cubism.editor-model.writable-image.flush"
-    );
+            "cubism.editor-model.model-source.get-rendered-image",
+            "cubism.editor-model.writable-image.class",
+            "cubism.editor-model.writable-image.j-buffered-image",
+            "cubism.editor-model.writable-image.flush");
 
     /**
      * Complete alias set the render read requires before any native call: the four
@@ -47,19 +46,17 @@ public final class EditorRenderPixelsSelectorContract {
      * list membership, parameter set, transparent background color and canvas size.
      */
     public static final Set<String> REQUIRED_ALIASES = Set.of(
-        "cubism.editor-model.model-source.get-rendered-image",
-        "cubism.editor-model.writable-image.class",
-        "cubism.editor-model.writable-image.j-buffered-image",
-        "cubism.editor-model.writable-image.flush",
-        "cubism.editor-model.model-source.current-instance",
-        "cubism.editor-model.model-source.model-instances",
-        "cubism.editor-model.model.parameter-set",
-        "cubism.editor-model.parameter-set.class",
-        "cubism.editor-model.color.create",
-        "cubism.editor-model.color.class",
-        "cubism.editor-model.model-instance.class"
-    );
+            "cubism.editor-model.model-source.get-rendered-image",
+            "cubism.editor-model.writable-image.class",
+            "cubism.editor-model.writable-image.j-buffered-image",
+            "cubism.editor-model.writable-image.flush",
+            "cubism.editor-model.model-source.current-instance",
+            "cubism.editor-model.model-source.model-instances",
+            "cubism.editor-model.model.parameter-set",
+            "cubism.editor-model.parameter-set.class",
+            "cubism.editor-model.color.create",
+            "cubism.editor-model.color.class",
+            "cubism.editor-model.model-instance.class");
 
-    private EditorRenderPixelsSelectorContract() {
-    }
+    private EditorRenderPixelsSelectorContract() {}
 }

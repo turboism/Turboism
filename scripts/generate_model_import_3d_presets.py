@@ -180,23 +180,49 @@ class Mesh:
                 accessor["max"] = [max(p[i] for p in data) for i in range(3)]
             accessors.append(accessor)
         view = append(struct.pack(f"<{len(self.indices)}H", *self.indices), 34963)
-        accessors.append({"bufferView": view, "componentType": 5123, "count": len(self.indices), "type": "SCALAR"})
+        accessors.append(
+            {
+                "bufferView": view,
+                "componentType": 5123,
+                "count": len(self.indices),
+                "type": "SCALAR",
+            }
+        )
         image_view = append(png_bytes(tile_pixels(tiles or [(0.0, 0.0, 1.0, 1.0)])))
         doc = {
             "asset": {"version": "2.0", "generator": "Turboism primitive presets"},
             "scene": 0,
             "scenes": [{"nodes": [0]}],
             "nodes": [{"name": name, "mesh": 0}],
-            "meshes": [{"name": name, "primitives": [{
-                "attributes": {"POSITION": 0, "NORMAL": 1, "TEXCOORD_0": 2}, "indices": 3, "material": 0,
-            }]}],
-            "materials": [{"name": "Replaceable UV grid", "doubleSided": double_sided,
-                           "pbrMetallicRoughness": {"baseColorTexture": {"index": 0},
-                                                    "metallicFactor": 0, "roughnessFactor": 1}}],
+            "meshes": [
+                {
+                    "name": name,
+                    "primitives": [
+                        {
+                            "attributes": {"POSITION": 0, "NORMAL": 1, "TEXCOORD_0": 2},
+                            "indices": 3,
+                            "material": 0,
+                        }
+                    ],
+                }
+            ],
+            "materials": [
+                {
+                    "name": "Replaceable UV grid",
+                    "doubleSided": double_sided,
+                    "pbrMetallicRoughness": {
+                        "baseColorTexture": {"index": 0},
+                        "metallicFactor": 0,
+                        "roughnessFactor": 1,
+                    },
+                }
+            ],
             "textures": [{"source": 0, "sampler": 0}],
             "samplers": [{"wrapS": 33071, "wrapT": 33071}],
             "images": [{"bufferView": image_view, "mimeType": "image/png", "name": "UV grid 256"}],
-            "buffers": [{"byteLength": len(binary)}], "bufferViews": views, "accessors": accessors,
+            "buffers": [{"byteLength": len(binary)}],
+            "bufferViews": views,
+            "accessors": accessors,
         }
         text = json.dumps(doc, separators=(",", ":")).encode()
         text += b" " * (-len(text) % 4)
@@ -212,11 +238,13 @@ def generate():
     cube = Mesh()
     for axis in range(3):
         for sign in (-1, 1):
+
             def face(u, v, axis=axis, sign=sign):
                 p, n = [0.0] * 3, [0.0] * 3
                 p[axis], n[axis] = sign, sign
                 p[(axis + 1) % 3], p[(axis + 2) % 3] = 2 * u - 1, 2 * v - 1
                 return p, n
+
             first = len(cube.uvs)
             cube.grid(1, 1, face)
             tile = axis * 2 + (sign == 1)
@@ -225,7 +253,11 @@ def generate():
                 cube.uvs[i] = ((tile % 3 + u) / 3, (tile // 3 + v) / 2)
     cube.write(
         "cube",
-        tiles=[(column / 3, row / 2, (column + 1) / 3, (row + 1) / 2) for row in range(2) for column in range(3)],
+        tiles=[
+            (column / 3, row / 2, (column + 1) / 3, (row + 1) / 2)
+            for row in range(2)
+            for column in range(3)
+        ],
     )
 
     tetrahedron = Mesh()
@@ -241,11 +273,19 @@ def generate():
         normal = [value / length for value in center]
         slots = []
         for corner, (u, v) in zip(face, face_uvs):
-            slots.append(tetrahedron.vertex(corners[corner], normal, ((tile % 2 + u) / 2, (tile // 2 + v) / 2)))
+            slots.append(
+                tetrahedron.vertex(
+                    corners[corner], normal, ((tile % 2 + u) / 2, (tile // 2 + v) / 2)
+                )
+            )
         tetrahedron.triangle(*slots)
     tetrahedron.write(
         "tetrahedron",
-        tiles=[(column / 2, row / 2, (column + 1) / 2, (row + 1) / 2) for row in range(2) for column in range(2)],
+        tiles=[
+            (column / 2, row / 2, (column + 1) / 2, (row + 1) / 2)
+            for row in range(2)
+            for column in range(2)
+        ],
     )
 
     triangle = Mesh()
@@ -259,10 +299,14 @@ def generate():
     square.write("square", double_sided=True)
 
     cylinder = Mesh()
-    cylinder.grid(16, 1, lambda u, v: (
-        (math.cos(math.tau * u), 2 * v - 1, math.sin(math.tau * u)),
-        (math.cos(math.tau * u), 0, math.sin(math.tau * u)),
-    ))
+    cylinder.grid(
+        16,
+        1,
+        lambda u, v: (
+            (math.cos(math.tau * u), 2 * v - 1, math.sin(math.tau * u)),
+            (math.cos(math.tau * u), 0, math.sin(math.tau * u)),
+        ),
+    )
     cylinder.uvs = [(u, v / 2) for u, v in cylinder.uvs]
     for sign in (-1, 1):
         center_u = 0.25 if sign == -1 else 0.75
@@ -270,7 +314,9 @@ def generate():
         edge = []
         for i in range(16):
             x, z = math.cos(math.tau * i / 16), math.sin(math.tau * i / 16)
-            edge.append(cylinder.vertex((x, sign, z), (0, sign, 0), (center_u + x / 4, 0.75 + z / 4)))
+            edge.append(
+                cylinder.vertex((x, sign, z), (0, sign, 0), (center_u + x / 4, 0.75 + z / 4))
+            )
         for i in range(16):
             cylinder.triangle(center, edge[i], edge[(i + 1) % 16])
     cylinder.write(
@@ -282,7 +328,11 @@ def generate():
 
     def globe(u, v):
         latitude, longitude = math.pi * v, math.tau * u
-        p = (math.sin(latitude) * math.cos(longitude), math.cos(latitude), math.sin(latitude) * math.sin(longitude))
+        p = (
+            math.sin(latitude) * math.cos(longitude),
+            math.cos(latitude),
+            math.sin(latitude) * math.sin(longitude),
+        )
         return p, p
 
     sphere.grid(16, 8, globe)
@@ -292,7 +342,10 @@ def generate():
     for i in range(32):
         indices = []
         for radius, angle in ((0.5, i), (1.0, i), (1.0, i + 1), (0.5, i + 1)):
-            x, y = radius * math.cos(math.tau * angle / 32), radius * math.sin(math.tau * angle / 32)
+            x, y = (
+                radius * math.cos(math.tau * angle / 32),
+                radius * math.sin(math.tau * angle / 32),
+            )
             indices.append(annulus.vertex((x, y, 0), (0, 0, 1), ((x + 1) / 2, (y + 1) / 2)))
         a, b, c, d = indices
         annulus.triangle(a, b, c)
@@ -310,10 +363,14 @@ def generate():
     circle.write("circle", double_sided=True)
 
     inward_ring = Mesh()
-    inward_ring.grid(32, 1, lambda u, v: (
-        (math.cos(math.tau * u), 0.3 * (v - 0.5), math.sin(math.tau * u)),
-        (-math.cos(math.tau * u), 0, -math.sin(math.tau * u)),
-    ))
+    inward_ring.grid(
+        32,
+        1,
+        lambda u, v: (
+            (math.cos(math.tau * u), 0.3 * (v - 0.5), math.sin(math.tau * u)),
+            (-math.cos(math.tau * u), 0, -math.sin(math.tau * u)),
+        ),
+    )
     inward_ring.write("inward-ring", double_sided=True)
 
     torus = Mesh()
@@ -321,8 +378,10 @@ def generate():
     def tube(u, v):
         a, b = math.tau * u, math.tau * v
         radius = 1 + 0.3 * math.cos(b)
-        return ((radius * math.cos(a), radius * math.sin(a), 0.3 * math.sin(b)),
-                (math.cos(b) * math.cos(a), math.cos(b) * math.sin(a), math.sin(b)))
+        return (
+            (radius * math.cos(a), radius * math.sin(a), 0.3 * math.sin(b)),
+            (math.cos(b) * math.cos(a), math.cos(b) * math.sin(a), math.sin(b)),
+        )
 
     torus.grid(16, 8, tube)
     torus.write("torus")

@@ -1,4 +1,5 @@
 """README compatibility block generation and injection."""
+
 from __future__ import annotations
 
 import re
@@ -13,6 +14,7 @@ from .constants import (
 from .model import exact_ranges
 from .render_markdown import _feature_text, _gap_suffix
 from .strings import STRINGS
+
 
 def readme_block(plugin: dict, locale: str, reviewed: list[str]) -> str:
     s = STRINGS[locale]
@@ -48,9 +50,7 @@ def readme_block(plugin: dict, locale: str, reviewed: list[str]) -> str:
     return "\n".join(parts)
 
 
-def update_readme(
-    text: str, plugin: dict, readme_name: str, reviewed: list[str]
-) -> str:
+def update_readme(text: str, plugin: dict, readme_name: str, reviewed: list[str]) -> str:
     """Insert or replace the generated compatibility block inside the
     compatibility section of one README variant."""
     locale = README_LOCALE[readme_name]
@@ -59,7 +59,7 @@ def update_readme(
     begin = text.find(BLOCK_BEGIN)
     end = text.find(BLOCK_END)
     if begin != -1 and end != -1 and end > begin:
-        return text[:begin] + block + text[end + len(BLOCK_END):]
+        return text[:begin] + block + text[end + len(BLOCK_END) :]
     heading_pos = text.find(heading)
     if heading_pos == -1:
         # Development-only READMEs use a lighter template; locate any heading

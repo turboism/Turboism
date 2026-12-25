@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Validate plugin-owned API ranges and synchronize their README declarations."""
+
 from __future__ import annotations
 
 import argparse
@@ -21,21 +22,27 @@ def parse_range(value: str) -> tuple[tuple[int, ...], tuple[int, ...] | None]:
     """Return the lower bound and the exclusive upper bound, or None when unbounded."""
     bounded = BOUNDED_RANGE.fullmatch(value)
     if bounded:
-        return tuple(map(int, bounded.group(1).split("."))), tuple(map(int, bounded.group(2).split(".")))
+        return tuple(map(int, bounded.group(1).split("."))), tuple(
+            map(int, bounded.group(2).split("."))
+        )
     unbounded = UNBOUNDED_RANGE.fullmatch(value)
     if unbounded:
         return tuple(map(int, unbounded.group(1).split("."))), None
     raise ValueError(f"expected an exact version or a half-open SDK API range, got {value}")
 
 
-def admits(current: tuple[int, ...], bounds: tuple[tuple[int, ...], tuple[int, ...] | None]) -> bool:
+def admits(
+    current: tuple[int, ...], bounds: tuple[tuple[int, ...], tuple[int, ...] | None]
+) -> bool:
     lower, upper = bounds
     return lower <= current and (upper is None or current < upper)
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--write", action="store_true", help="synchronize README ranges to plugin metadata")
+    parser.add_argument(
+        "--write", action="store_true", help="synchronize README ranges to plugin metadata"
+    )
     args = parser.parse_args()
     current = tuple(map(int, framework_version(ROOT).split(".")))
     modules = sorted((ROOT / "plugins").iterdir())
@@ -47,9 +54,13 @@ def main() -> int:
         data = json.loads(descriptor.read_text(encoding="utf-8"))
         declared = data["turboismApi"]
         if not API_RANGE.fullmatch(declared):
-            raise ValueError(f"{descriptor}: expected an exact version or a half-open SDK API range")
+            raise ValueError(
+                f"{descriptor}: expected an exact version or a half-open SDK API range"
+            )
         if not admits(current, parse_range(declared)):
-            raise ValueError(f"{descriptor}: SDK API range {declared} does not include framework {framework_version(ROOT)}")
+            raise ValueError(
+                f"{descriptor}: SDK API range {declared} does not include framework {framework_version(ROOT)}"
+            )
         for dep in data.get("dependencies", ()):
             dep_range = dep.get("version", "")
             if API_RANGE.fullmatch(dep_range) and not admits(current, parse_range(dep_range)):
@@ -72,10 +83,14 @@ def main() -> int:
                 if args.write:
                     path.write_text("".join(lines), encoding="utf-8")
     if stale and not args.write:
-        print("README API ranges differ from plugin metadata; run python3 scripts/sync_plugin_api.py --write:")
+        print(
+            "README API ranges differ from plugin metadata; run python3 scripts/sync_plugin_api.py --write:"
+        )
         print("\n".join(stale))
         return 1
-    print(f"Plugin SDK API ranges are valid; READMEs {'updated' if args.write else 'checked'} against plugin metadata.")
+    print(
+        f"Plugin SDK API ranges are valid; READMEs {'updated' if args.write else 'checked'} against plugin metadata."
+    )
     return 0
 
 

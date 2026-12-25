@@ -1,4 +1,5 @@
 """Compatibility matrix data model, capability resolution, and matrix builder."""
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -37,6 +38,7 @@ from .extract import (
     parse_sdk_annotations,
     task_base,
 )
+
 
 def version_key(version: str) -> tuple[int, ...]:
     return cubism_version_key(version)
@@ -86,19 +88,14 @@ def exact_ranges(versions) -> str:
 
 def localized(key: str, locale: str, fallback: str) -> str:
     labels = (
-        FEATURE_LABELS.get(key)
-        or FEATURE_LABELS.get(key.rstrip("()"))
-        or GROUP_LABELS.get(key)
+        FEATURE_LABELS.get(key) or FEATURE_LABELS.get(key.rstrip("()")) or GROUP_LABELS.get(key)
     )
     if labels is None:
         return fallback
     return labels.get(locale) or labels["en"]
 
 
-
-def resolve_declared_capability(
-    declared: str, cap_index: dict[str, dict]
-) -> dict:
+def resolve_declared_capability(declared: str, cap_index: dict[str, dict]) -> dict:
     """Map a plugin.json capability id to verification capability ids + pins.
 
     Exact matches win; otherwise the curated alias table applies; otherwise a
@@ -119,9 +116,7 @@ def resolve_declared_capability(
     noise = {"cubism", "turboism", "ui"}
     tokens = set(declared.split(".")) - noise
     if tokens:
-        matches = sorted(
-            cid for cid in cap_index if tokens <= set(cid.split(".")) - noise
-        )
+        matches = sorted(cid for cid in cap_index if tokens <= set(cid.split(".")) - noise)
         if 0 < len(matches) <= 4:
             return {"capabilities": matches, "pins": [], "source": "tokens"}
     return {"capabilities": [], "pins": [], "source": "unmapped"}
@@ -145,16 +140,13 @@ def admitted_versions(
         for v, status in caps.get(cap_id, {}).get("verified", {}).items()
         if status == "VERIFIED_STATIC"
     }
-    gate_versions = [
-        set(g["versions"]) for g in gates.get(cap_id, []) if g["versions"]
-    ]
+    gate_versions = [set(g["versions"]) for g in gates.get(cap_id, []) if g["versions"]]
     if gate_versions:
         # Multiple contracts covering one capability are alternative admission
         # paths, so their sets union before intersecting the verified set.
         admitted = verified & set.union(*gate_versions)
         return admitted if admitted else verified
     return verified
-
 
 
 def classify_gap(
@@ -200,10 +192,7 @@ def classify_gap(
                 # `missing` lists capability ids, not versions; the site
                 # transition "a>b" names the version at which they dropped.
                 transition = re.findall(r"\d+\.\d+\.\d+", exc["site"] or "")
-                applies = (
-                    bool(capabilities & exc["missing"])
-                    and transition[-1:] == [version]
-                )
+                applies = bool(capabilities & exc["missing"]) and transition[-1:] == [version]
             else:
                 if version not in exc["missing"]:
                     continue
@@ -214,18 +203,12 @@ def classify_gap(
                 else:
                     # java-set / java-file / java-annotation: match the
                     # declaring file, or an identical observed version set.
-                    site_set = set(
-                        re.findall(r"\d+\.\d+\.\d+", exc["site"] or "")
-                    )
-                    applies = (
-                        exc["path"] in source_files or site_set == versions
-                    )
+                    site_set = set(re.findall(r"\d+\.\d+\.\d+", exc["site"] or ""))
+                    applies = exc["path"] in source_files or site_set == versions
             if applies:
                 matched = "pending" if exc["pending"] else "boundary"
                 break
-        if matched is None and any(
-            version in boundaries.get(c, set()) for c in capabilities
-        ):
+        if matched is None and any(version in boundaries.get(c, set()) for c in capabilities):
             matched = "boundary"
         if matched is None and narrowed:
             # A selector contract or pin table narrows the capability: the
@@ -234,7 +217,6 @@ def classify_gap(
             matched = "pending"
         result[version] = matched or "unknown"
     return result
-
 
 
 def _note(key: str, declared, versions, reviewed_set, source, **extra) -> dict:
@@ -257,9 +239,7 @@ def build_matrix(root: Path) -> dict:
     gates = load_contract_gates(root)
     required_caps = load_required_capabilities(root)
     sdk_entries, accessor_map = parse_sdk_annotations(root, reviewed)
-    type_annotations = {
-        e["api"]: set(e["versions"]) for e in sdk_entries if e["kind"] == "type"
-    }
+    type_annotations = {e["api"]: set(e["versions"]) for e in sdk_entries if e["kind"] == "type"}
     commands = load_commands(root, reviewed)
     target_classes = load_target_classes(root)
     runtime_gates = load_runtime_gates(root)
@@ -270,9 +250,7 @@ def build_matrix(root: Path) -> dict:
     timeline_index = index_official_timeline(timeline)
     boundary_entries = _load_boundary_entries(root)
     boundary_sources = {
-        b["id"]: b["officialSource"]
-        for b in boundary_entries
-        if "officialSource" in b
+        b["id"]: b["officialSource"] for b in boundary_entries if "officialSource" in b
     }
     for b in boundary_entries:
         if "officialSource" not in b:
@@ -292,9 +270,8 @@ def build_matrix(root: Path) -> dict:
             key=f"command:{command['name']}",
             boundaries=boundaries,
         )
-        feat = (
-            timeline_index.get(f"command:{command['name']}")
-            or timeline_index.get(command["name"])
+        feat = timeline_index.get(f"command:{command['name']}") or timeline_index.get(
+            command["name"]
         )
         if feat:
             command["officialSource"] = {
@@ -321,12 +298,10 @@ def build_matrix(root: Path) -> dict:
             resolved = resolve_declared_capability(declared, caps)
             cap_sets = [admitted.get(c, set()) for c in resolved["capabilities"]]
             pin_sets = [
-                set(target_classes.get(pin, {}).get("versions", []))
-                for pin in resolved["pins"]
+                set(target_classes.get(pin, {}).get("versions", [])) for pin in resolved["pins"]
             ]
             selector_sets = [
-                selector_versions.get(alias, set())
-                for alias in resolved.get("selectors", [])
+                selector_versions.get(alias, set()) for alias in resolved.get("selectors", [])
             ]
             sets = cap_sets + pin_sets + selector_sets
             if not sets:
@@ -338,9 +313,7 @@ def build_matrix(root: Path) -> dict:
                 functional_sets.append(available)
             if available != reviewed_set:
                 key = (
-                    resolved["capabilities"][0]
-                    if len(resolved["capabilities"]) == 1
-                    else declared
+                    resolved["capabilities"][0] if len(resolved["capabilities"]) == 1 else declared
                 )
                 gate_files = sorted(
                     {
@@ -377,8 +350,7 @@ def build_matrix(root: Path) -> dict:
                             "family-prefix",
                             capabilities=[cap],
                             sourceFiles=sorted(
-                                g["source"].split(":")[0]
-                                for g in gates.get(cap, [])
+                                g["source"].split(":")[0] for g in gates.get(cap, [])
                             ),
                             narrowed=bool(gates.get(cap)),
                         )
@@ -395,9 +367,7 @@ def build_matrix(root: Path) -> dict:
         for ref in plugin["sdkRefs"]:
             constraints: list[tuple[str, set[str], str | None]] = []
             if ref in type_annotations:
-                ref_file = next(
-                    e["file"] for e in sdk_entries if e["api"] == ref
-                )
+                ref_file = next(e["file"] for e in sdk_entries if e["api"] == ref)
                 constraints.append((ref, type_annotations[ref], ref_file))
             for accessor in accessor_map.get(ref, []):
                 method_name = accessor["api"].split("#")[-1].rstrip("()")
@@ -405,9 +375,7 @@ def build_matrix(root: Path) -> dict:
                     continue
                 # The surfaced feature is the accessor's return type, so the
                 # note keys on the referenced type rather than the accessor.
-                constraints.append(
-                    (ref, set(accessor["versions"]), accessor["file"])
-                )
+                constraints.append((ref, set(accessor["versions"]), accessor["file"]))
             for entry in sdk_entries:
                 if entry["kind"] != "method" or entry["api"].split("#")[0] != ref:
                     continue
@@ -417,9 +385,7 @@ def build_matrix(root: Path) -> dict:
                     continue
                 member = entry["api"].split("#")[-1].rstrip("()")
                 if re.search(rf"\.{re.escape(member)}\s*\(", all_java):
-                    constraints.append(
-                        (entry["api"], set(entry["versions"]), entry["file"])
-                    )
+                    constraints.append((entry["api"], set(entry["versions"]), entry["file"]))
             req = required_caps.get(ref)
             if req:
                 narrowed = set(reviewed)
@@ -490,11 +456,10 @@ def build_matrix(root: Path) -> dict:
                 existing["missingOn"] = sorted(
                     reviewed_set - set(existing["versions"]), key=version_key
                 )
-                existing["source"] = f'{existing["source"]}+{note["source"]}'
+                existing["source"] = f"{existing['source']}+{note['source']}"
                 for scope_key in ("pins", "capabilities", "sourceFiles"):
                     existing[scope_key] = sorted(
-                        set(existing.get(scope_key, []))
-                        | set(note.get(scope_key, []))
+                        set(existing.get(scope_key, [])) | set(note.get(scope_key, []))
                     )
         # Availability of any feature permits partial use. Full functionality must
         # also satisfy SDK/accessor and endpoint restrictions, not only capabilities.
@@ -513,10 +478,7 @@ def build_matrix(root: Path) -> dict:
                 task_site=plugin["directory"],
                 boundaries=boundaries,
             )
-            feat = (
-                timeline_index.get(note["key"])
-                or timeline_index.get(note["key"].rstrip("()"))
-            )
+            feat = timeline_index.get(note["key"]) or timeline_index.get(note["key"].rstrip("()"))
             if not feat:
                 for cap in note.get("capabilities", []):
                     feat = timeline_index.get(cap)
@@ -538,19 +500,9 @@ def build_matrix(root: Path) -> dict:
             supported,
             exceptions,
             narrowed=any(n.get("narrowed") for n in merged.values()),
-            pins={
-                pin for note in merged.values() for pin in note.get("pins", [])
-            },
-            source_files={
-                f
-                for note in merged.values()
-                for f in note.get("sourceFiles", [])
-            },
-            capabilities={
-                c
-                for note in merged.values()
-                for c in note.get("capabilities", [])
-            },
+            pins={pin for note in merged.values() for pin in note.get("pins", [])},
+            source_files={f for note in merged.values() for f in note.get("sourceFiles", [])},
+            capabilities={c for note in merged.values() for c in note.get("capabilities", [])},
             task_site=plugin["directory"],
             boundaries=boundaries,
         )
@@ -585,8 +537,7 @@ def build_matrix(root: Path) -> dict:
             "verified": sorted(caps[cap]["verified"], key=version_key),
             "admitted": sorted(admitted[cap], key=version_key),
             "narrowedBy": [
-                {"source": g["source"], "versions": g["versions"]}
-                for g in gates.get(cap, [])
+                {"source": g["source"], "versions": g["versions"]} for g in gates.get(cap, [])
             ],
         }
         for cap in sorted(caps)

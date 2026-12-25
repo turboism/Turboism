@@ -11,17 +11,23 @@ recording, start_ms, end_ms = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
 start = start_ms / 1000.0
 end = end_ms / 1000.0
 
+
 def epoch(value: str) -> float:
     return dt.datetime.fromisoformat(value).timestamp()
 
+
 def events(kind: str):
-    raw = subprocess.check_output(["jfr", "print", "--json", "--events", kind, recording], text=True)
+    raw = subprocess.check_output(
+        ["jfr", "print", "--json", "--events", kind, recording], text=True
+    )
     return json.loads(raw)["recording"]["events"]
+
 
 def frame_name(frame):
     method = frame.get("method", {})
     owner = method.get("type", {}).get("name", "?").replace("/", ".")
     return f"{owner}.{method.get('name', '?')}"
+
 
 samples = collections.Counter()
 stacks = collections.Counter()

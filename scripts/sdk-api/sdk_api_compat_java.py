@@ -5,6 +5,7 @@ committed in ``sdk/api-contracts/current.txt``) against a current canonical dump
 structured breaking-change violations with actionable remediation hints while permitting safe
 additive changes and ``@Deprecated`` backward-compatible shims.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -174,7 +175,7 @@ def decode_encoded_list(raw: str) -> tuple[str, ...]:
     """Decode ``list:<count>:[<len>:<item>,...]`` produced by ``sdk_api_baseline_common.encode_list``."""
     if not raw.startswith("list:"):
         raise ValueError(f"Malformed encoded list: {raw!r}")
-    rest = raw[len("list:"):]
+    rest = raw[len("list:") :]
     count_str, sep, body = rest.partition(":")
     if not sep or not body.startswith("[") or not body.endswith("]"):
         raise ValueError(f"Malformed encoded list: {raw!r}")
@@ -199,7 +200,9 @@ def decode_encoded_list(raw: str) -> tuple[str, ...]:
                 raise ValueError(f"Expected ',' at offset {pos} in encoded list: {raw!r}")
             pos += 1
     if len(items) != expected_count:
-        raise ValueError(f"Encoded list count mismatch: expected {expected_count}, got {len(items)}")
+        raise ValueError(
+            f"Encoded list count mismatch: expected {expected_count}, got {len(items)}"
+        )
     return tuple(items)
 
 
@@ -261,7 +264,10 @@ def parse_java_surface(text: str) -> JavaApiSurface:
             )
             fields[(fld.owner, fld.name)] = fld
         elif kind == "method":
-            ann_default = next((item for item in extras if item.startswith("annotation-default:")), "annotation-default:none")
+            ann_default = next(
+                (item for item in extras if item.startswith("annotation-default:")),
+                "annotation-default:none",
+            )
             meth = JavaMethodRecord(
                 owner=kv["owner"],
                 name=kv["name"],
@@ -763,7 +769,10 @@ def _check_methods(
                 )
             )
 
-        if old.annotation_default.startswith("annotation-default:value:") and new.annotation_default == "annotation-default:none":
+        if (
+            old.annotation_default.startswith("annotation-default:value:")
+            and new.annotation_default == "annotation-default:none"
+        ):
             violations.append(
                 CompatibilityViolation(
                     surface="java",
@@ -795,7 +804,10 @@ def _check_added_abstract_methods(
             continue
 
         if "annotation" in old_owner.flags:
-            if method.annotation_default == "annotation-default:none" and "abstract" in method.flags:
+            if (
+                method.annotation_default == "annotation-default:none"
+                and "abstract" in method.flags
+            ):
                 violations.append(
                     CompatibilityViolation(
                         surface="java",

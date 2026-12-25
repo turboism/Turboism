@@ -16,26 +16,20 @@ public final class RecentPreviewVerificationManifest {
 
     public static final String ADAPTER_SLICE_ID = "adapter.recent-preview";
 
-    public static final Set<String> CAPABILITY_IDS = Set.of(
-        "cubism.recent-file.read",
-        "cubism.screenshot.capture",
-        "ui.recent-preview.contribute"
-    );
+    public static final Set<String> CAPABILITY_IDS =
+            Set.of("cubism.recent-file.read", "cubism.screenshot.capture", "ui.recent-preview.contribute");
 
     /** Member aliases used on the project-workspace plan (subset of its reviewed record). */
     public static final Set<String> PROJECT_MEMBER_ALIASES = Set.of(
-        "cubism.app-controller.instance",
-        "cubism.app-controller.current-document",
-        "cubism.app-controller.view-context-history",
-        "cubism.view-context.document",
-        "cubism.document.file-content",
-        "cubism.file-content.file"
-    );
+            "cubism.app-controller.instance",
+            "cubism.app-controller.current-document",
+            "cubism.app-controller.view-context-history",
+            "cubism.view-context.document",
+            "cubism.document.file-content",
+            "cubism.file-content.file");
 
     /** Class attestation anchors this contract pins for the members it invokes. */
-    public static final Set<String> PROJECT_ATTESTATION_CLASS_ALIASES = Set.of(
-        "cubism.view-context.class"
-    );
+    public static final Set<String> PROJECT_ATTESTATION_CLASS_ALIASES = Set.of("cubism.view-context.class");
 
     /** Aliases used on the project-workspace plan (subset of its reviewed record). */
     public static final Set<String> PROJECT_REQUIRED_ALIASES = projectRequiredAliases();
@@ -48,29 +42,25 @@ public final class RecentPreviewVerificationManifest {
 
     /** Aliases used on the embedded-panel plan (subset of its reviewed record). */
     public static final Set<String> PANEL_REQUIRED_ALIASES = Set.of(
-        "cubism.ui-panel.app-controller.instance",
-        "cubism.ui-panel.app-controller.main-frame",
-        "cubism.ui-panel.main-frame.window",
-        "cubism.ui-panel.window.menu-bar",
-        "cubism.ui-panel.menu-bar.menus",
-        "cubism.ui-panel.menu.swing"
-    );
+            "cubism.ui-panel.app-controller.instance",
+            "cubism.ui-panel.app-controller.main-frame",
+            "cubism.ui-panel.main-frame.window",
+            "cubism.ui-panel.window.menu-bar",
+            "cubism.ui-panel.menu-bar.menus",
+            "cubism.ui-panel.menu.swing");
 
-    private RecentPreviewVerificationManifest() {
-    }
+    private RecentPreviewVerificationManifest() {}
 
     /** Accepts only same-version reviewed resolver pairs on the same host artifact. */
     public static boolean authorizes(
-        final VerifiedMemberResolver projectResolver,
-        final VerifiedMemberResolver panelResolver
-    ) {
+            final VerifiedMemberResolver projectResolver, final VerifiedMemberResolver panelResolver) {
         if (projectResolver == null || panelResolver == null) {
             return false;
         }
         final String projectVersion = projectResolver.cubismVersion();
         final String panelVersion = panelResolver.cubismVersion();
-        final boolean reviewed = projectVersion.equals(panelVersion)
-            && ReviewedHostArtifacts.admitsFullRuntime(projectVersion);
+        final boolean reviewed =
+                projectVersion.equals(panelVersion) && ReviewedHostArtifacts.admitsFullRuntime(projectVersion);
         if (!reviewed) {
             return false;
         }
@@ -78,28 +68,22 @@ public final class RecentPreviewVerificationManifest {
             return false;
         }
         return projectResolver.authorizesFeature(
-            ProjectWorkspaceVerificationManifest.ADAPTER_SLICE_ID,
-            "cubism.project.read",
-            PROJECT_REQUIRED_ALIASES
-        ) && panelResolver.authorizesFeature(
-            EmbeddedPanelVerificationManifest.ADAPTER_SLICE_ID,
-            EmbeddedPanelVerificationManifest.CAPABILITY_ID,
-            PANEL_REQUIRED_ALIASES
-        );
+                        ProjectWorkspaceVerificationManifest.ADAPTER_SLICE_ID,
+                        "cubism.project.read",
+                        PROJECT_REQUIRED_ALIASES)
+                && panelResolver.authorizesFeature(
+                        EmbeddedPanelVerificationManifest.ADAPTER_SLICE_ID,
+                        EmbeddedPanelVerificationManifest.CAPABILITY_ID,
+                        PANEL_REQUIRED_ALIASES);
     }
 
     /** Fails closed with an explicit message when the resolver pair is not authorized. */
     public static void requireAuthorized(
-        final VerifiedMemberResolver projectResolver,
-        final VerifiedMemberResolver panelResolver
-    ) {
+            final VerifiedMemberResolver projectResolver, final VerifiedMemberResolver panelResolver) {
         if (!authorizes(
-            Objects.requireNonNull(projectResolver, "projectResolver"),
-            Objects.requireNonNull(panelResolver, "panelResolver")
-        )) {
-            throw new IllegalArgumentException(
-                "resolvers do not authorize the complete recent-preview slice"
-            );
+                Objects.requireNonNull(projectResolver, "projectResolver"),
+                Objects.requireNonNull(panelResolver, "panelResolver"))) {
+            throw new IllegalArgumentException("resolvers do not authorize the complete recent-preview slice");
         }
     }
 }

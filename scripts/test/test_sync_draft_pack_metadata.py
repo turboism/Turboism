@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Fail-closed fixtures for DRAFT pack metadata synchronization."""
+
 from __future__ import annotations
 
 import importlib.util
@@ -135,8 +136,7 @@ class DraftPackMetadataTest(unittest.TestCase):
             prefix = before.index('  "metadata"')
             self.assertEqual(before[:prefix], after[:prefix])
             document = json.loads(after)
-            self.assertEqual("keeps its position and text",
-                             document["metadata"]["description"])
+            self.assertEqual("keeps its position and text", document["metadata"]["description"])
             self.assertEqual(
                 ["cap.alpha", "cap.beta", "cap.gamma"],
                 document["metadata"]["capabilityIds"],
@@ -147,14 +147,16 @@ class DraftPackMetadataTest(unittest.TestCase):
             root, pack, _ = self.make_root(directory)
             ok = subprocess.run(
                 [sys.executable, str(SCRIPT), str(root), "--check"],
-                capture_output=True, text=True,
+                capture_output=True,
+                text=True,
             )
             self.assertEqual(0, ok.returncode, ok.stderr + ok.stdout)
             pack["metadata"]["selectorCount"] = 0
             self.rewrite_pack(root, pack)
             bad = subprocess.run(
                 [sys.executable, str(SCRIPT), str(root), "--check"],
-                capture_output=True, text=True,
+                capture_output=True,
+                text=True,
             )
             self.assertEqual(1, bad.returncode)
             self.assertIn("selectorCount", bad.stdout)
@@ -183,27 +185,21 @@ class DraftPackMetadataTest(unittest.TestCase):
     def test_extra_capability_id_fails(self):
         with tempfile.TemporaryDirectory() as directory:
             root, pack, _ = self.make_root(directory)
-            pack["metadata"]["capabilityIds"] = [
-                "cap.alpha", "cap.beta", "cap.gamma", "cap.delta"
-            ]
+            pack["metadata"]["capabilityIds"] = ["cap.alpha", "cap.beta", "cap.gamma", "cap.delta"]
             self.rewrite_pack(root, pack)
             self.assert_fails(root, "capabilityIds")
 
     def test_duplicate_capability_id_fails(self):
         with tempfile.TemporaryDirectory() as directory:
             root, pack, _ = self.make_root(directory)
-            pack["metadata"]["capabilityIds"] = [
-                "cap.alpha", "cap.beta", "cap.beta"
-            ]
+            pack["metadata"]["capabilityIds"] = ["cap.alpha", "cap.beta", "cap.beta"]
             self.rewrite_pack(root, pack)
             self.assert_fails(root, "capabilityIds")
 
     def test_capability_id_order_drift_fails(self):
         with tempfile.TemporaryDirectory() as directory:
             root, pack, _ = self.make_root(directory)
-            pack["metadata"]["capabilityIds"] = [
-                "cap.beta", "cap.alpha", "cap.gamma"
-            ]
+            pack["metadata"]["capabilityIds"] = ["cap.beta", "cap.alpha", "cap.gamma"]
             self.rewrite_pack(root, pack)
             self.assert_fails(root, "capabilityIds")
 
@@ -255,12 +251,16 @@ class DraftPackMetadataTest(unittest.TestCase):
             }
             write_tree(root, pack, record)
             self.assertEqual(0, SYNC.run(root, check=False))
-            document = json.loads(
-                (root / PACK_DIR / "fixture-pack.json").read_text()
-            )
+            document = json.loads((root / PACK_DIR / "fixture-pack.json").read_text())
             self.assertEqual(
-                ["mergedFrom", "inventoryRef", "selectorCount", "capabilityCount",
-                 "capabilityIds", "validationNotes"],
+                [
+                    "mergedFrom",
+                    "inventoryRef",
+                    "selectorCount",
+                    "capabilityCount",
+                    "capabilityIds",
+                    "validationNotes",
+                ],
                 list(document["metadata"].keys()),
             )
             self.assertEqual(3, document["metadata"]["selectorCount"])

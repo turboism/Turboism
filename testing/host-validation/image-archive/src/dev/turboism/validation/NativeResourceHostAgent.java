@@ -46,13 +46,19 @@ public final class NativeResourceHostAgent {
             int idleSeconds = Integer.getInteger("turboism.validation.textureUpload.memoryIdleSeconds", 0);
             // Two admitted cohorts: the 300s baseline, and a 780s cohort that is the earliest window able to observe
             // the host's own 300s drain tick and 360s idle-archive rule. No other value is admitted.
-            require(idleSeconds == 300 || idleSeconds == 780,
+            require(
+                    idleSeconds == 300 || idleSeconds == 780,
                     "resource protocol requires a 300s baseline or 780s extended sampler window");
             RESULT.setProperty("samplerWindowSeconds", Integer.toString(idleSeconds));
-            RESULT.setProperty("cohort",
-                    idleSeconds == 780 ? "extended-eviction-window" : "baseline-300s");
-            for (String name : List.of("imageArchiveReuse", "floatArrayParseCache", "textureUploadPreparation", "warpPositionProjection")) {
-                require(!Boolean.getBoolean("turboism.optimization." + name), "diagnostic baseline requires optimizations off");
+            RESULT.setProperty("cohort", idleSeconds == 780 ? "extended-eviction-window" : "baseline-300s");
+            for (String name : List.of(
+                    "imageArchiveReuse",
+                    "floatArrayParseCache",
+                    "textureUploadPreparation",
+                    "warpPositionProjection")) {
+                require(
+                        !Boolean.getBoolean("turboism.optimization." + name),
+                        "diagnostic baseline requires optimizations off");
             }
             if (Boolean.getBoolean("turboism.validation.resource.profile")) {
                 recording = new Recording(Configuration.getConfiguration("profile"));
@@ -61,7 +67,8 @@ public final class NativeResourceHostAgent {
                 recording.start();
             }
             long deadline = System.nanoTime() + 600_000_000_000L;
-            while (!Files.isRegularFile(directory.resolve("start.flag")) && System.nanoTime() < deadline) Thread.sleep(100);
+            while (!Files.isRegularFile(directory.resolve("start.flag")) && System.nanoTime() < deadline)
+                Thread.sleep(100);
             require(Files.isRegularFile(directory.resolve("start.flag")), "runtime-ready trigger absent");
             Class<?> appType = null;
             while (appType == null && System.nanoTime() < deadline) {
@@ -71,11 +78,12 @@ public final class NativeResourceHostAgent {
                 if (appType == null) Thread.sleep(100);
             }
             require(appType != null, "host controller absent");
-            Path jar = Path.of(appType.getProtectionDomain().getCodeSource().getLocation().toURI());
+            Path jar = Path.of(
+                    appType.getProtectionDomain().getCodeSource().getLocation().toURI());
             try (var in = Files.newInputStream(jar)) {
                 var digest = MessageDigest.getInstance("SHA-256");
                 byte[] buffer = new byte[65536];
-                for (int n; (n = in.read(buffer)) >= 0;) digest.update(buffer, 0, n);
+                for (int n; (n = in.read(buffer)) >= 0; ) digest.update(buffer, 0, n);
                 require(HOST_SHA.equals(HexFormat.of().formatHex(digest.digest())), "host artifact differs");
             }
             ClassLoader loader = appType.getClassLoader();
@@ -85,54 +93,68 @@ public final class NativeResourceHostAgent {
                 Frame selected = null;
                 String name = System.getProperty("turboism.validation.imageArchive.fixtureName", "");
                 require(!name.isBlank(), "fixture name absent");
-                for (Frame candidate : Frame.getFrames()) if (candidate.isVisible() && candidate.getTitle().contains(name)) {
-                    require(selected == null, "ambiguous task window"); selected = candidate;
-                }
+                for (Frame candidate : Frame.getFrames())
+                    if (candidate.isVisible() && candidate.getTitle().contains(name)) {
+                        require(selected == null, "ambiguous task window");
+                        selected = candidate;
+                    }
                 require(selected != null, "task window absent");
                 return selected;
             });
             normalizeNativeZoom(verifiedApp, frame);
             AtomicReference<Throwable> failure = new AtomicReference<>();
-            Thread driver = new Thread(() -> {
-                try {
-                    long waitUntil = System.nanoTime() + 15_000_000_000L;
-                    Path ready = home.resolve("state/texture-upload/memory/ready.properties");
-                    while (!Files.isRegularFile(ready) && System.nanoTime() < waitUntil) Thread.sleep(50);
-                    require(Files.isRegularFile(ready), "memory-ready marker absent");
-                    phase("idle.begin");
-                    Thread.sleep(30_000);
-                    ClosedHandles handles = cameraAndClose(verifiedApp, frame);
-                    WeakReference<?> document = handles.document();
-                    closedDocument = document;
-                    closedWeak = handles.pair();
-                    // Strong document/view/manager locals die with cameraAndClose; no heap walk or forced collection.
-                    phase("closed.begin");
-                    Thread.sleep(120_000);
-                    observeOwnershipClosed(verifiedApp, frame, "closed120", closedWeak);
-                    observeSoftCacheClosed(verifiedApp, frame, "closed120");
-                    RESULT.setProperty("documentWeakCleared", Boolean.toString(document.refersTo(null)));
-                    if (closedImageCohort != null) closedImageCohort.writeWeak(RESULT, "retain.closed");
-                    NativeAtlasWorkflow.onEdt(() -> {
-                        Object app = verifiedApp.getMethod("access$get_instance$cp").invoke(null);
-                        require(((List<?>) call(app, "getAllDocs")).isEmpty(), "document reopened during closed window");
-                        return null;
-                    });
-                    // Extended closed window: the drain tick fires every 300s and archives at most one entry per
-                    // tick, so +360s and +600s are the earliest instants that can observe it at all.
-                    // Checked before any sleeping so a mis-provisioned window fails fast instead of after 13 minutes.
-                    require(idleSeconds == 780, "extended closed window requires the 780s sampler cohort");
-                    for (int[] point : new int[][]{{360, 240_000}, {600, 240_000}}) {
-                        Thread.sleep(point[1]);
-                        String name = "closed" + point[0];
-                        observeOwnershipClosed(verifiedApp, frame, name, closedWeak);
-                        observeSoftCacheClosed(verifiedApp, frame, name);
-                        RESULT.setProperty("documentWeakClearedAt" + point[0], Boolean.toString(document.refersTo(null)));
-                        if (closedImageCohort != null) closedImageCohort.writeWeak(RESULT, "retain." + name);
-                    }
-                    RESULT.setProperty("closed.elapsedSeconds", "600");
-                    phase("closed.end");
-                } catch (Throwable problem) { failure.set(problem); }
-            }, "turboism-native-camera-workload");
+            Thread driver = new Thread(
+                    () -> {
+                        try {
+                            long waitUntil = System.nanoTime() + 15_000_000_000L;
+                            Path ready = home.resolve("state/texture-upload/memory/ready.properties");
+                            while (!Files.isRegularFile(ready) && System.nanoTime() < waitUntil) Thread.sleep(50);
+                            require(Files.isRegularFile(ready), "memory-ready marker absent");
+                            phase("idle.begin");
+                            Thread.sleep(30_000);
+                            ClosedHandles handles = cameraAndClose(verifiedApp, frame);
+                            WeakReference<?> document = handles.document();
+                            closedDocument = document;
+                            closedWeak = handles.pair();
+                            // Strong document/view/manager locals die with cameraAndClose; no heap walk or forced
+                            // collection.
+                            phase("closed.begin");
+                            Thread.sleep(120_000);
+                            observeOwnershipClosed(verifiedApp, frame, "closed120", closedWeak);
+                            observeSoftCacheClosed(verifiedApp, frame, "closed120");
+                            RESULT.setProperty("documentWeakCleared", Boolean.toString(document.refersTo(null)));
+                            if (closedImageCohort != null) closedImageCohort.writeWeak(RESULT, "retain.closed");
+                            NativeAtlasWorkflow.onEdt(() -> {
+                                Object app = verifiedApp
+                                        .getMethod("access$get_instance$cp")
+                                        .invoke(null);
+                                require(
+                                        ((List<?>) call(app, "getAllDocs")).isEmpty(),
+                                        "document reopened during closed window");
+                                return null;
+                            });
+                            // Extended closed window: the drain tick fires every 300s and archives at most one entry
+                            // per
+                            // tick, so +360s and +600s are the earliest instants that can observe it at all.
+                            // Checked before any sleeping so a mis-provisioned window fails fast instead of after 13
+                            // minutes.
+                            require(idleSeconds == 780, "extended closed window requires the 780s sampler cohort");
+                            for (int[] point : new int[][] {{360, 240_000}, {600, 240_000}}) {
+                                Thread.sleep(point[1]);
+                                String name = "closed" + point[0];
+                                observeOwnershipClosed(verifiedApp, frame, name, closedWeak);
+                                observeSoftCacheClosed(verifiedApp, frame, name);
+                                RESULT.setProperty(
+                                        "documentWeakClearedAt" + point[0], Boolean.toString(document.refersTo(null)));
+                                if (closedImageCohort != null) closedImageCohort.writeWeak(RESULT, "retain." + name);
+                            }
+                            RESULT.setProperty("closed.elapsedSeconds", "600");
+                            phase("closed.end");
+                        } catch (Throwable problem) {
+                            failure.set(problem);
+                        }
+                    },
+                    "turboism-native-camera-workload");
             driver.setDaemon(true);
             driver.start();
             NativeMemoryObservation.observe(home);
@@ -142,9 +164,12 @@ public final class NativeResourceHostAgent {
                 RESULT.setProperty("weakFinal.epochMillis", Long.toString(System.currentTimeMillis()));
             }
             if (closedImageCohort != null) closedImageCohort.writeWeak(RESULT, "retain.final");
-            RESULT.setProperty("retain.attributionStatus",
+            RESULT.setProperty(
+                    "retain.attributionStatus",
                     "COMPLETE".equals(RESULT.getProperty("retain.beforeZoom.status"))
-                    && "COMPLETE".equals(RESULT.getProperty("retain.beforeClose.status")) ? "COMPLETE" : "INCOMPLETE");
+                                    && "COMPLETE".equals(RESULT.getProperty("retain.beforeClose.status"))
+                            ? "COMPLETE"
+                            : "INCOMPLETE");
             if (closedWeak != null) {
                 observeOwnershipClosed(verifiedApp, frame, "closedFinal", closedWeak);
                 observeSoftCacheClosed(verifiedApp, frame, "closedFinal");
@@ -161,7 +186,10 @@ public final class NativeResourceHostAgent {
             RESULT.setProperty("softCache.attributionStatus", softCacheComplete ? "COMPLETE" : "INCOMPLETE");
             require(!driver.isAlive(), "workload exceeded bounded observation window");
             if (failure.get() != null) throw new IllegalStateException("native workload failed", failure.get());
-            if (recording != null) { recording.stop(); recording.dump(directory.resolve("profile.jfr")); }
+            if (recording != null) {
+                recording.stop();
+                recording.dump(directory.resolve("profile.jfr"));
+            }
             RESULT.setProperty("status", "PASS");
             store();
             SwingUtilities.invokeLater(() -> {
@@ -170,9 +198,13 @@ public final class NativeResourceHostAgent {
         } catch (Throwable problem) {
             Throwable root = problem;
             while (root.getCause() != null) root = root.getCause();
-            RESULT.setProperty("status", "FAIL"); RESULT.setProperty("failure", root.toString());
+            RESULT.setProperty("status", "FAIL");
+            RESULT.setProperty("failure", root.toString());
             root.printStackTrace(System.err);
-            try { store(); } catch (Exception ignored) { }
+            try {
+                store();
+            } catch (Exception ignored) {
+            }
         } finally {
             aborted = true;
             if (recording != null) recording.close();
@@ -183,13 +215,18 @@ public final class NativeResourceHostAgent {
         Object[] owned = (Object[]) NativeAtlasWorkflow.onEdt(() -> {
             Object app = appType.getMethod("access$get_instance$cp").invoke(null);
             Object doc = call(app, "getCurrentDoc"), view = call(app, "getCurrentViewContext");
-            require(((List<?>) call(app, "getAllDocs")).size() == 1 && doc != null && view != null, "normalization requires one task model");
-            require(call(doc, "getFile") instanceof java.io.File file && file.getName().equals(
-                    System.getProperty("turboism.validation.imageArchive.fixtureName")), "normalization file identity differs");
+            require(
+                    ((List<?>) call(app, "getAllDocs")).size() == 1 && doc != null && view != null,
+                    "normalization requires one task model");
+            require(
+                    call(doc, "getFile") instanceof java.io.File file
+                            && file.getName()
+                                    .equals(System.getProperty("turboism.validation.imageArchive.fixtureName")),
+                    "normalization file identity differs");
             require(!Boolean.TRUE.equals(call(doc, "isModifiedAfterSaving")), "refusing to normalize dirty document");
             checkIdentity(app, doc, view, frame);
             RESULT.setProperty("cameraScale.beforeNormalization", Float.toString(cameraScale(view)));
-            return new Object[]{app, doc, view, undoState(doc)};
+            return new Object[] {app, doc, view, undoState(doc)};
         });
         for (String command : List.of("command_zoomIn", "command_zoomOut")) {
             NativeAtlasWorkflow.onEdt(() -> {
@@ -201,7 +238,9 @@ public final class NativeResourceHostAgent {
         }
         NativeAtlasWorkflow.onEdt(() -> {
             checkIdentity(owned[0], owned[1], owned[2], frame);
-            require(owned[3].equals(undoState(owned[1])) && !Boolean.TRUE.equals(call(owned[1], "isModifiedAfterSaving")),
+            require(
+                    owned[3].equals(undoState(owned[1]))
+                            && !Boolean.TRUE.equals(call(owned[1], "isModifiedAfterSaving")),
                     "normalization changed authoring state");
             RESULT.setProperty("cameraScale.normalized", Float.toString(cameraScale(owned[2])));
             return null;
@@ -213,19 +252,32 @@ public final class NativeResourceHostAgent {
             Object app = appType.getMethod("access$get_instance$cp").invoke(null);
             Object doc = call(app, "getCurrentDoc"), view = call(app, "getCurrentViewContext");
             require(((List<?>) call(app, "getAllDocs")).size() == 1, "requires exactly one task document");
-            require(doc != null && doc.getClass().getName().equals("com.live2d.cubism.doc.modeling.CModelingDocument"), "not modeling document");
-            require(call(doc, "getFile") instanceof java.io.File file && file.getName().equals(
-                    System.getProperty("turboism.validation.imageArchive.fixtureName")), "active file identity differs");
+            require(
+                    doc != null && doc.getClass().getName().equals("com.live2d.cubism.doc.modeling.CModelingDocument"),
+                    "not modeling document");
+            require(
+                    call(doc, "getFile") instanceof java.io.File file
+                            && file.getName()
+                                    .equals(System.getProperty("turboism.validation.imageArchive.fixtureName")),
+                    "active file identity differs");
             require(!Boolean.TRUE.equals(call(doc, "isModifiedAfterSaving")), "task document is dirty before workload");
             require(view != null && call(view, "getDoc") == doc, "view/document mismatch");
             Object camera = call(call(view, "getCameraManager"), "getCameraWrapper");
-            return new Object[]{app, doc, view, ((Number) call(camera, "getCameraScale")).floatValue(), undoState(doc), cameraScale(view)};
+            return new Object[] {
+                app,
+                doc,
+                view,
+                ((Number) call(camera, "getCameraScale")).floatValue(),
+                undoState(doc),
+                cameraScale(view)
+            };
         });
         Object app = identity[0], doc = identity[1], view = identity[2];
         float originalCamera = (Float) identity[3], originalScale = (Float) identity[5];
         RESULT.setProperty("cameraScale.before", Float.toString(originalScale));
         NativeCloseOwnershipObservation.WeakPair handles = new NativeCloseOwnershipObservation.WeakPair(
-                new WeakReference<>(doc), new WeakReference<>(call(doc, "getModelSource")),
+                new WeakReference<>(doc),
+                new WeakReference<>(call(doc, "getModelSource")),
                 ((java.io.File) call(doc, "getFile")).getPath());
         phase("idle.end");
         softCacheCohort = observeImages(app, doc, view, frame, "beforeZoom");
@@ -249,7 +301,10 @@ public final class NativeResourceHostAgent {
                     checkIdentity(app, doc, view, frame);
                     return cameraScale(view);
                 });
-                require(Float.isFinite(after) && after > 0 && Float.floatToRawIntBits(before) != Float.floatToRawIntBits(after),
+                require(
+                        Float.isFinite(after)
+                                && after > 0
+                                && Float.floatToRawIntBits(before) != Float.floatToRawIntBits(after),
                         "native zoom did not change camera scale at action " + index);
                 RESULT.setProperty("zoom.completed", Integer.toString(index + 1));
             }
@@ -260,8 +315,10 @@ public final class NativeResourceHostAgent {
                 Object manager = call(view, "getCameraManager"), camera = call(manager, "getCameraWrapper");
                 camera.getClass().getMethod("setCameraScale", float.class).invoke(camera, originalCamera);
                 manager.getClass().getMethod("updateCamera", boolean.class).invoke(manager, true);
-                require(Float.floatToRawIntBits(((Number) call(camera, "getCameraScale")).floatValue())
-                        == Float.floatToRawIntBits(originalCamera), "raw camera scale not restored exactly");
+                require(
+                        Float.floatToRawIntBits(((Number) call(camera, "getCameraScale")).floatValue())
+                                == Float.floatToRawIntBits(originalCamera),
+                        "raw camera scale not restored exactly");
                 call(view, "repaintCanvas");
                 return null;
             });
@@ -271,7 +328,9 @@ public final class NativeResourceHostAgent {
             checkIdentity(app, doc, view, frame);
             float restored = cameraScale(view);
             RESULT.setProperty("cameraScale.restored", Float.toString(restored));
-            require(Float.floatToRawIntBits(restored) == Float.floatToRawIntBits(originalScale), "camera scale not restored exactly");
+            require(
+                    Float.floatToRawIntBits(restored) == Float.floatToRawIntBits(originalScale),
+                    "camera scale not restored exactly");
             require(identity[4].equals(undoState(doc)), "zoom changed Undo history");
             require(!Boolean.TRUE.equals(call(doc, "isModifiedAfterSaving")), "zoom dirtied document");
             RESULT.setProperty("dirtyAndUndoUnchanged", "true");
@@ -288,13 +347,16 @@ public final class NativeResourceHostAgent {
         NativeAtlasWorkflow.onEdt(() -> {
             checkIdentity(app, doc, view, frame);
             require(!Boolean.TRUE.equals(call(doc, "isModifiedAfterSaving")), "refusing to close dirty document");
-            appType.getMethod("command_close", Class.forName("com.live2d.cubism.doc.IDocument", false, appType.getClassLoader()))
+            appType.getMethod(
+                            "command_close",
+                            Class.forName("com.live2d.cubism.doc.IDocument", false, appType.getClassLoader()))
                     .invoke(app, doc);
             return null;
         });
         long until = System.nanoTime() + 15_000_000_000L;
         while (System.nanoTime() < until) {
-            if (Boolean.TRUE.equals(NativeAtlasWorkflow.onEdt(() -> ((List<?>) call(app, "getAllDocs")).isEmpty()))) return new ClosedHandles(weak, handles);
+            if (Boolean.TRUE.equals(NativeAtlasWorkflow.onEdt(() -> ((List<?>) call(app, "getAllDocs")).isEmpty())))
+                return new ClosedHandles(weak, handles);
             Thread.sleep(100);
         }
         throw new IllegalStateException("native document close did not complete");
@@ -304,61 +366,84 @@ public final class NativeResourceHostAgent {
             Object app, Object doc, Object view, Frame frame, String name) throws Exception {
         require(!aborted, "observer aborted; refusing image observation");
         phase("retain." + name + ".begin");
-        NativeImageRetainObservation.Snapshot snapshot = (NativeImageRetainObservation.Snapshot) NativeAtlasWorkflow.onEdt(() -> {
-            checkIdentity(app, doc, view, frame);
-            String undo = undoState(doc);
-            require(!Boolean.TRUE.equals(call(doc, "isModifiedAfterSaving")), "refusing observation of dirty document");
-            NativeImageRetainObservation.Snapshot captured = NativeImageRetainObservation.captureHost(doc, app.getClass());
-            checkIdentity(app, doc, view, frame);
-            require(undo.equals(undoState(doc)) && !Boolean.TRUE.equals(call(doc, "isModifiedAfterSaving")),
-                    "image observation changed authoring state");
-            return captured;
-        });
+        NativeImageRetainObservation.Snapshot snapshot =
+                (NativeImageRetainObservation.Snapshot) NativeAtlasWorkflow.onEdt(() -> {
+                    checkIdentity(app, doc, view, frame);
+                    String undo = undoState(doc);
+                    require(
+                            !Boolean.TRUE.equals(call(doc, "isModifiedAfterSaving")),
+                            "refusing observation of dirty document");
+                    NativeImageRetainObservation.Snapshot captured =
+                            NativeImageRetainObservation.captureHost(doc, app.getClass());
+                    checkIdentity(app, doc, view, frame);
+                    require(
+                            undo.equals(undoState(doc)) && !Boolean.TRUE.equals(call(doc, "isModifiedAfterSaving")),
+                            "image observation changed authoring state");
+                    return captured;
+                });
         snapshot.write(RESULT, "retain." + name);
         RESULT.setProperty("retain.hostJarSha256", HOST_SHA);
         phase("retain." + name + ".end");
         return snapshot;
     }
 
-    private record ClosedHandles(WeakReference<?> document, NativeCloseOwnershipObservation.WeakPair pair) { }
+    private record ClosedHandles(WeakReference<?> document, NativeCloseOwnershipObservation.WeakPair pair) {}
 
-    private static void observeOwnershipOpen(Object app, Class<?> verifiedApp, Object doc, Object view, Frame frame,
-                                             String name, NativeCloseOwnershipObservation.WeakPair weak) throws Exception {
+    private static void observeOwnershipOpen(
+            Object app,
+            Class<?> verifiedApp,
+            Object doc,
+            Object view,
+            Frame frame,
+            String name,
+            NativeCloseOwnershipObservation.WeakPair weak)
+            throws Exception {
         require(!aborted, "observer aborted; refusing ownership observation");
         phase("ownership." + name + ".begin");
-        NativeCloseOwnershipObservation.Snapshot snapshot = (NativeCloseOwnershipObservation.Snapshot) NativeAtlasWorkflow.onEdt(() -> {
-            checkIdentity(app, doc, view, frame);
-            String undo = undoState(doc);
-            require(!Boolean.TRUE.equals(call(doc, "isModifiedAfterSaving")), "refusing observation of dirty document");
-            NativeCloseOwnershipObservation.Snapshot captured = NativeCloseOwnershipObservation.captureHost(app, verifiedApp, weak);
-            checkIdentity(app, doc, view, frame);
-            require(undo.equals(undoState(doc)) && !Boolean.TRUE.equals(call(doc, "isModifiedAfterSaving")),
-                    "ownership observation changed authoring state");
-            auditStaticRoots(app, verifiedApp, weak, name);
-            return captured;
-        });
+        NativeCloseOwnershipObservation.Snapshot snapshot =
+                (NativeCloseOwnershipObservation.Snapshot) NativeAtlasWorkflow.onEdt(() -> {
+                    checkIdentity(app, doc, view, frame);
+                    String undo = undoState(doc);
+                    require(
+                            !Boolean.TRUE.equals(call(doc, "isModifiedAfterSaving")),
+                            "refusing observation of dirty document");
+                    NativeCloseOwnershipObservation.Snapshot captured =
+                            NativeCloseOwnershipObservation.captureHost(app, verifiedApp, weak);
+                    checkIdentity(app, doc, view, frame);
+                    require(
+                            undo.equals(undoState(doc)) && !Boolean.TRUE.equals(call(doc, "isModifiedAfterSaving")),
+                            "ownership observation changed authoring state");
+                    auditStaticRoots(app, verifiedApp, weak, name);
+                    return captured;
+                });
         snapshot.write(RESULT, "ownership." + name);
         phase("ownership." + name + ".end");
     }
 
-    private static void observeOwnershipClosed(Class<?> verifiedApp, Frame frame, String name,
-                                               NativeCloseOwnershipObservation.WeakPair weak) throws Exception {
+    private static void observeOwnershipClosed(
+            Class<?> verifiedApp, Frame frame, String name, NativeCloseOwnershipObservation.WeakPair weak)
+            throws Exception {
         require(!aborted, "observer aborted; refusing ownership observation");
         phase("ownership." + name + ".begin");
-        NativeCloseOwnershipObservation.Snapshot snapshot = (NativeCloseOwnershipObservation.Snapshot) NativeAtlasWorkflow.onEdt(() -> {
-            require(frame.isVisible(), "task window absent during closed ownership observation");
-            Object app = verifiedApp.getMethod("access$get_instance$cp").invoke(null);
-            require(((List<?>) call(app, "getAllDocs")).isEmpty(), "document reopened before closed ownership observation");
-            NativeCloseOwnershipObservation.Snapshot captured = NativeCloseOwnershipObservation.captureHost(app, verifiedApp, weak);
-            auditStaticRoots(app, verifiedApp, weak, name);
-            return captured;
-        });
+        NativeCloseOwnershipObservation.Snapshot snapshot =
+                (NativeCloseOwnershipObservation.Snapshot) NativeAtlasWorkflow.onEdt(() -> {
+                    require(frame.isVisible(), "task window absent during closed ownership observation");
+                    Object app = verifiedApp.getMethod("access$get_instance$cp").invoke(null);
+                    require(
+                            ((List<?>) call(app, "getAllDocs")).isEmpty(),
+                            "document reopened before closed ownership observation");
+                    NativeCloseOwnershipObservation.Snapshot captured =
+                            NativeCloseOwnershipObservation.captureHost(app, verifiedApp, weak);
+                    auditStaticRoots(app, verifiedApp, weak, name);
+                    return captured;
+                });
         snapshot.write(RESULT, "ownership." + name);
         phase("ownership." + name + ".end");
     }
 
     /** Runs after the ownership and static-root captures of the same phase. */
-    private static void observeSoftCache(Object app, Object doc, Object view, Frame frame, String name) throws Exception {
+    private static void observeSoftCache(Object app, Object doc, Object view, Frame frame, String name)
+            throws Exception {
         require(!aborted, "observer aborted; refusing soft cache observation");
         phase("softCache." + name + ".begin");
         NativeSoftCacheObservation.Result result = (NativeSoftCacheObservation.Result) NativeAtlasWorkflow.onEdt(() -> {
@@ -375,7 +460,9 @@ public final class NativeResourceHostAgent {
         NativeSoftCacheObservation.Result result = (NativeSoftCacheObservation.Result) NativeAtlasWorkflow.onEdt(() -> {
             require(frame.isVisible(), "task window absent during closed soft cache observation");
             Object app = verifiedApp.getMethod("access$get_instance$cp").invoke(null);
-            require(((List<?>) call(app, "getAllDocs")).isEmpty(), "document reopened before closed soft cache observation");
+            require(
+                    ((List<?>) call(app, "getAllDocs")).isEmpty(),
+                    "document reopened before closed soft cache observation");
             return NativeSoftCacheObservation.auditHost(verifiedApp, retainedCohort());
         });
         result.write(RESULT, "softCache." + name);
@@ -389,29 +476,47 @@ public final class NativeResourceHostAgent {
     }
 
     /** Runs after the ownership capture of the same phase so that any class initialization cannot affect it. */
-    private static void auditStaticRoots(Object app, Class<?> verifiedApp, NativeCloseOwnershipObservation.WeakPair weak,
-                                         String name) {
+    private static void auditStaticRoots(
+            Object app, Class<?> verifiedApp, NativeCloseOwnershipObservation.WeakPair weak, String name) {
         NativeStaticRootAudit.Result audited = NativeStaticRootAudit.auditHost(app, verifiedApp, weak);
         audited.write(RESULT, "staticRoots." + name);
     }
 
     private static void checkIdentity(Object app, Object doc, Object view, Frame frame) throws Exception {
-        require(frame.isVisible() && call(app, "getCurrentDoc") == doc && call(app, "getCurrentViewContext") == view,
+        require(
+                frame.isVisible() && call(app, "getCurrentDoc") == doc && call(app, "getCurrentViewContext") == view,
                 "task document/view identity changed");
     }
+
     private static float cameraScale(Object view) throws Exception {
         return ((Number) call(call(view, "getCameraManager"), "getCameraScale")).floatValue();
     }
+
     private static String undoState(Object doc) throws Exception {
         Object undo = call(doc, "getUndoManager");
-        return call(undo, "getCurrentPos") + ":" + ((List<?>) call(undo, "getUndoList")).size() + ":" + call(undo, "getEditCount");
+        return call(undo, "getCurrentPos") + ":" + ((List<?>) call(undo, "getUndoList")).size() + ":"
+                + call(undo, "getEditCount");
     }
-    private static Object call(Object target, String method) throws Exception { return target.getClass().getMethod(method).invoke(target); }
-    private static void require(boolean valid, String message) { if (!valid) throw new IllegalStateException(message); }
-    private static void phase(String name) throws Exception { RESULT.setProperty(name + ".epochMillis", Long.toString(System.currentTimeMillis())); store(); }
+
+    private static Object call(Object target, String method) throws Exception {
+        return target.getClass().getMethod(method).invoke(target);
+    }
+
+    private static void require(boolean valid, String message) {
+        if (!valid) throw new IllegalStateException(message);
+    }
+
+    private static void phase(String name) throws Exception {
+        RESULT.setProperty(name + ".epochMillis", Long.toString(System.currentTimeMillis()));
+        store();
+    }
+
     private static void store() throws Exception {
         Path temporary = directory.resolve("result.tmp");
-        try (var out = Files.newOutputStream(temporary)) { RESULT.store(out, "native resource workload; measurements are not optimization claims"); }
-        Files.move(temporary, directory.resolve("result.properties"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        try (var out = Files.newOutputStream(temporary)) {
+            RESULT.store(out, "native resource workload; measurements are not optimization claims");
+        }
+        Files.move(
+                temporary, directory.resolve("result.properties"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
     }
 }

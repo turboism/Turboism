@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Verify a signed Plugin Directory catalog against one release plan."""
+
 from __future__ import annotations
 
 import argparse
@@ -35,10 +36,18 @@ def parser() -> argparse.ArgumentParser:
     root.add_argument("--verifier-repo", required=True, type=Path)
     root.add_argument("--catalog-url", default=CATALOG_URL)
     root.add_argument("--signature-url", default=SIGNATURE_URL)
-    root.add_argument("--timeout", type=float, default=0.0,
-                      help="poll with backoff up to this many seconds (default: 0, single attempt)")
-    root.add_argument("--poll-interval", type=float, default=5.0,
-                      help="initial backoff interval in seconds when --timeout > 0 (default: 5)")
+    root.add_argument(
+        "--timeout",
+        type=float,
+        default=0.0,
+        help="poll with backoff up to this many seconds (default: 0, single attempt)",
+    )
+    root.add_argument(
+        "--poll-interval",
+        type=float,
+        default=5.0,
+        help="initial backoff interval in seconds when --timeout > 0 (default: 5)",
+    )
     root.add_argument("--output", type=Path)
     return root
 
@@ -53,13 +62,15 @@ def load_expected_candidates(path: Path) -> list[dict[str, Any]]:
         for item in artifacts:
             if not isinstance(item, dict) or not isinstance(item.get("descriptor"), dict):
                 raise ReleaseError("market release artifact lacks descriptor metadata")
-            expected.append({
-                "id": item["descriptor"].get("id"),
-                "version": item["descriptor"].get("version"),
-                "jarSha256": item.get("sha256"),
-                "jarSize": item.get("size"),
-                "descriptorSha256": item.get("descriptorSha256"),
-            })
+            expected.append(
+                {
+                    "id": item["descriptor"].get("id"),
+                    "version": item["descriptor"].get("version"),
+                    "jarSha256": item.get("sha256"),
+                    "jarSize": item.get("size"),
+                    "descriptorSha256": item.get("descriptorSha256"),
+                }
+            )
         return expected
     plan = read_document(path, "plan")
     expected = plan.get("plugins", {}).get("expectedCandidates")
@@ -140,7 +151,12 @@ def main(argv=None) -> int:
             args.timeout,
             args.poll_interval,
         )
-        encoded = json.dumps(output, ensure_ascii=False, allow_nan=False, separators=(",", ":"), sort_keys=True) + "\n"
+        encoded = (
+            json.dumps(
+                output, ensure_ascii=False, allow_nan=False, separators=(",", ":"), sort_keys=True
+            )
+            + "\n"
+        )
         if args.output:
             args.output.resolve().parent.mkdir(parents=True, exist_ok=True)
             args.output.resolve().write_text(encoded, encoding="utf-8")
@@ -154,7 +170,12 @@ def main(argv=None) -> int:
 
 def fetch(url: str, accept: str) -> bytes:
     parsed = urllib.parse.urlsplit(url)
-    if parsed.scheme != "https" or parsed.hostname != "plugin.turboism.dev" or parsed.query or parsed.fragment:
+    if (
+        parsed.scheme != "https"
+        or parsed.hostname != "plugin.turboism.dev"
+        or parsed.query
+        or parsed.fragment
+    ):
         raise ReleaseError(f"untrusted Plugin Directory URL: {url}")
     request = urllib.request.Request(url, headers={"Accept": accept, "Accept-Encoding": "identity"})
     try:
@@ -186,10 +207,14 @@ def verify_signature(repo: Path, catalog: bytes, signature: bytes) -> None:
         signature_path.write_bytes(signature)
         completed = subprocess.run(
             [
-                "node", str(verifier),
-                "--catalog", str(catalog_path),
-                "--sig", str(signature_path),
-                "--keys", str(keys),
+                "node",
+                str(verifier),
+                "--catalog",
+                str(catalog_path),
+                "--sig",
+                str(signature_path),
+                "--keys",
+                str(keys),
                 "--require-production",
                 "--quiet",
             ],
@@ -204,7 +229,9 @@ def verify_signature(repo: Path, catalog: bytes, signature: bytes) -> None:
 
 def parse_object(data: bytes, label: str) -> dict[str, Any]:
     try:
-        value = json.loads(data.decode("utf-8", errors="strict"), object_pairs_hook=reject_duplicates)
+        value = json.loads(
+            data.decode("utf-8", errors="strict"), object_pairs_hook=reject_duplicates
+        )
     except (UnicodeDecodeError, json.JSONDecodeError, ReleaseError) as failure:
         raise ReleaseError(f"cannot parse {label}: {failure}") from failure
     if not isinstance(value, dict):
@@ -235,11 +262,19 @@ def generation(catalog: dict[str, Any]) -> int:
 
 def verify_expected(catalog: dict[str, Any], expected: list[Any]) -> list[dict[str, Any]]:
     plugins = catalog.get("plugins")
-    if catalog.get("format") != "turboism.plugin.catalog" or catalog.get("schemaVersion") != 2 or not isinstance(plugins, list):
+    if (
+        catalog.get("format") != "turboism.plugin.catalog"
+        or catalog.get("schemaVersion") != 2
+        or not isinstance(plugins, list)
+    ):
         raise ReleaseError("verified document is not a Plugin Directory catalog v2")
     by_id = {}
     for plugin in plugins:
-        if not isinstance(plugin, dict) or not isinstance(plugin.get("id"), str) or plugin["id"] in by_id:
+        if (
+            not isinstance(plugin, dict)
+            or not isinstance(plugin.get("id"), str)
+            or plugin["id"] in by_id
+        ):
             raise ReleaseError("catalog contains malformed or duplicate plugin identities")
         by_id[plugin["id"]] = plugin
     verified = []
@@ -251,53 +286,95 @@ def verify_expected(catalog: dict[str, Any], expected: list[Any]) -> list[dict[s
         jar_hash = item.get("jarSha256")
         jar_size = item.get("jarSize")
         descriptor_hash = item.get("descriptorSha256")
-        if not isinstance(plugin_id, str) or not plugin_id or not isinstance(version, str) or not version:
+        if (
+            not isinstance(plugin_id, str)
+            or not plugin_id
+            or not isinstance(version, str)
+            or not version
+        ):
             raise ReleaseError("expected plugin candidate lacks id/version")
         if not isinstance(jar_hash, str) or not SHA256.fullmatch(jar_hash):
             raise ReleaseError(f"expected plugin {plugin_id}@{version} lacks a valid JAR hash")
         if not isinstance(jar_size, int) or isinstance(jar_size, bool) or jar_size < 1:
             raise ReleaseError(f"expected plugin {plugin_id}@{version} lacks a valid JAR size")
         if not isinstance(descriptor_hash, str) or not SHA256.fullmatch(descriptor_hash):
-            raise ReleaseError(f"expected plugin {plugin_id}@{version} lacks a valid descriptor hash")
+            raise ReleaseError(
+                f"expected plugin {plugin_id}@{version} lacks a valid descriptor hash"
+            )
         plugin = by_id.get(plugin_id)
         releases = plugin.get("releases") if isinstance(plugin, dict) else None
-        matches = [release for release in releases or [] if isinstance(release, dict) and release.get("version") == version]
+        matches = [
+            release
+            for release in releases or []
+            if isinstance(release, dict) and release.get("version") == version
+        ]
         if len(matches) != 1:
-            raise ReleaseError(f"catalog must contain exactly one release for {plugin_id}@{version}")
+            raise ReleaseError(
+                f"catalog must contain exactly one release for {plugin_id}@{version}"
+            )
         release = matches[0]
         artifact = release.get("artifact")
         if not isinstance(artifact, dict):
             raise ReleaseError(f"catalog release {plugin_id}@{version} lacks artifact metadata")
-        if artifact.get("sha256") != jar_hash or artifact.get("descriptorSha256") != descriptor_hash or artifact.get("size") != jar_size:
-            raise ReleaseError(f"catalog release {plugin_id}@{version} does not match the planned bytes")
+        if (
+            artifact.get("sha256") != jar_hash
+            or artifact.get("descriptorSha256") != descriptor_hash
+            or artifact.get("size") != jar_size
+        ):
+            raise ReleaseError(
+                f"catalog release {plugin_id}@{version} does not match the planned bytes"
+            )
         url = artifact.get("url")
         if not isinstance(url, str):
             raise ReleaseError(f"catalog release {plugin_id}@{version} lacks an artifact URL")
         parsed = urllib.parse.urlsplit(url)
-        if parsed.scheme != "https" or parsed.hostname != ALLOWED_ARTIFACT_HOST or parsed.query or parsed.fragment:
-            raise ReleaseError(f"catalog release {plugin_id}@{version} has an untrusted artifact URL")
+        if (
+            parsed.scheme != "https"
+            or parsed.hostname != ALLOWED_ARTIFACT_HOST
+            or parsed.query
+            or parsed.fragment
+        ):
+            raise ReleaseError(
+                f"catalog release {plugin_id}@{version} has an untrusted artifact URL"
+            )
         data = download_artifact(url, jar_size)
         if hashlib.sha256(data).hexdigest() != jar_hash:
-            raise ReleaseError(f"downloaded catalog release {plugin_id}@{version} has the wrong SHA-256")
+            raise ReleaseError(
+                f"downloaded catalog release {plugin_id}@{version} has the wrong SHA-256"
+            )
         try:
             import io
+
             with zipfile.ZipFile(io.BytesIO(data)) as archive:
                 descriptor = archive.read("META-INF/turboism/plugin.json")
-            descriptor_document = parse_object(descriptor, f"plugin descriptor for {plugin_id}@{version}")
+            descriptor_document = parse_object(
+                descriptor, f"plugin descriptor for {plugin_id}@{version}"
+            )
         except (KeyError, OSError, zipfile.BadZipFile) as failure:
-            raise ReleaseError(f"cannot inspect downloaded plugin {plugin_id}@{version}: {failure}") from failure
+            raise ReleaseError(
+                f"cannot inspect downloaded plugin {plugin_id}@{version}: {failure}"
+            ) from failure
         if hashlib.sha256(descriptor).hexdigest() != descriptor_hash:
-            raise ReleaseError(f"downloaded plugin {plugin_id}@{version} has the wrong descriptor SHA-256")
-        if descriptor_document.get("id") != plugin_id or descriptor_document.get("version") != version:
-            raise ReleaseError(f"downloaded plugin {plugin_id}@{version} descriptor identity differs")
-        verified.append({
-            "id": plugin_id,
-            "version": version,
-            "jarSha256": jar_hash,
-            "jarSize": jar_size,
-            "descriptorSha256": descriptor_hash,
-            "url": url,
-        })
+            raise ReleaseError(
+                f"downloaded plugin {plugin_id}@{version} has the wrong descriptor SHA-256"
+            )
+        if (
+            descriptor_document.get("id") != plugin_id
+            or descriptor_document.get("version") != version
+        ):
+            raise ReleaseError(
+                f"downloaded plugin {plugin_id}@{version} descriptor identity differs"
+            )
+        verified.append(
+            {
+                "id": plugin_id,
+                "version": version,
+                "jarSha256": jar_hash,
+                "jarSize": jar_size,
+                "descriptorSha256": descriptor_hash,
+                "url": url,
+            }
+        )
     return verified
 
 
@@ -314,7 +391,9 @@ def download_artifact(url: str, size: int) -> bytes:
         with urllib.request.urlopen(request, timeout=60) as response:
             data = response.read(size + 1)
     except (OSError, urllib.error.URLError) as failure:
-        raise ReleaseError(f"cannot download published plugin artifact {url}: {failure}") from failure
+        raise ReleaseError(
+            f"cannot download published plugin artifact {url}: {failure}"
+        ) from failure
     if len(data) != size:
         raise ReleaseError(f"published plugin artifact {url} has size {len(data)}, expected {size}")
     return data

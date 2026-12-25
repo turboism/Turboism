@@ -1,4 +1,5 @@
 """Display allocation, Xvfb process supervision, session checks and module loading."""
+
 from __future__ import annotations
 
 import importlib.util
@@ -52,8 +53,11 @@ def spawn_xvfb(display: str) -> subprocess.Popen | None:
     try:
         process = subprocess.Popen(
             ["Xvfb", display, "-screen", "0", "1920x1080x24", "-nolisten", "tcp"],
-            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL, start_new_session=True)
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
     except OSError:
         return None
     deadline = time.monotonic() + 5.0
@@ -123,12 +127,12 @@ def task_owned_session(command: bytes, environ: bytes, owned_markers: set[str]) 
     """A foreign-looking session is task-owned only when a live attempt's
     run_id is embedded in its cmdline or environment (task dirs and WINEPREFIX
     both embed the queue-<uuid> run_id)."""
-    return any(marker.encode() in command or marker.encode() in environ
-               for marker in owned_markers)
+    return any(marker.encode() in command or marker.encode() in environ for marker in owned_markers)
 
 
-def external_sessions(owned_markers: set[str] | frozenset[str] = frozenset(),
-                      proc_root: Path = Path("/proc")) -> list[int]:
+def external_sessions(
+    owned_markers: set[str] | frozenset[str] = frozenset(), proc_root: Path = Path("/proc")
+) -> list[int]:
     """Read-only conservative check; never kill or adopt an unknown session."""
     # A host without /proc (native Windows) cannot host a Cubism session the
     # queue would recognize, so there is nothing foreign to report. Unit tests
@@ -162,8 +166,12 @@ def external_sessions(owned_markers: set[str] | frozenset[str] = frozenset(),
 def scope_identity(raw: dict[str, Any]) -> dict[str, Any]:
     # Containment metadata also records gid and serializes kernel ticks as text.
     # Project only the queue's exact PID-lifetime identity fields.
-    return {"pid": int(raw["pid"]), "startTicks": int(raw["startTicks"]),
-            "bootId": raw["bootId"], "uid": int(raw["uid"])}
+    return {
+        "pid": int(raw["pid"]),
+        "startTicks": int(raw["startTicks"]),
+        "bootId": raw["bootId"],
+        "uid": int(raw["uid"]),
+    }
 
 
 def snapshot_module(prepared_root: Path, name: str) -> Any:

@@ -20,8 +20,14 @@ import javax.swing.SwingUtilities;
  * hashCode or toString. Only scalars leave the capture frame.
  */
 final class NativeCloseOwnershipObservation {
-    private static final String[] COUNT_KEYS = {"registryEntries", "nullEntries", "historySize", "historyNullViews",
-            "historyViewsWithDocument", "historyViewsReferringToDocument"};
+    private static final String[] COUNT_KEYS = {
+        "registryEntries",
+        "nullEntries",
+        "historySize",
+        "historyNullViews",
+        "historyViewsWithDocument",
+        "historyViewsReferringToDocument"
+    };
     private static final int REFERRER_CLASS_LIMIT = 32;
     private static final int REFERRER_TEXT_LIMIT = 512;
 
@@ -44,10 +50,21 @@ final class NativeCloseOwnershipObservation {
             return (WeakReference<Object>) reference;
         }
 
-        boolean documentCleared() { return document.refersTo(null); }
-        boolean sourceCleared() { return source.refersTo(null); }
-        boolean documentIs(Object candidate) { return candidate != null && document.refersTo(candidate); }
-        boolean sourceIs(Object candidate) { return candidate != null && source.refersTo(candidate); }
+        boolean documentCleared() {
+            return document.refersTo(null);
+        }
+
+        boolean sourceCleared() {
+            return source.refersTo(null);
+        }
+
+        boolean documentIs(Object candidate) {
+            return candidate != null && document.refersTo(candidate);
+        }
+
+        boolean sourceIs(Object candidate) {
+            return candidate != null && source.refersTo(candidate);
+        }
     }
 
     /** Only scalars escape capture; counters stay staged until the whole capture completed. */
@@ -91,7 +108,14 @@ final class NativeCloseOwnershipObservation {
     /** Package-private synthetic layout injection only; no alternate CLI or production host routing. */
     static final class Layout {
         final Class<?> registry, entry, controller, view;
-        final Method entries, entryFile, entryPayload, entryLoaded, entryReferrers, currentDoc, currentView, viewDocument;
+        final Method entries,
+                entryFile,
+                entryPayload,
+                entryLoaded,
+                entryReferrers,
+                currentDoc,
+                currentView,
+                viewDocument;
         final Field history;
 
         Layout(Class<?> registry, Class<?> entry, Class<?> controller, Class<?> view)
@@ -111,7 +135,8 @@ final class NativeCloseOwnershipObservation {
             history = field(controller, "viewContextHistory", ArrayList.class);
         }
 
-        private static Method method(Class<?> owner, String name, Class<?> expected) throws ReflectiveOperationException {
+        private static Method method(Class<?> owner, String name, Class<?> expected)
+                throws ReflectiveOperationException {
             Method method = owner.getMethod(name);
             Class<?> actual = method.getReturnType();
             boolean shaped = method.getParameterCount() == 0 && !Modifier.isStatic(method.getModifiers());
@@ -152,17 +177,19 @@ final class NativeCloseOwnershipObservation {
             Class<?> view = Class.forName("com.live2d.cubism.view.context.CEViewContext", false, loader);
             var origin = verifiedHost.getProtectionDomain().getCodeSource();
             if (verifiedHost.getClassLoader() != loader
-                    || !sameCodeSource(origin, controller.getClass().getProtectionDomain().getCodeSource())) {
+                    || !sameCodeSource(
+                            origin, controller.getClass().getProtectionDomain().getCodeSource())) {
                 throw new ClassNotFoundException("verified host origin mismatch");
             }
-            for (Class<?> type : new Class<?>[]{registry, entry, view}) {
+            for (Class<?> type : new Class<?>[] {registry, entry, view}) {
                 if (type.getClassLoader() != loader
                         || !sameCodeSource(origin, type.getProtectionDomain().getCodeSource())) {
                     throw new ClassNotFoundException("origin mismatch");
                 }
             }
             Field singleton = registry.getDeclaredField("a");
-            if (!Modifier.isStatic(singleton.getModifiers()) || singleton.getType() != registry
+            if (!Modifier.isStatic(singleton.getModifiers())
+                    || singleton.getType() != registry
                     || !singleton.trySetAccessible()) {
                 throw new NoSuchFieldException("unsupported registry singleton shape");
             }
@@ -172,7 +199,8 @@ final class NativeCloseOwnershipObservation {
             }
             Layout layout = new Layout(registry, entry, controller.getClass(), view);
             long remaining = Math.max(0, 250_000_000L - (System.nanoTime() - start));
-            result = capture(instance, controller, layout, weak, new Limits(4096, 4096, 16384, remaining), System::nanoTime);
+            result = capture(
+                    instance, controller, layout, weak, new Limits(4096, 4096, 16384, remaining), System::nanoTime);
         } catch (ReflectiveOperationException | SecurityException problem) {
             result = new Snapshot();
             result.values.setProperty("status", "UNSUPPORTED");
@@ -185,7 +213,11 @@ final class NativeCloseOwnershipObservation {
     private static final class Stop extends RuntimeException {
         final String status, reason;
 
-        Stop(String status, String reason) { super(reason, null, false, false); this.status = status; this.reason = reason; }
+        Stop(String status, String reason) {
+            super(reason, null, false, false);
+            this.status = status;
+            this.reason = reason;
+        }
     }
 
     private static void unsupported(boolean valid) {
@@ -206,9 +238,15 @@ final class NativeCloseOwnershipObservation {
         final long start;
         int referrers;
 
-        Budget(Limits limits, LongSupplier clock) { this.limits = limits; this.clock = clock; start = clock.getAsLong(); }
+        Budget(Limits limits, LongSupplier clock) {
+            this.limits = limits;
+            this.clock = clock;
+            start = clock.getAsLong();
+        }
 
-        void tick() { limit(clock.getAsLong() - start < limits.durationNs(), "time-limit"); }
+        void tick() {
+            limit(clock.getAsLong() - start < limits.durationNs(), "time-limit");
+        }
     }
 
     private static Object read(Field field, Object target, Budget budget) throws IllegalAccessException {
@@ -231,7 +269,10 @@ final class NativeCloseOwnershipObservation {
         int size = list.size();
         limit(size <= maximum, reason);
         Object[] result = new Object[size];
-        for (int i = 0; i < size; i++) { budget.tick(); result[i] = list.get(i); }
+        for (int i = 0; i < size; i++) {
+            budget.tick();
+            result[i] = list.get(i);
+        }
         verify(list, result, budget);
         return result;
     }
@@ -239,12 +280,15 @@ final class NativeCloseOwnershipObservation {
     private static void verify(List<?> list, Object[] values, Budget budget) {
         budget.tick();
         stable(list.size() == values.length);
-        for (int i = 0; i < values.length; i++) { budget.tick(); stable(list.get(i) == values[i]); }
+        for (int i = 0; i < values.length; i++) {
+            budget.tick();
+            stable(list.get(i) == values[i]);
+        }
         stable(list.size() == values.length);
     }
 
-    static Snapshot capture(Object registry, Object controller, Layout layout, WeakPair weak, Limits limits,
-                            LongSupplier clock) {
+    static Snapshot capture(
+            Object registry, Object controller, Layout layout, WeakPair weak, Limits limits, LongSupplier clock) {
         Snapshot result = new Snapshot();
         Budget budget = new Budget(limits, clock);
         try {
@@ -281,7 +325,10 @@ final class NativeCloseOwnershipObservation {
         Object matched = null;
         for (Object entry : observed) {
             budget.tick();
-            if (entry == null) { result.add("nullEntries", 1); continue; }
+            if (entry == null) {
+                result.add("nullEntries", 1);
+                continue;
+            }
             unsupported(layout.entry.isInstance(entry));
             Object file = call(layout.entryFile, entry, budget);
             String path = file instanceof File candidate ? candidate.getPath() : null;
@@ -293,7 +340,8 @@ final class NativeCloseOwnershipObservation {
         stable(call(layout.entries, registry, budget) == entries);
         result.values.setProperty("fixtureEntryPresent", Boolean.toString(matched != null));
         if (matched == null) return;
-        result.values.setProperty("fixtureLoadedFlag", Boolean.toString((Boolean) call(layout.entryLoaded, matched, budget)));
+        result.values.setProperty(
+                "fixtureLoadedFlag", Boolean.toString((Boolean) call(layout.entryLoaded, matched, budget)));
         Object wrapper = call(layout.entryPayload, matched, budget);
         result.values.setProperty("fixtureWrapperPresent", Boolean.toString(wrapper != null));
         Method source = sourceAccessor(matched.getClass());
@@ -322,7 +370,8 @@ final class NativeCloseOwnershipObservation {
     private static Method sourceAccessor(Class<?> concrete) {
         try {
             Method method = concrete.getMethod("f");
-            boolean shaped = method.getParameterCount() == 0 && !Modifier.isStatic(method.getModifiers())
+            boolean shaped = method.getParameterCount() == 0
+                    && !Modifier.isStatic(method.getModifiers())
                     && method.getReturnType().getName().contentEquals("com.live2d.cubism.doc.model.CModelSource");
             return shaped ? method : null;
         } catch (NoSuchMethodException absent) {
@@ -332,15 +381,20 @@ final class NativeCloseOwnershipObservation {
 
     private static void scanController(Object controller, Layout layout, WeakPair weak, Budget budget, Snapshot result)
             throws ReflectiveOperationException {
-        result.values.setProperty("currentDocNull", Boolean.toString(call(layout.currentDoc, controller, budget) == null));
-        result.values.setProperty("currentViewNull", Boolean.toString(call(layout.currentView, controller, budget) == null));
+        result.values.setProperty(
+                "currentDocNull", Boolean.toString(call(layout.currentDoc, controller, budget) == null));
+        result.values.setProperty(
+                "currentViewNull", Boolean.toString(call(layout.currentView, controller, budget) == null));
         List<?> history = list(read(layout.history, controller, budget), List.class);
         Object[] observed = copy(history, budget.limits.views(), "history-limit", budget);
         result.add("historySize", observed.length);
         long referring = 0;
         for (Object view : observed) {
             budget.tick();
-            if (view == null) { result.add("historyNullViews", 1); continue; }
+            if (view == null) {
+                result.add("historyNullViews", 1);
+                continue;
+            }
             unsupported(layout.view.isInstance(view));
             Object document = call(layout.viewDocument, view, budget);
             if (document != null) result.add("historyViewsWithDocument", 1);

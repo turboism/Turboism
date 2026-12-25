@@ -61,9 +61,11 @@ final class ConfigMerge {
      * build wrote. Retention is exactly one file: a later normalization replaces it.
      */
     static final String CORRUPT_BACKUP_FILE = "config.json.corrupt.bak";
+
     static final String PLUGIN_JSON_ENTRY = "META-INF/turboism/plugin.json";
     /** Classpath location of the bundled retired-plugin manifest (packaging/retired-plugins.txt). */
     static final String RETIRED_PLUGINS_RESOURCE = "/turboism/retired-plugins.txt";
+
     private static final java.util.regex.Pattern RETIRED_ID =
             java.util.regex.Pattern.compile("dev\\.turboism\\.plugin\\.[a-z0-9-]+");
     /**
@@ -79,6 +81,7 @@ final class ConfigMerge {
      * guessing the authorization list.</p>
      */
     static final Set<String> RETIRED_PLUGIN_IDS = loadRetiredPluginIds();
+
     static final String INSTALLATION_STATE_FILE = "cubism-installations.json";
     static final String TEMPLATE_RESOURCE = "/turboism/config.template.json";
     private static final int MAX_INSTALLATIONS = 256;
@@ -87,8 +90,8 @@ final class ConfigMerge {
     private static final Pattern MANAGED_SHORTCUT = Pattern.compile(
             "^(?:Turboism_Cubism_5\\.[0-9]+(?:\\.[0-9]+)*_[\\p{L}\\p{Nd}._-]{1,48}-[0-9A-F]{12}(?:-D3D)?|Turboism Cubism 5\\.[0-9]+(?:\\.[0-9]+)* \\[[\\p{L}\\p{Nd}._ \\-]{1,48}-[0-9A-F]{12}\\](?: - D3D)?)\\.lnk$",
             Pattern.CASE_INSENSITIVE);
-    private static final Pattern CONFINED_BACKUP = Pattern.compile(
-            "(?i)^installer[\\\\/]shortcut-backups[\\\\/][0-9a-f]{64}\\.lnk$");
+    private static final Pattern CONFINED_BACKUP =
+            Pattern.compile("(?i)^installer[\\\\/]shortcut-backups[\\\\/][0-9a-f]{64}\\.lnk$");
 
     static final class ConfigException extends Exception {
         ConfigException(String message) {
@@ -100,8 +103,7 @@ final class ConfigMerge {
         }
     }
 
-    private ConfigMerge() {
-    }
+    private ConfigMerge() {}
 
     /**
      * Loads an existing config.json below {@code home}. Returns {@code null}
@@ -154,7 +156,8 @@ final class ConfigMerge {
      */
     static String decodeUtf8Strict(byte[] bytes) throws ConfigException {
         try {
-            return StandardCharsets.UTF_8.newDecoder()
+            return StandardCharsets.UTF_8
+                    .newDecoder()
                     .onMalformedInput(CodingErrorAction.REPORT)
                     .onUnmappableCharacter(CodingErrorAction.REPORT)
                     .decode(ByteBuffer.wrap(bytes))
@@ -174,8 +177,7 @@ final class ConfigMerge {
      * fails closed.
      */
     static byte[] readBounded(Path config) throws IOException, ConfigException {
-        try (FileChannel channel = FileChannel.open(
-                config, StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS)) {
+        try (FileChannel channel = FileChannel.open(config, StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS)) {
             ByteBuffer buffer = ByteBuffer.allocate((int) MAX_CONFIG_BYTES + 1);
             while (buffer.hasRemaining()) {
                 int n = channel.read(buffer);
@@ -226,8 +228,8 @@ final class ConfigMerge {
         try (java.util.stream.Stream<Path> stream = Files.list(plugins)) {
             entries = stream.sorted().toList();
         } catch (IOException e) {
-            System.out.println("Turboism: preserved plugin directory " + plugins
-                    + " (unreadable: " + e.getMessage() + "; nothing was deleted)");
+            System.out.println("Turboism: preserved plugin directory " + plugins + " (unreadable: " + e.getMessage()
+                    + "; nothing was deleted)");
             return;
         }
         for (Path entry : entries) {
@@ -250,8 +252,8 @@ final class ConfigMerge {
             }
             String id = embeddedPluginId(entry);
             if (id == null) {
-                System.out.println("Turboism: preserved " + entry
-                        + " (no readable retired plugin id in " + PLUGIN_JSON_ENTRY + ")");
+                System.out.println("Turboism: preserved " + entry + " (no readable retired plugin id in "
+                        + PLUGIN_JSON_ENTRY + ")");
                 continue;
             }
             if (!RETIRED_PLUGIN_IDS.contains(id)) {
@@ -298,7 +300,8 @@ final class ConfigMerge {
                 buffer.flip();
                 buffer.get(bytes);
             }
-            String text = StandardCharsets.UTF_8.newDecoder()
+            String text = StandardCharsets.UTF_8
+                    .newDecoder()
                     .onMalformedInput(CodingErrorAction.REPORT)
                     .onUnmappableCharacter(CodingErrorAction.REPORT)
                     .decode(ByteBuffer.wrap(bytes))
@@ -327,7 +330,8 @@ final class ConfigMerge {
                 removeEmptyBackupDirectories(home);
                 return true;
             }
-            if (Files.isSymbolicLink(state) || !Files.isRegularFile(state, LinkOption.NOFOLLOW_LINKS)
+            if (Files.isSymbolicLink(state)
+                    || !Files.isRegularFile(state, LinkOption.NOFOLLOW_LINKS)
                     || shortcutDirectory == null) {
                 return false;
             }
@@ -363,8 +367,8 @@ final class ConfigMerge {
                     }
                 }
                 boolean targetExists = Files.exists(target, LinkOption.NOFOLLOW_LINKS);
-                if (targetExists && (Files.isSymbolicLink(target)
-                        || !Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS))) {
+                if (targetExists
+                        && (Files.isSymbolicLink(target) || !Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS))) {
                     return false;
                 }
                 String current = targetExists ? sha256(target) : null;
@@ -378,8 +382,8 @@ final class ConfigMerge {
                 } else if (current.equalsIgnoreCase(takeover.originalSha256)) {
                     if (Files.exists(backup, LinkOption.NOFOLLOW_LINKS)
                             && (!Files.isRegularFile(backup, LinkOption.NOFOLLOW_LINKS)
-                            || Files.isSymbolicLink(backup)
-                            || !sha256(backup).equalsIgnoreCase(takeover.originalSha256))) {
+                                    || Files.isSymbolicLink(backup)
+                                    || !sha256(backup).equalsIgnoreCase(takeover.originalSha256))) {
                         return false;
                     }
                     plans.add(new RestorePlan(target, takeover.backupPath, false, takeover.originalSha256));
@@ -393,22 +397,26 @@ final class ConfigMerge {
             Map<String, String> hashes = new java.util.HashMap<>();
             for (ShortcutHash hash : managed.hashes) {
                 Path shortcut = Paths.get(hash.path).toAbsolutePath().normalize();
-                if (!isOwnedShortcut(hash.path, directory) || hashes.put(shortcut.toString().toUpperCase(Locale.ROOT), hash.sha256) != null) {
+                if (!isOwnedShortcut(hash.path, directory)
+                        || hashes.put(shortcut.toString().toUpperCase(Locale.ROOT), hash.sha256) != null) {
                     return false;
                 }
                 if (Files.exists(shortcut, LinkOption.NOFOLLOW_LINKS)
-                        && (Files.isSymbolicLink(shortcut) || !Files.isRegularFile(shortcut, LinkOption.NOFOLLOW_LINKS)
-                        || !sha256(shortcut).equalsIgnoreCase(hash.sha256))) {
+                        && (Files.isSymbolicLink(shortcut)
+                                || !Files.isRegularFile(shortcut, LinkOption.NOFOLLOW_LINKS)
+                                || !sha256(shortcut).equalsIgnoreCase(hash.sha256))) {
                     return false;
                 }
             }
             for (String raw : managed.shortcuts) {
                 Path shortcut = Paths.get(raw).toAbsolutePath().normalize();
-                if (!isOwnedShortcut(raw, directory) || hashes.containsKey(shortcut.toString().toUpperCase(Locale.ROOT))) {
+                if (!isOwnedShortcut(raw, directory)
+                        || hashes.containsKey(shortcut.toString().toUpperCase(Locale.ROOT))) {
                     continue;
                 }
                 if (Files.exists(shortcut, LinkOption.NOFOLLOW_LINKS)
-                        && (Files.isSymbolicLink(shortcut) || !Files.isRegularFile(shortcut, LinkOption.NOFOLLOW_LINKS))) {
+                        && (Files.isSymbolicLink(shortcut)
+                                || !Files.isRegularFile(shortcut, LinkOption.NOFOLLOW_LINKS))) {
                     return false;
                 }
             }
@@ -428,7 +436,8 @@ final class ConfigMerge {
                     return false;
                 }
                 Path backup = confinedBackup(home, plan.backupRelative);
-                if (Files.isSymbolicLink(backup) || !Files.isRegularFile(backup, LinkOption.NOFOLLOW_LINKS)
+                if (Files.isSymbolicLink(backup)
+                        || !Files.isRegularFile(backup, LinkOption.NOFOLLOW_LINKS)
                         || !sha256(backup).equalsIgnoreCase(plan.expected)) {
                     return false;
                 }
@@ -458,7 +467,8 @@ final class ConfigMerge {
                 }
                 Path backup = confinedBackup(home, takeover.backupPath);
                 if (Files.exists(backup, LinkOption.NOFOLLOW_LINKS)) {
-                    if (Files.isSymbolicLink(backup) || !Files.isRegularFile(backup, LinkOption.NOFOLLOW_LINKS)
+                    if (Files.isSymbolicLink(backup)
+                            || !Files.isRegularFile(backup, LinkOption.NOFOLLOW_LINKS)
                             || !sha256(backup).equalsIgnoreCase(takeover.originalSha256)) {
                         return false;
                     }
@@ -496,7 +506,16 @@ final class ConfigMerge {
         final String status;
 
         Takeover(Map<?, ?> record) throws ConfigException {
-            requireStateKeys(record, Set.of("shortcutPath", "backupPath", "originalSha256", "managedSha256", "root", "variant", "status"));
+            requireStateKeys(
+                    record,
+                    Set.of(
+                            "shortcutPath",
+                            "backupPath",
+                            "originalSha256",
+                            "managedSha256",
+                            "root",
+                            "variant",
+                            "status"));
             shortcutPath = stringField(record, "shortcutPath", MAX_STATE_FIELD_LENGTH);
             backupPath = stringField(record, "backupPath", MAX_STATE_FIELD_LENGTH);
             originalSha256 = hashField(record, "originalSha256", true);
@@ -504,7 +523,8 @@ final class ConfigMerge {
             root = stringField(record, "root", MAX_STATE_FIELD_LENGTH);
             variant = stringField(record, "variant", 16);
             status = stringField(record, "status", 16);
-            if (!Set.of("normal", "d3d").contains(variant) || !Set.of("pending", "active", "conflict").contains(status)
+            if (!Set.of("normal", "d3d").contains(variant)
+                    || !Set.of("pending", "active", "conflict").contains(status)
                     || ("active".equals(status) && managedSha256.isEmpty())) {
                 throw new ConfigException("invalid shortcut takeover record");
             }
@@ -552,7 +572,14 @@ final class ConfigMerge {
         }
         Map<?, ?> root = (Map<?, ?>) parsed;
         Set<String> required = Set.of("format", "schemaVersion", "installations", "managedShortcuts");
-        Set<String> allowed = Set.of("format", "schemaVersion", "installations", "managedShortcuts", "launchMode", "shortcutTakeovers", "managedShortcutHashes");
+        Set<String> allowed = Set.of(
+                "format",
+                "schemaVersion",
+                "installations",
+                "managedShortcuts",
+                "launchMode",
+                "shortcutTakeovers",
+                "managedShortcutHashes");
         if (!root.keySet().containsAll(required) || !allowed.containsAll(root.keySet())) {
             throw new ConfigException("unknown or missing managed state fields");
         }
@@ -562,7 +589,9 @@ final class ConfigMerge {
             throw new ConfigException("unsupported managed state schema");
         }
         Object mode = root.get("launchMode");
-        if (mode != null && (!(mode instanceof String) || !Set.of("independent", "takeover").contains(mode))) {
+        if (mode != null
+                && (!(mode instanceof String)
+                        || !Set.of("independent", "takeover").contains(mode))) {
             throw new ConfigException("invalid launch mode");
         }
         Object installationsValue = root.get("installations");
@@ -576,14 +605,21 @@ final class ConfigMerge {
             }
             Map<?, ?> entry = (Map<?, ?>) value;
             requireStateKeys(entry, Set.of("root", "version", "selected"));
-            if (!(entry.get("root") instanceof String) || !(entry.get("version") instanceof String)
+            if (!(entry.get("root") instanceof String)
+                    || !(entry.get("version") instanceof String)
                     || !(entry.get("selected") instanceof Boolean)) {
                 throw new ConfigException("invalid installation entry shape");
             }
             String rawRoot = (String) entry.get("root");
             String version = (String) entry.get("version");
-            if (rawRoot.isEmpty() || rawRoot.length() > MAX_STATE_FIELD_LENGTH || version.length() > 16
-                    || !roots.add(Paths.get(rawRoot).toAbsolutePath().normalize().toString().toUpperCase(Locale.ROOT))) {
+            if (rawRoot.isEmpty()
+                    || rawRoot.length() > MAX_STATE_FIELD_LENGTH
+                    || version.length() > 16
+                    || !roots.add(Paths.get(rawRoot)
+                            .toAbsolutePath()
+                            .normalize()
+                            .toString()
+                            .toUpperCase(Locale.ROOT))) {
                 throw new ConfigException("invalid installation entry bounds");
             }
         }
@@ -594,7 +630,9 @@ final class ConfigMerge {
         Set<String> seen = new HashSet<>();
         List<String> shortcuts = new ArrayList<>();
         for (Object value : (List<?>) shortcutsValue) {
-            if (!(value instanceof String) || ((String) value).isEmpty() || ((String) value).length() > MAX_STATE_FIELD_LENGTH
+            if (!(value instanceof String)
+                    || ((String) value).isEmpty()
+                    || ((String) value).length() > MAX_STATE_FIELD_LENGTH
                     || !isOwnedShortcut((String) value, directory)) {
                 throw new ConfigException("managed shortcut is outside the current-user Turboism directory");
             }
@@ -618,7 +656,8 @@ final class ConfigMerge {
                 requireStateKeys(record, Set.of("path", "sha256"));
                 String path = stringField(record, "path", MAX_STATE_FIELD_LENGTH);
                 String hash = hashField(record, "sha256", true);
-                if (!seen.contains(Paths.get(path).toAbsolutePath().normalize().toString().toUpperCase(Locale.ROOT))) {
+                if (!seen.contains(
+                        Paths.get(path).toAbsolutePath().normalize().toString().toUpperCase(Locale.ROOT))) {
                     throw new ConfigException("managed shortcut hash has no owned path");
                 }
                 hashes.add(new ShortcutHash(path, hash));
@@ -636,8 +675,19 @@ final class ConfigMerge {
                     throw new ConfigException("invalid shortcut takeover record");
                 }
                 Takeover takeover = new Takeover((Map<?, ?>) value);
-                if (!isTakeoverShortcut(Paths.get(takeover.shortcutPath).toAbsolutePath().normalize(), directory)
-                        || !confinedBackup(home, takeover.backupPath).toString().toUpperCase(Locale.ROOT).startsWith(home.toAbsolutePath().normalize().toString().toUpperCase(Locale.ROOT) + java.io.File.separator)) {
+                if (!isTakeoverShortcut(
+                                Paths.get(takeover.shortcutPath)
+                                        .toAbsolutePath()
+                                        .normalize(),
+                                directory)
+                        || !confinedBackup(home, takeover.backupPath)
+                                .toString()
+                                .toUpperCase(Locale.ROOT)
+                                .startsWith(home.toAbsolutePath()
+                                                .normalize()
+                                                .toString()
+                                                .toUpperCase(Locale.ROOT)
+                                        + java.io.File.separator)) {
                     throw new ConfigException("shortcut takeover path is outside an allowed boundary");
                 }
                 if (!takeoverPaths.add(takeover.shortcutPath.toUpperCase(Locale.ROOT))) {
@@ -662,7 +712,8 @@ final class ConfigMerge {
         if (value == null && !required) {
             return "";
         }
-        if (!(value instanceof String) || (!((String) value).isEmpty() && !((String) value).matches("(?i)[0-9a-f]{64}"))) {
+        if (!(value instanceof String)
+                || (!((String) value).isEmpty() && !((String) value).matches("(?i)[0-9a-f]{64}"))) {
             throw new ConfigException("invalid hash field: " + key);
         }
         if (required && ((String) value).isEmpty()) {
@@ -685,9 +736,12 @@ final class ConfigMerge {
             }
             Path normalized = path.toAbsolutePath().normalize();
             String expected = directory.toAbsolutePath().normalize().toString();
-            String actualParent = normalized.getParent() == null ? "" : normalized.getParent().toString();
+            String actualParent =
+                    normalized.getParent() == null ? "" : normalized.getParent().toString();
             return actualParent.equalsIgnoreCase(expected)
-                    && MANAGED_SHORTCUT.matcher(normalized.getFileName().toString()).matches();
+                    && MANAGED_SHORTCUT
+                            .matcher(normalized.getFileName().toString())
+                            .matches();
         } catch (RuntimeException failure) {
             return false;
         }
@@ -695,7 +749,8 @@ final class ConfigMerge {
 
     private static boolean isTakeoverShortcut(Path path, Path directory) {
         try {
-            if (!path.isAbsolute() || !path.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".lnk")) {
+            if (!path.isAbsolute()
+                    || !path.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".lnk")) {
                 return false;
             }
             List<Path> roots = new ArrayList<>();
@@ -705,21 +760,26 @@ final class ConfigMerge {
             }
             String appData = System.getenv("APPDATA");
             if (appData != null && !appData.isBlank()) {
-                roots.add(Paths.get(appData, "Microsoft", "Windows", "Start Menu", "Programs").toAbsolutePath().normalize());
+                roots.add(Paths.get(appData, "Microsoft", "Windows", "Start Menu", "Programs")
+                        .toAbsolutePath()
+                        .normalize());
             }
             String userProfile = System.getenv("USERPROFILE");
             if (userProfile != null && !userProfile.isBlank()) {
                 roots.add(Paths.get(userProfile, "Desktop").toAbsolutePath().normalize());
             }
-            roots.add(Paths.get(System.getProperty("user.home", ""), "Desktop").toAbsolutePath().normalize());
+            roots.add(Paths.get(System.getProperty("user.home", ""), "Desktop")
+                    .toAbsolutePath()
+                    .normalize());
             for (Path root : roots) {
                 Path normalizedRoot = root.normalize();
                 if (path.startsWith(normalizedRoot) && !path.equals(normalizedRoot)) {
                     Path cursor = path.getParent();
                     boolean safe = true;
                     while (cursor != null) {
-                        if (Files.isSymbolicLink(cursor) || (Files.exists(cursor, LinkOption.NOFOLLOW_LINKS)
-                                && !Files.isDirectory(cursor, LinkOption.NOFOLLOW_LINKS))) {
+                        if (Files.isSymbolicLink(cursor)
+                                || (Files.exists(cursor, LinkOption.NOFOLLOW_LINKS)
+                                        && !Files.isDirectory(cursor, LinkOption.NOFOLLOW_LINKS))) {
                             safe = false;
                             break;
                         }
@@ -750,7 +810,11 @@ final class ConfigMerge {
         }
         String[] parts = relative.replace('\\', '/').split("/");
         Path normalizedHome = home.toAbsolutePath().normalize();
-        Path path = normalizedHome.resolve(parts[0]).resolve(parts[1]).resolve(parts[2]).normalize();
+        Path path = normalizedHome
+                .resolve(parts[0])
+                .resolve(parts[1])
+                .resolve(parts[2])
+                .normalize();
         if (!path.startsWith(normalizedHome)) {
             throw new ConfigException("shortcut backup escapes Turboism home");
         }
@@ -766,8 +830,9 @@ final class ConfigMerge {
         Path normalizedHome = home.toAbsolutePath().normalize();
         Path installer = normalizedHome.resolve("installer").normalize();
         Path backups = installer.resolve("shortcut-backups").normalize();
-        for (Path path : new Path[]{normalizedHome, installer, backups}) {
-            if (Files.isSymbolicLink(path) || !Files.exists(path, LinkOption.NOFOLLOW_LINKS)
+        for (Path path : new Path[] {normalizedHome, installer, backups}) {
+            if (Files.isSymbolicLink(path)
+                    || !Files.exists(path, LinkOption.NOFOLLOW_LINKS)
                     || !Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)) {
                 return false;
             }
@@ -792,8 +857,7 @@ final class ConfigMerge {
         if (!Files.exists(directory, LinkOption.NOFOLLOW_LINKS)) {
             return;
         }
-        if (Files.isSymbolicLink(directory)
-                || !Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) {
+        if (Files.isSymbolicLink(directory) || !Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) {
             return;
         }
         try {
@@ -803,9 +867,9 @@ final class ConfigMerge {
         }
     }
 
-
     private static String sha256(Path path) throws IOException {
-        try (java.io.InputStream input = Files.newInputStream(path, StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS)) {
+        try (java.io.InputStream input =
+                Files.newInputStream(path, StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS)) {
             java.security.MessageDigest digest = java.security.MessageDigest.getInstance("SHA-256");
             byte[] buffer = new byte[8192];
             int read;
@@ -846,55 +910,149 @@ final class ConfigMerge {
     private static final long CURRENT_OPTIMIZATION_DEFAULTS_VERSION = 2L;
     private static final String MESA_GL_THREAD_FIELD = "mesaGlThread";
     private static final Set<String> V1_FIELDS = Set.of(
-            "format", "schemaVersion", OPTIMIZATION_DEFAULTS_VERSION_FIELD,
-            "worktreeId", "pluginDirs", "disabledPlugins",
-            "logLevel", "maxLogStorageMiB", "locale", "safeMode", "useTextIcon", "diagnostics",
-            "hooks", "guide", "launcher", "textureAtlas", "reduceAutoBackup",
-            "meshTriangulationHashFix", "atlasTileBbox", "atlasCacheReuse", "meshTriangulationEdgeIndex",
-            "atlasLoading", "atlasInteractiveRender", "triangulationSpatialIndex",
-            "modelOpenAcceleration", "runtimeExportAcceleration", "meshEditAcceleration",
-            "memoryLeakMitigation", "psdPassThroughBlend", "clipMaskPicker", "animationBaking");
+            "format",
+            "schemaVersion",
+            OPTIMIZATION_DEFAULTS_VERSION_FIELD,
+            "worktreeId",
+            "pluginDirs",
+            "disabledPlugins",
+            "logLevel",
+            "maxLogStorageMiB",
+            "locale",
+            "safeMode",
+            "useTextIcon",
+            "diagnostics",
+            "hooks",
+            "guide",
+            "launcher",
+            "textureAtlas",
+            "reduceAutoBackup",
+            "meshTriangulationHashFix",
+            "atlasTileBbox",
+            "atlasCacheReuse",
+            "meshTriangulationEdgeIndex",
+            "atlasLoading",
+            "atlasInteractiveRender",
+            "triangulationSpatialIndex",
+            "modelOpenAcceleration",
+            "runtimeExportAcceleration",
+            "meshEditAcceleration",
+            "memoryLeakMitigation",
+            "psdPassThroughBlend",
+            "clipMaskPicker",
+            "animationBaking");
     private static final Set<String> ROOT_OPTIMIZATION_FIELDS = Set.of(
-            "meshTriangulationHashFix", "atlasTileBbox", "atlasCacheReuse", "meshTriangulationEdgeIndex",
-            "atlasLoading", "atlasInteractiveRender", "triangulationSpatialIndex",
-            "modelOpenAcceleration", "runtimeExportAcceleration", "meshEditAcceleration",
-            "memoryLeakMitigation", "psdPassThroughBlend", "clipMaskPicker", "animationBaking");
+            "meshTriangulationHashFix",
+            "atlasTileBbox",
+            "atlasCacheReuse",
+            "meshTriangulationEdgeIndex",
+            "atlasLoading",
+            "atlasInteractiveRender",
+            "triangulationSpatialIndex",
+            "modelOpenAcceleration",
+            "runtimeExportAcceleration",
+            "meshEditAcceleration",
+            "memoryLeakMitigation",
+            "psdPassThroughBlend",
+            "clipMaskPicker",
+            "animationBaking");
     private static final Set<String> LEGACY_PROMOTED_DEFAULT_OFF_FIELDS = Set.of(
-            "mesaGlThread", "meshInterpolation", "shaderUniform", "matrixScratch",
-            "modelInstanceCoalesce", "extendedInterpolationSiblingElision", "warpGridInterpolation",
-            "warpNormalPointElision", "cameraMatrixCache", "renderPassTraversal",
-            "meshHitTest", "sceneHandlerCache", "cursorValidationElision", "parameterRowRepaint");
-    private static final Set<String> LOG_LEVELS = Set.of(
-            "TRACE", "DEBUG", "INFO", "WARN", "ERROR", "FATAL");
-    private static final Set<String> LOCALES = Set.of(
-            "system", "en", "ja", "ko", "zh-Hans", "zh-Hant");
-    private static final Set<String> HOOK_FIELDS = Set.of(
-            "disabledIds", "denylistedClasses", "startup");
-    private static final Set<String> STARTUP_FIELDS = Set.of(
-            "skipUpdateCheck", "skipSplash", "skipInformation", "separateExportSaveDirectory");
+            "mesaGlThread",
+            "meshInterpolation",
+            "shaderUniform",
+            "matrixScratch",
+            "modelInstanceCoalesce",
+            "extendedInterpolationSiblingElision",
+            "warpGridInterpolation",
+            "warpNormalPointElision",
+            "cameraMatrixCache",
+            "renderPassTraversal",
+            "meshHitTest",
+            "sceneHandlerCache",
+            "cursorValidationElision",
+            "parameterRowRepaint");
+    private static final Set<String> LOG_LEVELS = Set.of("TRACE", "DEBUG", "INFO", "WARN", "ERROR", "FATAL");
+    private static final Set<String> LOCALES = Set.of("system", "en", "ja", "ko", "zh-Hans", "zh-Hant");
+    private static final Set<String> HOOK_FIELDS = Set.of("disabledIds", "denylistedClasses", "startup");
+    private static final Set<String> STARTUP_FIELDS =
+            Set.of("skipUpdateCheck", "skipSplash", "skipInformation", "separateExportSaveDirectory");
     private static final Set<String> GUIDE_FIELDS = Set.of("showOnStartup");
     private static final Set<String> LAUNCHER_FIELDS = Set.of(
-            "cubismJvm", "graalVmPath", "gc", "zgc", "memoryProfile",
-            "modelUpdateSkip", "incrementalUpdate", "incrementalUpdateAffecters", "uniformLocationCache", "uploadElision", "meshSetupElision",
-            "inputPathElision", "mesaGlThread", "asyncReadback", "meshInterpolation", "shaderUniform", "matrixScratch",
-            "imageArchiveReuse", "floatArrayParseCache", "textureUploadPreparation", "warpPositionProjection", "reinitPairElision",
-            "clipMaskDeduplication", "clipMaskScissorClear", "extendedInterpolationIncrementalSetup", "modelInstanceCoalesce", "inspectorPropertyBypass",
-            "extendedInterpolationSiblingElision", "warpGridInterpolation", "warpNormalPointElision", "cameraMatrixCache",
-            "renderPassTraversal", "meshHitTest", "sceneHandlerCache", "cursorValidationElision", "parameterRowRepaint", "warpDeformEditAcceleration");
-    private static final Set<String> TEXTURE_ATLAS_FIELDS = Set.of(
-            "algorithmId", "parallel");
-    private static final Set<String> LEGACY_ROOT_LAUNCHER_FIELDS = Set.of(
-            "cubismJvm", "graalVmPath");
+            "cubismJvm",
+            "graalVmPath",
+            "gc",
+            "zgc",
+            "memoryProfile",
+            "modelUpdateSkip",
+            "incrementalUpdate",
+            "incrementalUpdateAffecters",
+            "uniformLocationCache",
+            "uploadElision",
+            "meshSetupElision",
+            "inputPathElision",
+            "mesaGlThread",
+            "asyncReadback",
+            "meshInterpolation",
+            "shaderUniform",
+            "matrixScratch",
+            "imageArchiveReuse",
+            "floatArrayParseCache",
+            "textureUploadPreparation",
+            "warpPositionProjection",
+            "reinitPairElision",
+            "clipMaskDeduplication",
+            "clipMaskScissorClear",
+            "extendedInterpolationIncrementalSetup",
+            "modelInstanceCoalesce",
+            "inspectorPropertyBypass",
+            "extendedInterpolationSiblingElision",
+            "warpGridInterpolation",
+            "warpNormalPointElision",
+            "cameraMatrixCache",
+            "renderPassTraversal",
+            "meshHitTest",
+            "sceneHandlerCache",
+            "cursorValidationElision",
+            "parameterRowRepaint",
+            "warpDeformEditAcceleration");
+    private static final Set<String> TEXTURE_ATLAS_FIELDS = Set.of("algorithmId", "parallel");
+    private static final Set<String> LEGACY_ROOT_LAUNCHER_FIELDS = Set.of("cubismJvm", "graalVmPath");
     private static final Set<String> BOOLEAN_LAUNCHER_FIELDS = Set.of(
-            "zgc", "modelUpdateSkip", "incrementalUpdate", "incrementalUpdateAffecters", "uniformLocationCache", "uploadElision", "meshSetupElision",
-            "inputPathElision", "mesaGlThread", "asyncReadback", "meshInterpolation", "shaderUniform", "matrixScratch",
-            "imageArchiveReuse", "floatArrayParseCache", "textureUploadPreparation", "warpPositionProjection", "reinitPairElision",
-            "clipMaskDeduplication", "clipMaskScissorClear", "extendedInterpolationIncrementalSetup", "modelInstanceCoalesce", "inspectorPropertyBypass",
-            "extendedInterpolationSiblingElision", "warpGridInterpolation", "warpNormalPointElision", "cameraMatrixCache",
-            "renderPassTraversal", "meshHitTest", "sceneHandlerCache", "cursorValidationElision", "parameterRowRepaint", "warpDeformEditAcceleration");
+            "zgc",
+            "modelUpdateSkip",
+            "incrementalUpdate",
+            "incrementalUpdateAffecters",
+            "uniformLocationCache",
+            "uploadElision",
+            "meshSetupElision",
+            "inputPathElision",
+            "mesaGlThread",
+            "asyncReadback",
+            "meshInterpolation",
+            "shaderUniform",
+            "matrixScratch",
+            "imageArchiveReuse",
+            "floatArrayParseCache",
+            "textureUploadPreparation",
+            "warpPositionProjection",
+            "reinitPairElision",
+            "clipMaskDeduplication",
+            "clipMaskScissorClear",
+            "extendedInterpolationIncrementalSetup",
+            "modelInstanceCoalesce",
+            "inspectorPropertyBypass",
+            "extendedInterpolationSiblingElision",
+            "warpGridInterpolation",
+            "warpNormalPointElision",
+            "cameraMatrixCache",
+            "renderPassTraversal",
+            "meshHitTest",
+            "sceneHandlerCache",
+            "cursorValidationElision",
+            "parameterRowRepaint",
+            "warpDeformEditAcceleration");
     private static final Set<String> GC_MODES = Set.of("g1", "zgc", "shenandoah");
-    private static final Set<String> MEMORY_PROFILES =
-            Set.of("system", "balanced4g", "balanced4gFastSoft");
+    private static final Set<String> MEMORY_PROFILES = Set.of("system", "balanced4g", "balanced4gFastSoft");
     private static final Set<String> CUBISM_JVMS = Set.of("graalvm", "bundled");
     private static final Pattern WORKTREE_ID_PATTERN = Pattern.compile("^[a-z][a-z0-9-]{2,63}$");
 
@@ -909,8 +1067,7 @@ final class ConfigMerge {
     private static void requireOwnedFormat(Map<String, Object> map) throws ConfigException {
         final Object format = map.get("format");
         if (format instanceof String && !RUNTIME_CONFIG_FORMAT.equals(format)) {
-            throw new ConfigException(
-                    "config.json declares an unsupported runtime config format: " + format);
+            throw new ConfigException("config.json declares an unsupported runtime config format: " + format);
         }
     }
 
@@ -918,8 +1075,7 @@ final class ConfigMerge {
         final Object schema = map.get("schemaVersion");
         if (schema == null) return 0L;
         if (!(schema instanceof Long)) {
-            throw new ConfigException(
-                    "existing config.json schemaVersion must be an integer token: " + schema);
+            throw new ConfigException("existing config.json schemaVersion must be an integer token: " + schema);
         }
         final long value = (Long) schema;
         if (value < 0L) {
@@ -956,8 +1112,7 @@ final class ConfigMerge {
             final List<String> directories = requireStringList(map.get("pluginDirs"), "pluginDirs");
             for (String path : directories) {
                 if (path.startsWith("/") || path.startsWith("\\\\") || path.contains("..")) {
-                    throw new ConfigException(
-                            "existing config.json pluginDirs contains an unsafe path: " + path);
+                    throw new ConfigException("existing config.json pluginDirs contains an unsafe path: " + path);
                 }
             }
         }
@@ -974,8 +1129,7 @@ final class ConfigMerge {
         if (map.containsKey("maxLogStorageMiB")) {
             final Object limit = map.get("maxLogStorageMiB");
             if (!(limit instanceof Long) || (Long) limit < 1L || (Long) limit > 4_096L) {
-                throw new ConfigException(
-                        "existing config.json maxLogStorageMiB must be an integer from 1 to 4096");
+                throw new ConfigException("existing config.json maxLogStorageMiB must be an integer from 1 to 4096");
             }
         }
         if (map.containsKey("locale")) {
@@ -991,11 +1145,21 @@ final class ConfigMerge {
             throw new ConfigException("existing config.json useTextIcon must be a boolean");
         }
         for (String field : List.of(
-                "reduceAutoBackup", "meshTriangulationHashFix",
-                "atlasTileBbox", "atlasCacheReuse", "meshTriangulationEdgeIndex",
-                "atlasLoading", "atlasInteractiveRender", "triangulationSpatialIndex",
-                "modelOpenAcceleration", "runtimeExportAcceleration", "meshEditAcceleration",
-                "memoryLeakMitigation", "psdPassThroughBlend", "clipMaskPicker", "animationBaking")) {
+                "reduceAutoBackup",
+                "meshTriangulationHashFix",
+                "atlasTileBbox",
+                "atlasCacheReuse",
+                "meshTriangulationEdgeIndex",
+                "atlasLoading",
+                "atlasInteractiveRender",
+                "triangulationSpatialIndex",
+                "modelOpenAcceleration",
+                "runtimeExportAcceleration",
+                "meshEditAcceleration",
+                "memoryLeakMitigation",
+                "psdPassThroughBlend",
+                "clipMaskPicker",
+                "animationBaking")) {
             if (map.containsKey(field) && !(map.get(field) instanceof Boolean)) {
                 throw new ConfigException("existing config.json " + field + " must be a boolean");
             }
@@ -1015,8 +1179,7 @@ final class ConfigMerge {
                 requireAllowedFields(startup, STARTUP_FIELDS, "hooks.startup");
                 for (String field : STARTUP_FIELDS) {
                     if (startup.containsKey(field) && !(startup.get(field) instanceof Boolean)) {
-                        throw new ConfigException(
-                                "existing config.json hooks.startup." + field + " must be a boolean");
+                        throw new ConfigException("existing config.json hooks.startup." + field + " must be a boolean");
                     }
                 }
             }
@@ -1028,36 +1191,30 @@ final class ConfigMerge {
             if (launcher.containsKey("cubismJvm")) {
                 final Object cubismJvm = launcher.get("cubismJvm");
                 if (!(cubismJvm instanceof String) || !CUBISM_JVMS.contains(cubismJvm)) {
-                    throw new ConfigException(
-                            "existing config.json launcher.cubismJvm is invalid: " + cubismJvm);
+                    throw new ConfigException("existing config.json launcher.cubismJvm is invalid: " + cubismJvm);
                 }
             }
             if (launcher.containsKey("gc")) {
                 final Object gc = launcher.get("gc");
                 if (!(gc instanceof String) || !GC_MODES.contains(gc)) {
-                    throw new ConfigException(
-                            "existing config.json launcher.gc is invalid: " + gc);
+                    throw new ConfigException("existing config.json launcher.gc is invalid: " + gc);
                 }
             }
             if (launcher.containsKey("memoryProfile")) {
                 final Object profile = launcher.get("memoryProfile");
                 if (!(profile instanceof String) || !MEMORY_PROFILES.contains(profile)) {
-                    throw new ConfigException(
-                            "existing config.json launcher.memoryProfile is invalid: " + profile);
+                    throw new ConfigException("existing config.json launcher.memoryProfile is invalid: " + profile);
                 }
             }
             for (String field : BOOLEAN_LAUNCHER_FIELDS) {
                 if (launcher.containsKey(field) && !(launcher.get(field) instanceof Boolean)) {
-                    throw new ConfigException(
-                            "existing config.json launcher." + field + " must be a boolean");
+                    throw new ConfigException("existing config.json launcher." + field + " must be a boolean");
                 }
             }
             if (launcher.containsKey("graalVmPath")) {
                 final Object path = launcher.get("graalVmPath");
-                if (!(path instanceof String)
-                        || !validGraalVmPath((String) path)) {
-                    throw new ConfigException(
-                            "existing config.json launcher.graalVmPath is invalid");
+                if (!(path instanceof String) || !validGraalVmPath((String) path)) {
+                    throw new ConfigException("existing config.json launcher.graalVmPath is invalid");
                 }
             }
         }
@@ -1066,8 +1223,7 @@ final class ConfigMerge {
             final Map<?, ?> guide = requireObject(map.get("guide"), "guide");
             requireAllowedFields(guide, GUIDE_FIELDS, "guide");
             if (guide.containsKey("showOnStartup") && !(guide.get("showOnStartup") instanceof Boolean)) {
-                throw new ConfigException(
-                        "existing config.json guide.showOnStartup must be a boolean");
+                throw new ConfigException("existing config.json guide.showOnStartup must be a boolean");
             }
         }
 
@@ -1076,22 +1232,18 @@ final class ConfigMerge {
             requireAllowedFields(atlas, TEXTURE_ATLAS_FIELDS, "textureAtlas");
             if (atlas.containsKey("algorithmId")) {
                 final Object algorithm = atlas.get("algorithmId");
-                if (algorithm != null
-                        && (!(algorithm instanceof String) || ((String) algorithm).isBlank())) {
-                    throw new ConfigException(
-                            "existing config.json textureAtlas.algorithmId is invalid");
+                if (algorithm != null && (!(algorithm instanceof String) || ((String) algorithm).isBlank())) {
+                    throw new ConfigException("existing config.json textureAtlas.algorithmId is invalid");
                 }
             }
             if (atlas.containsKey("parallel") && !(atlas.get("parallel") instanceof Boolean)) {
-                throw new ConfigException(
-                        "existing config.json textureAtlas.parallel must be a boolean");
+                throw new ConfigException("existing config.json textureAtlas.parallel must be a boolean");
             }
         }
     }
 
     private static boolean validGraalVmPath(String path) {
-        return !path.isBlank() && path.length() <= 4_096
-                && path.chars().noneMatch(character -> character < 0x20);
+        return !path.isBlank() && path.length() <= 4_096 && path.chars().noneMatch(character -> character < 0x20);
     }
 
     private static List<String> stringListOrNull(Object value) {
@@ -1115,31 +1267,24 @@ final class ConfigMerge {
         return (Map<?, ?>) value;
     }
 
-    private static List<String> requireStringList(Object value, String field)
-            throws ConfigException {
+    private static List<String> requireStringList(Object value, String field) throws ConfigException {
         if (!(value instanceof List<?>)) {
-            throw new ConfigException(
-                    "existing config.json " + field + " must be an array of strings");
+            throw new ConfigException("existing config.json " + field + " must be an array of strings");
         }
         final List<String> strings = new ArrayList<>();
         for (Object entry : (List<?>) value) {
             if (!(entry instanceof String)) {
-                throw new ConfigException(
-                        "existing config.json " + field + " must be an array of strings");
+                throw new ConfigException("existing config.json " + field + " must be an array of strings");
             }
             strings.add((String) entry);
         }
         return strings;
     }
 
-    private static void requireAllowedFields(
-            Map<?, ?> map,
-            Set<String> allowed,
-            String field) throws ConfigException {
+    private static void requireAllowedFields(Map<?, ?> map, Set<String> allowed, String field) throws ConfigException {
         for (Object key : map.keySet()) {
             if (!(key instanceof String) || !allowed.contains(key)) {
-                throw new ConfigException(
-                        "existing config.json " + field + " contains an unsupported field: " + key);
+                throw new ConfigException("existing config.json " + field + " contains an unsupported field: " + key);
             }
         }
     }
@@ -1154,8 +1299,7 @@ final class ConfigMerge {
      * result is fully validated before it is returned, so normalization can
      * never emit a document the runtime would refuse.
      */
-    static Map<String, Object> normalizeToCurrent(Map<String, Object> source)
-            throws ConfigException {
+    static Map<String, Object> normalizeToCurrent(Map<String, Object> source) throws ConfigException {
         try {
             validateCurrent(source);
             return source;
@@ -1210,8 +1354,7 @@ final class ConfigMerge {
             normalized.put("logLevel", logLevel);
         }
         final Object maxLogStorage = source.get("maxLogStorageMiB");
-        if (maxLogStorage instanceof Long
-                && (Long) maxLogStorage >= 1L && (Long) maxLogStorage <= 4_096L) {
+        if (maxLogStorage instanceof Long && (Long) maxLogStorage >= 1L && (Long) maxLogStorage <= 4_096L) {
             normalized.put("maxLogStorageMiB", maxLogStorage);
         }
         final Object locale = source.get("locale");
@@ -1219,11 +1362,22 @@ final class ConfigMerge {
             normalized.put("locale", locale);
         }
         for (String field : List.of(
-                "safeMode", "useTextIcon", "reduceAutoBackup",
-                "meshTriangulationHashFix", "atlasTileBbox", "atlasCacheReuse",
-                "meshTriangulationEdgeIndex", "atlasLoading", "atlasInteractiveRender",
-                "triangulationSpatialIndex", "modelOpenAcceleration", "runtimeExportAcceleration",
-                "meshEditAcceleration", "memoryLeakMitigation", "psdPassThroughBlend", "clipMaskPicker",
+                "safeMode",
+                "useTextIcon",
+                "reduceAutoBackup",
+                "meshTriangulationHashFix",
+                "atlasTileBbox",
+                "atlasCacheReuse",
+                "meshTriangulationEdgeIndex",
+                "atlasLoading",
+                "atlasInteractiveRender",
+                "triangulationSpatialIndex",
+                "modelOpenAcceleration",
+                "runtimeExportAcceleration",
+                "meshEditAcceleration",
+                "memoryLeakMitigation",
+                "psdPassThroughBlend",
+                "clipMaskPicker",
                 "animationBaking")) {
             if (source.get(field) instanceof Boolean) {
                 normalized.put(field, source.get(field));
@@ -1270,8 +1424,7 @@ final class ConfigMerge {
             final Map<String, Object> atlas = new LinkedHashMap<>();
             if (sourceAtlas.containsKey("algorithmId")) {
                 final Object algorithm = sourceAtlas.get("algorithmId");
-                if (algorithm == null
-                        || (algorithm instanceof String && !((String) algorithm).isBlank())) {
+                if (algorithm == null || (algorithm instanceof String && !((String) algorithm).isBlank())) {
                     atlas.put("algorithmId", algorithm);
                 }
             }
@@ -1376,9 +1529,7 @@ final class ConfigMerge {
             return UNVERSIONED_OPTIMIZATION_DEFAULTS_VERSION;
         }
         final long version = (Long) raw;
-        return version < V1_OPTIMIZATION_DEFAULTS_VERSION
-                ? UNVERSIONED_OPTIMIZATION_DEFAULTS_VERSION
-                : version;
+        return version < V1_OPTIMIZATION_DEFAULTS_VERSION ? UNVERSIONED_OPTIMIZATION_DEFAULTS_VERSION : version;
     }
 
     private static void promoteLauncherFieldIfFalse(Map<String, Object> launcher, String field) {
@@ -1524,8 +1675,7 @@ final class ConfigMerge {
     }
 
     /** True when the persisted disabled plugin set already equals the requested selection. */
-    static boolean disabledSelectionMatches(Map<String, Object> seed, List<String> disabled)
-            throws ConfigException {
+    static boolean disabledSelectionMatches(Map<String, Object> seed, List<String> disabled) throws ConfigException {
         final TreeSet<String> current = new TreeSet<>();
         if (seed.containsKey("disabledPlugins")) {
             current.addAll(requireStringList(seed.get("disabledPlugins"), "disabledPlugins"));
@@ -1612,10 +1762,9 @@ final class ConfigMerge {
                 return;
             }
             if (Files.exists(backup, LinkOption.NOFOLLOW_LINKS)
-                    && (Files.isSymbolicLink(backup)
-                            || !Files.isRegularFile(backup, LinkOption.NOFOLLOW_LINKS))) {
-                System.out.println("TURBOISM_CONFIG skipped pre-normalize backup: "
-                        + CORRUPT_BACKUP_FILE + " is not an ordinary file");
+                    && (Files.isSymbolicLink(backup) || !Files.isRegularFile(backup, LinkOption.NOFOLLOW_LINKS))) {
+                System.out.println("TURBOISM_CONFIG skipped pre-normalize backup: " + CORRUPT_BACKUP_FILE
+                        + " is not an ordinary file");
                 return;
             }
             final byte[] original = readBounded(config);

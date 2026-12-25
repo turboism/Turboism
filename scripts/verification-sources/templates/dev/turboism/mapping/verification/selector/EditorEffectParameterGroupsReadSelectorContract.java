@@ -19,24 +19,22 @@ public final class EditorEffectParameterGroupsReadSelectorContract {
 
     /** Verified selector aliases required by {@link #CAPABILITY_ID}. */
     public static final Set<String> REQUIRED_ALIASES = Set.of(
-        "cubism.editor-model.model-source.model-info",
-        "cubism.editor-model.model-info.class",
-        "cubism.editor-model.model-info.effect-parameter-groups",
-        "cubism.editor-model.effect-parameter-groups.class",
-        "cubism.editor-model.effect-parameter-groups.get-group",
-        "cubism.editor-model.effect-parameter-type.class",
-        "cubism.editor-model.effect-parameter-type.eye-blink",
-        "cubism.editor-model.effect-parameter-type.lipsync",
-        "cubism.editor-model.model.parameter-set",
-        "cubism.editor-model.parameter-set.parameters",
-        "cubism.editor-model.parameter.class",
-        "cubism.editor-model.parameter.source",
-        "cubism.editor-model.parameter-source.guid",
-        "cubism.editor-model.parameter.id",
-        "cubism.editor-model.id.value",
-        "cubism.editor-model.guid.value"
-    );
+            "cubism.editor-model.model-source.model-info",
+            "cubism.editor-model.model-info.class",
+            "cubism.editor-model.model-info.effect-parameter-groups",
+            "cubism.editor-model.effect-parameter-groups.class",
+            "cubism.editor-model.effect-parameter-groups.get-group",
+            "cubism.editor-model.effect-parameter-type.class",
+            "cubism.editor-model.effect-parameter-type.eye-blink",
+            "cubism.editor-model.effect-parameter-type.lipsync",
+            "cubism.editor-model.model.parameter-set",
+            "cubism.editor-model.parameter-set.parameters",
+            "cubism.editor-model.parameter.class",
+            "cubism.editor-model.parameter.source",
+            "cubism.editor-model.parameter-source.guid",
+            "cubism.editor-model.parameter.id",
+            "cubism.editor-model.id.value",
+            "cubism.editor-model.guid.value");
 
-    private EditorEffectParameterGroupsReadSelectorContract() {
-    }
+    private EditorEffectParameterGroupsReadSelectorContract() {}
 }

@@ -1,4 +1,5 @@
 """Parsed class-file model for SDK API canonicalization."""
+
 from __future__ import annotations
 
 import struct
@@ -17,7 +18,7 @@ class Reader:
     def take(self, size: int) -> bytes:
         if size < 0 or self.pos + size > len(self.data):
             raise BaselineError(f"truncated class structure at offset {self.pos}: {self.label}")
-        result = self.data[self.pos:self.pos + size]
+        result = self.data[self.pos : self.pos + size]
         self.pos += size
         return result
 
@@ -66,7 +67,7 @@ class ConstantPool:
         try:
             return raw.decode("utf-8")
         except UnicodeDecodeError:
-            return raw.replace(b"\xC0\x80", b"\x00").decode("utf-8", "surrogatepass")
+            return raw.replace(b"\xc0\x80", b"\x00").decode("utf-8", "surrogatepass")
 
     def entry(self, index: int, expected: int | tuple[int, ...] | None = None) -> Any:
         if index <= 0 or index >= len(self.entries) or self.entries[index] is None:
@@ -75,7 +76,9 @@ class ConstantPool:
         if expected is not None:
             allowed = (expected,) if isinstance(expected, int) else expected
             if value[0] not in allowed:
-                raise BaselineError(f"constant-pool index {index} has tag {value[0]}, expected {allowed}")
+                raise BaselineError(
+                    f"constant-pool index {index} has tag {value[0]}, expected {allowed}"
+                )
         return value
 
     def utf(self, index: int) -> str:
@@ -117,9 +120,11 @@ class Attributes:
     visible_type_annotations: list[TypeAnnotation] = field(default_factory=list)
     invisible_type_annotations: list[TypeAnnotation] = field(default_factory=list)
     annotation_default: str | None = None
-    record_components: list['RecordComponent'] = field(default_factory=list)
+    record_components: list["RecordComponent"] = field(default_factory=list)
     permitted_subclasses: list[str] = field(default_factory=list)
-    inner_classes: list[tuple[str | None, str | None, str | None, int]] = field(default_factory=list)
+    inner_classes: list[tuple[str | None, str | None, str | None, int]] = field(
+        default_factory=list
+    )
     method_parameters: list[tuple[str | None, int]] = field(default_factory=list)
 
 

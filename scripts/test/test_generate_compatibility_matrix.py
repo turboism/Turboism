@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Synthetic-tree fixtures for the compatibility matrix generator."""
+
 from __future__ import annotations
 
 import importlib.util
@@ -12,16 +13,14 @@ from scripts.test.reviewed_releases_fixture import table
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts/generate_compatibility_matrix.py"
-SPEC = importlib.util.spec_from_file_location(
-    "generate_compatibility_matrix", SCRIPT
-)
+SPEC = importlib.util.spec_from_file_location("generate_compatibility_matrix", SCRIPT)
 GEN = importlib.util.module_from_spec(SPEC)
 assert SPEC.loader is not None
 SPEC.loader.exec_module(GEN)
 
 VERSIONS = ("5.0.00", "5.1.00", "5.2.00")
 
-HOST_ARTIFACTS = table(['5.0.00', '5.1.00', '5.2.00'])
+HOST_ARTIFACTS = table(["5.0.00", "5.1.00", "5.2.00"])
 
 CONTRACT = """
 package dev.turboism.mesh;
@@ -114,12 +113,12 @@ Things.
 ## Install and enable
 """
 
-README_ZH = README_EN.replace(
-    "## Requirements and compatibility", "## 要求与兼容性"
-).replace("# Toy Plugin", "# 玩具插件")
-README_JA = README_EN.replace(
-    "## Requirements and compatibility", "## 要件と互換性"
-).replace("# Toy Plugin", "# トイプラグイン")
+README_ZH = README_EN.replace("## Requirements and compatibility", "## 要求与兼容性").replace(
+    "# Toy Plugin", "# 玩具插件"
+)
+README_JA = README_EN.replace("## Requirements and compatibility", "## 要件と互換性").replace(
+    "# Toy Plugin", "# トイプラグイン"
+)
 
 
 def _verification_record(version: str, family: str, caps: list[str]) -> str:
@@ -167,9 +166,7 @@ def build_tree(root: Path) -> None:
     _write(
         root,
         "build/generated/verification/cubism-5.2.00-extra.json",
-        _verification_record(
-            "5.2.00", "extra", ["cubism.editor-model.write"]
-        ),
+        _verification_record("5.2.00", "extra", ["cubism.editor-model.write"]),
     )
     for family in ("clipmask", "editor-model"):
         _write(
@@ -179,9 +176,7 @@ def build_tree(root: Path) -> None:
                 {
                     "format": "turboism.verification-source-family/v1",
                     "family": family,
-                    "records": [
-                        f"cubism-{v}-{family}.json" for v in VERSIONS
-                    ],
+                    "records": [f"cubism-{v}-{family}.json" for v in VERSIONS],
                 }
             ),
         )
@@ -316,22 +311,16 @@ class MatrixTest(unittest.TestCase):
         self.tmp.cleanup()
 
     def plugin(self, directory: str = "toy") -> dict:
-        return next(
-            p for p in self.matrix["plugins"] if p["directory"] == directory
-        )
+        return next(p for p in self.matrix["plugins"] if p["directory"] == directory)
 
     def test_reviewed_versions(self) -> None:
         self.assertEqual(list(VERSIONS), self.matrix["reviewedVersions"])
 
     def test_capability_verified_and_admitted(self) -> None:
         caps = {c["id"]: c for c in self.matrix["capabilities"]}
-        self.assertEqual(
-            list(VERSIONS), caps["cubism.clipmask.read"]["admitted"]
-        )
+        self.assertEqual(list(VERSIONS), caps["cubism.clipmask.read"]["admitted"])
         # Verified on all three but the selector contract narrows admission.
-        self.assertEqual(
-            ["5.0.00", "5.2.00"], caps["cubism.mesh-tool.session"]["admitted"]
-        )
+        self.assertEqual(["5.0.00", "5.2.00"], caps["cubism.mesh-tool.session"]["admitted"])
         self.assertEqual(["5.2.00"], caps["cubism.editor-model.write"]["admitted"])
 
     def test_commands_only_subset_listed(self) -> None:
@@ -352,9 +341,7 @@ class MatrixTest(unittest.TestCase):
             ["5.1.00", "5.2.00"],
             apis["dev.turboism.sdk.cubism.CubismFacade#svc()"],
         )
-        self.assertNotIn(
-            "dev.turboism.sdk.cubism.CubismFacade#reads()", apis
-        )
+        self.assertNotIn("dev.turboism.sdk.cubism.CubismFacade#reads()", apis)
         self.assertNotIn("dev.turboism.sdk.cubism.Svc", apis)
 
     def test_plugin_supported_and_deltas(self) -> None:
@@ -381,9 +368,7 @@ class MatrixTest(unittest.TestCase):
         path = self.root / "build/generated/verification/cubism-5.2.00-extra.json"
         record = json.loads(path.read_text())
         aliases = GEN.DECLARED_CAPABILITY_ALIASES["cubism.model.intercept"]["selectors"]
-        record["selectors"] = [
-            {"alias": alias, "status": "VERIFIED_STATIC"} for alias in aliases
-        ]
+        record["selectors"] = [{"alias": alias, "status": "VERIFIED_STATIC"} for alias in aliases]
         path.write_text(json.dumps(record))
         plugin = GEN.build_matrix(self.root)["plugins"][0]
         self.assertEqual(["5.2.00"], plugin["supportedVersions"])
@@ -391,12 +376,16 @@ class MatrixTest(unittest.TestCase):
 
         for alias in aliases:
             with self.subTest(missing=alias):
-                incomplete = dict(record, selectors=[s for s in record["selectors"] if s["alias"] != alias])
+                incomplete = dict(
+                    record, selectors=[s for s in record["selectors"] if s["alias"] != alias]
+                )
                 path.write_text(json.dumps(incomplete))
                 plugin = GEN.build_matrix(self.root)["plugins"][0]
                 self.assertEqual([], plugin["supportedVersions"])
                 self.assertEqual([], plugin["fullFeatureVersions"])
-        unverified = dict(record, selectors=[dict(s, status="UNVERIFIED") for s in record["selectors"]])
+        unverified = dict(
+            record, selectors=[dict(s, status="UNVERIFIED") for s in record["selectors"]]
+        )
         path.write_text(json.dumps(unverified))
         self.assertEqual([], GEN.build_matrix(self.root)["plugins"][0]["fullFeatureVersions"])
 
@@ -423,8 +412,12 @@ class MatrixTest(unittest.TestCase):
         self.assertIn("5.2.00", block)
 
     def test_readme_does_not_bridge_unreviewed_patch_gaps(self) -> None:
-        plugin = dict(self.plugin(), supportedVersions=["5.0.00", "5.0.02"],
-                      fullFeatureVersions=["5.0.00", "5.0.02"], partialFeatures=[])
+        plugin = dict(
+            self.plugin(),
+            supportedVersions=["5.0.00", "5.0.02"],
+            fullFeatureVersions=["5.0.00", "5.0.02"],
+            partialFeatures=[],
+        )
         block = GEN.readme_block(plugin, "en", ["5.0.00", "5.0.02"])
         self.assertIn("5.0.00, 5.0.02", block)
         self.assertNotIn("5.0.00–5.0.02", block)
@@ -447,15 +440,11 @@ class MatrixTest(unittest.TestCase):
         self.assertEqual("pending", nature["5.1.00"])
 
     def test_gap_classification_never_assumes_boundary(self) -> None:
-        nature = GEN.classify_gap(
-            {"5.0.00", "5.1.00"}, {"5.2.00"}, [], narrowed=False
-        )
+        nature = GEN.classify_gap({"5.0.00", "5.1.00"}, {"5.2.00"}, [], narrowed=False)
         # Missing versions are never asserted to be boundaries without
         # evidence — a leading prefix stays unconfirmed.
         self.assertEqual({"5.0.00": "unknown", "5.1.00": "unknown"}, nature)
-        narrowed = GEN.classify_gap(
-            {"5.0.00", "5.1.00"}, {"5.2.00"}, [], narrowed=True
-        )
+        narrowed = GEN.classify_gap({"5.0.00", "5.1.00"}, {"5.2.00"}, [], narrowed=True)
         # A contract/pin-narrowed capability marks missing versions as
         # adaptation-pending, including the leading prefix.
         self.assertEqual({"5.0.00": "pending", "5.1.00": "pending"}, narrowed)
@@ -472,11 +461,15 @@ class MatrixTest(unittest.TestCase):
     def test_triage_bucketing_hides_noise_on_user_page(self) -> None:
         plugin = self.plugin()
         user_cell = GEN._host_cell(
-            plugin["hostValidation"], self.matrix["reviewedVersions"], "en",
+            plugin["hostValidation"],
+            self.matrix["reviewedVersions"],
+            "en",
             user=True,
         )
         dev_cell = GEN._host_cell(
-            plugin["hostValidation"], self.matrix["reviewedVersions"], "en",
+            plugin["hostValidation"],
+            self.matrix["reviewedVersions"],
+            "en",
             user=False,
         )
         self.assertIn("host-verified 5.0.00", user_cell)
@@ -522,28 +515,19 @@ class MatrixTest(unittest.TestCase):
 
     def test_plugin_cubism_versions_sidecar(self) -> None:
         outputs = GEN.render_all(self.root)
-        rel = (
-            "plugins/toy/src/main/resources/META-INF/turboism/"
-            "cubism-versions.json"
-        )
+        rel = "plugins/toy/src/main/resources/META-INF/turboism/cubism-versions.json"
         document = json.loads(outputs[rel])
-        self.assertEqual(
-            "turboism.plugin-cubism-versions/v1", document["format"]
-        )
+        self.assertEqual("turboism.plugin-cubism-versions/v1", document["format"])
         self.assertEqual("dev.turboism.plugin.toy", document["plugin"])
         self.assertEqual(list(VERSIONS), document["supportedVersions"])
         self.assertEqual(["5.2.00"], document["fullFeatureVersions"])
 
     def test_readme_block_idempotent(self) -> None:
         plugin = self.plugin()
-        once = GEN.update_readme(
-            README_EN, plugin, "README.md", self.matrix["reviewedVersions"]
-        )
+        once = GEN.update_readme(README_EN, plugin, "README.md", self.matrix["reviewedVersions"])
         self.assertIn(GEN.BLOCK_BEGIN, once)
         self.assertIn(GEN.BLOCK_END, once)
-        twice = GEN.update_readme(
-            once, plugin, "README.md", self.matrix["reviewedVersions"]
-        )
+        twice = GEN.update_readme(once, plugin, "README.md", self.matrix["reviewedVersions"])
         self.assertEqual(once, twice)
         # The capability-section body is preserved verbatim.
         self.assertIn("- Turboism API: `[0.67.0,1.0.0)`.", once)
@@ -561,13 +545,9 @@ class MatrixTest(unittest.TestCase):
             GEN.MATRIX_JSON.as_posix(),
         )
         self.assertTrue(GEN.is_generated_output(GEN.MATRIX_JSON.as_posix()))
-        self.assertFalse(
-            GEN.is_generated_output("compatibility/cubism/plugins.md")
-        )
+        self.assertFalse(GEN.is_generated_output("compatibility/cubism/plugins.md"))
         self.assertEqual(0, GEN.main(["--root", str(self.root)]))
-        self.assertFalse(
-            (self.root / "compatibility/cubism/compatibility-matrix.json").exists()
-        )
+        self.assertFalse((self.root / "compatibility/cubism/compatibility-matrix.json").exists())
         generated = self.root / GEN.MATRIX_JSON
         document = json.loads(generated.read_text(encoding="utf-8"))
         self.assertEqual("turboism.compatibility-matrix/v1", document["format"])
@@ -607,9 +587,7 @@ class MatrixTest(unittest.TestCase):
         generated.unlink()
         self.assertEqual(
             1,
-            GEN.main(
-                ["--root", str(self.root), "--check", "--generated-only"]
-            ),
+            GEN.main(["--root", str(self.root), "--check", "--generated-only"]),
         )
         self.assertEqual(drifted, (self.root / readme).read_bytes())
         self.assertFalse(generated.exists())
@@ -620,9 +598,7 @@ class MatrixTest(unittest.TestCase):
         before = self._tree_bytes()
         self.assertEqual(
             0,
-            GEN.main(
-                ["--root", str(self.root), "--check", "--generated-only"]
-            ),
+            GEN.main(["--root", str(self.root), "--check", "--generated-only"]),
         )
         first = generated.read_bytes()
         after = self._tree_bytes()
@@ -632,9 +608,7 @@ class MatrixTest(unittest.TestCase):
         # Materialization is deterministic: a second run is byte-identical.
         self.assertEqual(
             0,
-            GEN.main(
-                ["--root", str(self.root), "--check", "--generated-only"]
-            ),
+            GEN.main(["--root", str(self.root), "--check", "--generated-only"]),
         )
         self.assertEqual(first, generated.read_bytes())
 
@@ -643,16 +617,12 @@ class RepoAliasParityTest(unittest.TestCase):
     def _plugin_dirs(self) -> set[str]:
         return {
             descriptor.parents[5].name
-            for descriptor in (ROOT / "plugins").glob(
-                f"*/{GEN.PLUGIN_DESCRIPTOR.as_posix()}"
-            )
+            for descriptor in (ROOT / "plugins").glob(f"*/{GEN.PLUGIN_DESCRIPTOR.as_posix()}")
         }
 
     def _catalog_tasks(self) -> dict[str, dict]:
         catalog = json.loads(
-            (ROOT / "scripts/preview/host-validation-tasks.json").read_text(
-                encoding="utf-8"
-            )
+            (ROOT / "scripts/preview/host-validation-tasks.json").read_text(encoding="utf-8")
         )
         return catalog["tasks"]
 

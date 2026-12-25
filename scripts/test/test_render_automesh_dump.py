@@ -5,6 +5,7 @@ The renderer is the only consumer of the probe's dump layout, so these tests pin
 layout itself: one directory per probed mesh, one subdirectory per variant, and the
 texture raster the probe writes. They run without a Cubism host and without the probe.
 """
+
 from __future__ import annotations
 
 import struct
@@ -36,7 +37,9 @@ def write_variant(directory: Path, name: str, uvs, indices, with_texture: bool =
         "".join(f"{u},{v}\n" for u, v in uvs), encoding="utf-8"
     )
     (directory / "uvs.txt").write_text("".join(f"{u},{v}\n" for u, v in uvs), encoding="utf-8")
-    (directory / "indices.txt").write_text("".join(f"{index}\n" for index in indices), encoding="utf-8")
+    (directory / "indices.txt").write_text(
+        "".join(f"{index}\n" for index in indices), encoding="utf-8"
+    )
     meta = [
         "id=ArtMesh342",
         f"variant={name}",
@@ -49,16 +52,18 @@ def write_variant(directory: Path, name: str, uvs, indices, with_texture: bool =
         "v1=0.75",
     ]
     if with_texture:
-        meta.extend([
-            f"texture.width={TEXTURE_WIDTH}",
-            f"texture.height={TEXTURE_HEIGHT}",
-            f"texture.uv2px.0={float(TEXTURE_WIDTH)}",
-            "texture.uv2px.1=0.0",
-            "texture.uv2px.2=0.0",
-            "texture.uv2px.3=0.0",
-            f"texture.uv2px.4={float(TEXTURE_HEIGHT)}",
-            "texture.uv2px.5=0.0",
-        ])
+        meta.extend(
+            [
+                f"texture.width={TEXTURE_WIDTH}",
+                f"texture.height={TEXTURE_HEIGHT}",
+                f"texture.uv2px.0={float(TEXTURE_WIDTH)}",
+                "texture.uv2px.1=0.0",
+                "texture.uv2px.2=0.0",
+                "texture.uv2px.3=0.0",
+                f"texture.uv2px.4={float(TEXTURE_HEIGHT)}",
+                "texture.uv2px.5=0.0",
+            ]
+        )
     (directory / "meta.properties").write_text("\n".join(meta) + "\n", encoding="utf-8")
     if not with_texture:
         return
@@ -118,7 +123,9 @@ class RendererTest(unittest.TestCase):
 
     def test_render_mesh_without_texture_still_draws_the_mesh(self) -> None:
         bare = self.root / "hfa10"
-        write_variant(bare / "turbo-mesh.adaptive", "turbo-mesh.adaptive", SQUARE_UVS, SQUARE_INDICES, False)
+        write_variant(
+            bare / "turbo-mesh.adaptive", "turbo-mesh.adaptive", SQUARE_UVS, SQUARE_INDICES, False
+        )
         output = renderer.render_mesh(bare, self.root / "rendered" / "hfa10.png")
         self.assertTrue(output.is_file())
 

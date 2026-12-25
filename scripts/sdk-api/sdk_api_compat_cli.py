@@ -11,6 +11,7 @@ Subcommands:
                         (e.g. PR base SHA via ``--base-ref`` or ``TURBOISM_SDK_API_BASE_REF``), and
                         committed API snapshots.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -98,9 +99,15 @@ def _resolve_java_baselines(
     if use_git:
         tag = _latest_release_tag(repo_root)
         if tag:
-            _add(f"release tag {tag} ({JAVA_SURFACE_REL})", _git_show(repo_root, tag, JAVA_SURFACE_REL))
+            _add(
+                f"release tag {tag} ({JAVA_SURFACE_REL})",
+                _git_show(repo_root, tag, JAVA_SURFACE_REL),
+            )
         if base_ref:
-            _add(f"base ref {base_ref} ({JAVA_SURFACE_REL})", _git_show(repo_root, base_ref, JAVA_SURFACE_REL))
+            _add(
+                f"base ref {base_ref} ({JAVA_SURFACE_REL})",
+                _git_show(repo_root, base_ref, JAVA_SURFACE_REL),
+            )
 
     if java_snapshot is not None and java_snapshot.is_file():
         _add(f"snapshot {java_snapshot.name}", java_snapshot.read_text(encoding="utf-8"))
@@ -168,7 +175,9 @@ def cmd_dump_python(args: argparse.Namespace) -> int:
     args.output.write_text(serialize_python_surface(surface), encoding="utf-8")
     mod_count = len(surface["modules"])
     cls_count = sum(len(m["classes"]) for m in surface["modules"].values())
-    print(f"Wrote Python SDK API surface to {args.output}: {mod_count} modules, {cls_count} classes.")
+    print(
+        f"Wrote Python SDK API surface to {args.output}: {mod_count} modules, {cls_count} classes."
+    )
     return 0
 
 
@@ -235,7 +244,9 @@ def cmd_check(args: argparse.Namespace) -> int:
 
     if args.python_sdk_dir is not None:
         current_python = extract_python_package_surface(args.python_sdk_dir)
-        python_baselines = _resolve_python_baselines(repo_root, args.python_snapshot, base_ref, use_git)
+        python_baselines = _resolve_python_baselines(
+            repo_root, args.python_snapshot, base_ref, use_git
+        )
         if not python_baselines:
             print(
                 "SDK API compatibility check failed: no Python SDK API baseline could be resolved.",
@@ -249,12 +260,17 @@ def cmd_check(args: argparse.Namespace) -> int:
                 all_failures.append((f"Python SDK vs {label}", violations))
 
     if not checked_baselines:
-        print("SDK API compatibility check failed: neither --java-current nor --python-sdk-dir was supplied.", file=sys.stderr)
+        print(
+            "SDK API compatibility check failed: neither --java-current nor --python-sdk-dir was supplied.",
+            file=sys.stderr,
+        )
         return 1
 
     if all_failures:
         total = sum(len(v) for _lbl, v in all_failures)
-        print(f"SDK API compatibility check FAILED with {total} breaking change(s):", file=sys.stderr)
+        print(
+            f"SDK API compatibility check FAILED with {total} breaking change(s):", file=sys.stderr
+        )
         for label, violations in all_failures:
             print(f"\n=== {label} ({len(violations)} breaking change(s)) ===", file=sys.stderr)
             print(format_violations(violations), file=sys.stderr)
@@ -277,18 +293,24 @@ def cmd_check(args: argparse.Namespace) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     sub = parser.add_subparsers(dest="command", required=True)
 
     dump_py = sub.add_parser("dump-python", help="Dump canonical Python SDK API surface JSON.")
-    dump_py.add_argument("--python-sdk-dir", required=True, type=Path, help="Generated turboism/ package directory")
+    dump_py.add_argument(
+        "--python-sdk-dir", required=True, type=Path, help="Generated turboism/ package directory"
+    )
     dump_py.add_argument("--output", required=True, type=Path, help="Output JSON path")
 
     verify_py = sub.add_parser(
         "verify-python-current",
         help="Verify generated Python SDK API surface matches sdk/api-contracts/python-current.json.",
     )
-    verify_py.add_argument("--python-sdk-dir", required=True, type=Path, help="Generated turboism/ package directory")
+    verify_py.add_argument(
+        "--python-sdk-dir", required=True, type=Path, help="Generated turboism/ package directory"
+    )
     verify_py.add_argument(
         "--current",
         required=True,
@@ -297,13 +319,29 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     check = sub.add_parser("check", help="Verify Java and Python SDK backward compatibility.")
-    check.add_argument("--java-current", type=Path, help="Current Java canonical dump (build/reports/sdk-api/current.txt)")
-    check.add_argument("--java-snapshot", type=Path, help="Committed Java snapshot (sdk/api-contracts/current.txt)")
-    check.add_argument("--python-sdk-dir", type=Path, help="Generated turboism/ Python SDK package directory")
-    check.add_argument("--python-snapshot", type=Path, help="Committed Python snapshot (sdk/api-contracts/python-current.json)")
+    check.add_argument(
+        "--java-current",
+        type=Path,
+        help="Current Java canonical dump (build/reports/sdk-api/current.txt)",
+    )
+    check.add_argument(
+        "--java-snapshot", type=Path, help="Committed Java snapshot (sdk/api-contracts/current.txt)"
+    )
+    check.add_argument(
+        "--python-sdk-dir", type=Path, help="Generated turboism/ Python SDK package directory"
+    )
+    check.add_argument(
+        "--python-snapshot",
+        type=Path,
+        help="Committed Python snapshot (sdk/api-contracts/python-current.json)",
+    )
     check.add_argument("--repo-root", type=Path, default=REPO_ROOT, help="Git repository root")
     check.add_argument("--base-ref", default="", help="Optional git base ref (e.g. PR base SHA)")
-    check.add_argument("--no-git", action="store_true", help="Disable git tag/ref baseline lookup (for isolated tests)")
+    check.add_argument(
+        "--no-git",
+        action="store_true",
+        help="Disable git tag/ref baseline lookup (for isolated tests)",
+    )
     return parser
 
 

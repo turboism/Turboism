@@ -1,16 +1,28 @@
 """Raw canonical SDK API record generation."""
+
 from __future__ import annotations
 
 import dataclasses
 from pathlib import Path
 
 from sdk_api_baseline_common import (
-    BaselineError, EXCEPTED_API_TOKEN_PACKAGES, EXCEPTED_API_TOKENS,
-    FORBIDDEN_API_TOKENS, HEADER, encode_list, is_incubating,
+    BaselineError,
+    EXCEPTED_API_TOKEN_PACKAGES,
+    EXCEPTED_API_TOKENS,
+    FORBIDDEN_API_TOKENS,
+    HEADER,
+    encode_list,
+    is_incubating,
 )
 from sdk_api_baseline_model import ParsedClass
 from sdk_api_baseline_parse import api_classes, load_parsed_classes
-from sdk_api_baseline_record_builders import class_record, component_records, field_records, method_records, package_record
+from sdk_api_baseline_record_builders import (
+    class_record,
+    component_records,
+    field_records,
+    method_records,
+    package_record,
+)
 from sdk_api_baseline_render import annotations_value
 
 
@@ -20,9 +32,7 @@ def check_forbidden(record: str) -> None:
     # package may expose the tokens in EXCEPTED_API_TOKENS; every other
     # forbidden token still applies to them.
     owner = _record_owner(record)
-    excepted_owner = any(
-        owner.startswith(prefix) for prefix in EXCEPTED_API_TOKEN_PACKAGES
-    )
+    excepted_owner = any(owner.startswith(prefix) for prefix in EXCEPTED_API_TOKEN_PACKAGES)
     for token in FORBIDDEN_API_TOKENS:
         if token not in record:
             continue
@@ -38,7 +48,7 @@ def _record_owner(record: str) -> str:
     prefix = label + "="
     for part in rest.split("\t"):
         if part.startswith(prefix):
-            return part[len(prefix):]
+            return part[len(prefix) :]
     return ""
 
 
@@ -53,8 +63,16 @@ def _stable_class(parsed_class: ParsedClass) -> ParsedClass:
     fields = [field for field in info.fields if not is_incubating(field.attributes)]
     methods = [method for method in info.methods if not is_incubating(method.attributes)]
     attributes = info.attributes
-    components = [component for component in attributes.record_components if not is_incubating(component.attributes)]
-    if len(fields) == len(info.fields) and len(methods) == len(info.methods) and len(components) == len(attributes.record_components):
+    components = [
+        component
+        for component in attributes.record_components
+        if not is_incubating(component.attributes)
+    ]
+    if (
+        len(fields) == len(info.fields)
+        and len(methods) == len(info.methods)
+        and len(components) == len(attributes.record_components)
+    ):
         return parsed_class
     return dataclasses.replace(
         parsed_class,
@@ -76,9 +94,15 @@ def canonical_records(input_path: Path, package_prefix: str | None) -> tuple[lis
         # Nested classes do not inherit annotations: a class nested inside an
         # incubating owner (A$B, A$B$C, ...) is excluded with its owner.
         segments = name.split("$")
-        return any("$".join(segments[:index]) in incubating_names for index in range(1, len(segments) + 1))
+        return any(
+            "$".join(segments[:index]) in incubating_names for index in range(1, len(segments) + 1)
+        )
 
-    stable = [item for item in exported if not is_incubating(item.info.attributes) and not incubated(item.info.name)]
+    stable = [
+        item
+        for item in exported
+        if not is_incubating(item.info.attributes) and not incubated(item.info.name)
+    ]
     if not stable:
         raise BaselineError("input contains no public/protected API classes")
     records = _package_records(parsed, stable)

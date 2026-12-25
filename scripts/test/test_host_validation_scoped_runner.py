@@ -7,6 +7,7 @@ and all official installations remain untouched. Admission cases use a synthetic
 runtime log and a recording client, through the same scope and finalizer. No case
 is host acceptance.
 """
+
 from pathlib import Path
 import json
 import os
@@ -30,7 +31,8 @@ import reviewed_host_artifacts as reviewed_artifacts
 FAKE_XVFB_CODE = (
     "import ctypes,sys,time;"
     "ctypes.CDLL(None).prctl(15, sys.argv[1].encode());"  # PR_SET_NAME -> comm
-    "time.sleep(60)")
+    "time.sleep(60)"
+)
 
 
 def fake_xvfb(sink, display):
@@ -86,12 +88,18 @@ class ScopedRunnerIntegrationTest(unittest.TestCase):
             sockets.mkdir()
             patches = [
                 mock.patch.object(hvq.display, "xvfb_available", return_value=True),
-                mock.patch.object(hvq.display, "spawn_xvfb",
-                                  side_effect=lambda display: fake_xvfb(spawned_xvfb, display)),
+                mock.patch.object(
+                    hvq.display,
+                    "spawn_xvfb",
+                    side_effect=lambda display: fake_xvfb(spawned_xvfb, display),
+                ),
                 mock.patch.object(hvq.common, "X11_SOCKET_DIR", str(sockets)),
                 mock.patch.object(queue, "xvfb_available", return_value=True),
-                mock.patch.object(queue, "spawn_xvfb",
-                                  side_effect=lambda display: fake_xvfb(spawned_xvfb, display)),
+                mock.patch.object(
+                    queue,
+                    "spawn_xvfb",
+                    side_effect=lambda display: fake_xvfb(spawned_xvfb, display),
+                ),
                 mock.patch.object(queue, "X11_SOCKET_DIR", str(sockets)),
             ]
             for patcher in patches:
@@ -103,10 +111,18 @@ class ScopedRunnerIntegrationTest(unittest.TestCase):
             preview = source / "scripts/preview"
             preview.mkdir(parents=True)
             tools = Path(queue.__file__).parent
-            for name in ("host_validation.py", "host_validation_queue.py", "host_validation_containment.py",
-                         "host_validation_evidence.py", "host_validation_retention.py", "host-validation-env.sh", "host-validation-transport.sh",
-                         "run-cubism-host-validation.sh", "archive-cubism-host-evidence.sh",
-                         "reviewed_host_artifacts.py"):
+            for name in (
+                "host_validation.py",
+                "host_validation_queue.py",
+                "host_validation_containment.py",
+                "host_validation_evidence.py",
+                "host_validation_retention.py",
+                "host-validation-env.sh",
+                "host-validation-transport.sh",
+                "run-cubism-host-validation.sh",
+                "archive-cubism-host-evidence.sh",
+                "reviewed_host_artifacts.py",
+            ):
                 queue.copy_verified(tools / name, preview / name)
             reviewed_relative = reviewed_artifacts.SOURCE_RELATIVE
             queue.copy_verified(tools.parents[1] / reviewed_relative, source / reviewed_relative)
@@ -118,8 +134,11 @@ class ScopedRunnerIntegrationTest(unittest.TestCase):
             # GitHub runner filesystems need not support CoW. Relax only the copied
             # SOURCE fixture; the production runner still requires reflink=always.
             fixture_runner = preview / "run-cubism-host-validation.sh"
-            fixture_runner.write_text(fixture_runner.read_text().replace(
-                "cp -a --reflink=always --", "cp -a --reflink=auto --"))
+            fixture_runner.write_text(
+                fixture_runner.read_text().replace(
+                    "cp -a --reflink=always --", "cp -a --reflink=auto --"
+                )
+            )
             # A test-only SOURCE fixture override, included in the prepared digest.
             # No production option or ambient HOME override can select a test queue.
             override = f"\n# Isolated test source fixture, never deployed.\ndef account_root():\n    return Path({str(store.root)!r})\n"
@@ -129,9 +148,24 @@ class ScopedRunnerIntegrationTest(unittest.TestCase):
                 stream.write(override)
             subprocess.run(["git", "init", "-q", str(source)], check=True)
             subprocess.run(["git", "add", "."], cwd=source, check=True)
-            subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
-                "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false", "commit", "-qm", "test fixture"],
-                cwd=source, check=True)
+            subprocess.run(
+                [
+                    "git",
+                    "-c",
+                    "user.name=Test",
+                    "-c",
+                    "user.email=test@example.invalid",
+                    "-c",
+                    "core.hooksPath=/dev/null",
+                    "-c",
+                    "commit.gpgsign=false",
+                    "commit",
+                    "-qm",
+                    "test fixture",
+                ],
+                cwd=source,
+                check=True,
+            )
             bundle = root / "bundle"
             bundle.mkdir()
             agent = bundle / "agent.jar"
@@ -150,9 +184,12 @@ class ScopedRunnerIntegrationTest(unittest.TestCase):
             if timeout or deferred is not None:
                 # Only the test SOURCE fixture is altered, never production identity authority.
                 reviewed_source = source / reviewed_artifacts.SOURCE_RELATIVE
-                reviewed_source.write_text(reviewed_source.read_text().replace(
-                    reviewed_artifacts.sha256("5302"),
-                    queue.file_digest(editor / "app/lib/Live2D_Cubism.jar")))
+                reviewed_source.write_text(
+                    reviewed_source.read_text().replace(
+                        reviewed_artifacts.sha256("5302"),
+                        queue.file_digest(editor / "app/lib/Live2D_Cubism.jar"),
+                    )
+                )
                 (golden / "pfx/drive_c/windows/system32").mkdir(parents=True)
                 poison.write_text(f"#!/bin/sh\ntouch '{marker}'\nsleep 30\nexit 97\n")
             if deferred is not None:
@@ -171,21 +208,30 @@ class ScopedRunnerIntegrationTest(unittest.TestCase):
                     "from pathlib import Path\nimport sys\n"
                     "home = Path(sys.argv[1])\n"
                     "assert (home / 'state/trigger').is_file(), 'client ran before trigger'\n"
-                    "(home / 'state/client-ran').write_text('ran\\n')\n")
+                    "(home / 'state/client-ran').write_text('ran\\n')\n"
+                )
                 delayed = deferred == "DELAYED_ACTIVE"
-                marker_line = ("" if deferred in ("MISSING", "DELAYED_ACTIVE") else
-                               "TURBOISM_DEFERRED_GL_ERROR_CHECK installation=COMPLETE" if deferred == "COMPLETE" else
-                               "TURBOISM_DEFERRED_GL_ERROR_CHECK deferred=" + deferred)
-                initial_log = marker_line + chr(10) + 'TEST_READY' + chr(10)
+                marker_line = (
+                    ""
+                    if deferred in ("MISSING", "DELAYED_ACTIVE")
+                    else "TURBOISM_DEFERRED_GL_ERROR_CHECK installation=COMPLETE"
+                    if deferred == "COMPLETE"
+                    else "TURBOISM_DEFERRED_GL_ERROR_CHECK deferred=" + deferred
+                )
+                initial_log = marker_line + chr(10) + "TEST_READY" + chr(10)
                 delayed_append = (
-                    "import threading\n"
-                    "def _delayed():\n"
-                    "    time.sleep(3)\n"
-                    "    target = home / 'logs/runtime/test.log'\n"
-                    "    target.write_text(target.read_text()"
-                    " + 'TURBOISM_DEFERRED_GL_ERROR_CHECK deferred=ACTIVE\\n')\n"
-                    "threading.Thread(target=_delayed, daemon=True).start()\n"
-                    ) if delayed else ""
+                    (
+                        "import threading\n"
+                        "def _delayed():\n"
+                        "    time.sleep(3)\n"
+                        "    target = home / 'logs/runtime/test.log'\n"
+                        "    target.write_text(target.read_text()"
+                        " + 'TURBOISM_DEFERRED_GL_ERROR_CHECK deferred=ACTIVE\\n')\n"
+                        "threading.Thread(target=_delayed, daemon=True).start()\n"
+                    )
+                    if delayed
+                    else ""
+                )
                 poison.write_text(
                     f"#!{sys.executable}\nfrom pathlib import Path\nimport os, time\n"
                     "task = Path(os.environ['TURBOISM_HOST_VALIDATION_TASK_DIR'])\n"
@@ -195,56 +241,101 @@ class ScopedRunnerIntegrationTest(unittest.TestCase):
                     # A preexisting PASS cannot override failed runtime admission.
                     "(home / 'state/mcp-host-validation.properties').write_text('status=PASS\\n')\n"
                     f"(home / 'logs/runtime/test.log').write_text({initial_log!r})\n"
-                    + delayed_append +
-                    "deadline = time.monotonic() + 30\n"
+                    + delayed_append
+                    + "deadline = time.monotonic() + 30\n"
                     "while not (home / 'state/client-ran').exists() and time.monotonic() < deadline:\n"
-                    "    time.sleep(0.01)\n")
-            environment = {key: value for key, value in os.environ.items() if not key.startswith("TURBOISM_")}
+                    "    time.sleep(0.01)\n"
+                )
+            environment = {
+                key: value for key, value in os.environ.items() if not key.startswith("TURBOISM_")
+            }
             environment["TURBOISM_ENV_FILE"] = "/dev/null"
             request_dir = root / "request"
-            command = ["bash", str(preview / "run-cubism-host-validation.sh"), "--name", "scoped-test",
-                "--version", "5302", "--bundle-root", str(bundle), "--agent", str(agent),
-                "--aux-agent", str(agent) + ":probe.jar", "--fixture-host", str(fixture),
-                "--golden-prefix", str(golden), "--host-root", str(root / "host"),
-                "--proton-wrapper", str(poison), "--proton-runner", str(poison),
-                "--result-file", "state/result.txt", "--prepare-dir", str(request_dir),
+            command = [
+                "bash",
+                str(preview / "run-cubism-host-validation.sh"),
+                "--name",
+                "scoped-test",
+                "--version",
+                "5302",
+                "--bundle-root",
+                str(bundle),
+                "--agent",
+                str(agent),
+                "--aux-agent",
+                str(agent) + ":probe.jar",
+                "--fixture-host",
+                str(fixture),
+                "--golden-prefix",
+                str(golden),
+                "--host-root",
+                str(root / "host"),
+                "--proton-wrapper",
+                str(poison),
+                "--proton-runner",
+                str(poison),
+                "--result-file",
+                "state/result.txt",
+                "--prepare-dir",
+                str(request_dir),
                 # Timeout/cancel fixtures test containment, not GL hook admission.
                 # Explicitly opt out; the deferred cases below opt in separately.
-                "--jvm-option", "-Dturboism.optimization.mesaGlThread=" + str(mesa).lower()]
+                "--jvm-option",
+                "-Dturboism.optimization.mesaGlThread=" + str(mesa).lower(),
+            ]
             task_spec = "scoped-test:5302"
             if mesa:
                 command += ["--jvm-option", "-Dturboism.optimization.uniformLocationCache=true"]
             if deferred is not None:
                 command[command.index("--name") + 1] = "mcp"
                 command[command.index("--result-file") + 1] = "state/mcp-host-validation.properties"
-                command += ["--client-script", str(client) + ":mcp-host-validation-client.py",
-                            "--client-python", str(Path(sys.executable).resolve()),
-                            "--require-fixture-unchanged", "--trigger", "state/trigger",
-                            "--poll-seconds", "1"]
+                command += [
+                    "--client-script",
+                    str(client) + ":mcp-host-validation-client.py",
+                    "--client-python",
+                    str(Path(sys.executable).resolve()),
+                    "--require-fixture-unchanged",
+                    "--trigger",
+                    "state/trigger",
+                    "--poll-seconds",
+                    "1",
+                ]
                 if deferred != "DELAYED_ACTIVE":
                     command += ["--ready-marker", "TEST_READY"]
                 task_spec = "mcp:5302"
-            prepared_result = subprocess.run(command, env=environment, capture_output=True, text=True)
+            prepared_result = subprocess.run(
+                command, env=environment, capture_output=True, text=True
+            )
             self.assertEqual(0, prepared_result.returncode, prepared_result.stderr)
-            descriptor = queue.PreparedStore(store).capture(json.loads((request_dir / "runner-request.json").read_text()),
-                                                          source, task_spec)
-            store.submit(descriptor["digest"], descriptor["digest"], "scoped-test", 20 if cancel else (2 if timeout else 20))
+            descriptor = queue.PreparedStore(store).capture(
+                json.loads((request_dir / "runner-request.json").read_text()), source, task_spec
+            )
+            store.submit(
+                descriptor["digest"],
+                descriptor["digest"],
+                "scoped-test",
+                20 if cancel else (2 if timeout else 20),
+            )
             job = store.claim()
             store.acknowledge(job["job_id"], job["attempt_id"], queue.process_identity(os.getpid()))
             finished = threading.Event()
+
             def request_cancel():
                 deadline = time.monotonic() + 10
                 while not finished.wait(0.02) and time.monotonic() < deadline:
                     if marker.exists():
                         store.cancel(job["job_id"])
                         return
+
             canceller = threading.Thread(target=request_cancel) if cancel else None
             if canceller is not None:
                 canceller.start()
             try:
-                with queue.FileLock(store.root / "admission.lock") as lock, \
-                        mock.patch.object(hvq.common, "account_root", return_value=store.root), \
-                        mock.patch.object(queue, "account_root", return_value=store.root):
+                with (
+                    queue.FileLock(store.root / "admission.lock") as lock,
+                    mock.patch.object(hvq.common, "account_root", return_value=store.root),
+                    mock.patch.object(queue, "account_root", return_value=store.root),
+                ):
                     result = queue.RunnerBackend().run(store, job, lock.fd)
             finally:
                 finished.set()
@@ -268,7 +359,9 @@ class ScopedRunnerIntegrationTest(unittest.TestCase):
                 home = task / "turboism-home"
                 admitted = not mesa or deferred in ("ACTIVE", "DELAYED_ACTIVE")
                 observed = {
-                    "mesa": mesa, "deferred": deferred, "terminalState": result["terminalState"],
+                    "mesa": mesa,
+                    "deferred": deferred,
+                    "terminalState": result["terminalState"],
                     "trigger": (home / "state/trigger").exists(),
                     "client": (home / "state/client-ran").exists(),
                     "cleanup": result["cleanup"],
@@ -284,26 +377,47 @@ class ScopedRunnerIntegrationTest(unittest.TestCase):
                 self.assertEqual(admitted, observed["trigger"], log)
                 self.assertEqual(admitted, observed["client"], log)
                 self.assertEqual(admitted, observed["validationComplete"], log)
-                self.assertEqual("succeeded" if admitted else "failed", result["terminalState"], json.dumps(result, indent=2))
+                self.assertEqual(
+                    "succeeded" if admitted else "failed",
+                    result["terminalState"],
+                    json.dumps(result, indent=2),
+                )
                 self.assertEqual("PASS" if admitted else "FAIL", result["validationStatus"], result)
                 self.assertEqual(0 if admitted else 1, preliminary["details"]["exitCode"], log)
                 self.assertEqual(admitted, "terminal PASS observed" in log, log)
                 self.assertEqual(b"synthetic model, never opened", fixture.read_bytes())
-                self.assertEqual(fixture.read_bytes(), (task / (job["run_id"] + ".cmo3")).read_bytes())
+                self.assertEqual(
+                    fixture.read_bytes(), (task / (job["run_id"] + ".cmo3")).read_bytes()
+                )
                 if mesa:
-                    properties = dict(line.split("=", 1) for line in
-                                      (evidence / "deferred-check.properties").read_text().splitlines())
-                    state = (deferred.lower() if deferred in ("ACTIVE", "INACTIVE")
-                             else "active" if deferred == "DELAYED_ACTIVE" else "unknown")
+                    properties = dict(
+                        line.split("=", 1)
+                        for line in (evidence / "deferred-check.properties")
+                        .read_text()
+                        .splitlines()
+                    )
+                    state = (
+                        deferred.lower()
+                        if deferred in ("ACTIVE", "INACTIVE")
+                        else "active"
+                        if deferred == "DELAYED_ACTIVE"
+                        else "unknown"
+                    )
                     self.assertEqual(state, properties["deferredCheck"])
                     if not admitted:
                         self.assertIn("refusing validation workload", log)
                         self.assertTrue(result["containment"]["kernelProof"]["cgroupKillWritten"])
-                        self.assertTrue((task / "prefix").is_dir(), "failed admission must retain its prefix")
+                        self.assertTrue(
+                            (task / "prefix").is_dir(), "failed admission must retain its prefix"
+                        )
                 else:
                     self.assertFalse((evidence / "deferred-check.properties").exists())
                 return
-            self.assertEqual("cancelled" if cancel else ("timed_out" if timeout else "failed"), result["terminalState"], json.dumps(result, indent=2))
+            self.assertEqual(
+                "cancelled" if cancel else ("timed_out" if timeout else "failed"),
+                result["terminalState"],
+                json.dumps(result, indent=2),
+            )
             self.assertEqual("safe", result["cleanup"], result)
             self.assertNotEqual("PASS", result["validationStatus"])
             self.assertEqual(job["run_id"], result["runId"])

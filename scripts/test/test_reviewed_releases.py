@@ -1,4 +1,5 @@
 """Trust-root, record-index, range-consumer and host-task coverage regressions."""
+
 from __future__ import annotations
 
 import copy
@@ -7,7 +8,13 @@ from pathlib import Path
 import tempfile
 import unittest
 from generate_reviewed_releases import ENV, HOST, TABLE, TEMPLATE, check, render
-from preview.reviewed_host_artifacts import SOURCE_RELATIVE, compact, load, load_dependencies, load_releases
+from preview.reviewed_host_artifacts import (
+    SOURCE_RELATIVE,
+    compact,
+    load,
+    load_dependencies,
+    load_releases,
+)
 from scripts.test.reviewed_releases_fixture import table
 from unittest.mock import patch
 from scripts import check_reviewed_releases as gate
@@ -20,23 +27,25 @@ ROOT = Path(__file__).resolve().parents[2]
 
 class ReviewedReleasesTest(unittest.TestCase):
     def test_malformed_trust_roots_fail_closed(self):
-        original = json.loads(table(['5.3.03', '5.3.04']))
+        original = json.loads(table(["5.3.03", "5.3.04"]))
         mutations = [
-            lambda d: d['releases'].reverse(),
-            lambda d: d['releases'].append(copy.deepcopy(d['releases'][0])),
-            lambda d: d['releases'][0].update(build=True),
-            lambda d: d['releases'][0].update(fullRuntime='true'),
-            lambda d: d['releases'][0]['artifact'].update(size=0),
-            lambda d: d['releases'][0]['artifact'].update(sha256='unknown'),
-            lambda d: d['releases'][0]['core'].update(patch=-1),
-            lambda d: d['releases'][0].update(hostLabel='../host'),
-            lambda d: d['releases'][0].update(unreviewed=True),
-            lambda d: d['dependencies']['CUBISM_5_3_03_JOGL'].update(size=0),
-            lambda d: d['dependencies']['CUBISM_5_3_03_JOGL'].update(sha256='bad'),
-            lambda d: d['dependencies'].update(bad_key=copy.deepcopy(d['dependencies']['CUBISM_5_3_03_JOGL'])),
+            lambda d: d["releases"].reverse(),
+            lambda d: d["releases"].append(copy.deepcopy(d["releases"][0])),
+            lambda d: d["releases"][0].update(build=True),
+            lambda d: d["releases"][0].update(fullRuntime="true"),
+            lambda d: d["releases"][0]["artifact"].update(size=0),
+            lambda d: d["releases"][0]["artifact"].update(sha256="unknown"),
+            lambda d: d["releases"][0]["core"].update(patch=-1),
+            lambda d: d["releases"][0].update(hostLabel="../host"),
+            lambda d: d["releases"][0].update(unreviewed=True),
+            lambda d: d["dependencies"]["CUBISM_5_3_03_JOGL"].update(size=0),
+            lambda d: d["dependencies"]["CUBISM_5_3_03_JOGL"].update(sha256="bad"),
+            lambda d: d["dependencies"].update(
+                bad_key=copy.deepcopy(d["dependencies"]["CUBISM_5_3_03_JOGL"])
+            ),
         ]
         with tempfile.TemporaryDirectory() as temp:
-            path = Path(temp) / 'reviewed-releases.json'
+            path = Path(temp) / "reviewed-releases.json"
             for mutate in mutations:
                 data = copy.deepcopy(original)
                 mutate(data)
@@ -44,7 +53,7 @@ class ReviewedReleasesTest(unittest.TestCase):
                 with self.subTest(mutation=mutate), self.assertRaises(ValueError):
                     load_releases(path)
             path.write_text('{"format": 1, "format": 2}')
-            with self.assertRaisesRegex(ValueError, 'duplicate JSON key'):
+            with self.assertRaisesRegex(ValueError, "duplicate JSON key"):
                 load_releases(path)
 
     def test_new_version_and_explicit_full_runtime_remain_separate(self):
@@ -52,8 +61,8 @@ class ReviewedReleasesTest(unittest.TestCase):
             root = Path(temp)
             path = root / SOURCE_RELATIVE
             path.parent.mkdir(parents=True)
-            data = json.loads(table(['5.3.04', '5.3.05']))
-            data['releases'][1]['fullRuntime'] = False
+            data = json.loads(table(["5.3.04", "5.3.05"]))
+            data["releases"][1]["fullRuntime"] = False
             path.write_text(json.dumps(data))
             for relative in (TEMPLATE, ENV):
                 dest = root / relative
@@ -61,17 +70,17 @@ class ReviewedReleasesTest(unittest.TestCase):
                 dest.write_bytes((ROOT / relative).read_bytes())
             outputs = render(root)
             self.assertIn('CUBISM_5_3_05_VERSION = "5.3.05"', outputs[HOST])
-            self.assertIn('CUBISM_5_3_03_JOGL', outputs[HOST])
-            self.assertEqual(3616948, load_dependencies(path)['CUBISM_5_3_03_JOGL'].size)
+            self.assertIn("CUBISM_5_3_03_JOGL", outputs[HOST])
+            self.assertEqual(3616948, load_dependencies(path)["CUBISM_5_3_03_JOGL"].size)
             self.assertIn('new Release("5.3.05", 2, 5, 0, 0, false)', outputs[TABLE])
-            self.assertEqual(['5304', '5305'], [compact(v) for v in load(path)])
-            self.assertIn('FIXTURE_5305=', outputs[ENV])
+            self.assertEqual(["5304", "5305"], [compact(v) for v in load(path)])
+            self.assertIn("FIXTURE_5305=", outputs[ENV])
             for relative, text in outputs.items():
                 (root / relative).parent.mkdir(parents=True, exist_ok=True)
                 (root / relative).write_text(text, encoding="utf-8", newline="\n")
             self.assertEqual([], check(root))
-            (root / HOST).write_text(outputs[HOST].replace('5.3.05', '5.3.99'))
-            self.assertTrue(any('ReviewedHostArtifacts' in problem for problem in check(root)))
+            (root / HOST).write_text(outputs[HOST].replace("5.3.05", "5.3.99"))
+            self.assertTrue(any("ReviewedHostArtifacts" in problem for problem in check(root)))
             path.unlink()
             with self.assertRaises(ValueError):
                 load(path)
@@ -121,12 +130,18 @@ def base_records() -> dict[str, dict]:
 class VerificationRecordIndexTest(unittest.TestCase):
     def setUp(self):
         original = gate.render_records
+
         def render(root):
             if root == ROOT:
                 return original(root)
             names = (root / "expected.txt").read_text().splitlines()
-            return {name: (root / gate.index_VERIFICATION_DIR / name).read_bytes()
-                    if (root / gate.index_VERIFICATION_DIR / name).exists() else b"{}" for name in names}
+            return {
+                name: (root / gate.index_VERIFICATION_DIR / name).read_bytes()
+                if (root / gate.index_VERIFICATION_DIR / name).exists()
+                else b"{}"
+                for name in names
+            }
+
         self.patch = patch.object(gate, "render_records", side_effect=render)
         self.patch.start()
         self.addCleanup(self.patch.stop)
@@ -150,8 +165,7 @@ class VerificationRecordIndexTest(unittest.TestCase):
     def test_missing_materialized_record_fails(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            write_tree(root, base_records(),
-                       [*RECORD_NAMES, "cubism-9.9.09-ghost.json"])
+            write_tree(root, base_records(), [*RECORD_NAMES, "cubism-9.9.09-ghost.json"])
             found = gate.index_check(root)
             self.assertTrue(any("file set differs" in v for v in found), found)
 
@@ -159,7 +173,9 @@ class VerificationRecordIndexTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             write_tree(root, base_records(), list(RECORD_NAMES))
-            with patch.object(gate, "render_records", return_value={name: b"{}" for name in RECORD_NAMES}):
+            with patch.object(
+                gate, "render_records", return_value={name: b"{}" for name in RECORD_NAMES}
+            ):
                 self.assertTrue(any("bytes differ" in v for v in gate.index_check(root)))
 
     def test_manifest_pin_without_record_fails(self):
@@ -169,8 +185,9 @@ class VerificationRecordIndexTest(unittest.TestCase):
             records["cubism-9.9.09-fixture.json"] = record("cubism-9.9.09.renamed.static")
             write_tree(root, records, list(RECORD_NAMES))
             found = gate.index_check(root)
-            self.assertTrue(any("no\nmatching record" in v or "no matching record" in v
-                                for v in found), found)
+            self.assertTrue(
+                any("no\nmatching record" in v or "no matching record" in v for v in found), found
+            )
 
     def test_duplicate_verification_id_fails(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -215,24 +232,34 @@ class RangeConsumerTest(unittest.TestCase):
             contract = root / "runtime/src/main/java/Contract.java"
             contract.parent.mkdir(parents=True)
             declarations = []
-            for selection in ('Set.of("5.3.02", "5.3.03", "5.3.04")',
-                              'ReviewedVersions.since("5.3.02")'):
+            for selection in (
+                'Set.of("5.3.02", "5.3.03", "5.3.04")',
+                'ReviewedVersions.since("5.3.02")',
+            ):
                 command.write_text("enum EditorCommand {\n    OPEN(" + selection + ");\n}")
-                contract.write_text('class Contract { static final String CAPABILITY_ID = "cubism.test"; '
-                                    'static final Set<String> SUPPORTED_VERSIONS = ' + selection + '; }')
+                contract.write_text(
+                    'class Contract { static final String CAPABILITY_ID = "cubism.test"; '
+                    "static final Set<String> SUPPORTED_VERSIONS = " + selection + "; }"
+                )
                 declarations.append((load_commands(root, versions), load_contract_gates(root)))
             self.assertEqual(declarations[0], declarations[1])
             self.assertEqual(versions[1:], declarations[1][0][0]["versions"])
 
     def test_unknown_or_reversed_boundaries_are_rejected(self):
-        for expression in ('ReviewedVersions.since("5.3.05")',
-                           'ReviewedVersions.between("5.3.04", "5.3.02")'):
+        for expression in (
+            'ReviewedVersions.since("5.3.05")',
+            'ReviewedVersions.between("5.3.04", "5.3.02")',
+        ):
             with self.subTest(expression=expression), self.assertRaises(ValueError):
                 reviewed_range_versions(expression, {"5.3.02", "5.3.04"})
 
     def test_selection_never_invents_unreviewed_patches(self):
-        self.assertEqual({"5.3.02", "5.3.04"}, reviewed_range_versions(
-            'ReviewedVersions.between("5.3.02", "5.3.04")', {"5.3.02", "5.3.04"}))
+        self.assertEqual(
+            {"5.3.02", "5.3.04"},
+            reviewed_range_versions(
+                'ReviewedVersions.between("5.3.02", "5.3.04")', {"5.3.02", "5.3.04"}
+            ),
+        )
 
     def test_family_range_requires_record_even_across_minor_lines(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -242,29 +269,45 @@ class RangeConsumerTest(unittest.TestCase):
             releases.write_text(table(["5.3.04", "5.4.00"]))
             family = root / "scripts/verification-sources/families/test.json"
             family.parent.mkdir(parents=True)
-            family.write_text(json.dumps({"family": "test", "files": ["Test.java"],
-                                          "records": ["old.json", "new.json"]}))
+            family.write_text(
+                json.dumps(
+                    {"family": "test", "files": ["Test.java"], "records": ["old.json", "new.json"]}
+                )
+            )
             source = root / "scripts/verification-sources/templates/Test.java"
             source.parent.mkdir(parents=True)
             source.write_text('ReviewedVersions.since("5.3.04")')
-            records = {"old.json": json.dumps({"cubismVersion": "5.3.04", "status": "VERIFIED_STATIC"})}
+            records = {
+                "old.json": json.dumps({"cubismVersion": "5.3.04", "status": "VERIFIED_STATIC"})
+            }
             with patch.object(gate, "render_records", return_value=records):
                 self.assertIn("5.4.00", gate.r1_family_range_coverage(root)[0])
                 records["new.json"] = json.dumps({"cubismVersion": "5.4.00", "status": "DRAFT"})
                 self.assertTrue(gate.r1_family_range_coverage(root))
-                records["new.json"] = json.dumps({"cubismVersion": "5.4.00", "status": "VERIFIED_STATIC"})
+                records["new.json"] = json.dumps(
+                    {"cubismVersion": "5.4.00", "status": "VERIFIED_STATIC"}
+                )
                 self.assertEqual([], gate.r1_family_range_coverage(root))
 
 
 class CheckHostValidationVersionsTest(unittest.TestCase):
     def setUp(self):
         original = gate.render_records
+
         def records(root):
             if root == gate.r4_ROOT:
                 return original(root)
-            return {f"cubism-{version}-workspace.json": json.dumps({
-                "status": "VERIFIED_STATIC", "cubismVersion": version, "capabilityIds": ["cubism.workspace.control"]}).encode()
-                for version in ("5.2.03", "5.3.02")}
+            return {
+                f"cubism-{version}-workspace.json": json.dumps(
+                    {
+                        "status": "VERIFIED_STATIC",
+                        "cubismVersion": version,
+                        "capabilityIds": ["cubism.workspace.control"],
+                    }
+                ).encode()
+                for version in ("5.2.03", "5.3.02")
+            }
+
         self.patch = patch.object(gate, "render_records", side_effect=records)
         self.patch.start()
         self.addCleanup(self.patch.stop)
@@ -273,9 +316,19 @@ class CheckHostValidationVersionsTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             self._write_fixture(root)
-            with patch.object(gate, "render_records", return_value={"draft.json": json.dumps({
-                    "status": "DRAFT", "cubismVersion": "5.3.02",
-                    "capabilityIds": ["cubism.workspace.control"]}).encode()}):
+            with patch.object(
+                gate,
+                "render_records",
+                return_value={
+                    "draft.json": json.dumps(
+                        {
+                            "status": "DRAFT",
+                            "cubismVersion": "5.3.02",
+                            "capabilityIds": ["cubism.workspace.control"],
+                        }
+                    ).encode()
+                },
+            ):
                 self.assertTrue(gate.r4_check(root))
 
     def test_live_repository_passes(self) -> None:
@@ -352,7 +405,7 @@ class CheckHostValidationVersionsTest(unittest.TestCase):
     def _write_fixture(root: Path) -> None:
         artifacts = root / "compatibility/cubism/reviewed-releases.json"
         artifacts.parent.mkdir(parents=True, exist_ok=True)
-        artifacts.write_text(table(['5.2.03', '5.3.02']), encoding='utf-8')
+        artifacts.write_text(table(["5.2.03", "5.3.02"]), encoding="utf-8")
         matrix = root / gate.r4_MATRIX_PATH
         matrix.parent.mkdir(parents=True, exist_ok=True)
         matrix.write_text(

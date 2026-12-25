@@ -6,8 +6,7 @@ import java.nio.file.Paths;
 /** Validates the one-line Programs known-folder output used during uninstall. */
 final class WindowsProgramsPath {
 
-    private WindowsProgramsPath() {
-    }
+    private WindowsProgramsPath() {}
 
     static Path parse(String raw) {
         if (raw == null) {

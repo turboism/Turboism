@@ -6,7 +6,6 @@ import com.izforge.izpack.gui.log.Log;
 import com.izforge.izpack.installer.data.GUIInstallData;
 import com.izforge.izpack.installer.gui.InstallerFrame;
 import com.izforge.izpack.installer.gui.IzPanel;
-
 import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.event.ActionEvent;
@@ -27,8 +26,7 @@ public final class EulaAcknowledgementPanel extends IzPanel implements ActionLis
     private final JCheckBox[] acknowledgements = new JCheckBox[EulaAcknowledgements.KEYS.length];
 
     public EulaAcknowledgementPanel(
-        Panel panel, InstallerFrame parent, GUIInstallData installData, Resources resources, Log log
-    ) {
+            Panel panel, InstallerFrame parent, GUIInstallData installData, Resources resources, Log log) {
         super(panel, parent, installData, new BorderLayout(8, 8), resources);
         add(new JLabel(getString("EulaAcknowledgementPanel.title")), BorderLayout.NORTH);
         final JPanel content = new JPanel();
@@ -40,15 +38,13 @@ public final class EulaAcknowledgementPanel extends IzPanel implements ActionLis
             String key = EulaAcknowledgements.KEYS[index];
             acknowledgements[index] = new JCheckBox();
             acknowledgements[index].setName(EulaAcknowledgements.variable(key));
-            acknowledgements[index].setSelected("true".equalsIgnoreCase(
-                installData.getVariable(EulaAcknowledgements.variable(key))));
+            acknowledgements[index].setSelected(
+                    "true".equalsIgnoreCase(installData.getVariable(EulaAcknowledgements.variable(key))));
             acknowledgements[index].addActionListener(this);
             final JPanel acknowledgement = new JPanel(new BorderLayout(8, 0));
             acknowledgement.setAlignmentX(LEFT_ALIGNMENT);
             acknowledgement.add(acknowledgements[index], BorderLayout.WEST);
-            acknowledgement.add(
-                wrappedText(getString("EulaAcknowledgementPanel." + key)), BorderLayout.CENTER
-            );
+            acknowledgement.add(wrappedText(getString("EulaAcknowledgementPanel." + key)), BorderLayout.CENTER);
             content.add(acknowledgement);
             content.add(Box.createRigidArea(new Dimension(0, 8)));
         }
@@ -92,8 +88,9 @@ public final class EulaAcknowledgementPanel extends IzPanel implements ActionLis
 
     private void updateVariables() {
         for (int index = 0; index < acknowledgements.length; index++) {
-            installData.setVariable(EulaAcknowledgements.variable(EulaAcknowledgements.KEYS[index]),
-                Boolean.toString(acknowledgements[index].isSelected()));
+            installData.setVariable(
+                    EulaAcknowledgements.variable(EulaAcknowledgements.KEYS[index]),
+                    Boolean.toString(acknowledgements[index].isSelected()));
         }
     }
 

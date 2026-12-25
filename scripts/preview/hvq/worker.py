@@ -1,4 +1,5 @@
 """Queue worker lifecycle, attempt supervision, slot monitoring, and crash recovery."""
+
 from __future__ import annotations
 
 import json
@@ -59,8 +60,11 @@ class Worker:
                 retry_transient_lock(lambda: self.store.release_display(job["job_id"]))
             if job["state"] not in RUNNING | {"quarantined"}:
                 continue
-            if job["state"] in RUNNING and job["identity_json"] \
-                    and identity_alive(json.loads(job["identity_json"])):
+            if (
+                job["state"] in RUNNING
+                and job["identity_json"]
+                and identity_alive(json.loads(job["identity_json"]))
+            ):
                 continue  # Live attempt in this or another dead worker's slot.
             if job["state"] in RUNNING and xvfb_pid is not None:
                 process = self.store.xvfb_processes.pop(job["job_id"], None)
@@ -70,7 +74,11 @@ class Worker:
                     terminate_xvfb(xvfb_pid, job["display"])
                 retry_transient_lock(lambda: self.store.release_display(job["job_id"]))
             directory = self.store.root / "jobs" / job["job_id"]
-            if job["state"] != "quarantined" or (directory / "outcome.json").is_file() or (directory / "evidence/lifecycle-result.json").is_file():
+            if (
+                job["state"] != "quarantined"
+                or (directory / "outcome.json").is_file()
+                or (directory / "evidence/lifecycle-result.json").is_file()
+            ):
                 try:
                     self.finish(job)
                 except (OSError, ValueError, KeyError, TypeError, QueueError, sqlite3.Error):
@@ -100,11 +108,20 @@ class Worker:
             retry_transient_lock(lambda: self.store.quarantine(job["job_id"], reason))
 
     def _worker_status(self, running: dict[int, dict[str, Any]], max_slots: int) -> None:
-        atomic_json(self.store.root / "worker.json", {**process_identity(os.getpid()),
-            "slots": [{"jobId": attempt["job"]["job_id"],
-                       "version": attempt["job"]["version"],
-                       "display": attempt["job"]["display"]}
-                      for attempt in running.values()]})
+        atomic_json(
+            self.store.root / "worker.json",
+            {
+                **process_identity(os.getpid()),
+                "slots": [
+                    {
+                        "jobId": attempt["job"]["job_id"],
+                        "version": attempt["job"]["version"],
+                        "display": attempt["job"]["display"],
+                    }
+                    for attempt in running.values()
+                ],
+            },
+        )
 
     def serve(self, *, stop: Any | None = None, max_jobs: int | None = None) -> None:
         count = 0
@@ -114,6 +131,7 @@ class Worker:
         except ValueError:
             max_slots = MAX_SLOTS
         max_slots = min(MAX_SLOTS, max(1, max_slots))
+
         def stopped() -> bool:
             return stop is not None and stop.is_set()
 
@@ -130,7 +148,9 @@ class Worker:
                 self._worker_status(running, max_slots)
                 try:
                     while True:
-                        if not running and (stopped() or (max_jobs is not None and count >= max_jobs)):
+                        if not running and (
+                            stopped() or (max_jobs is not None and count >= max_jobs)
+                        ):
                             break
                         # Reap exited children before claiming: their slots,
                         # displays and per-job admission fds free immediately.
@@ -139,15 +159,20 @@ class Worker:
                                 self.reap(attempt)
                                 del running[pid]
                         retry_transient_lock(self.reconcile)
-                        foreign = list(self.backend.busy(
-                            retry_transient_lock(self.store.active_run_ids)))
+                        foreign = list(
+                            self.backend.busy(retry_transient_lock(self.store.active_run_ids))
+                        )
                         host = retry_transient_lock(self.store.host)
                         if host["state"] in {"idle", "external-busy"}:
                             retry_transient_lock(lambda: self.store.external_busy(foreign))
                             host = retry_transient_lock(self.store.host)
-                        if (host["state"] in {"idle", "owned"} and not foreign and not stopped()
-                                and len(running) < max_slots
-                                and (max_jobs is None or count < max_jobs)):
+                        if (
+                            host["state"] in {"idle", "owned"}
+                            and not foreign
+                            and not stopped()
+                            and len(running) < max_slots
+                            and (max_jobs is None or count < max_jobs)
+                        ):
                             # The shared admission lock keeps collector exclusion:
                             # a collector holding it pauses this whole pass.
                             gate = FileLock(self.store.root / "admission.lock")
@@ -158,10 +183,14 @@ class Worker:
                                 time.sleep(0.2)
                             else:
                                 try:
-                                    while (len(running) < max_slots and not stopped()
-                                           and (max_jobs is None or count < max_jobs)):
+                                    while (
+                                        len(running) < max_slots
+                                        and not stopped()
+                                        and (max_jobs is None or count < max_jobs)
+                                    ):
                                         if self.store.production:
                                             from host_validation_retention import check_space
+
                                             try:
                                                 check_space(self.store.root)
                                             except QueueError:
@@ -173,8 +202,9 @@ class Worker:
                                             attempt = self.spawn(job, gate, worker_lock.fd)
                                         except BaseException as failure:
                                             reason = f"attempt interrupted: {failure}"
-                                            retry_transient_lock(lambda: self.store.quarantine(
-                                                job["job_id"], reason))
+                                            retry_transient_lock(
+                                                lambda: self.store.quarantine(job["job_id"], reason)
+                                            )
                                             break
                                         running[attempt["process"].pid] = attempt
                                         count += 1
@@ -211,16 +241,19 @@ class Worker:
             admission_path = None
         parent, child = socket.socketpair()
         parent.settimeout(10)
-        process = multiprocessing.get_context("fork").Process(target=supervised_attempt,
-            args=(self.store.root, job, self.backend, admission.fd, worker_fd, child, parent))
+        process = multiprocessing.get_context("fork").Process(
+            target=supervised_attempt,
+            args=(self.store.root, job, self.backend, admission.fd, worker_fd, child, parent),
+        )
         try:
             process.start()
             child.close()
             identity = json.loads(parent.recv(4096))
             if identity != process_identity(process.pid):
                 raise QueueError("child handshake identity mismatch")
-            retry_transient_lock(lambda: self.store.acknowledge(
-                job["job_id"], job["attempt_id"], identity))
+            retry_transient_lock(
+                lambda: self.store.acknowledge(job["job_id"], job["attempt_id"], identity)
+            )
             parent.sendall(b"A")
         except BaseException:
             parent.close()
@@ -233,8 +266,13 @@ class Worker:
                 admission.close()
                 admission_path.unlink(missing_ok=True)
             raise
-        return {"job": job, "process": process, "socket": parent,
-                "admission": admission, "admission_path": admission_path}
+        return {
+            "job": job,
+            "process": process,
+            "socket": parent,
+            "admission": admission,
+            "admission_path": admission_path,
+        }
 
     def reap(self, attempt: dict[str, Any]) -> None:
         """Collect a finished child: outcome first, then release its slot."""
@@ -283,8 +321,12 @@ def recover(store: Store, job_id: str, reason: str | None = None) -> dict[str, A
     if reason is not None and not reason.strip():
         raise QueueError("recovery confirmation requires an operator reason")
     if job["state"] in ADMINISTRATIVE:
-        return {**report, "safe": False, "disposition": "ABANDONED_UNVERIFIED",
-                "reason": "administrative disposition is not a verification result"}
+        return {
+            **report,
+            "safe": False,
+            "disposition": "ABANDONED_UNVERIFIED",
+            "reason": "administrative disposition is not a verification result",
+        }
     if job["state"] not in ACTIVE:
         return {**report, "safe": True, "reason": "job is already terminal or not started"}
     try:
@@ -292,7 +334,9 @@ def recover(store: Store, job_id: str, reason: str | None = None) -> dict[str, A
             raise QueueError("recorded supervisor is still active")
         directory = store.root / "jobs" / job_id
         runner_identity_path = directory / "runner-identity.json"
-        if runner_identity_path.exists() and identity_alive(json.loads(runner_identity_path.read_text())):
+        if runner_identity_path.exists() and identity_alive(
+            json.loads(runner_identity_path.read_text())
+        ):
             raise QueueError("recorded runner is still active")
         if external_sessions(store.active_run_ids()):
             raise QueueError("host contains active external/unknown Cubism sessions")
@@ -308,7 +352,9 @@ def recover(store: Store, job_id: str, reason: str | None = None) -> dict[str, A
                     raise QueueError("supervisor became active during recovery")
                 if fresh["xvfb_pid"] is not None:
                     terminate_xvfb(fresh["xvfb_pid"], fresh["display"])
-                store.complete_retry(job_id, evidence["terminalState"], evidence, recovery_reason=reason)
+                store.complete_retry(
+                    job_id, evidence["terminalState"], evidence, recovery_reason=reason
+                )
                 retry_transient_lock(lambda: store.release_display(job_id))
                 wake(store)
     except (OSError, ValueError, KeyError, TypeError, QueueError, sqlite3.Error) as failure:

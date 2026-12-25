@@ -21,21 +21,19 @@ public final class EditorModelNameWriteSelectorContract {
     public static final String CAPABILITY_ID = "cubism.editor-model.model-name.write";
 
     public static final Set<String> REQUIRED_ALIASES = Set.of(
-        "cubism.editor-model.model-source.set-name",
-        "cubism.editor-model.model-source.class",
-        "cubism.editor-model.app-controller.instance",
-        "cubism.editor-model.app-controller.complete-pack",
-        "cubism.editor-model.modeling-document.edit-mode",
-        "cubism.editor-model.edit-mode.begin",
-        "cubism.editor-model.edit-mode.end",
-        "cubism.editor-model.simple-undo.create",
-        "cubism.editor-model.undo.add",
-        "cubism.editor-model.modeling-document.mark-dirty",
-        "cubism.editor-model.complete-pack.update-parameter",
-        "cubism.editor-model.complete-pack.repaint-canvas",
-        "cubism.editor-model.model-source.update-instances"
-    );
+            "cubism.editor-model.model-source.set-name",
+            "cubism.editor-model.model-source.class",
+            "cubism.editor-model.app-controller.instance",
+            "cubism.editor-model.app-controller.complete-pack",
+            "cubism.editor-model.modeling-document.edit-mode",
+            "cubism.editor-model.edit-mode.begin",
+            "cubism.editor-model.edit-mode.end",
+            "cubism.editor-model.simple-undo.create",
+            "cubism.editor-model.undo.add",
+            "cubism.editor-model.modeling-document.mark-dirty",
+            "cubism.editor-model.complete-pack.update-parameter",
+            "cubism.editor-model.complete-pack.repaint-canvas",
+            "cubism.editor-model.model-source.update-instances");
 
-    private EditorModelNameWriteSelectorContract() {
-    }
+    private EditorModelNameWriteSelectorContract() {}
 }

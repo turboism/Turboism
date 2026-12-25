@@ -280,9 +280,7 @@ def main() -> int:
                     f"selectors={len(record['selectors'])} "
                     f"(from {src})"
                 )
-            missing = sorted(
-                f for f in families if f != "core-model-read" and f not in derived
-            )
+            missing = sorted(f for f in families if f != "core-model-read" and f not in derived)
             if missing:
                 print(f"  SKIPPED: {', '.join(missing)}")
         return 0
@@ -333,9 +331,7 @@ def main() -> int:
         if core_pack is not None:
             pack_names.append(core_pack)
         profile = derive_profile(version, pack_names)
-        (PROFILE_DIR / f"cubism-{version}.json").write_text(
-            json.dumps(profile, indent=2) + "\n"
-        )
+        (PROFILE_DIR / f"cubism-{version}.json").write_text(json.dumps(profile, indent=2) + "\n")
         print(f"{version}: {len(derived)} records, {len(pack_names)} packs")
     return 0
 

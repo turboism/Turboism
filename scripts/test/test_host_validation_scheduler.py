@@ -162,7 +162,9 @@ class HostValidationSchedulerTest(unittest.TestCase):
         task = self.manifest.tasks["mcp"]
         self.assertEqual(REVIEWED_VERSIONS, task.versions)
         self.assertEqual({"host-slot": 1, "display-input": 1}, task.resources)
-        with mock.patch("subprocess.run", side_effect=AssertionError("Plan must not start the host")):
+        with mock.patch(
+            "subprocess.run", side_effect=AssertionError("Plan must not start the host")
+        ):
             for version in task.versions:
                 command = scheduler.render_command(self.request("mcp:" + version), self.manifest)
                 self.assertTrue(command[1].endswith("run-mcp-host-validation.sh"))
@@ -174,9 +176,13 @@ class HostValidationSchedulerTest(unittest.TestCase):
         task = self.manifest.tasks["core-owned-moc"]
         self.assertEqual(REVIEWED_VERSIONS, task.versions)
         self.assertEqual({"host-slot": 1, "display-input": 1}, task.resources)
-        with mock.patch("subprocess.run", side_effect=AssertionError("Plan must not start the host")):
+        with mock.patch(
+            "subprocess.run", side_effect=AssertionError("Plan must not start the host")
+        ):
             for version in task.versions:
-                command = scheduler.render_command(self.request("core-owned-moc:" + version), self.manifest)
+                command = scheduler.render_command(
+                    self.request("core-owned-moc:" + version), self.manifest
+                )
                 self.assertTrue(command[1].endswith("run-core-owned-moc-host-validation.sh"))
                 self.assertEqual([version, "test-run"], command[2:])
         with self.assertRaises(scheduler.SchedulerError):
@@ -188,7 +194,9 @@ class HostValidationSchedulerTest(unittest.TestCase):
         self.assertIn("-Dturboism.optimization.mesaGlThread=false", wrapper)
         self.assertIn("--linux-env 'mesa_glthread=false'", wrapper)
 
-    def test_texture_relation_and_psd_observation_have_reviewed_exact_version_boundaries(self) -> None:
+    def test_texture_relation_and_psd_observation_have_reviewed_exact_version_boundaries(
+        self,
+    ) -> None:
         self.assertEqual(
             version_derivation.derive_task_versions("texture-relations"),
             self.manifest.tasks["texture-relations"].versions,
@@ -198,9 +206,13 @@ class HostValidationSchedulerTest(unittest.TestCase):
             self.manifest.tasks["psd-export-observation"].versions,
         )
         for name in ("texture-relations", "psd-export-observation"):
-            self.assertEqual({"host-slot": 1, "display-input": 1}, self.manifest.tasks[name].resources)
+            self.assertEqual(
+                {"host-slot": 1, "display-input": 1}, self.manifest.tasks[name].resources
+            )
             for version in self.manifest.tasks[name].versions:
-                command = scheduler.render_command(self.request(name + ":" + version + "@assisted"), self.manifest)
+                command = scheduler.render_command(
+                    self.request(name + ":" + version + "@assisted"), self.manifest
+                )
                 self.assertEqual([version, "test-run"], command[2:4])
                 self.assertIn("-Dturboism.validation.textures.startFree=true", command)
             with self.assertRaises(scheduler.SchedulerError):
@@ -212,17 +224,31 @@ class HostValidationSchedulerTest(unittest.TestCase):
         self.assertEqual({"host-slot": 1, "display-input": 1}, task.resources)
         standard = scheduler.render_command(self.request("core-acquisition:5302"), self.manifest)
         self.assertEqual(["5302", "test-run"], standard[2:])
-        assisted = scheduler.render_command(self.request("core-acquisition:5302@assisted"), self.manifest)
-        self.assertEqual([
-            "5302", "test-run", "--jvm-option", "-Dturboism.coreAcquisition.startFree=true",
-            "--jvm-option", "-Dturboism.optimization.mesaGlThread=false",
-            "--linux-env", "mesa_glthread=false",
-        ], assisted[2:])
+        assisted = scheduler.render_command(
+            self.request("core-acquisition:5302@assisted"), self.manifest
+        )
+        self.assertEqual(
+            [
+                "5302",
+                "test-run",
+                "--jvm-option",
+                "-Dturboism.coreAcquisition.startFree=true",
+                "--jvm-option",
+                "-Dturboism.optimization.mesaGlThread=false",
+                "--linux-env",
+                "mesa_glthread=false",
+            ],
+            assisted[2:],
+        )
 
     def test_save_only_export_never_silently_replaces_readable_profile(self) -> None:
-        standard = scheduler.render_command(self.request("psd-export-observation:5304"), self.manifest)
+        standard = scheduler.render_command(
+            self.request("psd-export-observation:5304"), self.manifest
+        )
         self.assertNotIn("-Dturboism.validation.textures.exportSaveOnly=true", standard)
-        saved = scheduler.render_command(self.request("psd-export-observation:5304@saved-only-assisted"), self.manifest)
+        saved = scheduler.render_command(
+            self.request("psd-export-observation:5304@saved-only-assisted"), self.manifest
+        )
         self.assertIn("-Dturboism.validation.textures.exportSaveOnly=true", saved)
         self.assertIn("-Dturboism.validation.textures.startFree=true", saved)
 
@@ -305,7 +331,9 @@ class HostValidationSchedulerTest(unittest.TestCase):
                     seen.add((kind, option))
         self.assertEqual([], problems)
 
-    def test_update_check_runner_waits_for_agent_readiness_before_the_deferred_gl_gate(self) -> None:
+    def test_update_check_runner_waits_for_agent_readiness_before_the_deferred_gl_gate(
+        self,
+    ) -> None:
         """update-check passes mesaGlThread=true in its current/new/demo variants, so the
         runner refuses the workload when the deferred GL error check marker is missing.
         Without a --ready-marker the readiness wait is skipped entirely and the gate
@@ -314,9 +342,12 @@ class HostValidationSchedulerTest(unittest.TestCase):
         readiness marker (the variant args themselves carry no marker)."""
         task = self.manifest.tasks["update-check"]
         script = (self.manifest.root / task.command).read_text(encoding="utf-8")
-        self.assertIn("--ready-marker", script,
-                      "update-check runner must wait on a readiness marker before the "
-                      "deferred GL gate; mesa-on variants cannot pass otherwise")
+        self.assertIn(
+            "--ready-marker",
+            script,
+            "update-check runner must wait on a readiness marker before the "
+            "deferred GL gate; mesa-on variants cannot pass otherwise",
+        )
 
     def test_runner_seam_versions_match_reviewed_lifecycle_coverage(self) -> None:
         """The runner resolves mesaGlThread on for versions it marks
@@ -343,11 +374,18 @@ class HostValidationSchedulerTest(unittest.TestCase):
         seam_reviewed = set()
         for version in REVIEWED_VERSIONS:
             result = subprocess.run(
-                ["bash", "-c",
-                 'version="$1"; fail() { exit 42; }\n' + dispatch +
-                 '\nprintf "SEAM=%s\\n" "${uniform_seam_reviewed:-unset}"',
-                 "_", version],
-                text=True, capture_output=True)
+                [
+                    "bash",
+                    "-c",
+                    'version="$1"; fail() { exit 42; }\n'
+                    + dispatch
+                    + '\nprintf "SEAM=%s\\n" "${uniform_seam_reviewed:-unset}"',
+                    "_",
+                    version,
+                ],
+                text=True,
+                capture_output=True,
+            )
             self.assertEqual(0, result.returncode, f"version {version}: {result.stderr.strip()}")
             if "SEAM=1" in result.stdout:
                 seam_reviewed.add(version)
@@ -380,50 +418,85 @@ class HostValidationSchedulerTest(unittest.TestCase):
     def test_non_mcp_startup_assistance_is_explicit_and_snapshotted(self) -> None:
         for name in ("parameter-batch-transfer", "animation-timeline", "workspace"):
             standard = scheduler.render_command(self.request(name + ":5304"), self.manifest)
-            self.assertNotIn("build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar", standard)
-            assisted = scheduler.render_command(self.request(name + ":5304@assisted"), self.manifest)
+            self.assertNotIn(
+                "build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar",
+                standard,
+            )
+            assisted = scheduler.render_command(
+                self.request(name + ":5304@assisted"), self.manifest
+            )
             self.assertIn("--aux-agent", assisted)
-            self.assertIn("build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar", assisted)
+            self.assertIn(
+                "build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar",
+                assisted,
+            )
             self.assertIn("-Dturboism.validation.startupAssistance=true", assisted)
         self.assertEqual(
             version_derivation.derive_task_versions("animation-timeline"),
             self.manifest.tasks["animation-timeline"].versions,
         )
-        for excluded in set(REVIEWED_VERSIONS) - set(self.manifest.tasks["animation-timeline"].versions):
+        for excluded in set(REVIEWED_VERSIONS) - set(
+            self.manifest.tasks["animation-timeline"].versions
+        ):
             with self.subTest(excluded=excluded), self.assertRaises(scheduler.SchedulerError):
                 self.request("animation-timeline:" + excluded)
 
     def test_atlas_has_fixed_preliminary_cases_and_exact_version(self) -> None:
         task = self.manifest.tasks["atlas"]
-        self.assertEqual({"host-slot": 1, "display-input": 1, "performance-host": 1}, task.resources)
+        self.assertEqual(
+            {"host-slot": 1, "display-input": 1, "performance-host": 1}, task.resources
+        )
         base_variants = (
-            {f"geometry-{count}-{implementation}" for count in (100, 500, 1000, 2500)
-             for implementation in ("native", "new")} |
-            {f"ui-{dataset}-{count}-{implementation}" for dataset in ("circle", "geometry")
-             for count in (100, 500, 1000, 2500)
-             for implementation in ("native", "new")} |
-            {f"ui-{dataset}-{count}-polygon" for dataset in ("circle", "geometry")
-             for count in (100, 500, 1000)} |
-            {f"ui-{dataset}-{count}-new-parallel" for dataset in ("circle", "geometry")
-             for count in (100, 500)})
+            {
+                f"geometry-{count}-{implementation}"
+                for count in (100, 500, 1000, 2500)
+                for implementation in ("native", "new")
+            }
+            | {
+                f"ui-{dataset}-{count}-{implementation}"
+                for dataset in ("circle", "geometry")
+                for count in (100, 500, 1000, 2500)
+                for implementation in ("native", "new")
+            }
+            | {
+                f"ui-{dataset}-{count}-polygon"
+                for dataset in ("circle", "geometry")
+                for count in (100, 500, 1000)
+            }
+            | {
+                f"ui-{dataset}-{count}-new-parallel"
+                for dataset in ("circle", "geometry")
+                for count in (100, 500)
+            }
+        )
         # Atlas measures layout timing: assisted-gl keeps mesaGlThread on so
         # default startup-assistance routing cannot change the measurement.
         self.assertEqual(
-            (base_variants | {"ui-heavy-0-polygon"}) |
-            {f"{variant}-assisted-gl" for variant in base_variants | {"ui-heavy-0-polygon"}},
-            set(task.variants))
+            (base_variants | {"ui-heavy-0-polygon"})
+            | {f"{variant}-assisted-gl" for variant in base_variants | {"ui-heavy-0-polygon"}},
+            set(task.variants),
+        )
         self.assertEqual("geometry-100-new", self.request("atlas:5303").variant)
-        for spec in ("atlas:9999", "atlas:5303@geometry-2500-both",
-                     "atlas:5303@geometry-2499-new", "atlas:5303@geometry-100-both",
-                     "atlas:5303@ui-geometry-2499-native", "atlas:5303@ui-circle-101-new",
-                     "atlas:5303@ui-circle-1000-new-parallel", "atlas:5303@ui-geometry-500-native-parallel",
-                     "atlas:5303@ui-circle-2500-polygon", "atlas:5303@geometry-100-polygon"):
+        for spec in (
+            "atlas:9999",
+            "atlas:5303@geometry-2500-both",
+            "atlas:5303@geometry-2499-new",
+            "atlas:5303@geometry-100-both",
+            "atlas:5303@ui-geometry-2499-native",
+            "atlas:5303@ui-circle-101-new",
+            "atlas:5303@ui-circle-1000-new-parallel",
+            "atlas:5303@ui-geometry-500-native-parallel",
+            "atlas:5303@ui-circle-2500-polygon",
+            "atlas:5303@geometry-100-polygon",
+        ):
             with self.subTest(spec=spec), self.assertRaises(scheduler.SchedulerError):
                 self.request(spec)
         for spec in ("atlas:5203@ui-circle-100-polygon", "atlas:5302@ui-geometry-1000-polygon"):
             with self.subTest(spec=spec):
                 self.assertEqual(spec.split("@", 1)[1], self.request(spec).variant)
-        with mock.patch("subprocess.run", side_effect=AssertionError("Plan must not execute wrappers")):
+        with mock.patch(
+            "subprocess.run", side_effect=AssertionError("Plan must not execute wrappers")
+        ):
             command = scheduler.render_command(self.request("atlas:5303"), self.manifest)
             self.assertTrue(command[1].endswith("run-atlas-host-validation.sh"))
             self.assertEqual(["5303", "test-run", "geometry-100-new"], command[2:])
@@ -473,10 +546,27 @@ class HostValidationSchedulerTest(unittest.TestCase):
         self.assertIn("workspace\t" + ",".join(REVIEWED_VERSIONS) + "\t", output.getvalue())
 
         output = io.StringIO()
-        with contextlib.redirect_stdout(output), mock.patch.object(scheduler.queue, "Store", side_effect=AssertionError("plan touched queue")), mock.patch.object(scheduler.subprocess, "run", side_effect=AssertionError("plan executed a process")):
-            self.assertEqual(0, scheduler.main([
-                "plan", "workspace:5302", "fps:5203", "--run-label", "offline",
-            ]))
+        with (
+            contextlib.redirect_stdout(output),
+            mock.patch.object(
+                scheduler.queue, "Store", side_effect=AssertionError("plan touched queue")
+            ),
+            mock.patch.object(
+                scheduler.subprocess, "run", side_effect=AssertionError("plan executed a process")
+            ),
+        ):
+            self.assertEqual(
+                0,
+                scheduler.main(
+                    [
+                        "plan",
+                        "workspace:5302",
+                        "fps:5203",
+                        "--run-label",
+                        "offline",
+                    ]
+                ),
+            )
         rendered = output.getvalue()
         self.assertIn("local-only FIFO", rendered)
         self.assertIn("1. workspace:5302", rendered)
@@ -491,24 +581,52 @@ class HostValidationSchedulerTest(unittest.TestCase):
 
     def test_plan_reports_default_startup_assistance_routing(self) -> None:
         output = io.StringIO()
-        with contextlib.redirect_stdout(output), \
-             mock.patch.object(scheduler.queue, "Store", side_effect=AssertionError("plan touched queue")), \
-             mock.patch.object(scheduler.subprocess, "run", side_effect=AssertionError("plan executed a process")):
-            self.assertEqual(0, scheduler.main([
-                "plan", "workspace:5302", "--run-label", "offline",
-            ]))
+        with (
+            contextlib.redirect_stdout(output),
+            mock.patch.object(
+                scheduler.queue, "Store", side_effect=AssertionError("plan touched queue")
+            ),
+            mock.patch.object(
+                scheduler.subprocess, "run", side_effect=AssertionError("plan executed a process")
+            ),
+        ):
+            self.assertEqual(
+                0,
+                scheduler.main(
+                    [
+                        "plan",
+                        "workspace:5302",
+                        "--run-label",
+                        "offline",
+                    ]
+                ),
+            )
         rendered = output.getvalue()
         self.assertIn("workspace:5302@assisted", rendered)
         self.assertIn("startup-assistance-default", rendered)
 
         output = io.StringIO()
-        with contextlib.redirect_stdout(output), \
-             mock.patch.object(scheduler.queue, "Store", side_effect=AssertionError("plan touched queue")), \
-             mock.patch.object(scheduler.subprocess, "run", side_effect=AssertionError("plan executed a process")):
-            self.assertEqual(0, scheduler.main([
-                "plan", "workspace:5302", "--run-label", "offline",
-                "--no-startup-assistance",
-            ]))
+        with (
+            contextlib.redirect_stdout(output),
+            mock.patch.object(
+                scheduler.queue, "Store", side_effect=AssertionError("plan touched queue")
+            ),
+            mock.patch.object(
+                scheduler.subprocess, "run", side_effect=AssertionError("plan executed a process")
+            ),
+        ):
+            self.assertEqual(
+                0,
+                scheduler.main(
+                    [
+                        "plan",
+                        "workspace:5302",
+                        "--run-label",
+                        "offline",
+                        "--no-startup-assistance",
+                    ]
+                ),
+            )
         rendered = output.getvalue()
         self.assertIn("workspace:5302@standard", rendered)
         self.assertNotIn("startup-assistance-default", rendered)
@@ -541,7 +659,9 @@ class HostValidationSchedulerTest(unittest.TestCase):
             job = store.claim()
             store.quarantine(job["job_id"], "cleanup unknown")
             with contextlib.redirect_stderr(io.StringIO()):
-                self.assertEqual(2, scheduler.main(["release-stale", "--older-than", "3600", "--force"]))
+                self.assertEqual(
+                    2, scheduler.main(["release-stale", "--older-than", "3600", "--force"])
+                )
             self.assertIsNone(store.claim())
 
     def test_attempt_ids_include_entropy(self) -> None:
@@ -554,21 +674,34 @@ class HostValidationSchedulerTest(unittest.TestCase):
             self.assertRegex(second["job_id"], scheduler.SAFE_NAME)
 
     def test_legacy_remote_configuration_cannot_trigger_connections(self) -> None:
-        with mock.patch.object(scheduler.subprocess, "run", side_effect=AssertionError("network execution")):
-            for arguments in (["plan", "workspace:5302", "--ssh-host", "remote"],
-                              ["status", "--ssh-key=/secret"], ["run", "workspace:5302", "--keep-going"]):
+        with mock.patch.object(
+            scheduler.subprocess, "run", side_effect=AssertionError("network execution")
+        ):
+            for arguments in (
+                ["plan", "workspace:5302", "--ssh-host", "remote"],
+                ["status", "--ssh-key=/secret"],
+                ["run", "workspace:5302", "--keep-going"],
+            ):
                 with contextlib.redirect_stderr(io.StringIO()):
                     self.assertEqual(2, scheduler.main(arguments))
 
     def test_recovery_confirmation_requires_reason(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             store = scheduler.queue.Store(Path(directory) / "queue")
-            with mock.patch.object(scheduler.queue, "Store", return_value=store), \
-                 mock.patch.object(scheduler.queue, "recover", side_effect=AssertionError("invalid recovery invoked")), \
-                 contextlib.redirect_stderr(io.StringIO()):
-                for arguments in (["recover", "--confirm", "job"],
-                                  ["recover", "--confirm", "job", "--reason", " "],
-                                  ["recover", "--inspect", "job", "--reason", "reviewed"]):
+            with (
+                mock.patch.object(scheduler.queue, "Store", return_value=store),
+                mock.patch.object(
+                    scheduler.queue,
+                    "recover",
+                    side_effect=AssertionError("invalid recovery invoked"),
+                ),
+                contextlib.redirect_stderr(io.StringIO()),
+            ):
+                for arguments in (
+                    ["recover", "--confirm", "job"],
+                    ["recover", "--confirm", "job", "--reason", " "],
+                    ["recover", "--inspect", "job", "--reason", "reviewed"],
+                ):
                     self.assertEqual(2, scheduler.main(arguments))
 
 
@@ -614,9 +747,11 @@ class HostValidationWaitTest(unittest.TestCase):
                 return real_read_job(database, job_id, connect=connect)
 
             output = io.StringIO()
-            with contextlib.redirect_stdout(output), \
-                 mock.patch.object(scheduler.queue, "read_only_job", side_effect=read_job), \
-                 mock.patch.object(scheduler.time, "sleep") as sleep:
+            with (
+                contextlib.redirect_stdout(output),
+                mock.patch.object(scheduler.queue, "read_only_job", side_effect=read_job),
+                mock.patch.object(scheduler.time, "sleep") as sleep,
+            ):
                 result = scheduler.wait_job(waiter, job["job_id"], timeout=10)
             record = json.loads(output.getvalue())
             return result, record["job"], len(connection_calls), sleep.call_count
@@ -650,8 +785,10 @@ class HostValidationWaitTest(unittest.TestCase):
             def read_job(database_path, job_id):
                 return real_read_job(database_path, job_id, connect=connect)
 
-            with mock.patch.object(scheduler.queue, "read_only_job", side_effect=read_job), \
-                 mock.patch.object(scheduler.time, "sleep") as sleep:
+            with (
+                mock.patch.object(scheduler.queue, "read_only_job", side_effect=read_job),
+                mock.patch.object(scheduler.time, "sleep") as sleep,
+            ):
                 with self.assertRaisesRegex(
                     scheduler.SchedulerError,
                     r"infrastructure wait failure.*retry limit",
@@ -683,9 +820,11 @@ class HostValidationWaitTest(unittest.TestCase):
             def advance(seconds):
                 now[0] += seconds
 
-            with mock.patch.object(scheduler.queue, "read_only_job", side_effect=read_job), \
-                 mock.patch.object(scheduler.time, "monotonic", side_effect=clock), \
-                 mock.patch.object(scheduler.time, "sleep", side_effect=advance) as sleep:
+            with (
+                mock.patch.object(scheduler.queue, "read_only_job", side_effect=read_job),
+                mock.patch.object(scheduler.time, "monotonic", side_effect=clock),
+                mock.patch.object(scheduler.time, "sleep", side_effect=advance) as sleep,
+            ):
                 with self.assertRaisesRegex(
                     scheduler.SchedulerError,
                     r"infrastructure wait failure.*deadline",
@@ -709,8 +848,10 @@ class HostValidationWaitTest(unittest.TestCase):
                 raise response
             return response
 
-        with mock.patch.object(scheduler.queue, "read_only_job", side_effect=read_job), \
-             mock.patch.object(scheduler.time, "sleep") as sleep:
+        with (
+            mock.patch.object(scheduler.queue, "read_only_job", side_effect=read_job),
+            mock.patch.object(scheduler.time, "sleep") as sleep,
+        ):
             with self.assertRaisesRegex(
                 scheduler.SchedulerError,
                 r"infrastructure wait failure.*retry limit",
@@ -731,9 +872,11 @@ class HostValidationWaitTest(unittest.TestCase):
         def advance(seconds):
             now[0] += seconds
 
-        with mock.patch.object(scheduler.queue, "read_only_job", return_value={"state": "running"}), \
-             mock.patch.object(scheduler.time, "monotonic", side_effect=clock), \
-             mock.patch.object(scheduler.time, "sleep", side_effect=advance) as sleep:
+        with (
+            mock.patch.object(scheduler.queue, "read_only_job", return_value={"state": "running"}),
+            mock.patch.object(scheduler.time, "monotonic", side_effect=clock),
+            mock.patch.object(scheduler.time, "sleep", side_effect=advance) as sleep,
+        ):
             output = io.StringIO()
             with contextlib.redirect_stdout(output):
                 result = scheduler.wait_job(waiter, "job", timeout=0.06)
@@ -755,8 +898,10 @@ class HostValidationWaitTest(unittest.TestCase):
                 calls.append((database_path, job_id))
                 raise self.coded_error("locking protocol", SQLITE_ERROR)
 
-            with mock.patch.object(scheduler.queue, "read_only_job", side_effect=read_job), \
-                 mock.patch.object(scheduler.time, "sleep") as sleep:
+            with (
+                mock.patch.object(scheduler.queue, "read_only_job", side_effect=read_job),
+                mock.patch.object(scheduler.time, "sleep") as sleep,
+            ):
                 with self.assertRaisesRegex(scheduler.SchedulerError, r"queue wait failure"):
                     scheduler.wait_job(waiter, "job", timeout=10)
             self.assertEqual(1, len(calls))
@@ -765,12 +910,14 @@ class HostValidationWaitTest(unittest.TestCase):
 
     def test_lock_classifier_uses_exact_message_only_without_error_code(self) -> None:
         self.assertTrue(queue.is_retryable_read_error(sqlite3.OperationalError("locking protocol")))
-        self.assertTrue(queue.is_retryable_read_error(sqlite3.OperationalError("DATABASE IS LOCKED")))
-        self.assertFalse(queue.is_retryable_read_error(sqlite3.OperationalError("locking protocol: extra")))
+        self.assertTrue(
+            queue.is_retryable_read_error(sqlite3.OperationalError("DATABASE IS LOCKED"))
+        )
         self.assertFalse(
-            queue.is_retryable_read_error(
-                self.coded_error("database is locked", SQLITE_ERROR)
-            )
+            queue.is_retryable_read_error(sqlite3.OperationalError("locking protocol: extra"))
+        )
+        self.assertFalse(
+            queue.is_retryable_read_error(self.coded_error("database is locked", SQLITE_ERROR))
         )
 
     def test_unknown_schema_fails_without_a_wait_retry(self) -> None:
@@ -793,9 +940,13 @@ class HostValidationWaitTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             database = root / "queue.sqlite3"
-            with mock.patch.object(scheduler.queue, "account_root", return_value=root), \
-                 mock.patch.object(scheduler.queue, "Store", side_effect=AssertionError("wait initialized Store")), \
-                 contextlib.redirect_stderr(io.StringIO()):
+            with (
+                mock.patch.object(scheduler.queue, "account_root", return_value=root),
+                mock.patch.object(
+                    scheduler.queue, "Store", side_effect=AssertionError("wait initialized Store")
+                ),
+                contextlib.redirect_stderr(io.StringIO()),
+            ):
                 self.assertEqual(2, scheduler.main(["wait", "missing-job"]))
             self.assertFalse(database.exists())
 
@@ -811,7 +962,9 @@ class HostValidationWaitTest(unittest.TestCase):
 
             self.assertEqual(
                 job["job_id"],
-                scheduler.queue.read_only_job(store.database, job["job_id"], connect=connect)["job_id"],
+                scheduler.queue.read_only_job(store.database, job["job_id"], connect=connect)[
+                    "job_id"
+                ],
             )
             self.assertEqual(1, len(calls))
             self.assertIn("?mode=ro", calls[0][0])
@@ -881,10 +1034,13 @@ class HostValidationWaitTest(unittest.TestCase):
 
     def test_batch_all_fail_refusal_exits_nonzero(self) -> None:
         import host_validation_static_gates as static_gates
+
         out = io.StringIO()
         refusal = static_gates.StaticGateRefusal("FAIL_STATIC", "stale-bundle", "bundle broken")
-        with contextlib.redirect_stdout(out), \
-             mock.patch.object(static_gates, "evaluate", side_effect=refusal):
+        with (
+            contextlib.redirect_stdout(out),
+            mock.patch.object(static_gates, "evaluate", side_effect=refusal),
+        ):
             code = scheduler.main(["run", "workspace:5302", "fps:5203", "--run-label", "offline"])
         self.assertNotEqual(0, code)
         lines = [json.loads(line) for line in out.getvalue().splitlines() if line.strip()]
@@ -893,7 +1049,9 @@ class HostValidationWaitTest(unittest.TestCase):
 
     def test_batch_partial_fail_and_success_exits_nonzero(self) -> None:
         import host_validation_static_gates as static_gates
+
         out = io.StringIO()
+
         def evaluate_mock(req, *args, **kwargs):
             if "workspace" in req.spec:
                 return (req, mock.Mock(notes=()))
@@ -901,12 +1059,14 @@ class HostValidationWaitTest(unittest.TestCase):
 
         store_mock = mock.Mock()
         store_mock.submit.return_value = {"job_id": "job-1"}
-        with contextlib.redirect_stdout(out), \
-             mock.patch.object(static_gates, "evaluate", side_effect=evaluate_mock), \
-             mock.patch.object(scheduler, "prepare_request", return_value={"digest": "dig-1"}), \
-             mock.patch.object(scheduler.queue, "Store", return_value=store_mock), \
-             mock.patch.object(scheduler.queue, "wake"), \
-             mock.patch.object(scheduler, "wait_job", return_value=0):
+        with (
+            contextlib.redirect_stdout(out),
+            mock.patch.object(static_gates, "evaluate", side_effect=evaluate_mock),
+            mock.patch.object(scheduler, "prepare_request", return_value={"digest": "dig-1"}),
+            mock.patch.object(scheduler.queue, "Store", return_value=store_mock),
+            mock.patch.object(scheduler.queue, "wake"),
+            mock.patch.object(scheduler, "wait_job", return_value=0),
+        ):
             code = scheduler.main(["run", "workspace:5302", "fps:5203", "--run-label", "offline"])
         self.assertNotEqual(0, code)
         lines = [json.loads(line) for line in out.getvalue().splitlines() if line.strip()]
@@ -916,10 +1076,13 @@ class HostValidationWaitTest(unittest.TestCase):
 
     def test_batch_all_skip_refusal_exits_three(self) -> None:
         import host_validation_static_gates as static_gates
+
         out = io.StringIO()
         refusal = static_gates.StaticGateRefusal("SKIP_STATIC", "admission", "not admitted")
-        with contextlib.redirect_stdout(out), \
-             mock.patch.object(static_gates, "evaluate", side_effect=refusal):
+        with (
+            contextlib.redirect_stdout(out),
+            mock.patch.object(static_gates, "evaluate", side_effect=refusal),
+        ):
             code = scheduler.main(["run", "workspace:5302", "fps:5203", "--run-label", "offline"])
         self.assertEqual(3, code)
         lines = [json.loads(line) for line in out.getvalue().splitlines() if line.strip()]
@@ -928,7 +1091,9 @@ class HostValidationWaitTest(unittest.TestCase):
 
     def test_batch_success_plus_skip_exits_zero(self) -> None:
         import host_validation_static_gates as static_gates
+
         out = io.StringIO()
+
         def evaluate_mock(req, *args, **kwargs):
             if "workspace" in req.spec:
                 return (req, mock.Mock(notes=()))
@@ -936,12 +1101,14 @@ class HostValidationWaitTest(unittest.TestCase):
 
         store_mock = mock.Mock()
         store_mock.submit.return_value = {"job_id": "job-1"}
-        with contextlib.redirect_stdout(out), \
-             mock.patch.object(static_gates, "evaluate", side_effect=evaluate_mock), \
-             mock.patch.object(scheduler, "prepare_request", return_value={"digest": "dig-1"}), \
-             mock.patch.object(scheduler.queue, "Store", return_value=store_mock), \
-             mock.patch.object(scheduler.queue, "wake"), \
-             mock.patch.object(scheduler, "wait_job", return_value=0):
+        with (
+            contextlib.redirect_stdout(out),
+            mock.patch.object(static_gates, "evaluate", side_effect=evaluate_mock),
+            mock.patch.object(scheduler, "prepare_request", return_value={"digest": "dig-1"}),
+            mock.patch.object(scheduler.queue, "Store", return_value=store_mock),
+            mock.patch.object(scheduler.queue, "wake"),
+            mock.patch.object(scheduler, "wait_job", return_value=0),
+        ):
             code = scheduler.main(["run", "workspace:5302", "fps:5203", "--run-label", "offline"])
         self.assertEqual(0, code)
         lines = [json.loads(line) for line in out.getvalue().splitlines() if line.strip()]
@@ -951,7 +1118,9 @@ class HostValidationWaitTest(unittest.TestCase):
 
     def test_batch_prepare_phase_fail_exits_nonzero(self) -> None:
         import host_validation_static_gates as static_gates
+
         out = io.StringIO()
+
         def prepare_mock(req, *args, **kwargs):
             if "workspace" in req.spec:
                 return {"digest": "dig-workspace"}
@@ -959,12 +1128,18 @@ class HostValidationWaitTest(unittest.TestCase):
 
         store_mock = mock.Mock()
         store_mock.submit.return_value = {"job_id": "job-1"}
-        with contextlib.redirect_stdout(out), \
-             mock.patch.object(static_gates, "evaluate", side_effect=lambda req, *a, **kw: (req, mock.Mock(notes=()))), \
-             mock.patch.object(scheduler, "prepare_request", side_effect=prepare_mock), \
-             mock.patch.object(scheduler.queue, "Store", return_value=store_mock), \
-             mock.patch.object(scheduler.queue, "wake"), \
-             mock.patch.object(scheduler, "wait_job", return_value=0):
+        with (
+            contextlib.redirect_stdout(out),
+            mock.patch.object(
+                static_gates,
+                "evaluate",
+                side_effect=lambda req, *a, **kw: (req, mock.Mock(notes=())),
+            ),
+            mock.patch.object(scheduler, "prepare_request", side_effect=prepare_mock),
+            mock.patch.object(scheduler.queue, "Store", return_value=store_mock),
+            mock.patch.object(scheduler.queue, "wake"),
+            mock.patch.object(scheduler, "wait_job", return_value=0),
+        ):
             code = scheduler.main(["run", "workspace:5302", "fps:5203", "--run-label", "offline"])
         self.assertNotEqual(0, code)
         lines = [json.loads(line) for line in out.getvalue().splitlines() if line.strip()]
@@ -974,16 +1149,26 @@ class HostValidationWaitTest(unittest.TestCase):
 
     def test_prepare_multi_task_emits_all_prepared_and_exits_zero(self) -> None:
         import host_validation_static_gates as static_gates
+
         out = io.StringIO()
+
         def prepare_mock(req, *args, **kwargs):
             return {"digest": f"dig-{req.task.name}"}
 
         store_mock = mock.Mock()
-        with contextlib.redirect_stdout(out), \
-             mock.patch.object(static_gates, "evaluate", side_effect=lambda req, *a, **kw: (req, mock.Mock(notes=()))), \
-             mock.patch.object(scheduler, "prepare_request", side_effect=prepare_mock), \
-             mock.patch.object(scheduler.queue, "Store", return_value=store_mock):
-            code = scheduler.main(["prepare", "workspace:5302", "fps:5203", "--run-label", "offline"])
+        with (
+            contextlib.redirect_stdout(out),
+            mock.patch.object(
+                static_gates,
+                "evaluate",
+                side_effect=lambda req, *a, **kw: (req, mock.Mock(notes=())),
+            ),
+            mock.patch.object(scheduler, "prepare_request", side_effect=prepare_mock),
+            mock.patch.object(scheduler.queue, "Store", return_value=store_mock),
+        ):
+            code = scheduler.main(
+                ["prepare", "workspace:5302", "fps:5203", "--run-label", "offline"]
+            )
         self.assertEqual(0, code)
         lines = [json.loads(line) for line in out.getvalue().splitlines() if line.strip()]
         self.assertEqual(2, len(lines))
@@ -992,18 +1177,28 @@ class HostValidationWaitTest(unittest.TestCase):
 
     def test_prepare_multi_task_with_fail_emits_all_and_exits_nonzero(self) -> None:
         import host_validation_static_gates as static_gates
+
         out = io.StringIO()
+
         def prepare_mock(req, *args, **kwargs):
             if "workspace" in req.spec:
                 return {"digest": "dig-workspace"}
             raise static_gates.StaticGateRefusal("FAIL_BUNDLE", "link", "missing jar")
 
         store_mock = mock.Mock()
-        with contextlib.redirect_stdout(out), \
-             mock.patch.object(static_gates, "evaluate", side_effect=lambda req, *a, **kw: (req, mock.Mock(notes=()))), \
-             mock.patch.object(scheduler, "prepare_request", side_effect=prepare_mock), \
-             mock.patch.object(scheduler.queue, "Store", return_value=store_mock):
-            code = scheduler.main(["prepare", "workspace:5302", "fps:5203", "--run-label", "offline"])
+        with (
+            contextlib.redirect_stdout(out),
+            mock.patch.object(
+                static_gates,
+                "evaluate",
+                side_effect=lambda req, *a, **kw: (req, mock.Mock(notes=())),
+            ),
+            mock.patch.object(scheduler, "prepare_request", side_effect=prepare_mock),
+            mock.patch.object(scheduler.queue, "Store", return_value=store_mock),
+        ):
+            code = scheduler.main(
+                ["prepare", "workspace:5302", "fps:5203", "--run-label", "offline"]
+            )
         self.assertNotEqual(0, code)
         lines = [json.loads(line) for line in out.getvalue().splitlines() if line.strip()]
         self.assertEqual(2, len(lines))

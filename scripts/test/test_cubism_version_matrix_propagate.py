@@ -1,4 +1,5 @@
 """Synthetic-jar coverage for cross-version record propagation."""
+
 from __future__ import annotations
 
 import importlib.util
@@ -77,7 +78,9 @@ def write_jar(version_dir: Path, classes: dict[str, bytes], jar="Live2D_Cubism.j
             archive.writestr(name + ".class", data)
 
 
-def make_selector(alias, owner, kind="class", member=None, desc=None, req=1, forb=0, mapping_version="9.0.00"):
+def make_selector(
+    alias, owner, kind="class", member=None, desc=None, req=1, forb=0, mapping_version="9.0.00"
+):
     tag = mapping_version.replace(".", "_")
     leaf = alias.rsplit(".", 1)[-1].replace("-", "_")
     return {
@@ -129,9 +132,7 @@ def make_pack(version, selectors):
                 "semanticName": s["mappingId"],
                 "name": s["alias"],
                 "kind": s["kind"],
-                "runtime": s["ownerInternalName"]
-                if s["kind"] == "class"
-                else s["memberName"],
+                "runtime": s["ownerInternalName"] if s["kind"] == "class" else s["memberName"],
                 "profile": f"cubism-{version}",
                 "status": "DRAFT",
                 "confidence": "high",
@@ -266,9 +267,7 @@ class PropagationTest(unittest.TestCase):
         )
         report = self.propagate(["9.0.02"], write=False)
         self.assertEqual("written", report["results"][0]["outcome"])
-        self.assertFalse(
-            (self.verification / "cubism-9.0.02-ui-test.json").exists()
-        )
+        self.assertFalse((self.verification / "cubism-9.0.02-ui-test.json").exists())
         self.assertEqual([], report["filesWritten"])
 
     def test_partial_failure_writes_nothing(self):
@@ -282,13 +281,9 @@ class PropagationTest(unittest.TestCase):
         self.assertFalse((self.verification / "cubism-9.0.02-ui-test.json").exists())
         self.assertFalse((self.packs / "cubism-9.0.02-ui-test.json").exists())
         failures = {f["alias"]: f["status"] for f in result["failures"]}
-        self.assertEqual(
-            {"cubism.ui-test.widget.render": "MEMBER_MISSING"}, failures
-        )
+        self.assertEqual({"cubism.ui-test.widget.render": "MEMBER_MISSING"}, failures)
         pending = {(p["version"], p["alias"]): p["status"] for p in report["pending"]}
-        self.assertEqual(
-            {("9.0.02", "cubism.ui-test.widget.render"): "MEMBER_MISSING"}, pending
-        )
+        self.assertEqual({("9.0.02", "cubism.ui-test.widget.render"): "MEMBER_MISSING"}, pending)
 
     def test_conflicting_existing_selector_is_kept_and_reported(self):
         write_jar(
@@ -318,12 +313,8 @@ class PropagationTest(unittest.TestCase):
         conflict = result["conflicts"][0]
         self.assertEqual("selector-definition", conflict["kind"])
         self.assertEqual("cubism.ui-test.widget.render", conflict["alias"])
-        merged = json.loads(
-            (self.verification / "cubism-9.0.03-ui-test.json").read_text()
-        )
-        kept = {
-            s["alias"]: s["memberName"] for s in merged["selectors"]
-        }
+        merged = json.loads((self.verification / "cubism-9.0.03-ui-test.json").read_text())
+        kept = {s["alias"]: s["memberName"] for s in merged["selectors"]}
         self.assertEqual("renderV2", kept["cubism.ui-test.widget.render"])
         self.assertEqual(3, len(merged["selectors"]))
         pack = json.loads((self.packs / "cubism-9.0.03-ui-test.json").read_text())
@@ -333,9 +324,7 @@ class PropagationTest(unittest.TestCase):
         )
 
     def test_missing_hook_falls_back_to_unresolved(self):
-        self.assertIsNone(
-            MATRIX.load_symbol_resolver(self.root / "no_such_module.py")
-        )
+        self.assertIsNone(MATRIX.load_symbol_resolver(self.root / "no_such_module.py"))
         write_jar(
             self.ref / "9.0.04",
             {"com/acme/App": APP_CLASS, "com/acme/Widget": WIDGET_NO_RENDER},
@@ -343,9 +332,7 @@ class PropagationTest(unittest.TestCase):
         report = self.propagate(["9.0.04"], resolver=None)
         result = report["results"][0]
         self.assertEqual("blocked", result["outcome"])
-        self.assertEqual(
-            "unresolved", result["failures"][0]["via"]
-        )
+        self.assertEqual("unresolved", result["failures"][0]["via"])
 
     def test_symbol_map_candidate_rescues_obfuscated_member(self):
         # The stub must not masquerade as the real module name: it would
@@ -366,12 +353,8 @@ class PropagationTest(unittest.TestCase):
         )
         report = self.propagate(["9.0.05"], resolver=resolver)
         self.assertEqual("written", report["results"][0]["outcome"])
-        record = json.loads(
-            (self.verification / "cubism-9.0.05-ui-test.json").read_text()
-        )
-        member = {
-            s["alias"]: s["memberName"] for s in record["selectors"]
-        }
+        record = json.loads((self.verification / "cubism-9.0.05-ui-test.json").read_text())
+        member = {s["alias"]: s["memberName"] for s in record["selectors"]}
         self.assertEqual("renderV2", member["cubism.ui-test.widget.render"])
         self.assertTrue(report["symbolMapHook"])
 
@@ -413,9 +396,7 @@ class PropagationTest(unittest.TestCase):
         # dataclasses on Python 3.12+ and silently disables the hook.
         resolver = MATRIX.load_symbol_resolver()
         self.assertTrue(callable(resolver))
-        self.assertEqual(
-            "cubism_symbol_map", resolver.__module__
-        )
+        self.assertEqual("cubism_symbol_map", resolver.__module__)
 
 
 if __name__ == "__main__":

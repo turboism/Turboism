@@ -1,4 +1,5 @@
 """Shared official BAT constants and digest helper for direct-NMT diagnostic hooks."""
+
 from __future__ import annotations
 
 import hashlib
