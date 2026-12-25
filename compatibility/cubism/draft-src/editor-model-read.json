@@ -13003,6 +13003,108 @@
         "template": 63
       }
     ],
+    "cubism.editor-model.art-mesh-point-in-triangle.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 34
+      }
+    ],
+    "cubism.editor-model.art-mesh-point-in-triangle.create": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-mesh-point-in-triangle.pt-index-1": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-mesh-point-in-triangle.pt-index-2": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-mesh-point-in-triangle.pt-index-3": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-mesh-point-in-triangle.weight-1": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-mesh-point-in-triangle.weight-2": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-mesh-point-in-triangle.weight-3": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-path-point-to-art-mesh-binding-data.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 34
+      }
+    ],
+    "cubism.editor-model.art-path-point-to-art-mesh-binding-data.create": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-path-point-to-art-mesh-binding-data.guid": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-path-point-to-art-mesh-binding-data.point-in-triangle": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-path-point-to-art-mesh-extension-handler.create-undo": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-path-point-to-art-mesh-extension.bindings": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-path-point-to-art-mesh-extension.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 34
+      }
+    ],
+    "cubism.editor-model.art-path-point-to-art-mesh-extension.create": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-path-point-to-art-mesh-extension.handler": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
     "cubism.editor-model.track-source.solo-switch": [
       {
         "versions": "5.0.00-5.3.05",
