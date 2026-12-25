@@ -25,10 +25,8 @@ final class OwHitAreaHostProfile {
     private final String modelHitAreasGetter;
     private final String modelSdkModelGetter;
     private final String modelUpdateMethod;
-    private final String coreModelClass;
     private final String coreModelDrawableViewsGetter;
     private final String coreModelFindDrawableMethod;
-    private final String drawableViewClass;
     private final String drawableViewIdGetter;
     private final String hitAreaBaseClass;
     private final String hitAreaSdkClass;
@@ -51,10 +49,8 @@ final class OwHitAreaHostProfile {
         this.modelHitAreasGetter = facts.value("modelHitAreasGetter");
         this.modelSdkModelGetter = facts.value("modelSdkModelGetter");
         this.modelUpdateMethod = facts.value("modelUpdateMethod");
-        this.coreModelClass = facts.value("coreModelClass");
         this.coreModelDrawableViewsGetter = facts.value("coreModelDrawableViewsGetter");
         this.coreModelFindDrawableMethod = facts.value("coreModelFindDrawableMethod");
-        this.drawableViewClass = facts.value("drawableViewClass");
         this.drawableViewIdGetter = facts.value("drawableViewIdGetter");
         this.hitAreaBaseClass = facts.value("hitAreaBaseClass");
         this.hitAreaSdkClass = facts.value("hitAreaSdkClass");
@@ -121,20 +117,12 @@ final class OwHitAreaHostProfile {
         return modelUpdateMethod;
     }
 
-    String coreModelClass() {
-        return coreModelClass;
-    }
-
     String coreModelDrawableViewsGetter() {
         return coreModelDrawableViewsGetter;
     }
 
     String coreModelFindDrawableMethod() {
         return coreModelFindDrawableMethod;
-    }
-
-    String drawableViewClass() {
-        return drawableViewClass;
     }
 
     String drawableViewIdGetter() {

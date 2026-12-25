@@ -75,6 +75,7 @@
         "v1PhysicsSetFpsGetter": "getSettingFPS",
         "v1PhysicsSetSourcesGetter": "getSources",
         "modelSdkForJavaModelGetter": null,
+        "modelUpdateMipmapMethod": "setMipmapAvailable",
         "textureSettingWidgetClass": null
       },
       "5.0.03..5.1.03": {
@@ -98,7 +99,8 @@
         "v1PhysicsSetGetter": "getPhysicsSet",
         "v1PhysicsSetFpsGetter": "getSettingFPS",
         "v1PhysicsSetSourcesGetter": "getSources",
-        "modelSdkForJavaModelGetter": null
+        "modelSdkForJavaModelGetter": null,
+        "modelUpdateMipmapMethod": "setMipmapAvailable"
       },
       "5.2.00..5.2.02": {
         "appProjectClass": "com.live2d.cubism.doc.modeling.ui.viewerForOriginalWorkflow.application.l",

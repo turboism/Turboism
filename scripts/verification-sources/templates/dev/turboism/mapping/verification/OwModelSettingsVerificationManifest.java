@@ -149,10 +149,10 @@ public final class OwModelSettingsVerificationManifest {
             "${record:cubism-5.3.05-ow-model-settings.json:cubismVersion}",
             "${record:cubism-5.3.05-ow-model-settings.json:profileId}");
 
-    private static final List<ReviewedSliceRecord> RECORDS_V5_0 = List.of(
-            RECORD_5_0_00,
-            RECORD_5_0_01,
-            RECORD_5_0_02,
+    private static final List<ReviewedSliceRecord> RECORDS_V5_0_EARLY =
+            List.of(RECORD_5_0_00, RECORD_5_0_01, RECORD_5_0_02);
+
+    private static final List<ReviewedSliceRecord> RECORDS_V5_0_LATE = List.of(
             RECORD_5_0_03,
             RECORD_5_0_04,
             RECORD_5_0_05,
@@ -191,13 +191,24 @@ public final class OwModelSettingsVerificationManifest {
             RECORD_5_3_04,
             RECORD_5_3_05);
 
-    /** Required selector aliases for Cubism 5.0.00–5.1.03 (Gen v1). */
-    public static final Set<String> REQUIRED_ALIASES_V5_0 = Set.of(
+    /** Required selector aliases for Cubism 5.0.00–5.0.02 (Gen v1, no texture settings widget). */
+    public static final Set<String> REQUIRED_ALIASES_V5_0_EARLY = Set.of(
             "ow.model-settings.model.class",
             "ow.model-settings.model.reset-parts-opacity",
             "ow.model-settings.part-widget.class",
             "ow.model-settings.project.class",
             "ow.model-settings.setting.class",
+            "ow.model-settings.v1.physics.class",
+            "ow.model-settings.v1.physics.get-file-path");
+
+    /** Required selector aliases for Cubism 5.0.03–5.1.03 (Gen v1, with texture settings widget). */
+    public static final Set<String> REQUIRED_ALIASES_V5_0_LATE = Set.of(
+            "ow.model-settings.model.class",
+            "ow.model-settings.model.reset-parts-opacity",
+            "ow.model-settings.part-widget.class",
+            "ow.model-settings.project.class",
+            "ow.model-settings.setting.class",
+            "ow.model-settings.texture-widget.class",
             "ow.model-settings.v1.physics.class",
             "ow.model-settings.v1.physics.get-file-path");
 
@@ -216,8 +227,11 @@ public final class OwModelSettingsVerificationManifest {
     static PinnedVerifiedResolverWorkflow.Manifest forArtifact(final HostArtifactDigest artifact) {
         final ReviewedSliceRecord record =
                 ReviewedSliceRecord.requireReviewed(ALL_RECORDS, artifact, "ow-model-settings");
-        if (RECORDS_V5_0.contains(record)) {
-            return record.toManifest(ADAPTER_SLICE_ID_V5_0, CAPABILITY_IDS, REQUIRED_ALIASES_V5_0);
+        if (RECORDS_V5_0_EARLY.contains(record)) {
+            return record.toManifest(ADAPTER_SLICE_ID_V5_0, CAPABILITY_IDS, REQUIRED_ALIASES_V5_0_EARLY);
+        }
+        if (RECORDS_V5_0_LATE.contains(record)) {
+            return record.toManifest(ADAPTER_SLICE_ID_V5_0, CAPABILITY_IDS, REQUIRED_ALIASES_V5_0_LATE);
         }
         if (RECORDS_V5_2.contains(record)) {
             return record.toManifest(ADAPTER_SLICE_ID_V5_2, CAPABILITY_IDS, REQUIRED_ALIASES_V5_2);

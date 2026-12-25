@@ -1,7 +1,7 @@
 {
   "format": "turboism.host-table/v2",
   "schemaVersion": 2,
-  "default": [ "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/OWData_Project", "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/hitArea/OWData_HitArea_forModelSDK", "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/hitArea/a", "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/model/a", "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/model/modelSdk/OWData_ModelSDK", "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/setting/hitArea/OWHitAreaSettingWidget", "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/setting/hitArea/OWSetting_forHitArea", "com/live2d/sdk/cubism/core/CubismDrawableView", "com/live2d/sdk/cubism/core/CubismModel" ],
+  "default": [ "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/OWData_Project", "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/hitArea/OWData_HitArea_forModelSDK", "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/hitArea/a", "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/model/a", "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/model/modelSdk/OWData_ModelSDK", "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/setting/hitArea/OWHitAreaSettingWidget", "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/setting/hitArea/OWSetting_forHitArea" ],
   "overrides": { },
   "values": {
     "default": {
@@ -14,10 +14,8 @@
       "modelHitAreasGetter": "getHitAreas",
       "modelSdkModelGetter": "getSdkModel",
       "modelUpdateMethod": "updateModel",
-      "coreModelClass": "com.live2d.sdk.cubism.core.CubismModel",
       "coreModelDrawableViewsGetter": "getDrawableViews",
       "coreModelFindDrawableMethod": "findDrawableView",
-      "drawableViewClass": "com.live2d.sdk.cubism.core.CubismDrawableView",
       "drawableViewIdGetter": "getId",
       "hitAreaBaseClass": "com.live2d.cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.hitArea.a",
       "hitAreaSdkClass": "com.live2d.cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.hitArea.OWData_HitArea_forModelSDK",
