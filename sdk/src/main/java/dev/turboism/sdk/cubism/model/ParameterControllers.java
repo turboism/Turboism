@@ -447,8 +447,17 @@ public interface ParameterControllers {
                 final ParameterControllerTargetTracking targetTracking,
                 final List<String> pointGuids,
                 final List<PointSpec> points) {
-            this(controllerGuid, name, kind, standAlone, controlParameterIds, targetTracking, pointGuids, points,
-                    null, null);
+            this(
+                    controllerGuid,
+                    name,
+                    kind,
+                    standAlone,
+                    controlParameterIds,
+                    targetTracking,
+                    pointGuids,
+                    points,
+                    null,
+                    null);
         }
 
         /**

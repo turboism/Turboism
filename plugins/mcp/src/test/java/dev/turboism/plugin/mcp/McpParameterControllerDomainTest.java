@@ -8,11 +8,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.CubismModel;
+import dev.turboism.sdk.cubism.model.ParameterControllerContactClamp;
 import dev.turboism.sdk.cubism.model.ParameterControllerKind;
 import dev.turboism.sdk.cubism.model.ParameterControllerMarker;
 import dev.turboism.sdk.cubism.model.ParameterControllerPoint;
 import dev.turboism.sdk.cubism.model.ParameterControllerPointKind;
 import dev.turboism.sdk.cubism.model.ParameterControllerTargetTracking;
+import dev.turboism.sdk.cubism.model.ParameterControllerTrackingMode;
 import dev.turboism.sdk.cubism.model.ParameterControllers;
 import dev.turboism.sdk.cubism.model.Point2;
 import dev.turboism.sdk.json.Json;
@@ -676,6 +678,154 @@ final class McpParameterControllerDomainTest {
         assertEquals("ArtMeshFace", pts.get(0).get("drawableId"));
         assertEquals("INSTANT_DRAG", pts.get(1).get("kind"));
         assertEquals(Boolean.FALSE, pts.get(1).get("canUseEffector"));
+    }
+
+    @Test
+    void upsertAndReadRoundTripTrackingModeClampsMarkColorAndSelectionLock() {
+        final AtomicReference<ParameterControllers.ControllerSpec> captured = new AtomicReference<>();
+        final AtomicLong revision = new AtomicLong(1L);
+
+        final ParameterControllers handle = new ParameterControllers() {
+            @Override
+            public List<ParameterControllerMarker> controllers() {
+                final ParameterControllers.ControllerSpec spec = captured.get();
+                if (spec == null) {
+                    return List.of();
+                }
+                return List.of(new ParameterControllerMarker() {
+                    @Override
+                    public String guid() {
+                        return "ctrl-aim";
+                    }
+
+                    @Override
+                    public String name() {
+                        return spec.name();
+                    }
+
+                    @Override
+                    public ParameterControllerKind kind() {
+                        return spec.kind();
+                    }
+
+                    @Override
+                    public boolean standAlone() {
+                        return spec.standAlone();
+                    }
+
+                    @Override
+                    public List<ParameterId> controlParameterIds() {
+                        return spec.controlParameterIds();
+                    }
+
+                    @Override
+                    public List<String> pointGuids() {
+                        return List.of("pt-1");
+                    }
+
+                    @Override
+                    public Optional<ParameterControllerTargetTracking> targetTracking() {
+                        return Optional.ofNullable(spec.targetTracking());
+                    }
+
+                    @Override
+                    public Optional<Integer> markColor() {
+                        return Optional.ofNullable(spec.markColor());
+                    }
+
+                    @Override
+                    public Optional<Boolean> selectionLock() {
+                        return Optional.ofNullable(spec.selectionLock());
+                    }
+                });
+            }
+
+            @Override
+            public List<ParameterControllerPoint> points() {
+                return List.of();
+            }
+
+            @Override
+            public void upsertController(final ControllerSpec spec) {
+                captured.set(spec);
+                revision.incrementAndGet();
+            }
+        };
+
+        final McpParameterControllerDomain domain =
+                new McpParameterControllerDomain(DIRECT, () -> context(modelWithControllers(handle), revision.get()));
+        final McpToolCatalog catalog = domain.tools();
+
+        final Map<String, Object> applyResp = unwrap(catalog.call(
+                McpParameterControllerDomain.APPLY,
+                Map.of(
+                        "expectedState",
+                        stateMap(1L),
+                        "operation",
+                        McpParameterControllerDomain.OP_UPSERT_CONTROLLER,
+                        "name",
+                        "AimFollower",
+                        "kind",
+                        "SINGLE_POINT",
+                        "targetTracking",
+                        Map.of(
+                                "targetControllerGuid",
+                                "target-1",
+                                "weight",
+                                65.0,
+                                "mode",
+                                "AIM",
+                                "targetTrackGuid",
+                                "track-2",
+                                "contactClamp",
+                                Map.of("beforeStart", false, "afterEnd", true)),
+                        "markColor",
+                        0x336699,
+                        "selectionLock",
+                        true)));
+        assertEquals(Boolean.TRUE, applyResp.get("ok"));
+
+        final ParameterControllers.ControllerSpec spec = captured.get();
+        assertNotNull(spec);
+        assertEquals(Integer.valueOf(0x336699), spec.markColor());
+        assertEquals(Boolean.TRUE, spec.selectionLock());
+        assertEquals(ParameterControllerTrackingMode.AIM, spec.targetTracking().mode());
+        assertEquals("track-2", spec.targetTracking().targetTrackGuid());
+        assertEquals(
+                new ParameterControllerContactClamp(false, true),
+                spec.targetTracking().contactClamp());
+
+        @SuppressWarnings("unchecked")
+        final List<Map<String, Object>> controllers = (List<Map<String, Object>>) applyResp.get("controllers");
+        assertEquals(1, controllers.size());
+        final Map<String, Object> row = controllers.get(0);
+        assertEquals(0x336699, ((Number) row.get("markColor")).intValue());
+        assertEquals(Boolean.TRUE, row.get("selectionLock"));
+        @SuppressWarnings("unchecked")
+        final Map<String, Object> tracking = (Map<String, Object>) row.get("targetTracking");
+        assertEquals("AIM", tracking.get("mode"));
+        assertEquals("track-2", tracking.get("targetTrackGuid"));
+        @SuppressWarnings("unchecked")
+        final Map<String, Object> clamp = (Map<String, Object>) tracking.get("contactClamp");
+        assertEquals(Boolean.FALSE, clamp.get("beforeStart"));
+        assertEquals(Boolean.TRUE, clamp.get("afterEnd"));
+
+        // Non-integer and out-of-range markColor must be rejected by strict schema validation
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> catalog.call(
+                        McpParameterControllerDomain.APPLY,
+                        Map.of(
+                                "expectedState",
+                                stateMap(revision.get()),
+                                "operation",
+                                McpParameterControllerDomain.OP_UPSERT_CONTROLLER,
+                                "name",
+                                "BadColor",
+                                "kind",
+                                "SINGLE_POINT",
+                                "markColor",
+                                1.5)));
     }
 
     private static CubismModel modelWithControllers(final ParameterControllers controllers) {

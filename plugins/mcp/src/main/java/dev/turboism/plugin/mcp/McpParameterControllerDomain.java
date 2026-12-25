@@ -15,11 +15,11 @@ import static dev.turboism.plugin.mcp.McpWriteResults.envelope;
 
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.CubismModel;
+import dev.turboism.sdk.cubism.model.ParameterControllerContactClamp;
 import dev.turboism.sdk.cubism.model.ParameterControllerKind;
 import dev.turboism.sdk.cubism.model.ParameterControllerMarker;
 import dev.turboism.sdk.cubism.model.ParameterControllerPoint;
 import dev.turboism.sdk.cubism.model.ParameterControllerPointKind;
-import dev.turboism.sdk.cubism.model.ParameterControllerContactClamp;
 import dev.turboism.sdk.cubism.model.ParameterControllerTargetTracking;
 import dev.turboism.sdk.cubism.model.ParameterControllerTrackingMode;
 import dev.turboism.sdk.cubism.model.ParameterControllerTrianglePoint;
@@ -73,6 +73,7 @@ final class McpParameterControllerDomain {
 
     private static final int MAX_ID_LENGTH = 256;
     private static final int MAX_JSON_LENGTH = 2 * 1024 * 1024;
+    private static final int MAX_MARK_COLOR = 0xFFFFFF;
     private static final Set<String> READ_KEYS = Set.of("includeJson", "includeCalculationOrder");
     private static final Set<String> APPLY_KEYS = Set.of(
             "expectedState",
@@ -95,8 +96,8 @@ final class McpParameterControllerDomain {
             "calculationOrder",
             "markColor",
             "selectionLock");
-    private static final List<String> TRACKING_MODES = List.of(
-            "SINGLE_POINT_POSITION", "DIRECTION", "AIM", "AREA_POSITION");
+    private static final List<String> TRACKING_MODES =
+            List.of("SINGLE_POINT_POSITION", "DIRECTION", "AIM", "AREA_POSITION");
     private static final Set<String> TRACKING_KEYS =
             Set.of("targetControllerGuid", "weight", "mode", "targetTrackGuid", "contactClamp");
     private static final Set<String> CONTACT_CLAMP_KEYS = Set.of("beforeStart", "afterEnd");
@@ -330,7 +331,9 @@ final class McpParameterControllerDomain {
                                     "controlParameterIds",
                                     "targetTracking",
                                     "pointGuids",
-                                    "points"),
+                                    "points",
+                                    "markColor",
+                                    "selectionLock"),
                             operation);
                     final String controllerGuid = optionalText(args, "controllerGuid");
                     final String name = requiredText(args, "name");
@@ -348,10 +351,9 @@ final class McpParameterControllerDomain {
                     final List<String> pointGuids = parsePointGuids(args.get("pointGuids"));
                     final List<ParameterControllers.PointSpec> inlinePoints = parsePointSpecs(args.get("points"));
                     final Integer markColor = parseMarkColor(args.get("markColor"));
-                    final Boolean selectionLock =
-                            args.get("selectionLock") == null
-                                    ? null
-                                    : Boolean.valueOf(optionalBoolean(args, "selectionLock", false));
+                    final Boolean selectionLock = args.get("selectionLock") == null
+                            ? null
+                            : Boolean.valueOf(optionalBoolean(args, "selectionLock", false));
                     upsertSpec = new ParameterControllers.ControllerSpec(
                             controllerGuid,
                             name,
@@ -598,8 +600,7 @@ final class McpParameterControllerDomain {
                         ? parseContactClamp(map.get("contactClamp"))
                         : null;
         try {
-            return new ParameterControllerTargetTracking(
-                    targetGuid, weight, mode, targetTrackGuid, contactClamp);
+            return new ParameterControllerTargetTracking(targetGuid, weight, mode, targetTrackGuid, contactClamp);
         } catch (final IllegalArgumentException failure) {
             throw new IllegalArgumentException("targetTracking: " + failure.getMessage(), failure);
         }
@@ -612,11 +613,11 @@ final class McpParameterControllerDomain {
         if (!(raw instanceof Number number)) {
             throw new IllegalArgumentException("markColor must be a packed 0xRRGGBB integer");
         }
-        final int packed = number.intValue();
-        if (packed < 0 || packed > 0xFFFFFF) {
+        final double value = number.doubleValue();
+        if (!Double.isFinite(value) || value != Math.rint(value) || value < 0 || value > MAX_MARK_COLOR) {
             throw new IllegalArgumentException("markColor must be a packed 0xRRGGBB integer in [0, 0xFFFFFF]");
         }
-        return Integer.valueOf(packed);
+        return Integer.valueOf((int) value);
     }
 
     private static ParameterControllerTrackingMode parseTrackingMode(final String raw) {
@@ -778,11 +779,24 @@ final class McpParameterControllerDomain {
                 "Parameter Controller operation failed");
     }
 
+    private static Map<String, Object> markColorSchema() {
+        return Map.of("type", "integer", "minimum", 0, "maximum", MAX_MARK_COLOR);
+    }
+
+    private static Map<String, Object> contactClampSchema() {
+        return object(
+                linked(entry("beforeStart", Map.of("type", "boolean")), entry("afterEnd", Map.of("type", "boolean"))),
+                List.of());
+    }
+
     private static Map<String, Object> targetTrackingSchema() {
         return object(
                 linked(
                         entry("targetControllerGuid", text(MAX_ID_LENGTH)),
-                        entry("weight", Map.of("type", "number", "minimum", 0, "maximum", 100))),
+                        entry("weight", Map.of("type", "number", "minimum", 0, "maximum", 100)),
+                        entry("mode", Map.of("type", "string", "enum", TRACKING_MODES)),
+                        entry("targetTrackGuid", text(MAX_ID_LENGTH)),
+                        entry("contactClamp", contactClampSchema())),
                 List.of("targetControllerGuid", "weight"));
     }
 
@@ -795,7 +809,9 @@ final class McpParameterControllerDomain {
                         entry("standAlone", Map.of("type", "boolean")),
                         entry("controlParameterIds", Map.of("type", "array", "items", text(MAX_ID_LENGTH))),
                         entry("pointGuids", Map.of("type", "array", "items", text(MAX_ID_LENGTH))),
-                        entry("targetTracking", targetTrackingSchema())),
+                        entry("targetTracking", targetTrackingSchema()),
+                        entry("markColor", markColorSchema()),
+                        entry("selectionLock", Map.of("type", "boolean"))),
                 List.of("guid", "name", "kind", "standAlone", "controlParameterIds", "pointGuids"));
     }
 
@@ -948,7 +964,9 @@ final class McpParameterControllerDomain {
                         entry("startControllerGuid", text(MAX_ID_LENGTH)),
                         entry("endControllerGuid", text(MAX_ID_LENGTH)),
                         entry("lineControllerGuid", text(MAX_ID_LENGTH)),
-                        entry("calculationOrder", Map.of("type", "array", "items", calculationOrderUpdateSchema()))),
+                        entry("calculationOrder", Map.of("type", "array", "items", calculationOrderUpdateSchema())),
+                        entry("markColor", markColorSchema()),
+                        entry("selectionLock", Map.of("type", "boolean"))),
                 List.of("expectedState", "operation"));
 
         return writeToolDefinition(
