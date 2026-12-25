@@ -1,10 +1,11 @@
 {
   "format": "turboism.verification-source-family/v1",
   "family": "validation-lanes",
-  "files": [ "dev/turboism/mapping/verification/NativeControlAppearancePersistenceVerificationManifest.java", "dev/turboism/mapping/verification/TextureAtlasVerificationManifest.java" ],
+  "files": [ "dev/turboism/mapping/verification/NativeControlAppearancePersistenceVerificationManifest.java", "dev/turboism/mapping/verification/TextureAtlasVerificationManifest.java", "dev/turboism/mapping/verification/ValidationLaneVerificationManifest.java" ],
   "records": [ ],
   "packs": [ ],
   "extraLiterals": [ "5.3.03" ],
+  "runtimeScopeVersions": [ "5.3.03" ],
   "coverageSources": [ ],
   "coverage": false
 }

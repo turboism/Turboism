@@ -503,6 +503,11 @@ class FrameworkUpdatesWindowTest {
                 return null;
             });
             assertTrue(edt(() -> f.window.elapsedLabel().getText()).contains("0m03s"));
+            for (final java.lang.reflect.Field field : FrameworkUpdatesWindow.class.getDeclaredFields()) {
+                assertFalse(
+                        javax.swing.Timer.class.isAssignableFrom(field.getType()),
+                        "FrameworkUpdatesWindow must not hold a javax.swing.Timer field: " + field.getName());
+            }
         }
     }
 

@@ -52,7 +52,6 @@ extensions.configure<com.diffplug.gradle.spotless.SpotlessExtension> {
 
 val errorprone =
     configurations.create("errorprone") {
-        isVisible = false
         isCanBeConsumed = false
         isCanBeResolved = true
         description = "Error Prone javac plugin artifacts"

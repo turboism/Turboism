@@ -33,13 +33,12 @@ import javax.swing.JComponent;
 import javax.swing.JPanel;
 import javax.swing.JSplitPane;
 import javax.swing.SwingUtilities;
-import javax.swing.Timer;
 import javax.swing.UIManager;
 import javax.swing.plaf.basic.BasicSplitPaneUI;
 
 /**
  * Shared right-edge vertical toolbar dock with Photoshop-style collapsed icon-strip mode
- * and expanded multi-row tabbed panel mode with smooth width transition animation.
+ * and expanded multi-row tabbed panel mode with instant width transitions.
  */
 public final class RightDockPanel extends JPanel {
 
@@ -89,8 +88,6 @@ public final class RightDockPanel extends JPanel {
     private static final int MIN_HEIGHT = 28;
     private static final int PREFERRED_HEIGHT = 200;
     private static final float TOGGLE_FONT_SIZE = 12f;
-    private static final int ANIMATION_DURATION_MS = 160;
-    private static final int ANIMATION_FRAME_MS = 16;
     private static final String BORDER_COLOR_KEY = "Separator.foreground";
     private static final String SELECTION_BG_KEY = "TabbedPane.selected";
     private static final String ACCENT_COLOR_KEY = "Component.focusColor";
@@ -159,7 +156,6 @@ public final class RightDockPanel extends JPanel {
     private boolean expanded;
     private int expandedWidth;
     private int currentWidth = STRIP_WIDTH;
-    private Timer widthTimer;
 
     /** Creates a collapsed right-edge vertical toolbar dock with multi-row expanded tab bar. */
     public RightDockPanel() {
@@ -530,14 +526,13 @@ public final class RightDockPanel extends JPanel {
     /** Immediately collapses the dock and closes all open floating flyouts anchored to it. */
     public void dismissAndCollapse() {
         if (expanded) {
-            stopAnimation();
             expanded = false;
             final List<TabEntry> activeEntries = collectMountedActiveEntries();
             expandedPane.setVisible(false);
             iconStrip.setVisible(true);
             clearAllActiveTabIds();
             updateTabStyles();
-            applyWidth(STRIP_WIDTH);
+            setWidthMetrics(STRIP_WIDTH);
             for (final TabEntry entry : activeEntries) {
                 entry.trigger().run();
             }
@@ -551,12 +546,11 @@ public final class RightDockPanel extends JPanel {
         }
     }
 
-    /** Switches the dock to expanded multi-group mode, hiding the icon strip with a smooth transition. */
+    /** Switches the dock to expanded multi-group mode, hiding the icon strip immediately. */
     public void expand() {
         if (expanded) {
             return;
         }
-        stopAnimation();
         expanded = true;
         iconStrip.setVisible(false);
         expandedPane.setVisible(true);
@@ -573,30 +567,28 @@ public final class RightDockPanel extends JPanel {
                 }
             }
         }
-        animateWidth(currentWidth, expandedWidth, null);
+        applyWidth(expandedWidth);
     }
 
-    /** Switches the dock back to collapsed icon-strip mode with a smooth shrink transition. */
+    /** Switches the dock back to collapsed icon-strip mode immediately. */
     public void collapse() {
         if (!expanded) {
             return;
         }
-        stopAnimation();
         expanded = false;
-        animateWidth(currentWidth, STRIP_WIDTH, () -> {
-            final List<TabEntry> activeEntries = collectMountedActiveEntries();
-            expandedPane.setVisible(false);
-            iconStrip.setVisible(true);
-            clearAllActiveTabIds();
-            updateTabStyles();
-            for (final TabEntry entry : activeEntries) {
-                entry.trigger().run();
-            }
-            if (modeChangeHandler != null) {
-                modeChangeHandler.accept(false);
-            }
-            refreshLayout();
-        });
+        setWidthMetrics(STRIP_WIDTH);
+        final List<TabEntry> activeEntries = collectMountedActiveEntries();
+        expandedPane.setVisible(false);
+        iconStrip.setVisible(true);
+        clearAllActiveTabIds();
+        updateTabStyles();
+        for (final TabEntry entry : activeEntries) {
+            entry.trigger().run();
+        }
+        if (modeChangeHandler != null) {
+            modeChangeHandler.accept(false);
+        }
+        refreshLayout();
     }
 
     /** Mounts live panel content inside the default group's docked expanded area. */
@@ -1010,42 +1002,6 @@ public final class RightDockPanel extends JPanel {
         }
     }
 
-    private void animateWidth(final int fromWidth, final int toWidth, final Runnable onComplete) {
-        stopAnimation();
-        if (!isShowing() || fromWidth == toWidth) {
-            applyWidth(toWidth);
-            if (onComplete != null) {
-                onComplete.run();
-            }
-            return;
-        }
-        final long startNanos = System.nanoTime();
-        final long durationNanos = ANIMATION_DURATION_MS * 1_000_000L;
-        // ast-grep-ignore: no-repeating-swing-timer (smooth panel width collapse/expand animation timer)
-        widthTimer = new Timer(ANIMATION_FRAME_MS, ignored -> {
-            final double raw = Math.min(1.0, (double) (System.nanoTime() - startNanos) / durationNanos);
-            final double eased = 1.0 - Math.pow(1.0 - raw, 3.0);
-            final int next = (int) Math.round(fromWidth + (toWidth - fromWidth) * eased);
-            applyWidth(next);
-            if (raw >= 1.0) {
-                stopAnimation();
-                applyWidth(toWidth);
-                if (onComplete != null) {
-                    onComplete.run();
-                }
-            }
-        });
-        widthTimer.setCoalesce(true);
-        widthTimer.start();
-    }
-
-    private void stopAnimation() {
-        if (widthTimer != null) {
-            widthTimer.stop();
-            widthTimer = null;
-        }
-    }
-
     private JButton createChevronButton(final String glyph, final String name, final Runnable action) {
         final JButton button = new JButton(glyph);
         button.setName(name);
@@ -1077,7 +1033,6 @@ public final class RightDockPanel extends JPanel {
 
             @Override
             public void mousePressed(final MouseEvent event) {
-                stopAnimation();
                 final Point screen = event.getLocationOnScreen();
                 startScreenX = screen.x;
                 startWidth = expandedWidth;
@@ -1116,11 +1071,15 @@ public final class RightDockPanel extends JPanel {
         return handle;
     }
 
-    private void applyWidth(final int width) {
+    private void setWidthMetrics(final int width) {
         currentWidth = width;
         setMinimumSize(new Dimension(width, MIN_HEIGHT));
         setPreferredSize(new Dimension(width, PREFERRED_HEIGHT));
         setMaximumSize(new Dimension(width, Integer.MAX_VALUE));
+    }
+
+    private void applyWidth(final int width) {
+        setWidthMetrics(width);
         refreshLayout();
     }
 

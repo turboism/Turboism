@@ -51,13 +51,14 @@ public final class AsyncReadbackTarget {
     private AsyncReadbackTarget() {}
 
     /**
-     * Whether the bundled JOGL artifact is the reviewed one.
+     * Whether the bundled JOGL artifact is one of the reviewed JOGL builds.
      *
-     * <p>Only the pinned digest is admitted. The class shape is still re-verified per artifact,
-     * so a future review that adds another JOGL build gets the same fail-closed protection.</p>
+     * <p>Only digests declared in {@code reviewed-releases.json} are admitted. The class shape is
+     * still re-verified per artifact, so a future review that adds another JOGL build gets the same
+     * fail-closed protection.</p>
      */
     public static boolean admitted(final HostArtifactDigest joglDigest) {
-        return ReviewedHostArtifacts.CUBISM_5_3_03_JOGL.equals(Objects.requireNonNull(joglDigest, "joglDigest"));
+        return ReviewedHostArtifacts.isReviewedJogl(Objects.requireNonNull(joglDigest, "joglDigest"));
     }
 
     /** Human-readable identity used in diagnostics. */

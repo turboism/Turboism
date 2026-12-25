@@ -21,7 +21,6 @@ ignores:
   - runtime/src/main/java/dev/turboism/task/FixedDelayTaskHandle.java
   - runtime/src/main/java/dev/turboism/task/RuntimeTaskCompletionDispatcher.java
   - runtime/src/main/java/dev/turboism/ui/RuntimeUiScheduler.java
-  - runtime/src/main/java/dev/turboism/ui/table/SceneTableHostOperations.java
   - runtime/src/main/java/dev/turboism/update/FrameworkUpdateDownloader.java
   - runtime/src/main/java/dev/turboism/update/HttpUpdateTransport.java
   - runtime/src/main/java/dev/turboism/update/RuntimeUpdateService.java
@@ -31,3 +30,53 @@ rule:
     - pattern: $RECEIVER.schedule(this::$CALLBACK, $DELAY, $UNIT)
     - pattern: $RECEIVER.schedule($DELAY, () -> $$$)
     - pattern: $RECEIVER.schedule(() -> $$$, $DELAY, $UNIT)
+    - kind: method_declaration
+      all:
+        - has:
+            field: name
+            pattern: $METHOD
+        - has:
+            any:
+              - pattern: new Timer($DELAY, $LISTENER)
+              - pattern: new javax.swing.Timer($DELAY, $LISTENER)
+            has:
+              any:
+                - pattern: $METHOD($$$)
+                - pattern: this.$METHOD($$$)
+                - pattern: this::$METHOD
+              stopBy: end
+            stopBy: end
+    - kind: variable_declarator
+      all:
+        - has:
+            field: name
+            pattern: $TIMER
+        - has:
+            any:
+              - pattern: new Timer($DELAY, $LISTENER)
+              - pattern: new javax.swing.Timer($DELAY, $LISTENER)
+            has:
+              any:
+                - pattern: $TIMER.start()
+                - pattern: $TIMER.restart()
+                - pattern: this.$TIMER.start()
+                - pattern: this.$TIMER.restart()
+              stopBy: end
+            stopBy: end
+    - kind: assignment_expression
+      all:
+        - has:
+            field: left
+            pattern: $TIMER
+        - has:
+            any:
+              - pattern: new Timer($DELAY, $LISTENER)
+              - pattern: new javax.swing.Timer($DELAY, $LISTENER)
+            has:
+              any:
+                - pattern: $TIMER.start()
+                - pattern: $TIMER.restart()
+                - pattern: this.$TIMER.start()
+                - pattern: this.$TIMER.restart()
+              stopBy: end
+            stopBy: end

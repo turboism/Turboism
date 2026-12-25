@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.turboism.core.schema.SchemaValidationError;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class BytecodeContractValidatorTest {
@@ -201,5 +202,88 @@ class BytecodeContractValidatorTest {
                                 .count()
                         >= 4,
                 "Expected 4+ BYTECODE_CONTRACT_BAD_VERSION_BOUNDARY errors but got: " + invalidErrors);
+    }
+
+    @Test
+    void acceptsCatalogAliasAndTargetTableReferencesAndRejectsMalformedSyntax() throws Exception {
+        final JsonNode valid = MAPPER.readTree("""
+                {
+                  "format": "turboism.bytecode.contract",
+                  "schemaVersion": 1,
+                  "contractId": "ref-valid",
+                  "status": "VERIFIED",
+                  "cubismVersion": "5.3.02",
+                  "methods": {
+                    "target": {
+                      "owner": "@cubism.view.updater",
+                      "method": "@targetTable:render-pass-traversal#drawMethod",
+                      "descriptor": "@targetTable:render-pass-traversal#drawDesc",
+                      "overrides": {
+                        "5.0.00..5.0.06": {
+                          "owner": "@targetTable:render-pass-traversal#legacyOwner"
+                        }
+                      }
+                    }
+                  }
+                }
+                """);
+        final List<SchemaValidationError> validErrors = validator.validate(valid, "ref-valid.json");
+        assertTrue(validErrors.isEmpty(), "Expected no errors but got: " + validErrors);
+
+        final JsonNode malformed = MAPPER.readTree("""
+                {
+                  "format": "turboism.bytecode.contract",
+                  "schemaVersion": 1,
+                  "contractId": "ref-bad",
+                  "status": "VERIFIED",
+                  "cubismVersion": "5.3.02",
+                  "methods": {
+                    "target": {
+                      "owner": "@bad alias",
+                      "method": "@targetTable:missing-hash",
+                      "descriptor": "@targetTable:table#"
+                    }
+                  }
+                }
+                """);
+        final List<SchemaValidationError> badErrors = validator.validate(malformed, "ref-bad.json");
+        assertTrue(
+                badErrors.stream()
+                                .filter(e -> e.code().equals("BYTECODE_CONTRACT_BAD_REFERENCE"))
+                                .count()
+                        == 3,
+                "Expected 3 BYTECODE_CONTRACT_BAD_REFERENCE errors but got: " + badErrors);
+    }
+
+    @Test
+    void rejectsUnregisteredAllWildcardVerifiedEntryEvenWithSlotsOrShapeButAllowsBaselineExempted() throws Exception {
+        final JsonNode unregistered = MAPPER.readTree("""
+                {
+                  "format": "turboism.bytecode.contract",
+                  "schemaVersion": 1,
+                  "contractId": "new-wildcard-contract",
+                  "status": "VERIFIED",
+                  "cubismVersion": "5.3.02",
+                  "methods": {
+                    "default": {
+                      "owner": "*",
+                      "method": "*",
+                      "descriptor": "*",
+                      "hostSlots": { "this": 0 },
+                      "scratchSlots": { "budget": 4, "safetyMargin": 0 },
+                      "expectedShape": ["op:177"]
+                    }
+                  }
+                }
+                """);
+        final List<SchemaValidationError> errors = validator.validate(unregistered, "unregistered.json");
+        assertTrue(
+                errors.stream().anyMatch(e -> e.code().equals("BYTECODE_CONTRACT_WILDCARD_UNREGISTERED")),
+                "Expected BYTECODE_CONTRACT_WILDCARD_UNREGISTERED but got: " + errors);
+
+        final BytecodeContractValidator baselineValidator =
+                new BytecodeContractValidator(Set.of("new-wildcard-contract#default"));
+        final List<SchemaValidationError> exemptedErrors = baselineValidator.validate(unregistered, "exempted.json");
+        assertTrue(exemptedErrors.isEmpty(), "Expected baseline-registered entry to pass: " + exemptedErrors);
     }
 }

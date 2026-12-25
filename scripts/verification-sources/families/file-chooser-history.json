@@ -1,0 +1,17 @@
+{
+  "format": "turboism.verification-source-family/v1",
+  "family": "file-chooser-history",
+  "records": [ "cubism-5.0.00-file-chooser-history.json", "cubism-5.0.01-file-chooser-history.json", "cubism-5.0.02-file-chooser-history.json", "cubism-5.0.03-file-chooser-history.json", "cubism-5.0.04-file-chooser-history.json", "cubism-5.0.05-file-chooser-history.json", "cubism-5.0.06-file-chooser-history.json", "cubism-5.1.00-file-chooser-history.json", "cubism-5.1.01-file-chooser-history.json", "cubism-5.1.02-file-chooser-history.json", "cubism-5.1.03-file-chooser-history.json", "cubism-5.2.00-file-chooser-history.json", "cubism-5.2.01-file-chooser-history.json", "cubism-5.2.02-file-chooser-history.json", "cubism-5.2.03-file-chooser-history.json", "cubism-5.3.00-file-chooser-history.json", "cubism-5.3.01-file-chooser-history.json", "cubism-5.3.02-file-chooser-history.json", "cubism-5.3.03-file-chooser-history.json", "cubism-5.3.04-file-chooser-history.json", "cubism-5.3.05-file-chooser-history.json" ],
+  "files": [ "dev/turboism/mapping/verification/FileChooserHistoryVerificationManifest.java" ],
+  "coverage": true,
+  "packs": [ ],
+  "extraLiterals": [ ],
+  "coverageSources": [ ],
+  "aliases": {
+    "className": "FileChooserHistoryAliases",
+    "prefix": "cubism.file-chooser."
+  },
+  "vocabulary": {
+    "admissionEqualsUse": false
+  }
+}
