@@ -6,8 +6,8 @@
   "cubismVersion": "5.3.02",
   "methods": {
     "default": {
-      "owner": "*",
-      "method": "*",
+      "owner": "@graphics3d.mesh.a.a",
+      "method": "a",
       "descriptor": "(Lcom/jogamp/opengl/GL2ES2;I)V",
       "scratchSlots": {
         "budget": 0,
