@@ -29,6 +29,8 @@ final class McpStoredAuthoringDomain {
     static final String WARPS_READ = "turboism.authoring.warps.read";
     static final String ROTATIONS_READ = "turboism.authoring.rotations.read";
     static final String GLUES_READ = "turboism.authoring.glues.read";
+    static final String PARTS_READ = "turboism.authoring.parts.read";
+    static final String ALIASES_READ = "turboism.authoring.aliases.read";
     private static final int MAX_PAGE_ROWS = 512;
     private static final int MAX_PAGE_BYTES = 240 * 1024;
     private final CubismFacade cubism;
@@ -49,16 +51,25 @@ final class McpStoredAuthoringDomain {
         var registrations = new ArrayList<McpRegisteredTool>();
         var versions50 = ReviewedVersions.since("5.0.00").stream().sorted().toList();
         var versions51 = ReviewedVersions.since("5.1.00").stream().sorted().toList();
-        for (String kind : List.of("art_mesh", "art_path", "warp_deformer", "rotation_deformer", "glue")) {
+        var versions53 = ReviewedVersions.since("5.3.00").stream().sorted().toList();
+        for (String kind :
+                List.of("art_mesh", "art_path", "warp_deformer", "rotation_deformer", "glue", "part", "alias")) {
             String name =
                     switch (kind) {
                         case "art_mesh" -> MESHES_READ;
                         case "art_path" -> ART_PATHS_READ;
                         case "warp_deformer" -> WARPS_READ;
                         case "rotation_deformer" -> ROTATIONS_READ;
-                        default -> GLUES_READ;
+                        case "glue" -> GLUES_READ;
+                        case "part" -> PARTS_READ;
+                        default -> ALIASES_READ;
                     };
-            List<String> versions = "art_path".equals(kind) ? versions51 : versions50;
+            List<String> versions =
+                    switch (kind) {
+                        case "art_path" -> versions51;
+                        case "part", "alias" -> versions53;
+                        default -> versions50;
+                    };
             registrations.add(McpRegisteredTool.typed(
                     definition(name, kind),
                     McpOperationEffect.READ,
@@ -198,6 +209,31 @@ final class McpStoredAuthoringDomain {
             sourceGuid = snapshot.sourceGuid();
             rows = glue(snapshot);
             header.put("parentPartId", null);
+            header.put("parentDeformerId", null);
+            putParentCoordinateSpace(header, context.model(), Optional.empty());
+        } else if (kind.equals("part")) {
+            Part part = context.model().parts().find(new PartId(id));
+            var snapshot = part.authoringSnapshot();
+            writeSupport = readWriteSupport(part::ordinaryKeyformWriteSupport);
+            if (!snapshot.partId().value().equals(id)) throw new McpDomainSupport.Stale("Part identity changed");
+            nativeSnapshot = snapshot;
+            sourceGuid = snapshot.sourceGuid();
+            rows = part(snapshot);
+            header.put(
+                    "parentPartId", part.parentId().map(value -> value.value()).orElse(null));
+            header.put("parentDeformerId", null);
+            putParentCoordinateSpace(header, context.model(), Optional.empty());
+        } else if (kind.equals("alias")) {
+            Alias alias = context.model().aliases().find(new AliasId(id));
+            var snapshot = alias.authoringSnapshot();
+            writeSupport = readWriteSupport(alias::ordinaryKeyformWriteSupport);
+            if (!snapshot.aliasId().value().equals(id)) throw new McpDomainSupport.Stale("Alias identity changed");
+            nativeSnapshot = snapshot;
+            sourceGuid = snapshot.sourceGuid();
+            rows = alias(snapshot);
+            header.put(
+                    "parentPartId",
+                    alias.parentPartId().map(value -> value.value()).orElse(null));
             header.put("parentDeformerId", null);
             putParentCoordinateSpace(header, context.model(), Optional.empty());
         } else {

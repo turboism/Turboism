@@ -611,6 +611,274 @@ final class SwingUndoIngressTest {
         }
     }
 
+    @Test
+    void bridgeEntryResolvesNativeOperationsAndRealSubjectsAndFallsBackConservatively() {
+        final HistoryEntryDetail artMeshOpacity =
+                nativePropertyDetail("ART_MESH", "ArtMesh_Face", "opacity", "1.0", "0.5");
+        final NativeHistoryOperations.Resolution artMeshRes =
+                SwingUndoIngress.resolveEntry("SWING.BRIDGE", artMeshOpacity);
+        assertEquals(CubismOperation.SET_DRAWABLE_OPACITY, artMeshRes.operation());
+        assertEquals(Optional.of("ArtMesh_Face"), artMeshRes.subjectId());
+
+        final HistoryEntryDetail warpPoints =
+                nativePropertyDetail("WARP_DEFORMER", "Warp_Head", "controlPointPositions", "before", "after");
+        final NativeHistoryOperations.Resolution warpRes = SwingUndoIngress.resolveEntry("SWING.BRIDGE", warpPoints);
+        assertEquals(CubismOperation.REPLACE_WARP_DEFORMER_GRID, warpRes.operation());
+        assertEquals(Optional.of("Warp_Head"), warpRes.subjectId());
+
+        final HistoryEntryDetail paramValue = nativePropertyDetail("PARAMETER", "ParamAngleX", "value", "0.0", "15.0");
+        final NativeHistoryOperations.Resolution paramRes = SwingUndoIngress.resolveEntry("SWING.BRIDGE", paramValue);
+        assertEquals(CubismOperation.SET_PARAMETER_VALUE, paramRes.operation());
+        assertEquals(Optional.of("ParamAngleX"), paramRes.subjectId());
+
+        final HistoryEntryDetail partOpacity = nativePropertyDetail("PART", "Part_Hair", "opacity", "1.0", "0.25");
+        final NativeHistoryOperations.Resolution partRes = SwingUndoIngress.resolveEntry("SWING.BRIDGE", partOpacity);
+        assertEquals(CubismOperation.SET_PART_OPACITY, partRes.operation());
+        assertEquals(Optional.of("Part_Hair"), partRes.subjectId());
+
+        // Undecoded or generic native detail falls back to UPDATE_EDITOR_UI_STATE (never EXECUTE_EDITOR_COMMAND)
+        final HistoryEntryDetail genericNative = HistoryEntryDetail.labelOnly("Generic Native");
+        final NativeHistoryOperations.Resolution genericRes =
+                SwingUndoIngress.resolveEntry("SWING.BRIDGE", genericNative);
+        assertEquals(CubismOperation.UPDATE_EDITOR_UI_STATE, genericRes.operation());
+        assertEquals(Optional.of("SWING.BRIDGE"), genericRes.subjectId());
+
+        final NativeHistoryOperations.Resolution nullRes = SwingUndoIngress.resolveEntry("SWING.BRIDGE", null);
+        assertEquals(CubismOperation.UPDATE_EDITOR_UI_STATE, nullRes.operation());
+        assertEquals(Optional.of("SWING.BRIDGE"), nullRes.subjectId());
+    }
+
+    @Test
+    void bridgeWrapperWithNativeDecoderPublishesHostLabelAndPreservesFallbackSafety() throws Exception {
+        final DynamicLoader loader = new DynamicLoader();
+        final VerifiedMemberResolver swingResolver =
+                EditorSwingHistorySliceLoader.loadForVersion("5.3.05", loader).orElseThrow();
+        final String managerInternal = swingResolver
+                .verifiedSelector(EditorSwingHistorySliceLoader.MANAGER_CLASS_ALIAS)
+                .ownerInternalName();
+        final Class<?> managerClass = loader.define(
+                managerInternal.replace('/', '.'),
+                SwingUndoTransformerTest.generateSwingUndoManagerClass(managerInternal));
+        final UndoManager swingManager =
+                (UndoManager) managerClass.getDeclaredConstructor().newInstance();
+
+        final StaticSelector bridgeClassSel =
+                swingResolver.verifiedSelector(EditorSwingHistorySliceLoader.NATIVE_BRIDGE_CLASS_ALIAS);
+        final StaticSelector bridgeWrappedFieldSel =
+                swingResolver.verifiedSelector(EditorSwingHistorySliceLoader.NATIVE_BRIDGE_WRAPPED_FIELD_ALIAS);
+        final String wrappedDescriptor = bridgeWrappedFieldSel.descriptor();
+        final String wrappedInternal = wrappedDescriptor.substring(1, wrappedDescriptor.length() - 1);
+
+        final Class<?> acUndoableClass = defineEmptyClass(loader, wrappedInternal);
+        final Class<?> bridgeWrapperClass = defineBridgeWrapperClass(
+                loader, bridgeClassSel.ownerInternalName(), bridgeWrappedFieldSel.memberName(), wrappedDescriptor);
+
+        final StaticSelector acUndoableClassSel = new StaticSelector(
+                "test.ac-undoable",
+                "cubism.editor-history.semantic.undoable.class",
+                StaticSelector.Kind.CLASS,
+                wrappedInternal,
+                "",
+                "",
+                0,
+                0);
+        final VerifiedMemberResolver nativeResolver = dev.turboism.mapping.verification.TestVerifiedResolvers.create(
+                "5.3.05",
+                dev.turboism.mapping.verification.selector.EditorHistorySemanticSelectorContract.ADAPTER_SLICE_ID,
+                java.util.Set.of(
+                        dev.turboism.mapping.verification.selector.EditorHistorySemanticSelectorContract.CAPABILITY_ID),
+                java.util.Map.of(
+                        dev.turboism.mapping.verification.selector.EditorHistorySemanticSelectorContract.CAPABILITY_ID,
+                        List.of()),
+                List.of(acUndoableClassSel),
+                loader);
+
+        final List<PublishedCall> published = new ArrayList<>();
+        final List<Runnable> drains = new ArrayList<>();
+        final EditorHistorySnapshotProvider snapshotProvider =
+                new EditorHistorySnapshotProvider(Optional::empty, () -> 11L);
+
+        try (SwingUndoIngress ingress = new SwingUndoIngress(
+                swingResolver,
+                snapshotProvider,
+                (op, origin, subject, label) -> published.add(new PublishedCall(op, origin, subject, label)),
+                drains::add,
+                new dev.turboism.adapter.cubism.editor.history.decoder.NativeHistoryDecoderRegistry(),
+                () -> Optional.of(nativeResolver))) {
+            ingress.attach();
+
+            final Object nativeUndoable =
+                    acUndoableClass.getDeclaredConstructor().newInstance();
+            final UndoableEdit bridgeWrapper =
+                    instantiateWrapper(bridgeWrapperClass, bridgeWrappedFieldSel.memberName(), nativeUndoable);
+            swingManager.addEdit(bridgeWrapper);
+            SwingUndoBridge.ingress().accept(swingManager, bridgeWrapper);
+            drains.remove(0).run();
+
+            assertEquals(1, published.size());
+            // Generic ACUndoable decodes to DOCUMENT fallback -> UPDATE_EDITOR_UI_STATE (never EXECUTE_EDITOR_COMMAND)
+            // while preserving the unwrapped host presentation name as label.
+            assertEquals(
+                    CubismOperation.UPDATE_EDITOR_UI_STATE, published.get(0).operation());
+            assertEquals(Optional.of("SWING.BRIDGE"), published.get(0).subjectId());
+            assertEquals(Optional.of("Bridged Native Edit"), published.get(0).label());
+        }
+    }
+
+    @Test
+    void compoundAndManagerResolveRecursivelyAcrossSwingAndNativeChildrenAndGuardLimits() {
+        // 1) 4-level nested SWING.COMPOUND / SWING.MANAGER with Tier-2 Swing target preserves shared subjectId
+        final HistoryEntryDetail level4Swing = groupDetail(
+                "SWING.COMPOUND",
+                false,
+                groupDetail(
+                        "SWING.MANAGER",
+                        false,
+                        groupDetail(
+                                "SWING.COMPOUND",
+                                false,
+                                groupDetail("SWING.COMPOUND", false, detailWithTarget("PHYSICS_SETTINGS")))));
+        final NativeHistoryOperations.Resolution swingNestedRes =
+                SwingUndoIngress.resolveEntry("SWING.COMPOUND", level4Swing);
+        assertEquals(CubismOperation.UPDATE_PHYSICS_SETTINGS, swingNestedRes.operation());
+        assertEquals(Optional.of("id-1"), swingNestedRes.subjectId());
+
+        // 2) Tier-1 domain target types inside nested SWING.MANAGER resolve semantically
+        final HistoryEntryDetail tier1Physics = new HistoryEntryDetail(
+                "SWING.PHYSICS",
+                HistoryAction.DetailLevel.PARTIAL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(new HistoryTarget("SWING.PHYSICS", Optional.empty(), Optional.empty())),
+                List.of(),
+                Optional.empty(),
+                Optional.of("history.swing.tier1-projected"));
+        final HistoryEntryDetail tier1Atlas = new HistoryEntryDetail(
+                "SWING.ATLAS_EDITOR",
+                HistoryAction.DetailLevel.PARTIAL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(new HistoryTarget("SWING.ATLAS_EDITOR", Optional.empty(), Optional.empty())),
+                List.of(),
+                Optional.empty(),
+                Optional.of("history.swing.tier1-projected"));
+        assertEquals(
+                CubismOperation.UPDATE_PHYSICS_SETTINGS,
+                SwingUndoIngress.resolveOperation("SWING.MANAGER", groupDetail("SWING.MANAGER", false, tier1Physics)));
+        assertEquals(
+                CubismOperation.UPDATE_MODEL_TEXTURES,
+                SwingUndoIngress.resolveOperation(
+                        "SWING.COMPOUND",
+                        groupDetail("SWING.COMPOUND", false, groupDetail("SWING.MANAGER", false, tier1Atlas))));
+
+        // 3) Nested compound containing unwrapped native bridge leaves (shared subject vs distinct subjects)
+        final HistoryEntryDetail nativeMesh1 = nativePropertyDetail("ART_MESH", "ArtMesh_1", "opacity", "1.0", "0.5");
+        final HistoryEntryDetail nativeMesh1Again =
+                nativePropertyDetail("ART_MESH", "ArtMesh_1", "opacity", "0.5", "0.2");
+        final HistoryEntryDetail nativeMesh2 = nativePropertyDetail("ART_MESH", "ArtMesh_2", "opacity", "1.0", "0.5");
+
+        final HistoryEntryDetail nestedSameNativeSubject = groupDetail(
+                "SWING.COMPOUND", false, groupDetail("SWING.MANAGER", false, nativeMesh1, nativeMesh1Again));
+        final NativeHistoryOperations.Resolution sameNativeRes =
+                SwingUndoIngress.resolveEntry("SWING.COMPOUND", nestedSameNativeSubject);
+        assertEquals(CubismOperation.SET_DRAWABLE_OPACITY, sameNativeRes.operation());
+        assertEquals(Optional.of("ArtMesh_1"), sameNativeRes.subjectId());
+
+        final HistoryEntryDetail nestedDistinctNativeSubjects = groupDetail(
+                "SWING.COMPOUND",
+                false,
+                groupDetail("SWING.MANAGER", false, nativeMesh1),
+                groupDetail("SWING.COMPOUND", false, nativeMesh2));
+        final NativeHistoryOperations.Resolution distinctNativeRes =
+                SwingUndoIngress.resolveEntry("SWING.COMPOUND", nestedDistinctNativeSubjects);
+        assertEquals(CubismOperation.SET_DRAWABLE_OPACITY, distinctNativeRes.operation());
+        assertEquals(Optional.empty(), distinctNativeRes.subjectId());
+
+        // 4) Truncated group conservatively falls back to UPDATE_EDITOR_UI_STATE
+        final HistoryEntryDetail truncatedCompound = groupDetail(
+                "SWING.COMPOUND", false, groupDetail("SWING.MANAGER", true, detailWithTarget("PHYSICS_SETTINGS")));
+        final NativeHistoryOperations.Resolution truncatedRes =
+                SwingUndoIngress.resolveEntry("SWING.COMPOUND", truncatedCompound);
+        assertEquals(CubismOperation.UPDATE_EDITOR_UI_STATE, truncatedRes.operation());
+        assertEquals(Optional.of("SWING.COMPOUND"), truncatedRes.subjectId());
+
+        // 5) Mixed conflicting operations fall back to UPDATE_EDITOR_UI_STATE
+        final HistoryEntryDetail mixedCompound = groupDetail(
+                "SWING.COMPOUND", false, detailWithTarget("PHYSICS_SETTINGS"), detailWithTarget("ATLAS_ITEM"));
+        assertEquals(
+                CubismOperation.UPDATE_EDITOR_UI_STATE,
+                SwingUndoIngress.resolveOperation("SWING.COMPOUND", mixedCompound));
+
+        final HistoryEntryDetail mixedNativeCompound = groupDetail(
+                "SWING.COMPOUND", false, nativeMesh1, nativePropertyDetail("PART", "Part_1", "opacity", "1.0", "0.0"));
+        assertEquals(
+                CubismOperation.UPDATE_EDITOR_UI_STATE,
+                SwingUndoIngress.resolveOperation("SWING.COMPOUND", mixedNativeCompound));
+
+        // 6) Depth limit (> 8) and node limit (> 128) conservatively fall back without stack overflow
+        HistoryEntryDetail tooDeep = detailWithTarget("PHYSICS_SETTINGS");
+        for (int depth = 0; depth < 12; depth++) {
+            tooDeep = groupDetail("SWING.COMPOUND", false, tooDeep);
+        }
+        assertEquals(
+                CubismOperation.UPDATE_EDITOR_UI_STATE, SwingUndoIngress.resolveOperation("SWING.COMPOUND", tooDeep));
+
+        final List<HistoryEntryDetail> childLeaves = new ArrayList<>();
+        for (int i = 0; i < 30; i++) {
+            childLeaves.add(detailWithTarget("PHYSICS_SETTINGS"));
+        }
+        final HistoryEntryDetail subgroup = new HistoryEntryDetail(
+                "SWING.COMPOUND",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(),
+                List.of(),
+                Optional.of(new HistoryGroup(Optional.empty(), childLeaves.size(), childLeaves, false)),
+                Optional.empty());
+        final HistoryEntryDetail oversizedCompound =
+                groupDetail("SWING.COMPOUND", false, subgroup, subgroup, subgroup, subgroup, subgroup);
+        assertEquals(
+                CubismOperation.UPDATE_EDITOR_UI_STATE,
+                SwingUndoIngress.resolveOperation("SWING.COMPOUND", oversizedCompound));
+    }
+
+    private static HistoryEntryDetail nativePropertyDetail(
+            final String targetType,
+            final String targetId,
+            final String property,
+            final String before,
+            final String after) {
+        return new HistoryEntryDetail(
+                "Native Edit",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(new HistoryTarget(targetType, Optional.of(targetId), Optional.of(targetId))),
+                List.of(HistoryChange.set(0, property, before, after)),
+                Optional.empty(),
+                Optional.empty());
+    }
+
+    private static HistoryEntryDetail groupDetail(
+            final String summary, final boolean truncated, final HistoryEntryDetail... children) {
+        boolean effectiveTruncated = truncated;
+        boolean allFull = !truncated && children.length > 0;
+        for (final HistoryEntryDetail child : children) {
+            if (child.detailLevel() != HistoryAction.DetailLevel.FULL) {
+                allFull = false;
+            }
+            if (child.group().map(HistoryGroup::truncated).orElse(false)) {
+                effectiveTruncated = true;
+                allFull = false;
+            }
+        }
+        return new HistoryEntryDetail(
+                summary,
+                allFull ? HistoryAction.DetailLevel.FULL : HistoryAction.DetailLevel.PARTIAL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(),
+                List.of(),
+                Optional.of(new HistoryGroup(Optional.empty(), children.length, List.of(children), effectiveTruncated)),
+                allFull ? Optional.empty() : Optional.of("history.swing.compound-partial"));
+    }
+
     private static HistoryEntryDetail detailWithTarget(final String targetType) {
         return new HistoryEntryDetail(
                 "SWING.TEST",

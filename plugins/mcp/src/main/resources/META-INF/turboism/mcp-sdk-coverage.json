@@ -14194,43 +14194,43 @@
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Part#ordinaryKeyformWriteSupport()Ldev/turboism/sdk/cubism/model/OrdinaryKeyformWriteSupport;",
     "classification": "MCP_READ",
-    "endpoint": "turboism.authoring.properties.read",
+    "endpoint": "turboism.authoring.parts.read",
     "operation": "read",
     "effect": "READ",
     "transactionEligible": false,
     "undoVerification": "NOT_APPLICABLE",
     "supportedVersions": [ "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
-    "reason": "Reads Part#ordinaryKeyformWriteSupport on Cubism 5.3+ through MCP keyform capability inspection."
+    "reason": "Reads Part#ordinaryKeyformWriteSupport on Cubism 5.3+ through the MCP Part stored authoring read tool."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Part#authoringSnapshot()Ldev/turboism/sdk/cubism/model/PartAuthoringSnapshot;",
     "classification": "MCP_READ",
-    "endpoint": "turboism.authoring.properties.read",
+    "endpoint": "turboism.authoring.parts.read",
     "operation": "read",
     "effect": "READ",
     "transactionEligible": false,
     "undoVerification": "NOT_APPLICABLE",
     "supportedVersions": [ "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
-    "reason": "Reads Part#authoringSnapshot on Cubism 5.3+ through MCP keyform and source-properties read tools."
+    "reason": "Reads Part#authoringSnapshot on Cubism 5.3+ through the MCP Part stored authoring read tool."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Part#ordinaryKeyform(Ljava/util/List;)Ldev/turboism/sdk/cubism/model/PartKeyform;",
     "classification": "MCP_READ",
-    "endpoint": "turboism.authoring.properties.read",
+    "endpoint": "turboism.authoring.parts.read",
     "operation": "read",
     "effect": "READ",
     "transactionEligible": false,
     "undoVerification": "NOT_APPLICABLE",
     "supportedVersions": [ "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
-    "reason": "Reads Part#ordinaryKeyform on Cubism 5.3+ through MCP keyform read tools."
+    "reason": "Reads Part#ordinaryKeyform on Cubism 5.3+ through the MCP Part stored authoring read tool."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Part#setOrdinaryKeyformValues(Ldev/turboism/sdk/cubism/model/PartAuthoringSnapshot;Ljava/util/List;)V",
-    "classification": "EXCLUDED_WITH_REASON",
-    "endpoint": "",
-    "operation": "",
-    "effect": "UNDOABLE_WRITE",
+    "classification": "MCP_TRANSACTION_CONTROL",
+    "endpoint": "turboism.authoring.keyforms.write",
+    "operation": "ordinary_stored_batch",
+    "effect": "TRANSACTION_CONTROL",
     "transactionEligible": false,
-    "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ ],
-    "reason": "SDK model handle method on Part accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Writes Part#setOrdinaryKeyformValues on Cubism 5.3+ inside the batched ordinary stored keyform transaction."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.PartKeyform#coordinates()Ljava/util/List;",
     "classification": "EXCLUDED_WITH_REASON",
@@ -14403,24 +14403,24 @@
     "reason": "Reads Alias provider version on Cubism 5.3+ through MCP read adapters."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Aliases#create(Ljava/lang/String;Ldev/turboism/sdk/cubism/model/ModelObjectReference;)Ldev/turboism/sdk/cubism/model/Alias;",
-    "classification": "EXCLUDED_WITH_REASON",
-    "endpoint": "",
-    "operation": "",
+    "classification": "MCP_WRITE_UNDOABLE",
+    "endpoint": "turboism.model_objects.write",
+    "operation": "create",
     "effect": "UNDOABLE_WRITE",
-    "transactionEligible": false,
-    "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ ],
-    "reason": "SDK Alias creation helper on Cubism 5.3+; dedicated MCP alias lifecycle creation tool is not yet exposed."
+    "transactionEligible": true,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Creates a Cubism 5.3+ Model Alias at the root level through turboism.model_objects.write (create, kind=alias)."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Aliases#create(Ljava/lang/String;Ljava/util/Optional;Ldev/turboism/sdk/cubism/model/ModelObjectReference;)Ldev/turboism/sdk/cubism/model/Alias;",
-    "classification": "EXCLUDED_WITH_REASON",
-    "endpoint": "",
-    "operation": "",
+    "classification": "MCP_WRITE_UNDOABLE",
+    "endpoint": "turboism.model_objects.write",
+    "operation": "create",
     "effect": "UNDOABLE_WRITE",
-    "transactionEligible": false,
-    "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ ],
-    "reason": "SDK Alias creation helper on Cubism 5.3+; dedicated MCP alias lifecycle creation tool is not yet exposed."
+    "transactionEligible": true,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Creates a Cubism 5.3+ Model Alias under an optional parent Part through turboism.model_objects.write (create, kind=alias)."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Aliases#remove(Ldev/turboism/sdk/cubism/model/Alias;)V",
     "classification": "EXCLUDED_WITH_REASON",
@@ -14430,17 +14430,17 @@
     "transactionEligible": false,
     "undoVerification": "NOT_APPLICABLE",
     "supportedVersions": [ ],
-    "reason": "SDK Alias removal helper on Cubism 5.3+; dedicated MCP alias lifecycle removal tool is not yet exposed."
+    "reason": "Convenience handle-based overload of Aliases#remove(AliasId); MCP exposes alias deletion by AliasId through turboism.model_objects.write."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Aliases#remove(Ldev/turboism/sdk/cubism/model/AliasId;)V",
-    "classification": "EXCLUDED_WITH_REASON",
-    "endpoint": "",
-    "operation": "",
+    "classification": "MCP_WRITE_UNDOABLE",
+    "endpoint": "turboism.model_objects.write",
+    "operation": "delete",
     "effect": "UNDOABLE_WRITE",
-    "transactionEligible": false,
-    "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ ],
-    "reason": "SDK Alias removal helper on Cubism 5.3+; dedicated MCP alias lifecycle removal tool is not yet exposed."
+    "transactionEligible": true,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Deletes a Cubism 5.3+ Model Alias by AliasId through turboism.model_objects.write (delete, kind=alias)."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Alias#id()Ldev/turboism/sdk/cubism/model/AliasId;",
     "classification": "MCP_READ",
@@ -14804,43 +14804,43 @@
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Alias#ordinaryKeyformWriteSupport()Ldev/turboism/sdk/cubism/model/OrdinaryKeyformWriteSupport;",
     "classification": "MCP_READ",
-    "endpoint": "turboism.authoring.properties.read",
+    "endpoint": "turboism.authoring.aliases.read",
     "operation": "read",
     "effect": "READ",
     "transactionEligible": false,
     "undoVerification": "NOT_APPLICABLE",
     "supportedVersions": [ "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
-    "reason": "Reads Alias#ordinaryKeyformWriteSupport on Cubism 5.3+ through MCP keyform capability inspection."
+    "reason": "Reads Alias#ordinaryKeyformWriteSupport on Cubism 5.3+ through the MCP Alias stored authoring read tool."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Alias#authoringSnapshot()Ldev/turboism/sdk/cubism/model/AliasAuthoringSnapshot;",
     "classification": "MCP_READ",
-    "endpoint": "turboism.authoring.properties.read",
+    "endpoint": "turboism.authoring.aliases.read",
     "operation": "read",
     "effect": "READ",
     "transactionEligible": false,
     "undoVerification": "NOT_APPLICABLE",
     "supportedVersions": [ "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
-    "reason": "Reads Alias#authoringSnapshot on Cubism 5.3+ through MCP keyform and source-properties read tools."
+    "reason": "Reads Alias#authoringSnapshot on Cubism 5.3+ through the MCP Alias stored authoring read tool."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Alias#ordinaryKeyform(Ljava/util/List;)Ldev/turboism/sdk/cubism/model/AliasKeyform;",
     "classification": "MCP_READ",
-    "endpoint": "turboism.authoring.properties.read",
+    "endpoint": "turboism.authoring.aliases.read",
     "operation": "read",
     "effect": "READ",
     "transactionEligible": false,
     "undoVerification": "NOT_APPLICABLE",
     "supportedVersions": [ "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
-    "reason": "Reads Alias#ordinaryKeyform on Cubism 5.3+ through MCP keyform read tools."
+    "reason": "Reads Alias#ordinaryKeyform on Cubism 5.3+ through the MCP Alias stored authoring read tool."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Alias#setOrdinaryKeyformValues(Ldev/turboism/sdk/cubism/model/AliasAuthoringSnapshot;Ljava/util/List;)V",
-    "classification": "EXCLUDED_WITH_REASON",
-    "endpoint": "",
-    "operation": "",
-    "effect": "UNDOABLE_WRITE",
+    "classification": "MCP_TRANSACTION_CONTROL",
+    "endpoint": "turboism.authoring.keyforms.write",
+    "operation": "ordinary_stored_batch",
+    "effect": "TRANSACTION_CONTROL",
     "transactionEligible": false,
-    "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ ],
-    "reason": "SDK model handle method on Alias accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Writes Alias#setOrdinaryKeyformValues on Cubism 5.3+ inside the batched ordinary stored keyform transaction."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.CubismFacade#motionSync()Ldev/turboism/sdk/cubism/motionsync/MotionSyncService;",
     "classification": "EXCLUDED_WITH_REASON",
