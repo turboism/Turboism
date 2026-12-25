@@ -1,0 +1,22 @@
+{
+  "format": "turboism.bytecode.contract",
+  "schemaVersion": 1,
+  "contractId": "floating-frame-dispose",
+  "status": "VERIFIED",
+  "cubismVersion": "5.3.05",
+  "methods": {
+    "default": {
+      "owner": "com/live2d/ui/dock/ui/CPMPaletteFrame",
+      "method": "disposeFrame",
+      "descriptor": "()V",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    }
+  },
+  "metadata": {
+    "transformer": "FloatingFrameDisposeNativeMethodTransformer",
+    "description": "Versioned bytecode method-shape contract for FloatingFrameDisposeNativeMethodTransformer."
+  }
+}

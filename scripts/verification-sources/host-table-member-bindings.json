@@ -1246,6 +1246,10 @@
       "modelingSelection.supportedSince": {
         "kind": "literal"
       },
+      "modelingToolLifecycle.viewChangeMethod": {
+        "owner": "com/live2d/cubism/CEAppCtrl",
+        "memberKind": "method"
+      },
       "modelingView": {
         "owner": "@value:actionBaseClass",
         "memberKind": "method"
@@ -2322,6 +2326,9 @@
       "deformerInjectionPoint": {
         "kind": "literal"
       },
+      "deformerSourceLocals": {
+        "kind": "literal"
+      },
       "parameterAppendMethod": {
         "owner": "@value:workspaceOwner",
         "memberKind": "method"
@@ -2329,9 +2336,15 @@
       "parameterAppends": {
         "kind": "literal"
       },
+      "parameterInjectionPoint": {
+        "kind": "literal"
+      },
       "parameterMethod": {
         "owner": "@value:workspaceOwner",
         "memberKind": "method"
+      },
+      "parameterSourceLocals": {
+        "kind": "literal"
       },
       "partsAppends": {
         "kind": "literal"
@@ -2339,7 +2352,16 @@
       "partsInjectionPoint": {
         "kind": "literal"
       },
+      "partsSourceLocals": {
+        "kind": "literal"
+      },
       "workspaceAppends": {
+        "kind": "literal"
+      },
+      "workspaceInjectionPoint": {
+        "kind": "literal"
+      },
+      "workspaceSourceLocals": {
         "kind": "literal"
       }
     },
@@ -5838,7 +5860,7 @@
         "memberKind": "method"
       },
       "renderSystemMethod": {
-        "owner": "@value:workflowOpenTextureAtlasOwner",
+        "owner": "@value:renderSystemOwner",
         "memberKind": "method"
       },
       "rendererDispatchMethod": {
@@ -5861,7 +5883,7 @@
         "memberKind": "method"
       },
       "workflowAnimationBakingMethod": {
-        "owner": "@value:workflowOpenTextureAtlasOwner",
+        "owner": "@value:workflowAnimationBakingOwner",
         "memberKind": "method"
       },
       "workflowExportRuntimeMethod": {
@@ -5876,7 +5898,7 @@
         "kind": "non_host_descriptor"
       },
       "workflowOpenTextureAtlasMethod": {
-        "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/TAE__EditLayer_DrawData",
+        "owner": "@value:workflowOpenTextureAtlasOwner",
         "memberKind": "method"
       }
     },
