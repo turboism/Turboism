@@ -18,6 +18,7 @@ import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.ui.toolbar.ProjectFileCompletionSource;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 
@@ -185,6 +186,25 @@ public final class ProjectFileLifecycleCoordinator implements ProjectFileComplet
         final ProjectFileOperation request = Objects.requireNonNull(operation, "operation");
         final RuntimeEventBroker broker = registrations.eventBroker();
         if (broker != null) {
+            final Optional<String> veto =
+                    broker.publishRuntimeCancellableScoped(ProjectFileLifecycleEvent.BeforeVeto.class, () -> {
+                        final ProjectFileLifecycleEvent.BeforeVeto.Callback callback =
+                                ProjectFileLifecycleEvent.BeforeVeto.openCallback(request);
+                        return new RuntimeEventBroker.CancellableCallback() {
+                            @Override
+                            public ProjectFileLifecycleEvent.BeforeVeto event() {
+                                return callback.event();
+                            }
+
+                            @Override
+                            public void close() {
+                                callback.close();
+                            }
+                        };
+                    });
+            if (veto.isPresent()) {
+                return new Invocation(request, veto);
+            }
             documentEvents.before(request);
             broker.publishRuntimeSync(new ProjectFileLifecycleEvent.Before(request));
             return new Invocation(request);
@@ -455,10 +475,30 @@ public final class ProjectFileLifecycleCoordinator implements ProjectFileComplet
      * reports the same operation the before phase saw.
      *
      * @param operation the requested project-file operation; never null
+     * @param cancellationReason the retained veto reason when a synchronous subscriber vetoed
      */
-    public record Invocation(ProjectFileOperation operation) {
+    public record Invocation(ProjectFileOperation operation, Optional<String> cancellationReason) {
+        /**
+         * Creates an uncancelled project-file invocation.
+         *
+         * @param operation the project file operation
+         */
+        public Invocation(final ProjectFileOperation operation) {
+            this(operation, Optional.empty());
+        }
+
         public Invocation {
             operation = Objects.requireNonNull(operation, "operation");
+            cancellationReason = Objects.requireNonNull(cancellationReason, "cancellationReason");
+        }
+
+        /**
+         * Returns whether a synchronous pre-veto subscriber cancelled this operation.
+         *
+         * @return {@code true} if cancelled, {@code false} otherwise
+         */
+        public boolean isCancelled() {
+            return cancellationReason.isPresent();
         }
     }
 

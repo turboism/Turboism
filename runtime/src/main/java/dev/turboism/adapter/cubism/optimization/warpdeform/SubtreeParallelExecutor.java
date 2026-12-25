@@ -178,19 +178,69 @@ final class SubtreeParallelExecutor implements AutoCloseable {
             final IntConsumer deformerTask,
             final int dirtyMeshCount,
             final IntConsumer meshTask) {
-        final int dirtyDefCount = dirtyDefIndices.length;
-        if (dirtyDefCount == 0 && dirtyMeshCount <= 0) {
+        executeDagAndMeshesInternal(
+                dirtyDefIndices,
+                dirtyDefIndices.length,
+                dirtyDefFlags,
+                null,
+                0,
+                deformerChildren,
+                deformerParentIdx,
+                deformerTask,
+                dirtyMeshCount,
+                meshTask);
+    }
+
+    /**
+     * Executes active deformer DAG nodes and dirty ArtMeshes using a reusable compact index buffer
+     * and generational stamp array so callers avoid per-frame {@code boolean[]} and {@code int[]} copies.
+     */
+    void executeDagAndMeshes(
+            final int[] dirtyDefIndices,
+            final int dirtyDefCount,
+            final int[] dirtyDefStamp,
+            final int activeDirtyDefStamp,
+            final int[][] deformerChildren,
+            final int[] deformerParentIdx,
+            final IntConsumer deformerTask,
+            final int dirtyMeshCount,
+            final IntConsumer meshTask) {
+        executeDagAndMeshesInternal(
+                dirtyDefIndices,
+                dirtyDefCount,
+                null,
+                dirtyDefStamp,
+                activeDirtyDefStamp,
+                deformerChildren,
+                deformerParentIdx,
+                deformerTask,
+                dirtyMeshCount,
+                meshTask);
+    }
+
+    private void executeDagAndMeshesInternal(
+            final int[] dirtyDefIndices,
+            final int dirtyDefCount,
+            final boolean[] dirtyDefFlags,
+            final int[] dirtyDefStamp,
+            final int activeDirtyDefStamp,
+            final int[][] deformerChildren,
+            final int[] deformerParentIdx,
+            final IntConsumer deformerTask,
+            final int dirtyMeshCount,
+            final IntConsumer meshTask) {
+        if (dirtyDefCount <= 0 && dirtyMeshCount <= 0) {
             return;
         }
         if (!isParallelCapable() || (dirtyDefCount < MIN_PARALLEL_DEFORMERS && dirtyMeshCount < MIN_PARALLEL_MESHES)) {
-            runSequentialDag(dirtyDefIndices, deformerTask);
+            runSequentialDag(dirtyDefIndices, dirtyDefCount, deformerTask);
             for (int i = 0; i < dirtyMeshCount; i++) {
                 meshTask.accept(i);
             }
             return;
         }
         if (dirtyDefCount < MIN_PARALLEL_DEFORMERS) {
-            runSequentialDag(dirtyDefIndices, deformerTask);
+            runSequentialDag(dirtyDefIndices, dirtyDefCount, deformerTask);
             executeBatch(dirtyMeshCount, MIN_PARALLEL_MESHES, meshTask);
             return;
         }
@@ -205,15 +255,20 @@ final class SubtreeParallelExecutor implements AutoCloseable {
                     Thread.currentThread(),
                     dirtyDefCount,
                     dirtyDefFlags,
+                    dirtyDefStamp,
+                    activeDirtyDefStamp,
                     deformerChildren,
                     deformerTask,
                     dirtyMeshCount,
                     meshTask);
             int localRoot = -1;
             int seededRoots = 0;
-            for (final int defIdx : dirtyDefIndices) {
+            for (int i = 0; i < dirtyDefCount; i++) {
+                final int defIdx = dirtyDefIndices[i];
                 final int pIdx = deformerParentIdx[defIdx];
-                if (pIdx < 0 || !dirtyDefFlags[pIdx]) {
+                final boolean parentDirty = pIdx >= 0
+                        && (dirtyDefStamp != null ? dirtyDefStamp[pIdx] == activeDirtyDefStamp : dirtyDefFlags[pIdx]);
+                if (!parentDirty) {
                     if (localRoot < 0) {
                         localRoot = defIdx;
                     } else {
@@ -268,9 +323,10 @@ final class SubtreeParallelExecutor implements AutoCloseable {
         meshThreadMarker = null;
     }
 
-    private static void runSequentialDag(final int[] dirtyDefIndices, final IntConsumer deformerTask) {
-        for (final int defIdx : dirtyDefIndices) {
-            deformerTask.accept(defIdx);
+    private static void runSequentialDag(
+            final int[] dirtyDefIndices, final int dirtyDefCount, final IntConsumer deformerTask) {
+        for (int i = 0; i < dirtyDefCount; i++) {
+            deformerTask.accept(dirtyDefIndices[i]);
         }
     }
 
@@ -339,6 +395,8 @@ final class SubtreeParallelExecutor implements AutoCloseable {
     private void runDagPhase(final int workerIndex, int currentDef, final DispatchSlot slot) {
         final IntConsumer task = slot.deformerTask;
         final boolean[] dirtyFlags = slot.dirtyDefFlags;
+        final int[] dirtyStamp = slot.dirtyDefStamp;
+        final int activeStamp = slot.activeDirtyDefStamp;
         final int[][] children = slot.deformerChildren;
         final IntRingQueue queue = slot.queue;
         while (slot.remainingDeformers.get() > 0L && slot.firstFailure.get() == null) {
@@ -360,7 +418,7 @@ final class SubtreeParallelExecutor implements AutoCloseable {
                     final int[] kids = children[currentDef];
                     int pushed = 0;
                     for (final int childIdx : kids) {
-                        if (dirtyFlags[childIdx]) {
+                        if (dirtyStamp != null ? dirtyStamp[childIdx] == activeStamp : dirtyFlags[childIdx]) {
                             if (nextLocal < 0) {
                                 nextLocal = childIdx;
                             } else {
@@ -544,6 +602,8 @@ final class SubtreeParallelExecutor implements AutoCloseable {
         volatile Thread edtThread;
         volatile ThreadLocal<Boolean> meshThreadMarker;
         volatile boolean[] dirtyDefFlags;
+        volatile int[] dirtyDefStamp;
+        volatile int activeDirtyDefStamp;
         volatile int[][] deformerChildren;
         volatile IntConsumer deformerTask;
         volatile int meshCount;
@@ -552,6 +612,8 @@ final class SubtreeParallelExecutor implements AutoCloseable {
         void resetForBatch(final Thread edt, final int count, final IntConsumer task) {
             edtThread = edt;
             dirtyDefFlags = null;
+            dirtyDefStamp = null;
+            activeDirtyDefStamp = 0;
             deformerChildren = null;
             deformerTask = null;
             meshCount = count;
@@ -566,12 +628,16 @@ final class SubtreeParallelExecutor implements AutoCloseable {
                 final Thread edt,
                 final int dirtyDefCount,
                 final boolean[] defFlags,
+                final int[] defStamp,
+                final int activeStamp,
                 final int[][] children,
                 final IntConsumer defTask,
                 final int meshes,
                 final IntConsumer mTask) {
             edtThread = edt;
             dirtyDefFlags = defFlags;
+            dirtyDefStamp = defStamp;
+            activeDirtyDefStamp = activeStamp;
             deformerChildren = children;
             deformerTask = defTask;
             meshCount = meshes;
@@ -587,6 +653,8 @@ final class SubtreeParallelExecutor implements AutoCloseable {
             edtThread = null;
             meshThreadMarker = null;
             dirtyDefFlags = null;
+            dirtyDefStamp = null;
+            activeDirtyDefStamp = 0;
             deformerChildren = null;
             deformerTask = null;
             meshTask = null;

@@ -31,7 +31,7 @@ class HostClassCatalogSnapshotTest {
      * versions.
      */
     private static final String PRE_MIGRATION_SNAPSHOT_SHA256 =
-            "f63a2df8041c05eef14ed115b61b51c64c1943e12972cd258456d596cf1d2d6f";
+            "6902c4911cd850d47e9423914f1b656cd7c00298741cc3c3d438f7b0a0e1fdc1";
 
     private static final Path TARGET_CLASSES_DIR =
             Path.of("src/main/resources/dev/turboism/adapter/cubism/target-classes");
@@ -47,15 +47,16 @@ class HostClassCatalogSnapshotTest {
                     .toList();
         }
         assertEquals(
-                63,
+                64,
                 tableNames.size(),
-                "Expected 63 target-classes tables (59 prior + ow-hitarea + ow-motion + ow-userdata + ow-model-settings)");
+                "Expected 64 target-classes tables (59 prior + ow-hitarea + ow-motion + ow-userdata + ow-model-settings + motion-import)");
         assertTrue(tableNames.contains("host-conflict-polygons"), "Expected host-conflict-polygons table");
         assertTrue(tableNames.contains("motionsync-presets-ow"), "Expected motionsync-presets-ow table");
         assertTrue(tableNames.contains("ow-hitarea"), "Expected ow-hitarea table");
         assertTrue(tableNames.contains("ow-motion"), "Expected ow-motion table");
         assertTrue(tableNames.contains("ow-userdata"), "Expected ow-userdata table");
         assertTrue(tableNames.contains("ow-model-settings"), "Expected ow-model-settings table");
+        assertTrue(tableNames.contains("motion-import"), "Expected motion-import table");
 
         final Map<String, Map<String, List<String>>> resolved = new TreeMap<>();
         for (final String name : tableNames) {
@@ -66,7 +67,8 @@ class HostClassCatalogSnapshotTest {
                     && !"ow-hitarea".equals(name)
                     && !"ow-motion".equals(name)
                     && !"ow-userdata".equals(name)
-                    && !"ow-model-settings".equals(name)) {
+                    && !"ow-model-settings".equals(name)
+                    && !"motion-import".equals(name)) {
                 final Map<String, List<String>> sortedVersions = new TreeMap<>(loaded);
                 resolved.put(name, sortedVersions);
             }

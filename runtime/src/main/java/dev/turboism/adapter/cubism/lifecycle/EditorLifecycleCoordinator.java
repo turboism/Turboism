@@ -131,6 +131,25 @@ public final class EditorLifecycleCoordinator implements AutoCloseable {
         final RuntimeEventBroker broker = registrations.eventBroker();
         if (broker != null) {
             broker.awaitPendingDeliveries(java.time.Duration.ofSeconds(1));
+            final Optional<String> veto =
+                    broker.publishRuntimeCancellableScoped(EditorExitEvent.BeforeVeto.class, () -> {
+                        final EditorExitEvent.BeforeVeto.Callback callback =
+                                EditorExitEvent.BeforeVeto.openCallback(editor);
+                        return new RuntimeEventBroker.CancellableCallback() {
+                            @Override
+                            public EditorExitEvent.BeforeVeto event() {
+                                return callback.event();
+                            }
+
+                            @Override
+                            public void close() {
+                                callback.close();
+                            }
+                        };
+                    });
+            if (veto.isPresent()) {
+                return new ExitInvocation(editor, veto);
+            }
             broker.publishRuntimeSync(new EditorExitEvent.Before(editor));
             return new ExitInvocation(editor);
         }
@@ -261,10 +280,30 @@ public final class EditorLifecycleCoordinator implements AutoCloseable {
      * editor snapshot even if the current snapshot changes in between.
      *
      * @param editor the editor state observed when the exit command began; never null
+     * @param cancellationReason the retained veto reason when a synchronous subscriber vetoed
      */
-    public record ExitInvocation(EditorLifecycleSnapshot editor) {
+    public record ExitInvocation(EditorLifecycleSnapshot editor, Optional<String> cancellationReason) {
+        /**
+         * Creates an uncancelled exit invocation.
+         *
+         * @param editor the editor lifecycle snapshot
+         */
+        public ExitInvocation(final EditorLifecycleSnapshot editor) {
+            this(editor, Optional.empty());
+        }
+
         public ExitInvocation {
             editor = Objects.requireNonNull(editor, "editor");
+            cancellationReason = Objects.requireNonNull(cancellationReason, "cancellationReason");
+        }
+
+        /**
+         * Returns whether a synchronous pre-veto subscriber cancelled this exit.
+         *
+         * @return {@code true} if cancelled, {@code false} otherwise
+         */
+        public boolean isCancelled() {
+            return cancellationReason.isPresent();
         }
     }
 

@@ -262,6 +262,10 @@ final class TopologyVisibilityEpochGatingTest {
                                             new MethodSpec("reinit", "()V"))),
                             partFormAdapters));
 
+            wovenClasses.put(
+                    WarpDeformEditTarget.GLUE_FORM_OWNER,
+                    emitStubClass(WarpDeformEditTarget.GLUE_FORM_OWNER, WarpDeformEditTarget.ACFORM_OWNER, List.of()));
+
             final String otherFormOwner = "com/live2d/cubism/doc/model/DummyOtherForm";
             wovenClasses.put(
                     otherFormOwner, emitStubClass(otherFormOwner, WarpDeformEditTarget.ACFORM_OWNER, List.of()));

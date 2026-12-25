@@ -10,6 +10,7 @@ import dev.turboism.recentpreview.RecentPreviewCacheRegistry;
 import dev.turboism.recentpreview.RuntimeRecentPreviewCacheService;
 import dev.turboism.recentpreview.RuntimeRecentPreviewContributionService;
 import dev.turboism.screenshot.RuntimeScreenshotCaptureService;
+import dev.turboism.screenshot.SharedScreenshotCaptureEngine;
 import dev.turboism.sdk.action.ActionCatalogService;
 import dev.turboism.sdk.appearance.AppearanceService;
 import dev.turboism.sdk.cubism.preview.PreviewFrameService;
@@ -62,7 +63,7 @@ record UiCapabilityBundle(
         WorkspaceLayoutService workspaceLayoutService,
         SceneTableService sceneTableService,
         RecentFileService recentFileService,
-        java.util.function.Supplier<ScreenshotCaptureService> screenshotCaptureService,
+        ScreenshotCaptureService screenshotCaptureService,
         RecentPreviewContributionService recentPreviewContributionService,
         RecentPreviewCacheService recentPreviewCacheService,
         ActionCatalogService actionCatalogService,
@@ -98,7 +99,8 @@ record UiCapabilityBundle(
             final CorePluginContext.Dependencies dependencies,
             final PluginLocalization localization,
             final CubismEditorApiAvailabilityInterceptor editorApiAvailability,
-            final RecentPreviewCacheRegistry recentPreviewCacheRegistry) {
+            final RecentPreviewCacheRegistry recentPreviewCacheRegistry,
+            final SharedScreenshotCaptureEngine sharedScreenshotEngine) {
         final MainToolbarRegistry mainToolbar = dependencies.mainToolbar();
         final PaletteToolbarRegistry paletteToolbar = dependencies.paletteToolbar();
         final PaletteFilterRegistry paletteFilter = dependencies.paletteFilter();
@@ -140,30 +142,21 @@ record UiCapabilityBundle(
         final RecentFileService recentFileService = hostAccess == null
                 ? RecentFileService.unavailable()
                 : new RuntimeRecentFileService(adapters.recentFiles(), uiPermissionChecker);
-        final java.util.function.Supplier<ScreenshotCaptureService> screenshotCaptureService;
+        final ScreenshotCaptureService screenshotCaptureService;
         if (hostAccess == null) {
-            screenshotCaptureService = ScreenshotCaptureService::unavailable;
+            screenshotCaptureService = ScreenshotCaptureService.unavailable();
+        } else if (sharedScreenshotEngine != null) {
+            screenshotCaptureService = new RuntimeScreenshotCaptureService(sharedScreenshotEngine, uiPermissionChecker);
         } else {
-            final RuntimeScreenshotCaptureService runtimeScreenshots = new RuntimeScreenshotCaptureService(
+            final RuntimeScreenshotCaptureService standaloneScreenshots = new RuntimeScreenshotCaptureService(
                     adapters.screenshots(),
                     uiPermissionChecker,
                     hostAccess::modelAccess,
                     () -> adapters.recentFiles().available()
                             ? adapters.recentFiles().current()
                             : null);
-            final java.util.concurrent.atomic.AtomicBoolean saveLifecycleArmed =
-                    new java.util.concurrent.atomic.AtomicBoolean();
-            screenshotCaptureService = () -> {
-                if (hostAccess.projectFileLifecycle() != null && saveLifecycleArmed.compareAndSet(false, true)) {
-                    runtimeScreenshots.armPreSaveDimensions(
-                            RuntimeScreenshotCaptureService.DEFAULT_PRE_SAVE_DIMENSION,
-                            RuntimeScreenshotCaptureService.DEFAULT_PRE_SAVE_DIMENSION);
-                    dependencies
-                            .disposableScope()
-                            .register(runtimeScreenshots.attachSaveLifecycle(hostAccess.projectFileLifecycle()));
-                }
-                return runtimeScreenshots;
-            };
+            dependencies.disposableScope().register(standaloneScreenshots);
+            screenshotCaptureService = standaloneScreenshots;
         }
         final RecentPreviewContributionService recentPreviewContributionService = hostAccess == null
                 ? RecentPreviewContributionService.unavailable()
@@ -350,7 +343,7 @@ record UiCapabilityBundle(
         directory.install(PluginService.ACTION_CATALOG, () -> actionCatalogService, ActionCatalogService::unavailable);
         directory.install(PluginService.RECENT_FILES, () -> recentFileService, RecentFileService::unavailable);
         directory.install(
-                PluginService.SCREENSHOTS, screenshotCaptureService::get, ScreenshotCaptureService::unavailable);
+                PluginService.SCREENSHOTS, () -> screenshotCaptureService, ScreenshotCaptureService::unavailable);
         directory.install(
                 PluginService.RECENT_PREVIEWS,
                 () -> recentPreviewContributionService,

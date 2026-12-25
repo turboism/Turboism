@@ -2131,6 +2131,35 @@
         "memberKind": "method"
       }
     },
+    "motion-import.json": {
+      "callbackErrorMethod": {
+        "owner": "@value:callbackInterface",
+        "memberKind": "method"
+      },
+      "callbackVersionMethod": {
+        "owner": "@value:callbackInterface",
+        "memberKind": "method"
+      },
+      "importerMethod": {
+        "owner": "@value:importerClass",
+        "memberKind": "method"
+      },
+      "importerMode": {
+        "kind": "literal"
+      },
+      "importerSingletonField": {
+        "owner": "@value:importerClass",
+        "memberKind": "field"
+      },
+      "resultBezierRestrictedMethod": {
+        "owner": "@value:resultClass",
+        "memberKind": "method"
+      },
+      "resultDurationMethod": {
+        "owner": "@value:resultClass",
+        "memberKind": "method"
+      }
+    },
     "motionsync-presets-ow.json": {
       "analyzedResultSupported": {
         "kind": "literal"

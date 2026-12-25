@@ -31,9 +31,21 @@ final class PluginConfigChangePublisher {
         if (eventBroker == null) {
             return Optional.empty();
         }
-        return eventBroker.publishRuntimeCancellable(
-                PluginConfigChangedEvent.Before.class,
-                () -> new PluginConfigChangedEvent.Before(pluginId, documentPath, key));
+        return eventBroker.publishRuntimeCancellableScoped(PluginConfigChangedEvent.Before.class, () -> {
+            final PluginConfigChangedEvent.Before.Callback callback =
+                    PluginConfigChangedEvent.Before.openCallback(pluginId, documentPath, key);
+            return new RuntimeEventBroker.CancellableCallback() {
+                @Override
+                public PluginConfigChangedEvent.Before event() {
+                    return callback.event();
+                }
+
+                @Override
+                public void close() {
+                    callback.close();
+                }
+            };
+        });
     }
 
     /** Publishes the committed phase of one write. */

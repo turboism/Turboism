@@ -124,7 +124,7 @@ public final class PluginHotReloadCoordinator {
         if (isPyDir) {
             return true;
         }
-        try (JarFile jar = new JarFile(jarPath.toFile())) {
+        try (JarFile jar = new JarFile(jarPath.toFile(), false)) {
             if (jar.getJarEntry("META-INF/turboism/hooks") != null) {
                 return false;
             }

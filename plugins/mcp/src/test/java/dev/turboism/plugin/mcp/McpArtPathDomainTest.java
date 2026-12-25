@@ -24,7 +24,11 @@ import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.model.ArtPath;
 import dev.turboism.sdk.cubism.model.ArtPathBrushPreset;
 import dev.turboism.sdk.cubism.model.ArtPathBrushSpec;
+import dev.turboism.sdk.cubism.model.ArtPathDefaultBrushSetting;
 import dev.turboism.sdk.cubism.model.ArtPathGeometry;
+import dev.turboism.sdk.cubism.model.ArtPathLineAlignment;
+import dev.turboism.sdk.cubism.model.ArtPathLineInfoPickParam;
+import dev.turboism.sdk.cubism.model.ArtPathLineInfoPickResult;
 import dev.turboism.sdk.cubism.model.ArtPathPoint;
 import dev.turboism.sdk.cubism.model.ArtPathPointBinding;
 import dev.turboism.sdk.cubism.model.ArtPaths;
@@ -537,15 +541,229 @@ final class McpArtPathDomainTest {
     }
 
     @Test
-    void pre51ProviderVersionFailsClosed() {
-        final FakeFacade facade = new FakeFacade(List.of(), "5.0.06");
-        final McpArtPathDomain domain = new McpArtPathDomain(facade, new McpExecutionBridge(immediateScheduler()));
+    void cubism50xIsAdmittedAndPre50ProviderVersionFailsClosed() {
+        for (final String version : List.of("5.0.00", "5.0.06")) {
+            final FakeFacade facade = new FakeFacade(List.of(), version);
+            final McpArtPathDomain domain = new McpArtPathDomain(facade, new McpExecutionBridge(immediateScheduler()));
+            final Map<String, Object> output =
+                    output(domain.tools().call(McpArtPathDomain.ART_PATHS_READ, Map.of("operation", "list")));
+            assertTrue((Boolean) output.get("ok"), "Expected " + version + " to be admitted: " + output);
+            assertEquals("AVAILABLE", output.get("availability"));
+            assertEquals(version, object(output.get("provider")).get("activeVersion"));
+        }
 
+        final FakeFacade pre50Facade = new FakeFacade(List.of(), "4.2.04");
+        final McpArtPathDomain pre50Domain =
+                new McpArtPathDomain(pre50Facade, new McpExecutionBridge(immediateScheduler()));
         final Map<String, Object> output =
-                output(domain.tools().call(McpArtPathDomain.ART_PATHS_READ, Map.of("operation", "list")));
+                output(pre50Domain.tools().call(McpArtPathDomain.ART_PATHS_READ, Map.of("operation", "list")));
 
         assertFalse((Boolean) output.get("ok"));
         assertEquals("NO_VERIFIED_PROVIDER", object(output.get("error")).get("code"));
+    }
+
+    @Test
+    void lineAlignmentRoundTripsThroughCreateGetSetGeometryAndToEditData() {
+        final FakeFacade facade = new FakeFacade(List.of(), "5.0.06");
+        final McpArtPathDomain domain = new McpArtPathDomain(facade, new McpExecutionBridge(immediateScheduler()));
+        final McpToolCatalog tools = domain.tools();
+
+        Map<String, Object> stateToken = currentStateToken(tools);
+        final Map<String, Object> createOutput = output(tools.call(
+                McpArtPathDomain.ART_PATHS_WRITE,
+                Map.of(
+                        "operation",
+                        "create",
+                        "name",
+                        "Aligned Line",
+                        "controlPoints",
+                        List.of(Map.of("x", 0.0, "y", 0.0), Map.of("x", 20.0, "y", 10.0)),
+                        "lineAlignment",
+                        "LEFT_CCW",
+                        "expectedState",
+                        stateToken)));
+        assertTrue((Boolean) createOutput.get("ok"), createOutput.toString());
+        final Map<String, Object> createdReadback =
+                object(object(createOutput.get("result")).get("readback"));
+        assertEquals("LEFT_CCW", createdReadback.get("lineAlignment"));
+        final String createdId = (String) createdReadback.get("id");
+
+        stateToken = currentStateToken(tools);
+        final Map<String, Object> setGeometryOutput = output(tools.call(
+                McpArtPathDomain.ART_PATHS_WRITE,
+                Map.of(
+                        "operation",
+                        "set_geometry",
+                        "id",
+                        createdId,
+                        "lineAlignment",
+                        "RIGHT_CCW",
+                        "expectedState",
+                        stateToken)));
+        assertTrue((Boolean) setGeometryOutput.get("ok"), setGeometryOutput.toString());
+        final Map<String, Object> updatedReadback =
+                object(object(setGeometryOutput.get("result")).get("readback"));
+        assertEquals("RIGHT_CCW", updatedReadback.get("lineAlignment"));
+
+        final EditArtPathData editData =
+                McpArtPathDomain.toEditData(facade.model().active().artPaths().find(new ArtPathId(createdId)));
+        assertEquals(Optional.of(ArtPathLineAlignment.RIGHT_CCW), editData.lineAlignment());
+    }
+
+    @Test
+    void brushSpriteDataRoundTripsThroughCreateAndUpdateBrush() {
+        final FakeFacade facade = new FakeFacade(List.of(), "5.0.00");
+        final McpArtPathDomain domain = new McpArtPathDomain(facade, new McpExecutionBridge(immediateScheduler()));
+        final McpToolCatalog tools = domain.tools();
+
+        Map<String, Object> stateToken = currentStateToken(tools);
+        final Map<String, Object> createOutput = output(tools.call(
+                McpArtPathDomain.ART_PATHS_WRITE,
+                Map.of(
+                        "operation",
+                        "create_brush",
+                        "name",
+                        "Sprite Brush",
+                        "spriteData",
+                        Map.of(
+                                "density",
+                                1.5,
+                                "atlasSizeInfo",
+                                List.of(2, 2),
+                                "atlasUvInfo",
+                                List.of(0.0, 0.5, 0.5, 1.0),
+                                "useTextureMagnification",
+                                1.75),
+                        "expectedState",
+                        stateToken)));
+        assertTrue((Boolean) createOutput.get("ok"), createOutput.toString());
+        final Map<String, Object> createdBrush =
+                object(object(createOutput.get("result")).get("readback"));
+        final Map<String, Object> createdSprite = object(createdBrush.get("spriteData"));
+        assertEquals(1.5F, ((Number) createdSprite.get("density")).floatValue(), 1e-4F);
+        assertEquals(List.of(2, 2), array(createdSprite.get("atlasSizeInfo")));
+        assertEquals(1.75F, ((Number) createdSprite.get("useTextureMagnification")).floatValue(), 1e-4F);
+
+        stateToken = currentStateToken(tools);
+        final Map<String, Object> updateOutput = output(tools.call(
+                McpArtPathDomain.ART_PATHS_WRITE,
+                Map.of(
+                        "operation",
+                        "update_brush",
+                        "brushGuid",
+                        createdBrush.get("guid"),
+                        "spriteData",
+                        Map.of(
+                                "density",
+                                2.25,
+                                "atlasSizeInfo",
+                                List.of(4, 2),
+                                "atlasUvInfo",
+                                List.of(0.0, 0.25, 0.5, 0.75),
+                                "useTextureMagnification",
+                                0.5),
+                        "expectedState",
+                        stateToken)));
+        assertTrue((Boolean) updateOutput.get("ok"), updateOutput.toString());
+        final Map<String, Object> updatedSprite = object(
+                object(object(updateOutput.get("result")).get("readback")).get("spriteData"));
+        assertEquals(2.25F, ((Number) updatedSprite.get("density")).floatValue(), 1e-4F);
+        assertEquals(List.of(4, 2), array(updatedSprite.get("atlasSizeInfo")));
+        assertEquals(0.5F, ((Number) updatedSprite.get("useTextureMagnification")).floatValue(), 1e-4F);
+    }
+
+    @Test
+    void defaultBrushReadAndWriteUpdatesDefaultBrushSetting() {
+        final FakeFacade facade = new FakeFacade(List.of(), "5.0.06");
+        final McpArtPathDomain domain = new McpArtPathDomain(facade, new McpExecutionBridge(immediateScheduler()));
+        final McpToolCatalog tools = domain.tools();
+
+        final Map<String, Object> readBefore =
+                output(tools.call(McpArtPathDomain.ART_PATHS_READ, Map.of("operation", "default_brush")));
+        assertTrue((Boolean) readBefore.get("ok"), readBefore.toString());
+        final Map<String, Object> beforeResult = object(readBefore.get("result"));
+        assertEquals(10.0F, ((Number) beforeResult.get("width")).floatValue(), 1e-4F);
+        assertEquals(1.0F, ((Number) beforeResult.get("opacity")).floatValue(), 1e-4F);
+        assertEquals("brush-1", beforeResult.get("brushGuid"));
+
+        final Map<String, Object> stateToken = currentStateToken(tools);
+        final Map<String, Object> writeOutput = output(tools.call(
+                McpArtPathDomain.ART_PATHS_WRITE,
+                Map.of(
+                        "operation",
+                        "set_default_brush",
+                        "width",
+                        16.5,
+                        "opacity",
+                        0.65,
+                        "color",
+                        Map.of("red", 0.2, "green", 0.4, "blue", 0.8, "alpha", 1.0),
+                        "brushGuid",
+                        "brush-2",
+                        "expectedState",
+                        stateToken)));
+        assertTrue((Boolean) writeOutput.get("ok"), writeOutput.toString());
+        assertEquals("APPLIED", writeOutput.get("outcome"));
+        final Map<String, Object> readback =
+                object(object(writeOutput.get("result")).get("readback"));
+        assertEquals(16.5F, ((Number) readback.get("width")).floatValue(), 1e-4F);
+        assertEquals(0.65F, ((Number) readback.get("opacity")).floatValue(), 1e-4F);
+        assertEquals("brush-2", readback.get("brushGuid"));
+        assertEquals(0.8F, ((Number) object(readback.get("color")).get("blue")).floatValue(), 1e-4F);
+    }
+
+    @Test
+    void pickLineInfoSamplesPointsAndMapsViewContextAndArtMeshErrors() {
+        final FakeFacade facade = new FakeFacade(List.of(), "5.0.06");
+        final McpArtPathDomain domain = new McpArtPathDomain(facade, new McpExecutionBridge(immediateScheduler()));
+        final McpToolCatalog tools = domain.tools();
+
+        final Map<String, Object> okOutput = output(tools.call(
+                McpArtPathDomain.ART_PATHS_READ,
+                Map.of(
+                        "operation",
+                        "pick_line_info",
+                        "artMeshId",
+                        "ArtMeshHair",
+                        "startPoint",
+                        Map.of("x", 10.0, "y", 20.0),
+                        "endPoint",
+                        Map.of("x", 30.0, "y", 40.0))));
+        assertTrue((Boolean) okOutput.get("ok"), okOutput.toString());
+        final Map<String, Object> okResult = object(okOutput.get("result"));
+        assertEquals(4.0F, ((Number) okResult.get("lineWidth")).floatValue(), 1e-4F);
+        assertEquals(20.0F, ((Number) object(okResult.get("lineCenter")).get("x")).floatValue(), 1e-4F);
+        assertEquals(30.0F, ((Number) object(okResult.get("lineCenter")).get("y")).floatValue(), 1e-4F);
+
+        final Map<String, Object> missingMesh = output(tools.call(
+                McpArtPathDomain.ART_PATHS_READ,
+                Map.of(
+                        "operation",
+                        "pick_line_info",
+                        "artMeshId",
+                        "MissingMesh",
+                        "startPoint",
+                        Map.of("x", 10.0, "y", 20.0),
+                        "endPoint",
+                        Map.of("x", 30.0, "y", 40.0))));
+        assertFalse((Boolean) missingMesh.get("ok"));
+        assertEquals("ART_MESH_NOT_FOUND", object(missingMesh.get("error")).get("code"));
+
+        facade.model.failPickLineInfoMissingViewContext = true;
+        final Map<String, Object> noViewContext = output(tools.call(
+                McpArtPathDomain.ART_PATHS_READ,
+                Map.of(
+                        "operation",
+                        "pick_line_info",
+                        "artMeshId",
+                        "ArtMeshHair",
+                        "startPoint",
+                        Map.of("x", 10.0, "y", 20.0),
+                        "endPoint",
+                        Map.of("x", 30.0, "y", 40.0))));
+        assertFalse((Boolean) noViewContext.get("ok"));
+        assertEquals(
+                "VIEW_CONTEXT_UNAVAILABLE", object(noViewContext.get("error")).get("code"));
     }
 
     @Test
@@ -775,6 +993,9 @@ final class McpArtPathDomainTest {
         private final List<ArtPathBrushPreset> brushList = new ArrayList<>(List.of(
                 new ArtPathBrushPreset("brush-1", "Ink Pen", Optional.of("BrushInk"), Optional.of("CUBIC"), 1.5F),
                 new ArtPathBrushPreset("brush-2", "Soft Hair", Optional.of("BrushHair"), Optional.of("LINEAR"), 0.8F)));
+        private ArtPathDefaultBrushSetting defaultBrushSetting =
+                new ArtPathDefaultBrushSetting(10.0F, 1.0F, new Color(0.0F, 0.0F, 0.0F, 1.0F), Optional.of("brush-1"));
+        private boolean failPickLineInfoMissingViewContext;
 
         private FakeArtPathModel(
                 final List<FakeArtPath> values,
@@ -858,6 +1079,7 @@ final class McpArtPathDomainTest {
                             geometry.controlPoints().size());
                     created.controlPoints = List.copyOf(geometry.controlPoints());
                     created.closed = geometry.closed();
+                    created.lineAlignment = geometry.lineAlignment().orElse(ArtPathLineAlignment.CENTER);
                     created.onMutate = onHistory;
                     values.add(created);
                     onHistory.accept("Create ArtPath");
@@ -899,7 +1121,8 @@ final class McpArtPathDomainTest {
                             spec.widthCoefficient().orElse(1.0F),
                             spec.textureUvData(),
                             spec.fixWidthData(),
-                            spec.textureInput());
+                            spec.textureInput(),
+                            spec.spriteData());
                     brushList.add(created);
                     onHistory.accept("Create ArtPath Brush");
                     return created;
@@ -924,7 +1147,8 @@ final class McpArtPathDomainTest {
                                             ? Optional.empty()
                                             : (spec.textureInput().isPresent()
                                                     ? spec.textureInput()
-                                                    : current.textureInput()));
+                                                    : current.textureInput()),
+                                    spec.spriteData().isPresent() ? spec.spriteData() : current.spriteData());
                             brushList.set(i, updated);
                             onHistory.accept("Update ArtPath Brush");
                             return updated;
@@ -945,6 +1169,35 @@ final class McpArtPathDomainTest {
                         throw new NoSuchElementException("ArtPath brush not found: " + brushGuid);
                     }
                     onHistory.accept("Remove ArtPath Brush");
+                }
+
+                @Override
+                public ArtPathDefaultBrushSetting defaultBrushSetting() {
+                    return defaultBrushSetting;
+                }
+
+                @Override
+                public ArtPathDefaultBrushSetting setDefaultBrushSetting(final ArtPathDefaultBrushSetting setting) {
+                    defaultBrushSetting = setting;
+                    onHistory.accept("Set ArtPath Default Brush");
+                    return defaultBrushSetting;
+                }
+
+                @Override
+                public ArtPathLineInfoPickResult pickLineInfo(
+                        final ArtMeshId artMeshId,
+                        final Point2 startPoint,
+                        final Point2 endPoint,
+                        final ArtPathLineInfoPickParam param) {
+                    if (failPickLineInfoMissingViewContext) {
+                        throw new IllegalStateException("Modeling view context is unavailable");
+                    }
+                    if (!"ArtMeshHair".equals(artMeshId.value())) {
+                        throw new NoSuchElementException("ArtMesh not found: " + artMeshId.value());
+                    }
+                    final Point2 mid =
+                            new Point2((startPoint.x() + endPoint.x()) / 2.0F, (startPoint.y() + endPoint.y()) / 2.0F);
+                    return new ArtPathLineInfoPickResult(Optional.of(4.0F), Optional.of(mid));
                 }
             };
         }
@@ -971,6 +1224,7 @@ final class McpArtPathDomainTest {
         private Color multiplyColor = new Color(1.0F, 1.0F, 1.0F, 1.0F);
         private Color screenColor = new Color(0.0F, 0.0F, 0.0F, 1.0F);
         private String userData = "";
+        private ArtPathLineAlignment lineAlignment = ArtPathLineAlignment.CENTER;
         private java.util.function.Consumer<String> onMutate = label -> {};
 
         private FakeArtPath(
@@ -1172,6 +1426,17 @@ final class McpArtPathDomainTest {
         public void setClosed(final boolean closed) {
             this.closed = closed;
             onMutate.accept("Set ArtPath Closed");
+        }
+
+        @Override
+        public Optional<ArtPathLineAlignment> lineAlignment() {
+            return Optional.ofNullable(lineAlignment);
+        }
+
+        @Override
+        public void setLineAlignment(final ArtPathLineAlignment alignment) {
+            this.lineAlignment = alignment;
+            onMutate.accept("Set ArtPath Line Alignment");
         }
 
         @Override

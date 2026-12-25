@@ -244,7 +244,7 @@ final class KernelPluginDiscovery {
 
     private PreviewPluginCandidate readCandidate(
             final Path jar, final List<LocalPluginRuntime.PluginFailure> failures, final Consumer<DiscoveryLog> logs) {
-        try (JarFile archive = new JarFile(jar.toFile())) {
+        try (JarFile archive = new JarFile(jar.toFile(), false)) {
             final JarEntry entry = archive.getJarEntry(DESCRIPTOR_PATH);
             if (entry == null || entry.isDirectory()) {
                 failures.add(new LocalPluginRuntime.PluginFailure(

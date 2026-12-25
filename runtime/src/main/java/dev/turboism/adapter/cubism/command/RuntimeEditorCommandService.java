@@ -219,7 +219,8 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
         return switch (request.command()) {
             case SAVE_AS -> CubismOperation.SAVE_DOCUMENT_AS;
             case OPEN -> isPsdTarget(request, resolved) ? CubismOperation.IMPORT_PROJECT : null;
-            case IMPORT_SCENE_FROM_ANIMATION, MODELING_TEMPLATE, REIMPORT_PSD -> CubismOperation.IMPORT_PROJECT;
+            case IMPORT_SCENE_FROM_ANIMATION, IMPORT_MOTION, MODELING_TEMPLATE, REIMPORT_PSD ->
+                CubismOperation.IMPORT_PROJECT;
             case EXPORT_EMBEDDED_MODEL,
                     EXPORT_AS_TEMPLATE,
                     EXPORT_MOTION,

@@ -135,10 +135,31 @@ public final class WarpDeformEditBridge implements AutoCloseable {
             final BooleanSupplier topologyEpochGatingReady,
             final BooleanSupplier deformerEpochGatingReady)
             throws ReflectiveOperationException {
+        this(loader, projectFileLifecycle, topologyEpochGatingReady, deformerEpochGatingReady, () -> false);
+    }
+
+    /**
+     * Resolves all reviewed host members on {@code loader}, composes the three concern bridges,
+     * optionally binds document-close cache eviction, and wires topology, deformer, and glue hook readiness.
+     *
+     * @param loader admitted Cubism host class loader
+     * @param projectFileLifecycle optional project-file lifecycle coordinator for document-close eviction
+     * @param topologyEpochGatingReady supplier reporting whether all topology mutation hooks are woven
+     * @param deformerEpochGatingReady supplier reporting whether all deformer local epoch hooks are woven
+     * @param glueEpochGatingReady supplier reporting whether all glue local epoch hooks are woven
+     * @throws ReflectiveOperationException when any required host class, field, or method is missing
+     */
+    public WarpDeformEditBridge(
+            final ClassLoader loader,
+            final ProjectFileLifecycleCoordinator projectFileLifecycle,
+            final BooleanSupplier topologyEpochGatingReady,
+            final BooleanSupplier deformerEpochGatingReady,
+            final BooleanSupplier glueEpochGatingReady)
+            throws ReflectiveOperationException {
         Objects.requireNonNull(loader, "loader");
         final EditSubtreeHandles sharedHandles = EditSubtreeHandles.resolve(loader);
-        final EditSubtreeBridge subtree =
-                EditSubtreeBridge.create(loader, sharedHandles, topologyEpochGatingReady, deformerEpochGatingReady);
+        final EditSubtreeBridge subtree = EditSubtreeBridge.create(
+                loader, sharedHandles, topologyEpochGatingReady, deformerEpochGatingReady, glueEpochGatingReady);
         try {
             this.subtreeBridge = subtree;
             this.overlayBridge = new EditOverlayBridge(

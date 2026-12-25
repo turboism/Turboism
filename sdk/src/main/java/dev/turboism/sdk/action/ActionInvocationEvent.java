@@ -1,5 +1,6 @@
 package dev.turboism.sdk.action;
 
+import dev.turboism.sdk.event.CancellableEvent;
 import dev.turboism.sdk.event.TurboismEvent;
 import java.util.Objects;
 import java.util.Optional;
@@ -47,6 +48,120 @@ public record ActionInvocationEvent(
             throw new IllegalArgumentException(name + " must not be blank");
         }
         return value;
+    }
+
+    /**
+     * Synchronous pre-dispatch veto state published before the runtime accepts the invocation
+     * for scheduler execution.
+     *
+     * <p>A subscriber may veto the action invocation via {@link #cancel(String)}; the first
+     * supplied reason is retained and prevents the handler from being scheduled or executed.</p>
+     */
+    public static final class BeforeVeto implements CancellableEvent {
+
+        private final ActionInvocationEvent invocation;
+        private final CallbackScope callbackScope;
+        private volatile String cancellationReason;
+
+        /**
+         * Creates a new {@code BeforeVeto} instance.
+         *
+         * @param invocation the pending action invocation
+         */
+        public BeforeVeto(final ActionInvocationEvent invocation) {
+            this(invocation, null);
+        }
+
+        private BeforeVeto(final ActionInvocationEvent invocation, final CallbackScope callbackScope) {
+            this.invocation = Objects.requireNonNull(invocation, "invocation");
+            this.callbackScope = callbackScope;
+        }
+
+        /**
+         * Opens one Runtime-controlled callback scope for a synchronous action invocation veto.
+         *
+         * @param invocation the pending action invocation
+         * @return the callback scope and its event
+         */
+        public static Callback openCallback(final ActionInvocationEvent invocation) {
+            return new Callback(invocation);
+        }
+
+        /**
+         * Returns the pending action invocation.
+         *
+         * @return the invocation
+         */
+        public ActionInvocationEvent invocation() {
+            return invocation;
+        }
+
+        @Override
+        public void cancel(final String reason) {
+            if (callbackScope != null) {
+                callbackScope.requireOpen();
+            }
+            if (cancellationReason != null) {
+                return;
+            }
+            cancellationReason = requireText(reason, "reason");
+        }
+
+        @Override
+        public boolean isCancelled() {
+            return cancellationReason != null;
+        }
+
+        @Override
+        public Optional<String> cancellationReason() {
+            return Optional.ofNullable(cancellationReason);
+        }
+
+        /** One Runtime-owned mutable callback scope. */
+        public static final class Callback implements AutoCloseable {
+            private final CallbackScope scope = new CallbackScope(Thread.currentThread());
+            private final BeforeVeto event;
+
+            private Callback(final ActionInvocationEvent invocation) {
+                event = new BeforeVeto(invocation, scope);
+            }
+
+            /**
+             * Returns the cancellable event while this callback scope remains open.
+             *
+             * @return the event
+             */
+            public BeforeVeto event() {
+                scope.requireOpen();
+                return event;
+            }
+
+            @Override
+            public void close() {
+                scope.close();
+            }
+        }
+
+        private static final class CallbackScope {
+            private final Thread ownerThread;
+            private boolean open = true;
+
+            private CallbackScope(final Thread ownerThread) {
+                this.ownerThread = ownerThread;
+            }
+
+            private void requireOpen() {
+                if (!open || Thread.currentThread() != ownerThread) {
+                    throw new IllegalStateException(
+                            "Action invocation before-veto mutation is outside its callback scope.");
+                }
+            }
+
+            private void close() {
+                requireOpen();
+                open = false;
+            }
+        }
     }
 
     /**

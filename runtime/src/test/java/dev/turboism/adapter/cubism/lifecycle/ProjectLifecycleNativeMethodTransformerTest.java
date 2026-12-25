@@ -102,6 +102,79 @@ class ProjectLifecycleNativeMethodTransformerTest {
     }
 
     @Test
+    void beforeVetoShortCircuitsTransformedOpenSaveAndExitMethodsWithoutExecutingHostBody() throws Exception {
+        final ProjectLifecycleNativeMethodTransformer transformer = new ProjectLifecycleNativeMethodTransformer(
+                List.of(
+                        ProjectLifecycleNativeMethodTransformer.Binding.modelOpen(
+                                OWNER,
+                                "openModel",
+                                "(Ljava/lang/String;Ljava/lang/Object;Ljava/io/File;ZLjava/lang/Object;)Ljava/lang/Object;"),
+                        ProjectLifecycleNativeMethodTransformer.Binding.content(
+                                OWNER, "save", "()Z", ProjectContentKind.MODEL, ProjectFileOperationType.SAVE),
+                        ProjectLifecycleNativeMethodTransformer.Binding.editorExit(OWNER, "exit", "()Z")),
+                null);
+        final Class<?> hostType = new FixtureLoader()
+                .define("fixture.LifecycleHost", transformer.transform(null, null, OWNER, null, null, fixtureClass()));
+        final Object host = hostType.getConstructor().newInstance();
+        // Make host body throw if ever reached!
+        hostType.getField("fail").setBoolean(host, true);
+
+        final dev.turboism.core.runtime.RuntimeScheduler scheduler = dev.turboism.testkit.RuntimeTestKit.scheduler();
+        final dev.turboism.core.event.RuntimeEventBroker broker =
+                new dev.turboism.core.event.RuntimeEventBroker(scheduler);
+        final dev.turboism.core.event.RuntimeEventBroker.Owner owner = broker.admit("dev.example.project.veto");
+        final java.util.concurrent.atomic.AtomicReference<
+                        dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent.BeforeVeto>
+                leakedProjectVeto = new java.util.concurrent.atomic.AtomicReference<>();
+        final java.util.concurrent.atomic.AtomicReference<dev.turboism.sdk.cubism.event.EditorExitEvent.BeforeVeto>
+                leakedExitVeto = new java.util.concurrent.atomic.AtomicReference<>();
+        broker.subscribe(
+                owner.key(), dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent.BeforeVeto.class, event -> {
+                    leakedProjectVeto.set(event);
+                    event.cancel("project vetoed");
+                });
+        broker.subscribe(owner.key(), dev.turboism.sdk.cubism.event.EditorExitEvent.BeforeVeto.class, event -> {
+            leakedExitVeto.set(event);
+            event.cancel("exit vetoed");
+        });
+        owner.activate();
+
+        try (ProjectFileLifecycleCoordinator projectFiles = new ProjectFileLifecycleCoordinator();
+                EditorLifecycleCoordinator editor = new EditorLifecycleCoordinator()) {
+            projectFiles.attachEventBroker(broker);
+            editor.attachEventBroker(broker);
+            final NativeProjectLifecycleBridge bridge =
+                    new NativeProjectLifecycleBridge(projectFiles, editor, "5.3.02");
+            NativeProjectLifecycleBridge.install(bridge);
+            try {
+                final Method openModel = hostType.getMethod(
+                        "openModel", String.class, Object.class, File.class, boolean.class, Object.class);
+                assertEquals(
+                        null,
+                        openModel.invoke(host, "Haru", null, new File("Haru.cmo3"), false, null),
+                        "vetoed openModel must return null without executing host body");
+                assertEquals(
+                        false,
+                        hostType.getMethod("save").invoke(host),
+                        "vetoed save must return false without executing host body");
+                assertEquals(
+                        false,
+                        hostType.getMethod("exit").invoke(host),
+                        "vetoed exit must return false without executing host body");
+                assertThrows(
+                        IllegalStateException.class,
+                        () -> leakedProjectVeto.get().cancel("after close"));
+                assertThrows(
+                        IllegalStateException.class, () -> leakedExitVeto.get().cancel("after close"));
+            } finally {
+                NativeProjectLifecycleBridge.uninstall(bridge);
+            }
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
     void transformationDoesNotPrintHostClassMethodOrDescriptorIdentities() {
         final PrintStream originalOut = System.out;
         final PrintStream originalErr = System.err;

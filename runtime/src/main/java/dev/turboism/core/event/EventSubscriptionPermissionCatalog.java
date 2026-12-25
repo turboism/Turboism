@@ -141,8 +141,21 @@ public final class EventSubscriptionPermissionCatalog {
     private static Set<String> computeRequiredPermissions(
             final Class<? extends EventBus.TurboismEvent> subscriptionType) {
         if (subscriptionType == EventBus.TurboismEvent.class
-                || subscriptionType == dev.turboism.sdk.event.TurboismEvent.class) {
+                || subscriptionType == dev.turboism.sdk.event.TurboismEvent.class
+                || subscriptionType == CancellableEvent.class) {
             return Set.of();
+        }
+        if (subscriptionType == ProjectFileLifecycleEvent.BeforeVeto.class) {
+            return Set.of(PermissionIds.TURBOISM_CUBISM_PROJECT_INTERCEPT);
+        }
+        if (subscriptionType == EditorExitEvent.BeforeVeto.class) {
+            return Set.of(PermissionIds.TURBOISM_CUBISM_EDITOR_INTERCEPT);
+        }
+        if (subscriptionType == BackupLifecycleEvent.BeforeVeto.class) {
+            return Set.of(PermissionIds.TURBOISM_CUBISM_BACKUP_INTERCEPT);
+        }
+        if (subscriptionType == ActionInvocationEvent.BeforeVeto.class) {
+            return Set.of(PermissionIds.TURBOISM_ACTION_INVOCATION_INTERCEPT);
         }
         final Set<String> permissions = new LinkedHashSet<>();
         if (subscriptionType.isAssignableFrom(ParameterValueEvent.Before.class)
@@ -172,8 +185,7 @@ public final class EventSubscriptionPermissionCatalog {
                 || covers(subscriptionType, PluginConfigChangedEvent.After.class)) {
             permissions.add(PermissionIds.TURBOISM_CONFIG_PLUGIN_READ);
         }
-        if (subscriptionType.isAssignableFrom(CancellableEvent.class)
-                || covers(subscriptionType, PluginConfigChangedEvent.Before.class)) {
+        if (covers(subscriptionType, PluginConfigChangedEvent.Before.class)) {
             permissions.add(PermissionIds.TURBOISM_CONFIG_PLUGIN_WRITE);
         }
         if (covers(subscriptionType, ProjectDocumentLifecycleEvent.class)) {

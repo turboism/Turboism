@@ -134,22 +134,23 @@ final class RuntimeScreenshotCaptureServiceTest {
     @Test
     void prefersTheNativeModelRenderOverTheComponentPipeline() {
         final int[] adapterCalls = {0};
-        final RuntimeScreenshotCaptureService service = new RuntimeScreenshotCaptureService(
+        try (RuntimeScreenshotCaptureService service = new RuntimeScreenshotCaptureService(
                 ScreenshotCaptureAdapter.connected(request -> {
                     adapterCalls[0]++;
                     return CompletableFuture.failedStage(new IllegalStateException("must not run"));
                 }),
                 PermissionChecker.allowAll(),
-                () -> modelAccessReturning(pixels(4, 3)));
+                () -> modelAccessReturning(pixels(4, 3)))) {
 
-        final ScreenshotCaptureResult result = service.capture(
-                        new ScreenshotCaptureRequest(new RecentFileId("one"), 150, 150))
-                .toCompletableFuture()
-                .join();
+            final ScreenshotCaptureResult result = service.capture(
+                            new ScreenshotCaptureRequest(new RecentFileId("one"), 150, 150))
+                    .toCompletableFuture()
+                    .join();
 
-        assertEquals(0, adapterCalls[0], "the component pipeline must not run after a native render");
-        assertEquals(4, result.image().width());
-        assertEquals(3, result.image().height());
+            assertEquals(0, adapterCalls[0], "the component pipeline must not run after a native render");
+            assertEquals(4, result.image().width());
+            assertEquals(3, result.image().height());
+        }
     }
 
     @Test
@@ -157,12 +158,14 @@ final class RuntimeScreenshotCaptureServiceTest {
         final ScreenshotCaptureRequest request = new ScreenshotCaptureRequest(new RecentFileId("one"), 150, 150);
         final ScreenshotCaptureResult fallback =
                 new ScreenshotCaptureResult(request.id(), new ScreenshotImage(1, 1, png()));
-        final RuntimeScreenshotCaptureService service = new RuntimeScreenshotCaptureService(
+        try (RuntimeScreenshotCaptureService service = new RuntimeScreenshotCaptureService(
                 ScreenshotCaptureAdapter.connected(ignored -> CompletableFuture.completedStage(fallback)),
                 PermissionChecker.allowAll(),
-                () -> modelAccessReturning(pixels(0, 0)));
+                () -> modelAccessReturning(pixels(0, 0)))) {
 
-        assertEquals(fallback, service.capture(request).toCompletableFuture().join());
+            assertEquals(
+                    fallback, service.capture(request).toCompletableFuture().join());
+        }
     }
 
     @Test
@@ -170,13 +173,15 @@ final class RuntimeScreenshotCaptureServiceTest {
         final ScreenshotCaptureRequest request = new ScreenshotCaptureRequest(new RecentFileId("one"), 150, 150);
         final ScreenshotCaptureResult fallback =
                 new ScreenshotCaptureResult(request.id(), new ScreenshotImage(1, 1, png()));
-        final RuntimeScreenshotCaptureService service = new RuntimeScreenshotCaptureService(
+        try (RuntimeScreenshotCaptureService service = new RuntimeScreenshotCaptureService(
                 ScreenshotCaptureAdapter.connected(ignored -> CompletableFuture.completedStage(fallback)),
                 PermissionChecker.allowAll(),
                 () -> modelAccessReturning(new dev.turboism.sdk.cubism.model.CubismRenderedPixels(
-                        2, 2, new int[] {0xFF000000, 0xFF000000, 0xFF000000, 0xFF000000})));
+                        2, 2, new int[] {0xFF000000, 0xFF000000, 0xFF000000, 0xFF000000})))) {
 
-        assertEquals(fallback, service.capture(request).toCompletableFuture().join());
+            assertEquals(
+                    fallback, service.capture(request).toCompletableFuture().join());
+        }
     }
 
     @Test
@@ -196,17 +201,18 @@ final class RuntimeScreenshotCaptureServiceTest {
                             }
                             return dev.turboism.test.Stubs.defaultValue(method.getReturnType());
                         });
-        final RuntimeScreenshotCaptureService service = new RuntimeScreenshotCaptureService(
+        final ScreenshotCaptureResult result;
+        try (RuntimeScreenshotCaptureService service = new RuntimeScreenshotCaptureService(
                 ScreenshotCaptureAdapter.connected(
                         ignored -> CompletableFuture.failedStage(new IllegalStateException("must not run"))),
                 PermissionChecker.allowAll(),
                 () -> () -> model,
-                () -> java.util.Optional.of(new RecentFileId("one")));
+                () -> java.util.Optional.of(new RecentFileId("one")))) {
 
-        final ScreenshotCaptureResult result = service.capture(
-                        new ScreenshotCaptureRequest(new RecentFileId("one"), 150, 150))
-                .toCompletableFuture()
-                .join();
+            result = service.capture(new ScreenshotCaptureRequest(new RecentFileId("one"), 150, 150))
+                    .toCompletableFuture()
+                    .join();
+        }
 
         assertTrue(onEdt[0], "native renderPixels must run on the Swing EDT");
         final var decoded = javax.imageio.ImageIO.read(
@@ -242,110 +248,145 @@ final class RuntimeScreenshotCaptureServiceTest {
     }
 
     @Test
-    void preSaveOnEdtFeedsSubsequentCaptureWithoutReRendering() throws Exception {
+    void sharedEngineReusesSingleEncoderThreadAcrossPluginFacadesAndShutsDownCleanly() throws Exception {
+        awaitCondition(() -> countLiveThreadsNamed(SharedScreenshotCaptureEngine.ENCODER_THREAD_NAME) == 0L);
         final RecentFileId targetId = new RecentFileId("one");
         final int[] renderCalls = {0};
         final dev.turboism.sdk.cubism.model.CubismModelAccess countingAccess =
                 countingModelAccess(pixels(8, 6), renderCalls);
-        final RuntimeScreenshotCaptureService service = new RuntimeScreenshotCaptureService(
-                ScreenshotCaptureAdapter.safeMode(),
-                PermissionChecker.allowAll(),
-                () -> countingAccess,
-                () -> java.util.Optional.of(targetId));
-        final var lifecycle = new dev.turboism.adapter.cubism.lifecycle.ProjectFileLifecycleCoordinator();
-        try (var ignored = service.attachSaveLifecycle(lifecycle)) {
+        final SharedScreenshotCaptureEngine engine = new SharedScreenshotCaptureEngine(
+                ScreenshotCaptureAdapter.safeMode(), () -> countingAccess, () -> java.util.Optional.of(targetId));
+        final RuntimeScreenshotCaptureService pluginA =
+                new RuntimeScreenshotCaptureService(engine, PermissionChecker.allowAll());
+        final RuntimeScreenshotCaptureService pluginB =
+                new RuntimeScreenshotCaptureService(engine, PermissionChecker.allowAll());
+        final RuntimeScreenshotCaptureService deniedPlugin =
+                new RuntimeScreenshotCaptureService(engine, (permission, operation) -> {
+                    throw new dev.turboism.sdk.permission.CubismPermissionException("denied");
+                });
+        try {
             final ScreenshotCaptureRequest request = new ScreenshotCaptureRequest(targetId, 8, 6);
-            final ScreenshotCaptureResult initial =
-                    service.capture(request).toCompletableFuture().join();
-            assertEquals(8, initial.image().width());
-            assertEquals(1, renderCalls[0]);
+            assertThrows(
+                    dev.turboism.sdk.permission.CubismPermissionException.class, () -> deniedPlugin.capture(request));
+            assertEquals(0, renderCalls[0], "denied facade must not invoke shared engine");
 
-            final var saveOp = new dev.turboism.sdk.cubism.ProjectFileOperation(
-                    dev.turboism.sdk.cubism.ProjectContentKind.MODEL,
-                    dev.turboism.sdk.cubism.ProjectFileOperationType.SAVE,
-                    java.util.Optional.of("model:1"),
-                    "One.cmo3",
-                    java.util.Optional.of("One.cmo3"));
-            javax.swing.SwingUtilities.invokeAndWait(() -> lifecycle.begin(saveOp));
-            assertEquals(2, renderCalls[0], "EDT before-save hook must capture pixels synchronously");
-
-            final ScreenshotCaptureResult postSave =
-                    service.capture(request).toCompletableFuture().join();
-            assertEquals(8, postSave.image().width());
-            assertEquals(2, renderCalls[0], "post-save capture must consume pre-saved result without re-rendering");
-        } finally {
-            lifecycle.close();
-        }
-    }
-
-    @Test
-    void rejectedSaveDiscardsPreSaveCapture() throws Exception {
-        final RecentFileId targetId = new RecentFileId("one");
-        final int[] renderCalls = {0};
-        final dev.turboism.sdk.cubism.model.CubismModelAccess countingAccess =
-                countingModelAccess(pixels(8, 6), renderCalls);
-        final RuntimeScreenshotCaptureService service = new RuntimeScreenshotCaptureService(
-                ScreenshotCaptureAdapter.safeMode(),
-                PermissionChecker.allowAll(),
-                () -> countingAccess,
-                () -> java.util.Optional.of(targetId));
-        final var lifecycle = new dev.turboism.adapter.cubism.lifecycle.ProjectFileLifecycleCoordinator();
-        try (var ignored = service.attachSaveLifecycle(lifecycle)) {
-            final ScreenshotCaptureRequest request = new ScreenshotCaptureRequest(targetId, 8, 6);
-            service.capture(request).toCompletableFuture().join();
-            assertEquals(1, renderCalls[0]);
-
-            final var saveOp = new dev.turboism.sdk.cubism.ProjectFileOperation(
-                    dev.turboism.sdk.cubism.ProjectContentKind.MODEL,
-                    dev.turboism.sdk.cubism.ProjectFileOperationType.SAVE,
-                    java.util.Optional.of("model:1"),
-                    "One.cmo3",
-                    java.util.Optional.of("One.cmo3"));
-            final var invocation =
-                    new dev.turboism.adapter.cubism.lifecycle.ProjectFileLifecycleCoordinator.Invocation[1];
-            javax.swing.SwingUtilities.invokeAndWait(() -> invocation[0] = lifecycle.begin(saveOp));
+            final ScreenshotCaptureResult first =
+                    pluginA.capture(request).toCompletableFuture().join();
+            final ScreenshotCaptureResult second =
+                    pluginB.capture(request).toCompletableFuture().join();
+            assertEquals(8, first.image().width());
+            assertEquals(8, second.image().width());
             assertEquals(2, renderCalls[0]);
 
-            lifecycle.complete(invocation[0], null, false, null);
-            service.capture(request).toCompletableFuture().join();
-            assertEquals(3, renderCalls[0], "rejected save must discard pre-save capture");
+            // Closing a non-owning plugin facade must not shut down the shared engine.
+            pluginA.close();
+            assertFalse(engine.isClosed());
+            assertEquals(
+                    8,
+                    pluginB.capture(request)
+                            .toCompletableFuture()
+                            .join()
+                            .image()
+                            .width());
+            assertEquals(3, renderCalls[0]);
+            assertEquals(
+                    1L,
+                    countLiveThreadsNamed(SharedScreenshotCaptureEngine.ENCODER_THREAD_NAME),
+                    "multiple plugin facades must share a single encoder thread");
+        } finally {
+            engine.close();
+        }
+        assertTrue(engine.isClosed());
+        assertFalse(pluginB.isAvailable());
+        awaitCondition(() -> countLiveThreadsNamed(SharedScreenshotCaptureEngine.ENCODER_THREAD_NAME) == 0L);
+        final var failure = assertThrows(
+                java.util.concurrent.CompletionException.class,
+                () -> pluginB.capture(new ScreenshotCaptureRequest(targetId, 8, 6))
+                        .toCompletableFuture()
+                        .join());
+        assertTrue(
+                failure.getCause()
+                        instanceof dev.turboism.sdk.cubism.screenshot.ScreenshotCaptureTargetUnavailableException);
+    }
+
+    @Test
+    void standaloneServiceClosesOwnedEncoderThreadWithoutLeak() {
+        final RecentFileId targetId = new RecentFileId("one");
+        final RuntimeScreenshotCaptureService service = new RuntimeScreenshotCaptureService(
+                ScreenshotCaptureAdapter.safeMode(),
+                PermissionChecker.allowAll(),
+                () -> modelAccessReturning(pixels(4, 3)),
+                () -> java.util.Optional.of(targetId));
+        try (service) {
+            final ScreenshotCaptureResult result = service.capture(new ScreenshotCaptureRequest(targetId, 4, 3))
+                    .toCompletableFuture()
+                    .join();
+            assertEquals(4, result.image().width());
+            assertTrue(countLiveThreadsNamed(SharedScreenshotCaptureEngine.ENCODER_THREAD_NAME) >= 1L);
+        }
+        assertFalse(service.isAvailable());
+        awaitCondition(() -> countLiveThreadsNamed(SharedScreenshotCaptureEngine.ENCODER_THREAD_NAME) == 0L);
+    }
+
+    @Test
+    void blankNativeRenderIsDetectedOffEdtAndFallsBackAsynchronously() {
+        final ScreenshotCaptureRequest request = new ScreenshotCaptureRequest(new RecentFileId("one"), 150, 150);
+        final ScreenshotCaptureResult fallback =
+                new ScreenshotCaptureResult(request.id(), new ScreenshotImage(1, 1, png()));
+        final java.util.concurrent.atomic.AtomicReference<String> fallbackThread =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        final java.util.concurrent.atomic.AtomicBoolean fallbackOnEdt =
+                new java.util.concurrent.atomic.AtomicBoolean(true);
+        try (RuntimeScreenshotCaptureService service = new RuntimeScreenshotCaptureService(
+                ScreenshotCaptureAdapter.connected(ignored -> {
+                    fallbackThread.set(Thread.currentThread().getName());
+                    fallbackOnEdt.set(javax.swing.SwingUtilities.isEventDispatchThread());
+                    return CompletableFuture.completedStage(fallback);
+                }),
+                PermissionChecker.allowAll(),
+                () -> modelAccessReturning(new dev.turboism.sdk.cubism.model.CubismRenderedPixels(
+                        2, 2, new int[] {0xFF000000, 0xFF000000, 0xFF000000, 0xFF000000})))) {
+            assertEquals(
+                    fallback, service.capture(request).toCompletableFuture().join());
+        }
+        assertFalse(fallbackOnEdt.get(), "blank-frame detection and fallback dispatch must run off the Swing EDT");
+        assertEquals(SharedScreenshotCaptureEngine.ENCODER_THREAD_NAME, fallbackThread.get());
+    }
+
+    @Test
+    void modelSaveBeforeListenerDoesNotTriggerSynchronousEdtRender() throws Exception {
+        final int[] renderCalls = {0};
+        final var lifecycle = new dev.turboism.adapter.cubism.lifecycle.ProjectFileLifecycleCoordinator();
+        final SharedScreenshotCaptureEngine engine = new SharedScreenshotCaptureEngine(
+                ScreenshotCaptureAdapter.safeMode(),
+                () -> countingModelAccess(pixels(8, 6), renderCalls),
+                () -> java.util.Optional.of(new RecentFileId("one")));
+        try (engine) {
+            final var saveOp = new dev.turboism.sdk.cubism.ProjectFileOperation(
+                    dev.turboism.sdk.cubism.ProjectContentKind.MODEL,
+                    dev.turboism.sdk.cubism.ProjectFileOperationType.SAVE,
+                    java.util.Optional.of("model:1"),
+                    "One.cmo3",
+                    java.util.Optional.of("One.cmo3"));
+            javax.swing.SwingUtilities.invokeAndWait(() -> lifecycle.begin(saveOp));
+            assertEquals(0, renderCalls[0], "saving a model must not trigger synchronous EDT offscreen rendering");
         } finally {
             lifecycle.close();
         }
     }
 
-    @Test
-    void armedPreSaveCapturesFirstSaveAndSaveAsWithoutReRendering() throws Exception {
-        final java.util.concurrent.atomic.AtomicReference<java.util.Optional<RecentFileId>> activeId =
-                new java.util.concurrent.atomic.AtomicReference<>(java.util.Optional.empty());
-        final int[] renderCalls = {0};
-        final dev.turboism.sdk.cubism.model.CubismModelAccess countingAccess =
-                countingModelAccess(pixels(8, 6), renderCalls);
-        final RuntimeScreenshotCaptureService service = new RuntimeScreenshotCaptureService(
-                ScreenshotCaptureAdapter.safeMode(), PermissionChecker.allowAll(), () -> countingAccess, activeId::get);
-        final var lifecycle = new dev.turboism.adapter.cubism.lifecycle.ProjectFileLifecycleCoordinator();
-        service.armPreSaveDimensions(8, 6);
-        try (var ignored = service.attachSaveLifecycle(lifecycle)) {
-            final var saveOp = new dev.turboism.sdk.cubism.ProjectFileOperation(
-                    dev.turboism.sdk.cubism.ProjectContentKind.MODEL,
-                    dev.turboism.sdk.cubism.ProjectFileOperationType.SAVE,
-                    java.util.Optional.of("model:1"),
-                    "SavedAs.cmo3",
-                    java.util.Optional.of("SavedAs.cmo3"));
-            javax.swing.SwingUtilities.invokeAndWait(() -> lifecycle.begin(saveOp));
-            assertEquals(1, renderCalls[0], "armed first save must pre-capture even before any prior capture()");
+    private static long countLiveThreadsNamed(final String name) {
+        return Thread.getAllStackTraces().keySet().stream()
+                .filter(thread -> name.equals(thread.getName()) && thread.isAlive())
+                .count();
+    }
 
-            final RecentFileId savedAsId = new RecentFileId("saved-as");
-            activeId.set(java.util.Optional.of(savedAsId));
-            final ScreenshotCaptureResult postSave = service.capture(new ScreenshotCaptureRequest(savedAsId, 8, 6))
-                    .toCompletableFuture()
-                    .join();
-            assertEquals(savedAsId, postSave.id());
-            assertEquals(8, postSave.image().width());
-            assertEquals(1, renderCalls[0], "Save As post-save capture must reuse pre-save image without re-rendering");
-        } finally {
-            lifecycle.close();
+    private static void awaitCondition(final java.util.function.BooleanSupplier condition) {
+        final long deadline = System.nanoTime() + 5_000_000_000L;
+        while (!condition.getAsBoolean() && System.nanoTime() < deadline) {
+            Thread.yield();
         }
+        assertTrue(condition.getAsBoolean());
     }
 
     private static dev.turboism.sdk.cubism.model.CubismModelAccess countingModelAccess(
