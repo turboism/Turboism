@@ -98,6 +98,7 @@ member devCheck :testing:integration-tests:admissionUnitTests
 aggregate checkIntegration group="verification" owner="via:checkCompletedCommit" description="Runs packaged runtime, plugin, preview-agent, and affected cross-module integration verification." harm="a packaged, cross-module or preview-agent seam breaks in a shipped build because integration behaviour was only ever exercised in isolation"
 member checkIntegration devCheck
 member checkIntegration checkExternalPluginTemplate
+member checkIntegration checkExternalPythonPluginTemplate
 member checkIntegration checkAsyncHostReadFoundation
 member checkIntegration checkCubismCoreApiInventory
 member checkIntegration checkCubismCoreMemberPolicy

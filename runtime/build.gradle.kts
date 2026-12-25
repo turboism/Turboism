@@ -193,6 +193,8 @@ val generatePythonSdkBindings by
             javadocExtractorSource,
             fileTree(sdkSourceDir) { include("**/*.java") },
             rootProject.file("scripts/python_sdk_template/_runtime.py"),
+            rootProject.file("scripts/python_sdk_template/plugin_cli.py"),
+            rootProject.file("sdk/src/main/resources/dev/turboism/sdk/permission/permission-ids.txt"),
             sdkClasses,
         )
         inputs.property("sdkVersion", sdkVersion)

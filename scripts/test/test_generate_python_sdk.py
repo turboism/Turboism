@@ -2480,5 +2480,115 @@ public interface ParamService {
             self.assertIn("Deprecated:\n    Use READ_MODEL instead.", const_docs["from_"])
 
 
+class PluginCliAndWheelTests(unittest.TestCase):
+    """Tests for the built-in ``turboism-plugin`` CLI and wheel ``entry_points.txt``."""
+
+    def test_wheel_contains_plugin_cli_and_entry_points(self) -> None:
+        import zipfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            src_pkg = tmp_path / "pkg"
+            (src_pkg / "turboism").mkdir(parents=True)
+            (src_pkg / "turboism" / "__init__.py").write_text('"""SDK."""\n', encoding="utf-8")
+            (src_pkg / "turboism" / "py.typed").write_text("", encoding="utf-8")
+            dist_dir = tmp_path / "dist-root"
+
+            gen.render_pyproject_dist(dist_dir, src_pkg, "0.70.19")
+
+            pyproject_text = (dist_dir / "pyproject.toml").read_text(encoding="utf-8")
+            self.assertIn("[project.scripts]", pyproject_text)
+            self.assertIn('turboism-plugin = "turboism.plugin_cli:main"', pyproject_text)
+
+            wheel_path = dist_dir / "dist" / "turboism_sdk-0.70.19-py3-none-any.whl"
+            self.assertTrue(wheel_path.is_file())
+            with zipfile.ZipFile(wheel_path, "r") as zf:
+                names = set(zf.namelist())
+                self.assertIn("turboism/plugin_cli.py", names)
+                self.assertIn("turboism/_plugin_cli_data.py", names)
+                ep_name = "turboism_sdk-0.70.19.dist-info/entry_points.txt"
+                self.assertIn(ep_name, names)
+                ep_text = zf.read(ep_name).decode("utf-8")
+                self.assertIn("[console_scripts]", ep_text)
+                self.assertIn("turboism-plugin = turboism.plugin_cli:main", ep_text)
+                record_text = zf.read("turboism_sdk-0.70.19.dist-info/RECORD").decode("utf-8")
+                self.assertIn(ep_name, record_text)
+
+    def test_plugin_cli_init_validate_package_determinism_and_negatives(self) -> None:
+        import json
+        import zipfile
+
+        cli_path = ROOT / "scripts" / "python_sdk_template" / "plugin_cli.py"
+        spec = importlib.util.spec_from_file_location("test_plugin_cli_mod", cli_path)
+        assert spec is not None and spec.loader is not None
+        cli = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = cli
+        try:
+            spec.loader.exec_module(cli)
+            with tempfile.TemporaryDirectory() as tmp:
+                tmp_path = Path(tmp)
+                plugin_dir = tmp_path / "demo"
+                rc = cli.main(
+                    [
+                        "init",
+                        "--dir",
+                        str(plugin_dir),
+                        "--id",
+                        "com.example.demo-py",
+                        "--name",
+                        "Demo Py",
+                        "--module",
+                        "demo_main.py",
+                        "--class-name",
+                        "DemoPlugin",
+                        "--author",
+                        "Tester",
+                        "--requires-cubism",
+                        "true",
+                        "--requires-python",
+                        ">=3.10",
+                        "--non-interactive",
+                    ]
+                )
+                self.assertEqual(rc, 0)
+                self.assertEqual(cli.validate_directory(plugin_dir), [])
+
+                zip1, sha1 = cli.package_plugin(plugin_dir, output=tmp_path / "a.zip", skip_vendor=True)
+                zip2, sha2 = cli.package_plugin(plugin_dir, output=tmp_path / "b.zip", skip_vendor=True)
+                self.assertEqual(sha1, sha2)
+                self.assertEqual(zip1.read_bytes(), zip2.read_bytes())
+                self.assertEqual(cli.validate_zip(zip1), [])
+                self.assertTrue(Path(f"{zip1}.sha256").read_text(encoding="utf-8").startswith(f"{sha1}  "))
+
+                # Negative: missing environment.requiresCubism
+                manifest = json.loads((plugin_dir / "plugin.json").read_text(encoding="utf-8"))
+                bad_env = json.loads(json.dumps(manifest))
+                del bad_env["environment"]
+                (plugin_dir / "plugin.json").write_text(json.dumps(bad_env), encoding="utf-8")
+                codes = {i.code for i in cli.validate_directory(plugin_dir)}
+                self.assertIn("PLUGIN_META_MISSING_ENVIRONMENT", codes)
+
+                # Negative: invalid turboismApi & PEP 440 & missing AST symbol
+                bad_multi = json.loads(json.dumps(manifest))
+                bad_multi["turboismApi"] = "[2.0.0,1.0.0)"
+                bad_multi["python"]["requiresPython"] = "bad>=spec"
+                bad_multi["entry"] = "demo_main.py:MissingClass"
+                (plugin_dir / "plugin.json").write_text(json.dumps(bad_multi), encoding="utf-8")
+                codes = {i.code for i in cli.validate_directory(plugin_dir)}
+                self.assertIn("PLUGIN_META_BAD_VERSION_RANGE", codes)
+                self.assertIn("PYTHON_REQUIRES_INVALID", codes)
+                self.assertIn("PYTHON_PLUGIN_MISSING_ENTRY_SYMBOL", codes)
+
+                # Negative: ZIP path traversal
+                trav_zip = tmp_path / "trav.zip"
+                with zipfile.ZipFile(trav_zip, "w") as zf:
+                    zf.writestr("../escape.py", "x = 1\n")
+                    zf.writestr("plugin.json", json.dumps(manifest))
+                trav_codes = {i.code for i in cli.validate_zip(trav_zip)}
+                self.assertIn("ARCHIVE_PATH_UNSAFE", trav_codes)
+        finally:
+            sys.modules.pop(spec.name, None)
+
+
 if __name__ == "__main__":
     unittest.main()
