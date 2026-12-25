@@ -21,6 +21,10 @@ final class MorphTargetUndoDecoder implements NativeHistoryDecoder {
     private static final String PARAM_CLASS = "cubism.editor-history.semantic.morph-target-param.class";
     private static final String PARAM_OLD = "cubism.editor-history.semantic.morph-target-param.old-value";
     private static final String PARAM_NEW = "cubism.editor-history.semantic.morph-target-param.new-value";
+    private static final String PARAM_MORPH_TARGET = "cubism.editor-history.semantic.morph-target-param.morph-target";
+    private static final String MORPH_TARGET_OWNER = "cubism.editor-model.morph-target.owner";
+    private static final String CONTROLLABLE_ID = "cubism.editor-model.parameter-controllable-source.id";
+    private static final String ID_VALUE = "cubism.editor-model.id.value";
 
     private static final String BASE_MAP_CLASS = "cubism.editor-history.semantic.morph-target-base-param.class";
     private static final String BASE_MAP_OLD = "cubism.editor-history.semantic.morph-target-base-param.old-entries";
@@ -76,9 +80,11 @@ final class MorphTargetUndoDecoder implements NativeHistoryDecoder {
         }
         final Object rawObj = resolver.invoke(ADD_OBJ, entry);
         final Optional<HistoryTarget> resolved = safeResolveModelTarget(resolver, rawObj);
-        final HistoryTarget target =
-                resolved.orElseGet(() -> new HistoryTarget(TYPE_MORPH_TARGET, Optional.empty(), Optional.empty()));
-        final boolean full = resolved.isPresent();
+        final Optional<String> targetId =
+                resolved.flatMap(HistoryTarget::id).or(() -> safeControllableId(resolver, rawObj));
+        final Optional<String> displayName = resolved.flatMap(HistoryTarget::displayName);
+        final HistoryTarget target = new HistoryTarget(TYPE_MORPH_TARGET, targetId, displayName);
+        final boolean full = targetId.isPresent() || displayName.isPresent();
         final HistoryChange change = new HistoryChange(
                 isAdd ? HistoryChange.Operation.ADD : HistoryChange.Operation.REMOVE,
                 Optional.of(0),
@@ -100,7 +106,7 @@ final class MorphTargetUndoDecoder implements NativeHistoryDecoder {
             final VerifiedMemberResolver resolver, final Object entry, final String label) {
         final Optional<String> before = formatFloat(resolver.invoke(PARAM_OLD, entry));
         final Optional<String> after = formatFloat(resolver.invoke(PARAM_NEW, entry));
-        final HistoryTarget target = new HistoryTarget(TYPE_MORPH_TARGET, Optional.empty(), Optional.empty());
+        final HistoryTarget target = resolveParamTarget(resolver, entry);
         return NativeHistoryDecodeResult.decoded(SemanticHistoryDetailFactory.set(
                 label,
                 HistoryOrigin.hostUnattributed(),
@@ -142,6 +148,42 @@ final class MorphTargetUndoDecoder implements NativeHistoryDecoder {
         return NativeHistoryDecoderRegistry.authorized(
                         resolver, EditorHistorySemanticSelectorContract.MORPH_TARGET_BASE_PARAM_REQUIRED_ALIASES)
                 && resolver.isExactInstance(BASE_MAP_CLASS, entry);
+    }
+
+    private static HistoryTarget resolveParamTarget(final VerifiedMemberResolver resolver, final Object entry) {
+        if (!resolver.hasAlias(PARAM_MORPH_TARGET) || !resolver.hasAlias(MORPH_TARGET_OWNER)) {
+            return new HistoryTarget(TYPE_MORPH_TARGET, Optional.empty(), Optional.empty());
+        }
+        try {
+            final Object morphTarget = resolver.invoke(PARAM_MORPH_TARGET, entry);
+            if (morphTarget == null) {
+                return new HistoryTarget(TYPE_MORPH_TARGET, Optional.empty(), Optional.empty());
+            }
+            final Object owner = resolver.invoke(MORPH_TARGET_OWNER, morphTarget);
+            final Optional<HistoryTarget> resolved = safeResolveModelTarget(resolver, owner);
+            final Optional<String> targetId =
+                    resolved.flatMap(HistoryTarget::id).or(() -> safeControllableId(resolver, owner));
+            final Optional<String> displayName = resolved.flatMap(HistoryTarget::displayName);
+            return new HistoryTarget(TYPE_MORPH_TARGET, targetId, displayName);
+        } catch (RuntimeException unavailable) {
+            return new HistoryTarget(TYPE_MORPH_TARGET, Optional.empty(), Optional.empty());
+        }
+    }
+
+    private static Optional<String> safeControllableId(final VerifiedMemberResolver resolver, final Object source) {
+        if (source == null || !resolver.hasAlias(CONTROLLABLE_ID) || !resolver.hasAlias(ID_VALUE)) {
+            return Optional.empty();
+        }
+        try {
+            final Object rawId = resolver.invoke(CONTROLLABLE_ID, source);
+            if (rawId == null) {
+                return Optional.empty();
+            }
+            final String id = ModelTargetProjection.semanticString(resolver.invoke(ID_VALUE, rawId));
+            return id.isEmpty() ? Optional.empty() : Optional.of(id);
+        } catch (RuntimeException unavailable) {
+            return Optional.empty();
+        }
     }
 
     private static Optional<HistoryTarget> safeResolveModelTarget(
