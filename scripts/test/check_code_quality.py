@@ -319,15 +319,80 @@ CONTROL_CHAR_JAVA_ROOTS = SOURCE_SCAN_ROOTS + ("buildSrc/src/main/java",)
 # The Javadoc type/method backlog is closed and held at zero, so any undocumented public type or
 # non-@Override public method fails immediately. Depth checks (constructors, enum constants and
 # public fields, @param/@return tags, and package-info.java overviews) carry per-module
-# non-increasing ratchet ceilings so :sdk, core/*, and :bootstrap stay strictly at zero while
-# legacy :runtime, plugins, and verification-source templates burn down without regressions.
+# non-increasing ratchet ceilings so :sdk, core/*, and :bootstrap stay strictly at zero, and
+# :runtime package-info coverage is closed at zero. Legacy :runtime depth backlogs are split
+# further into per-subdomain non-increasing ceilings so each subdomain can burn down independently.
+#
+# Exit mechanism: once every ceiling in JAVADOC_RUNTIME_CONSTRUCTOR_BACKLOG_BY_SUBDOMAIN,
+# JAVADOC_RUNTIME_MEMBER_BACKLOG_BY_SUBDOMAIN, and JAVADOC_RUNTIME_TAG_BACKLOG_BY_SUBDOMAIN
+# reaches 0, remove the transitional `turboismJavadoc` relaxation block from
+# `runtime/build.gradle.kts` so :runtime inherits `-Xdoclint:all -Xwerror` from
+# `turboism.java-conventions`.
 JAVADOC_BACKLOG_MAXIMUM = 0
 JAVADOC_MODULES = ("sdk", "core", "bootstrap", "runtime", "plugins", "scripts")
+RUNTIME_JAVADOC_NAMED_SUBDOMAINS = (
+    "adapter",
+    "ui",
+    "core",
+    "exportsettings",
+    "pluginmanagement",
+    "update",
+    "config",
+    "mapping",
+    "kernel",
+    "runtime",
+    "script",
+)
+RUNTIME_JAVADOC_SUBDOMAINS = (*RUNTIME_JAVADOC_NAMED_SUBDOMAINS, "other")
+
+JAVADOC_RUNTIME_CONSTRUCTOR_BACKLOG_BY_SUBDOMAIN: dict[str, int] = {
+    "adapter": 247,
+    "ui": 126,
+    "core": 37,
+    "exportsettings": 20,
+    "pluginmanagement": 23,
+    "update": 29,
+    "config": 27,
+    "mapping": 32,
+    "kernel": 11,
+    "runtime": 1,
+    "script": 0,
+    "other": 78,
+}
+JAVADOC_RUNTIME_MEMBER_BACKLOG_BY_SUBDOMAIN: dict[str, int] = {
+    "adapter": 410,
+    "ui": 90,
+    "core": 45,
+    "exportsettings": 43,
+    "pluginmanagement": 15,
+    "update": 45,
+    "config": 110,
+    "mapping": 227,
+    "kernel": 14,
+    "runtime": 8,
+    "script": 0,
+    "other": 91,
+}
+JAVADOC_RUNTIME_TAG_BACKLOG_BY_SUBDOMAIN: dict[str, int] = {
+    "adapter": 2684,
+    "ui": 450,
+    "core": 320,
+    "exportsettings": 473,
+    "pluginmanagement": 228,
+    "update": 182,
+    "config": 96,
+    "mapping": 75,
+    "kernel": 88,
+    "runtime": 19,
+    "script": 0,
+    "other": 102,
+}
+
 JAVADOC_CONSTRUCTOR_BACKLOG_BY_MODULE: dict[str, int] = {
     "sdk": 0,
     "core": 0,
     "bootstrap": 0,
-    "runtime": 631,
+    "runtime": sum(JAVADOC_RUNTIME_CONSTRUCTOR_BACKLOG_BY_SUBDOMAIN.values()),
     "plugins": 141,
     "scripts": 1,
 }
@@ -335,7 +400,7 @@ JAVADOC_MEMBER_BACKLOG_BY_MODULE: dict[str, int] = {
     "sdk": 0,
     "core": 0,
     "bootstrap": 0,
-    "runtime": 1098,
+    "runtime": sum(JAVADOC_RUNTIME_MEMBER_BACKLOG_BY_SUBDOMAIN.values()),
     "plugins": 209,
     "scripts": 541,
 }
@@ -343,7 +408,7 @@ JAVADOC_TAG_BACKLOG_BY_MODULE: dict[str, int] = {
     "sdk": 0,
     "core": 0,
     "bootstrap": 0,
-    "runtime": 4723,
+    "runtime": sum(JAVADOC_RUNTIME_TAG_BACKLOG_BY_SUBDOMAIN.values()),
     "plugins": 1140,
     "scripts": 23,
 }
@@ -351,7 +416,7 @@ JAVADOC_PACKAGE_INFO_BACKLOG_BY_MODULE: dict[str, int] = {
     "sdk": 0,
     "core": 0,
     "bootstrap": 0,
-    "runtime": 187,
+    "runtime": 0,
     "plugins": 0,
     "scripts": 2,
 }
@@ -393,6 +458,21 @@ RATCHET_MODULE_MAPS: dict[str, tuple[str, dict[str, int]]] = {
     "javadoc-packages": (
         "JAVADOC_PACKAGE_INFO_BACKLOG_BY_MODULE",
         JAVADOC_PACKAGE_INFO_BACKLOG_BY_MODULE,
+    ),
+}
+
+RATCHET_RUNTIME_SUBDOMAIN_MAPS: dict[str, tuple[str, dict[str, int]]] = {
+    "javadoc-constructors": (
+        "JAVADOC_RUNTIME_CONSTRUCTOR_BACKLOG_BY_SUBDOMAIN",
+        JAVADOC_RUNTIME_CONSTRUCTOR_BACKLOG_BY_SUBDOMAIN,
+    ),
+    "javadoc-members": (
+        "JAVADOC_RUNTIME_MEMBER_BACKLOG_BY_SUBDOMAIN",
+        JAVADOC_RUNTIME_MEMBER_BACKLOG_BY_SUBDOMAIN,
+    ),
+    "javadoc-tags": (
+        "JAVADOC_RUNTIME_TAG_BACKLOG_BY_SUBDOMAIN",
+        JAVADOC_RUNTIME_TAG_BACKLOG_BY_SUBDOMAIN,
     ),
 }
 
@@ -1157,6 +1237,19 @@ def _javadoc_module_for_finding(finding: str) -> str:
     return path_part.split("/", 1)[0]
 
 
+def _javadoc_runtime_subdomain_for_finding(finding: str) -> str:
+    """Classify a formatted :runtime Javadoc finding into its top-level package subdomain bucket."""
+    path_part = finding.rsplit(": ", 1)[-1].split(":", 1)[0]
+    parts = path_part.split("/")
+    if "dev" in parts and "turboism" in parts:
+        idx = parts.index("turboism")
+        if idx + 1 < len(parts) and not parts[idx + 1].endswith(".java"):
+            candidate = parts[idx + 1]
+            if candidate in RUNTIME_JAVADOC_NAMED_SUBDOMAINS:
+                return candidate
+    return "other"
+
+
 def check_python_runtime_docstrings(root: Path) -> list[str]:
     """Require non-empty docstrings on every public class and non-underscore function/method in _runtime.py."""
     runtime_file = root / PYTHON_RUNTIME_PATH
@@ -1349,6 +1442,12 @@ def main() -> int:
         default=None,
         help="JSON object overriding per-module ceilings by rule for self-tests",
     )
+    parser.add_argument(
+        "--runtime-subdomain-backlog-maximums",
+        type=str,
+        default=None,
+        help="JSON object overriding :runtime per-subdomain ceilings by rule for self-tests",
+    )
     args = parser.parse_args()
 
     root = Path(args.root).resolve()
@@ -1380,6 +1479,15 @@ def main() -> int:
     if args.report:
         for rule, failures in results.items():
             print(f"{rule}: {len(failures)} finding(s)")
+            if rule in RATCHET_RUNTIME_SUBDOMAIN_MAPS:
+                _, ceilings = RATCHET_RUNTIME_SUBDOMAIN_MAPS[rule]
+                counts = {sub: 0 for sub in RUNTIME_JAVADOC_SUBDOMAINS}
+                for failure in failures:
+                    if _javadoc_module_for_finding(failure) == "runtime":
+                        sub = _javadoc_runtime_subdomain_for_finding(failure)
+                        counts[sub] = counts.get(sub, 0) + 1
+                for sub in RUNTIME_JAVADOC_SUBDOMAINS:
+                    print(f"  runtime/{sub}: {counts[sub]}/{ceilings.get(sub, 0)}")
         return 0
 
     if args.ratchet and any(rule in RATCHET_CONSTANTS for rule in selected):
@@ -1405,7 +1513,31 @@ def main() -> int:
             except (ValueError, TypeError, json.JSONDecodeError) as error:
                 print(f"FAIL: invalid --module-backlog-maximums: {error}", file=sys.stderr)
                 return 2
-        return _ratchet(results, selected, scalar_overrides, module_overrides)
+        runtime_subdomain_overrides: dict[str, dict[str, int]] = {}
+        if args.runtime_subdomain_backlog_maximums:
+            try:
+                parsed = json.loads(args.runtime_subdomain_backlog_maximums)
+                if not isinstance(parsed, dict):
+                    raise ValueError("must be a JSON object")
+                for rule_name, sub_map in parsed.items():
+                    if not isinstance(sub_map, dict):
+                        raise ValueError(f"override for {rule_name!r} must be a JSON object")
+                    runtime_subdomain_overrides[str(rule_name)] = {
+                        str(sub): int(val) for sub, val in sub_map.items()
+                    }
+            except (ValueError, TypeError, json.JSONDecodeError) as error:
+                print(
+                    f"FAIL: invalid --runtime-subdomain-backlog-maximums: {error}",
+                    file=sys.stderr,
+                )
+                return 2
+        return _ratchet(
+            results,
+            selected,
+            scalar_overrides,
+            module_overrides,
+            runtime_subdomain_overrides,
+        )
 
     failures = [failure for rule in selected for failure in results[rule]]
     if failures:
@@ -1423,9 +1555,11 @@ def _ratchet(
     selected: list[str],
     scalar_overrides: dict[str, int | None],
     module_overrides: dict[str, dict[str, int]] | None = None,
+    runtime_subdomain_overrides: dict[str, dict[str, int]] | None = None,
 ) -> int:
-    """Enforces javadoc rules as per-module non-increasing maximums and the other rules absolutely."""
+    """Enforces javadoc rules as per-module (and :runtime per-subdomain) non-increasing maximums."""
     module_overrides = module_overrides or {}
+    runtime_subdomain_overrides = runtime_subdomain_overrides or {}
     ratcheted = [rule for rule in selected if rule in RATCHET_CONSTANTS]
     strict = [
         failure
@@ -1492,6 +1626,36 @@ def _ratchet(
                     f"FAIL: {rule} backlog in {mod} is down to {len(mod_findings)}; lower "
                     f"{constant_name}[{mod!r}] to {len(mod_findings)} so the ratchet keeps holding"
                 )
+
+        if rule in RATCHET_RUNTIME_SUBDOMAIN_MAPS and (
+            rule in runtime_subdomain_overrides or rule not in module_overrides
+        ):
+            sub_constant_name, default_sub_map = RATCHET_RUNTIME_SUBDOMAIN_MAPS[rule]
+            sub_ceilings = runtime_subdomain_overrides.get(rule, default_sub_map)
+            sub_grouped: dict[str, list[str]] = {sub: [] for sub in sub_ceilings}
+            for failure in grouped.get("runtime", []):
+                sub = _javadoc_runtime_subdomain_for_finding(failure)
+                sub_grouped.setdefault(sub, []).append(failure)
+
+            for sub in sorted(sub_grouped):
+                sub_findings = sub_grouped[sub]
+                sub_ceiling = sub_ceilings.get(sub, 0)
+                if len(sub_findings) > sub_ceiling:
+                    exceeded = True
+                    added = len(sub_findings) - sub_ceiling
+                    print(
+                        f"FAIL: {added} new {rule} finding(s) in runtime/{sub}: "
+                        f"{len(sub_findings)} findings exceeds the recorded backlog of {sub_ceiling}"
+                    )
+                    for failure in sub_findings[:20]:
+                        print(f"  {failure}")
+                elif len(sub_findings) < sub_ceiling:
+                    lowered = True
+                    print(
+                        f"FAIL: {rule} backlog in runtime/{sub} is down to {len(sub_findings)}; "
+                        f"lower {sub_constant_name}[{sub!r}] to {len(sub_findings)} "
+                        "so the ratchet keeps holding"
+                    )
 
         summary_parts.append(f"{rule}={sum(ceilings.values())}")
 

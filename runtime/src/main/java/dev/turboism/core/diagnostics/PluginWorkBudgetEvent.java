@@ -12,7 +12,6 @@ import java.util.Objects;
  * @param decision where the governor placed the work, or that it refused it
  * @param severity how prominently the event should be reported
  * @param failure  the exception that failed the task, or {@code null} when no exception applies
- * @throws NullPointerException when any component other than {@code failure} is {@code null}
  */
 public record PluginWorkBudgetEvent(
         String pluginId, String taskId, Phase phase, Decision decision, Severity severity, Throwable failure) {

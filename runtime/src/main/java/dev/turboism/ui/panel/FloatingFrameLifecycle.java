@@ -107,7 +107,6 @@ public final class FloatingFrameLifecycle {
      *     was recorded
      * @param originalBox the container it should be reinserted into, or {@code null} if none was
      *     recorded
-     * @throws NullPointerException if {@code palette} is {@code null}
      */
     public record Entry(Object palette, Object siblingAnchor, Object originalBox) {
         public Entry {

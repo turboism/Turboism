@@ -40,6 +40,9 @@ public final class SubscribeEventProcessor extends AbstractProcessor {
     private final Set<String> generatedCatalogs = new TreeSet<>();
     private boolean serviceWritten;
 
+    /** Creates a new annotation processor instance for {@link SubscribeEvent} discovery. */
+    public SubscribeEventProcessor() {}
+
     @Override
     public Set<String> getSupportedAnnotationTypes() {
         return Set.of(SubscribeEvent.class.getName());

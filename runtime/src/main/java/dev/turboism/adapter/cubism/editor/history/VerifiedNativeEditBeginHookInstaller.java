@@ -28,7 +28,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  *       outermost entry.</li>
  * </ul>
  *
- * <p>Nothing is instrumented until {@link #install()} runs, and both the capability and every
+ * <p>Nothing is instrumented until {@link #install(java.util.function.Consumer)} runs, and both the capability and every
  * admitted alias are re-checked there. The hook adds a call and changes no native behaviour, so a
  * failed retransformation leaves the installer closed rather than half-installed.</p>
  */

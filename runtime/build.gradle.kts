@@ -279,6 +279,24 @@ sourceSets.named("main") {
     resources.srcDir(generatedPythonSdkResourceRoot)
 }
 
+// Transitional doclint relaxation for :runtime while historical Javadoc depth backlogs
+// (constructors, members, tags) burn down per subdomain in scripts/test/check_code_quality.py.
+// Exit mechanism: once every JAVADOC_RUNTIME_*_BACKLOG_BY_SUBDOMAIN ceiling reaches 0,
+// delete this `turboismJavadoc` block so :runtime inherits `-Xdoclint:all -Xwerror`.
+turboismJavadoc {
+    doclintGroups.set("syntax,reference,html")
+    transitionalRelaxationReason.set(
+        "Transitional gate while :runtime subdomain Javadoc depth backlogs burn down to zero " +
+            "in scripts/test/check_code_quality.py; delete once all subdomain ceilings reach 0."
+    )
+}
+
+tasks.named<Javadoc>("javadoc") {
+    // Scan only hand-authored runtime sources so generated catalogs, bindings, and verification
+    // manifests do not inject synthetic doclint noise.
+    source = fileTree("src/main/java") { include("**/*.java") }
+}
+
 // Test fixtures are a second published-shape JAR, so it carries the same worktree classifier
 // as the main JAR: build output must stay attributable to one worktree
 // (`scripts/test/test_worktree_artifact_boundary.sh`).

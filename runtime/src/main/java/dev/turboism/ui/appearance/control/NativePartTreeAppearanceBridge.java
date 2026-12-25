@@ -127,8 +127,6 @@ public final class NativePartTreeAppearanceBridge {
      * @param idStringMethod method on an id object returning the id as a string
      * @param childrenMethod method on a source returning its children, used to decide folder-ness
      * @param hostClassLoader the loader host classes must come from; must not be {@code null}
-     * @throws IllegalArgumentException if any name is blank
-     * @throws NullPointerException if any component is {@code null}
      */
     public record Selectors(
             String nodeOwner,

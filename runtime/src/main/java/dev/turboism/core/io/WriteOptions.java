@@ -14,7 +14,6 @@ import java.util.Objects;
  * @param atomicity whether a non-atomic replacement is an acceptable outcome
  * @param permissions which permission model the staged file must carry before it holds bytes
  * @param durability how much of the parent directory entry chain is forced before returning
- * @throws NullPointerException when any component is {@code null}
  */
 public record WriteOptions(Atomicity atomicity, Permissions permissions, Durability durability) {
 
