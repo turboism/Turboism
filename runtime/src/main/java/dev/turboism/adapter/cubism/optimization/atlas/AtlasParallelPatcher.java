@@ -17,7 +17,9 @@ import org.objectweb.asm.Type;
  */
 public final class AtlasParallelPatcher {
 
+    /** Internal name of the atlas batch rebuild target class. */
     public static final String TARGET = OptimizationHostNames.ATLAS_PARALLEL_TARGET;
+    /** Internal name of the Cubism texture manager target class. */
     public static final String TEXTURE_MANAGER_TARGET = "com/live2d/cubism/doc/model/texture/CTextureManager";
 
     private static final String SWITCH_TO_ATLAS_METHOD = "changeModelTextureInput_toAtlas";

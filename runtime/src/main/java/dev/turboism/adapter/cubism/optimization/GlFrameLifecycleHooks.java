@@ -12,10 +12,19 @@ public final class GlFrameLifecycleHooks {
 
     /** Frame lifecycle observer implemented by the native shader uniform cache bridge. */
     public interface ShaderUniformListener {
+        /**
+         * Signals the start of a GL render frame.
+         *
+         * @param gl active OpenGL interface instance
+         * @param context active OpenGL context instance
+         * @param handle native context handle
+         */
         void beginFrame(Object gl, Object context, long handle);
 
+        /** Signals the end of the active GL render frame. */
         void endFrame();
 
+        /** Invalidates all cached shader uniform entries. */
         void invalidateAll();
     }
 
@@ -23,12 +32,22 @@ public final class GlFrameLifecycleHooks {
 
     private GlFrameLifecycleHooks() {}
 
-    /** Registers the shader uniform frame listener. */
+    /**
+     * Registers the shader uniform frame listener.
+     *
+     * @param listener frame lifecycle listener, or {@code null} to clear
+     */
     public static void registerShaderUniformListener(final ShaderUniformListener listener) {
         shaderUniformListener = listener;
     }
 
-    /** Notifies the shader uniform observer that a render frame has begun. */
+    /**
+     * Notifies the shader uniform observer that a render frame has begun.
+     *
+     * @param gl active OpenGL interface instance
+     * @param context active OpenGL context instance
+     * @param handle native context handle
+     */
     public static void beginShaderUniformFrame(final Object gl, final Object context, final long handle) {
         final ShaderUniformListener listener = shaderUniformListener;
         if (listener != null) {
