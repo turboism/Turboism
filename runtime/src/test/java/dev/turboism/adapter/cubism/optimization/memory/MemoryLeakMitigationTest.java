@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.objectweb.asm.Opcodes.*;
 
+import dev.turboism.adapter.cubism.optimization.OptimizationRuntimeSignals;
 import dev.turboism.adapter.cubism.optimization.drag.EditDragResponsivenessTarget;
 import dev.turboism.adapter.cubism.optimization.drag.EditDragResponsivenessTransformer;
 import dev.turboism.adapter.cubism.optimization.uploadelision.SkippedFrameUploadElisionTarget;
@@ -55,7 +56,7 @@ class MemoryLeakMitigationTest {
 
     private static final String ARTIFACTS_DIR_NAME = "cubism-host-artifacts";
     private static final Path DEFAULT_LOCAL_ARTIFACTS = Path.of(System.getProperty("user.home"), ARTIFACTS_DIR_NAME);
-    private static final int EXPECTED_REWRITTEN_OWNERS = 23;
+    private static final int EXPECTED_REWRITTEN_OWNERS = 34;
     private static final String XVERIFY_ALL_FLAG = "-Xverify:all";
     private static final long VERIFY_TIMEOUT_SECONDS = 30L;
     private static final int DETACHED_REUSE_VBO_ID = 73;
@@ -71,24 +72,42 @@ class MemoryLeakMitigationTest {
 
     @Test
     void onlyDirectDeferredParameterUpdatesCoverTheCanvas() throws Exception {
-        final var refresh = new PartsPaletteHelper.ParameterRefresh(
-                TestPack.class, getClass().getName());
-        assertFalse(TestPack.updatePartPalette(refresh));
+        final var armed = new PartsPaletteHelper.ParameterRefresh(true);
+        final var disarmed = new PartsPaletteHelper.ParameterRefresh(false);
+        // Off-EDT is never a canvas-covering parameter refresh, even if depth > 0.
+        OptimizationRuntimeSignals.enterParameterRefresh();
+        try {
+            assertFalse(armed.coversCanvas());
+        } finally {
+            OptimizationRuntimeSignals.exitParameterRefresh();
+        }
         javax.swing.SwingUtilities.invokeAndWait(() -> {
-            assertTrue(TestPack.updatePartPalette(refresh));
-            assertFalse(TestPack.otherUpdate(refresh));
-            assertFalse(TestPack.updatePartPalette(new PartsPaletteHelper.ParameterRefresh(TestPack.class, null)));
+            assertFalse(armed.coversCanvas());
+            OptimizationRuntimeSignals.enterParameterRefresh();
+            try {
+                assertTrue(armed.coversCanvas());
+                assertFalse(disarmed.coversCanvas());
+                // Nested enter/exit keeps depth > 0 until outer exit.
+                OptimizationRuntimeSignals.enterParameterRefresh();
+                try {
+                    assertTrue(armed.coversCanvas());
+                } finally {
+                    OptimizationRuntimeSignals.exitParameterRefresh();
+                }
+                assertTrue(armed.coversCanvas());
+                // Async readback suppresses canvas coverage.
+                OptimizationRuntimeSignals.setAsyncReadbackActive(true);
+                try {
+                    assertFalse(armed.coversCanvas());
+                } finally {
+                    OptimizationRuntimeSignals.setAsyncReadbackActive(false);
+                }
+                assertTrue(armed.coversCanvas());
+            } finally {
+                OptimizationRuntimeSignals.exitParameterRefresh();
+            }
+            assertFalse(armed.coversCanvas());
         });
-    }
-
-    private static final class TestPack {
-        static boolean updatePartPalette(final PartsPaletteHelper.ParameterRefresh refresh) {
-            return refresh.coversCanvas();
-        }
-
-        static boolean otherUpdate(final PartsPaletteHelper.ParameterRefresh refresh) {
-            return updatePartPalette(refresh);
-        }
     }
 
     @AfterEach
@@ -622,11 +641,11 @@ class MemoryLeakMitigationTest {
             // The tree node caches visibility and lock state, so a toggle from another palette
             // must invalidate the fingerprint and rebuild the Parts tree.
             final Object firstPart = ((List<?>) panelCls.getMethod("t").invoke(panel)).get(0);
-            firstPart.getClass().getField("visible").setBoolean(firstPart, false);
+            firstPart.getClass().getMethod("setVisible", boolean.class).invoke(firstPart, false);
             panelCls.getMethod("b", boolean.class, boolean.class).invoke(panel, false, false);
             final Object tree3 = panelCls.getField("b").get(panel);
             assertFalse(tree3 == tree2);
-            firstPart.getClass().getField("locked").setBoolean(firstPart, true);
+            firstPart.getClass().getMethod("setLocked", boolean.class).invoke(firstPart, true);
             panelCls.getMethod("b", boolean.class, boolean.class).invoke(panel, false, false);
             final Object tree4 = panelCls.getField("b").get(panel);
             assertFalse(tree4 == tree3);
@@ -674,11 +693,11 @@ class MemoryLeakMitigationTest {
             final Map<Object, Object> aliasByGuid = (Map<Object, Object>)
                     model.getClass().getField("aliasByGuid").get(model);
             aliasByGuid.put(aliasGuid, aliasInstance);
-            @SuppressWarnings("unchecked")
-            final List<Object> firstPartChildren =
-                    (List<Object>) firstPart.getClass().getMethod("getChildren").invoke(firstPart);
-            firstPartChildren.add(meshChild);
-            firstPartChildren.add(aliasChild);
+            final Method addChildMethod = firstPart
+                    .getClass()
+                    .getMethod("addChild", host.load(MemoryLeakMitigationTarget.CONTROLLABLE_SOURCE_OWNER), int.class);
+            addChildMethod.invoke(firstPart, meshChild, 0);
+            addChildMethod.invoke(firstPart, aliasChild, 1);
 
             panelCls.getMethod("b", boolean.class, boolean.class).invoke(panel, false, false);
             final Object tree5 = panelCls.getField("b").get(panel);
@@ -686,14 +705,24 @@ class MemoryLeakMitigationTest {
             panelCls.getMethod("b", boolean.class, boolean.class).invoke(panel, false, false);
             assertSame(tree5, panelCls.getField("b").get(panel));
 
+            final Object partForm = host.load(MemoryLeakMitigationTarget.PART_FORM_OWNER)
+                    .getConstructor()
+                    .newInstance();
+            partForm.getClass().getField("drawOrder").setInt(partForm, initialDrawOrder);
             partInstance.getClass().getField("drawOrder").setInt(partInstance, updatedPartDrawOrder);
+            partForm.getClass().getMethod("setDrawOrder", int.class).invoke(partForm, updatedPartDrawOrder);
             panelCls.getMethod("b", boolean.class, boolean.class).invoke(panel, false, false);
             final Object tree6 = panelCls.getField("b").get(panel);
             assertFalse(tree6 == tree5);
             panelCls.getMethod("b", boolean.class, boolean.class).invoke(panel, false, false);
             assertSame(tree6, panelCls.getField("b").get(panel));
 
+            final Object drawableForm = host.load(MemoryLeakMitigationTarget.DRAWABLE_FORM_OWNER)
+                    .getConstructor()
+                    .newInstance();
+            drawableForm.getClass().getField("drawOrder").setInt(drawableForm, initialDrawOrder);
             drawableInstance.getClass().getField("drawOrder").setInt(drawableInstance, updatedMeshDrawOrder);
+            drawableForm.getClass().getMethod("setDrawOrder", int.class).invoke(drawableForm, updatedMeshDrawOrder);
             panelCls.getMethod("b", boolean.class, boolean.class).invoke(panel, false, false);
             final Object tree7 = panelCls.getField("b").get(panel);
             assertFalse(tree7 == tree6);
@@ -702,6 +731,8 @@ class MemoryLeakMitigationTest {
 
             final int updatedAliasDrawOrder = 810;
             aliasInstance.getClass().getField("drawOrder").setInt(aliasInstance, updatedAliasDrawOrder);
+            final Object modelSource = docCls.getField("src").get(doc);
+            modelSource.getClass().getMethod("updateModelInstances").invoke(modelSource);
             panelCls.getMethod("b", boolean.class, boolean.class).invoke(panel, false, false);
             final Object tree8 = panelCls.getField("b").get(panel);
             assertFalse(tree8 == tree7);
@@ -831,7 +862,7 @@ class MemoryLeakMitigationTest {
             assertEquals(2L, activeBridge.snapshot().get("deformerTreesReused"));
 
             // Rename invalidates fingerprint and triggers rebuild + old tree detach.
-            defSrc.getClass().getField("localName").set(defSrc, "RenamedDeformer");
+            defSrc.getClass().getMethod("setLocalName", String.class).invoke(defSrc, "RenamedDeformer");
             updateMethod.invoke(panel, true);
             final Object tree2 = treeField.get(panel);
             assertFalse(tree2 == tree1);
@@ -840,10 +871,10 @@ class MemoryLeakMitigationTest {
             assertEquals(1, keyRegistry.size());
 
             // Reparenting deformer invalidates fingerprint -> rebuilds.
-            final Object parentGuid =
-                    host.load("com/live2d/type/CGuid").getConstructor().newInstance();
+            final Class<?> defGuidCls = host.load("com/live2d/type/CDeformerGuid");
+            final Object parentGuid = defGuidCls.getConstructor().newInstance();
             parentGuid.getClass().getField("idStr").set(parentGuid, "new-parent-guid");
-            defSrc.getClass().getField("targetDeformerGuid").set(defSrc, parentGuid);
+            defSrc.getClass().getMethod("setTargetDeformerGuid", defGuidCls).invoke(defSrc, parentGuid);
             updateMethod.invoke(panel, true);
             final Object tree3 = treeField.get(panel);
             assertFalse(tree3 == tree2);
@@ -852,17 +883,18 @@ class MemoryLeakMitigationTest {
             // Reordering child GUIDs under rootPart invalidates fingerprint -> rebuilds.
             rootChildGuids.set(0, g2);
             rootChildGuids.set(1, g1);
+            rootPart.getClass().getMethod("removeChildAt", int.class).invoke(rootPart, 0);
             updateMethod.invoke(panel, true);
             final Object tree4 = treeField.get(panel);
             assertFalse(tree4 == tree3);
             assertEquals(5, rebuildCountField.getInt(panel));
 
             // Toggling visibility or lock state invalidates fingerprint -> rebuilds.
-            meshSrc.getClass().getField("visible").setBoolean(meshSrc, false);
+            meshSrc.getClass().getMethod("setVisible", boolean.class).invoke(meshSrc, false);
             updateMethod.invoke(panel, true);
             final Object tree5 = treeField.get(panel);
             assertFalse(tree5 == tree4);
-            meshSrc.getClass().getField("locked").setBoolean(meshSrc, true);
+            meshSrc.getClass().getMethod("setLocked", boolean.class).invoke(meshSrc, true);
             updateMethod.invoke(panel, true);
             final Object tree6 = treeField.get(panel);
             assertFalse(tree6 == tree5);
@@ -884,6 +916,199 @@ class MemoryLeakMitigationTest {
             assertNotNull(treeField.get(panel));
             assertTrue(initField.getBoolean(panel));
             assertEquals(1, keyRegistry.size());
+        } finally {
+            Files.deleteIfExists(fakeJar);
+        }
+    }
+
+    @Test
+    void epochFastPathSkipsModelTraversalAndUnrelatedBumpFallsBackCleanly() throws Exception {
+        final Path fakeJar = Files.createTempFile("memory-leak-epoch-fastpath", ".jar");
+        try {
+            final SyntheticHost host = weaveAndBootBridge(fakeJar);
+            final Class<?> docCls = host.load(MemoryLeakMitigationTarget.MODELING_DOC_OWNER);
+            final Object doc = docCls.getConstructor().newInstance();
+            final Object model = host.load("com/live2d/cubism/doc/model/CModel")
+                    .getConstructor()
+                    .newInstance();
+            final Object modelSource = host.load(MemoryLeakMitigationTarget.MODEL_SOURCE_OWNER)
+                    .getConstructor()
+                    .newInstance();
+            final Object modelingVc = host.load("com/live2d/cubism/view/context/CEViewContext_ModelingView")
+                    .getConstructor()
+                    .newInstance();
+            final Object pack = host.load("com/live2d/cubism/pack/CECompletePack")
+                    .getConstructor()
+                    .newInstance();
+
+            final Class<?> partsPanelCls = host.load(MemoryLeakMitigationTarget.PARTS_PANEL_OWNER);
+            final Object partsPanel = partsPanelCls
+                    .getConstructor(
+                            pack.getClass(),
+                            docCls,
+                            model.getClass(),
+                            host.load(MemoryLeakMitigationTarget.VIEW_CONTEXT_OWNER))
+                    .newInstance(pack, doc, model, modelingVc);
+            final Class<?> deformerPanelCls = host.load(modernTarget().deformerPanelOwner());
+            final Object deformerPanel = deformerPanelCls
+                    .getConstructor(
+                            pack.getClass(),
+                            docCls,
+                            model.getClass(),
+                            modelSource.getClass(),
+                            host.load(MemoryLeakMitigationTarget.VIEW_CONTEXT_OWNER))
+                    .newInstance(pack, doc, model, modelSource, modelingVc);
+
+            final List<?> parts = (List<?>) partsPanelCls.getMethod("t").invoke(partsPanel);
+            final Object firstPart = parts.get(0);
+            final Field getLocalNameCallsField = firstPart.getClass().getField("getLocalNameCalls");
+
+            // Initial build populates caches.
+            partsPanelCls.getMethod("b", boolean.class, boolean.class).invoke(partsPanel, false, false);
+            deformerPanelCls.getMethod("a", boolean.class).invoke(deformerPanel, true);
+            final Object partsTree = partsPanelCls.getField("b").get(partsPanel);
+            final Object deformerTree = deformerPanelCls.getField("b").get(deformerPanel);
+            assertTrue(getLocalNameCallsField.getInt(firstPart) > 0);
+
+            // Reset getter counter: repeated refreshes must hit O(1) epoch fast path with ZERO traversal.
+            getLocalNameCallsField.setInt(firstPart, 0);
+            partsPanelCls.getMethod("b", boolean.class, boolean.class).invoke(partsPanel, false, false);
+            partsPanelCls.getMethod("b", boolean.class, boolean.class).invoke(partsPanel, false, false);
+            deformerPanelCls.getMethod("a", boolean.class).invoke(deformerPanel, true);
+            deformerPanelCls.getMethod("a", boolean.class).invoke(deformerPanel, false);
+
+            assertSame(partsTree, partsPanelCls.getField("b").get(partsPanel));
+            assertSame(deformerTree, deformerPanelCls.getField("b").get(deformerPanel));
+            assertEquals(0, getLocalNameCallsField.getInt(firstPart), "O(1) fast path must not traverse model");
+            assertEquals(2L, activeBridge.snapshot().get("partsEpochFastHits"));
+            assertEquals(0L, activeBridge.snapshot().get("partsFingerprintFallbacks"));
+            assertEquals(2L, activeBridge.snapshot().get("deformerEpochFastHits"));
+            assertEquals(0L, activeBridge.snapshot().get("deformerFingerprintFallbacks"));
+
+            // Unrelated epoch bump triggers Level-2 fallback, preserves trees, and re-arms O(1) fast path.
+            OptimizationRuntimeSignals.bumpPaletteModelEpoch();
+            partsPanelCls.getMethod("b", boolean.class, boolean.class).invoke(partsPanel, false, false);
+            deformerPanelCls.getMethod("a", boolean.class).invoke(deformerPanel, true);
+            assertSame(partsTree, partsPanelCls.getField("b").get(partsPanel));
+            assertSame(deformerTree, deformerPanelCls.getField("b").get(deformerPanel));
+            assertEquals(1L, activeBridge.snapshot().get("partsFingerprintFallbacks"));
+            assertEquals(1L, activeBridge.snapshot().get("deformerFingerprintFallbacks"));
+
+            // Subsequent refresh returns to O(1) fast path without model traversal.
+            getLocalNameCallsField.setInt(firstPart, 0);
+            partsPanelCls.getMethod("b", boolean.class, boolean.class).invoke(partsPanel, false, false);
+            deformerPanelCls.getMethod("a", boolean.class).invoke(deformerPanel, true);
+            assertEquals(0, getLocalNameCallsField.getInt(firstPart));
+            assertEquals(3L, activeBridge.snapshot().get("partsEpochFastHits"));
+            assertEquals(3L, activeBridge.snapshot().get("deformerEpochFastHits"));
+        } finally {
+            Files.deleteIfExists(fakeJar);
+        }
+    }
+
+    @Test
+    void parameterRefreshInvokeWovenWithTryFinallyMaintainsThreadLocalDepth() throws Exception {
+        final Path fakeJar = Files.createTempFile("memory-leak-param-refresh", ".jar");
+        try {
+            final SyntheticHost host = weaveAndBootBridge(fakeJar);
+            final Class<?> refreshCls = host.load(modernTarget().parameterRefreshOwner());
+            final Object callback = refreshCls.getConstructor().newInstance();
+            final Method invokeMethod = refreshCls.getMethod("invoke");
+            final Field actionField = refreshCls.getField("action");
+
+            assertFalse(OptimizationRuntimeSignals.isInParameterRefresh());
+            final AtomicBoolean observedInside = new AtomicBoolean(false);
+            final AtomicBoolean observedNested = new AtomicBoolean(false);
+            actionField.set(callback, (Runnable) () -> {
+                observedInside.set(OptimizationRuntimeSignals.isInParameterRefresh());
+                try {
+                    final Object inner = refreshCls.getConstructor().newInstance();
+                    actionField.set(inner, (Runnable)
+                            () -> observedNested.set(OptimizationRuntimeSignals.isInParameterRefresh()));
+                    invokeMethod.invoke(inner);
+                    assertTrue(OptimizationRuntimeSignals.isInParameterRefresh());
+                } catch (final Exception failure) {
+                    throw new RuntimeException(failure);
+                }
+            });
+            invokeMethod.invoke(callback);
+            assertTrue(observedInside.get());
+            assertTrue(observedNested.get());
+            assertFalse(OptimizationRuntimeSignals.isInParameterRefresh());
+
+            // Exception inside invoke() must still unwind ThreadLocal depth cleanly via bytecode try/finally.
+            actionField.set(callback, (Runnable) () -> {
+                assertTrue(OptimizationRuntimeSignals.isInParameterRefresh());
+                throw new IllegalStateException("simulated refresh failure");
+            });
+            boolean threw = false;
+            try {
+                invokeMethod.invoke(callback);
+            } catch (final java.lang.reflect.InvocationTargetException expected) {
+                assertTrue(expected.getCause() instanceof IllegalStateException);
+                threw = true;
+            }
+            assertTrue(threw);
+            assertFalse(OptimizationRuntimeSignals.isInParameterRefresh());
+        } finally {
+            Files.deleteIfExists(fakeJar);
+        }
+    }
+
+    @Test
+    void drawOrderInterpolationWithoutNetChangeDoesNotBumpEpochWhileRealChangeDoes() throws Exception {
+        final Path fakeJar = Files.createTempFile("memory-leak-draw-order", ".jar");
+        try {
+            final SyntheticHost host = weaveAndBootBridge(fakeJar);
+            final Class<?> drawableFormCls = host.load(MemoryLeakMitigationTarget.DRAWABLE_FORM_OWNER);
+            final Object drawableForm = drawableFormCls.getConstructor().newInstance();
+            drawableFormCls.getField("drawOrder").setInt(drawableForm, 500);
+
+            final Method drawableSetZero = drawableFormCls.getMethod("setZero");
+            final Method drawableSetOrder = drawableFormCls.getMethod("setDrawOrder", int.class);
+
+            final long epochStart = OptimizationRuntimeSignals.currentPaletteModelEpoch();
+            // Interpolation 500 -> setZero(0) -> postBlend(500): net zero change -> NO epoch bump!
+            drawableSetZero.invoke(drawableForm);
+            drawableSetOrder.invoke(drawableForm, 500);
+            assertEquals(epochStart, OptimizationRuntimeSignals.currentPaletteModelEpoch());
+
+            // Interpolation 500 -> setZero(0) -> postBlend(550): real change -> bumps epoch!
+            drawableSetZero.invoke(drawableForm);
+            drawableSetOrder.invoke(drawableForm, 550);
+            final long epochAfterChange = OptimizationRuntimeSignals.currentPaletteModelEpoch();
+            assertTrue(epochAfterChange > epochStart);
+
+            // Interpolation 550 -> setZero(0) -> postBlend(0): real change to zero -> bumps epoch!
+            drawableSetZero.invoke(drawableForm);
+            drawableSetOrder.invoke(drawableForm, 0);
+            final long epochAfterZeroChange = OptimizationRuntimeSignals.currentPaletteModelEpoch();
+            assertTrue(epochAfterZeroChange > epochAfterChange);
+
+            // Direct unchanged setDrawOrder(0) -> NO bump; direct change to 300 -> bumps epoch!
+            drawableSetOrder.invoke(drawableForm, 0);
+            assertEquals(epochAfterZeroChange, OptimizationRuntimeSignals.currentPaletteModelEpoch());
+            drawableSetOrder.invoke(drawableForm, 300);
+            final long epochAfterDirect = OptimizationRuntimeSignals.currentPaletteModelEpoch();
+            assertTrue(epochAfterDirect > epochAfterZeroChange);
+            drawableSetOrder.invoke(drawableForm, 300);
+            assertEquals(epochAfterDirect, OptimizationRuntimeSignals.currentPaletteModelEpoch());
+
+            // CPartForm interpolate(grid, list) -> setDrawOrder(0) -> postBlend(500) vs 600.
+            final Class<?> partFormCls = host.load(MemoryLeakMitigationTarget.PART_FORM_OWNER);
+            final Object partForm = partFormCls.getConstructor().newInstance();
+            partFormCls.getField("drawOrder").setInt(partForm, 500);
+            final Method partInterpolate = partFormCls.getMethod(
+                    "interpolate", host.load("com/live2d/cubism/doc/model/interpolator/KeyformGridSource"), List.class);
+            final Method partSetOrder = partFormCls.getMethod("setDrawOrder", int.class);
+
+            partInterpolate.invoke(partForm, null, List.of());
+            partSetOrder.invoke(partForm, 500);
+            assertEquals(epochAfterDirect, OptimizationRuntimeSignals.currentPaletteModelEpoch());
+
+            partInterpolate.invoke(partForm, null, List.of());
+            partSetOrder.invoke(partForm, 600);
+            assertTrue(OptimizationRuntimeSignals.currentPaletteModelEpoch() > epochAfterDirect);
         } finally {
             Files.deleteIfExists(fakeJar);
         }
@@ -1898,7 +2123,7 @@ class MemoryLeakMitigationTest {
             long previousReused = 0L;
             while (!workersDone.await(1L, TimeUnit.MILLISECONDS)) {
                 final Map<String, Long> snap = activeBridge.snapshot();
-                assertEquals(14, snap.size());
+                assertEquals(19, snap.size());
                 final long reused = snap.get("vbosReused");
                 assertTrue(reused >= previousReused, "vbosReused must be monotonically non-decreasing");
                 previousReused = reused;
@@ -1910,7 +2135,7 @@ class MemoryLeakMitigationTest {
             assertNull(failure.get(), () -> "worker failed: " + failure.get());
 
             final Map<String, Long> finalSnapshot = activeBridge.snapshot();
-            assertEquals(14, finalSnapshot.size());
+            assertEquals(19, finalSnapshot.size());
             assertEquals((long) workerCount * reusesPerWorker, finalSnapshot.get("vbosReused"));
             currentCtxField.set(null, null);
         } finally {
@@ -2510,7 +2735,7 @@ class MemoryLeakMitigationTest {
         private void renameFirstPart(final Object panel, final String newName) throws Exception {
             final List<?> parts = (List<?>) panel.getClass().getMethod("t").invoke(panel);
             final Object part = parts.get(0);
-            part.getClass().getField("localName").set(part, newName);
+            part.getClass().getMethod("setLocalName", String.class).invoke(part, newName);
         }
 
         private Object buildMeshEditorWithBuffer(final Object vbo) throws Exception {
@@ -2540,6 +2765,7 @@ class MemoryLeakMitigationTest {
         private void buildAll() {
             addSimpleArrayList("com/live2d/type/CArrayList");
             addSimpleInterface("com/live2d/core/a");
+            addSimpleInterface("com/live2d/core/ICopyable");
             addSimpleInterface("com/live2d/doc/IEditMode");
             addSimpleInterface("com/live2d/graphics/ICImageResourceUser");
             addSimpleClass("com/live2d/util/f/n", null, new String[] {"e:Ljava/util/HashMap;:S"}, true);
@@ -2549,13 +2775,15 @@ class MemoryLeakMitigationTest {
                     new String[] {"b:Ljava/lang/Object;:S", "c:Ljava/util/HashMap;:S"},
                     true);
             addSimpleClass("com/live2d/type/CGuid", null, new String[0], false);
-            addSimpleClass(
-                    "com/live2d/cubism/doc/model/drawable/ACDrawable",
-                    null,
-                    new String[] {"drawOrder:I:I"},
-                    false,
-                    "isClipper:()Z:false",
-                    "getDrawOrder:()I:field:drawOrder");
+            addSimpleClass("com/live2d/type/CPartGuid", "com/live2d/type/CGuid", new String[0], false);
+            addSimpleClass("com/live2d/type/CDeformerGuid", "com/live2d/type/CGuid", new String[0], false);
+            addSimpleClass("com/live2d/cubism/doc/model/id/CPartId", null, new String[0], false);
+            addSimpleClass("com/live2d/cubism/doc/model/id/CDrawableId", null, new String[0], false);
+            addSimpleClass("com/live2d/cubism/doc/model/id/CDeformerId", null, new String[0], false);
+            addSimpleClass("com/live2d/cubism/doc/model/drawable/ColorComposition", null, new String[0], false);
+            addSimpleClass("com/live2d/cubism/doc/model/drawable/AlphaComposition", null, new String[0], false);
+            addSimpleClass("com/live2d/cubism/doc/model/interpolator/KeyformGridSource", null, new String[0], false);
+            addDrawableAndFormTypes();
             addSimpleClass(
                     "com/live2d/cubism/doc/model/parts/CPart",
                     null,
@@ -2568,12 +2796,6 @@ class MemoryLeakMitigationTest {
                     new String[] {"drawOrder:I:I"},
                     false,
                     "getDrawOrder:()I:field:drawOrder");
-            addSimpleClass(
-                    "com/live2d/cubism/doc/model/ACParameterControllableSource",
-                    null,
-                    new String[] {"id:Lcom/live2d/type/CGuid;:I", "localName:Ljava/lang/String;:I"},
-                    false,
-                    "getLocalName:()Ljava/lang/String;:field:localName");
             addControllableMethods();
             addPartsHierarchyTypes();
             addDeformerHierarchyAndPanelTypes();
@@ -2584,6 +2806,82 @@ class MemoryLeakMitigationTest {
             addUndoAndDocumentTypes();
             addImageTypes();
             addInspectorAndParamWidgetTypes();
+            addParameterRefreshCallbackType();
+        }
+
+        private void addDrawableAndFormTypes() {
+            final ClassWriter dw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+            dw.visit(V17, ACC_PUBLIC, MemoryLeakMitigationTarget.DRAWABLE_OWNER, null, "java/lang/Object", null);
+            dw.visitField(ACC_PUBLIC, "drawOrder", "I", null, null).visitEnd();
+            dw.visitField(ACC_PUBLIC, "clipper", "Z", null, null).visitEnd();
+            emitDefaultCtor(dw, "java/lang/Object");
+            emitIntFieldGetter(dw, MemoryLeakMitigationTarget.DRAWABLE_OWNER, "getDrawOrder", "drawOrder");
+            emitBooleanFieldGetter(dw, MemoryLeakMitigationTarget.DRAWABLE_OWNER, "isClipper", "clipper");
+            emitBooleanFieldSetter(dw, MemoryLeakMitigationTarget.DRAWABLE_OWNER, "setClipper", "clipper");
+            dw.visitEnd();
+            rawClasses.put(MemoryLeakMitigationTarget.DRAWABLE_OWNER, dw.toByteArray());
+
+            final ClassWriter df = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+            df.visit(V17, ACC_PUBLIC, MemoryLeakMitigationTarget.DRAWABLE_FORM_OWNER, null, "java/lang/Object", null);
+            df.visitField(ACC_PUBLIC, "drawOrder", "I", null, null).visitEnd();
+            emitDefaultCtor(df, "java/lang/Object");
+            emitIntFieldGetter(df, MemoryLeakMitigationTarget.DRAWABLE_FORM_OWNER, "getDrawOrder", "drawOrder");
+            emitIntFieldSetter(df, MemoryLeakMitigationTarget.DRAWABLE_FORM_OWNER, "setDrawOrder", "drawOrder");
+            final MethodVisitor sz = df.visitMethod(ACC_PUBLIC, "setZero", "()V", null, null);
+            sz.visitCode();
+            sz.visitVarInsn(ALOAD, 0);
+            sz.visitInsn(ICONST_0);
+            sz.visitMethodInsn(
+                    INVOKEVIRTUAL, MemoryLeakMitigationTarget.DRAWABLE_FORM_OWNER, "setDrawOrder", "(I)V", false);
+            sz.visitInsn(RETURN);
+            sz.visitMaxs(0, 0);
+            sz.visitEnd();
+            df.visitEnd();
+            rawClasses.put(MemoryLeakMitigationTarget.DRAWABLE_FORM_OWNER, df.toByteArray());
+
+            final ClassWriter pf = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+            pf.visit(V17, ACC_PUBLIC, MemoryLeakMitigationTarget.PART_FORM_OWNER, null, "java/lang/Object", null);
+            pf.visitField(ACC_PUBLIC, "drawOrder", "I", null, null).visitEnd();
+            emitDefaultCtor(pf, "java/lang/Object");
+            emitIntFieldGetter(pf, MemoryLeakMitigationTarget.PART_FORM_OWNER, "getDrawOrder", "drawOrder");
+            emitIntFieldSetter(pf, MemoryLeakMitigationTarget.PART_FORM_OWNER, "setDrawOrder", "drawOrder");
+            final MethodVisitor interp = pf.visitMethod(
+                    ACC_PUBLIC, "interpolate", MemoryLeakMitigationTarget.PART_FORM_INTERPOLATE_DESCRIPTOR, null, null);
+            interp.visitCode();
+            interp.visitVarInsn(ALOAD, 0);
+            interp.visitInsn(ICONST_0);
+            interp.visitMethodInsn(
+                    INVOKEVIRTUAL, MemoryLeakMitigationTarget.PART_FORM_OWNER, "setDrawOrder", "(I)V", false);
+            interp.visitInsn(RETURN);
+            interp.visitMaxs(0, 0);
+            interp.visitEnd();
+            pf.visitEnd();
+            rawClasses.put(MemoryLeakMitigationTarget.PART_FORM_OWNER, pf.toByteArray());
+        }
+
+        private void addParameterRefreshCallbackType() {
+            final String owner = modernTarget().parameterRefreshOwner();
+            final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+            cw.visit(V17, ACC_PUBLIC, owner, null, "java/lang/Object", null);
+            cw.visitField(ACC_PUBLIC, "action", "Ljava/lang/Runnable;", null, null)
+                    .visitEnd();
+            emitDefaultCtor(cw, "java/lang/Object");
+            final MethodVisitor mv = cw.visitMethod(ACC_PUBLIC, "invoke", "()Ljava/lang/Object;", null, null);
+            mv.visitCode();
+            final Label done = new Label();
+            mv.visitVarInsn(ALOAD, 0);
+            mv.visitFieldInsn(GETFIELD, owner, "action", "Ljava/lang/Runnable;");
+            mv.visitJumpInsn(IFNULL, done);
+            mv.visitVarInsn(ALOAD, 0);
+            mv.visitFieldInsn(GETFIELD, owner, "action", "Ljava/lang/Runnable;");
+            mv.visitMethodInsn(INVOKEINTERFACE, "java/lang/Runnable", "run", "()V", true);
+            mv.visitLabel(done);
+            mv.visitInsn(ACONST_NULL);
+            mv.visitInsn(ARETURN);
+            mv.visitMaxs(0, 0);
+            mv.visitEnd();
+            cw.visitEnd();
+            rawClasses.put(owner, cw.toByteArray());
         }
 
         private void addControllableMethods() {
@@ -2607,6 +2905,7 @@ class MemoryLeakMitigationTest {
             cw.visitField(ACC_PUBLIC, "visible", "Z", null, null).visitEnd();
             cw.visitField(ACC_PUBLIC, "locked", "Z", null, null).visitEnd();
             cw.visitField(ACC_PUBLIC, "lockedInHierarchy", "Z", null, null).visitEnd();
+            cw.visitField(ACC_PUBLIC, "getLocalNameCalls", "I", null, null).visitEnd();
             final MethodVisitor ctor = cw.visitMethod(ACC_PUBLIC, "<init>", "()V", null, null);
             ctor.visitCode();
             ctor.visitVarInsn(ALOAD, 0);
@@ -2669,12 +2968,25 @@ class MemoryLeakMitigationTest {
                     "getTargetDeformerGuid",
                     "()Lcom/live2d/type/CGuid;",
                     "targetDeformerGuid");
-            emitFieldGetter(
-                    cw,
+            final MethodVisitor gln = cw.visitMethod(ACC_PUBLIC, "getLocalName", "()Ljava/lang/String;", null, null);
+            gln.visitCode();
+            gln.visitVarInsn(ALOAD, 0);
+            gln.visitInsn(DUP);
+            gln.visitFieldInsn(
+                    GETFIELD, "com/live2d/cubism/doc/model/ACParameterControllableSource", "getLocalNameCalls", "I");
+            gln.visitInsn(ICONST_1);
+            gln.visitInsn(IADD);
+            gln.visitFieldInsn(
+                    PUTFIELD, "com/live2d/cubism/doc/model/ACParameterControllableSource", "getLocalNameCalls", "I");
+            gln.visitVarInsn(ALOAD, 0);
+            gln.visitFieldInsn(
+                    GETFIELD,
                     "com/live2d/cubism/doc/model/ACParameterControllableSource",
-                    "getLocalName",
-                    "()Ljava/lang/String;",
-                    "localName");
+                    "localName",
+                    "Ljava/lang/String;");
+            gln.visitInsn(ARETURN);
+            gln.visitMaxs(0, 0);
+            gln.visitEnd();
             emitBooleanFieldGetter(
                     cw, "com/live2d/cubism/doc/model/ACParameterControllableSource", "isVisible", "visible");
             emitBooleanFieldGetter(
@@ -2686,6 +2998,24 @@ class MemoryLeakMitigationTest {
                     "lockedInHierarchy");
             emitBooleanFieldGetter(
                     cw, "com/live2d/cubism/doc/model/ACParameterControllableSource", "isVisibleInHierarchy", "visible");
+            emitFieldSetter(
+                    cw,
+                    "com/live2d/cubism/doc/model/ACParameterControllableSource",
+                    "setLocalName",
+                    "(Ljava/lang/String;)V",
+                    "localName",
+                    "Ljava/lang/String;");
+            emitBooleanFieldSetter(
+                    cw, "com/live2d/cubism/doc/model/ACParameterControllableSource", "setVisible", "visible");
+            emitBooleanFieldSetter(
+                    cw, "com/live2d/cubism/doc/model/ACParameterControllableSource", "setLocked", "locked");
+            emitVoidMethod(cw, "setParentGuid", MemoryLeakMitigationTarget.SET_PARENT_GUID_DESCRIPTOR);
+            emitVoidMethod(cw, "internal_setParent", MemoryLeakMitigationTarget.INTERNAL_SET_PARENT_DESCRIPTOR);
+            emitVoidMethod(
+                    cw,
+                    MemoryLeakMitigationTarget.INTERNAL_SET_VIS_LOCK_METHOD,
+                    MemoryLeakMitigationTarget.PARTS_BOOLEAN_PAIR_DESCRIPTOR);
+            emitVoidMethod(cw, "reinit", MemoryLeakMitigationTarget.REINIT_DESCRIPTOR);
             cw.visitEnd();
             rawClasses.put("com/live2d/cubism/doc/model/ACParameterControllableSource", cw.toByteArray());
 
@@ -2728,6 +3058,18 @@ class MemoryLeakMitigationTest {
                     "com/live2d/cubism/doc/model/ACParameterControllableSource",
                     null);
             emitDefaultCtor(acDrawableSrc, "com/live2d/cubism/doc/model/ACParameterControllableSource");
+            emitVoidMethod(acDrawableSrc, "setId", MemoryLeakMitigationTarget.SET_DRAWABLE_ID_DESCRIPTOR);
+            emitFieldSetter(
+                    acDrawableSrc,
+                    "com/live2d/cubism/doc/model/ACParameterControllableSource",
+                    "setTargetDeformerGuid",
+                    MemoryLeakMitigationTarget.SET_TARGET_DEFORMER_GUID_DESCRIPTOR,
+                    "targetDeformerGuid",
+                    "Lcom/live2d/type/CGuid;");
+            emitVoidMethod(acDrawableSrc, "setClipGuidList", MemoryLeakMitigationTarget.SET_CLIP_GUID_LIST_DESCRIPTOR);
+            emitVoidMethod(
+                    acDrawableSrc, "setInvertClippingMask", MemoryLeakMitigationTarget.BOOLEAN_SETTER_DESCRIPTOR);
+            emitVoidMethod(acDrawableSrc, "reinit", MemoryLeakMitigationTarget.REINIT_DESCRIPTOR);
             acDrawableSrc.visitEnd();
             rawClasses.put("com/live2d/cubism/doc/model/drawable/ACDrawableSource", acDrawableSrc.toByteArray());
 
@@ -2793,6 +3135,34 @@ class MemoryLeakMitigationTest {
                     "com/live2d/cubism/doc/model/parts/CPartSource",
                     "getEnableDrawOrderGroup",
                     "enableDrawOrderGroup");
+            emitVoidMethod(ps, "setId", MemoryLeakMitigationTarget.SET_PART_ID_DESCRIPTOR);
+            emitFieldSetter(
+                    ps,
+                    "com/live2d/cubism/doc/model/ACParameterControllableSource",
+                    "setTargetDeformerGuid",
+                    MemoryLeakMitigationTarget.SET_TARGET_DEFORMER_GUID_DESCRIPTOR,
+                    "targetDeformerGuid",
+                    "Lcom/live2d/type/CGuid;");
+            final MethodVisitor ac =
+                    ps.visitMethod(ACC_PUBLIC, "addChild", MemoryLeakMitigationTarget.ADD_CHILD_DESCRIPTOR, null, null);
+            ac.visitCode();
+            ac.visitVarInsn(ALOAD, 0);
+            ac.visitFieldInsn(
+                    GETFIELD, "com/live2d/cubism/doc/model/parts/CPartSource", "children", "Ljava/util/List;");
+            ac.visitVarInsn(ALOAD, 1);
+            ac.visitMethodInsn(INVOKEINTERFACE, "java/util/List", "add", "(Ljava/lang/Object;)Z", true);
+            ac.visitInsn(POP);
+            ac.visitInsn(RETURN);
+            ac.visitMaxs(0, 0);
+            ac.visitEnd();
+            emitVoidMethod(ps, "removeChild", MemoryLeakMitigationTarget.REMOVE_CHILD_DESCRIPTOR);
+            emitVoidMethod(ps, "removeChildAt", MemoryLeakMitigationTarget.INT_SETTER_DESCRIPTOR);
+            emitVoidMethod(ps, "removeAllChildren", "()V");
+            emitVoidMethod(
+                    ps,
+                    MemoryLeakMitigationTarget.SET_VISIBLE_AND_LOCK_IN_HIERARCHY_METHOD,
+                    MemoryLeakMitigationTarget.VOID_METHOD_DESCRIPTOR);
+            emitVoidMethod(ps, "reinit", MemoryLeakMitigationTarget.REINIT_DESCRIPTOR);
             ps.visitEnd();
             rawClasses.put("com/live2d/cubism/doc/model/parts/CPartSource", ps.toByteArray());
 
@@ -2810,6 +3180,9 @@ class MemoryLeakMitigationTest {
             emitReturnNull(am, "getAlphaComposition", "()Ljava/lang/Object;");
             emitReturnNewList(am, "getClipGuidList");
             emitBooleanGetter(am, "getInvertClippingMask", false);
+            emitVoidMethod(am, "setColorComposition", MemoryLeakMitigationTarget.SET_COLOR_COMP_DESCRIPTOR);
+            emitVoidMethod(am, "setAlphaComposition", MemoryLeakMitigationTarget.SET_ALPHA_COMP_DESCRIPTOR);
+            emitVoidMethod(am, "reinit", MemoryLeakMitigationTarget.REINIT_DESCRIPTOR);
             am.visitEnd();
             rawClasses.put("com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshSource", am.toByteArray());
 
@@ -2936,6 +3309,17 @@ class MemoryLeakMitigationTest {
                     "rootPart");
             emitFieldGetter(
                     ms, MemoryLeakMitigationTarget.MODEL_SOURCE_OWNER, "getAllParts", "()Ljava/util/List;", "parts");
+            emitVoidMethod(ms, "updateModelInstances", "()V");
+            emitVoidMethod(ms, "updateVisibleAndLockHierarchy", "()V");
+            emitVoidMethod(
+                    ms,
+                    "addParameterControllableSource",
+                    MemoryLeakMitigationTarget.CONTROLLABLE_SOURCE_CONSUMER_DESCRIPTOR);
+            emitVoidMethod(
+                    ms,
+                    "removeParameterControllableSource",
+                    MemoryLeakMitigationTarget.CONTROLLABLE_SOURCE_CONSUMER_DESCRIPTOR);
+            emitVoidMethod(ms, "reinit", MemoryLeakMitigationTarget.REINIT_DESCRIPTOR);
             ms.visitEnd();
             rawClasses.put(MemoryLeakMitigationTarget.MODEL_SOURCE_OWNER, ms.toByteArray());
 
@@ -3660,7 +4044,21 @@ class MemoryLeakMitigationTest {
             ctrl.visitEnd();
             rawClasses.put(ctrlOwner, ctrl.toByteArray());
 
-            addSimpleClass("com/live2d/cubism/doc/model/deformer/ACDeformerSource", srcType, new String[0], false);
+            final ClassWriter defSrcCw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+            defSrcCw.visit(
+                    V17, ACC_PUBLIC, "com/live2d/cubism/doc/model/deformer/ACDeformerSource", null, srcType, null);
+            emitDefaultCtor(defSrcCw, srcType);
+            emitVoidMethod(defSrcCw, "setId", MemoryLeakMitigationTarget.SET_DEFORMER_ID_DESCRIPTOR);
+            emitFieldSetter(
+                    defSrcCw,
+                    srcType,
+                    "setTargetDeformerGuid",
+                    MemoryLeakMitigationTarget.SET_TARGET_DEFORMER_GUID_DESCRIPTOR,
+                    "targetDeformerGuid",
+                    "Lcom/live2d/type/CGuid;");
+            emitVoidMethod(defSrcCw, "reinit", MemoryLeakMitigationTarget.REINIT_DESCRIPTOR);
+            defSrcCw.visitEnd();
+            rawClasses.put("com/live2d/cubism/doc/model/deformer/ACDeformerSource", defSrcCw.toByteArray());
             addSimpleClass(
                     "com/live2d/cubism/doc/model/drawable/artPath/CArtPathSource", srcType, new String[0], false);
 
@@ -4674,6 +5072,9 @@ class MemoryLeakMitigationTest {
             cl.visitMaxs(0, 0);
             cl.visitEnd();
             emitVoidMethod(um, "cleanup", "()V");
+            emitVoidMethod(um, "undo", "()V");
+            emitVoidMethod(um, "redo", "()V");
+            emitVoidMethod(um, "revert", "()V");
             final MethodVisitor ae =
                     um.visitMethod(ACC_PUBLIC, "addEdit", "(Lcom/live2d/undo/ACUndoable;)Z", null, null);
             ae.visitCode();
@@ -4729,6 +5130,7 @@ class MemoryLeakMitigationTest {
                     "getUndoManager",
                     "()L" + MemoryLeakMitigationTarget.UNDO_MANAGER_OWNER + ";",
                     "um");
+            emitVoidMethod(em, "updateLastModifiedTime", "()V");
             em.visitEnd();
             rawClasses.put("com/live2d/cubism/doc/ACEditMode", em.toByteArray());
 
@@ -5386,15 +5788,29 @@ class MemoryLeakMitigationTest {
 
         private static void emitFieldSetter(
                 final ClassWriter w, final String owner, final String method, final String desc, final String field) {
-            final String fDesc = desc.substring(1, desc.length() - 2);
+            emitFieldSetter(w, owner, method, desc, field, desc.substring(1, desc.length() - 2));
+        }
+
+        private static void emitFieldSetter(
+                final ClassWriter w,
+                final String owner,
+                final String method,
+                final String desc,
+                final String field,
+                final String fieldDesc) {
             final MethodVisitor m = w.visitMethod(ACC_PUBLIC, method, desc, null, null);
             m.visitCode();
             m.visitVarInsn(ALOAD, 0);
             m.visitVarInsn(ALOAD, 1);
-            m.visitFieldInsn(PUTFIELD, owner, field, fDesc);
+            m.visitFieldInsn(PUTFIELD, owner, field, fieldDesc);
             m.visitInsn(RETURN);
             m.visitMaxs(0, 0);
             m.visitEnd();
+        }
+
+        private static void emitBooleanFieldSetter(
+                final ClassWriter w, final String owner, final String method, final String field) {
+            emitBooleanFieldSetter(w, owner, method, "(Z)V", field);
         }
 
         private static void emitBooleanFieldSetter(
@@ -5404,6 +5820,29 @@ class MemoryLeakMitigationTest {
             m.visitVarInsn(ALOAD, 0);
             m.visitVarInsn(ILOAD, 1);
             m.visitFieldInsn(PUTFIELD, owner, field, "Z");
+            m.visitInsn(RETURN);
+            m.visitMaxs(0, 0);
+            m.visitEnd();
+        }
+
+        private static void emitIntFieldGetter(
+                final ClassWriter w, final String owner, final String method, final String field) {
+            final MethodVisitor m = w.visitMethod(ACC_PUBLIC, method, "()I", null, null);
+            m.visitCode();
+            m.visitVarInsn(ALOAD, 0);
+            m.visitFieldInsn(GETFIELD, owner, field, "I");
+            m.visitInsn(IRETURN);
+            m.visitMaxs(0, 0);
+            m.visitEnd();
+        }
+
+        private static void emitIntFieldSetter(
+                final ClassWriter w, final String owner, final String method, final String field) {
+            final MethodVisitor m = w.visitMethod(ACC_PUBLIC, method, "(I)V", null, null);
+            m.visitCode();
+            m.visitVarInsn(ALOAD, 0);
+            m.visitVarInsn(ILOAD, 1);
+            m.visitFieldInsn(PUTFIELD, owner, field, "I");
             m.visitInsn(RETURN);
             m.visitMaxs(0, 0);
             m.visitEnd();

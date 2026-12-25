@@ -126,6 +126,7 @@ final class McpVisualInspectSchemas {
                         entry("includeHidden", booleanSchema()),
                         entry("includeTransparent", booleanSchema()),
                         entry("maxHitsPerPoint", boundedInt(1, MAX_HITS_PER_POINT)),
+                        entry("targetIds", boundedArray(id(), MAX_TARGET_ART_MESHES)),
                         entry("expectedState", McpRenderDomain.bindingSchema())),
                 List.of("points"));
         return definition(
