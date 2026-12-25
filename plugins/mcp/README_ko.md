@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.30
+version: 0.68.31
 kind: feature
 status: preview
 delivery: store-candidate
@@ -19,7 +19,7 @@ interface: swing
 
 | 詳細 | 値 |
 |---|---|
-| 버전 | `0.68.30` |
+| 버전 | `0.68.31` |
 | 플러그인 ID | `dev.turboism.plugin.mcp` |
 | 공개 카탈로그 | 136 도구 · 23 리소스 · 2 템플릿 · 11 프롬프트 |
 | Cubism 필요 여부 | 예 |
@@ -295,6 +295,10 @@ url = "http://127.0.0.1:43123/mcp"
 | リソースが権限拒否を返す | プラグインディスクリプターの許可と、上記で指定した特定のランタイム権限を確認します。 |
 
 ## 변경 이력
+
+### 0.68.31
+
+- 세션 소유 이벤트 기반 MCP 드래프트 세션(`turboism.draft.create`, `turboism.draft.stage`, `turboism.draft.preview`, `turboism.draft.publish`, `turboism.draft.cancel`)을 추가하여 비파괴 후보 미리보기 diff, 낙관적 리비전 고정(`STALE_STATE`), 단일 Undo 단계 원자적 게시를 지원합니다.
 
 ### 0.68.30
 
