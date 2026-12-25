@@ -156,18 +156,77 @@ public class SkippedFrameUploadTrackerTest {
     }
 
     @Test
-    void nonSkippedFrameClearsThenRebaselines() {
+    void nonSkippedFrameClearsWithoutRecordingAndResumesWithOneFrameWarmup() {
         SkippedFrameUploadTracker tracker = new SkippedFrameUploadTracker();
         assertFalse(upload(tracker));
         assertTrue(upload(tracker));
-        // Non-skipped frame: first call clears stale entries, then records.
+        // Non-skipped frame: first call clears stale entries and does not record a baseline.
         assertFalse(upload(tracker, gl, 7, 16, buffer, 0, 8, false, true));
         assertFalse(upload(tracker, gl, 9, 16, buffer, 0, 8, false, true), "same non-skipped run does not clear again");
         var mid = tracker.snapshot(true);
         assertEquals(1L, mid.get("nonSkippedClears"), "the clear happens once per non-skipped run");
-        // Skipped frame resumes: baselines from the real uploads apply.
+        assertEquals(0L, mid.get("entries"), "non-skipped uploads must not occupy table slots");
+        assertEquals(2L, mid.get("passGate"));
+        // Skipped frame resumes: first skipped frame re-establishes baselines, second elides.
+        assertFalse(upload(tracker, gl, 9, 16, buffer, 0, 8, true, true));
+        assertFalse(upload(tracker, gl, 7, 16, buffer, 0, 8, true, true));
         assertTrue(upload(tracker, gl, 9, 16, buffer, 0, 8, true, true));
         assertTrue(upload(tracker, gl, 7, 16, buffer, 0, 8, true, true));
+    }
+
+    @Test
+    void consecutiveActiveFramesAvoidSnapshotCopiesAndSlotsThenResumeElisionOnSecondSkippedFrame() throws Exception {
+        final SkippedFrameUploadTracker tracker =
+                new SkippedFrameUploadTracker(SkippedFrameUploadTracker.Compare.CONTENT);
+        final FloatBuffer payload = FloatBuffer.wrap(new float[] {1f, 2f, 3f, 4f});
+
+        for (int i = 0; i < 10; i++) {
+            assertFalse(
+                    tracker.consider(gl, 7 + i, 16, payload, 0, 4, false, true, SkippedFrameUploadTracker.Kind.FLOAT),
+                    "active frame upload must pass immediately");
+            assertFalse(tracker.hasPendingCandidate(), "active frame must not leave a pending candidate");
+            assertNull(field(tracker, "candidate"), "active frame must keep candidate null");
+        }
+        final var activeStats = tracker.snapshot(true);
+        assertEquals(10L, activeStats.get("calls"));
+        assertEquals(10L, activeStats.get("passed"));
+        assertEquals(10L, activeStats.get("passGate"));
+        assertEquals(0L, activeStats.get("elided"));
+        assertEquals(0L, activeStats.get("entries"));
+        assertEquals(0L, activeStats.get("peakEntries"));
+        assertEquals(0L, activeStats.get("snapshotBytes"));
+        assertEquals(0L, activeStats.get("snapshotBytesPeak"));
+        assertEquals(0L, activeStats.get("nonSkippedClears"));
+
+        // Transition to consecutive skipped frames: frame 1 establishes baseline, frame 2 elides after error check.
+        assertFalse(
+                tracker.consider(gl, 7, 16, payload, 0, 4, true, true, SkippedFrameUploadTracker.Kind.FLOAT),
+                "first skipped frame establishes baseline");
+        assertTrue(tracker.hasPendingCandidate());
+        tracker.uploadReturned(gl);
+        tracker.checkedError(gl, 0);
+
+        assertTrue(
+                tracker.consider(
+                        gl,
+                        7,
+                        16,
+                        FloatBuffer.wrap(new float[] {1f, 2f, 3f, 4f}),
+                        0,
+                        4,
+                        true,
+                        true,
+                        SkippedFrameUploadTracker.Kind.FLOAT),
+                "second consecutive skipped frame must elide after confirmation");
+        assertFalse(tracker.hasPendingCandidate(), "elided upload must not leave a pending candidate");
+
+        final var skippedStats = tracker.snapshot(true);
+        assertEquals(12L, skippedStats.get("calls"));
+        assertEquals(1L, skippedStats.get("elided"));
+        assertEquals(1L, skippedStats.get("contentElided"));
+        assertEquals(16L, skippedStats.get("snapshotBytes"));
+        assertEquals(16L, skippedStats.get("snapshotBytesPeak"));
+        assertEquals(1L, skippedStats.get("entries"));
     }
 
     @Test

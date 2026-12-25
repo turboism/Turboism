@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.31
+version: 0.68.32
 kind: feature
 status: preview
 delivery: store-candidate
@@ -19,7 +19,7 @@ interface: swing
 
 | 詳細 | 値 |
 |---|---|
-| 버전 | `0.68.31` |
+| 버전 | `0.68.32` |
 | 플러그인 ID | `dev.turboism.plugin.mcp` |
 | 공개 카탈로그 | 136 도구 · 23 리소스 · 2 템플릿 · 11 프롬프트 |
 | Cubism 필요 여부 | 예 |
@@ -296,9 +296,13 @@ url = "http://127.0.0.1:43123/mcp"
 
 ## 변경 이력
 
-### 0.68.31
+### 0.68.32
 
 - `turboism.render.pose_grid` 및 `turboism.render.interpolation`의 UI 스레드 실시간 파라미터 변경과 저작 트랜잭션을 분리된 읽기 전용 소프트웨어 포즈 평가기(`software.pose_evaluator`)로 대체하여, Undo 항목이나 라이브 슬라이더 부작용 없이 `X-Turboism-Read-Only` 클라이언트에서도 실행 가능한 읽기 전용 도구로 재분류했습니다.
+
+### 0.68.31
+
+- BlendShape, Parameter Interpolation, Rotate3D, AutoYure, AutoFace, Parameter Controller MCP 도메인 전반의 공용 프리미티브와 Wave 1 네이티브 확장 도구 지원을 통합하고, `McpParameterInterpolationDomain`의 활성 모델 없음 및 예산 초과 오류를 `NO_ACTIVE_MODEL`과 `BUDGET_EXCEEDED`로 정렬했습니다.
 
 ### 0.68.30
 

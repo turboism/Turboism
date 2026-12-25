@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.31
+version: 0.68.32
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.31` |
+| 版本 | `0.68.32` |
 | 插件 ID | `dev.turboism.plugin.mcp` |
 | 公开目录 | 136 个工具 · 23 个资源 · 2 个模板 · 11 个提示词 |
 | 需要 Cubism | 是 |
@@ -377,9 +377,13 @@ url = "http://127.0.0.1:43123/mcp"
 
 ## 更新日志
 
-### 0.68.31
+### 0.68.32
 
 - 将 `turboism.render.pose_grid` 与 `turboism.render.interpolation` 中基于 UI 线程的实时参数修改与编辑事务替换为独立的只读软件姿态求值器（`software.pose_evaluator`），将两个工具重新归类为只读（兼容 `X-Turboism-Read-Only`），不产生撤销记录或实时滑块副作用。
+
+### 0.68.31
+
+- 统一 BlendShape、Parameter Interpolation、Rotate3D、AutoYure、AutoFace 与 Parameter Controller 等 MCP 工具域的共享基础原语与 Wave 1 原生扩展工具骨架，并对齐 `McpParameterInterpolationDomain` 的错误码映射，使无活动模型和超预算错误分别返回 `NO_ACTIVE_MODEL` 与 `BUDGET_EXCEEDED`。
 
 ### 0.68.30
 
