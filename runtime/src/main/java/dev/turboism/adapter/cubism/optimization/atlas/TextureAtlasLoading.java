@@ -6,17 +6,18 @@ import java.awt.Dialog;
 import java.awt.EventQueue;
 import java.awt.Frame;
 import java.awt.KeyboardFocusManager;
-import java.awt.Toolkit;
 import java.awt.Window;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.reflect.Method;
 import java.text.MessageFormat;
 import java.util.Arrays;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.ResourceBundle;
 import java.util.concurrent.TimeUnit;
+import java.util.function.LongSupplier;
 import javax.swing.BorderFactory;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
@@ -36,8 +37,10 @@ public final class TextureAtlasLoading {
     private static final int VERTICAL_PADDING = 18;
     private static final int HORIZONTAL_PADDING = 24;
     private static final int COUNT_WIDTH_SAMPLE = 99_999;
-    private static final long REPAINT_INTERVAL = TimeUnit.MILLISECONDS.toNanos(100);
+    static final long SHOW_DELAY_NANOS = TimeUnit.MILLISECONDS.toNanos(250);
+    static final long REPAINT_INTERVAL = TimeUnit.MILLISECONDS.toNanos(100);
     private static final ThreadLocal<Session> ACTIVE = new ThreadLocal<>();
+    private static volatile MessageTemplates cachedTemplates;
 
     private static final ClassValue<Optional<MethodHandle>> SET_PREVIEW_CACHE = new ClassValue<>() {
         @Override
@@ -60,12 +63,17 @@ public final class TextureAtlasLoading {
 
     /** Keeps loading feedback, drawable group cache, preview workers, and mesh workers within one open. */
     public static void run(final Object model, final MethodHandle initialize) throws Throwable {
+        run(model, initialize, SHOW_DELAY_NANOS, System::nanoTime);
+    }
+
+    static void run(
+            final Object model, final MethodHandle initialize, final long showDelayNanos, final LongSupplier nanoClock)
+            throws Throwable {
         if (!EventQueue.isDispatchThread() || ACTIVE.get() != null) {
             initialize.invoke(model);
             return;
         }
-        final Progress progress = open();
-        final Session session = new Session(progress);
+        final Session session = new Session(showDelayNanos, nanoClock);
         ACTIVE.set(session);
         try {
             initialize.invoke(model);
@@ -135,16 +143,23 @@ public final class TextureAtlasLoading {
     /** Reports completed edit layers to the loading window. */
     public static void layerReady() {
         final Session session = ACTIVE.get();
-        if (session == null || session.progress == null) return;
-        try {
-            session.progress.advance();
-        } catch (RuntimeException failure) {
-            session.closeProgress();
-            RuntimeDiagnostics.error(LOG_COMPONENT, DISPLAY_FAILURE, failure);
-        }
+        if (session == null) return;
+        session.onLayerReady();
     }
 
-    private static Progress open() {
+    private static MessageTemplates messageTemplates() {
+        final Locale currentLocale = Locale.getDefault();
+        MessageTemplates templates = cachedTemplates;
+        if (templates == null || !templates.requestedLocale().equals(currentLocale)) {
+            final ResourceBundle strings = ResourceBundle.getBundle(BUNDLE, currentLocale);
+            templates = new MessageTemplates(
+                    currentLocale, strings.getString(TITLE), strings.getString(COUNT), strings.getLocale());
+            cachedTemplates = templates;
+        }
+        return templates;
+    }
+
+    private static Progress open(final int completedLayers, final LongSupplier nanoClock, final MessageTemplates text) {
         Progress progress = null;
         try {
             final Window active =
@@ -156,7 +171,7 @@ public final class TextureAtlasLoading {
                             .findFirst()
                             .orElse(null);
             if (owner == null) return null;
-            progress = new Progress(owner);
+            progress = new Progress(owner, completedLayers, nanoClock, text);
             progress.show();
             return progress;
         } catch (RuntimeException failure) {
@@ -166,14 +181,62 @@ public final class TextureAtlasLoading {
         }
     }
 
+    private record MessageTemplates(Locale requestedLocale, String title, String countPattern, Locale bundleLocale) {
+        MessageFormat newCountFormat() {
+            return new MessageFormat(countPattern, bundleLocale);
+        }
+    }
+
     private static final class Session {
         private final TextureAtlasParallelMeshes meshes = new TextureAtlasParallelMeshes();
         private final TextureAtlasPreviewImages previews = new TextureAtlasPreviewImages();
+        private final long startNanos;
+        private final long showDelayNanos;
+        private final LongSupplier nanoClock;
         private Object cachedDrawableGroups;
+        private MessageTemplates templates;
         private Progress progress;
+        private int completedLayers;
+        private boolean progressDisabled;
 
-        Session(final Progress progress) {
-            this.progress = progress;
+        Session(final long showDelayNanos, final LongSupplier nanoClock) {
+            this.showDelayNanos = showDelayNanos;
+            this.nanoClock = nanoClock;
+            this.startNanos = nanoClock.getAsLong();
+        }
+
+        void onLayerReady() {
+            completedLayers++;
+            if (progressDisabled) {
+                return;
+            }
+            if (progress == null) {
+                if (nanoClock.getAsLong() - startNanos < showDelayNanos) {
+                    return;
+                }
+                try {
+                    if (templates == null) {
+                        templates = messageTemplates();
+                    }
+                    progress = open(completedLayers, nanoClock, templates);
+                } catch (RuntimeException failure) {
+                    progressDisabled = true;
+                    closeProgress();
+                    RuntimeDiagnostics.error(LOG_COMPONENT, DISPLAY_FAILURE, failure);
+                    return;
+                }
+                if (progress == null) {
+                    progressDisabled = true;
+                }
+                return;
+            }
+            try {
+                progress.advance(completedLayers);
+            } catch (RuntimeException failure) {
+                progressDisabled = true;
+                closeProgress();
+                RuntimeDiagnostics.error(LOG_COMPONENT, DISPLAY_FAILURE, failure);
+            }
         }
 
         void closeProgress() {
@@ -188,14 +251,17 @@ public final class TextureAtlasLoading {
         private final JDialog dialog;
         private final JLabel label;
         private final MessageFormat countFormat;
-        private int completed;
+        private final LongSupplier nanoClock;
         private long lastPaint;
 
-        Progress(final Window owner) {
-            final ResourceBundle strings = ResourceBundle.getBundle(BUNDLE);
-            final String title = strings.getString(TITLE);
-            countFormat = new MessageFormat(strings.getString(COUNT), strings.getLocale());
-            dialog = new JDialog(owner, title, Dialog.ModalityType.MODELESS);
+        Progress(
+                final Window owner,
+                final int initialCompleted,
+                final LongSupplier nanoClock,
+                final MessageTemplates templates) {
+            this.nanoClock = nanoClock;
+            this.countFormat = templates.newCountFormat();
+            dialog = new JDialog(owner, templates.title(), Dialog.ModalityType.MODELESS);
             dialog.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
             dialog.setAutoRequestFocus(false);
             dialog.setFocusableWindowState(false);
@@ -207,21 +273,21 @@ public final class TextureAtlasLoading {
                     VERTICAL_PADDING, HORIZONTAL_PADDING, VERTICAL_PADDING, HORIZONTAL_PADDING));
             content.add(label);
             dialog.setContentPane(content);
-            updateText();
+            updateText(initialCompleted);
             dialog.pack();
             dialog.setLocationRelativeTo(owner);
         }
 
         void show() {
             dialog.setVisible(true);
-            paint();
+            paint(nanoClock.getAsLong());
         }
 
-        void advance() {
-            completed++;
-            if (System.nanoTime() - lastPaint >= REPAINT_INTERVAL) {
-                updateText();
-                paint();
+        void advance(final int completed) {
+            final long now = nanoClock.getAsLong();
+            if (now - lastPaint >= REPAINT_INTERVAL) {
+                updateText(completed);
+                paint(now);
             }
         }
 
@@ -233,16 +299,15 @@ public final class TextureAtlasLoading {
             }
         }
 
-        private void updateText() {
+        private void updateText(final int completed) {
             label.setText(countFormat.format(new Object[] {completed}));
         }
 
-        private void paint() {
+        private void paint(final long now) {
             // The host keeps the event queue busy until it finishes building the edit layers.
             final var rootPane = dialog.getRootPane();
             rootPane.paintImmediately(rootPane.getVisibleRect());
-            Toolkit.getDefaultToolkit().sync();
-            lastPaint = System.nanoTime();
+            lastPaint = now;
         }
     }
 }

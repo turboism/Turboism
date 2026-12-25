@@ -404,6 +404,211 @@ final class AtlasTileBboxTransformerTest {
     }
 
     @Test
+    void emptyClippedBboxReturnsEarlyBeforeRasterCopyEdgeFillAndAlphaSplit() throws Exception {
+        final byte[] utCacheBytes = hookedUtCacheBytes();
+        final byte[] rasterBytes = hookedRasterOpsBytes();
+        final byte[] edgeBytes = hookedEdgeFillBytes();
+        final byte[] hostMarkerBytes = emptyHostClassBytes("dev/turboism/test/ClippedEarlyReturnHost");
+
+        final ClassLoader childLoader = new ClassLoader(getLoader()) {
+            @Override
+            protected Class<?> loadClass(final String name, final boolean resolve) throws ClassNotFoundException {
+                synchronized (getClassLoadingLock(name)) {
+                    final byte[] defined =
+                            switch (name) {
+                                case "jp.noids.util.UtCache" -> utCacheBytes;
+                                case "jp.noids.graphics.f" -> rasterBytes;
+                                case "jp.noids.graphics.h" -> edgeBytes;
+                                case "dev.turboism.test.ClippedEarlyReturnHost" -> hostMarkerBytes;
+                                default -> null;
+                            };
+                    if (defined != null) {
+                        Class<?> loaded = findLoadedClass(name);
+                        if (loaded == null) {
+                            loaded = defineClass(name, defined, 0, defined.length);
+                        }
+                        if (resolve) resolveClass(loaded);
+                        return loaded;
+                    }
+                    return super.loadClass(name, resolve);
+                }
+            }
+        };
+
+        final Class<?> utCacheClass = Class.forName("jp.noids.util.UtCache", true, childLoader);
+        final Class<?> rasterClass = Class.forName("jp.noids.graphics.f", true, childLoader);
+        final Class<?> edgeClass = Class.forName("jp.noids.graphics.h", true, childLoader);
+        final Class<?> hostClass = Class.forName("dev.turboism.test.ClippedEarlyReturnHost", true, childLoader);
+
+        final List<AffineTransform> clippedTransforms = List.of(
+                AffineTransform.getTranslateInstance(500.0, 500.0),
+                AffineTransform.getTranslateInstance(-500.0, -500.0),
+                new AffineTransform(Double.NaN, 0.0, 0.0, 1.0, 0.0, 0.0));
+
+        final Random rng = new Random(0xC119);
+        final BufferedImage src = randomSrc(rng, 64, 64);
+
+        for (final AffineTransform transform : clippedTransforms) {
+            final List<Object> borrowed = new ArrayList<>();
+            final List<Object> released = new ArrayList<>();
+            final AtomicInteger rasterCopyCalls = new AtomicInteger();
+            final AtomicInteger intRasterCalls = new AtomicInteger();
+            final AtomicInteger byteRasterCalls = new AtomicInteger();
+            final AtomicInteger edgeFillCalls = new AtomicInteger();
+
+            final Function<int[], BufferedImage> getHook = dims -> {
+                final BufferedImage img = new BufferedImage(dims[0], dims[1], dims[2]);
+                borrowed.add(img);
+                return img;
+            };
+            final Consumer<Object> releaseHook = released::add;
+            utCacheClass.getField("getHook").set(null, getHook);
+            utCacheClass.getField("releaseHook").set(null, releaseHook);
+            rasterClass.getField("copyCounter").set(null, rasterCopyCalls);
+            rasterClass.getField("intCounter").set(null, intRasterCalls);
+            rasterClass.getField("byteCounter").set(null, byteRasterCalls);
+            edgeClass.getField("edgeCounter").set(null, edgeFillCalls);
+
+            final BufferedImage dst = randomPage(rng, 128, 128);
+            final BufferedImage expectedDst = copy(dst);
+            final Graphics2D pageG = dst.createGraphics();
+            try {
+                pageG.setTransform(transform);
+                AtlasTileBboxDelegate.draw(hostClass, dst, pageG, src, 0, 0);
+            } finally {
+                pageG.dispose();
+            }
+
+            assertEquals(
+                    0, rasterCopyCalls.get(), "rasterCopy must be skipped when clipped bbox is empty: " + transform);
+            assertEquals(0, edgeFillCalls.get(), "edgeFill must be skipped when clipped bbox is empty: " + transform);
+            assertEquals(0, intRasterCalls.get(), "intRaster must be skipped when clipped bbox is empty: " + transform);
+            assertEquals(
+                    0, byteRasterCalls.get(), "byteRaster must be skipped when clipped bbox is empty: " + transform);
+            assertEquals(2, borrowed.size(), "Only s7 and s8 should be borrowed before early return: " + transform);
+            assertEquals(borrowed, released, "s7 and s8 must be released in exact host order: " + transform);
+            assertEquals(0, diffCount(expectedDst, dst), "dst must remain untouched on early return: " + transform);
+        }
+    }
+
+    private static byte[] hookedRasterOpsBytes() {
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS | ClassWriter.COMPUTE_FRAMES);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "jp/noids/graphics/f", null, "java/lang/Object", null);
+        cw.visitField(
+                Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC,
+                "copyCounter",
+                "Ljava/util/concurrent/atomic/AtomicInteger;",
+                null,
+                null);
+        cw.visitField(
+                Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC,
+                "intCounter",
+                "Ljava/util/concurrent/atomic/AtomicInteger;",
+                null,
+                null);
+        cw.visitField(
+                Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC,
+                "byteCounter",
+                "Ljava/util/concurrent/atomic/AtomicInteger;",
+                null,
+                null);
+
+        final MethodVisitor copy = cw.visitMethod(
+                Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC,
+                AtlasTileBboxPatcher.RASTER_COPY_MEMBER,
+                AtlasTileBboxPatcher.RASTER_COPY_DESC,
+                null,
+                null);
+        copy.visitCode();
+        copy.visitFieldInsn(
+                Opcodes.GETSTATIC, "jp/noids/graphics/f", "copyCounter", "Ljava/util/concurrent/atomic/AtomicInteger;");
+        copy.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL, "java/util/concurrent/atomic/AtomicInteger", "incrementAndGet", "()I", false);
+        copy.visitInsn(Opcodes.POP);
+        copy.visitInsn(Opcodes.RETURN);
+        copy.visitMaxs(0, 0);
+        copy.visitEnd();
+
+        final MethodVisitor fill = cw.visitMethod(
+                Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC,
+                AtlasTileBboxPatcher.RASTER_FILL_MEMBER,
+                AtlasTileBboxPatcher.RASTER_FILL_DESC,
+                null,
+                null);
+        fill.visitCode();
+        fill.visitInsn(Opcodes.RETURN);
+        fill.visitMaxs(0, 0);
+        fill.visitEnd();
+
+        final MethodVisitor intRaster = cw.visitMethod(
+                Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC,
+                AtlasTileBboxPatcher.RASTER_INT_MEMBER,
+                AtlasTileBboxPatcher.RASTER_INT_DESC,
+                null,
+                null);
+        intRaster.visitCode();
+        intRaster.visitFieldInsn(
+                Opcodes.GETSTATIC, "jp/noids/graphics/f", "intCounter", "Ljava/util/concurrent/atomic/AtomicInteger;");
+        intRaster.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL, "java/util/concurrent/atomic/AtomicInteger", "incrementAndGet", "()I", false);
+        intRaster.visitInsn(Opcodes.POP);
+        intRaster.visitInsn(Opcodes.ACONST_NULL);
+        intRaster.visitInsn(Opcodes.ARETURN);
+        intRaster.visitMaxs(0, 0);
+        intRaster.visitEnd();
+
+        final MethodVisitor byteRaster = cw.visitMethod(
+                Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC,
+                AtlasTileBboxPatcher.RASTER_BYTE_MEMBER,
+                AtlasTileBboxPatcher.RASTER_BYTE_DESC,
+                null,
+                null);
+        byteRaster.visitCode();
+        byteRaster.visitFieldInsn(
+                Opcodes.GETSTATIC, "jp/noids/graphics/f", "byteCounter", "Ljava/util/concurrent/atomic/AtomicInteger;");
+        byteRaster.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL, "java/util/concurrent/atomic/AtomicInteger", "incrementAndGet", "()I", false);
+        byteRaster.visitInsn(Opcodes.POP);
+        byteRaster.visitInsn(Opcodes.ACONST_NULL);
+        byteRaster.visitInsn(Opcodes.ARETURN);
+        byteRaster.visitMaxs(0, 0);
+        byteRaster.visitEnd();
+
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
+    private static byte[] hookedEdgeFillBytes() {
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS | ClassWriter.COMPUTE_FRAMES);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "jp/noids/graphics/h", null, "java/lang/Object", null);
+        cw.visitField(
+                Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC,
+                "edgeCounter",
+                "Ljava/util/concurrent/atomic/AtomicInteger;",
+                null,
+                null);
+
+        final MethodVisitor edge = cw.visitMethod(
+                Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC,
+                AtlasTileBboxPatcher.EDGE_FILL_MEMBER,
+                AtlasTileBboxPatcher.EDGE_FILL_DESC,
+                null,
+                null);
+        edge.visitCode();
+        edge.visitFieldInsn(
+                Opcodes.GETSTATIC, "jp/noids/graphics/h", "edgeCounter", "Ljava/util/concurrent/atomic/AtomicInteger;");
+        edge.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL, "java/util/concurrent/atomic/AtomicInteger", "incrementAndGet", "()I", false);
+        edge.visitInsn(Opcodes.POP);
+        edge.visitInsn(Opcodes.RETURN);
+        edge.visitMaxs(0, 0);
+        edge.visitEnd();
+
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
+    @Test
     void fastPathSkipsMaskGraphicsCreationAndDisposesColorGraphicsBeforeRelease() throws Exception {
         for (final boolean parallel : new boolean[] {false, true}) {
             final LifecycleResult result = runLifecycleScenario(parallel, false, null, null);

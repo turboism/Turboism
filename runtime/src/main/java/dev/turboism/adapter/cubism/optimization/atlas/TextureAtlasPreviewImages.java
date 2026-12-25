@@ -7,15 +7,21 @@ import dev.turboism.runtime.log.RuntimeDiagnostics;
 import java.awt.image.BufferedImage;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
+import java.lang.ref.WeakReference;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.WeakHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
-import java.util.concurrent.TimeUnit;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.ThreadPoolExecutor;
 
 /**
  * Decodes and downscales atlas layer preview images concurrently off the event dispatch thread.
@@ -29,7 +35,7 @@ public final class TextureAtlasPreviewImages implements AutoCloseable {
     private static final int MAX_WORKERS = 4;
     private static final int MIN_WORKERS = 2;
     private static final int MAX_QUEUE_CAPACITY = 65_536;
-    private static final long CLOSE_WAIT_MILLIS = 2_000L;
+    private static final Duration IDLE_KEEP_ALIVE = Duration.ofSeconds(30);
     private static final String WORKER_NAME = "turboism-texture-atlas-preview";
     private static final String LOG_COMPONENT = "texture-atlas-preview";
     private static final String SCALE_FAILED = "Parallel preview scaling failed, rebuilding on EDT";
@@ -47,10 +53,10 @@ public final class TextureAtlasPreviewImages implements AutoCloseable {
             return Host.bind(srcImageClass);
         }
     };
+    private static final Map<ClassLoader, ThreadPoolExecutor> SHARED_POOLS = new WeakHashMap<>();
 
     private final List<PendingPreview> pending = new ArrayList<>();
     private final IdentityHashMap<Object, List<DedupeEntry>> deduplicated = new IdentityHashMap<>();
-    private ExecutorService executor;
     private Host host;
 
     /** Schedules preview generation within an active open session, or builds synchronously outside it. */
@@ -72,13 +78,19 @@ public final class TextureAtlasPreviewImages implements AutoCloseable {
             final Object srcImage,
             final int width,
             final int height,
-            final Object colorType) {
+            final Object colorType)
+            throws Throwable {
         if (host == null) {
             host = bound;
         }
-        final Future<BufferedImage> future = reuseOrSubmit(bound, srcImage, width, height, colorType);
-        pending.add(new PendingPreview(layer, srcImage, width, height, colorType, future));
-        return null;
+        try {
+            final Future<BufferedImage> future = reuseOrSubmit(bound, srcImage, width, height, colorType);
+            pending.add(new PendingPreview(layer, srcImage, width, height, colorType, future));
+            return null;
+        } catch (RejectedExecutionException rejected) {
+            RuntimeDiagnostics.error(LOG_COMPONENT, SCALE_FAILED, rejected);
+            return bound.buildSync(srcImage, width, height, colorType);
+        }
     }
 
     private Future<BufferedImage> reuseOrSubmit(
@@ -90,24 +102,46 @@ public final class TextureAtlasPreviewImages implements AutoCloseable {
                 return entry.future();
             }
         }
-        final ExecutorService pool = ensureExecutor(bound);
+        final ExecutorService pool = sharedPoolFor(bound.imageResourceClass().getClassLoader());
         final Future<BufferedImage> future =
                 pool.submit(() -> bound.buildScaledBuffer(srcImage, width, height, colorType));
         entries.add(new DedupeEntry(width, height, colorType, future));
         return future;
     }
 
-    private ExecutorService ensureExecutor(final Host bound) {
-        if (executor == null) {
-            final int cpus = Runtime.getRuntime().availableProcessors();
-            final int workers = Math.max(MIN_WORKERS, Math.min(MAX_WORKERS, Math.max(MIN_WORKERS, cpus - 1)));
-            executor = RuntimeThreads.fixedLane(
-                    workers,
-                    RuntimeThreads.linkedQueue(MAX_QUEUE_CAPACITY),
-                    RuntimeThreads.daemonThreads(
-                            WORKER_NAME, bound.imageResourceClass().getClassLoader()));
+    static ThreadPoolExecutor sharedPoolFor(final ClassLoader loader) {
+        Objects.requireNonNull(loader, "loader");
+        synchronized (SHARED_POOLS) {
+            ThreadPoolExecutor pool = SHARED_POOLS.get(loader);
+            if (pool == null || pool.isShutdown()) {
+                pool = createSharedPool(loader, IDLE_KEEP_ALIVE);
+                SHARED_POOLS.put(loader, pool);
+            }
+            return pool;
         }
-        return executor;
+    }
+
+    static ThreadPoolExecutor createSharedPool(final ClassLoader loader, final Duration idleKeepAlive) {
+        final int cpus = Runtime.getRuntime().availableProcessors();
+        final int workers = Math.max(MIN_WORKERS, Math.min(MAX_WORKERS, Math.max(MIN_WORKERS, cpus - 1)));
+        return RuntimeThreads.boundedElasticLane(
+                workers,
+                RuntimeThreads.linkedQueue(MAX_QUEUE_CAPACITY),
+                idleKeepAlive,
+                weakLoaderDaemonThreads(WORKER_NAME, loader));
+    }
+
+    private static ThreadFactory weakLoaderDaemonThreads(final String prefix, final ClassLoader loader) {
+        final WeakReference<ClassLoader> loaderRef = new WeakReference<>(loader);
+        final ThreadFactory base = RuntimeThreads.daemonThreads(prefix);
+        return runnable -> {
+            final Thread thread = base.newThread(runnable);
+            final ClassLoader current = loaderRef.get();
+            if (current != null) {
+                thread.setContextClassLoader(current);
+            }
+            return thread;
+        };
     }
 
     void awaitAll() {
@@ -165,14 +199,6 @@ public final class TextureAtlasPreviewImages implements AutoCloseable {
         }
         pending.clear();
         deduplicated.clear();
-        if (executor != null) {
-            executor.shutdownNow();
-            try {
-                executor.awaitTermination(CLOSE_WAIT_MILLIS, TimeUnit.MILLISECONDS);
-            } catch (InterruptedException ignored) {
-                Thread.currentThread().interrupt();
-            }
-        }
     }
 
     private record DedupeEntry(int width, int height, Object colorType, Future<BufferedImage> future) {

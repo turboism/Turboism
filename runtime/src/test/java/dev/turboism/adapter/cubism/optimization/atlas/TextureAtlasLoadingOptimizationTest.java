@@ -10,7 +10,13 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import java.awt.Component;
+import java.awt.Container;
+import java.awt.Dialog;
 import java.awt.EventQueue;
+import java.awt.GraphicsEnvironment;
+import java.awt.Window;
+import java.io.InputStream;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.lang.reflect.Field;
@@ -19,9 +25,17 @@ import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
+import javax.swing.JDialog;
+import javax.swing.JFrame;
+import javax.swing.JLabel;
 import javax.tools.JavaCompiler;
 import javax.tools.ToolProvider;
 import org.junit.jupiter.api.Test;
@@ -269,6 +283,216 @@ class TextureAtlasLoadingOptimizationTest {
         TextureAtlasParallelMeshes.preload(Map.of("img", List.of(brokenMesh)), brokenMesh.getClass());
         assertFalse(TextureAtlasLoading.meshBatch().isPrepared(brokenMesh));
         assertFalse(TextureAtlasParallelMeshes.tryApplyPrepared(brokenMesh));
+    }
+
+    @Test
+    void sharedElasticPoolsReuseWorkersPerClassLoaderStayIsolatedAndReclaimIdleThreads() throws Exception {
+        final ClassLoader loaderA = new ClassLoader(getClass().getClassLoader()) {};
+        final ClassLoader loaderB = new ClassLoader(getClass().getClassLoader()) {};
+
+        final ThreadPoolExecutor previewA1 = TextureAtlasPreviewImages.sharedPoolFor(loaderA);
+        final ThreadPoolExecutor previewA2 = TextureAtlasPreviewImages.sharedPoolFor(loaderA);
+        final ThreadPoolExecutor previewB = TextureAtlasPreviewImages.sharedPoolFor(loaderB);
+        final ThreadPoolExecutor meshA1 = TextureAtlasParallelMeshes.sharedPoolFor(loaderA);
+        final ThreadPoolExecutor meshA2 = TextureAtlasParallelMeshes.sharedPoolFor(loaderA);
+        final ThreadPoolExecutor meshB = TextureAtlasParallelMeshes.sharedPoolFor(loaderB);
+
+        assertSame(previewA1, previewA2, "Preview pool must be reused per host ClassLoader");
+        assertSame(meshA1, meshA2, "Mesh pool must be reused per host ClassLoader");
+        assertTrue(previewA1 != meshA1, "Preview and mesh pools must remain physically isolated");
+        assertTrue(previewA1 != previewB, "Distinct host ClassLoaders must get distinct preview pools");
+        assertTrue(meshA1 != meshB, "Distinct host ClassLoaders must get distinct mesh pools");
+
+        assertTrue(previewA1.allowsCoreThreadTimeOut(), "Preview pool must allow core thread timeout");
+        assertTrue(meshA1.allowsCoreThreadTimeOut(), "Mesh pool must allow core thread timeout");
+        assertTrue(previewA1.getKeepAliveTime(TimeUnit.NANOSECONDS) > 0);
+        assertTrue(meshA1.getKeepAliveTime(TimeUnit.NANOSECONDS) > 0);
+        assertTrue(previewA1.getMaximumPoolSize() >= 2 && previewA1.getMaximumPoolSize() <= 4);
+        assertTrue(meshA1.getMaximumPoolSize() >= 2 && meshA1.getMaximumPoolSize() <= 12);
+
+        final Thread previewWorker = previewA1.submit(Thread::currentThread).get(5, TimeUnit.SECONDS);
+        final Thread meshWorker = meshA1.submit(Thread::currentThread).get(5, TimeUnit.SECONDS);
+        assertTrue(previewWorker.isDaemon(), "Preview worker must be daemon");
+        assertTrue(meshWorker.isDaemon(), "Mesh worker must be daemon");
+        assertTrue(previewWorker.getName().startsWith("turboism-texture-atlas-preview-"));
+        assertTrue(meshWorker.getName().startsWith("turboism-texture-atlas-mesh-"));
+        assertSame(loaderA, previewWorker.getContextClassLoader());
+        assertSame(loaderA, meshWorker.getContextClassLoader());
+
+        // Closing per-session batches must not shut down the shared pools.
+        try (TextureAtlasPreviewImages previewSession = new TextureAtlasPreviewImages();
+                TextureAtlasParallelMeshes meshSession = new TextureAtlasParallelMeshes()) {
+            assertNotNull(previewSession);
+            assertNotNull(meshSession);
+        }
+        assertFalse(previewA1.isShutdown(), "Closing preview session must not shut down shared pool");
+        assertFalse(meshA1.isShutdown(), "Closing mesh session must not shut down shared pool");
+
+        // Verify idle timeout reclamation on short-lived elastic pools.
+        final ThreadPoolExecutor shortPreview =
+                TextureAtlasPreviewImages.createSharedPool(loaderA, Duration.ofMillis(40));
+        final ThreadPoolExecutor shortMesh =
+                TextureAtlasParallelMeshes.createSharedPool(loaderA, Duration.ofMillis(40));
+        try {
+            shortPreview.submit(() -> {}).get(5, TimeUnit.SECONDS);
+            shortMesh.submit(() -> {}).get(5, TimeUnit.SECONDS);
+            final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
+            while ((shortPreview.getPoolSize() > 0 || shortMesh.getPoolSize() > 0) && System.nanoTime() < deadline) {
+                Thread.sleep(20);
+            }
+            assertEquals(0, shortPreview.getPoolSize(), "Idle preview workers must be reclaimed after timeout");
+            assertEquals(0, shortMesh.getPoolSize(), "Idle mesh workers must be reclaimed after timeout");
+        } finally {
+            shortPreview.shutdownNow();
+            shortMesh.shutdownNow();
+        }
+    }
+
+    @Test
+    void lazyProgressDialogSkipsBelowThresholdOpensAtThresholdAndAvoidsToolkitSyncAndTimers() throws Exception {
+        // Verify bytecode contains no Toolkit.sync() or timer/polling calls.
+        for (final String classResource : List.of(
+                "dev/turboism/adapter/cubism/optimization/atlas/TextureAtlasLoading.class",
+                "dev/turboism/adapter/cubism/optimization/atlas/TextureAtlasLoading$Session.class",
+                "dev/turboism/adapter/cubism/optimization/atlas/TextureAtlasLoading$Progress.class")) {
+            try (InputStream in = TextureAtlasLoading.class.getClassLoader().getResourceAsStream(classResource)) {
+                assertNotNull(in, "Missing class resource: " + classResource);
+                final List<String> calls = methodCalls(in.readAllBytes());
+                assertFalse(
+                        calls.stream().anyMatch(c -> c.contains("java/awt/Toolkit.sync()V")),
+                        "Toolkit.sync() must not be called in " + classResource);
+                assertFalse(
+                        calls.stream().anyMatch(c -> c.startsWith("javax/swing/Timer.")),
+                        "javax.swing.Timer must not be used in " + classResource);
+                assertFalse(
+                        calls.stream().anyMatch(c -> c.startsWith("java/util/Timer.")),
+                        "java.util.Timer must not be used in " + classResource);
+                assertFalse(
+                        calls.stream().anyMatch(c -> c.contains("ScheduledExecutorService")),
+                        "ScheduledExecutorService must not be used in " + classResource);
+            }
+        }
+
+        if (GraphicsEnvironment.isHeadless()) {
+            return;
+        }
+
+        final AtomicReference<JFrame> ownerRef = new AtomicReference<>();
+        final AtomicReference<JDialog> observedDialog = new AtomicReference<>();
+        final AtomicLong clockNanos = new AtomicLong(1_000_000_000L);
+        final var fastInit = MethodHandles.lookup()
+                .findStatic(
+                        TextureAtlasLoadingOptimizationTest.class,
+                        "runFastLayers",
+                        MethodType.methodType(void.class, Object.class));
+        final var slowInit = MethodHandles.lookup()
+                .findStatic(
+                        TextureAtlasLoadingOptimizationTest.class,
+                        "runSlowLayers",
+                        MethodType.methodType(void.class, Object.class));
+
+        try {
+            EventQueue.invokeAndWait(() -> {
+                final JFrame owner = new JFrame("atlas-lazy-test");
+                owner.setSize(200, 120);
+                owner.setVisible(true);
+                ownerRef.set(owner);
+
+                try {
+                    // 1. Fast open below SHOW_DELAY_NANOS: no JDialog created or shown.
+                    final LazyDialogState fastState = new LazyDialogState(owner, clockNanos, observedDialog);
+                    TextureAtlasLoading.run(fastState, fastInit, TextureAtlasLoading.SHOW_DELAY_NANOS, clockNanos::get);
+                    assertNull(observedDialog.get(), "Fast open must not create or show a JDialog");
+                    assertEquals(0, ownedDialogs(owner).size());
+
+                    // 2. Slow open crossing SHOW_DELAY_NANOS on layerReady(): JDialog lazily created and disposed.
+                    final LazyDialogState slowState = new LazyDialogState(owner, clockNanos, observedDialog);
+                    TextureAtlasLoading.run(slowState, slowInit, TextureAtlasLoading.SHOW_DELAY_NANOS, clockNanos::get);
+                    assertNotNull(observedDialog.get(), "Slow open must lazily show progress JDialog");
+                    assertFalse(
+                            observedDialog.get().isDisplayable(),
+                            "Progress JDialog must be disposed after TextureAtlasLoading.run finishes");
+                } catch (Throwable failure) {
+                    throw new RuntimeException(failure);
+                }
+            });
+        } finally {
+            final JFrame owner = ownerRef.get();
+            if (owner != null) {
+                EventQueue.invokeAndWait(owner::dispose);
+            }
+        }
+    }
+
+    private record LazyDialogState(JFrame owner, AtomicLong clockNanos, AtomicReference<JDialog> observedDialog) {}
+
+    @SuppressWarnings("unused")
+    private static void runFastLayers(final Object rawState) {
+        final LazyDialogState state = (LazyDialogState) rawState;
+        for (int i = 0; i < 5; i++) {
+            state.clockNanos().addAndGet(TimeUnit.MILLISECONDS.toNanos(20));
+            TextureAtlasLoading.layerReady();
+            assertEquals(0, ownedDialogs(state.owner()).size(), "Dialog must not appear below SHOW_DELAY_NANOS");
+        }
+    }
+
+    @SuppressWarnings("unused")
+    private static void runSlowLayers(final Object rawState) {
+        final LazyDialogState state = (LazyDialogState) rawState;
+        // Layer 1 at +50ms, Layer 2 at +150ms -> still below 250ms threshold.
+        state.clockNanos().addAndGet(TimeUnit.MILLISECONDS.toNanos(50));
+        TextureAtlasLoading.layerReady();
+        assertEquals(0, ownedDialogs(state.owner()).size());
+        state.clockNanos().addAndGet(TimeUnit.MILLISECONDS.toNanos(100));
+        TextureAtlasLoading.layerReady();
+        assertEquals(0, ownedDialogs(state.owner()).size());
+
+        // Layer 3 at +250ms -> crosses SHOW_DELAY_NANOS, lazily opens modeless JDialog showing count 3.
+        state.clockNanos().addAndGet(TimeUnit.MILLISECONDS.toNanos(100));
+        TextureAtlasLoading.layerReady();
+        final List<JDialog> dialogs = ownedDialogs(state.owner());
+        assertEquals(1, dialogs.size(), "Exactly one progress JDialog should be lazily created");
+        final JDialog dialog = dialogs.get(0);
+        state.observedDialog().set(dialog);
+        assertEquals(Dialog.ModalityType.MODELESS, dialog.getModalityType());
+        assertTrue(dialog.isVisible());
+        final JLabel label = findFirstLabel(dialog.getContentPane());
+        assertNotNull(label);
+        assertTrue(label.getText().contains("3"), "Initial label must reflect accumulated count 3: " + label.getText());
+
+        // Layer 4 at +50ms (< REPAINT_INTERVAL) -> throttled, label unchanged.
+        state.clockNanos().addAndGet(TimeUnit.MILLISECONDS.toNanos(50));
+        TextureAtlasLoading.layerReady();
+        assertTrue(
+                label.getText().contains("3"), "Label must stay throttled below REPAINT_INTERVAL: " + label.getText());
+
+        // Layer 5 at +100ms (>= REPAINT_INTERVAL) -> repainted with count 5.
+        state.clockNanos().addAndGet(TimeUnit.MILLISECONDS.toNanos(100));
+        TextureAtlasLoading.layerReady();
+        assertTrue(label.getText().contains("5"), "Label must update after REPAINT_INTERVAL: " + label.getText());
+    }
+
+    private static List<JDialog> ownedDialogs(final Window owner) {
+        final List<JDialog> dialogs = new ArrayList<>();
+        for (final Window owned : owner.getOwnedWindows()) {
+            if (owned instanceof JDialog dialog && dialog.isDisplayable()) {
+                dialogs.add(dialog);
+            }
+        }
+        return dialogs;
+    }
+
+    private static JLabel findFirstLabel(final Container root) {
+        for (final Component child : root.getComponents()) {
+            if (child instanceof JLabel label) {
+                return label;
+            }
+            if (child instanceof Container nested) {
+                final JLabel found = findFirstLabel(nested);
+                if (found != null) return found;
+            }
+        }
+        return null;
     }
 
     private static URLClassLoader compileSyntheticMeshHost(final Path root, final boolean wrongEdgeIndexSignature)
