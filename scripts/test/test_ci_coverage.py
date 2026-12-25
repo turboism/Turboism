@@ -1417,15 +1417,71 @@ def self_test() -> None:
     self_test_affected_selector()
 
 
+def completed_commit_only_root_gates(manifest: Manifest) -> set[str]:
+    """Return root `check*` tasks in `checkCompletedCommit` outside `devCheck` and `checkIntegration`."""
+    graph = aggregate_graph(manifest)
+    completed = reachable(graph, {'checkCompletedCommit'}) - {'checkCompletedCommit'}
+    excluded = reachable(graph, {'devCheck', 'checkIntegration'})
+    return {
+        name
+        for name in completed - excluded
+        if name.startswith('check') and ':' not in name and not name.startswith('@')
+    }
+
+
+def check_affected_selector_root_gate_coverage(
+    manifest: Manifest,
+    rules: dict[str, object],
+    exclusions: dict[str, str],
+) -> None:
+    """Assert every `checkCompletedCommit`-only root `check*` gate is mapped or explicitly excluded."""
+    overlap = sorted(set(rules) & set(exclusions))
+    assert not overlap, (
+        'select_affected_tests.py cannot both map and exclude the same root gate(s): '
+        f'{overlap}'
+    )
+    empty_rules = sorted(
+        name for name, rule in rules.items()
+        if not (getattr(rule, 'exact', None) or getattr(rule, 'prefixes', None) or getattr(rule, 'globs', None))
+    )
+    assert not empty_rules, (
+        f'select_affected_tests.py ROOT_GATE_RULES entries must declare at least one path matcher: {empty_rules}'
+    )
+    blank_exclusions = sorted(
+        name for name, reason in exclusions.items()
+        if not isinstance(reason, str) or not reason.strip()
+    )
+    assert not blank_exclusions, (
+        f'select_affected_tests.py ROOT_GATE_EXCLUSIONS entries must provide a non-empty reason: {blank_exclusions}'
+    )
+
+    required = completed_commit_only_root_gates(manifest)
+    covered = set(rules) | set(exclusions)
+    missing = sorted(required - covered)
+    assert not missing, (
+        'gradle/gates.txt declares checkCompletedCommit-only root gate(s) missing from '
+        'scripts/select_affected_tests.py ROOT_GATE_RULES / ROOT_GATE_EXCLUSIONS: '
+        f'{missing}'
+    )
+    stale = sorted(covered - required)
+    assert not stale, (
+        'scripts/select_affected_tests.py ROOT_GATE_RULES / ROOT_GATE_EXCLUSIONS lists '
+        'stale gate(s) not exclusive to checkCompletedCommit in gradle/gates.txt: '
+        f'{stale}'
+    )
+
+
 def self_test_affected_selector() -> None:
-    """Verify deterministic PR affected-module test selection and shared-input fallbacks."""
+    """Verify deterministic PR affected-module test and root-gate selection plus fail-closed fallbacks."""
     if str(ROOT) not in sys.path:
         sys.path.insert(0, str(ROOT))
     from scripts import select_affected_tests
 
     settings_text = (ROOT / 'settings.gradle.kts').read_text(encoding='utf-8')
     dir_to_project = select_affected_tests.parse_subprojects(settings_text)
-    all_tasks = select_affected_tests.all_module_test_tasks(dir_to_project)
+    all_module_tasks = select_affected_tests.all_module_test_tasks(dir_to_project)
+    all_root_gates = select_affected_tests.all_root_gate_tasks()
+    all_fallback_tasks = select_affected_tests.all_fallback_tasks(dir_to_project)
     reverse_deps, external_src_dirs = select_affected_tests.build_project_graph(ROOT, dir_to_project)
 
     def select(paths: list[str]) -> list[str]:
@@ -1437,13 +1493,24 @@ def self_test_affected_selector() -> None:
             external_src_dirs=external_src_dirs,
         )
 
-    assert ':plugins:demo:test' in all_tasks and ':runtime:test' in all_tasks and ':core-contract:test' in all_tasks
-    # Leaf plugin with no reverse dependents stays narrowly scoped.
-    assert select(['plugins/paste-in-place/src/main/java/Paste.java']) == [':plugins:paste-in-place:test']
+    assert ':plugins:demo:test' in all_module_tasks and ':runtime:test' in all_module_tasks
+    assert ':core-contract:test' in all_module_tasks
+    assert 'checkFrameworkUpdateTooling' in all_root_gates and 'checkHostToolingSelfTest' in all_root_gates
+    assert set(all_module_tasks).issubset(all_fallback_tasks)
+    assert set(all_root_gates).issubset(all_fallback_tasks)
+
+    # Leaf plugin README stays narrowly scoped with no root gates.
+    assert select(['plugins/paste-in-place/README.md']) == [':plugins:paste-in-place:test']
+    # Leaf plugin Java source triggers its `:test` plus `checkSdkApiCurrent` (plugin consumer guard).
+    assert select(['plugins/paste-in-place/src/main/java/Paste.java']) == [
+        ':plugins:paste-in-place:test',
+        'checkSdkApiCurrent',
+    ]
     # Direct + reverse dependent resolution.
     assert select(['plugins/demo/src/main/java/Demo.java']) == [
         ':plugins:demo:test',
         ':testing:integration-tests:test',
+        'checkSdkApiCurrent',
     ]
     assert select(['runtime/src/main/java/App.java']) == [
         ':bootstrap:test',
@@ -1462,21 +1529,25 @@ def self_test_affected_selector() -> None:
         ':plugins:atlas-folder-layout:test',
         ':plugins:atlas-maxrects-bssf:test',
         ':testing:integration-tests:test',
+        'checkSdkApiCurrent',
     ]
-    # Shared plugin source trees under plugins/shared/ map to all compiling plugins + reverse dependents.
+    # Shared plugin source trees under plugins/shared/ map to all compiling plugins + reverse dependents + checkSdkApiCurrent.
     assert select(['plugins/shared/psd/src/main/java/Foo.java']) == [
         ':plugins:mcp:test',
         ':plugins:psd-clip-mask-import:test',
         ':testing:integration-tests:test',
+        'checkSdkApiCurrent',
     ]
     assert select(['plugins/shared/declarative-mesh/src/main/java/Bar.java']) == [
         ':plugins:mcp:test',
         ':plugins:turbo-mesh:test',
         ':testing:integration-tests:test',
+        'checkSdkApiCurrent',
     ]
     assert select(['plugins/shared/settings-binding/src/main/java/Baz.java']) == [
         ':plugins:protected-export:test',
         ':plugins:webdav-backup:test',
+        'checkSdkApiCurrent',
     ]
     # External rootProject.file(...) java.srcDir consumer.
     assert select(['validation/shared/src/dev/turboism/validation/shared/Foo.java']) == [
@@ -1495,27 +1566,83 @@ def self_test_affected_selector() -> None:
     }.issubset(test_support_tasks)
     assert ':sdk:test' not in test_support_tasks and ':core-contract:test' not in test_support_tasks
 
-    # Non-code docs outside module directories remain fast (no module tests).
+    # Path-to-root-gate mapping checks for checkCompletedCommit-only gates.
+    assert select(['.github/workflows/release.yml']) == ['checkFrameworkUpdateTooling']
+    assert select(['./.github/workflows/release-github-only.yml']) == ['checkFrameworkUpdateTooling']
+    assert select(['packaging/framework-update-layout.json']) == [
+        'checkBootstrapReceipt',
+        'checkFrameworkUpdateTooling',
+    ]
+    assert select(['docs/cubism-version-matrix/verification-table.md']) == ['checkHostToolingSelfTest']
+    assert select(['scripts/test/test_host_validation_static_gates.py']) == ['checkHostToolingSelfTest']
+    assert select(['scripts/verification-sources/model-update-targets.json']) == ['checkVerificationSources']
+    assert 'checkSdkApiCurrent' in select(['sdk/api-contracts/current.txt'])
+    assert 'checkPythonSdkApiCurrent' in select(['sdk/api-contracts/python-current.json'])
+    assert select_affected_tests.select_root_gate_tasks(['sdk/api-contracts/current.txt']) == [
+        'checkPythonSdkApiCurrent',
+        'checkSdkApiCurrent',
+    ]
+    assert select(['scripts/test/test_sdk_api_baseline.sh']) == [
+        'checkHostToolingSelfTest',
+        'checkSdkApiBaselineTool',
+    ]
+    assert select(['scripts/test/test_bootstrap_receipt.py']) == [
+        'checkBootstrapReceipt',
+        'checkHostToolingSelfTest',
+    ]
+    assert select(['scripts/test/test_render_localized_changelogs.py']) == [
+        'checkHostToolingSelfTest',
+        'checkLocalizedChangelogsSelfTest',
+    ]
+    assert select(['scripts/test/test_structured_changelog.py']) == [
+        'checkHostToolingSelfTest',
+        'checkStructuredChangelogSelfTest',
+    ]
+    assert select(['scripts/test/test_image_performance_probe.py']) == [
+        'checkHostToolingSelfTest',
+        'checkPerformanceProbeReports',
+    ]
+    assert select(['scripts/plugin_event_metadata.py']) == ['checkPluginEventReference']
+    assert 'checkPluginEventReference' in select(['plugins/demo/src/main/resources/META-INF/turboism/plugin.json'])
+    assert select(['testing/host-validation/image-archive/test/NativeHookHandlesTest.java']) == [
+        'checkNativeHookHandles',
+        'checkNativeTextureFactorySelection',
+    ]
+
+    # Non-code docs outside module directories remain fast (no module tests or root gates).
     assert select(['docs/README.md']) == []
 
     # Python SDK generator, runtime template, API tooling, and Python SDK unit tests
-    # trigger the targeted Python SDK PR gates without pulling in unrelated module tests.
-    python_sdk_targeted_tasks = [
+    # trigger the targeted Python SDK PR gates without pulling in unrelated module tests
+    # (deduplicating checkPythonSdkSelfTest whenever checkHostToolingSelfTest is already selected).
+    assert select(['scripts/generate_python_sdk.py']) == [
         ':runtime:pythonRuntimeTests',
         'checkPythonSdkApiCurrent',
         'checkPythonSdkSelfTest',
     ]
-    for python_sdk_path in (
-        'scripts/generate_python_sdk.py',
+    for host_tooling_python_sdk_path in (
         'scripts/python_sdk_template/_runtime.py',
-        'scripts/sdk-api/sdk_api_compat.py',
-        'scripts/sdk-api/java/SdkJavadocExtractor.java',
         'scripts/test/test_generate_python_sdk.py',
         'scripts/test/test_python_worker_sandbox.py',
         'scripts/test/run_host_tooling_selftest.py',
     ):
-        assert select([python_sdk_path]) == python_sdk_targeted_tasks, \
-            f'{python_sdk_path} must select targeted Python SDK PR tasks'
+        assert select([host_tooling_python_sdk_path]) == [
+            ':runtime:pythonRuntimeTests',
+            'checkHostToolingSelfTest',
+            'checkPythonSdkApiCurrent',
+        ], f'{host_tooling_python_sdk_path} must select targeted Python runtime + host tooling + Python API gates'
+
+    for sdk_api_tool_path in (
+        'scripts/sdk-api/sdk_api_compat.py',
+        'scripts/sdk-api/java/SdkJavadocExtractor.java',
+    ):
+        assert select([sdk_api_tool_path]) == [
+            ':runtime:pythonRuntimeTests',
+            'checkPythonSdkApiCurrent',
+            'checkPythonSdkSelfTest',
+            'checkSdkApiBaselineTool',
+            'checkSdkApiCurrent',
+        ], f'{sdk_api_tool_path} must select targeted Python SDK and SDK API baseline/current gates'
 
     # Combining a Python SDK change with a leaf plugin keeps both narrowly scoped.
     assert select(['plugins/paste-in-place/src/main/java/Paste.java', 'scripts/generate_python_sdk.py']) == [
@@ -1523,6 +1650,7 @@ def self_test_affected_selector() -> None:
         ':runtime:pythonRuntimeTests',
         'checkPythonSdkApiCurrent',
         'checkPythonSdkSelfTest',
+        'checkSdkApiCurrent',
     ]
 
     # Python host/gateway changes in :runtime trigger :runtime:test (deduplicating
@@ -1545,24 +1673,28 @@ def self_test_affected_selector() -> None:
         assert select([runtime_python_path]) == runtime_with_python_sdk, \
             f'{runtime_python_path} must trigger runtime + Python SDK gates (deduplicating pythonRuntimeTests)'
 
-    # Combining a Python SDK change with a general :runtime change deduplicates :runtime:pythonRuntimeTests.
-    assert select(['runtime/src/main/java/App.java', 'scripts/python_sdk_template/_runtime.py']) == (
-        runtime_with_python_sdk
-    )
+    # Combining a Python SDK template change with a general :runtime change deduplicates both
+    # :runtime:pythonRuntimeTests (covered by :runtime:test) and checkPythonSdkSelfTest
+    # (covered by checkHostToolingSelfTest).
+    assert select(['runtime/src/main/java/App.java', 'scripts/python_sdk_template/_runtime.py']) == [
+        ':bootstrap:test',
+        ':runtime:test',
+        ':testing:integration-tests:test',
+        'checkHostToolingSelfTest',
+        'checkPythonSdkApiCurrent',
+    ]
 
-    # SDK changes (including Python API snapshot contracts) fall back to all module tests
-    # plus Python SDK unit tests and API snapshot verification (deduplicating pythonRuntimeTests).
-    all_tasks_with_python_sdk = sorted(
-        set(all_tasks) | {'checkPythonSdkApiCurrent', 'checkPythonSdkSelfTest'}
-    )
+    # SDK changes (including Python API snapshot contracts) fall back to all module tests +
+    # all managed root gates (already covering :runtime:test, checkHostToolingSelfTest, and
+    # checkPythonSdkApiCurrent without duplicating :runtime:pythonRuntimeTests or checkPythonSdkSelfTest).
     for sdk_path in (
         'sdk/src/main/java/dev/turboism/sdk/Plugin.java',
         'sdk/api-contracts/python-current.json',
     ):
-        assert select([sdk_path]) == all_tasks_with_python_sdk, \
-            f'{sdk_path} must fall back to all module tests plus Python SDK gates'
+        assert select([sdk_path]) == all_fallback_tasks, \
+            f'{sdk_path} must fall back to all module tests and managed root gates'
 
-    # Shared build inputs and unmapped plugins/shared/ paths fail closed to all module tests.
+    # Shared build inputs and unmapped plugins/shared/ paths fail closed to all module tests + all managed root gates.
     for fallback_path in (
         'build.gradle.kts',
         'settings.gradle.kts',
@@ -1575,8 +1707,8 @@ def self_test_affected_selector() -> None:
         'plugins/build.gradle.kts',
         'plugins/shared/new-helper/Foo.java',
     ):
-        assert select([fallback_path]) == all_tasks, \
-            f'{fallback_path} must fall back to all module tests'
+        assert select([fallback_path]) == all_fallback_tasks, \
+            f'{fallback_path} must fall back to all module tests and managed root gates'
     assert select_affected_tests.git_changed_paths(ROOT, '', 'HEAD') is None
 
     # Lock the targeted :runtime:pythonRuntimeTests task filters and fail-closed guard.
@@ -1592,6 +1724,23 @@ def self_test_affected_selector() -> None:
         assert required_token in python_runtime_body, (
             f':runtime:pythonRuntimeTests lost required filter/guard token: {required_token}'
         )
+
+    # Negative contract check: an unmapped checkCompletedCommit root gate must fail loudly with its task name.
+    manifest_text = (ROOT / GATES_MANIFEST).read_text(encoding='utf-8')
+    augmented = parse_manifest(
+        manifest_text + '\nmember checkCompletedCommit checkUnmappedExampleGate\n',
+        str(GATES_MANIFEST),
+    )
+    try:
+        check_affected_selector_root_gate_coverage(
+            augmented,
+            select_affected_tests.ROOT_GATE_RULES,
+            select_affected_tests.ROOT_GATE_EXCLUSIONS,
+        )
+    except AssertionError as err:
+        assert 'checkUnmappedExampleGate' in str(err), str(err)
+    else:
+        raise AssertionError('unmapped checkCompletedCommit root gate was silently accepted')
 
 
 def contract(root: Path) -> None:
@@ -1617,6 +1766,14 @@ def contract(root: Path) -> None:
         f'missing: {sorted(release - executed)}; unexpected: {sorted(executed - release)}')
     check_sources(root, bodies, member_names(covered))
     check_plugin_registry(root)
+    if str(root) not in sys.path:
+        sys.path.insert(0, str(root))
+    from scripts import select_affected_tests
+    check_affected_selector_root_gate_coverage(
+        manifest,
+        select_affected_tests.ROOT_GATE_RULES,
+        select_affected_tests.ROOT_GATE_EXCLUSIONS,
+    )
 
 
 class CiCoverageContractTest(unittest.TestCase):

@@ -17,7 +17,6 @@ ignores:
   - runtime/src/main/java/dev/turboism/adapter/cubism/service/log/CubismLogServiceHost.java
   - runtime/src/main/java/dev/turboism/core/runtime/RuntimeScheduler.java
   - runtime/src/main/java/dev/turboism/hostread/SharedAsyncHostReadLane.java
-  - runtime/src/main/java/dev/turboism/performance/RuntimePerformanceEventPublisher.java
   - runtime/src/main/java/dev/turboism/pluginmanagement/RuntimePluginAutoUpdater.java
   - runtime/src/main/java/dev/turboism/task/FixedDelayTaskHandle.java
   - runtime/src/main/java/dev/turboism/task/RuntimeTaskCompletionDispatcher.java

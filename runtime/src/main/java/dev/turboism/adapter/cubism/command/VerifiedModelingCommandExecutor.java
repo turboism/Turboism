@@ -2,7 +2,6 @@ package dev.turboism.adapter.cubism.command;
 
 import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.Aliases;
 import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.RollbackFailed;
-import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.EditorCommandModelingVerificationManifest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -60,20 +59,10 @@ final class VerifiedModelingCommandExecutor implements VerifiedParameterizedComm
     }
 
     private EditorCommandResult canvasSetting(final EditorCanvasSettingsRequest request) {
+        support.requireModelingContextSelectors();
         support.requireResolvable(
-                Aliases.CANVAS_CURRENT_VIEW_CONTEXT,
-                Aliases.CANVAS_MODELING_VIEW,
-                Aliases.CANVAS_MODELING_DOC,
-                Aliases.CANVAS_EDIT_MODE,
-                Aliases.CANVAS_EDIT_MODE_MAIN,
-                Aliases.CANVAS_MODEL_SOURCE,
-                Aliases.CANVAS_CANVAS,
-                Aliases.CANVAS_MODEL,
-                Aliases.CANVAS_IS_EDITING,
                 Aliases.CANVAS_PIXEL_WIDTH,
                 Aliases.CANVAS_PIXEL_HEIGHT,
-                Aliases.CANVAS_UNDO_MANAGER,
-                Aliases.CANVAS_UNDO_POS,
                 Aliases.CANVAS_BEGIN_EDIT,
                 Aliases.CANVAS_SIMPLE_UNDO,
                 Aliases.CANVAS_GROUP_ADD,
@@ -85,10 +74,7 @@ final class VerifiedModelingCommandExecutor implements VerifiedParameterizedComm
                 Aliases.CANVAS_VECTOR2_ZERO,
                 Aliases.CANVAS_HANDLER,
                 Aliases.CANVAS_SCALE_WITH_ANCHOR,
-                Aliases.CANVAS_END_EDIT_DEFAULT,
-                Aliases.CANVAS_MARK_DIRTY,
-                Aliases.CANVAS_UNDO,
-                support.appInstanceAlias());
+                Aliases.CANVAS_MARK_DIRTY);
         final VerifiedMemberResolver resolver = support.resolver();
         final boolean rebuildInstances =
                 ReviewedHostArtifacts.reviewedCubismVersions().contains(resolver.cubismVersion());
@@ -99,7 +85,7 @@ final class VerifiedModelingCommandExecutor implements VerifiedParameterizedComm
         }
         if (rebuildInstances) editorModelResolver.bind("cubism.editor-model.model-source.update-instances");
         final VerifiedCommandSupport.ModelingContext context = support.openModelingContext();
-        if ((Boolean) resolver.invoke(Aliases.CANVAS_IS_EDITING, context.editMode())) {
+        if (support.isCanvasEditing(context.editMode())) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
         final int oldWidth = (Integer) resolver.invoke(Aliases.CANVAS_PIXEL_WIDTH, context.canvas());
@@ -117,7 +103,7 @@ final class VerifiedModelingCommandExecutor implements VerifiedParameterizedComm
             }
         } catch (RuntimeException | Error failure) {
             // @containment-exempt: rollback and readback unified in single boundary with fatal original preserved
-            try {
+            throw support.runCleanupOrThrow(failure, () -> {
                 support.rollbackEdit(context.editMode(), undoPosBefore);
                 if (rebuildInstances) {
                     editorModelResolver.invoke(
@@ -131,11 +117,7 @@ final class VerifiedModelingCommandExecutor implements VerifiedParameterizedComm
                                     + oldWidth + "x" + oldHeight,
                             null);
                 }
-            } catch (RuntimeException | Error rollbackFailure) {
-                // @containment-exempt: rollback failure merged with fatal prioritized before rethrow
-                throw FatalErrors.propagate(FatalErrors.mergeForCleanup(rollbackFailure, failure));
-            }
-            throw failure;
+            });
         }
         return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
     }
@@ -169,31 +151,18 @@ final class VerifiedModelingCommandExecutor implements VerifiedParameterizedComm
     }
 
     private EditorCommandResult resizeModelDocument(final EditorResizeModelRequest request) {
+        support.requireModelingContextSelectors();
         support.requireResolvable(
-                Aliases.CANVAS_CURRENT_VIEW_CONTEXT,
-                Aliases.CANVAS_MODELING_VIEW,
-                Aliases.CANVAS_MODELING_DOC,
-                Aliases.CANVAS_EDIT_MODE,
-                Aliases.CANVAS_EDIT_MODE_MAIN,
-                Aliases.CANVAS_MODEL_SOURCE,
-                Aliases.CANVAS_CANVAS,
-                Aliases.CANVAS_MODEL,
-                Aliases.CANVAS_IS_EDITING,
-                Aliases.CANVAS_UNDO_MANAGER,
-                Aliases.CANVAS_UNDO_POS,
                 Aliases.RESIZE_GUARD,
                 Aliases.RESIZE_GUARD_CURRENT,
                 Aliases.RESIZE_GUARD_ACTIVE,
                 Aliases.CANVAS_HANDLER,
                 Aliases.CANVAS_COMPLETE_PACK,
                 Aliases.RESIZE_SCALE_MODEL,
-                Aliases.CANVAS_MARK_DIRTY,
-                Aliases.CANVAS_UNDO,
-                Aliases.CANVAS_END_EDIT_DEFAULT,
-                support.appInstanceAlias());
+                Aliases.CANVAS_MARK_DIRTY);
         final VerifiedMemberResolver resolver = support.resolver();
         final VerifiedCommandSupport.ModelingContext context = support.openModelingContext();
-        if ((Boolean) resolver.invoke(Aliases.CANVAS_IS_EDITING, context.editMode())) {
+        if (support.isCanvasEditing(context.editMode())) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
         if (request.percent() == 100) {
@@ -222,15 +191,9 @@ final class VerifiedModelingCommandExecutor implements VerifiedParameterizedComm
                     null);
         } catch (RuntimeException | Error failure) {
             // @containment-exempt: rollback failure prioritized over ordinary failure, but fatal original preserved
-            try {
-                support.rollbackEdit(context.editMode(), undoPosBefore);
-            } catch (RuntimeException | Error rollbackFailure) {
-                // @containment-exempt: rollback failure merged with fatal prioritized before rethrow
-                throw FatalErrors.propagate(FatalErrors.mergeForCleanup(rollbackFailure, failure));
-            }
-            throw failure;
+            throw support.rollbackOrThrow(context.editMode(), undoPosBefore, failure);
         }
-        if ((Boolean) resolver.invoke(Aliases.CANVAS_IS_EDITING, context.editMode())) {
+        if (support.isCanvasEditing(context.editMode())) {
             support.rollbackEdit(context.editMode(), undoPosBefore);
             return new EditorCommandResult(EditorCommandResult.Status.FAILED, request.commandId());
         }
@@ -269,15 +232,11 @@ final class VerifiedModelingCommandExecutor implements VerifiedParameterizedComm
                 Aliases.MODELING_REFLECT_AXIS_BOTH,
                 Aliases.MODELING_UPDATE_MANAGER,
                 Aliases.MODELING_UPDATE_INSPECTOR);
+        support.requireModelingRollbackSelectors();
         support.requireResolvable(
                 Aliases.CANVAS_CURRENT_VIEW_CONTEXT,
                 Aliases.CANVAS_MODELING_VIEW,
                 Aliases.CANVAS_MODELING_DOC,
-                Aliases.CANVAS_IS_EDITING,
-                Aliases.CANVAS_UNDO_MANAGER,
-                Aliases.CANVAS_UNDO_POS,
-                Aliases.CANVAS_END_EDIT_DEFAULT,
-                Aliases.CANVAS_UNDO,
                 Aliases.CANVAS_MARK_DIRTY,
                 support.appInstanceAlias());
         final VerifiedMemberResolver resolver = support.resolver();
@@ -288,13 +247,11 @@ final class VerifiedModelingCommandExecutor implements VerifiedParameterizedComm
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
         final Object editMode = modeling.invoke(Aliases.MODELING_EDIT_MODE, document);
-        if (editMode == null || (Boolean) resolver.invoke(Aliases.CANVAS_IS_EDITING, editMode)) {
+        if (editMode == null || support.isCanvasEditing(editMode)) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
-        final Object selector = modeling.invoke(Aliases.MODELING_SELECTOR, editMode);
-        final List<?> selectedObjects =
-                selector == null ? null : (List<?>) modeling.invoke(Aliases.MODELING_SELECTED_OBJECTS, selector);
-        if (selectedObjects == null || selectedObjects.isEmpty()) {
+        final List<?> selectedObjects = support.selectedObjects(modeling, editMode);
+        if (selectedObjects.isEmpty()) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
         final String axisAlias =
@@ -309,22 +266,13 @@ final class VerifiedModelingCommandExecutor implements VerifiedParameterizedComm
             modeling.invoke(Aliases.MODELING_REFLECT, editMode, axisValue);
         } catch (RuntimeException | Error failure) {
             // @containment-exempt: rollback failure prioritized over ordinary failure, but fatal original preserved
-            try {
-                support.rollbackEdit(editMode, undoPosBefore);
-            } catch (RuntimeException | Error rollbackFailure) {
-                // @containment-exempt: rollback failure merged with fatal prioritized before rethrow
-                throw FatalErrors.propagate(FatalErrors.mergeForCleanup(rollbackFailure, failure));
-            }
-            throw failure;
+            throw support.rollbackOrThrow(editMode, undoPosBefore, failure);
         }
-        if ((Boolean) resolver.invoke(Aliases.CANVAS_IS_EDITING, editMode)) {
+        if (support.isCanvasEditing(editMode)) {
             support.rollbackEdit(editMode, undoPosBefore);
             return new EditorCommandResult(EditorCommandResult.Status.FAILED, request.commandId());
         }
-        final Object updateManager = modeling.invoke(Aliases.MODELING_UPDATE_MANAGER, app);
-        if (updateManager != null) {
-            modeling.invokeStatic(Aliases.MODELING_UPDATE_INSPECTOR, updateManager, 0, 1, null);
-        }
+        support.refreshModelingInspector(modeling, app);
         resolver.invoke(Aliases.CANVAS_MARK_DIRTY, document);
         return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
     }
