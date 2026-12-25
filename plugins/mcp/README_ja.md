@@ -390,6 +390,7 @@ url = "http://127.0.0.1:43123/mcp"
 
 ### 0.68.31
 
+- 新しい `NativeExpressionPoseService` の `UserFileHandle` 保存オーバーロード（`saveExpressionTo`、`savePoseTo`）を MCP SDK カバレッジ台帳（`mcp-sdk-coverage.json`）に登録しました。
 - BlendShape、Parameter Interpolation、Rotate3D、AutoYure、AutoFace、Parameter Controller の各 MCP ドメインで共通プリミティブと Wave 1 ネイティブ拡張ツール基盤を統合し、`McpParameterInterpolationDomain` のモデル未選択および上限超過エラーを `NO_ACTIVE_MODEL` / `BUDGET_EXCEEDED` に統一しました。
 
 ### 0.68.30

@@ -17,6 +17,7 @@ import dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService.PoseSn
 import dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService.PoseUpdateRequest;
 import dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService.ViewerWindowState;
 import dev.turboism.sdk.cubism.model.CubismModel;
+import dev.turboism.sdk.ui.UserFileHandle;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Proxy;
 import java.nio.file.Path;
@@ -60,14 +61,31 @@ final class NativeExpressionPoseServiceTest {
         assertThrows(
                 UnsupportedOperationException.class,
                 () -> service.saveExpressionTo("Smile", Path.of("/tmp/smile.exp3.json")));
+        assertThrows(UnsupportedOperationException.class, () -> service.saveExpressionTo("Smile", dummyHandle()));
         assertThrows(UnsupportedOperationException.class, service::pose);
         assertThrows(
                 UnsupportedOperationException.class,
                 () -> service.updatePose(new PoseUpdateRequest(true, 500, List.of())));
         assertThrows(UnsupportedOperationException.class, service::savePose);
         assertThrows(UnsupportedOperationException.class, () -> service.savePoseTo(Path.of("/tmp/model.pose3.json")));
+        assertThrows(UnsupportedOperationException.class, () -> service.savePoseTo(dummyHandle()));
         assertThrows(UnsupportedOperationException.class, () -> service.previewExpression("Smile"));
         assertThrows(UnsupportedOperationException.class, service::syncPosePreview);
+    }
+
+    @Test
+    void defaultUserFileHandleSaveMethodsFailClosed() {
+        final NativeExpressionPoseService defaultOnly = (NativeExpressionPoseService) Proxy.newProxyInstance(
+                NativeExpressionPoseService.class.getClassLoader(),
+                new Class<?>[] {NativeExpressionPoseService.class},
+                (proxy, method, args) -> {
+                    if (method.isDefault()) {
+                        return InvocationHandler.invokeDefault(proxy, method, args);
+                    }
+                    throw new AssertionError("Unexpected non-default call: " + method.getName());
+                });
+        assertThrows(UnsupportedOperationException.class, () -> defaultOnly.saveExpressionTo("Smile", dummyHandle()));
+        assertThrows(UnsupportedOperationException.class, () -> defaultOnly.savePoseTo(dummyHandle()));
     }
 
     @Test
@@ -163,5 +181,12 @@ final class NativeExpressionPoseServiceTest {
                     }
                     throw new AssertionError("Snapshot export must not fall back to CubismModel." + method.getName());
                 });
+    }
+
+    private static UserFileHandle dummyHandle() {
+        return (UserFileHandle) Proxy.newProxyInstance(
+                UserFileHandle.class.getClassLoader(),
+                new Class<?>[] {UserFileHandle.class},
+                (proxy, method, args) -> null);
     }
 }

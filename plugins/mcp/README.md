@@ -594,6 +594,7 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 
 ### 0.68.31
 
+- Register the new `NativeExpressionPoseService` `UserFileHandle` save-as overloads (`saveExpressionTo`, `savePoseTo`) in the MCP SDK coverage ledger (`mcp-sdk-coverage.json`).
 - Consolidate shared MCP domain primitives and Wave 1 native extension tool support across BlendShape, Parameter Interpolation, Rotate3D, AutoYure, AutoFace, and Parameter Controller domains, and align `McpParameterInterpolationDomain` error mapping so missing-model and budget failures report `NO_ACTIVE_MODEL` and `BUDGET_EXCEEDED`.
 
 ### 0.68.30

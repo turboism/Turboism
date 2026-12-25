@@ -1,6 +1,7 @@
 package dev.turboism.sdk.cubism.expressionpose;
 
 import dev.turboism.sdk.CubismEditor;
+import dev.turboism.sdk.ui.UserFileHandle;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
@@ -68,6 +69,19 @@ public interface NativeExpressionPoseService {
     ExpressionSnapshot saveExpressionTo(String expressionName, Path targetFile);
 
     /**
+     * Persists a native expression to an explicit target {@code .exp3.json} file using a
+     * capability-scoped {@link UserFileHandle}.
+     *
+     * @param expressionName the expression name
+     * @param targetFile destination write-mode user file handle
+     * @return refreshed expression snapshot after save
+     */
+    default ExpressionSnapshot saveExpressionTo(final String expressionName, final UserFileHandle targetFile) {
+        throw new UnsupportedOperationException(
+                "UserFileHandle-based saveExpressionTo is not supported by this provider.");
+    }
+
+    /**
      * Reads the native pose configuration loaded in the active Original Workflow project.
      *
      * @return immutable pose snapshot
@@ -97,6 +111,17 @@ public interface NativeExpressionPoseService {
      * @return refreshed pose snapshot after save
      */
     PoseSnapshot savePoseTo(Path targetFile);
+
+    /**
+     * Persists the native pose configuration to an explicit target {@code .pose3.json} file using
+     * a capability-scoped {@link UserFileHandle}.
+     *
+     * @param targetFile destination write-mode user file handle
+     * @return refreshed pose snapshot after save
+     */
+    default PoseSnapshot savePoseTo(final UserFileHandle targetFile) {
+        throw new UnsupportedOperationException("UserFileHandle-based savePoseTo is not supported by this provider.");
+    }
 
     /**
      * Switches the active expression displayed on the live {@code OWPreviewWidget} canvas.
@@ -542,6 +567,11 @@ public interface NativeExpressionPoseService {
         }
 
         @Override
+        public ExpressionSnapshot saveExpressionTo(final String expressionName, final UserFileHandle targetFile) {
+            throw new UnsupportedOperationException(MESSAGE);
+        }
+
+        @Override
         public PoseSnapshot pose() {
             throw new UnsupportedOperationException(MESSAGE);
         }
@@ -558,6 +588,11 @@ public interface NativeExpressionPoseService {
 
         @Override
         public PoseSnapshot savePoseTo(final Path targetFile) {
+            throw new UnsupportedOperationException(MESSAGE);
+        }
+
+        @Override
+        public PoseSnapshot savePoseTo(final UserFileHandle targetFile) {
             throw new UnsupportedOperationException(MESSAGE);
         }
 

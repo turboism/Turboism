@@ -13652,6 +13652,16 @@
     "supportedVersions": [ ],
     "reason": "Native Original Workflow Viewer expression/pose domain service (NativeExpressionPoseService) operates on live OWViewer window state outside MCP model-transaction boundaries."
   }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService#saveExpressionTo(Ljava/lang/String;Ldev/turboism/sdk/ui/UserFileHandle;)Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$ExpressionSnapshot;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "EXTERNAL_SIDE_EFFECT",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "Native Original Workflow Viewer expression/pose domain service (NativeExpressionPoseService) operates on live OWViewer window state outside MCP model-transaction boundaries."
+  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService#saveExpressionTo(Ljava/lang/String;Ljava/nio/file/Path;)Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$ExpressionSnapshot;",
     "classification": "EXCLUDED_WITH_REASON",
     "endpoint": "",
@@ -13663,6 +13673,16 @@
     "reason": "Native Original Workflow Viewer expression/pose domain service (NativeExpressionPoseService) operates on live OWViewer window state outside MCP model-transaction boundaries."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService#savePose()Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$PoseSnapshot;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "EXTERNAL_SIDE_EFFECT",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "Native Original Workflow Viewer expression/pose domain service (NativeExpressionPoseService) operates on live OWViewer window state outside MCP model-transaction boundaries."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService#savePoseTo(Ldev/turboism/sdk/ui/UserFileHandle;)Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$PoseSnapshot;",
     "classification": "EXCLUDED_WITH_REASON",
     "endpoint": "",
     "operation": "",
