@@ -10,8 +10,7 @@ final class EulaAcknowledgements {
     static final String VARIABLE_PREFIX = "turboism.eulaAcknowledgement.";
     static final String[] KEYS = {"independent", "license", "backup", "asIs"};
 
-    private EulaAcknowledgements() {
-    }
+    private EulaAcknowledgements() {}
 
     static void acceptAll(InstallData installData) {
         for (String key : KEYS) {
@@ -30,11 +29,7 @@ final class EulaAcknowledgements {
 
     static void writeRecord(InstallData installData, IXMLElement panelRoot) {
         for (String key : KEYS) {
-            addRecordEntry(
-                panelRoot,
-                key,
-                "true".equalsIgnoreCase(installData.getVariable(variable(key)))
-            );
+            addRecordEntry(panelRoot, key, "true".equalsIgnoreCase(installData.getVariable(variable(key))));
         }
     }
 
@@ -52,17 +47,14 @@ final class EulaAcknowledgements {
     }
 
     static void loadRequiredRecord(InstallData installData, IXMLElement panelRoot) {
-        final java.util.List<IXMLElement> entries =
-            panelRoot.getChildrenNamed("acknowledgement");
+        final java.util.List<IXMLElement> entries = panelRoot.getChildrenNamed("acknowledgement");
         if (panelRoot.getChildrenCount() != KEYS.length || entries.size() != KEYS.length) {
-            throw new IllegalStateException(
-                "Turboism EULA record must contain exactly four acknowledgements"
-            );
+            throw new IllegalStateException("Turboism EULA record must contain exactly four acknowledgements");
         }
         for (IXMLElement entry : entries) {
             if (entry.getAttributes().size() != 2
-                || entry.getAttribute("id") == null
-                || entry.getAttribute("accepted") == null) {
+                    || entry.getAttribute("id") == null
+                    || entry.getAttribute("accepted") == null) {
                 throw new IllegalStateException("Turboism EULA acknowledgement record is malformed");
             }
         }
@@ -76,9 +68,7 @@ final class EulaAcknowledgements {
                 }
             }
             if (matches != 1 || !accepted) {
-                throw new IllegalStateException(
-                    "Missing or invalid Turboism EULA acknowledgement: " + key
-                );
+                throw new IllegalStateException("Missing or invalid Turboism EULA acknowledgement: " + key);
             }
         }
         acceptAll(installData);

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Unit tests for scripts/test/check_suppress_warnings.py."""
+
 from __future__ import annotations
 
 import subprocess
@@ -39,7 +40,7 @@ class Sample {
         self.assertEqual(findings, [])
 
     def test_detects_inline_and_preceding_rationales(self) -> None:
-        source = '''
+        source = """
 package dev.example;
 
 class Sample {
@@ -62,7 +63,7 @@ class Sample {
     @java.lang.SuppressWarnings("cast")
     void e() {}
 }
-'''
+"""
         findings = checker.scan_java_text("sdk/src/main/java/dev/example/Sample.java", source)
         self.assertEqual(len(findings), 5)
         self.assertEqual([f.has_rationale for f in findings], [True, True, True, False, False])

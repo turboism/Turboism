@@ -1,4 +1,5 @@
 """Canonical SDK API record identity helpers."""
+
 from __future__ import annotations
 
 from sdk_api_baseline_common import BaselineError

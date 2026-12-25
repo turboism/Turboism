@@ -6,6 +6,7 @@ Two regression axes matter here:
 * a translated README is no longer rejected for translated wording, merged or
   reordered sections, or a missing changelog entry.
 """
+
 import importlib.util
 from pathlib import Path
 import sys
@@ -14,7 +15,9 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
-spec = importlib.util.spec_from_file_location("readme_check", ROOT / "scripts/test/check_official_plugin_readmes.py")
+spec = importlib.util.spec_from_file_location(
+    "readme_check", ROOT / "scripts/test/check_official_plugin_readmes.py"
+)
 CHECK = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(CHECK)
 
@@ -101,21 +104,29 @@ class DocumentedVersionTest(unittest.TestCase):
 class LocalizedReadmeTest(unittest.TestCase):
     def test_missing_translation_is_not_an_error(self):
         with ModuleFixture() as module:
-            self.assertEqual(CHECK.validate_localized_readme(module, "README_zh.md", DESCRIPTOR), [])
+            self.assertEqual(
+                CHECK.validate_localized_readme(module, "README_zh.md", DESCRIPTOR), []
+            )
 
     def test_reordered_or_merged_sections_are_accepted(self):
         # The old gate failed this file: translated headings were matched by rigid
         # regexes and had to appear in the English section order.
         with ModuleFixture(README_zh__md=TRANSLATED) as module:
-            self.assertEqual(CHECK.validate_localized_readme(module, "README_zh.md", DESCRIPTOR), [])
+            self.assertEqual(
+                CHECK.validate_localized_readme(module, "README_zh.md", DESCRIPTOR), []
+            )
 
     def test_translation_may_reuse_the_full_front_matter(self):
         with ModuleFixture(README_ja__md=TRANSLATED_FRONT_MATTER) as module:
-            self.assertEqual(CHECK.validate_localized_readme(module, "README_ja.md", DESCRIPTOR), [])
+            self.assertEqual(
+                CHECK.validate_localized_readme(module, "README_ja.md", DESCRIPTOR), []
+            )
 
     def test_translation_may_omit_front_matter_entirely(self):
         with ModuleFixture(README_ko__md=TRANSLATED) as module:
-            self.assertEqual(CHECK.validate_localized_readme(module, "README_ko.md", DESCRIPTOR), [])
+            self.assertEqual(
+                CHECK.validate_localized_readme(module, "README_ko.md", DESCRIPTOR), []
+            )
 
     def test_translation_may_not_document_a_newer_version(self):
         text = TRANSLATED_FRONT_MATTER.replace("version: 0.68.2", "version: 0.69.0")
@@ -124,7 +135,9 @@ class LocalizedReadmeTest(unittest.TestCase):
         self.assertTrue(any("expected descriptor" in error for error in errors), errors)
 
     def test_translation_must_match_plugin_id_when_it_declares_one(self):
-        text = TRANSLATED_FRONT_MATTER.replace("dev.turboism.plugin.demo", "dev.turboism.plugin.other")
+        text = TRANSLATED_FRONT_MATTER.replace(
+            "dev.turboism.plugin.demo", "dev.turboism.plugin.other"
+        )
         with ModuleFixture(README_zh__md=text) as module:
             errors = CHECK.validate_localized_readme(module, "README_zh.md", DESCRIPTOR)
         self.assertTrue(any("pluginId" in error for error in errors), errors)

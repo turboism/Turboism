@@ -1,4 +1,5 @@
 """Publish staged Plugin Directory candidates with the framework release of the same source."""
+
 from __future__ import annotations
 
 import time
@@ -38,20 +39,39 @@ def market_artifact_name(source_sha: str, run_id: str, attempt: int) -> str:
 def publication_command(run_id: str, attempt: int, source_sha: str) -> list[str]:
     """Protected publisher invocation that publishes the Plugin Directory catalog only."""
     return [
-        "gh", "workflow", "run", PUBLISHER_WORKFLOW,
-        "--repo", REPOSITORY,
-        "--ref", MAIN_BRANCH,
-        "-f", "candidate_run_id=" + str(run_id),
-        "-f", "candidate_run_attempt=" + str(attempt),
-        "-f", "source_sha=" + source_sha,
-        "-f", "confirmation=publish-github-only:" + source_sha,
-        "-f", "framework_publish=" + FRAMEWORK_PUBLISH_NONE,
+        "gh",
+        "workflow",
+        "run",
+        PUBLISHER_WORKFLOW,
+        "--repo",
+        REPOSITORY,
+        "--ref",
+        MAIN_BRANCH,
+        "-f",
+        "candidate_run_id=" + str(run_id),
+        "-f",
+        "candidate_run_attempt=" + str(attempt),
+        "-f",
+        "source_sha=" + source_sha,
+        "-f",
+        "confirmation=publish-github-only:" + source_sha,
+        "-f",
+        "framework_publish=" + FRAMEWORK_PUBLISH_NONE,
     ]
 
 
 def candidate_command() -> list[str]:
     """Plugin candidate invocation for a source commit that has none yet."""
-    return ["gh", "workflow", "run", PLUGIN_WORKFLOW_FILE, "--repo", REPOSITORY, "--ref", MAIN_BRANCH]
+    return [
+        "gh",
+        "workflow",
+        "run",
+        PLUGIN_WORKFLOW_FILE,
+        "--repo",
+        REPOSITORY,
+        "--ref",
+        MAIN_BRANCH,
+    ]
 
 
 def _poll_delay(clock: Clock, deadline: float) -> float:

@@ -5,6 +5,7 @@ POSIX-only primitives are imported defensively so importing this module never
 fails on a host that cannot provide them; every guarded path keeps the exact
 Linux behaviour it had before.
 """
+
 from __future__ import annotations
 
 import contextlib
@@ -32,7 +33,9 @@ RUNNING = frozenset({"starting", "running"})
 # Version-scoped slots: catalogued resource names and the ones that still
 # serialize the whole host. display-input is per-job (private Xvfb), host-slot
 # is per-version; performance-host/interactive-desktop remain global.
-KNOWN_RESOURCES = frozenset({"host-slot", "display-input", "performance-host", "interactive-desktop"})
+KNOWN_RESOURCES = frozenset(
+    {"host-slot", "display-input", "performance-host", "interactive-desktop"}
+)
 GLOBAL_RESOURCES = frozenset({"performance-host", "interactive-desktop"})
 # Descriptors prepared before per-job admission existed must run on the legacy
 # admission.lock protocol; queueProtocol 2 snapshots accept admission-<job>.lock.
@@ -43,18 +46,22 @@ XVFB_DISPLAYS = range(10, 30)
 X11_SOCKET_DIR = "/tmp/.X11-unix"
 
 READ_ONLY_CONNECT_TIMEOUT_SECONDS = 0.0
-_READ_LOCK_RESULT_CODES = frozenset({
-    getattr(sqlite3, "SQLITE_BUSY", 5),
-    getattr(sqlite3, "SQLITE_LOCKED", 6),
-    getattr(sqlite3, "SQLITE_PROTOCOL", 15),
-})
-_READ_LOCK_MESSAGES = frozenset({
-    "database is busy",
-    "database is locked",
-    "database schema is locked",
-    "database table is locked",
-    "locking protocol",
-})
+_READ_LOCK_RESULT_CODES = frozenset(
+    {
+        getattr(sqlite3, "SQLITE_BUSY", 5),
+        getattr(sqlite3, "SQLITE_LOCKED", 6),
+        getattr(sqlite3, "SQLITE_PROTOCOL", 15),
+    }
+)
+_READ_LOCK_MESSAGES = frozenset(
+    {
+        "database is busy",
+        "database is locked",
+        "database schema is locked",
+        "database table is locked",
+        "locking protocol",
+    }
+)
 # An administrative registration is terminal for scheduling but is never a
 # verification outcome; TERMINAL stays limited to validated terminal states.
 ADMINISTRATIVE_STATE = "abandoned"
@@ -150,9 +157,12 @@ def process_identity(pid: int) -> dict[str, Any] | None:
         fields = (base / "stat").read_text().rsplit(")", 1)[1].split()
         if fields[0] == "Z":
             return None
-        return {"pid": pid, "startTicks": int(fields[19]),
-                "bootId": Path("/proc/sys/kernel/random/boot_id").read_text().strip(),
-                "uid": base.stat().st_uid}
+        return {
+            "pid": pid,
+            "startTicks": int(fields[19]),
+            "bootId": Path("/proc/sys/kernel/random/boot_id").read_text().strip(),
+            "uid": base.stat().st_uid,
+        }
     except (FileNotFoundError, ProcessLookupError):
         return None
 
@@ -219,8 +229,12 @@ def _windows_process_identity(pid: int) -> dict[str, Any] | None:
             ctypes.byref(user_time),
         ):
             return None
-        return {"pid": int(pid), "startTicks": _filetime_value(created),
-                "bootId": "windows", "uid": 0}
+        return {
+            "pid": int(pid),
+            "startTicks": _filetime_value(created),
+            "bootId": "windows",
+            "uid": 0,
+        }
     finally:
         kernel32.CloseHandle(handle)
 
@@ -281,7 +295,9 @@ def _lock_fd(fd: int, *, exclusive: bool) -> None:
 @contextlib.contextmanager
 def storage_lock(root: Path, *, exclusive: bool = False) -> Iterator[None]:
     """Readers prepare/submit concurrently; collection needs an idle storage domain."""
-    fd = os.open(root / "storage.lock", os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0), 0o600)
+    fd = os.open(
+        root / "storage.lock", os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0), 0o600
+    )
     try:
         info = os.fstat(fd)
         if not stat.S_ISREG(info.st_mode):

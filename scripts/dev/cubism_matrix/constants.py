@@ -1,4 +1,5 @@
 """Constants, paths, versions, and obfuscation variant tables for cubism_version_matrix."""
+
 from __future__ import annotations
 
 import json
@@ -13,6 +14,7 @@ from turboism_dev.versions import cubism_version_key
 ROOT = repo_root()
 version_key = cubism_version_key
 REVIEWED_RELEASES = ROOT / "compatibility/cubism/reviewed-releases.json"
+
 
 def cubism_ref_dir() -> Path:
     """Locate cubism-ref/ — it lives in the primary checkout, not worktrees."""
@@ -109,9 +111,7 @@ MEMBER_VARIANTS = {
         ("cubism.ui-main-toolbar.main-frame-view.home-button", version): {
             "descriptor": "()Lcom/live2d/ui/control/CButton;",
         }
-        for version in (
-            "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06"
-        )
+        for version in ("5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06")
     },
     # GEditableMesh2#getGlIndices$default exists on every reviewed jar, but the
     # Kotlin default-args marker class is com/live2d/util/h/a on 5.0.00-5.0.02
@@ -258,47 +258,47 @@ def _editor_variants() -> dict:
             descriptor="()Lcom/live2d/cubism/view/palette/parameter/ui/RowLayoutVBox;",
         )
         add(
-            'cubism.editor-model.parameter-single-row.slider',
+            "cubism.editor-model.parameter-single-row.slider",
             f"cubism.mapping.v{tag}.editor_model.method.parameter_single_row_slider",
-            ownerInternalName='com/live2d/cubism/view/palette/parameter/ui/SingleParameterRowWidget',
-            memberName='getSliderFloat',
-            descriptor='()Lcom/live2d/ui/control/CSlidableFloat;',
+            ownerInternalName="com/live2d/cubism/view/palette/parameter/ui/SingleParameterRowWidget",
+            memberName="getSliderFloat",
+            descriptor="()Lcom/live2d/ui/control/CSlidableFloat;",
             requiredAccessFlags=1,
             forbiddenAccessFlags=8,
         )
         add(
-            'cubism.editor-model.parameter-single-row.paint',
+            "cubism.editor-model.parameter-single-row.paint",
             f"cubism.mapping.v{tag}.editor_model.field.parameter_single_row_paint",
-            ownerInternalName='com/live2d/cubism/view/palette/parameter/ui/SingleParameterRowWidget',
-            memberName='paintComp',
-            descriptor='Lcom/live2d/ui/control/CCustomPaintComponent;',
+            ownerInternalName="com/live2d/cubism/view/palette/parameter/ui/SingleParameterRowWidget",
+            memberName="paintComp",
+            descriptor="Lcom/live2d/ui/control/CCustomPaintComponent;",
             requiredAccessFlags=2,
             forbiddenAccessFlags=8,
         )
         add(
-            'cubism.editor-model.parameter-double-row.slider',
+            "cubism.editor-model.parameter-double-row.slider",
             f"cubism.mapping.v{tag}.editor_model.method.parameter_double_row_slider",
-            ownerInternalName='com/live2d/cubism/view/palette/parameter/ui/DoubleParameterRowWidget',
-            memberName='getSliderFloat',
-            descriptor='()Lcom/live2d/ui/control/CSlidableFloat;',
+            ownerInternalName="com/live2d/cubism/view/palette/parameter/ui/DoubleParameterRowWidget",
+            memberName="getSliderFloat",
+            descriptor="()Lcom/live2d/ui/control/CSlidableFloat;",
             requiredAccessFlags=1,
             forbiddenAccessFlags=8,
         )
         add(
-            'cubism.editor-model.parameter-double-row.paint',
+            "cubism.editor-model.parameter-double-row.paint",
             f"cubism.mapping.v{tag}.editor_model.field.parameter_double_row_paint",
-            ownerInternalName='com/live2d/cubism/view/palette/parameter/ui/DoubleParameterRowWidget',
-            memberName='paintComp',
-            descriptor='Lcom/live2d/ui/control/CCustomPaintComponent;',
+            ownerInternalName="com/live2d/cubism/view/palette/parameter/ui/DoubleParameterRowWidget",
+            memberName="paintComp",
+            descriptor="Lcom/live2d/ui/control/CCustomPaintComponent;",
             requiredAccessFlags=2,
             forbiddenAccessFlags=8,
         )
         add(
-            'cubism.editor-model.parameter-double-row.secondary-slider',
+            "cubism.editor-model.parameter-double-row.secondary-slider",
             f"cubism.mapping.v{tag}.editor_model.method.parameter_double_row_secondary_slider",
-            ownerInternalName='com/live2d/cubism/view/palette/parameter/ui/DoubleParameterRowWidget',
-            memberName='getSliderFloatSec',
-            descriptor='()Lcom/live2d/ui/control/CSlidableFloat;',
+            ownerInternalName="com/live2d/cubism/view/palette/parameter/ui/DoubleParameterRowWidget",
+            memberName="getSliderFloatSec",
+            descriptor="()Lcom/live2d/ui/control/CSlidableFloat;",
             requiredAccessFlags=1,
             forbiddenAccessFlags=8,
         )
@@ -482,9 +482,7 @@ CATALOG_SLICES = (
 SLICE_OF = {name: name for name in CATALOG_SLICES}
 
 FAMILY_JSON = ROOT / "scripts/verification-sources/families"
-TEMPLATE_DIR = (
-    ROOT / "scripts/verification-sources/templates/dev/turboism/mapping/verification"
-)
+TEMPLATE_DIR = ROOT / "scripts/verification-sources/templates/dev/turboism/mapping/verification"
 
 TYPE_TOKEN = re.compile(r"L([^;]+);")
 MAPPING_ID_VERSION = re.compile(r"(cubism\.mapping\.)v([0-9_]+)\.")

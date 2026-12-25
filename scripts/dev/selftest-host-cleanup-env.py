@@ -55,14 +55,18 @@ class CleanupEnvMergeTest(unittest.TestCase):
         golden.mkdir()
         self.write_env(f"{GOLDEN_KEY}={golden}\n")
         env = cleanup.resolve_env(self.env_file, {})
-        self.assertEqual((Path(golden).resolve(),), SafetyContext.create(self.repo, env).golden_prefixes)
+        self.assertEqual(
+            (Path(golden).resolve(),), SafetyContext.create(self.repo, env).golden_prefixes
+        )
 
     def test_process_environment_only_value_is_used(self) -> None:
         golden = self.root / "process-golden"
         golden.mkdir()
         self.write_env("")
         env = cleanup.resolve_env(self.env_file, {GOLDEN_KEY: str(golden)})
-        self.assertEqual((Path(golden).resolve(),), SafetyContext.create(self.repo, env).golden_prefixes)
+        self.assertEqual(
+            (Path(golden).resolve(),), SafetyContext.create(self.repo, env).golden_prefixes
+        )
 
     def test_process_environment_wins_for_shared_keys(self) -> None:
         from_env = self.root / "from-dotenv"
@@ -136,7 +140,9 @@ class CleanupEnvMergeTest(unittest.TestCase):
         (golden / "pfx").mkdir(parents=True)
         self.write_env(f"{GOLDEN_KEY}={golden}\n")
         for blank in ("", "  "):
-            context = SafetyContext.create(self.repo, cleanup.resolve_env(self.env_file, {GOLDEN_KEY: blank}))
+            context = SafetyContext.create(
+                self.repo, cleanup.resolve_env(self.env_file, {GOLDEN_KEY: blank})
+            )
             with self.assertRaises(SecurityError, msg=repr(blank)):
                 context.assert_safe_to_delete(golden / "pfx")
 

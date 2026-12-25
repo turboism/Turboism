@@ -1,4 +1,5 @@
 """Opt-in image diagnostic reports: strict admission without changing v1 evidence."""
+
 import copy
 import importlib.util
 import json
@@ -26,13 +27,28 @@ class ImagePerformanceProbeTest(unittest.TestCase):
             "cubismVersion": VERIFIER.CUBISM_VERSION,
             "artifactSha256": VERIFIER.ARTIFACT_SHA256,
             "scenario": "images",
-            "capture": {"startEpochMs": 1_700_000_000_000, "endEpochMs": 1_700_000_030_000,
-                        "dropped": 0, "failures": 0},
+            "capture": {
+                "startEpochMs": 1_700_000_000_000,
+                "endEpochMs": 1_700_000_030_000,
+                "dropped": 0,
+                "failures": 0,
+            },
             "measurement": dict(VERIFIER.IMAGE_MEASUREMENT),
-            "metrics": {name: {"calls": 1, "sampled": 1, "totalNanos": 10, "maxNanos": 10,
-                               "latency": {"samples": 1, "p50UpperBoundNanos": 15,
-                                           "p95UpperBoundNanos": 15, "p99UpperBoundNanos": 15}}
-                        for name in names},
+            "metrics": {
+                name: {
+                    "calls": 1,
+                    "sampled": 1,
+                    "totalNanos": 10,
+                    "maxNanos": 10,
+                    "latency": {
+                        "samples": 1,
+                        "p50UpperBoundNanos": 15,
+                        "p95UpperBoundNanos": 15,
+                        "p99UpperBoundNanos": 15,
+                    },
+                }
+                for name in names
+            },
             "writtenAt": "2026-09-05T10:00:00Z",
         }
 
@@ -40,10 +56,14 @@ class ImagePerformanceProbeTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "report.json"
             path.write_text(json.dumps(report), encoding="utf-8")
-            VERIFIER.validate_report(path, "images", {
-                "scenario_start_epoch_ms": 1_700_000_000_000,
-                "scenario_end_epoch_ms": 1_700_000_030_000,
-            })
+            VERIFIER.validate_report(
+                path,
+                "images",
+                {
+                    "scenario_start_epoch_ms": 1_700_000_000_000,
+                    "scenario_end_epoch_ms": 1_700_000_030_000,
+                },
+            )
 
     def test_legacy_evidence_validation_remains_compatible(self):
         VERIFIER.self_test()
@@ -65,9 +85,13 @@ class ImagePerformanceProbeTest(unittest.TestCase):
                 self.validate(report)
 
     def test_rejects_incomplete_and_invalid_percentile_samples(self):
-        for field, value in (("samples", 0), ("samples", True),
-                             ("p95UpperBoundNanos", 16), ("p99UpperBoundNanos", 31),
-                             ("p50UpperBoundNanos", -1)):
+        for field, value in (
+            ("samples", 0),
+            ("samples", True),
+            ("p95UpperBoundNanos", 16),
+            ("p99UpperBoundNanos", 31),
+            ("p50UpperBoundNanos", -1),
+        ):
             report = self.report()
             report["metrics"]["imageDecode"]["latency"][field] = value
             with self.subTest(field=field, value=value), self.assertRaises(VERIFIER.AdmissionError):
@@ -76,7 +100,10 @@ class ImagePerformanceProbeTest(unittest.TestCase):
     def test_rejects_calls_without_the_required_timing_samples(self):
         report = self.report()
         report["metrics"]["imageDecode"] = {
-            "calls": 1, "sampled": 0, "totalNanos": 0, "maxNanos": 0,
+            "calls": 1,
+            "sampled": 0,
+            "totalNanos": 0,
+            "maxNanos": 0,
             "latency": dict.fromkeys(VERIFIER.LATENCY_FIELDS, 0),
         }
         with self.assertRaises(VERIFIER.AdmissionError):
@@ -86,7 +113,10 @@ class ImagePerformanceProbeTest(unittest.TestCase):
         report = self.report()
         for name in VERIFIER.IMAGE_METRICS:
             report["metrics"][name] = {
-                "calls": 0, "sampled": 0, "totalNanos": 0, "maxNanos": 0,
+                "calls": 0,
+                "sampled": 0,
+                "totalNanos": 0,
+                "maxNanos": 0,
                 "latency": dict.fromkeys(VERIFIER.LATENCY_FIELDS, 0),
             }
         with self.assertRaises(VERIFIER.AdmissionError):
@@ -95,12 +125,24 @@ class ImagePerformanceProbeTest(unittest.TestCase):
     def test_requires_image_selector_restoration_evidence(self):
         selectors = VERIFIER.SELECTORS + VERIFIER.IMAGE_SELECTORS
         manifest = {
-            "format": VERIFIER.ROLLBACK_FORMAT, "schemaVersion": 1,
-            "cubismVersion": VERIFIER.CUBISM_VERSION, "artifactSha256": VERIFIER.ARTIFACT_SHA256,
-            "runId": "images-01", "variant": "on", "scenario": "images",
+            "format": VERIFIER.ROLLBACK_FORMAT,
+            "schemaVersion": 1,
+            "cubismVersion": VERIFIER.CUBISM_VERSION,
+            "artifactSha256": VERIFIER.ARTIFACT_SHA256,
+            "runId": "images-01",
+            "variant": "on",
+            "scenario": "images",
             "owners": sorted({entry[0] for entry in selectors}),
-            "selectors": [{"owner": owner, "method": method, "descriptor": descriptor,
-                           "metric": metric, "matches": 1} for owner, method, descriptor, metric in selectors],
+            "selectors": [
+                {
+                    "owner": owner,
+                    "method": method,
+                    "descriptor": descriptor,
+                    "metric": metric,
+                    "matches": 1,
+                }
+                for owner, method, descriptor, metric in selectors
+            ],
         }
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "rollback.json"
@@ -117,8 +159,7 @@ class ProbeTaskDirectoryDigestTest(unittest.TestCase):
     """The runner executes the verifier from a flat task directory, outside the repository tree."""
 
     PREVIEW = Path(__file__).resolve().parents[1] / "preview"
-    TABLE = (Path(__file__).resolve().parents[2]
-            / "compatibility/cubism/reviewed-releases.json")
+    TABLE = Path(__file__).resolve().parents[2] / "compatibility/cubism/reviewed-releases.json"
 
     def stage(self, directory, table=True):
         shutil.copy(self.PREVIEW / "verify-cubism-performance-probe.py", directory)
@@ -127,8 +168,15 @@ class ProbeTaskDirectoryDigestTest(unittest.TestCase):
             shutil.copy(self.TABLE, directory)
 
     def run_self_test(self, directory):
-        return subprocess.run([sys.executable, str(Path(directory) / "verify-cubism-performance-probe.py"),
-                               "--self-test"], capture_output=True, text=True)
+        return subprocess.run(
+            [
+                sys.executable,
+                str(Path(directory) / "verify-cubism-performance-probe.py"),
+                "--self-test",
+            ],
+            capture_output=True,
+            text=True,
+        )
 
     def test_verifier_resolves_digest_from_flat_task_directory(self):
         with tempfile.TemporaryDirectory() as directory:

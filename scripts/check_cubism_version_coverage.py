@@ -25,6 +25,7 @@ are available via ``--cubism-ref``, ``TURBOISM_CUBISM_REF``, or ``<repo>/cubism-
 Usage:
     check_cubism_version_coverage.py [repo-root] [--cubism-ref DIR] [--require-jars]
 """
+
 from __future__ import annotations
 
 import argparse
@@ -159,7 +160,9 @@ def verify_jars_against_records(
     selectors_checked = 0
 
     try:
-        for version, release in sorted(releases.items(), key=lambda item: cubism_version_key(item[0])):
+        for version, release in sorted(
+            releases.items(), key=lambda item: cubism_version_key(item[0])
+        ):
             artifact = release.get("artifact") or {}
             jar_name = artifact.get("name", "Live2D_Cubism.jar")
             jar_path = cubism_ref / version / jar_name
@@ -270,7 +273,9 @@ def check_cubism_version_coverage(
             continue
         declared_releases = source.get("releases")
         if not isinstance(declared_releases, dict) or not declared_releases:
-            failures.append(f"{VERIFICATION_SRC_RELATIVE}/{path.name}: missing or empty 'releases' map")
+            failures.append(
+                f"{VERIFICATION_SRC_RELATIVE}/{path.name}: missing or empty 'releases' map"
+            )
             continue
 
         unknown_versions = sorted(set(declared_releases) - reviewed_set, key=cubism_version_key)
@@ -280,8 +285,14 @@ def check_cubism_version_coverage(
                 f"{RELEASES_RELATIVE}: {', '.join(unknown_versions)}"
             )
 
-        for ver, meta in sorted(declared_releases.items(), key=lambda item: cubism_version_key(item[0])):
-            if not isinstance(meta, dict) or not isinstance(meta.get("verifiedAt"), str) or not meta["verifiedAt"].strip():
+        for ver, meta in sorted(
+            declared_releases.items(), key=lambda item: cubism_version_key(item[0])
+        ):
+            if (
+                not isinstance(meta, dict)
+                or not isinstance(meta.get("verifiedAt"), str)
+                or not meta["verifiedAt"].strip()
+            ):
                 failures.append(
                     f"{VERIFICATION_SRC_RELATIVE}/{path.name}: release {ver} is missing a verifiedAt timestamp"
                 )
@@ -346,7 +357,9 @@ def check_cubism_version_coverage(
             try:
                 records = materialize_family(source, releases_by_version)
             except (ValueError, KeyError, TypeError) as exc:
-                failures.append(f"{VERIFICATION_SRC_RELATIVE}/{path.name}: materialization failed: {exc}")
+                failures.append(
+                    f"{VERIFICATION_SRC_RELATIVE}/{path.name}: materialization failed: {exc}"
+                )
                 continue
             for rec_name, raw in records.items():
                 materialized_records[rec_name] = raw

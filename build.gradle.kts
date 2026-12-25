@@ -15,6 +15,28 @@ plugins {
 }
 
 spotless {
+    java {
+        target(
+            "packaging/java-installer/**/*.java",
+            "scripts/SdkApiRefs.java",
+            "scripts/sdk-api/**/*.java",
+            "scripts/test/**/*.java",
+            "testing/host-validation/**/*.java",
+            "plugins/turbo-mesh/prototypes/**/*.java",
+        )
+        targetExclude("**/build/**")
+        palantirJavaFormat(libs.versions.palantirJavaFormat.get())
+        removeUnusedImports()
+    }
+    format(
+        "javaVerificationTemplates",
+        com.diffplug.gradle.spotless.JavaExtension::class.java,
+    ) {
+        target("scripts/verification-sources/templates/**/*.java")
+        palantirJavaFormat(libs.versions.palantirJavaFormat.get())
+        // Keep template imports intact: files contain "${record:...}" placeholders
+        // materialized into generated verification sources.
+    }
     kotlinGradle {
         target("*.gradle.kts", "gradle/**/*.gradle.kts", "packaging/**/*.gradle.kts")
         ktfmt(libs.versions.ktfmt.get()).kotlinlangStyle()

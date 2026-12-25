@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Unit and integration tests for Java and Python SDK API backward-compatibility checks."""
+
 from __future__ import annotations
 
 import io
@@ -173,7 +174,9 @@ public sealed interface Event permits Event.Opened, Event.Closed {
         self.assertEqual(violations, [])
 
     def test_removing_public_type_fails(self) -> None:
-        violations = self._check_variant("remove-type", {"dev/turboism/sdk/ConcreteTool.java": None})
+        violations = self._check_variant(
+            "remove-type", {"dev/turboism/sdk/ConcreteTool.java": None}
+        )
         codes = {v.code for v in violations}
         self.assertIn("JAVA_TYPE_REMOVED", codes)
         self.assertIn("@Deprecated", violations[0].remediation)
@@ -507,14 +510,16 @@ class Point:
             out = io.StringIO()
             err = io.StringIO()
             with redirect_stdout(out), redirect_stderr(err):
-                rc = compat_cli_main([
-                    "check",
-                    "--no-git",
-                    "--python-sdk-dir",
-                    str(pkg),
-                    "--python-snapshot",
-                    str(baseline_json),
-                ])
+                rc = compat_cli_main(
+                    [
+                        "check",
+                        "--no-git",
+                        "--python-sdk-dir",
+                        str(pkg),
+                        "--python-snapshot",
+                        str(baseline_json),
+                    ]
+                )
             self.assertEqual(rc, 0, err.getvalue())
             self.assertIn("passed", out.getvalue())
 
@@ -530,14 +535,16 @@ class Point:
             out2 = io.StringIO()
             err2 = io.StringIO()
             with redirect_stdout(out2), redirect_stderr(err2):
-                rc2 = compat_cli_main([
-                    "check",
-                    "--no-git",
-                    "--python-sdk-dir",
-                    str(pkg),
-                    "--python-snapshot",
-                    str(baseline_json),
-                ])
+                rc2 = compat_cli_main(
+                    [
+                        "check",
+                        "--no-git",
+                        "--python-sdk-dir",
+                        str(pkg),
+                        "--python-snapshot",
+                        str(baseline_json),
+                    ]
+                )
             self.assertEqual(rc2, 1)
             self.assertIn("PY_METHOD_REMOVED", err2.getvalue())
             self.assertIn("turboism.Alpha.ping", err2.getvalue())
@@ -640,7 +647,9 @@ class BackupArtifactHandle:
         violations = check_python_compatibility(base_backup, unrelated_method_changed)
         self.assertEqual(len(violations), 1)
         self.assertEqual(violations[0].code, "PY_METHOD_SIGNATURE_CHANGED")
-        self.assertEqual(violations[0].symbol, "turboism.cubism.backup.BackupArtifactHandle.raw_bytes")
+        self.assertEqual(
+            violations[0].symbol, "turboism.cubism.backup.BackupArtifactHandle.raw_bytes"
+        )
 
         wrong_target_type = extract_python_module_from_source(
             "turboism.cubism.backup",
@@ -654,7 +663,9 @@ class BackupArtifactHandle:
         wrong_violations = check_python_compatibility(base_backup, wrong_target_type)
         self.assertEqual(len(wrong_violations), 1)
         self.assertEqual(wrong_violations[0].code, "PY_METHOD_SIGNATURE_CHANGED")
-        self.assertEqual(wrong_violations[0].symbol, "turboism.cubism.backup.BackupArtifactHandle.open_stream")
+        self.assertEqual(
+            wrong_violations[0].symbol, "turboism.cubism.backup.BackupArtifactHandle.open_stream"
+        )
 
     def test_stale_pyi_stub_cannot_mask_removed_runtime_symbols(self) -> None:
         with tempfile.TemporaryDirectory() as raw_tmp:
@@ -844,37 +855,43 @@ class Color:
             out_missing = io.StringIO()
             err_missing = io.StringIO()
             with redirect_stdout(out_missing), redirect_stderr(err_missing):
-                rc_missing = compat_cli_main([
-                    "verify-python-current",
-                    "--python-sdk-dir",
-                    str(pkg),
-                    "--current",
-                    str(snapshot),
-                ])
+                rc_missing = compat_cli_main(
+                    [
+                        "verify-python-current",
+                        "--python-sdk-dir",
+                        str(pkg),
+                        "--current",
+                        str(snapshot),
+                    ]
+                )
             self.assertEqual(rc_missing, 1)
             self.assertIn("updatePythonSdkApiCurrent", err_missing.getvalue())
 
             # Dump snapshot, then verify exact match exits 0.
             with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
-                rc_dump = compat_cli_main([
-                    "dump-python",
-                    "--python-sdk-dir",
-                    str(pkg),
-                    "--output",
-                    str(snapshot),
-                ])
+                rc_dump = compat_cli_main(
+                    [
+                        "dump-python",
+                        "--python-sdk-dir",
+                        str(pkg),
+                        "--output",
+                        str(snapshot),
+                    ]
+                )
             self.assertEqual(rc_dump, 0)
 
             out_ok = io.StringIO()
             err_ok = io.StringIO()
             with redirect_stdout(out_ok), redirect_stderr(err_ok):
-                rc_ok = compat_cli_main([
-                    "verify-python-current",
-                    "--python-sdk-dir",
-                    str(pkg),
-                    "--current",
-                    str(snapshot),
-                ])
+                rc_ok = compat_cli_main(
+                    [
+                        "verify-python-current",
+                        "--python-sdk-dir",
+                        str(pkg),
+                        "--current",
+                        str(snapshot),
+                    ]
+                )
             self.assertEqual(rc_ok, 0, err_ok.getvalue())
             self.assertIn("matches", out_ok.getvalue())
 
@@ -890,13 +907,15 @@ class Color:
             out_drift = io.StringIO()
             err_drift = io.StringIO()
             with redirect_stdout(out_drift), redirect_stderr(err_drift):
-                rc_drift = compat_cli_main([
-                    "verify-python-current",
-                    "--python-sdk-dir",
-                    str(pkg),
-                    "--current",
-                    str(snapshot),
-                ])
+                rc_drift = compat_cli_main(
+                    [
+                        "verify-python-current",
+                        "--python-sdk-dir",
+                        str(pkg),
+                        "--current",
+                        str(snapshot),
+                    ]
+                )
             self.assertEqual(rc_drift, 1)
             self.assertIn("differs", err_drift.getvalue())
             self.assertIn("pong", err_drift.getvalue())

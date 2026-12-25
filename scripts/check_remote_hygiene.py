@@ -71,21 +71,49 @@ from pathlib import Path, PurePosixPath
 # path rules (canonical names are lowercase; matching is case-insensitive)
 # --------------------------------------------------------------------------
 
-FORBIDDEN_SEGMENTS = frozenset({
-    ".agent-artifacts", ".artifacts", ".research-artifacts", ".pi-subagents",
-    ".claude", ".cursor", ".pi", ".specify", ".windsurf", "cubism-ref",
-    "docs-internal", "docs_internal", "generated-references",
-    "host-evidence", "prompts", "research", "specs", "validation-artifact",
-})
+FORBIDDEN_SEGMENTS = frozenset(
+    {
+        ".agent-artifacts",
+        ".artifacts",
+        ".research-artifacts",
+        ".pi-subagents",
+        ".claude",
+        ".cursor",
+        ".pi",
+        ".specify",
+        ".windsurf",
+        "cubism-ref",
+        "docs-internal",
+        "docs_internal",
+        "generated-references",
+        "host-evidence",
+        "prompts",
+        "research",
+        "specs",
+        "validation-artifact",
+    }
+)
 
-FORBIDDEN_PATHS = frozenset({
-    "evidence", "runtime/logs", "spec",
-})
+FORBIDDEN_PATHS = frozenset(
+    {
+        "evidence",
+        "runtime/logs",
+        "spec",
+    }
+)
 
-FORBIDDEN_BASENAMES = frozenset({
-    "agents.md", "claude.md", "gemini.md", "copilot.md",
-    ".agents.md.swp", ".env", ".envrc", "local.properties",
-})
+FORBIDDEN_BASENAMES = frozenset(
+    {
+        "agents.md",
+        "claude.md",
+        "gemini.md",
+        "copilot.md",
+        ".agents.md.swp",
+        ".env",
+        ".envrc",
+        "local.properties",
+    }
+)
 FORBIDDEN_CUBISM_JAR_LIST = (
     Path(__file__).resolve().parents[1] / "packaging" / "forbidden-cubism-jars.txt"
 )
@@ -107,14 +135,25 @@ ALLOWED_ENV_TEMPLATES = frozenset({".env.example"})
 
 SWAP_SUFFIXES = (".swp", ".swo", ".swn", ".swx")
 PROMPT_SUFFIX = ".prompt.md"
-VALIDATION_OUTPUT_SEGMENTS = frozenset({
-    "build", "dist", "evidence", "log", "logs", "out", "result", "results",
-})
+VALIDATION_OUTPUT_SEGMENTS = frozenset(
+    {
+        "build",
+        "dist",
+        "evidence",
+        "log",
+        "logs",
+        "out",
+        "result",
+        "results",
+    }
+)
 VALIDATION_OUTPUT_SUFFIXES = (".class", ".jar", ".log")
-HISTORICAL_EXEMPT_PATHS = frozenset({
-    "validation/model-import-3d-auto-atlas/results/5304-native-r7-lifecycle.json",
-    "validation/model-import-3d-auto-atlas/results/5304-native-r7.json",
-})
+HISTORICAL_EXEMPT_PATHS = frozenset(
+    {
+        "validation/model-import-3d-auto-atlas/results/5304-native-r7-lifecycle.json",
+        "validation/model-import-3d-auto-atlas/results/5304-native-r7.json",
+    }
+)
 ZERO_SHA = "0" * 40
 
 # --------------------------------------------------------------------------
@@ -131,8 +170,17 @@ SECRET_RULES = (
     (re.compile(r"\bAIza[0-9A-Za-z_-]{35}\b"), "google-api-key"),
 )
 
-QUOTE_ESCAPES = {b"a": b"\a", b"b": b"\b", b"f": b"\f", b"n": b"\n",
-                 b"r": b"\r", b"t": b"\t", b"v": b"\v", b"\\": b"\\", b'"': b'"'}
+QUOTE_ESCAPES = {
+    b"a": b"\a",
+    b"b": b"\b",
+    b"f": b"\f",
+    b"n": b"\n",
+    b"r": b"\r",
+    b"t": b"\t",
+    b"v": b"\v",
+    b"\\": b"\\",
+    b'"': b'"',
+}
 
 # --------------------------------------------------------------------------
 # commit message rules: no assistant attribution on pushed commits
@@ -143,22 +191,47 @@ QUOTE_ESCAPES = {b"a": b"\a", b"b": b"\b", b"f": b"\f", b"n": b"\n",
 # the assistant to the remote contributor graph, so a trailer must name a human
 # contributor or an explicitly accepted workspace automation bot.
 ASSISTANT_COAUTHOR_IDENTITIES = (
-    "aider", "amp", "claude", "cline", "codex", "copilot", "cursor",
-    "deepseek", "devin", "gemini", "glm", "kiro", "mistral",
-    "openhands", "sisyphus", "vibe", "windsurf",
+    "aider",
+    "amp",
+    "claude",
+    "cline",
+    "codex",
+    "copilot",
+    "cursor",
+    "deepseek",
+    "devin",
+    "gemini",
+    "glm",
+    "kiro",
+    "mistral",
+    "openhands",
+    "sisyphus",
+    "vibe",
+    "windsurf",
 )
 ASSISTANT_COAUTHOR_DOMAINS = (
-    "aider.chat", "all-hands.dev", "ampcode.com", "anthropic.com",
-    "cline.bot", "codeium.com", "cognition.ai", "cursor.com",
-    "deepseek.com", "mistral.ai", "openai.com", "zhipuai.cn",
+    "aider.chat",
+    "all-hands.dev",
+    "ampcode.com",
+    "anthropic.com",
+    "cline.bot",
+    "codeium.com",
+    "cognition.ai",
+    "cursor.com",
+    "deepseek.com",
+    "mistral.ai",
+    "openai.com",
+    "zhipuai.cn",
 )
-ACCEPTED_COAUTHOR_BOTS = frozenset({
-    "google-labs-stitch[bot]",
-    "github-actions[bot]",
-    "turboism-plugin-directory[bot]",
-    "turboism[bot]",
-    "turboism-agent",
-})
+ACCEPTED_COAUTHOR_BOTS = frozenset(
+    {
+        "google-labs-stitch[bot]",
+        "github-actions[bot]",
+        "turboism-plugin-directory[bot]",
+        "turboism[bot]",
+        "turboism-agent",
+    }
+)
 COAUTHOR_TRAILER_LINE = re.compile(
     r"^[ \t]*co-authored-by:[ \t]*(.*)$",
     re.IGNORECASE,
@@ -183,7 +256,11 @@ KEY_MATERIAL_SUFFIXES = (".pem", ".key", ".keystore", ".jks", ".p12", ".pfx")
 # Model and artwork binary assets must not be committed directly to Git;
 # they are distributed as versioned release assets via test corpus tooling.
 FORBIDDEN_ASSET_SUFFIXES = (
-    ".cmo3.bak", ".cmo3", ".can3", ".psd", ".moc3",
+    ".cmo3.bak",
+    ".cmo3",
+    ".can3",
+    ".psd",
+    ".moc3",
 )
 
 # BOMs mark encodings whose bytes contain NULs: the binary-skip heuristic must not
@@ -236,16 +313,16 @@ def _unquote(path_token):
     body = path_token[1:-1]
     i = 0
     while i < len(body):
-        c = body[i:i + 1]
+        c = body[i : i + 1]
         if c == b"\\" and i + 1 < len(body):
-            nxt = body[i + 1:i + 2]
+            nxt = body[i + 1 : i + 2]
             if nxt in QUOTE_ESCAPES:
                 out += QUOTE_ESCAPES[nxt]
             elif nxt == b"x" and i + 3 < len(body):
-                out.append(int(body[i + 2:i + 4], 16))
+                out.append(int(body[i + 2 : i + 4], 16))
                 i += 3
             elif nxt.isdigit() and i + 3 < len(body):
-                out.append(int(body[i + 1:i + 4], 8))
+                out.append(int(body[i + 1 : i + 4], 8))
                 i += 3
             else:
                 out += nxt
@@ -283,9 +360,7 @@ def classify_path(path):
         return "basename:" + low
     if low == "copilot-instructions.md":
         return "basename:copilot-instructions.md"
-    if low.startswith(".env.") and not (
-        len(parts) == 1 and low in ALLOWED_ENV_TEMPLATES
-    ):
+    if low.startswith(".env.") and not (len(parts) == 1 and low in ALLOWED_ENV_TEMPLATES):
         return "basename:.env.*"
     if re.search(r"\.local\.", low):
         return "basename:*.local.*"
@@ -484,9 +559,9 @@ def scan_worktree(repo):
 # git plumbing (deterministic: --no-renames, merge-aware -m, one helper)
 # --------------------------------------------------------------------------
 
+
 def _git_bytes(repo, args):
-    return subprocess.run(["git"] + args, cwd=repo, capture_output=True,
-                          check=True).stdout
+    return subprocess.run(["git"] + args, cwd=repo, capture_output=True, check=True).stdout
 
 
 def commit_list(repo, revs):
@@ -502,8 +577,10 @@ def changed_paths(repo, sha):
     Rename detection stays disabled so a rename is represented as deletion plus
     addition and the new destination is checked normally.
     """
-    raw = _git_bytes(repo, ["diff-tree", "-m", "--no-commit-id", "--root",
-                            "--no-renames", "--raw", "-r", "-z", sha])
+    raw = _git_bytes(
+        repo,
+        ["diff-tree", "-m", "--no-commit-id", "--root", "--no-renames", "--raw", "-r", "-z", sha],
+    )
     toks = [t for t in raw.split(b"\x00") if t]
     results = []
     i = 0
@@ -521,8 +598,10 @@ def changed_paths(repo, sha):
 def changed_blobs(repo, sha, read_blob):
     """(path, rule) for secret signatures in added/modified blobs, scanning
     every parent of a merge so merge-resolution content is never skipped."""
-    raw = _git_bytes(repo, ["diff-tree", "-m", "--no-commit-id", "--root",
-                            "--no-renames", "--raw", "-r", "-z", sha])
+    raw = _git_bytes(
+        repo,
+        ["diff-tree", "-m", "--no-commit-id", "--root", "--no-renames", "--raw", "-r", "-z", sha],
+    )
     toks = [t for t in raw.split(b"\x00") if t]
     results = []
     i = 0
@@ -546,8 +625,11 @@ def changed_blobs(repo, sha, read_blob):
 
 class BlobReader:
     def __init__(self, repo):
-        self._p = subprocess.Popen(["git", "-C", repo, "cat-file", "--batch"],
-                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        self._p = subprocess.Popen(
+            ["git", "-C", repo, "cat-file", "--batch"],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+        )
         self._cache = {}
 
     def read_object(self, sha):
@@ -583,12 +665,12 @@ class BlobReader:
 # scan drivers
 # --------------------------------------------------------------------------
 
+
 def scan_staged(repo):
     violations = []
     reader = BlobReader(repo)
     try:
-        raw = _git_bytes(repo, ["diff", "--cached", "--no-renames",
-                                "--raw", "-z"])
+        raw = _git_bytes(repo, ["diff", "--cached", "--no-renames", "--raw", "-z"])
         toks = [t for t in raw.split(b"\x00") if t]
         i = 0
         while i + 1 < len(toks):
@@ -643,8 +725,7 @@ def parse_push_lines(raw):
     for lineno, line in enumerate(raw.splitlines(), 1):
         parts = line.split()
         if len(parts) != 4:
-            raise ValueError("malformed push line %d: got %d fields, need 4"
-                             % (lineno, len(parts)))
+            raise ValueError("malformed push line %d: got %d fields, need 4" % (lineno, len(parts)))
         local_ref, local_sha, remote_ref, remote_sha = parts
         entries.append((local_ref, local_sha, remote_ref, remote_sha))
     return entries
@@ -667,17 +748,21 @@ def resolve_push_base(repo, local_sha, remote_sha):
         return None
     probe = subprocess.run(
         ["git", "rev-parse", "--verify", "-q", remote_sha + "^{commit}"],
-        cwd=repo, capture_output=True)
+        cwd=repo,
+        capture_output=True,
+    )
     if probe.returncode == 1:
         return None  # expected: object unavailable locally
     if probe.returncode != 0:
         raise subprocess.CalledProcessError(
             probe.returncode,
             ["git", "rev-parse", "--verify", "-q", remote_sha + "^{commit}"],
-            output=probe.stdout, stderr=probe.stderr)
+            output=probe.stdout,
+            stderr=probe.stderr,
+        )
     ancestor = subprocess.run(
-        ["git", "merge-base", "--is-ancestor", remote_sha, local_sha],
-        cwd=repo, capture_output=True)
+        ["git", "merge-base", "--is-ancestor", remote_sha, local_sha], cwd=repo, capture_output=True
+    )
     if ancestor.returncode == 0:
         return remote_sha
     if ancestor.returncode == 1:
@@ -685,12 +770,15 @@ def resolve_push_base(repo, local_sha, remote_sha):
     raise subprocess.CalledProcessError(
         ancestor.returncode,
         ["git", "merge-base", "--is-ancestor", remote_sha, local_sha],
-        output=ancestor.stdout, stderr=ancestor.stderr)
+        output=ancestor.stdout,
+        stderr=ancestor.stderr,
+    )
 
 
 # --------------------------------------------------------------------------
 # boundary file & incremental scan helpers
 # --------------------------------------------------------------------------
+
 
 def compute_rules_fingerprint():
     """SHA-256 hex digest of this checker script and the forbidden Cubism JAR list.
@@ -798,10 +886,13 @@ def scan_all_history(repo, boundary_file=None):
             if valid_tips:
                 new_tips.update(valid_tips)
 
-        write_boundary_file(boundary_file, {
-            "rules_fingerprint": fingerprint,
-            "tips": sorted(new_tips),
-        })
+        write_boundary_file(
+            boundary_file,
+            {
+                "rules_fingerprint": fingerprint,
+                "tips": sorted(new_tips),
+            },
+        )
 
     return violations, scanned_count, skipped_count
 
@@ -875,8 +966,8 @@ def install_hooks(repo):
         if os.path.lexists(path):
             if os.path.islink(path):
                 raise RuntimeError(
-                    "existing hook at %s is a symlink; refusing to touch it "
-                    "(fail closed)" % path)
+                    "existing hook at %s is a symlink; refusing to touch it (fail closed)" % path
+                )
             with open(path, "rb") as fh:
                 existing[name] = (path, fh.read())
     # preflight: every existing hook must be byte-identical
@@ -886,7 +977,8 @@ def install_hooks(repo):
             if data != body.encode("utf-8"):
                 raise RuntimeError(
                     "existing hook at %s differs from the generated hook; "
-                    "refusing to overwrite (fail closed)" % path)
+                    "refusing to overwrite (fail closed)" % path
+                )
     # apply (only after the whole preflight passed)
     installed = []
     for name, body in generated.items():
@@ -906,42 +998,70 @@ def install_hooks(repo):
 # CLI
 # --------------------------------------------------------------------------
 
+
 def run(argv, repo=None):
     repo = repo or os.getcwd()
     parser = argparse.ArgumentParser(
         prog="check_remote_hygiene.py",
-        description="Fail-closed remote-hygiene checker (stdlib only).")
-    parser.add_argument("-C", "--repo", default=repo,
-                        help="repository root to scan (default: cwd)")
-    parser.add_argument("--boundary-file", metavar="PATH",
-                        help="cache file for incremental --all history scanning")
-    parser.add_argument("--strip-coauthor", action="store_true",
-                        help="with --commit-msg, strip assistant Co-authored-by trailers in place")
+        description="Fail-closed remote-hygiene checker (stdlib only).",
+    )
+    parser.add_argument("-C", "--repo", default=repo, help="repository root to scan (default: cwd)")
+    parser.add_argument(
+        "--boundary-file", metavar="PATH", help="cache file for incremental --all history scanning"
+    )
+    parser.add_argument(
+        "--strip-coauthor",
+        action="store_true",
+        help="with --commit-msg, strip assistant Co-authored-by trailers in place",
+    )
     modes = parser.add_mutually_exclusive_group(required=False)
-    modes.add_argument("--staged", action="store_true",
-                       help="check staged (index) changes")
-    modes.add_argument("--worktree", action="store_true",
-                       help="check every currently tracked index blob")
-    modes.add_argument("--outgoing", metavar="FROM..TO", action="append", default=[],
-                       help="check every commit in the pushed range")
-    modes.add_argument("--outgoing-stdin", action="store_true",
-                       help="read pre-push stdin push lines and check ranges")
-    modes.add_argument("--all", action="store_true",
-                       help="check all reachable history")
-    modes.add_argument("--commit-msg", metavar="FILE",
-                       help="check a commit message file for assistant co-author trailers")
-    modes.add_argument("--install-hooks", action="store_true",
-                       help="write local untracked pre-commit/commit-msg/pre-push hooks")
+    modes.add_argument("--staged", action="store_true", help="check staged (index) changes")
+    modes.add_argument(
+        "--worktree", action="store_true", help="check every currently tracked index blob"
+    )
+    modes.add_argument(
+        "--outgoing",
+        metavar="FROM..TO",
+        action="append",
+        default=[],
+        help="check every commit in the pushed range",
+    )
+    modes.add_argument(
+        "--outgoing-stdin",
+        action="store_true",
+        help="read pre-push stdin push lines and check ranges",
+    )
+    modes.add_argument("--all", action="store_true", help="check all reachable history")
+    modes.add_argument(
+        "--commit-msg",
+        metavar="FILE",
+        help="check a commit message file for assistant co-author trailers",
+    )
+    modes.add_argument(
+        "--install-hooks",
+        action="store_true",
+        help="write local untracked pre-commit/commit-msg/pre-push hooks",
+    )
     args = parser.parse_args(argv)
 
-    if not any([args.staged, args.worktree, args.outgoing, args.outgoing_stdin,
-                args.all, args.commit_msg, args.install_hooks]):
+    if not any(
+        [
+            args.staged,
+            args.worktree,
+            args.outgoing,
+            args.outgoing_stdin,
+            args.all,
+            args.commit_msg,
+            args.install_hooks,
+        ]
+    ):
         if args.boundary_file:
             args.all = True
         else:
             parser.error(
                 "one of the arguments --staged --worktree --outgoing "
-                "--outgoing-stdin --all --commit-msg --install-hooks is required")
+                "--outgoing-stdin --all --commit-msg --install-hooks is required"
+            )
     elif args.boundary_file and not args.all:
         parser.error("--boundary-file can only be used with --all")
     if args.strip_coauthor and not args.commit_msg:
@@ -963,7 +1083,8 @@ def run(argv, repo=None):
 
         if args.commit_msg:
             violations, stripped_count = scan_commit_msg_file(
-                args.commit_msg, strip=args.strip_coauthor)
+                args.commit_msg, strip=args.strip_coauthor
+            )
         elif args.staged:
             violations = scan_staged(args.repo)
         elif args.worktree:
@@ -973,8 +1094,9 @@ def run(argv, repo=None):
         elif args.outgoing_stdin:
             entries = parse_push_lines(sys.stdin.read())
             if not entries:
-                print("remote-hygiene: no push refs on stdin; refusing (fail closed)",
-                      file=sys.stderr)
+                print(
+                    "remote-hygiene: no push refs on stdin; refusing (fail closed)", file=sys.stderr
+                )
                 return 2
             violations = []
             for _local_ref, local_sha, _remote_ref, remote_sha in entries:
@@ -985,15 +1107,19 @@ def run(argv, repo=None):
                     ranges = [base + ".." + local_sha]
                 violations.extend(scan_commits(args.repo, commit_list(args.repo, ranges)))
         elif args.all:
-            violations, scanned_count, skipped_count = scan_all_history(
-                args.repo, boundary_file)
+            violations, scanned_count, skipped_count = scan_all_history(args.repo, boundary_file)
     except subprocess.CalledProcessError as exc:
-        print("remote-hygiene: git error (%s); refusing (fail closed)"
-              % redact(exc.stderr or exc.stdout or str(exc)), file=sys.stderr)
+        print(
+            "remote-hygiene: git error (%s); refusing (fail closed)"
+            % redact(exc.stderr or exc.stdout or str(exc)),
+            file=sys.stderr,
+        )
         return 2
     except Exception as exc:  # noqa: BLE001 - fail closed on any checker error
-        print("remote-hygiene: checker error: %s; refusing (fail closed)"
-              % redact(str(exc)), file=sys.stderr)
+        print(
+            "remote-hygiene: checker error: %s; refusing (fail closed)" % redact(str(exc)),
+            file=sys.stderr,
+        )
         return 2
 
     if violations:
@@ -1001,11 +1127,9 @@ def run(argv, repo=None):
             print("%s: %s" % (redact(path), rule))
         return 1
     if args.boundary_file:
-        print("remote-hygiene: clean (scanned %d, skipped %d)"
-              % (scanned_count, skipped_count))
+        print("remote-hygiene: clean (scanned %d, skipped %d)" % (scanned_count, skipped_count))
     elif stripped_count > 0:
-        print("remote-hygiene: stripped %d assistant co-author trailer(s)"
-              % stripped_count)
+        print("remote-hygiene: stripped %d assistant co-author trailer(s)" % stripped_count)
     else:
         print("remote-hygiene: clean")
     return 0

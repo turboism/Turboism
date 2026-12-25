@@ -124,9 +124,7 @@ class TestCorpusToolTest(unittest.TestCase):
 
         out = self.base / "out_unmanifested"
         with self.assertRaises(ValueError) as ctx:
-            test_corpus.pack_dataset(
-                self.manifest_path, "sample-dataset", self.source_dir, out
-            )
+            test_corpus.pack_dataset(self.manifest_path, "sample-dataset", self.source_dir, out)
         self.assertIn("not listed in manifest", str(ctx.exception))
         self.assertIn("extra.cmo3", str(ctx.exception))
 
@@ -135,9 +133,7 @@ class TestCorpusToolTest(unittest.TestCase):
         (self.source_dir / "cmo3" / "sample1.cmo3").unlink()
         out = self.base / "out_missing"
         with self.assertRaises(FileNotFoundError) as ctx:
-            test_corpus.pack_dataset(
-                self.manifest_path, "sample-dataset", self.source_dir, out
-            )
+            test_corpus.pack_dataset(self.manifest_path, "sample-dataset", self.source_dir, out)
         self.assertIn("missing files", str(ctx.exception))
 
     def test_pack_rejects_hash_mismatch(self) -> None:
@@ -145,12 +141,9 @@ class TestCorpusToolTest(unittest.TestCase):
         (self.source_dir / "cmo3" / "sample1.cmo3").write_bytes(b"tampered content")
         out = self.base / "out_mismatch"
         with self.assertRaises(ValueError) as ctx:
-            test_corpus.pack_dataset(
-                self.manifest_path, "sample-dataset", self.source_dir, out
-            )
+            test_corpus.pack_dataset(self.manifest_path, "sample-dataset", self.source_dir, out)
         self.assertTrue(
-            "SHA-256 mismatch" in str(ctx.exception)
-            or "Size mismatch" in str(ctx.exception)
+            "SHA-256 mismatch" in str(ctx.exception) or "Size mismatch" in str(ctx.exception)
         )
 
     def test_fetch_rejects_archive_tamper(self) -> None:
@@ -268,9 +261,7 @@ class TestCorpusToolTest(unittest.TestCase):
         self.assertEqual(target2.read_bytes(), self.file2_content)
 
         # Verify passes
-        self.assertTrue(
-            test_corpus.verify_dataset(self.manifest_path, "sample-dataset", self.repo)
-        )
+        self.assertTrue(test_corpus.verify_dataset(self.manifest_path, "sample-dataset", self.repo))
 
         # 2. Re-fetch without force is idempotent
         test_corpus.fetch_dataset(
@@ -296,9 +287,7 @@ class TestCorpusToolTest(unittest.TestCase):
         self.assertFalse(target1.is_symlink())
         self.assertTrue(target1.is_file())
         self.assertEqual(target1.read_bytes(), self.file1_content)
-        self.assertTrue(
-            test_corpus.verify_dataset(self.manifest_path, "sample-dataset", self.repo)
-        )
+        self.assertTrue(test_corpus.verify_dataset(self.manifest_path, "sample-dataset", self.repo))
 
     def test_verify_detects_missing_and_tampered_files(self) -> None:
         """verify_dataset returns False when files are missing or tampered."""

@@ -37,6 +37,7 @@ CLI:
 Parsed jar models cache to /tmp keyed by jar sha-256; pair maps cache to
 /tmp per ordered version pair. ``--emit`` writes the committed-artifact JSON.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -145,25 +146,25 @@ class ClassInfo:
     super_name: str | None
     interfaces: tuple
     outer: str | None
-    methods: dict = field(default_factory=dict)   # (name, desc) -> MethodInfo
-    fields: dict = field(default_factory=dict)    # (name, desc) -> FieldInfo
+    methods: dict = field(default_factory=dict)  # (name, desc) -> MethodInfo
+    fields: dict = field(default_factory=dict)  # (name, desc) -> FieldInfo
     strings: frozenset = frozenset()
     # Index-time precomputations (filled by _index_model).
-    shapes: frozenset = frozenset()      # wildcard member-shape signature
-    tok_members: tuple = ()              # (kind, acc, desc) with live2d tokens
-    anc: frozenset = frozenset()         # super + outer + interfaces
-    nei: tuple = ()                      # referenced owner names (multiset)
-    str_w: float = 0.0                   # sum of 1/df over strings
+    shapes: frozenset = frozenset()  # wildcard member-shape signature
+    tok_members: tuple = ()  # (kind, acc, desc) with live2d tokens
+    anc: frozenset = frozenset()  # super + outer + interfaces
+    nei: tuple = ()  # referenced owner names (multiset)
+    str_w: float = 0.0  # sum of 1/df over strings
     shape_hash: bytes = b""
 
 
 @dataclass
 class JarModel:
     version: str
-    classes: dict = field(default_factory=dict)   # name -> ClassInfo
+    classes: dict = field(default_factory=dict)  # name -> ClassInfo
     string_df: Counter = field(default_factory=Counter)
     shape_buckets: dict = field(default_factory=dict)  # shape-hash -> [name]
-    callers: dict = field(default_factory=dict)   # referenced -> {referrers}
+    callers: dict = field(default_factory=dict)  # referenced -> {referrers}
     subclasses: dict = field(default_factory=dict)  # ancestor -> {descendants}
 
 
@@ -269,7 +270,8 @@ def parse_class(data: bytes, fallback_name: str) -> ClassInfo:
         idx += 1
 
     strings = frozenset(
-        s for e in (cp[k] for k in str_idx)
+        s
+        for e in (cp[k] for k in str_idx)
         if e and (s := rc.cp_utf(cp, e[1])) is not None and len(s) >= 3
     )
 
@@ -279,9 +281,7 @@ def parse_class(data: bytes, fallback_name: str) -> ClassInfo:
     i += 6
     ifc = rc.u2(data, i)
     i += 2
-    ifs = tuple(
-        filter(None, (rc.cp_cname(cp, rc.u2(data, i + 2 * k)) for k in range(ifc)))
-    )
+    ifs = tuple(filter(None, (rc.cp_cname(cp, rc.u2(data, i + 2 * k)) for k in range(ifc))))
     i += 2 * ifc
 
     fields: dict = {}
@@ -337,9 +337,7 @@ def parse_class(data: bytes, fallback_name: str) -> ClassInfo:
             else:
                 opsig, inv, fld, cls = b"", (), (), ()
                 code_sha = None
-            methods[(mn, md)] = MethodInfo(
-                mn, md or "", maccess, code_sha, opsig, inv, fld, cls
-            )
+            methods[(mn, md)] = MethodInfo(mn, md or "", maccess, code_sha, opsig, inv, fld, cls)
 
     outer = None
     ac = rc.u2(data, i)
@@ -373,9 +371,7 @@ def build_model(version: str, ref: Path) -> JarModel:
                 if not name.startswith(LIVE2D_PREFIX) or name in model.classes:
                     continue
                 try:
-                    model.classes[name] = parse_class(
-                        zf.read(info.filename), name
-                    )
+                    model.classes[name] = parse_class(zf.read(info.filename), name)
                 except Exception:
                     pass
     _index_model(model)
@@ -414,9 +410,7 @@ def _index_model(model: JarModel) -> None:
                 shapes.add(("fc", _shape_desc(d), f.const[:64]))
         info.shapes = frozenset(shapes)
         info.tok_members = tuple(toks)
-        info.anc = frozenset(
-            x for x in (info.super_name, info.outer, *info.interfaces) if x
-        )
+        info.anc = frozenset(x for x in (info.super_name, info.outer, *info.interfaces) if x)
         nei = Counter()
         for m in info.methods.values():
             for o, _n, _d, _op in m.invokes:
@@ -496,6 +490,7 @@ def _desc_tokens(desc: str) -> list[str]:
 
 def rewrite_desc_source(desc: str, class_map: dict) -> str:
     """Rewrite source-side descriptor tokens: mapped -> target name, else '?'."""
+
     def sub(m):
         t = m.group(1)
         if t.startswith(LIVE2D_PREFIX):
@@ -508,6 +503,7 @@ def rewrite_desc_source(desc: str, class_map: dict) -> str:
 def rewrite_desc_target(desc: str, mapped_targets: set) -> str:
     """Rewrite target-side descriptor tokens: reachable targets stay literal,
     other Live2D tokens degrade to '?' (source may map there later)."""
+
     def sub(m):
         t = m.group(1)
         if t.startswith(LIVE2D_PREFIX) and t not in mapped_targets:
@@ -538,11 +534,13 @@ def _jaccard(a, b) -> float:
 class PairMap:
     from_version: str
     to_version: str
-    classes: dict = field(default_factory=dict)     # src -> dst
+    classes: dict = field(default_factory=dict)  # src -> dst
     class_conf: dict = field(default_factory=dict)  # src -> float
-    members: dict = field(default_factory=dict)     # (src_owner,name,desc) -> (dst_owner,dst_name,dst_desc)
+    members: dict = field(
+        default_factory=dict
+    )  # (src_owner,name,desc) -> (dst_owner,dst_name,dst_desc)
     member_conf: dict = field(default_factory=dict)
-    unresolved: set = field(default_factory=set)    # src classes with no unique match
+    unresolved: set = field(default_factory=set)  # src classes with no unique match
 
 
 def _string_score(a: ClassInfo, b: ClassInfo, modelA: JarModel, modelB: JarModel):
@@ -559,11 +557,7 @@ def _string_score(a: ClassInfo, b: ClassInfo, modelA: JarModel, modelB: JarModel
         if s in large.strings:
             w = 1.0 / small_model.string_df.get(s, STRING_DF_CAP + 1)
             num += w
-            if (
-                modelA.string_df.get(s, 0) == 1
-                and modelB.string_df.get(s, 0) == 1
-                and len(s) >= 6
-            ):
+            if modelA.string_df.get(s, 0) == 1 and modelB.string_df.get(s, 0) == 1 and len(s) >= 6:
                 shared_unique = True
     den = a.str_w + b.str_w - num
     return (num / den if den > 0 else 0.0), shared_unique
@@ -574,13 +568,8 @@ def _tok_overlap(a: ClassInfo, b: ClassInfo, class_map, mapped_targets):
     through the current map (source side) or kept when already a mapped target."""
     if not a.tok_members or not b.tok_members:
         return 0.0
-    sa = {
-        (k, acc, rewrite_desc_source(d, class_map)) for k, acc, d in a.tok_members
-    }
-    sb = {
-        (k, acc, rewrite_desc_target(d, mapped_targets))
-        for k, acc, d in b.tok_members
-    }
+    sa = {(k, acc, rewrite_desc_source(d, class_map)) for k, acc, d in a.tok_members}
+    sb = {(k, acc, rewrite_desc_target(d, mapped_targets)) for k, acc, d in b.tok_members}
     return _jaccard(sa, sb)
 
 
@@ -602,12 +591,8 @@ def _score_pair(a: ClassInfo, b: ClassInfo, modelA, modelB, class_map, mapped_ta
     a_anc = {class_map.get(x, x) for x in a.anc}
     hier = _jaccard(a_anc, b.anc) if (a_anc or b.anc) else 0.0
 
-    a_nei = Counter(
-        class_map[o] for o, c in a.nei if o in class_map for _ in range(c)
-    )
-    b_nei = Counter(
-        o for o, c in b.nei if o in mapped_targets for _ in range(c)
-    )
+    a_nei = Counter(class_map[o] for o, c in a.nei if o in class_map for _ in range(c))
+    b_nei = Counter(o for o, c in b.nei if o in mapped_targets for _ in range(c))
     call = _jaccard(a_nei, b_nei) if (a_nei or b_nei) else 0.0
 
     score = (
@@ -662,8 +647,12 @@ def build_pair_map(modelA: JarModel, modelB: JarModel) -> PairMap:
         if a_name in class_map:
             continue
         score, _u = _score_pair(
-            modelA.classes[a_name], modelB.classes[b_name],
-            modelA, modelB, class_map, set(class_map.values()),
+            modelA.classes[a_name],
+            modelB.classes[b_name],
+            modelA,
+            modelB,
+            class_map,
+            set(class_map.values()),
         )
         if cnt >= 2 or score >= RESOLVE_MIN:
             commit(a_name, b_name, min(1.0, score + 0.1 * cnt))
@@ -687,8 +676,12 @@ def build_pair_map(modelA: JarModel, modelB: JarModel) -> PairMap:
             commit(a_name, b_name, 0.85)
             continue
         score, _u = _score_pair(
-            a, modelB.classes[b_name],
-            modelA, modelB, class_map, set(class_map.values()),
+            a,
+            modelB.classes[b_name],
+            modelA,
+            modelB,
+            class_map,
+            set(class_map.values()),
         )
         # Trivial signatures still need corroborating signals.
         if score >= RESOLVE_MIN:
@@ -754,8 +747,12 @@ def build_pair_map(modelA: JarModel, modelB: JarModel) -> PairMap:
                 (
                     (
                         _score_pair(
-                            a, modelB.classes[b_name],
-                            modelA, modelB, class_map, mapped_targets,
+                            a,
+                            modelB.classes[b_name],
+                            modelA,
+                            modelB,
+                            class_map,
+                            mapped_targets,
                         )[0],
                         b_name,
                     )
@@ -820,27 +817,17 @@ def _match_members(pm: PairMap, modelA: JarModel, modelB: JarModel) -> None:
                     desc_eq = src_rd == tgt_rd
                     n_desc_eq += desc_eq
                     code_eq = (
-                        kind == "m"
-                        and mi.code_sha is not None
-                        and mi.code_sha == tmi.code_sha
+                        kind == "m" and mi.code_sha is not None and mi.code_sha == tmi.code_sha
                     )
-                    ops_eq = bool(
-                        kind == "m" and mi.opsig and mi.opsig == tmi.opsig
-                    )
-                    ref_eq = (
-                        _jaccard(a_refs, ref_names(tmi))
-                        if kind == "m" and a_refs
-                        else 0.0
-                    )
+                    ops_eq = bool(kind == "m" and mi.opsig and mi.opsig == tmi.opsig)
+                    ref_eq = _jaccard(a_refs, ref_names(tmi)) if kind == "m" and a_refs else 0.0
                     name_eq = n == tn
-                    name_pts = 1.0 if (name_eq and not is_obfuscated_member(n)) else (
-                        0.4 if name_eq else 0.0
+                    name_pts = (
+                        1.0
+                        if (name_eq and not is_obfuscated_member(n))
+                        else (0.4 if name_eq else 0.0)
                     )
-                    const_eq = (
-                        kind == "f"
-                        and mi.const is not None
-                        and mi.const == tmi.const
-                    )
+                    const_eq = kind == "f" and mi.const is not None and mi.const == tmi.const
                     s = (
                         0.45 * desc_eq
                         + 0.25 * (code_eq or const_eq)
@@ -883,7 +870,10 @@ def pair_map(from_version: str, to_version: str) -> PairMap:
         return _PAIRMAPS[key]
     MAP_CACHE_DIR.mkdir(parents=True, exist_ok=True)
     ref = cubism_ref_dir()
-    cache = MAP_CACHE_DIR / f"{from_version}_to_{to_version}-v2-{_model_cache_key(from_version, ref)[:12]}-{_model_cache_key(to_version, ref)[:12]}.pkl"
+    cache = (
+        MAP_CACHE_DIR
+        / f"{from_version}_to_{to_version}-v2-{_model_cache_key(from_version, ref)[:12]}-{_model_cache_key(to_version, ref)[:12]}.pkl"
+    )
     pm = None
     if cache.exists():
         try:

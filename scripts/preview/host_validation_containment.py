@@ -357,7 +357,10 @@ class ContainedProcess:
         if path_state == "missing" or post_state == "missing":
             return {"kind": "unknown", "error": "original cgroup path missing or recreated"}
         if path_state != "same" or post_state != "same":
-            return {"kind": "unknown", "error": "original cgroup path identity unreadable or changed"}
+            return {
+                "kind": "unknown",
+                "error": "original cgroup path identity unreadable or changed",
+            }
         return {"kind": "same", "populated": populated, "events": text}
 
 
@@ -424,10 +427,19 @@ class _WindowsJobBackend:
         kernel32.CreateJobObjectW.argtypes = [wintypes.LPVOID, wintypes.LPCWSTR]
         kernel32.SetInformationJobObject.restype = wintypes.BOOL
         kernel32.SetInformationJobObject.argtypes = [
-            wintypes.HANDLE, ctypes.c_int, wintypes.LPVOID, wintypes.DWORD]
+            wintypes.HANDLE,
+            ctypes.c_int,
+            wintypes.LPVOID,
+            wintypes.DWORD,
+        ]
         kernel32.QueryInformationJobObject.restype = wintypes.BOOL
         kernel32.QueryInformationJobObject.argtypes = [
-            wintypes.HANDLE, ctypes.c_int, wintypes.LPVOID, wintypes.DWORD, wintypes.LPVOID]
+            wintypes.HANDLE,
+            ctypes.c_int,
+            wintypes.LPVOID,
+            wintypes.DWORD,
+            wintypes.LPVOID,
+        ]
         kernel32.AssignProcessToJobObject.restype = wintypes.BOOL
         kernel32.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
         kernel32.TerminateJobObject.restype = wintypes.BOOL
@@ -456,8 +468,11 @@ class _WindowsJobBackend:
         info.BasicLimitInformation.LimitFlags = _JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
         try:
             if not self.kernel32.SetInformationJobObject(
-                    handle, _JOB_OBJECT_EXTENDED_LIMIT_INFORMATION,
-                    ctypes.byref(info), ctypes.sizeof(info)):
+                handle,
+                _JOB_OBJECT_EXTENDED_LIMIT_INFORMATION,
+                ctypes.byref(info),
+                ctypes.sizeof(info),
+            ):
                 raise ctypes.WinError()
             return int(handle)
         except BaseException:
@@ -468,7 +483,9 @@ class _WindowsJobBackend:
         ctypes = self.ctypes
         process = self.kernel32.OpenProcess(
             _PROCESS_SET_QUOTA | _PROCESS_TERMINATE | _PROCESS_QUERY_LIMITED_INFORMATION,
-            False, int(pid))
+            False,
+            int(pid),
+        )
         if not process:
             raise ctypes.WinError()
         try:
@@ -481,8 +498,12 @@ class _WindowsJobBackend:
         ctypes = self.ctypes
         info = self.BasicAccountingInformation()
         if not self.kernel32.QueryInformationJobObject(
-                job, _JOB_OBJECT_BASIC_ACCOUNTING_INFORMATION,
-                ctypes.byref(info), ctypes.sizeof(info), None):
+            job,
+            _JOB_OBJECT_BASIC_ACCOUNTING_INFORMATION,
+            ctypes.byref(info),
+            ctypes.sizeof(info),
+            None,
+        ):
             raise ctypes.WinError()
         return int(info.ActiveProcesses)
 
@@ -504,8 +525,12 @@ class _WindowsJobBackend:
             created, exited = wintypes.FILETIME(), wintypes.FILETIME()
             kernel_time, user_time = wintypes.FILETIME(), wintypes.FILETIME()
             if not self.kernel32.GetProcessTimes(
-                    handle, ctypes.byref(created), ctypes.byref(exited),
-                    ctypes.byref(kernel_time), ctypes.byref(user_time)):
+                handle,
+                ctypes.byref(created),
+                ctypes.byref(exited),
+                ctypes.byref(kernel_time),
+                ctypes.byref(user_time),
+            ):
                 return None
             return (int(created.dwHighDateTime) << 32) | int(created.dwLowDateTime)
         finally:
@@ -611,9 +636,7 @@ class WindowsJobContainedProcess:
 
         empty = active == 0
         final_reading = (
-            {"kind": "same", "populated": 0}
-            if empty
-            else {"kind": "unknown", "populated": None}
+            {"kind": "same", "populated": 0} if empty else {"kind": "unknown", "populated": None}
         )
         kernel_proof = {
             "backend": _WINDOWS_BACKEND,
@@ -632,12 +655,7 @@ class WindowsJobContainedProcess:
             "processTimedOut": process_timed_out,
             "errors": errors,
         }
-        safe = (
-            not errors
-            and not process_timed_out
-            and process_returncode is not None
-            and empty
-        )
+        safe = not errors and not process_timed_out and process_returncode is not None and empty
         result = {
             "schemaVersion": SCHEMA_VERSION,
             "backend": _WINDOWS_BACKEND,
@@ -766,13 +784,17 @@ def _start_windows_job(
         if entry_identity["startTicks"] is None:
             raise ContainmentStartError(
                 "entry process identity could not be read after job assignment",
-                metadata=metadata, process=process)
+                metadata=metadata,
+                process=process,
+            )
         metadata.update(
             {
                 "state": "BOUND",
                 "jobObjectName": f"anonymous-job-{token}",
                 "entryIdentity": entry_identity,
-                "kernelReadings": {"initial": {"activeProcesses": backend.active_processes(job_handle)}},
+                "kernelReadings": {
+                    "initial": {"activeProcesses": backend.active_processes(job_handle)}
+                },
                 "boundAt": _utc_now(),
             }
         )
@@ -850,7 +872,9 @@ def start(
     if systemd_run is None:
         raise ContainmentUnsupported("systemd-run is unavailable; containment is unsupported")
     if not _CGROUP_ROOT.is_dir() or not (_CGROUP_ROOT / "cgroup.controllers").exists():
-        raise ContainmentUnsupported("unified cgroup v2 root is unavailable; containment is unsupported")
+        raise ContainmentUnsupported(
+            "unified cgroup v2 root is unavailable; containment is unsupported"
+        )
     boot_id = _read_boot_id()
 
     token = secrets.token_hex(16)
@@ -905,8 +929,18 @@ def start(
             "scopeUnit": unit,
         }
         _atomic_write_json(request_path, request)
-        login_keys = {"HOME", "USER", "LOGNAME", "PATH", "LANG", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS"}
-        launcher_env = {k: v for k, v in os.environ.items() if k in login_keys or k.startswith("LC_")}
+        login_keys = {
+            "HOME",
+            "USER",
+            "LOGNAME",
+            "PATH",
+            "LANG",
+            "XDG_RUNTIME_DIR",
+            "DBUS_SESSION_BUS_ADDRESS",
+        }
+        launcher_env = {
+            k: v for k, v in os.environ.items() if k in login_keys or k.startswith("LC_")
+        }
         launcher_env.update(environment)
         for key in ("LD_PRELOAD", "LD_LIBRARY_PATH", "PYTHONPATH", "PYTHONHOME", "BASH_ENV", "ENV"):
             launcher_env.pop(key, None)  # Bootstrap must not execute ambient code before ACK.
@@ -939,9 +973,15 @@ def start(
         connection.settimeout(_HANDSHAKE_TIMEOUT_SECONDS)
         peer_pid, peer_uid, peer_gid = _peer_credentials(connection)
         payload = _recv_json(connection)
-        _validate_handshake(payload, token=token, unit=unit, peer_pid=peer_pid, peer_uid=peer_uid, boot_id=boot_id)
+        _validate_handshake(
+            payload, token=token, unit=unit, peer_pid=peer_pid, peer_uid=peer_uid, boot_id=boot_id
+        )
         if not payload.get("admissionFdOpen", False):
-            raise ContainmentStartError("admission FD did not survive systemd scope entry", metadata=metadata, process=process)
+            raise ContainmentStartError(
+                "admission FD did not survive systemd scope entry",
+                metadata=metadata,
+                process=process,
+            )
 
         cgroup_path = _read_process_cgroup(peer_pid)
         _validate_cgroup_path(cgroup_path, unit)
@@ -958,9 +998,13 @@ def start(
             "gid": peer_gid,
         }
         if _read_proc_start_ticks(peer_pid) != payload["startTicks"]:
-            raise ContainmentStartError("entry PID changed during containment bind", metadata=metadata, process=process)
+            raise ContainmentStartError(
+                "entry PID changed during containment bind", metadata=metadata, process=process
+            )
         if _read_process_cgroup(peer_pid) != cgroup_path:
-            raise ContainmentStartError("entry cgroup changed during containment bind", metadata=metadata, process=process)
+            raise ContainmentStartError(
+                "entry cgroup changed during containment bind", metadata=metadata, process=process
+            )
         metadata.update(
             {
                 "state": "BOUND",
@@ -969,7 +1013,12 @@ def start(
                 "cgroupDevice": dir_identity["dev"],
                 "cgroupInode": dir_identity["inode"],
                 "entryIdentity": entry_identity,
-                "kernelReadings": {"initial": {"populated": initial_events["populated"], "events": initial_events["raw"]}},
+                "kernelReadings": {
+                    "initial": {
+                        "populated": initial_events["populated"],
+                        "events": initial_events["raw"],
+                    }
+                },
                 "boundAt": _utc_now(),
             }
         )
@@ -1076,7 +1125,9 @@ def _validate_command(command: Sequence[str]) -> None:
     if not isinstance(command, list) or not command:
         raise ValueError("command must be a non-empty list[str]")
     if not command[0] or any(not isinstance(item, str) or "\x00" in item for item in command):
-        raise ValueError("command executable must be nonempty; arguments must be strings without NUL")
+        raise ValueError(
+            "command executable must be nonempty; arguments must be strings without NUL"
+        )
 
 
 def _validate_environment(environment: Mapping[str, str]) -> None:
@@ -1112,7 +1163,9 @@ def _validate_fd(fd: int, name: str) -> None:
 
 def _prepare_directory(directory: Path) -> Path:
     directory = directory.absolute()
-    if ".." in directory.parts or any(parent.is_symlink() for parent in (directory, *directory.parents)):
+    if ".." in directory.parts or any(
+        parent.is_symlink() for parent in (directory, *directory.parents)
+    ):
         raise ValueError("containment directory must not traverse symlinks or parent components")
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
     resolved = directory.resolve(strict=True)
@@ -1123,7 +1176,9 @@ def _prepare_directory(directory: Path) -> Path:
         if info.st_uid != _current_uid():
             raise PermissionError(f"containment directory is not owned by current uid: {directory}")
         if info.st_mode & 0o077:
-            raise PermissionError(f"containment directory must be private to current uid: {directory}")
+            raise PermissionError(
+                f"containment directory must be private to current uid: {directory}"
+            )
     # Windows takes directory privacy from ACLs, not from POSIX mode bits.
     return resolved
 
@@ -1168,12 +1223,8 @@ def _open_cgroup_handles(cgroup_dir: Path) -> tuple[int, int, int]:
     dir_fd = events_fd = kill_fd = -1
     try:
         dir_fd = os.open(str(cgroup_dir), os.O_RDONLY | _DIRECTORY | _CLOEXEC | no_follow)
-        events_fd = os.open(
-            "cgroup.events", os.O_RDONLY | _CLOEXEC | no_follow, dir_fd=dir_fd
-        )
-        kill_fd = os.open(
-            "cgroup.kill", os.O_WRONLY | _CLOEXEC | no_follow, dir_fd=dir_fd
-        )
+        events_fd = os.open("cgroup.events", os.O_RDONLY | _CLOEXEC | no_follow, dir_fd=dir_fd)
+        kill_fd = os.open("cgroup.kill", os.O_WRONLY | _CLOEXEC | no_follow, dir_fd=dir_fd)
         return dir_fd, events_fd, kill_fd
     except OSError:
         for fd in (events_fd, kill_fd, dir_fd):
@@ -1331,7 +1382,9 @@ def _atomic_write_json(path: Path, value: Mapping[str, Any]) -> None:
 
 
 def _mark_start_failure(path: Path, metadata: dict[str, Any], reason: str) -> None:
-    metadata.update({"state": "UNKNOWN", "cleanup": "unknown", "failureReason": reason, "failedAt": _utc_now()})
+    metadata.update(
+        {"state": "UNKNOWN", "cleanup": "unknown", "failureReason": reason, "failedAt": _utc_now()}
+    )
     try:
         _atomic_write_json(path, metadata)
     except OSError:
@@ -1339,7 +1392,9 @@ def _mark_start_failure(path: Path, metadata: dict[str, Any], reason: str) -> No
 
 
 def _sha256_json(value: Any) -> str:
-    encoded = json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    encoded = json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode(
+        "utf-8"
+    )
     return hashlib.sha256(encoded).hexdigest()
 
 

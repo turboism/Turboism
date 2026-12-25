@@ -299,10 +299,14 @@ Use `--all` only for an explicit audit of all reachable repository history, not 
   `gradlew.bat` on Windows and `./gradlew` on Linux.
 - **CI workflow guard**: `test_ci_coverage.py` needs PyYAML; CI pins
   `python3 -m pip install 'PyYAML==6.0.3'`.
-- **Python lint**: `devCheck` runs `checkPythonLint` over `scripts/` and
-  `validation/`, which needs the pinned ruff release
+- **Python lint and formatting**: `devCheck` runs `checkPythonLint` (linting
+  `scripts/`, `packaging/`, `plugins/`, `testing/`, and `validation/`, plus
+  `ruff format --check` on active directories outside historical `validation/`
+  probes) and `checkFormattingCoverage`, which need the pinned ruff release
   (`python3 -m pip install "ruff==0.16.9"` or an equivalent `ruff` binary on
-  `PATH`). The rule set lives in `tooling/ruff.toml`.
+  `PATH`). The rule set lives in `tooling/ruff.toml`; run `./gradlew formatPython`
+  (or `python3 scripts/check_python_lint.py --format`) to format active Python
+  sources locally.
 - **AST architecture rules**: `devCheck` runs `checkArchitectureRules`, which needs the
   ast-grep CLI (`npm install --global '@ast-grep/cli'`). The gate fails
   closed when the binary is missing or an unrelated tool is first on `PATH`, so a

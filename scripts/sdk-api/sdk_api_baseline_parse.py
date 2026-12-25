@@ -1,4 +1,5 @@
 """Class-file and archive loading for SDK canonicalization."""
+
 from __future__ import annotations
 
 import hashlib
@@ -90,7 +91,9 @@ def effective_class_access(name: str, class_access: int, attrs: Attributes) -> i
     return class_access
 
 
-def load_parsed_classes(input_path: Path, package_prefix: str | None) -> tuple[list[ParsedClass], str, int]:
+def load_parsed_classes(
+    input_path: Path, package_prefix: str | None
+) -> tuple[list[ParsedClass], str, int]:
     entries, artifact_sha, artifact_size = _load_class_entries(input_path)
     entries = _filter_package(entries, package_prefix)
     if not entries:
@@ -127,14 +130,17 @@ def _directory_entries(input_path: Path) -> tuple[list[tuple[str, bytes]], str, 
 def _archive_entries(input_path: Path) -> tuple[list[tuple[str, bytes]], str, int]:
     with zipfile.ZipFile(input_path) as archive:
         names = sorted(
-            name for name in archive.namelist()
+            name
+            for name in archive.namelist()
             if name.endswith(".class") and not name.startswith("META-INF/versions/")
         )
         entries = [(name, archive.read(name)) for name in names]
     return entries, sha256_file(input_path), input_path.stat().st_size
 
 
-def _filter_package(entries: list[tuple[str, bytes]], package_prefix: str | None) -> list[tuple[str, bytes]]:
+def _filter_package(
+    entries: list[tuple[str, bytes]], package_prefix: str | None
+) -> list[tuple[str, bytes]]:
     if not package_prefix:
         return entries
     prefix = package_prefix.replace(".", "/").strip("/") + "/"

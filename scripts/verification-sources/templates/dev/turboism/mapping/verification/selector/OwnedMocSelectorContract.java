@@ -55,16 +55,14 @@ public final class OwnedMocSelectorContract {
 
     /** Aliases required for both reviewed artifact profiles. */
     public static final Set<String> REQUIRED_ALIASES = Set.of(
-        MOC_CLASS,
-        MOC_INSTANTIATE,
-        MOC_INSTANTIATE_MODEL,
-        MOC_GET_NATIVE_HANDLE,
-        MOC_CLOSE,
-        MODEL_GET_NATIVE_HANDLE,
-        MODEL_UPDATE,
-        MODEL_CLOSE
-    );
+            MOC_CLASS,
+            MOC_INSTANTIATE,
+            MOC_INSTANTIATE_MODEL,
+            MOC_GET_NATIVE_HANDLE,
+            MOC_CLOSE,
+            MODEL_GET_NATIVE_HANDLE,
+            MODEL_UPDATE,
+            MODEL_CLOSE);
 
-    private OwnedMocSelectorContract() {
-    }
+    private OwnedMocSelectorContract() {}
 }

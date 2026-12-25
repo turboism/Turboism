@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Task-owned niri focus, coordinate receipts and selection-brush window capture."""
+
 from __future__ import annotations
 
 import argparse
@@ -20,9 +21,11 @@ def discover_socket() -> None:
             os.environ["NIRI_SOCKET"] = str(candidate)
             return
 
+
 def niri_json(niri: str, kind: str):
-    result = subprocess.run([niri, "msg", "-j", kind], check=True, capture_output=True,
-                            text=True, timeout=5)
+    result = subprocess.run(
+        [niri, "msg", "-j", kind], check=True, capture_output=True, text=True, timeout=5
+    )
     return json.loads(result.stdout)
 
 
@@ -50,12 +53,16 @@ def window_geometry(window: dict, workspaces: list[dict], outputs: dict) -> tupl
 
 def write_properties(path: Path, values: dict) -> None:
     temporary = path.with_suffix(path.suffix + ".tmp")
-    temporary.write_text("".join(f"{key}={value}\n" for key, value in values.items()), encoding="ascii")
+    temporary.write_text(
+        "".join(f"{key}={value}\n" for key, value in values.items()), encoding="ascii"
+    )
     temporary.replace(path)
 
 
 def read_properties(path: Path) -> dict[str, str]:
-    return dict(line.split("=", 1) for line in path.read_text(encoding="ascii").splitlines() if "=" in line)
+    return dict(
+        line.split("=", 1) for line in path.read_text(encoding="ascii").splitlines() if "=" in line
+    )
 
 
 def run(task_dir: Path, run_id: str, niri: str) -> None:
@@ -81,24 +88,41 @@ def run(task_dir: Path, run_id: str, niri: str) -> None:
             window_id = window["id"]
             if not window["is_focused"] or positioned_id != window_id:
                 ready.unlink(missing_ok=True)
-                subprocess.run([niri, "msg", "action", "focus-window", "--id", str(window_id)],
-                               check=True, capture_output=True, timeout=5)
+                subprocess.run(
+                    [niri, "msg", "action", "focus-window", "--id", str(window_id)],
+                    check=True,
+                    capture_output=True,
+                    timeout=5,
+                )
                 if positioned_id != window_id:
-                    subprocess.run([niri, "msg", "action", "move-window-to-floating", "--id", str(window_id)],
-                                   check=True, capture_output=True, timeout=5)
+                    subprocess.run(
+                        [niri, "msg", "action", "move-window-to-floating", "--id", str(window_id)],
+                        check=True,
+                        capture_output=True,
+                        timeout=5,
+                    )
                     positioned_id = window_id
                 previous = None
                 time.sleep(0.2)
                 continue
-            geometry = window_geometry(window, niri_json(niri, "workspaces"), niri_json(niri, "outputs"))
+            geometry = window_geometry(
+                window, niri_json(niri, "workspaces"), niri_json(niri, "outputs")
+            )
             identity = (window_id, *geometry)
             if identity != previous:
                 ready.unlink(missing_ok=True)
                 previous, stable_since = identity, time.monotonic()
             elif time.monotonic() - stable_since >= 0.4:
-                values = {"schemaVersion": 1, "runId": run_id, "windowId": window_id,
-                          "originX": geometry[0], "originY": geometry[1],
-                          "width": geometry[2], "height": geometry[3], "scale": 1}
+                values = {
+                    "schemaVersion": 1,
+                    "runId": run_id,
+                    "windowId": window_id,
+                    "originX": geometry[0],
+                    "originY": geometry[1],
+                    "width": geometry[2],
+                    "height": geometry[3],
+                    "scale": 1,
+                }
                 write_properties(ready, values)
                 if request.is_file() and not receipt.exists():
                     if read_properties(request).get("runId") != run_id:
@@ -106,8 +130,21 @@ def run(task_dir: Path, run_id: str, niri: str) -> None:
                     image = state / "selection-brush-preview.png"
                     temporary = state / "selection-brush-preview.tmp.png"
                     temporary.unlink(missing_ok=True)
-                    subprocess.run([niri, "msg", "action", "screenshot-window", "--id", str(window_id),
-                                    "--path", str(temporary)], check=True, capture_output=True, timeout=5)
+                    subprocess.run(
+                        [
+                            niri,
+                            "msg",
+                            "action",
+                            "screenshot-window",
+                            "--id",
+                            str(window_id),
+                            "--path",
+                            str(temporary),
+                        ],
+                        check=True,
+                        capture_output=True,
+                        timeout=5,
+                    )
                     capture_deadline = time.monotonic() + 5
                     last_size = None
                     while time.monotonic() < capture_deadline:
@@ -120,12 +157,30 @@ def run(task_dir: Path, run_id: str, niri: str) -> None:
                     if not data.startswith(b"\x89PNG\r\n\x1a\n"):
                         raise ValueError("window capture is not PNG")
                     observed = task_window(niri_json(niri, "windows"), run_id)
-                    if observed is None or observed["id"] != window_id or not observed["is_focused"]:
+                    if (
+                        observed is None
+                        or observed["id"] != window_id
+                        or not observed["is_focused"]
+                    ):
                         raise ValueError("task editor changed during capture")
                     temporary.replace(image)
-                    write_properties(receipt, {**values, "status": "PASS", "source": "niri",
-                                               "sha256": hashlib.sha256(data).hexdigest()})
-        except (OSError, ValueError, KeyError, TypeError, StopIteration, subprocess.SubprocessError) as error:
+                    write_properties(
+                        receipt,
+                        {
+                            **values,
+                            "status": "PASS",
+                            "source": "niri",
+                            "sha256": hashlib.sha256(data).hexdigest(),
+                        },
+                    )
+        except (
+            OSError,
+            ValueError,
+            KeyError,
+            TypeError,
+            StopIteration,
+            subprocess.SubprocessError,
+        ) as error:
             ready.unlink(missing_ok=True)
             previous = None
             print(f"editor-window helper: {type(error).__name__}: {error}", flush=True)

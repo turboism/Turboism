@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Checks en/zh-CN/ja/ko installer and plugin metadata localization parity."""
+
 from pathlib import Path
 import re
 import xml.etree.ElementTree as ET
@@ -8,25 +9,36 @@ ROOT = Path(__file__).resolve().parents[2]
 # The native folder import flow must cover the installer's four selectable languages.
 nsis = (ROOT / "packaging/windows-installer/installer.nsi").read_text(encoding="utf-8-sig")
 import_keys = {}
-for key, language in re.findall(r'^LangString (CubismImport\w+) \$\{LANG_(\w+)\}', nsis, re.M):
+for key, language in re.findall(r"^LangString (CubismImport\w+) \$\{LANG_(\w+)\}", nsis, re.M):
     if language in import_keys.setdefault(key, set()):
         raise SystemExit(f"duplicate native import localization: {key} {language}")
     import_keys[key].add(language)
 expected_languages = {"ENGLISH", "SIMPCHINESE", "JAPANESE", "KOREAN"}
-if len(import_keys) != 5 or any(languages != expected_languages for languages in import_keys.values()):
+if len(import_keys) != 5 or any(
+    languages != expected_languages for languages in import_keys.values()
+):
     raise SystemExit("native Cubism import localization keys are not in parity")
 
 plugin_page_keys = {}
-for key, language in re.findall(r'^LangString (Plugin(?:Selection|SelectAll)\w+) \$\{LANG_(\w+)\}', nsis, re.M):
+for key, language in re.findall(
+    r"^LangString (Plugin(?:Selection|SelectAll)\w+) \$\{LANG_(\w+)\}", nsis, re.M
+):
     if language in plugin_page_keys.setdefault(key, set()):
         raise SystemExit(f"duplicate plugin selection page localization: {key} {language}")
     plugin_page_keys[key].add(language)
-if len(plugin_page_keys) != 4 or any(languages != expected_languages for languages in plugin_page_keys.values()):
+if len(plugin_page_keys) != 4 or any(
+    languages != expected_languages for languages in plugin_page_keys.values()
+):
     raise SystemExit("plugin selection page localization keys are not in parity")
 
 LANGPACK = ROOT / "packaging/java-installer/CustomLangPack.xml"
-variants = [LANGPACK, Path(str(LANGPACK) + "_eng"), Path(str(LANGPACK) + "_chn"),
-            Path(str(LANGPACK) + "_jpn"), Path(str(LANGPACK) + "_kor")]
+variants = [
+    LANGPACK,
+    Path(str(LANGPACK) + "_eng"),
+    Path(str(LANGPACK) + "_chn"),
+    Path(str(LANGPACK) + "_jpn"),
+    Path(str(LANGPACK) + "_kor"),
+]
 key_sets = []
 for path in variants:
     root = ET.parse(path).getroot()
@@ -62,10 +74,16 @@ for module in modules:
 # an IzPack langpack, so the CustomLangPack parity above does not cover it. The verifier also runs
 # the uninstaller with `-console` only and never executes that GUI path. Korean was missing before
 # and a Korean environment silently fell back to English text, so this check asserts the source.
-uninstaller = (ROOT / "packaging/java-installer/listener-src/dev/turboism/installer"
-                        / "TurboismUninstallerListener.java").read_text(encoding="utf-8")
-dialog = uninstaller[uninstaller.index("static boolean resolveDeleteConfig()"):
-                    uninstaller.index("private static boolean isConsoleRun()")]
+uninstaller = (
+    ROOT
+    / "packaging/java-installer/listener-src/dev/turboism/installer"
+    / "TurboismUninstallerListener.java"
+).read_text(encoding="utf-8")
+dialog = uninstaller[
+    uninstaller.index("static boolean resolveDeleteConfig()") : uninstaller.index(
+        "private static boolean isConsoleRun()"
+    )
+]
 tags = re.findall(r'lang\.startsWith\("(\w+)"\)', dialog)
 expected = {"zh", "ja", "ko"}  # English is the base text and holds no branch
 if set(tags) != expected:
@@ -73,7 +91,7 @@ if set(tags) != expected:
 for tag in tags:
     start = dialog.index('lang.startsWith("%s")' % tag)
     nxt = dialog.find('lang.startsWith("', start + 1)
-    body = dialog[start:nxt if nxt != -1 else len(dialog)]
+    body = dialog[start : nxt if nxt != -1 else len(dialog)]
     if "message =" not in body or "title =" not in body:
         raise SystemExit(f"uninstaller confirmation locale {tag} must set message and title")
 
@@ -88,7 +106,10 @@ if "return true; // default: delete" in uninstaller:
     raise SystemExit("uninstaller must not default to deleting config.json")
 if "return false; // default: keep config.json" not in uninstaller:
     raise SystemExit("uninstaller must default to keeping config.json")
-if "new Object[]{deleteButton, keepButton}, keepButton" not in dialog:
+if not re.search(
+    r"new Object\[\]\s*\{\s*deleteButton,\s*keepButton\s*\},\s*keepButton",
+    dialog,
+):
     raise SystemExit("uninstaller confirmation must default to the keep (No) button")
 if "default keep" not in readme:
     raise SystemExit("README-java-installer.md must document the keep-by-default behavior")

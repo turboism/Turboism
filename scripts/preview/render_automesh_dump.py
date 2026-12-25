@@ -122,7 +122,7 @@ def read_texture(path: Path) -> "Image.Image | None":
     image = Image.new("RGBA", (width, height))
     pixels = []
     for offset in range(8, expected, 4):
-        pixel = struct.unpack(">I", raw[offset:offset + 4])[0]
+        pixel = struct.unpack(">I", raw[offset : offset + 4])[0]
         alpha = (pixel >> ARGB_ALPHA_SHIFT) & ARGB_CHANNEL_MASK
         red = (pixel >> 16) & ARGB_CHANNEL_MASK
         green = (pixel >> 8) & ARGB_CHANNEL_MASK
@@ -171,9 +171,7 @@ def project(uv: tuple[float, float], affine: tuple[float, ...]) -> tuple[float, 
     return (affine[0] * u + affine[1] * v + affine[2], affine[3] * u + affine[4] * v + affine[5])
 
 
-def fit_transform(
-    points: list[tuple[float, float]], size: int
-) -> tuple[float, float, float]:
+def fit_transform(points: list[tuple[float, float]], size: int) -> tuple[float, float, float]:
     """Return a scale and offset that centre a point set inside one square panel."""
     if not points:
         return (1.0, 0.0, 0.0)
@@ -181,8 +179,16 @@ def fit_transform(
     ys = [point[1] for point in points]
     span = max(max(xs) - min(xs), max(ys) - min(ys), 1.0)
     scale = (size - 2 * PANEL_MARGIN) / span
-    offset_x = PANEL_MARGIN + ((size - 2 * PANEL_MARGIN) - (max(xs) - min(xs)) * scale) / 2 - min(xs) * scale
-    offset_y = PANEL_MARGIN + ((size - 2 * PANEL_MARGIN) - (max(ys) - min(ys)) * scale) / 2 - min(ys) * scale
+    offset_x = (
+        PANEL_MARGIN
+        + ((size - 2 * PANEL_MARGIN) - (max(xs) - min(xs)) * scale) / 2
+        - min(xs) * scale
+    )
+    offset_y = (
+        PANEL_MARGIN
+        + ((size - 2 * PANEL_MARGIN) - (max(ys) - min(ys)) * scale) / 2
+        - min(ys) * scale
+    )
     return (scale, offset_x, offset_y)
 
 
@@ -203,7 +209,7 @@ def draw_mesh(
     """Draw the triangle edges and the vertices of one variant."""
     projected = [apply_transform(project(uv, affine), transform) for uv in variant.uvs]
     for offset in range(0, len(variant.indices) - TRIANGLE_VERTICES + 1, TRIANGLE_VERTICES):
-        triangle = variant.indices[offset:offset + TRIANGLE_VERTICES]
+        triangle = variant.indices[offset : offset + TRIANGLE_VERTICES]
         if any(index >= len(projected) for index in triangle):
             continue
         points = [projected[index] for index in triangle]
@@ -244,7 +250,10 @@ def render_panel(variant: Variant, affine: tuple[float, ...]) -> "Image.Image":
         texture = variant.texture.convert("RGBA")
         transform = texture_transform(texture)
         scaled = texture.resize(
-            (max(1, round(texture.width * transform[0])), max(1, round(texture.height * transform[0]))),
+            (
+                max(1, round(texture.width * transform[0])),
+                max(1, round(texture.height * transform[0])),
+            ),
             Image.NEAREST,
         )
         panel.paste(scaled, (round(transform[1]), round(transform[2])), scaled)
@@ -292,7 +301,9 @@ def mesh_directories(dump_root: Path) -> list[Path]:
     """Return every directory that carries at least one dumped variant."""
     found = []
     for child in sorted(dump_root.iterdir()):
-        if child.is_dir() and any((grandchild / META_FILE).is_file() for grandchild in child.iterdir()):
+        if child.is_dir() and any(
+            (grandchild / META_FILE).is_file() for grandchild in child.iterdir()
+        ):
             found.append(child)
     return found
 
@@ -300,10 +311,15 @@ def mesh_directories(dump_root: Path) -> list[Path]:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("dump", type=Path, help="dump directory the probe wrote")
-    parser.add_argument("--output", type=Path, help="PNG output directory; defaults to <dump>/rendered")
+    parser.add_argument(
+        "--output", type=Path, help="PNG output directory; defaults to <dump>/rendered"
+    )
     args = parser.parse_args(argv)
     if Image is None:
-        print("error: Pillow is required; install it with 'python3 -m pip install Pillow'", file=sys.stderr)
+        print(
+            "error: Pillow is required; install it with 'python3 -m pip install Pillow'",
+            file=sys.stderr,
+        )
         return 2
     dump_root = args.dump.resolve()
     if not dump_root.is_dir():

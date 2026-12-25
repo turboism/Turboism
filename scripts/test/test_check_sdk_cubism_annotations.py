@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Fail-closed fixtures for the SDK @CubismEditor annotation baseline gate."""
+
 from __future__ import annotations
 
 import importlib.util
@@ -11,9 +12,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts/check_sdk_cubism_annotations.py"
-SPEC = importlib.util.spec_from_file_location(
-    "check_sdk_cubism_annotations", SCRIPT
-)
+SPEC = importlib.util.spec_from_file_location("check_sdk_cubism_annotations", SCRIPT)
 CHECK = importlib.util.module_from_spec(SPEC)
 assert SPEC.loader is not None
 SPEC.loader.exec_module(CHECK)
@@ -222,7 +221,7 @@ class AnnotationGateTest(unittest.TestCase):
             "sdk/src/main/java/dev/turboism/sdk/cubism/PlainService.java",
             UNANNOTATED_SERVICE.replace(
                 "void work();",
-                "@dev.turboism.sdk.CubismEditor(from = \"5.2.00\") void work();",
+                '@dev.turboism.sdk.CubismEditor(from = "5.2.00") void work();',
             ),
         )
         self._baseline()

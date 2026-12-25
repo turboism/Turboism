@@ -29,10 +29,8 @@ API_52 = ROOT / "compatibility/cubism/core-api/observed/cubism-core-5.2.03.json"
 API_53 = ROOT / "compatibility/cubism/core-api/observed/cubism-core-5.3.02.json"
 CORE_PREFIX = "com.live2d.sdk.cubism.core."
 CORE_MODEL_READ_PACKS = {
-    "5.2.03": ROOT
-    / "build/generated/draft/mapping-packs/cubism-5.2.03-core-model-read.json",
-    "5.3.02": ROOT
-    / "build/generated/draft/mapping-packs/cubism-5.3.02-core-model-read.json",
+    "5.2.03": ROOT / "build/generated/draft/mapping-packs/cubism-5.2.03-core-model-read.json",
+    "5.3.02": ROOT / "build/generated/draft/mapping-packs/cubism-5.3.02-core-model-read.json",
 }
 CORE_PROFILES = {
     "5.2.03": ROOT / "build/generated/draft/profiles/cubism-5.2.03.json",
@@ -82,13 +80,11 @@ def find_member(
     candidates = [
         member
         for member in class_entry["members"]
-        if member["name"] == name
-        and (descriptor is None or member["descriptor"] == descriptor)
+        if member["name"] == name and (descriptor is None or member["descriptor"] == descriptor)
     ]
     require(
         len(candidates) == 1,
-        f"expected one {class_name}#{name} {descriptor or ''}, "
-        f"found {len(candidates)}",
+        f"expected one {class_name}#{name} {descriptor or ''}, found {len(candidates)}",
     )
     return candidates[0]
 
@@ -110,13 +106,11 @@ public final class com.live2d.sdk.cubism.core.Sample {
     require(parsed is not None, "public javap sample was skipped")
     assert parsed is not None
     require(
-        parsed["declaration"]
-        == "public final class com.live2d.sdk.cubism.core.Sample",
+        parsed["declaration"] == "public final class com.live2d.sdk.cubism.core.Sample",
         "class declaration was not normalized",
     )
     require(
-        [member["kind"] for member in parsed["members"]]
-        == ["field", "constructor", "method"],
+        [member["kind"] for member in parsed["members"]] == ["field", "constructor", "method"],
         "member kind classification/sort changed",
     )
     require(
@@ -149,18 +143,14 @@ def test_inventory_facts(
             "classCount": 22,
             "publicCallableCount": 158,
             "publicFieldCount": 19,
-            "sha256": (
-                "85959a0572be02ee45d128cfdaf9046631241310b741d6b149d295a0dec7451e"
-            ),
+            "sha256": ("85959a0572be02ee45d128cfdaf9046631241310b741d6b149d295a0dec7451e"),
             "sizeBytes": 36237,
         },
         "5.3.02": {
             "classCount": 27,
             "publicCallableCount": 194,
             "publicFieldCount": 43,
-            "sha256": (
-                "98f4dac9a9508a6e255f6f3862608409a83e29c9009a7f0fcf517e06658164e4"
-            ),
+            "sha256": ("98f4dac9a9508a6e255f6f3862608409a83e29c9009a7f0fcf517e06658164e4"),
             "sizeBytes": 42471,
         },
     }
@@ -228,9 +218,7 @@ def test_inventory_facts(
     )
     find_member(api_53, "CubismParameterView", "isRepeat", "()Z")
     find_member(api_53, "CubismParameters", "getParameterRepeats", "()[Z")
-    repeat_members_52 = classes(api_52)[
-        CORE_PREFIX + "CubismParameterView"
-    ]["members"]
+    repeat_members_52 = classes(api_52)[CORE_PREFIX + "CubismParameterView"]["members"]
     require(
         not any(
             member["name"] == "isRepeat" and member["descriptor"] == "()Z"
@@ -257,13 +245,11 @@ def test_exact_descriptor_and_constant_facts(
         "()I",
     )
     require(
-        offscreen_part["declaration"]
-        == "public int getOffscreenIndices();",
+        offscreen_part["declaration"] == "public int getOffscreenIndices();",
         "part offscreen observation drifted",
     )
     require(
-        offscreen_reference["declaration"]
-        == "public int getReferenceObjectIndices();",
+        offscreen_reference["declaration"] == "public int getReferenceObjectIndices();",
         "offscreen reference observation drifted",
     )
 
@@ -414,9 +400,7 @@ def test_core_model_read_mapping_packs(
             "cubism.core.model.class": class_selector(model_owner),
             "cubism.core.canvas-info.class": class_selector(canvas_owner),
             "cubism.core.parameters.class": class_selector(parameters_owner),
-            "cubism.core.parameter-type.class": class_selector(
-                parameter_type_owner
-            ),
+            "cubism.core.parameter-type.class": class_selector(parameter_type_owner),
             "cubism.core.model.get-canvas-info": instance_selector(
                 model_owner,
                 "getCanvasInfo",
@@ -675,16 +659,12 @@ def test_core_model_read_mapping_packs(
             f"{version}: Core selector alias set drift",
         )
         require(
-            len(entries)
-            == len(pack["entries"])
-            == len(expected_for_version),
+            len(entries) == len(pack["entries"]) == len(expected_for_version),
             f"{version}: duplicate or extra Core selector",
         )
 
         # Access flags live in the verification record, not in the DRAFT pack.
-        record_path = (
-            ROOT / f"build/generated/verification/cubism-{version}-core-model-read.json"
-        )
+        record_path = ROOT / f"build/generated/verification/cubism-{version}-core-model-read.json"
         record = decode_json(
             record_path.read_text(encoding="utf-8"),
             str(record_path.relative_to(ROOT)),
@@ -795,9 +775,7 @@ def test_strict_negative_mutations(api_52: dict[str, Any]) -> None:
     expect_invalid("invalid JVM descriptor", lambda: validate_document(mutation))
 
     mutation = copy.deepcopy(api_52)
-    mutation["classes"][0]["members"].append(
-        copy.deepcopy(mutation["classes"][0]["members"][0])
-    )
+    mutation["classes"][0]["members"].append(copy.deepcopy(mutation["classes"][0]["members"][0]))
     expect_invalid("duplicate member identity", lambda: validate_document(mutation))
 
     expect_invalid(
@@ -840,10 +818,7 @@ def main() -> int:
     test_canonical_serialization(api_52, api_53)
     test_strict_negative_mutations(api_52)
     test_generated_reference(api_52, api_53)
-    print(
-        "PASS: Cubism Core public API inventory "
-        "(5.2.03=22/158/19, 5.3.02=27/194/43)"
-    )
+    print("PASS: Cubism Core public API inventory (5.2.03=22/158/19, 5.3.02=27/194/43)")
     return 0
 
 

@@ -36,6 +36,7 @@ Usage: generate_verification_sources.py [repo-root] render --out DIR
        generate_verification_sources.py [repo-root] --check
        generate_verification_sources.py [repo-root] extract
 """
+
 from __future__ import annotations
 
 import argparse
@@ -74,15 +75,11 @@ ALIAS_VOCABULARY_TARGET = re.compile(
 # vocabulary keeps the same shape so a reader cannot tell generated from formatted source.
 MAX_LINE_LENGTH = 120
 
-PLACEHOLDER = re.compile(
-    r"\$\{record:([^}:]+):((?:artifact\.)?[a-zA-Z0-9]+)(?::([a-z]+))?\}"
-)
+PLACEHOLDER = re.compile(r"\$\{record:([^}:]+):((?:artifact\.)?[a-zA-Z0-9]+)(?::([a-z]+))?\}")
 RECORD_FILE_NAME = re.compile(r"^cubism-\d+\.\d+\.\d+-.+\.json$")
 STRING_LITERAL = re.compile(r'"((?:[^"\\]|\\.)*)"')
 EVIDENCE_SET = re.compile(r"(?:Set|List|Map)\.of\s*\(|union\s*\(|Set\.copyOf\s*\(")
-EVIDENCE_CONSTANT = re.compile(
-    r"\bString\s+([A-Z][A-Z0-9_]*)\s*=\s*\"((?:[^\"\\]|\\.)*)\""
-)
+EVIDENCE_CONSTANT = re.compile(r"\bString\s+([A-Z][A-Z0-9_]*)\s*=\s*\"((?:[^\"\\]|\\.)*)\"")
 EVIDENCE_NAME = re.compile(
     r"^(REQUIRED_ALIASES|[A-Z0-9_]*_ALIASES|[A-Z0-9_]*_ALIAS|[A-Z0-9_]*_CAPABILITY_ID"
     r"|CAPABILITY_ID|ADAPTER_SLICE_ID|VERIFICATION_ID[A-Z0-9_]*"
@@ -140,9 +137,7 @@ def mask_comments(text: str) -> str:
         if char == "/" and index + 1 < length and text[index + 1] == "*":
             out[index] = out[index + 1] = " "
             index += 2
-            while index + 1 < length and not (
-                text[index] == "*" and text[index + 1] == "/"
-            ):
+            while index + 1 < length and not (text[index] == "*" and text[index + 1] == "/"):
                 if text[index] != "\n":
                     out[index] = " "
                 index += 1
@@ -181,9 +176,7 @@ def load_packs(root: Path) -> dict[str, set[str]]:
             document = json.loads(_read(path))
         except json.JSONDecodeError as exc:
             raise GenerationError(f"{path.name}: invalid JSON: {exc}") from exc
-        packs[path.name] = {
-            entry.get("name") for entry in document.get("entries") or ()
-        }
+        packs[path.name] = {entry.get("name") for entry in document.get("entries") or ()}
     return packs
 
 
@@ -198,9 +191,7 @@ def load_families(root: Path) -> list[dict]:
         except json.JSONDecodeError as exc:
             raise GenerationError(f"{path.name}: invalid JSON: {exc}") from exc
         if family.get("format") != FAMILY_FORMAT:
-            raise GenerationError(
-                f"{path.name}: format must be {FAMILY_FORMAT!r}"
-            )
+            raise GenerationError(f"{path.name}: format must be {FAMILY_FORMAT!r}")
         for key in ("family", "files"):
             if key not in family:
                 raise GenerationError(f"{path.name}: missing key {key!r}")
@@ -240,13 +231,10 @@ def render_template(template: str, family: dict, records: dict[str, dict]) -> st
         name, field, _modifier = match.group(1), match.group(2), match.group(3)
         if name not in bound:
             raise GenerationError(
-                f"{family['path']}: placeholder binds {name} which is not a "
-                "declared family record"
+                f"{family['path']}: placeholder binds {name} which is not a declared family record"
             )
         if name not in records:
-            raise GenerationError(
-                f"{family['path']}: placeholder references missing record {name}"
-            )
+            raise GenerationError(f"{family['path']}: placeholder references missing record {name}")
         return record_field(records[name], field, name)
 
     return PLACEHOLDER.sub(replace, template)
@@ -275,7 +263,7 @@ def evidence_literals(masked: str) -> set[str]:
                 if depth == 0:
                     break
             index += 1
-        for _s, _e, content in literal_spans(masked[match.end():index]):
+        for _s, _e, content in literal_spans(masked[match.end() : index]):
             literals.add(content)
     for match in EVIDENCE_CONSTANT.finditer(masked):
         if EVIDENCE_NAME.match(match.group(1)):
@@ -337,15 +325,12 @@ def validate_family(
             matched = sorted(root.glob(pattern))
             if not matched:
                 violations.append(
-                    f"{family['path']}: coverageSourceGlobs {pattern!r} "
-                    "matched no files"
+                    f"{family['path']}: coverageSourceGlobs {pattern!r} matched no files"
                 )
             for extra in matched:
                 if extra.suffix != ".java" or not extra.is_file():
                     continue
-                for _s, _e, content in literal_spans(
-                    mask_comments(_read(extra))
-                ):
+                for _s, _e, content in literal_spans(mask_comments(_read(extra))):
                     covered.add(content)
         for name in family["records"]:
             missing = records[name]["aliases"] - covered
@@ -376,8 +361,7 @@ def target_files(families: list[dict]) -> dict[str, dict]:
                 )
             if relpath in targets:
                 raise GenerationError(
-                    f"{relpath}: claimed by both {targets[relpath]['path']} "
-                    f"and {family['path']}"
+                    f"{relpath}: claimed by both {targets[relpath]['path']} and {family['path']}"
                 )
             targets[relpath] = family
     return targets
@@ -422,21 +406,38 @@ def render_model_update_targets(root: Path) -> dict[str, str]:
         releases = load_releases(releases_path)
     except (ValueError, OSError) as exc:
         raise GenerationError(str(exc)) from exc
-    if not isinstance(document, dict) or set(document) != {"format", "entryDescriptor", "profiles", "targets"}:
+    if not isinstance(document, dict) or set(document) != {
+        "format",
+        "entryDescriptor",
+        "profiles",
+        "targets",
+    }:
         raise GenerationError("model-update targets: unexpected or missing schema fields")
     if document["format"] != "turboism.model-update-targets/v1":
         raise GenerationError("model-update targets: unsupported format")
     profiles = document["profiles"]
-    fields = ("updater", "updateContext", "contextParam", "developSetting", "appearanceSetting",
-              "conflictPolygonFlag", "extendedUpdateContext", "appearanceAuxSettings")
+    fields = (
+        "updater",
+        "updateContext",
+        "contextParam",
+        "developSetting",
+        "appearanceSetting",
+        "conflictPolygonFlag",
+        "extendedUpdateContext",
+        "appearanceAuxSettings",
+    )
     if not isinstance(profiles, dict) or not profiles:
         raise GenerationError("model-update targets: missing profiles")
     for name, profile in profiles.items():
         if not isinstance(profile, dict) or set(profile) != set(fields):
             raise GenerationError(f"{name}: unexpected or missing profile fields")
         for field in fields[:5]:
-            separator = '/' if field in fields[:3] else '.'
-            pattern = r'[A-Za-z_$][A-Za-z0-9_$]*(?:' + re.escape(separator) + r'[A-Za-z_$][A-Za-z0-9_$]*)+'
+            separator = "/" if field in fields[:3] else "."
+            pattern = (
+                r"[A-Za-z_$][A-Za-z0-9_$]*(?:"
+                + re.escape(separator)
+                + r"[A-Za-z_$][A-Za-z0-9_$]*)+"
+            )
             if not isinstance(profile[field], str) or not re.fullmatch(pattern, profile[field]):
                 raise GenerationError(f"{name}: invalid class name {field}")
         if any(type(profile[field]) is not bool for field in fields[5:]):
@@ -449,7 +450,7 @@ def render_model_update_targets(root: Path) -> dict[str, str]:
     for target in targets:
         if not isinstance(target, dict) or set(target) != {"version", "profile"}:
             raise GenerationError("model-update targets: invalid target reference")
-        version, profile = target['version'], target['profile']
+        version, profile = target["version"], target["profile"]
         if not isinstance(version, str) or not isinstance(profile, str):
             raise GenerationError("model-update targets: references must be strings")
         if version in by_version:
@@ -458,52 +459,76 @@ def render_model_update_targets(root: Path) -> dict[str, str]:
             raise GenerationError(f"{version}: unknown profile {profile}")
         by_version[version] = profiles[profile]
         used.add(profile)
-    versions = [r['version'] for r in releases if r['fullRuntime']]
+    versions = [r["version"] for r in releases if r["fullRuntime"]]
     if set(by_version) != set(versions):
-        raise GenerationError("model-update targets: missing/unknown reviewed versions: "
-                              + str(sorted(set(by_version) ^ set(versions))))
+        raise GenerationError(
+            "model-update targets: missing/unknown reviewed versions: "
+            + str(sorted(set(by_version) ^ set(versions)))
+        )
     if used != set(profiles):
         raise GenerationError("model-update targets: unused profiles")
     try:
-        pins = {name: class_pins.load(root / MODEL_UPDATE_PINS / (name + '.json'), versions)
-                for name in ('model-update-skip', 'incremental-update')}
+        pins = {
+            name: class_pins.load(root / MODEL_UPDATE_PINS / (name + ".json"), versions)
+            for name in ("model-update-skip", "incremental-update")
+        }
     except (class_pins.ClassPinError, OSError) as exc:
         raise GenerationError(f"model-update targets: missing/invalid class pins: {exc}") from exc
     rows = []
-    shape = document['entryDescriptor']
-    if not isinstance(shape, str) or any(shape.count('${' + field + '}') != 1
-                                        for field in ('updateContext', 'contextParam', 'conflictPolygonFlag')):
-        raise GenerationError("model-update targets: descriptor must reference shared context and variant fields")
+    shape = document["entryDescriptor"]
+    if not isinstance(shape, str) or any(
+        shape.count("${" + field + "}") != 1
+        for field in ("updateContext", "contextParam", "conflictPolygonFlag")
+    ):
+        raise GenerationError(
+            "model-update targets: descriptor must reference shared context and variant fields"
+        )
     for version in versions:
         p = by_version[version]
         for family, names in (
-            ('model-update-skip', [p['updater'], p['updateContext'],
-                                   p['developSetting'].replace('.', '/'), p['appearanceSetting'].replace('.', '/')]),
-            ('incremental-update', [p['updater'], p['updateContext'], p['contextParam']]),
+            (
+                "model-update-skip",
+                [
+                    p["updater"],
+                    p["updateContext"],
+                    p["developSetting"].replace(".", "/"),
+                    p["appearanceSetting"].replace(".", "/"),
+                ],
+            ),
+            ("incremental-update", [p["updater"], p["updateContext"], p["contextParam"]]),
         ):
             missing = set(names) - set(pins[family].get(version, {}))
             if missing:
-                raise GenerationError(f"{version}: unknown class pin references in {family}: {sorted(missing)}")
+                raise GenerationError(
+                    f"{version}: unknown class pin references in {family}: {sorted(missing)}"
+                )
         descriptor = shape
-        for field in ('updateContext', 'contextParam', 'conflictPolygonFlag'):
-            value = ('Z' if p[field] else '') if field == 'conflictPolygonFlag' else p[field]
-            descriptor = descriptor.replace('${' + field + '}', value)
-        atom = r'(?:[BCDFIJSZ]|L[A-Za-z_$][A-Za-z0-9_$]*(?:/[A-Za-z_$][A-Za-z0-9_$]*)*;)'
-        if not re.fullmatch(r'\((?:\[{0,255}' + atom + r')*\)(?:V|\[{0,255}' + atom + r')', descriptor):
+        for field in ("updateContext", "contextParam", "conflictPolygonFlag"):
+            value = ("Z" if p[field] else "") if field == "conflictPolygonFlag" else p[field]
+            descriptor = descriptor.replace("${" + field + "}", value)
+        atom = r"(?:[BCDFIJSZ]|L[A-Za-z_$][A-Za-z0-9_$]*(?:/[A-Za-z_$][A-Za-z0-9_$]*)*;)"
+        if not re.fullmatch(
+            r"\((?:\[{0,255}" + atom + r")*\)(?:V|\[{0,255}" + atom + r")", descriptor
+        ):
             raise GenerationError(f"{version}: invalid method descriptor {descriptor}")
-        symbol = 'ReviewedHostArtifacts.CUBISM_' + version.replace('.', '_')
+        symbol = "ReviewedHostArtifacts.CUBISM_" + version.replace(".", "_")
         values = [symbol, json.dumps(version)] + [json.dumps(p[f]) for f in fields[:3]]
         values += [json.dumps(descriptor)] + [json.dumps(p[f]) for f in fields[3:]]
-        rows.append('            new Row(' + ', '.join(values) + ')')
+        rows.append("            new Row(" + ", ".join(values) + ")")
     for relative in MODEL_UPDATE_ADAPTERS:
-        path = root / SOURCE_ROOT / 'dev/turboism/adapter/cubism' / relative
+        path = root / SOURCE_ROOT / "dev/turboism/adapter/cubism" / relative
         if path.exists():
             text = mask_comments(_read(path))
-            if re.search(r'\bCUBISM_\d|"com[./]live2d[./]cubism[./](?:view[./](?!context[./]CEViewContext)|doc[./]model[./](?:au|ax|ay|az)\b)', text):
+            if re.search(
+                r'\bCUBISM_\d|"com[./]live2d[./]cubism[./](?:view[./](?!context[./]CEViewContext)|doc[./]model[./](?:au|ax|ay|az)\b)',
+                text,
+            ):
                 raise GenerationError(f"{relative}: migrated declaration shadow table reappeared")
-            if re.search(r'new\s+(?:ModelUpdateSkipTarget|IncrementalUpdateTarget)\s*\(\s*(?!row\.)\S', text):
+            if re.search(
+                r"new\s+(?:ModelUpdateSkipTarget|IncrementalUpdateTarget)\s*\(\s*(?!row\.)\S", text
+            ):
                 raise GenerationError(f"{relative}: targets must consume generated rows")
-    content = '''package dev.turboism.mapping.verification;
+    content = """package dev.turboism.mapping.verification;
 
 import java.util.List;
 
@@ -518,15 +543,18 @@ public final class ModelUpdateTargetTable {
             boolean conflictPolygonFlag, boolean extendedUpdateContext, boolean appearanceAuxSettings) {}
 
     private static final List<Row> ROWS = List.of(
-'''
-    content += ',\n'.join(rows) + ''');
+"""
+    content += (
+        ",\n".join(rows)
+        + """);
 
     /** All explicitly reviewed targets, in reviewed registry order. */
     public static List<Row> all() {
         return ROWS;
     }
 }
-'''
+"""
+    )
     return {MODEL_UPDATE_TARGET: content}
 
 
@@ -535,12 +563,12 @@ def family_alias_union(family: dict, records: dict[str, dict]) -> set[str]:
     aliases: set[str] = set()
     for name in family["records"]:
         if name not in records:
-            raise GenerationError(
-                f"{family['path']}: alias vocabulary binds missing record {name}")
+            raise GenerationError(f"{family['path']}: alias vocabulary binds missing record {name}")
         aliases |= records[name]["aliases"]
     if not aliases:
         raise GenerationError(
-            f"{family['path']}: alias vocabulary would be empty; the family records carry no selector")
+            f"{family['path']}: alias vocabulary would be empty; the family records carry no selector"
+        )
     return aliases
 
 
@@ -576,12 +604,14 @@ def render_alias_vocabulary(family: dict, class_name: str, constants: dict[str, 
         else:
             lines.append(f"    public static final String {name} =")
             lines.append(f'            "{alias}";')
-    lines.extend([
-        "",
-        "    /** Every alias of this family; the declared side of the host alias vocabulary check. */",
-        "    public static final Set<String> ALL =",
-        "            Set.of(",
-    ])
+    lines.extend(
+        [
+            "",
+            "    /** Every alias of this family; the declared side of the host alias vocabulary check. */",
+            "    public static final Set<String> ALL =",
+            "            Set.of(",
+        ]
+    )
     names = list(constants)
     for index, name in enumerate(names):
         suffix = ");" if index == len(names) - 1 else ","
@@ -606,7 +636,8 @@ def render_alias_vocabularies(families: list[dict], records: dict[str, dict]) ->
         relpath = f"{VERIFICATION_PACKAGE}/{class_name}.java"
         if relpath in owners:
             raise GenerationError(
-                f"{relpath}: claimed by both {owners[relpath]} and {family['path']}")
+                f"{relpath}: claimed by both {owners[relpath]} and {family['path']}"
+            )
         owners[relpath] = family["path"]
         rendered[relpath] = render_alias_vocabulary(family, class_name, constants)
     return rendered
@@ -625,9 +656,7 @@ def render_all(root: Path) -> dict[str, str]:
         if not template_path.is_file():
             violations.append(f"{relpath}: no authoring template")
             continue
-        rendered[relpath] = render_template(
-            _read(template_path), family, records
-        )
+        rendered[relpath] = render_template(_read(template_path), family, records)
     for family in families:
         owned = {k: v for k, v in rendered.items() if k in family["files"]}
         violations.extend(validate_family(root, family, records, packs, owned))
@@ -756,9 +785,7 @@ def main() -> int:
     sub = parser.add_subparsers(dest="command")
     render_parser = sub.add_parser("render", help="write generated sources")
     render_parser.add_argument("--out", required=True, help="output root")
-    check_parser = sub.add_parser(
-        "check", help="verify equivalence with checked-in sources"
-    )
+    check_parser = sub.add_parser("check", help="verify equivalence with checked-in sources")
     check_parser.add_argument(
         "--expect",
         choices=("either", "checked-in", "generated"),
@@ -780,7 +807,11 @@ def main() -> int:
         if package_dir.is_dir():
             for stale in package_dir.rglob("*.java"):
                 stale_path = str(stale.resolve())
-                if os.name == "nt" and len(stale_path) >= 240 and not stale_path.startswith("\\\\?\\"):
+                if (
+                    os.name == "nt"
+                    and len(stale_path) >= 240
+                    and not stale_path.startswith("\\\\?\\")
+                ):
                     stale_path = "\\\\?\\" + stale_path
                 os.unlink(stale_path)
         for relpath, text in sorted(rendered.items()):
@@ -801,20 +832,18 @@ def main() -> int:
             print(f"FAIL: {exc}", file=sys.stderr)
             return 2
 
-    violations, equivalent = check(
-        root, expect=getattr(args, "expect", "either")
-    )
+    violations, equivalent = check(root, expect=getattr(args, "expect", "either"))
     for violation in violations:
         print(f"FAIL: {violation}")
     if violations:
         print(f"\n{len(violations)} generated-source finding(s)")
         return 1
     suffix = (
-        f"; byte-level equivalence holds for all {equivalent} checked-in "
-        "targets" if equivalent else ""
+        f"; byte-level equivalence holds for all {equivalent} checked-in targets"
+        if equivalent
+        else ""
     )
-    print("PASS: generated verification sources match records and authoring "
-          f"files{suffix}")
+    print(f"PASS: generated verification sources match records and authoring files{suffix}")
     return 0
 
 

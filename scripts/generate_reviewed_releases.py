@@ -3,6 +3,7 @@
 
 Run without arguments to update; --check rejects stale output byte-for-byte.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -11,64 +12,74 @@ from pathlib import Path
 from preview.reviewed_host_artifacts import SOURCE_RELATIVE, load_dependencies, load_releases
 
 ROOT = Path(__file__).resolve().parents[1]
-TEMPLATE = Path('scripts/reviewed-releases/ReviewedHostArtifacts.java.template')
-JAVA_DIR = Path('runtime/src/main/java/dev/turboism/mapping/verification')
-POLICY_JAVA_DIR = Path('core/compatibility-policy/src/main/java/dev/turboism/compatibility/policy')
-HOST = JAVA_DIR / 'ReviewedHostArtifacts.java'
-TABLE = POLICY_JAVA_DIR / 'ReviewedReleaseTable.java'
-ENV = Path('.env.example')
-VERSIONS = Path('sdk/src/main/java/dev/turboism/sdk/cubism/command/ReviewedVersions.java')
-INTERNAL_VERSIONS = Path('runtime/src/main/java/dev/turboism/internal/ReviewedVersions.java')
-MCP_VERSIONS = Path('plugins/mcp/src/main/java/dev/turboism/plugin/mcp/ReviewedVersions.java')
+TEMPLATE = Path("scripts/reviewed-releases/ReviewedHostArtifacts.java.template")
+JAVA_DIR = Path("runtime/src/main/java/dev/turboism/mapping/verification")
+POLICY_JAVA_DIR = Path("core/compatibility-policy/src/main/java/dev/turboism/compatibility/policy")
+HOST = JAVA_DIR / "ReviewedHostArtifacts.java"
+TABLE = POLICY_JAVA_DIR / "ReviewedReleaseTable.java"
+ENV = Path(".env.example")
+VERSIONS = Path("sdk/src/main/java/dev/turboism/sdk/cubism/command/ReviewedVersions.java")
+INTERNAL_VERSIONS = Path("runtime/src/main/java/dev/turboism/internal/ReviewedVersions.java")
+MCP_VERSIONS = Path("plugins/mcp/src/main/java/dev/turboism/plugin/mcp/ReviewedVersions.java")
 # Each loader owns its implementation helper; the two plugin-facing modules keep it package-private.
 RANGE_OUTPUTS = {
-    VERSIONS: ('dev.turboism.sdk.cubism.command', False),
-    INTERNAL_VERSIONS: ('dev.turboism.internal', True),
-    MCP_VERSIONS: ('dev.turboism.plugin.mcp', False),
+    VERSIONS: ("dev.turboism.sdk.cubism.command", False),
+    INTERNAL_VERSIONS: ("dev.turboism.internal", True),
+    MCP_VERSIONS: ("dev.turboism.plugin.mcp", False),
 }
 
 
 def render(root: Path) -> dict[Path, str]:
     releases = load_releases(root / SOURCE_RELATIVE)
     dependencies = load_dependencies(root / SOURCE_RELATIVE)
-    jogl = dependencies['CUBISM_5_3_03_JOGL']
-    jogl_size = format(jogl.size, ',').replace(',', '_')
+    jogl = dependencies["CUBISM_5_3_03_JOGL"]
+    jogl_size = format(jogl.size, ",").replace(",", "_")
     dependencies_block = (
-        '    /**\n'
-        '     * Bundled JOGL dependency examined for the opt-in 5.3.03 uniform-location hook.\n'
-        '     * This is not an Editor artifact and is deliberately excluded from {@link #all()}.\n'
-        '     */\n'
-        '    public static final HostArtifactDigest CUBISM_5_3_03_JOGL =\n'
+        "    /**\n"
+        "     * Bundled JOGL dependency examined for the opt-in 5.3.03 uniform-location hook.\n"
+        "     * This is not an Editor artifact and is deliberately excluded from {@link #all()}.\n"
+        "     */\n"
+        "    public static final HostArtifactDigest CUBISM_5_3_03_JOGL =\n"
         f'            new HostArtifactDigest({jogl_size}L, "{jogl.sha256}");'
     )
-    symbols = ['CUBISM_' + r['version'].replace('.', '_') for r in releases]
+    symbols = ["CUBISM_" + r["version"].replace(".", "_") for r in releases]
     constants = []
     for r, symbol in zip(releases, symbols):
-        constants.append(f'    /** Cubism Editor version string reported for {{@link #{symbol}}}. */\n'
-                         f'    public static final String {symbol}_VERSION = "{r["version"]}";')
+        constants.append(
+            f"    /** Cubism Editor version string reported for {{@link #{symbol}}}. */\n"
+            f'    public static final String {symbol}_VERSION = "{r["version"]}";'
+        )
     for r, symbol in zip(releases, symbols):
-        a = r['artifact']
-        size = format(a['size'], ',').replace(',', '_')
-        constants.append(f'    /** Exact reviewed Cubism Editor {r["version"]} application artifact. */\n'
-                         f'    public static final HostArtifactDigest {symbol} =\n'
-                         f'            new HostArtifactDigest({size}L, "{a["sha256"]}");')
+        a = r["artifact"]
+        size = format(a["size"], ",").replace(",", "_")
+        constants.append(
+            f"    /** Exact reviewed Cubism Editor {r['version']} application artifact. */\n"
+            f"    public static final HostArtifactDigest {symbol} =\n"
+            f'            new HostArtifactDigest({size}L, "{a["sha256"]}");'
+        )
     replacements = {
-        '@@CONSTANTS@@': '\n\n'.join(constants),
-        '@@DEPENDENCIES@@': dependencies_block,
-        '@@VERSIONS@@': ',\n'.join('            ' + s + '_VERSION' for s in symbols),
-        '@@ARTIFACTS@@': ',\n'.join('                ' + s for s in symbols),
-        '@@LOOKUP@@': '\n'.join(f'        if ({s}.equals(artifact)) {{\n'
-                               f'            return Optional.of({s}_VERSION);\n        }}' for s in symbols),
+        "@@CONSTANTS@@": "\n\n".join(constants),
+        "@@DEPENDENCIES@@": dependencies_block,
+        "@@VERSIONS@@": ",\n".join("            " + s + "_VERSION" for s in symbols),
+        "@@ARTIFACTS@@": ",\n".join("                " + s for s in symbols),
+        "@@LOOKUP@@": "\n".join(
+            f"        if ({s}.equals(artifact)) {{\n"
+            f"            return Optional.of({s}_VERSION);\n        }}"
+            for s in symbols
+        ),
     }
-    host = (root / TEMPLATE).read_text(encoding='utf-8')
+    host = (root / TEMPLATE).read_text(encoding="utf-8")
     for marker, value in replacements.items():
         host = host.replace(marker, value)
     rows = []
     for r in releases:
-        c = r['core']
-        rows.append(f"            new Release(\"{r['version']}\", {r['build']}, "
-                    f"{c['major']}, {c['minor']}, {c['patch']}, {str(r['fullRuntime']).lower()})")
-    table = '''package dev.turboism.compatibility.policy;
+        c = r["core"]
+        rows.append(
+            f'            new Release("{r["version"]}", {r["build"]}, '
+            f"{c['major']}, {c['minor']}, {c['patch']}, {str(r['fullRuntime']).lower()})"
+        )
+    table = (
+        """package dev.turboism.compatibility.policy;
 
 import java.util.List;
 import java.util.Objects;
@@ -91,7 +102,9 @@ public final class ReviewedReleaseTable {
             String version, int build, int coreMajor, int coreMinor, int corePatch, boolean fullRuntime) {}
 
     private static final List<Release> RELEASES = List.of(
-''' + ',\n'.join(rows) + ''');
+"""
+        + ",\n".join(rows)
+        + """);
 
     /** @return all reviewed releases in table order */
     public static List<Release> all() {
@@ -118,8 +131,10 @@ public final class ReviewedReleaseTable {
 
     private ReviewedReleaseTable() {}
 }
-'''
-    ranges = '''package dev.turboism.internal;
+"""
+    )
+    ranges = (
+        '''package dev.turboism.internal;
 
 import java.util.List;
 import java.util.Set;
@@ -129,7 +144,9 @@ import java.util.stream.Collectors;
 public final class ReviewedVersions {
 
     private static final List<String> VERSIONS = """
-''' + '\n'.join('            ' + r['version'] for r in releases) + '''
+'''
+        + "\n".join("            " + r["version"] for r in releases)
+        + '''
             """.lines().toList();
 
     /** @return reviewed releases starting at the exact reviewed boundary */
@@ -157,34 +174,48 @@ public final class ReviewedVersions {
     private ReviewedVersions() {}
 }
 '''
-    env = (root / ENV).read_text(encoding='utf-8')
-    begin, end = '# reviewed-fixtures:begin', '# reviewed-fixtures:end'
+    )
+    env = (root / ENV).read_text(encoding="utf-8")
+    begin, end = "# reviewed-fixtures:begin", "# reviewed-fixtures:end"
     if env.count(begin) != 1 or env.count(end) != 1 or env.index(begin) >= env.index(end):
-        raise ValueError('missing or invalid .env.example generated fixture markers')
+        raise ValueError("missing or invalid .env.example generated fixture markers")
     fixture_lines = []
     for r in releases:
-        version = r['version']
-        code = version.replace('.', '')
-        fixture_lines.extend([f'TURBOISM_HOST_VALIDATION_FIXTURE_{code}=/path/to/cubism-{version}-fixture.cmo3',
-                              f'# TURBOISM_HOST_VALIDATION_FIXTURE_{code}_SHA256=<64 lowercase hex characters>'])
-    env = env[:env.index(begin)] + begin + '\n' + '\n'.join(fixture_lines) + '\n' + env[env.index(end):]
+        version = r["version"]
+        code = version.replace(".", "")
+        fixture_lines.extend(
+            [
+                f"TURBOISM_HOST_VALIDATION_FIXTURE_{code}=/path/to/cubism-{version}-fixture.cmo3",
+                f"# TURBOISM_HOST_VALIDATION_FIXTURE_{code}_SHA256=<64 lowercase hex characters>",
+            ]
+        )
+    env = (
+        env[: env.index(begin)]
+        + begin
+        + "\n"
+        + "\n".join(fixture_lines)
+        + "\n"
+        + env[env.index(end) :]
+    )
     outputs = {HOST: host, TABLE: table, ENV: env}
     for path, (package, public) in RANGE_OUTPUTS.items():
-        content = ranges.replace('package dev.turboism.internal;', f'package {package};')
-        outputs[path] = content if public else content.replace('public ', '')
+        content = ranges.replace("package dev.turboism.internal;", f"package {package};")
+        outputs[path] = content if public else content.replace("public ", "")
     return outputs
 
 
 def check(root: Path) -> list[str]:
-    return [f'{path}: generated output differs from reviewed-releases.json; run python3 scripts/generate_reviewed_releases.py'
-            for path, content in render(root).items()
-            if not (root / path).is_file() or (root / path).read_bytes() != content.encode('utf-8')]
+    return [
+        f"{path}: generated output differs from reviewed-releases.json; run python3 scripts/generate_reviewed_releases.py"
+        for path, content in render(root).items()
+        if not (root / path).is_file() or (root / path).read_bytes() != content.encode("utf-8")
+    ]
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--root', type=Path, default=ROOT)
-    parser.add_argument('--check', action='store_true')
+    parser.add_argument("--root", type=Path, default=ROOT)
+    parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
     if args.check:
         problems = check(args.root)
@@ -193,9 +224,9 @@ def main() -> int:
         return bool(problems)
     for path, content in render(args.root).items():
         (args.root / path).parent.mkdir(parents=True, exist_ok=True)
-        (args.root / path).write_text(content, encoding='utf-8')
+        (args.root / path).write_text(content, encoding="utf-8")
     return 0
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     raise SystemExit(main())

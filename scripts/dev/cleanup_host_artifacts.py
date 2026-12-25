@@ -38,6 +38,7 @@ from turboism_dev.paths import repo_root as find_repo_root
 
 class SecurityError(RuntimeError):
     """Raised when an operation would violate safety guardrails."""
+
     pass
 
 
@@ -56,7 +57,7 @@ def parse_local_env(env_path: Path) -> dict[str, str]:
             continue
         key, val = match.groups()
         val = val.strip()
-        if val.startswith(("\"", "'")) and len(val) >= 2 and val[-1] == val[0]:
+        if val.startswith(('"', "'")) and len(val) >= 2 and val[-1] == val[0]:
             val = val[1:-1]
         values[key] = val
     return values
@@ -134,11 +135,14 @@ class SafetyContext:
                     golden_prefixes.append(golden)
 
         default_host_root = str(user_home / "TurboismValidation")
-        host_root_raw = first_nonblank(
-            env,
-            "TURBOISM_HOST_VALIDATION_HOST_ROOT",
-            "TURBOISM_HOST_VALIDATION_REMOTE_ROOT",
-        ) or default_host_root
+        host_root_raw = (
+            first_nonblank(
+                env,
+                "TURBOISM_HOST_VALIDATION_HOST_ROOT",
+                "TURBOISM_HOST_VALIDATION_REMOTE_ROOT",
+            )
+            or default_host_root
+        )
         host_root = Path(host_root_raw).resolve()
 
         # Collect all configured fixture sources
@@ -146,7 +150,9 @@ class SafetyContext:
         fixture_inodes = []
         for source in sources:
             for key, val in source.items():
-                if key.startswith("TURBOISM_HOST_VALIDATION_FIXTURE_") and not key.endswith(("_SHA256", "_NAME")):
+                if key.startswith("TURBOISM_HOST_VALIDATION_FIXTURE_") and not key.endswith(
+                    ("_SHA256", "_NAME")
+                ):
                     if not val or not val.strip():
                         continue
                     p = Path(val).resolve()
@@ -219,7 +225,10 @@ class SafetyContext:
         # 5. Must reside in approved scratch trees
         allowed_ancestors = [self.host_root, self.repo_root / "build", Path("/tmp")]
         in_allowed_tree = any(
-            ancestor in resolved.parents or ancestor in path.parents or resolved == ancestor or path == ancestor
+            ancestor in resolved.parents
+            or ancestor in path.parents
+            or resolved == ancestor
+            or path == ancestor
             for ancestor in allowed_ancestors
         )
         if not in_allowed_tree:
@@ -307,7 +316,9 @@ def find_task_directories(host_root: Path) -> list[Path]:
         if depth > 3:
             return
         try:
-            entries = [p for p in current_dir.iterdir() if p.is_dir() and not p.name.startswith(".")]
+            entries = [
+                p for p in current_dir.iterdir() if p.is_dir() and not p.name.startswith(".")
+            ]
         except OSError:
             return
 
@@ -336,22 +347,26 @@ def scan_worktree_artifacts(worktree_id: str, context: SafetyContext) -> list[Ar
     # 1. build/manual-test/<worktree_id>
     manual_test_dir = context.repo_root / "build" / "manual-test" / worktree_id
     if manual_test_dir.is_dir():
-        items.append(ArtifactItem(
-            kind="build-bundle",
-            path=manual_test_dir,
-            apparent_bytes=compute_path_size(manual_test_dir),
-            reason=f"Worktree {worktree_id} manual-test build staging",
-        ))
+        items.append(
+            ArtifactItem(
+                kind="build-bundle",
+                path=manual_test_dir,
+                apparent_bytes=compute_path_size(manual_test_dir),
+                reason=f"Worktree {worktree_id} manual-test build staging",
+            )
+        )
 
     # 2. build/worktree/<worktree_id>
     build_worktree_dir = context.repo_root / "build" / "worktree" / worktree_id
     if build_worktree_dir.is_dir():
-        items.append(ArtifactItem(
-            kind="build-bundle",
-            path=build_worktree_dir,
-            apparent_bytes=compute_path_size(build_worktree_dir),
-            reason=f"Worktree {worktree_id} build output",
-        ))
+        items.append(
+            ArtifactItem(
+                kind="build-bundle",
+                path=build_worktree_dir,
+                apparent_bytes=compute_path_size(build_worktree_dir),
+                reason=f"Worktree {worktree_id} build output",
+            )
+        )
 
     # 3. Host validation task directories referencing worktree_id
     if context.host_root.is_dir():
@@ -396,33 +411,39 @@ def scan_worktree_artifacts(worktree_id: str, context: SafetyContext) -> list[Ar
                 # Add prefix
                 prefix = item / "prefix"
                 if prefix.exists():
-                    items.append(ArtifactItem(
-                        kind="prefix",
-                        path=prefix,
-                        apparent_bytes=compute_path_size(prefix),
-                        reason=f"Worktree {worktree_id} task Proton prefix",
-                    ))
+                    items.append(
+                        ArtifactItem(
+                            kind="prefix",
+                            path=prefix,
+                            apparent_bytes=compute_path_size(prefix),
+                            reason=f"Worktree {worktree_id} task Proton prefix",
+                        )
+                    )
                 # Add copied fixtures
                 try:
                     for f in item.iterdir():
                         if f.is_file() and f.suffix in {".cmo3", ".psd"}:
-                            items.append(ArtifactItem(
-                                kind="fixture-copy",
-                                path=f,
-                                apparent_bytes=compute_path_size(f),
-                                reason=f"Worktree {worktree_id} task fixture copy",
-                            ))
+                            items.append(
+                                ArtifactItem(
+                                    kind="fixture-copy",
+                                    path=f,
+                                    apparent_bytes=compute_path_size(f),
+                                    reason=f"Worktree {worktree_id} task fixture copy",
+                                )
+                            )
                 except OSError:
                     pass
                 # Add logs
                 logs_dir = item / "turboism-home" / "logs"
                 if logs_dir.is_dir():
-                    items.append(ArtifactItem(
-                        kind="logs",
-                        path=logs_dir,
-                        apparent_bytes=compute_path_size(logs_dir),
-                        reason=f"Worktree {worktree_id} task logs",
-                    ))
+                    items.append(
+                        ArtifactItem(
+                            kind="logs",
+                            path=logs_dir,
+                            apparent_bytes=compute_path_size(logs_dir),
+                            reason=f"Worktree {worktree_id} task logs",
+                        )
+                    )
 
     return items
 
@@ -440,45 +461,53 @@ def scan_terminal_host_artifacts(context: SafetyContext) -> list[ArtifactItem]:
         # 1. Proton prefix (primary disk consumer, 1.8G+)
         prefix = task_dir / "prefix"
         if prefix.exists():
-            items.append(ArtifactItem(
-                kind="prefix",
-                path=prefix,
-                apparent_bytes=compute_path_size(prefix),
-                reason=f"Terminal task {task_dir.name} Proton prefix",
-            ))
+            items.append(
+                ArtifactItem(
+                    kind="prefix",
+                    path=prefix,
+                    apparent_bytes=compute_path_size(prefix),
+                    reason=f"Terminal task {task_dir.name} Proton prefix",
+                )
+            )
 
         # 2. Copied fixtures (.cmo3, .psd)
         try:
             for entry in task_dir.iterdir():
                 if entry.is_file() and entry.suffix in {".cmo3", ".psd"}:
-                    items.append(ArtifactItem(
-                        kind="fixture-copy",
-                        path=entry,
-                        apparent_bytes=compute_path_size(entry),
-                        reason=f"Terminal task {task_dir.name} fixture copy",
-                    ))
+                    items.append(
+                        ArtifactItem(
+                            kind="fixture-copy",
+                            path=entry,
+                            apparent_bytes=compute_path_size(entry),
+                            reason=f"Terminal task {task_dir.name} fixture copy",
+                        )
+                    )
         except OSError:
             pass
 
         # 3. Turboism logs
         logs_dir = task_dir / "turboism-home" / "logs"
         if logs_dir.is_dir():
-            items.append(ArtifactItem(
-                kind="logs",
-                path=logs_dir,
-                apparent_bytes=compute_path_size(logs_dir),
-                reason=f"Terminal task {task_dir.name} Proton/runtime logs",
-            ))
+            items.append(
+                ArtifactItem(
+                    kind="logs",
+                    path=logs_dir,
+                    apparent_bytes=compute_path_size(logs_dir),
+                    reason=f"Terminal task {task_dir.name} Proton/runtime logs",
+                )
+            )
 
         # 4. If terminal, check staging agent jar
         agent_jar = task_dir / "turboism-agent.jar"
         if agent_jar.is_file():
-            items.append(ArtifactItem(
-                kind="build-bundle",
-                path=agent_jar,
-                apparent_bytes=compute_path_size(agent_jar),
-                reason=f"Terminal task {task_dir.name} staged agent JAR",
-            ))
+            items.append(
+                ArtifactItem(
+                    kind="build-bundle",
+                    path=agent_jar,
+                    apparent_bytes=compute_path_size(agent_jar),
+                    reason=f"Terminal task {task_dir.name} staged agent JAR",
+                )
+            )
 
     return items
 
@@ -493,13 +522,17 @@ def scan_build_disposables(context: SafetyContext) -> list[ArtifactItem]:
     try:
         for entry in build_dir.iterdir():
             if entry.is_file():
-                if entry.suffix in {".psd", ".cmo3"} or (entry.suffix == ".log" and entry.name.startswith("texture-postmerge-")):
-                    items.append(ArtifactItem(
-                        kind="fixture-copy" if entry.suffix in {".psd", ".cmo3"} else "logs",
-                        path=entry,
-                        apparent_bytes=compute_path_size(entry),
-                        reason="Disposable test fixture/log in build directory",
-                    ))
+                if entry.suffix in {".psd", ".cmo3"} or (
+                    entry.suffix == ".log" and entry.name.startswith("texture-postmerge-")
+                ):
+                    items.append(
+                        ArtifactItem(
+                            kind="fixture-copy" if entry.suffix in {".psd", ".cmo3"} else "logs",
+                            path=entry,
+                            apparent_bytes=compute_path_size(entry),
+                            reason="Disposable test fixture/log in build directory",
+                        )
+                    )
     except OSError:
         pass
     return items
@@ -517,12 +550,14 @@ def scan_tmp_artifacts(context: SafetyContext) -> list[ArtifactItem]:
                 try:
                     st = entry.lstat()
                     if st.st_uid == current_uid:
-                        items.append(ArtifactItem(
-                            kind="tmp-file",
-                            path=entry,
-                            apparent_bytes=compute_path_size(entry),
-                            reason="Turboism temporary file/directory in /tmp",
-                        ))
+                        items.append(
+                            ArtifactItem(
+                                kind="tmp-file",
+                                path=entry,
+                                apparent_bytes=compute_path_size(entry),
+                                reason="Turboism temporary file/directory in /tmp",
+                            )
+                        )
                 except OSError:
                     pass
     except OSError:
@@ -549,6 +584,7 @@ def safe_delete_path(path: Path, context: SafetyContext) -> None:
                 func(p)
             except OSError:
                 pass
+
         shutil.rmtree(str(path), onerror=on_rm_error)
 
 
@@ -598,7 +634,9 @@ def run_cleanup(
                     seen_paths.add(resolved)
                     all_items.append(it)
                 except SecurityError as sec_err:
-                    print(f"Warning: skipped unsafe candidate {it.path}: {sec_err}", file=sys.stderr)
+                    print(
+                        f"Warning: skipped unsafe candidate {it.path}: {sec_err}", file=sys.stderr
+                    )
 
     if worktree_id:
         add_items(scan_worktree_artifacts(worktree_id, context))
@@ -659,18 +697,40 @@ def main(argv: list[str] | None = None) -> int:
         description="Clean disposable Proton host validation artifacts, logs, copied fixtures, and build test bundles."
     )
     parser.add_argument("--worktree", help="Worktree ID to clean specifically")
-    parser.add_argument("--all-terminal", action="store_true", help="Clean all finished/terminal host validation task artifacts")
-    parser.add_argument("--clean-build-psd", action="store_true", default=True, help="Clean disposable PSD/CMO3 files in project build/")
-    parser.add_argument("--no-clean-build-psd", dest="clean_build_psd", action="store_false", help="Do not clean disposable PSD files in build/")
-    parser.add_argument("--clean-tmp", action="store_true", help="Clean disposable Turboism artifacts in /tmp")
-    parser.add_argument("--dry-run", action="store_true", help="Report what would be cleaned without removing anything")
+    parser.add_argument(
+        "--all-terminal",
+        action="store_true",
+        help="Clean all finished/terminal host validation task artifacts",
+    )
+    parser.add_argument(
+        "--clean-build-psd",
+        action="store_true",
+        default=True,
+        help="Clean disposable PSD/CMO3 files in project build/",
+    )
+    parser.add_argument(
+        "--no-clean-build-psd",
+        dest="clean_build_psd",
+        action="store_false",
+        help="Do not clean disposable PSD files in build/",
+    )
+    parser.add_argument(
+        "--clean-tmp", action="store_true", help="Clean disposable Turboism artifacts in /tmp"
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Report what would be cleaned without removing anything",
+    )
     parser.add_argument("--json", action="store_true", help="Output results in JSON format")
     parser.add_argument("--quiet", action="store_true", help="Suppress detailed item list")
 
     args = parser.parse_args(argv)
 
     if not (args.worktree or args.all_terminal or args.clean_tmp or args.clean_build_psd):
-        parser.error("Specify at least one cleanup target: --worktree <id>, --all-terminal, or --clean-tmp")
+        parser.error(
+            "Specify at least one cleanup target: --worktree <id>, --all-terminal, or --clean-tmp"
+        )
 
     result = run_cleanup(
         worktree_id=args.worktree,
@@ -694,7 +754,9 @@ def main(argv: list[str] | None = None) -> int:
         print("\nItems:")
         for item in result["items"]:
             action = "Would delete" if result["dryRun"] else "Deleted"
-            print(f"  * {action} [{item['kind']}] {item['path']} ({item['apparentFormatted']}) - {item['reason']}")
+            print(
+                f"  * {action} [{item['kind']}] {item['path']} ({item['apparentFormatted']}) - {item['reason']}"
+            )
 
     if result["errors"]:
         print("\nErrors encountered:")
@@ -703,7 +765,9 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     if not result["dryRun"]:
-        print(f"\nSuccessfully cleaned {result['deletedItems']} items. Space reclaimed: {result['totalApparentFormatted']}")
+        print(
+            f"\nSuccessfully cleaned {result['deletedItems']} items. Space reclaimed: {result['totalApparentFormatted']}"
+        )
     else:
         print("\nDry run complete. No files were removed.")
 

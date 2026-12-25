@@ -60,17 +60,23 @@ def selector(roster: list[dict[str, Any]], constant: str) -> dict[str, Any]:
 PACK_534 = PACK_DIR / "cubism-5.3.04-core-model-read.json"
 
 ALL_PACKS = sorted(PACK_DIR.glob("cubism-*-core-model-read.json"))
-ALL_VERSIONS = [pack.name.removeprefix("cubism-").removesuffix("-core-model-read.json") for pack in ALL_PACKS]
+ALL_VERSIONS = [
+    pack.name.removeprefix("cubism-").removesuffix("-core-model-read.json") for pack in ALL_PACKS
+]
 
 
 def main() -> int:
     policy = load_json(POLICY)
     packs = load_packs(ALL_PACKS)
     require(len(packs) == 21, "the Core matrix must cover all reviewed versions")
-    record_policy, record_roster = validate_policy(policy, load_records(ROOT / "build/generated/verification"))
+    record_policy, record_roster = validate_policy(
+        policy, load_records(ROOT / "build/generated/verification")
+    )
     validated, roster = validate_policy(policy, packs)
-    require(render_java(record_policy, record_roster) == render_java(validated, roster),
-            "Core record and pack projections must generate byte-identical Java")
+    require(
+        render_java(record_policy, record_roster) == render_java(validated, roster),
+        "Core record and pack projections must generate byte-identical Java",
+    )
 
     require(len(roster) == 83, "selector count drifted")
     require(
@@ -99,14 +105,14 @@ def main() -> int:
     render_orders = selector(roster, "MODEL_GET_RENDER_ORDERS")
     require(
         render_orders["alias"] == "cubism.core.model.get-render-orders"
-        and render_orders["profiles"] == ["5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05"]
+        and render_orders["profiles"]
+        == ["5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05"]
         and render_orders["descriptor"] == "()[I",
         "5.3-only model render-order selector drifted",
     )
     version = selector(roster, "GET_VERSION")
     require(
-        version["role"] == "VERSION_PROBE"
-        and version["profiles"] == ALL_VERSIONS,
+        version["role"] == "VERSION_PROBE" and version["profiles"] == ALL_VERSIONS,
         "version probe selector drifted",
     )
     require(
@@ -175,9 +181,7 @@ def main() -> int:
 
     mutation = copy.deepcopy(policy)
     target = next(
-        entry
-        for entry in mutation["selectors"]
-        if entry["constant"] == "PARAMETERS_GET_REPEATS"
+        entry for entry in mutation["selectors"] if entry["constant"] == "PARAMETERS_GET_REPEATS"
     )
     target["profiles"] = ["5.2.03", "5.3.02"]
     expect_invalid(
@@ -194,10 +198,7 @@ def main() -> int:
         lambda: classify_selector_roster(policy, mutated_packs),
     )
 
-    print(
-        "PASS: Cubism Core selector policy "
-        "(83 selectors, 21 profiles, roster debfe4c4)"
-    )
+    print("PASS: Cubism Core selector policy (83 selectors, 21 profiles, roster debfe4c4)")
     return 0
 
 

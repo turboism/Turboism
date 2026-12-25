@@ -26,95 +26,88 @@ public final class EditorMocExportSelectorContract {
     public static final String DISPLAY_INFO_CREATE_ALIAS = "cubism.editor-model.official-export.display-info-create";
     public static final String DISPLAY_INFO_FORMAT_ALIAS = "cubism.editor-model.official-export.display-info-format";
     public static final Set<String> DISPLAY_INFO_ALIASES =
-        Set.of(EXPORTED_MODEL_ALIAS, DISPLAY_INFO_CREATE_ALIAS, DISPLAY_INFO_FORMAT_ALIAS);
+            Set.of(EXPORTED_MODEL_ALIAS, DISPLAY_INFO_CREATE_ALIAS, DISPLAY_INFO_FORMAT_ALIAS);
 
     public static final String MODEL_JSON_CREATE_ALIAS = "cubism.editor-model.official-export.model-json-create";
     public static final String MODEL_JSON_FORMAT_V3_ALIAS = "cubism.editor-model.official-export.model-json-format-v3";
-    public static final String MODEL_JSON_SET_FORMAT_ALIAS = "cubism.editor-model.official-export.model-json-set-format";
+    public static final String MODEL_JSON_SET_FORMAT_ALIAS =
+            "cubism.editor-model.official-export.model-json-set-format";
     public static final String MODEL_JSON_SET_MOC_ALIAS = "cubism.editor-model.official-export.model-json-set-moc";
     public static final String MODEL_JSON_TEXTURES_ALIAS = "cubism.editor-model.official-export.model-json-textures";
-    public static final String MODEL_JSON_SET_PHYSICS_ALIAS = "cubism.editor-model.official-export.model-json-set-physics";
+    public static final String MODEL_JSON_SET_PHYSICS_ALIAS =
+            "cubism.editor-model.official-export.model-json-set-physics";
     public static final String MODEL_JSON_SET_DISPLAY_INFO_ALIAS =
-        "cubism.editor-model.official-export.model-json-set-display-info";
+            "cubism.editor-model.official-export.model-json-set-display-info";
     /** Selector alias for setting {@code FileReferences.UserData} on the native {@code .model3.json} builder. */
     public static final String MODEL_JSON_SET_USER_DATA_ALIAS =
-        "cubism.editor-model.official-export.model-json-set-user-data";
+            "cubism.editor-model.official-export.model-json-set-user-data";
     /** Selector alias for setting {@code CEffectParameterGroups} on the {@code .model3.json} formatter. */
     public static final String MODEL_JSON_SET_EFFECT_GROUPS_ALIAS =
-        "cubism.editor-model.official-export.model-json-set-effect-groups";
+            "cubism.editor-model.official-export.model-json-set-effect-groups";
     /** Selector alias for setting {@code FileReferences.MotionSync} on the {@code .model3.json} formatter. */
     public static final String MODEL_JSON_SET_MOTION_SYNC_ALIAS =
-        "cubism.editor-model.official-export.model-json-set-motion-sync";
+            "cubism.editor-model.official-export.model-json-set-motion-sync";
+
     public static final String MODEL_JSON_FORMAT_ALIAS = "cubism.editor-model.official-export.model-json-format";
     public static final Set<String> MODEL_JSON_ALIASES = Set.of(
-        MODEL_JSON_CREATE_ALIAS,
-        MODEL_JSON_FORMAT_V3_ALIAS,
-        MODEL_JSON_SET_FORMAT_ALIAS,
-        MODEL_JSON_SET_MOC_ALIAS,
-        MODEL_JSON_TEXTURES_ALIAS,
-        MODEL_JSON_SET_PHYSICS_ALIAS,
-        MODEL_JSON_SET_DISPLAY_INFO_ALIAS,
-        MODEL_JSON_FORMAT_ALIAS
-    );
+            MODEL_JSON_CREATE_ALIAS,
+            MODEL_JSON_FORMAT_V3_ALIAS,
+            MODEL_JSON_SET_FORMAT_ALIAS,
+            MODEL_JSON_SET_MOC_ALIAS,
+            MODEL_JSON_TEXTURES_ALIAS,
+            MODEL_JSON_SET_PHYSICS_ALIAS,
+            MODEL_JSON_SET_DISPLAY_INFO_ALIAS,
+            MODEL_JSON_FORMAT_ALIAS);
 
     /** Selector alias for constructing the native {@code CUserDataJsonParser} formatter. */
     public static final String USER_DATA_JSON_CREATE_ALIAS =
-        "cubism.editor-model.official-export.user-data-json-create";
+            "cubism.editor-model.official-export.user-data-json-create";
     /** Selector alias for formatting {@code .userdata3.json} from a {@code CModelSource}. */
     public static final String USER_DATA_JSON_FORMAT_ALIAS =
-        "cubism.editor-model.official-export.user-data-json-format";
+            "cubism.editor-model.official-export.user-data-json-format";
     /** Required selector aliases for native {@code .userdata3.json} export. */
-    public static final Set<String> USER_DATA_JSON_ALIASES = Set.of(
-        USER_DATA_JSON_CREATE_ALIAS,
-        USER_DATA_JSON_FORMAT_ALIAS,
-        MODEL_JSON_SET_USER_DATA_ALIAS
-    );
+    public static final Set<String> USER_DATA_JSON_ALIASES =
+            Set.of(USER_DATA_JSON_CREATE_ALIAS, USER_DATA_JSON_FORMAT_ALIAS, MODEL_JSON_SET_USER_DATA_ALIAS);
 
     /** Selector alias for reading all ArtMeshes from {@code CModelSource} to derive {@code HitAreas}. */
-    public static final String HIT_AREAS_ALL_ART_MESHES_ALIAS =
-        "cubism.editor-model.model-source.all-art-meshes";
+    public static final String HIT_AREAS_ALL_ART_MESHES_ALIAS = "cubism.editor-model.model-source.all-art-meshes";
     /** Selector alias for reading an ArtMesh object ID when deriving {@code HitAreas}. */
-    public static final String HIT_AREAS_OBJECT_ID_ALIAS =
-        "cubism.editor-model.parameter-controllable-source.id";
+    public static final String HIT_AREAS_OBJECT_ID_ALIAS = "cubism.editor-model.parameter-controllable-source.id";
     /** Selector alias for reading the string value of an ArtMesh ID. */
-    public static final String HIT_AREAS_ID_VALUE_ALIAS =
-        "cubism.editor-model.id.value";
+    public static final String HIT_AREAS_ID_VALUE_ALIAS = "cubism.editor-model.id.value";
     /** Selector alias for reading the display name of a HitArea ArtMesh. */
     public static final String HIT_AREAS_OBJECT_NAME_ALIAS =
-        "cubism.editor-model.parameter-controllable-source.name-or-id-string";
+            "cubism.editor-model.parameter-controllable-source.name-or-id-string";
     /** Required selector aliases for deriving {@code HitAreas} entries in {@code .model3.json}. */
     public static final Set<String> HIT_AREAS_ALIASES = Set.of(
-        HIT_AREAS_ALL_ART_MESHES_ALIAS,
-        HIT_AREAS_OBJECT_ID_ALIAS,
-        HIT_AREAS_ID_VALUE_ALIAS,
-        HIT_AREAS_OBJECT_NAME_ALIAS
-    );
+            HIT_AREAS_ALL_ART_MESHES_ALIAS,
+            HIT_AREAS_OBJECT_ID_ALIAS,
+            HIT_AREAS_ID_VALUE_ALIAS,
+            HIT_AREAS_OBJECT_NAME_ALIAS);
 
     /** Selector alias for the {@code .motionsync3.json} formatter singleton instance. */
     public static final String MOTION_SYNC_JSON_INSTANCE_ALIAS =
-        "cubism.editor-model.official-export.motion-sync-json-instance";
+            "cubism.editor-model.official-export.motion-sync-json-instance";
     /** Selector alias for formatting verified MotionSync sources to {@code .motionsync3.json}. */
     public static final String MOTION_SYNC_JSON_FORMAT_ALIAS =
-        "cubism.editor-model.official-export.motion-sync-json-format";
+            "cubism.editor-model.official-export.motion-sync-json-format";
     /** Selector aliases required to export {@code .motionsync3.json} and link it in {@code .model3.json}. */
     public static final Set<String> MOTION_SYNC_JSON_ALIASES = Set.of(
-        MODEL_JSON_SET_MOTION_SYNC_ALIAS,
-        MOTION_SYNC_JSON_INSTANCE_ALIAS,
-        MOTION_SYNC_JSON_FORMAT_ALIAS,
-        "cubism.editor-model.model-source.motion-sync-setting-source-set",
-        "cubism.editor-model.motion-sync-set.verified-sources-for-sdk"
-    );
+            MODEL_JSON_SET_MOTION_SYNC_ALIAS,
+            MOTION_SYNC_JSON_INSTANCE_ALIAS,
+            MOTION_SYNC_JSON_FORMAT_ALIAS,
+            "cubism.editor-model.model-source.motion-sync-setting-source-set",
+            "cubism.editor-model.motion-sync-set.verified-sources-for-sdk");
 
     public static final String PHYSICS_SETTINGS_SET_ALIAS = "cubism.editor-model.official-export.physics-settings-set";
     public static final String PHYSICS_VERIFIED_SET_ALIAS = "cubism.editor-model.official-export.physics-verified-set";
     public static final String PHYSICS_JSON_CREATE_ALIAS = "cubism.editor-model.official-export.physics-json-create";
     public static final String PHYSICS_JSON_FORMAT_ALIAS = "cubism.editor-model.official-export.physics-json-format";
     public static final Set<String> PHYSICS_JSON_ALIASES = Set.of(
-        PHYSICS_SETTINGS_SET_ALIAS,
-        PHYSICS_VERIFIED_SET_ALIAS,
-        PHYSICS_JSON_CREATE_ALIAS,
-        PHYSICS_JSON_FORMAT_ALIAS
-    );
+            PHYSICS_SETTINGS_SET_ALIAS,
+            PHYSICS_VERIFIED_SET_ALIAS,
+            PHYSICS_JSON_CREATE_ALIAS,
+            PHYSICS_JSON_FORMAT_ALIAS);
 
     /**
      * All reviewed Cubism 5.x generations supporting official MOC export.
@@ -125,30 +118,28 @@ public final class EditorMocExportSelectorContract {
      * are present from {@code 5.3.00} on; ArtMesh display info, UserData, and HitAreas export
      * are verified across all reviewed releases from {@code 5.0.00} on.</p>
      */
-    public static final Set<String> SUPPORTED_CUBISM_VERSIONS =
-        ReviewedVersions.since("5.0.00");
+    public static final Set<String> SUPPORTED_CUBISM_VERSIONS = ReviewedVersions.since("5.0.00");
 
     /** Base official-export aliases present on every reviewed Cubism 5.0.00+ host. */
     public static final Set<String> BASE_ALIASES = Set.of(
-        "cubism.editor-model.official-export.exporter-create",
-        "cubism.editor-model.official-export.settings-create",
-        "cubism.editor-model.official-export.exporter-settings",
-        "cubism.editor-model.official-export.export",
-        FORMAT_300_ALIAS,
-        FORMAT_330_ALIAS,
-        FORMAT_400_ALIAS,
-        FORMAT_420_ALIAS,
-        FORMAT_500_ALIAS,
-        "cubism.editor-model.official-export.set-format",
-        "cubism.editor-model.official-export.set-origin-x",
-        "cubism.editor-model.official-export.set-origin-y",
-        "cubism.editor-model.official-export.set-pixels-per-unit",
-        "cubism.editor-model.official-export.set-invisible-part",
-        "cubism.editor-model.official-export.set-sketch-part",
-        "cubism.editor-model.official-export.set-invisible-mesh",
-        "cubism.editor-model.official-export.moc-bytes",
-        "cubism.editor-model.official-export.texture-images"
-    );
+            "cubism.editor-model.official-export.exporter-create",
+            "cubism.editor-model.official-export.settings-create",
+            "cubism.editor-model.official-export.exporter-settings",
+            "cubism.editor-model.official-export.export",
+            FORMAT_300_ALIAS,
+            FORMAT_330_ALIAS,
+            FORMAT_400_ALIAS,
+            FORMAT_420_ALIAS,
+            FORMAT_500_ALIAS,
+            "cubism.editor-model.official-export.set-format",
+            "cubism.editor-model.official-export.set-origin-x",
+            "cubism.editor-model.official-export.set-origin-y",
+            "cubism.editor-model.official-export.set-pixels-per-unit",
+            "cubism.editor-model.official-export.set-invisible-part",
+            "cubism.editor-model.official-export.set-sketch-part",
+            "cubism.editor-model.official-export.set-invisible-mesh",
+            "cubism.editor-model.official-export.moc-bytes",
+            "cubism.editor-model.official-export.texture-images");
 
     /** Version-specific aliases added in 5.0.03+ ({@code extendEdgeColors}). */
     public static final Set<String> EXTEND_EDGE_ALIASES = Set.of(SET_EXTEND_EDGE_ALIAS);
@@ -158,6 +149,7 @@ public final class EditorMocExportSelectorContract {
 
     /** Full set of official-export aliases available on 5.3.00+ hosts (retained for manifest compatibility). */
     public static final Set<String> NEW_ALIASES;
+
     static {
         final var aliases = new HashSet<>(BASE_ALIASES);
         aliases.addAll(EXTEND_EDGE_ALIASES);
@@ -172,20 +164,20 @@ public final class EditorMocExportSelectorContract {
 
     /** Aliases required on every supported host (5.0.00+) before official MOC export is authorized. */
     public static final Set<String> REQUIRED_ALIASES;
+
     static {
         final var aliases = new HashSet<>(BASE_ALIASES);
         aliases.addAll(Set.of(
-            "cubism.editor-model.model-source.current-instance",
-            "cubism.editor-model.model-source.model-instances",
-            "cubism.texture-atlas.model-source.texture-manager",
-            "cubism.texture-atlas.texture-manager.atlases",
-            "cubism.editor-model.image-resource.image",
-            "cubism.editor-model.image-resource.width",
-            "cubism.editor-model.image-resource.height",
-            "cubism.editor-model.writable-image.j-buffered-image"
-        ));
+                "cubism.editor-model.model-source.current-instance",
+                "cubism.editor-model.model-source.model-instances",
+                "cubism.texture-atlas.model-source.texture-manager",
+                "cubism.texture-atlas.texture-manager.atlases",
+                "cubism.editor-model.image-resource.image",
+                "cubism.editor-model.image-resource.width",
+                "cubism.editor-model.image-resource.height",
+                "cubism.editor-model.writable-image.j-buffered-image"));
         REQUIRED_ALIASES = Set.copyOf(aliases);
     }
 
-    private EditorMocExportSelectorContract() { }
+    private EditorMocExportSelectorContract() {}
 }

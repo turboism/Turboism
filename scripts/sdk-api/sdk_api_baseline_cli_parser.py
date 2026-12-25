@@ -1,4 +1,5 @@
 """Argument parser construction for the SDK API baseline CLI."""
+
 from __future__ import annotations
 
 import argparse

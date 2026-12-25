@@ -19,30 +19,28 @@ public final class EditorMotionSyncBakeSelectorContract {
 
     /** Verified selector aliases required by {@link #CAPABILITY_ID}. */
     public static final Set<String> REQUIRED_ALIASES = Set.of(
-        "cubism.editor-model.model-source.motion-sync-setting-source-set",
-        "cubism.editor-model.motion-sync-set.sources",
-        "cubism.editor-model.motion-sync-source.id",
-        "cubism.editor-model.motion-sync-source.post-proc-setting",
-        "cubism.editor-model.motion-sync-source.mapping",
-        "cubism.editor-model.motion-sync-source.check-ready-for-analyze",
-        "cubism.editor-model.id.value",
-        "cubism.editor-model.motion-sync-post-proc.sample-rate",
-        "cubism.editor-model.motion-sync-mapping.cubism-parameters",
-        "cubism.editor-model.motion-sync-cubism-param.parameter-id",
-        "cubism.editor-model.motion-sync-bake-setting.create",
-        "cubism.editor-model.motion-sync-bake-setting.set-making-curve",
-        "cubism.editor-model.motion-sync-bake-setting.set-adjust-tracks-len",
-        "cubism.editor-model.motion-sync-bake-setting.set-audio-level-limit",
-        "cubism.editor-model.motion-sync-bake-setting.set-mic-input",
-        "cubism.editor-model.motion-sync-bake-setting.set-audio-level-effect-ratio",
-        "cubism.editor-model.motion-sync-cri-analyzer.create",
-        "cubism.editor-model.motion-sync-cri-analyzer.analyze",
-        "cubism.editor-model.motion-sync-cri-analyzer.initial-params",
-        "cubism.editor-model.motion-sync-cri-analyzer.step-frame",
-        "cubism.editor-model.motion-sync-resampler.instance",
-        "cubism.editor-model.motion-sync-resampler.resample"
-    );
+            "cubism.editor-model.model-source.motion-sync-setting-source-set",
+            "cubism.editor-model.motion-sync-set.sources",
+            "cubism.editor-model.motion-sync-source.id",
+            "cubism.editor-model.motion-sync-source.post-proc-setting",
+            "cubism.editor-model.motion-sync-source.mapping",
+            "cubism.editor-model.motion-sync-source.check-ready-for-analyze",
+            "cubism.editor-model.id.value",
+            "cubism.editor-model.motion-sync-post-proc.sample-rate",
+            "cubism.editor-model.motion-sync-mapping.cubism-parameters",
+            "cubism.editor-model.motion-sync-cubism-param.parameter-id",
+            "cubism.editor-model.motion-sync-bake-setting.create",
+            "cubism.editor-model.motion-sync-bake-setting.set-making-curve",
+            "cubism.editor-model.motion-sync-bake-setting.set-adjust-tracks-len",
+            "cubism.editor-model.motion-sync-bake-setting.set-audio-level-limit",
+            "cubism.editor-model.motion-sync-bake-setting.set-mic-input",
+            "cubism.editor-model.motion-sync-bake-setting.set-audio-level-effect-ratio",
+            "cubism.editor-model.motion-sync-cri-analyzer.create",
+            "cubism.editor-model.motion-sync-cri-analyzer.analyze",
+            "cubism.editor-model.motion-sync-cri-analyzer.initial-params",
+            "cubism.editor-model.motion-sync-cri-analyzer.step-frame",
+            "cubism.editor-model.motion-sync-resampler.instance",
+            "cubism.editor-model.motion-sync-resampler.resample");
 
-    private EditorMotionSyncBakeSelectorContract() {
-    }
+    private EditorMotionSyncBakeSelectorContract() {}
 }

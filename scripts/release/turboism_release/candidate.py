@@ -1,4 +1,5 @@
 """Build canonical framework and plugin candidate manifests."""
+
 from __future__ import annotations
 
 import hashlib
@@ -45,7 +46,9 @@ def framework_artifacts(
     *,
     include_installer: bool = True,
 ) -> list[dict[str, Any]]:
-    verifier = _load_script("verify_release_candidate", Path(__file__).parents[1] / "verify-release.py")
+    verifier = _load_script(
+        "verify_release_candidate", Path(__file__).parents[1] / "verify-release.py"
+    )
     try:
         verify_kwargs = {} if include_installer else {"include_installer": False}
         verifier.verify(
@@ -67,13 +70,15 @@ def framework_artifacts(
     for name in sorted(names):
         path = dist / name
         suffix = ".sha256" if name.endswith(".sha256") else path.suffix.lower()
-        artifacts.append({
-            "name": name,
-            "relativePath": f"framework/{name}",
-            "mediaType": MEDIA_TYPES[suffix],
-            "size": path.stat().st_size,
-            "sha256": file_sha256(path),
-        })
+        artifacts.append(
+            {
+                "name": name,
+                "relativePath": f"framework/{name}",
+                "mediaType": MEDIA_TYPES[suffix],
+                "size": path.stat().st_size,
+                "sha256": file_sha256(path),
+            }
+        )
     return artifacts
 
 
@@ -86,13 +91,15 @@ def developer_artifacts(dist: Path, version: str) -> list[dict[str, Any]]:
     for name in sorted(names):
         path = dist / name
         suffix = ".sha256" if name.endswith(".sha256") else path.suffix.lower()
-        artifacts.append({
-            "name": name,
-            "relativePath": f"framework/{name}",
-            "mediaType": MEDIA_TYPES[suffix],
-            "size": path.stat().st_size,
-            "sha256": file_sha256(path),
-        })
+        artifacts.append(
+            {
+                "name": name,
+                "relativePath": f"framework/{name}",
+                "mediaType": MEDIA_TYPES[suffix],
+                "size": path.stat().st_size,
+                "sha256": file_sha256(path),
+            }
+        )
     return artifacts
 
 
@@ -106,11 +113,13 @@ def bundled_plugins(dist: Path, version: str) -> list[dict[str, str]]:
                     continue
                 data = archive.read(name)
                 plugin_id, plugin_version = _jar_identity(data, name)
-                result.append({
-                    "id": plugin_id,
-                    "version": plugin_version,
-                    "sha256": hashlib.sha256(data).hexdigest(),
-                })
+                result.append(
+                    {
+                        "id": plugin_id,
+                        "version": plugin_version,
+                        "sha256": hashlib.sha256(data).hexdigest(),
+                    }
+                )
     except (OSError, zipfile.BadZipFile, KeyError, ValueError) as failure:
         raise ReleaseError(f"cannot inspect bundled plugins in {full}: {failure}") from failure
     if len({item["id"] for item in result}) != len(result):
@@ -122,7 +131,9 @@ def plugin_candidates(repo_root: Path, market_dir: Path | None) -> dict[str, Any
     manifest = repo_root / "packaging/market-plugins.json"
     policy_hash = file_sha256(manifest)
     if market_dir is None:
-        preparer = _load_script("prepare_market_candidate", repo_root / "scripts/release/prepare-market-release.py")
+        preparer = _load_script(
+            "prepare_market_candidate", repo_root / "scripts/release/prepare-market-release.py"
+        )
         try:
             preparer.validate_selection(repo_root, manifest)
         except (OSError, preparer.MarketError) as failure:
@@ -153,15 +164,23 @@ def plugin_candidates(repo_root: Path, market_dir: Path | None) -> dict[str, Any
             "policySha256": hashlib.sha256(canonical_bytes(artifact.get("policy"))).hexdigest(),
             "built": True,
         }
-        if not all(isinstance(entry[key], str) and entry[key] for key in (
-            "project", "module", "id", "version", "jarSha256", "descriptorSha256"
-        )) or not isinstance(entry["jarSize"], int) or entry["jarSize"] < 1:
+        if (
+            not all(
+                isinstance(entry[key], str) and entry[key]
+                for key in ("project", "module", "id", "version", "jarSha256", "descriptorSha256")
+            )
+            or not isinstance(entry["jarSize"], int)
+            or entry["jarSize"] < 1
+        ):
             raise ReleaseError("staged market artifact is missing identity, size, or hash fields")
         jar = market_dir / artifact.get("asset", "")
         if not jar.is_file() or file_sha256(jar) != entry["jarSha256"]:
             raise ReleaseError(f"staged market JAR does not match its sidecar: {jar}")
         candidates.append(entry)
-    return {"policySha256": policy_hash, "candidates": sorted(candidates, key=lambda item: item["id"])}
+    return {
+        "policySha256": policy_hash,
+        "candidates": sorted(candidates, key=lambda item: item["id"]),
+    }
 
 
 def build_candidate(
@@ -210,7 +229,12 @@ def _jar_identity(data: bytes, label: str) -> tuple[str, str]:
         descriptor = json.loads(archive.read("META-INF/turboism/plugin.json").decode("utf-8"))
     plugin_id = descriptor.get("id")
     version = descriptor.get("version")
-    if not isinstance(plugin_id, str) or not plugin_id or not isinstance(version, str) or not version:
+    if (
+        not isinstance(plugin_id, str)
+        or not plugin_id
+        or not isinstance(version, str)
+        or not version
+    ):
         raise ValueError(f"{label}: plugin descriptor lacks id/version")
     return plugin_id, version
 

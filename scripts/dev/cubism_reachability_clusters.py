@@ -28,6 +28,7 @@ run-one-representative evidence with periodic full-matrix sweeps as the net.
 
 Usage: cubism_reachability_clusters.py [--family NAME] [--cache FILE]
 """
+
 from __future__ import annotations
 
 import argparse
@@ -56,15 +57,46 @@ L2D = LIVE2D_PREFIX.encode()
 OPLEN = [0] * 256
 for _op in (0x10, 0x12, 0x15, 0x16, 0x17, 0x18, 0x19, 0x36, 0x37, 0x38, 0x39, 0x3A, 0xA9, 0xBC):
     OPLEN[_op] = 1
-for _op in (0x11, 0x13, 0x14, 0x84, 0x99, 0x9A, 0x9B, 0x9C, 0x9D, 0x9E, 0x9F,
-            0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5, 0xA6, 0xA7, 0xA8,
-            0xB2, 0xB3, 0xB4, 0xB5, 0xB6, 0xB7, 0xB8, 0xBB, 0xBD, 0xC0, 0xC1, 0xC6, 0xC7):
+for _op in (
+    0x11,
+    0x13,
+    0x14,
+    0x84,
+    0x99,
+    0x9A,
+    0x9B,
+    0x9C,
+    0x9D,
+    0x9E,
+    0x9F,
+    0xA0,
+    0xA1,
+    0xA2,
+    0xA3,
+    0xA4,
+    0xA5,
+    0xA6,
+    0xA7,
+    0xA8,
+    0xB2,
+    0xB3,
+    0xB4,
+    0xB5,
+    0xB6,
+    0xB7,
+    0xB8,
+    0xBB,
+    0xBD,
+    0xC0,
+    0xC1,
+    0xC6,
+    0xC7,
+):
     OPLEN[_op] = 2
 for _op in (0xB9, 0xBA, 0xC5, 0xC8, 0xC9):
     OPLEN[_op] = 4
 
-REF_OPS = {0xB2, 0xB3, 0xB4, 0xB5, 0xB6, 0xB7, 0xB8, 0xB9, 0xBA,
-           0xBB, 0xBD, 0xC0, 0xC1, 0xC5}
+REF_OPS = {0xB2, 0xB3, 0xB4, 0xB5, 0xB6, 0xB7, 0xB8, 0xB9, 0xBA, 0xBB, 0xBD, 0xC0, 0xC1, 0xC5}
 LDC_OPS = {0x12: 1, 0x13: 2, 0x14: 2}
 
 
@@ -245,7 +277,7 @@ def parse_class(data: bytes):
         "interfaces": ifs,
         "methods": methods,
         "fields": fields,
-        "extra_refs": extra_refs,   # catch-clause classes
+        "extra_refs": extra_refs,  # catch-clause classes
         "boot_targets": boot_targets,
     }
 
@@ -472,7 +504,9 @@ def cubism_ref_dir() -> Path:
         return Path(configured).expanduser().resolve()
     primary = subprocess.run(
         ["git", "-C", str(ROOT), "rev-parse", "--path-format=absolute", "--git-common-dir"],
-        capture_output=True, text=True, check=True,
+        capture_output=True,
+        text=True,
+        check=True,
     ).stdout.strip()
     return Path(primary).parent / "cubism-ref"
 
@@ -552,11 +586,13 @@ def cluster_report(graphs, versions, fams):
         def emit(clusters):
             out = []
             for members in sorted(clusters.values(), key=lambda x: x[0]):
-                out.append({
-                    "rep": members[0],
-                    "members": members,
-                    "missingRoots": {v: missing[v] for v in members if v in missing},
-                })
+                out.append(
+                    {
+                        "rep": members[0],
+                        "members": members,
+                        "missingRoots": {v: missing[v] for v in members if v in missing},
+                    }
+                )
             return out
 
         report[fam] = {"strict": emit(strict), "shallow": emit(shallow)}

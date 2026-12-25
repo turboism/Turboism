@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Offline safety/measurement tests; synthetic proc files are never host evidence."""
+
 import importlib.util
 from pathlib import Path
 import tempfile
@@ -21,14 +22,20 @@ class RssObservationTests(unittest.TestCase):
         self.group = "/user.slice/task.scope"
         self.scope_path = self.groups / self.group[1:]
         self.scope_path.mkdir(parents=True)
-        for name, text in (("self/cgroup", "0::" + self.group + "\n"),
-                           ("sys/kernel/random/boot_id", "boot-test\n")):
+        for name, text in (
+            ("self/cgroup", "0::" + self.group + "\n"),
+            ("sys/kernel/random/boot_id", "boot-test\n"),
+        ):
             path = self.proc / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(text)
         stat = self.scope_path.stat()
-        self.metadata = dict(cgroupPath=self.group, cgroupDevice=stat.st_dev,
-                             cgroupInode=stat.st_ino, bootId="boot-test")
+        self.metadata = dict(
+            cgroupPath=self.group,
+            cgroupDevice=stat.st_dev,
+            cgroupInode=stat.st_ino,
+            bootId="boot-test",
+        )
         self.scope = rss.Scope(self.metadata, self.groups, self.proc)
         self.process(123, 456)
         (self.scope_path / "cgroup.procs").write_text("123\n")
@@ -37,9 +44,13 @@ class RssObservationTests(unittest.TestCase):
         path = self.proc / str(pid)
         path.mkdir(exist_ok=True)
         # Field 3 is state; ticks occupy field 22, after 19 fields starting at state.
-        (path / "stat").write_text(f"{pid} (java (test) exe) " + " ".join(["S"] + ["0"] * 18 + [str(ticks)]))
+        (path / "stat").write_text(
+            f"{pid} (java (test) exe) " + " ".join(["S"] + ["0"] * 18 + [str(ticks)])
+        )
         (path / "cgroup").write_text("0::" + self.group + "\n")
-        (path / "cmdline").write_bytes(b"app\\jre\\bin\\java.exe\0" + (rss.MAIN_CLASS if argv is None else argv) + b"\0")
+        (path / "cmdline").write_bytes(
+            b"app\\jre\\bin\\java.exe\0" + (rss.MAIN_CLASS if argv is None else argv) + b"\0"
+        )
         (path / "comm").write_text("java.exe\n")
         (path / "status").write_text("VmRSS:\t120 kB\nVmHWM:\t150 kB\n")
 
@@ -60,20 +71,27 @@ class RssObservationTests(unittest.TestCase):
         report = rss.psd_file_holders(self.scope, task)
         self.assertEqual("OBSERVED", report["status"])
         self.assertEqual(["fd", "mapping"], [row["kind"] for row in report["holders"]])
-        self.assertTrue(all(row["pid"] == 123 and row["processStartTicks"] == 456
-                            for row in report["holders"]))
-        self.assertTrue(all(row["taskRelativePath"] == "prefix/turboism-psd-test/external-edit.psd"
-                            for row in report["holders"]))
+        self.assertTrue(
+            all(row["pid"] == 123 and row["processStartTicks"] == 456 for row in report["holders"])
+        )
+        self.assertTrue(
+            all(
+                row["taskRelativePath"] == "prefix/turboism-psd-test/external-edit.psd"
+                for row in report["holders"]
+            )
+        )
         self.assertEqual("UNAVAILABLE", report["windowsSharingMode"])
         self.assertTrue((self.proc / "123/fd/5").is_symlink())
 
     def test_holder_identity_change_discards_observations(self):
         task = self.holder_fixture()
         original = Path.open
+
         def change_on_maps(path, *args, **kwargs):
             if path == self.proc / "123/maps":
                 (self.proc / "123/cgroup").write_text("0::/foreign.scope\n")
             return original(path, *args, **kwargs)
+
         with patch.object(Path, "open", change_on_maps):
             report = rss.psd_file_holders(self.scope, task)
         self.assertEqual([], report["holders"])
@@ -82,10 +100,12 @@ class RssObservationTests(unittest.TestCase):
     def test_holder_pid_reuse_discards_observations(self):
         task = self.holder_fixture()
         original = Path.open
+
         def reuse_on_maps(path, *args, **kwargs):
             if path == self.proc / "123/maps":
                 self.process(123, 999)
             return original(path, *args, **kwargs)
+
         with patch.object(Path, "open", reuse_on_maps):
             report = rss.psd_file_holders(self.scope, task)
         self.assertEqual([], report["holders"])
@@ -124,8 +144,12 @@ class RssObservationTests(unittest.TestCase):
         report = rss.collect(self.scope, terminal, "queue-test", 1, task)
         self.assertEqual(2, len(report["psdFileHolders"]["holders"]))
         terminal.write_text("runId=queue-test\nstatus=PASS\n")
-        with patch.object(rss, "psd_file_holders", side_effect=AssertionError("unexpected diagnostic")):
-            self.assertNotIn("psdFileHolders", rss.collect(self.scope, terminal, "queue-test", 1, task))
+        with patch.object(
+            rss, "psd_file_holders", side_effect=AssertionError("unexpected diagnostic")
+        ):
+            self.assertNotIn(
+                "psdFileHolders", rss.collect(self.scope, terminal, "queue-test", 1, task)
+            )
 
     def test_exact_process_and_memory_units(self):
         self.assertEqual((123, 456, 120 * 1024, 150 * 1024), self.scope.sample())
@@ -180,8 +204,9 @@ class RssObservationTests(unittest.TestCase):
         with self.assertRaises(rss.IdentityChanged) as failure:
             self.scope.sample()
         candidates = failure.exception.diagnostics["candidates"]
-        self.assertEqual([(123, 456), (456, 789)],
-                         [(row["pid"], row["processStartTicks"]) for row in candidates])
+        self.assertEqual(
+            [(123, 456), (456, 789)], [(row["pid"], row["processStartTicks"]) for row in candidates]
+        )
         self.assertTrue(all(row["rssBytes"] == 120 * 1024 for row in candidates))
         self.assertTrue(all("argv" not in row and "environment" not in row for row in candidates))
         self.assertEqual(["java.exe", "java.exe"], [row["comm"] for row in candidates])
@@ -221,9 +246,11 @@ class RssObservationTests(unittest.TestCase):
                 rss.memory_bytes(value)
 
     def test_missing_process_after_binding_never_rebinds(self):
-        with patch.object(self.scope, "sample", side_effect=[(123, 456, 120, 150), None]), \
-             patch.object(rss, "terminal_status", side_effect=[None, "PASS"]), \
-             patch.object(rss.time, "sleep"):
+        with (
+            patch.object(self.scope, "sample", side_effect=[(123, 456, 120, 150), None]),
+            patch.object(rss, "terminal_status", side_effect=[None, "PASS"]),
+            patch.object(rss.time, "sleep"),
+        ):
             report = rss.collect(self.scope, self.root / "unused", "queue-test", 1)
         self.assertFalse(report["complete"])
         self.assertEqual(1, report["missedAfterBinding"])
@@ -240,17 +267,35 @@ class RssObservationTests(unittest.TestCase):
 
     def test_admitted_host_versions_covers_all_20_versions(self):
         expected = {
-            "5000", "5001", "5002", "5003", "5004", "5005", "5006",
-            "5100", "5101", "5102", "5103",
-            "5200", "5201", "5202", "5203",
-            "5300", "5301", "5302", "5303", "5304",
+            "5000",
+            "5001",
+            "5002",
+            "5003",
+            "5004",
+            "5005",
+            "5006",
+            "5100",
+            "5101",
+            "5102",
+            "5103",
+            "5200",
+            "5201",
+            "5202",
+            "5203",
+            "5300",
+            "5301",
+            "5302",
+            "5303",
+            "5304",
         }
         self.assertEqual(expected, rss.ADMITTED_HOST_VERSIONS)
         task = self.root / "queue-1"
         home = task / "turboism-home"
         evidence = task / "evidence"
         with self.assertRaises(rss.IdentityChanged):
-            rss.main([str(task), str(home), str(evidence), "", "", "queue-1", "5400", "10", "", "", ""])
+            rss.main(
+                [str(task), str(home), str(evidence), "", "", "queue-1", "5400", "10", "", "", ""]
+            )
 
 
 if __name__ == "__main__":

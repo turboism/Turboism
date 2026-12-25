@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Unit tests for the turboism_dev shared package."""
+
 from __future__ import annotations
 
 import tempfile
@@ -13,7 +14,15 @@ import sys
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
-from turboism_dev.class_pins import ClassPinError, canonical, declared_versions, expand, fold, load, write
+from turboism_dev.class_pins import (
+    ClassPinError,
+    canonical,
+    declared_versions,
+    expand,
+    fold,
+    load,
+    write,
+)
 from turboism_dev.json_io import dump_json, read_json, write_json
 from turboism_dev.paths import REPO_ROOT, repo_root, scripts_dir
 from turboism_dev.versions import (
@@ -115,8 +124,10 @@ class TestTurboismDevClassPins(unittest.TestCase):
     }
 
     def test_legacy_and_compact_expand_identically(self) -> None:
-        compact = {"default": ["com/example/A", "com/example/B"],
-                   "overrides": {"5.1.00": ["com/example/A"]}}
+        compact = {
+            "default": ["com/example/A", "com/example/B"],
+            "overrides": {"5.1.00": ["com/example/A"]},
+        }
         self.assertEqual(self.LEGACY, expand(self.LEGACY, self.VERSIONS))
         self.assertEqual(self.LEGACY, expand(compact, self.VERSIONS))
 
@@ -129,8 +140,10 @@ class TestTurboismDevClassPins(unittest.TestCase):
 
     def test_fold_keeps_only_differing_versions_as_overrides(self) -> None:
         self.assertEqual(
-            {"default": ["com/example/A", "com/example/B"],
-             "overrides": {"5.1.00": ["com/example/A"]}},
+            {
+                "default": ["com/example/A", "com/example/B"],
+                "overrides": {"5.1.00": ["com/example/A"]},
+            },
             fold(self.LEGACY, self.VERSIONS),
         )
 
@@ -152,13 +165,17 @@ class TestTurboismDevClassPins(unittest.TestCase):
 
     def test_compact_rejects_an_unadmitted_override(self) -> None:
         with self.assertRaises(ClassPinError):
-            expand({"default": ["com/example/A"],
-                    "overrides": {"5.4.00": ["com/example/B"]}}, self.VERSIONS)
+            expand(
+                {"default": ["com/example/A"], "overrides": {"5.4.00": ["com/example/B"]}},
+                self.VERSIONS,
+            )
 
     def test_compact_rejects_a_redundant_override(self) -> None:
         with self.assertRaises(ClassPinError):
-            expand({"default": ["com/example/A"],
-                    "overrides": {"5.0.00": ["com/example/A"]}}, self.VERSIONS)
+            expand(
+                {"default": ["com/example/A"], "overrides": {"5.0.00": ["com/example/A"]}},
+                self.VERSIONS,
+            )
 
     def test_blank_and_duplicate_targets_fail_closed(self) -> None:
         for block in ([""], ["   "], ["com/example/A", "com/example/A"]):
@@ -175,11 +192,15 @@ class TestTurboismDevClassPins(unittest.TestCase):
             expand({"default": []}, self.VERSIONS)
 
     def test_canonical_orders_default_first_and_sorts_overrides(self) -> None:
-        document = {"overrides": {"5.1.00": ["com/example/A"], "5.0.00": ["com/example/C"]},
-                    "default": ["com/example/A"]}
+        document = {
+            "overrides": {"5.1.00": ["com/example/A"], "5.0.00": ["com/example/C"]},
+            "default": ["com/example/A"],
+        }
         self.assertEqual(
-            {"default": ["com/example/A"],
-             "overrides": {"5.0.00": ["com/example/C"], "5.1.00": ["com/example/A"]}},
+            {
+                "default": ["com/example/A"],
+                "overrides": {"5.0.00": ["com/example/C"], "5.1.00": ["com/example/A"]},
+            },
             canonical(document),
         )
 
@@ -191,7 +212,7 @@ class TestTurboismDevClassPins(unittest.TestCase):
             path = Path(tmp) / "pins.json"
             write(path, fold(self.LEGACY, self.VERSIONS))
             self.assertEqual(self.LEGACY, load(path, self.VERSIONS))
-            self.assertIn("\"default\"", path.read_text(encoding="utf-8"))
+            self.assertIn('"default"', path.read_text(encoding="utf-8"))
 
     def test_load_reports_the_offending_path(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -235,7 +256,11 @@ class TestTurboismDevClassPins(unittest.TestCase):
             class_pins.expand({"default": ["com/example/A"]}, self.VERSIONS, require_v2=True)
         with self.assertRaises(ClassPinError):
             class_pins.expand(
-                {"format": "turboism.host-table/v2", "schemaVersion": 1, "default": ["com/example/A"]},
+                {
+                    "format": "turboism.host-table/v2",
+                    "schemaVersion": 1,
+                    "default": ["com/example/A"],
+                },
                 self.VERSIONS,
                 require_v2=True,
             )
@@ -297,11 +322,7 @@ class TestImportMechanism(unittest.TestCase):
     def test_scripts_package_exposes_scripts_dir(self) -> None:
         import subprocess
 
-        code = (
-            "import sys, scripts; "
-            "from turboism_dev.paths import REPO_ROOT; "
-            "print(sys.path[0])"
-        )
+        code = "import sys, scripts; from turboism_dev.paths import REPO_ROOT; print(sys.path[0])"
         result = subprocess.run(
             [sys.executable, "-c", code],
             cwd=SCRIPTS_DIR.parent,

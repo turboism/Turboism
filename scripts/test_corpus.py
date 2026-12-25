@@ -104,6 +104,7 @@ def is_safe_destination(base_dir: Path, target_path: Path) -> bool:
 # Pack
 # ---------------------------------------------------------------------------
 
+
 def pack_dataset(
     manifest_path: Path,
     dataset_id: str,
@@ -114,14 +115,14 @@ def pack_dataset(
     dataset = find_dataset(manifest, dataset_id)
 
     if dataset.get("storage") != "release":
-        raise ValueError(f"Dataset '{dataset_id}' has storage='{dataset.get('storage')}', only 'release' datasets can be packed.")
+        raise ValueError(
+            f"Dataset '{dataset_id}' has storage='{dataset.get('storage')}', only 'release' datasets can be packed."
+        )
 
     if not source_dir.is_dir():
         raise FileNotFoundError(f"Source directory does not exist: {source_dir}")
 
-    expected_files: dict[str, dict[str, Any]] = {
-        f["path"]: f for f in dataset.get("files", [])
-    }
+    expected_files: dict[str, dict[str, Any]] = {f["path"]: f for f in dataset.get("files", [])}
     if not expected_files:
         raise ValueError(f"No files defined in manifest for dataset '{dataset_id}'")
 
@@ -205,6 +206,7 @@ def pack_dataset(
 # Fetch
 # ---------------------------------------------------------------------------
 
+
 def fetch_dataset(
     manifest_path: Path,
     dataset_id: str,
@@ -218,7 +220,9 @@ def fetch_dataset(
     dataset = find_dataset(manifest, dataset_id)
 
     if dataset.get("storage") != "release":
-        print(f"Dataset '{dataset_id}' storage is '{dataset.get('storage')}'; skipping release download.")
+        print(
+            f"Dataset '{dataset_id}' storage is '{dataset.get('storage')}'; skipping release download."
+        )
         return
 
     dataset_ver = f"{dataset['id']}@{dataset.get('version', '1')}"
@@ -352,7 +356,10 @@ def fetch_dataset(
                     if dest_file.is_symlink() and dest_file.resolve() == cached_file:
                         skipped_count += 1
                         continue
-                    if dest_file.is_file() and compute_file_sha256(dest_file).lower() == expected_hash:
+                    if (
+                        dest_file.is_file()
+                        and compute_file_sha256(dest_file).lower() == expected_hash
+                    ):
                         skipped_count += 1
                         continue
                 except OSError:
@@ -378,6 +385,7 @@ def fetch_dataset(
 # ---------------------------------------------------------------------------
 # Verify
 # ---------------------------------------------------------------------------
+
 
 def verify_dataset(
     manifest_path: Path,
@@ -426,7 +434,9 @@ def verify_dataset(
 
                 actual_sha256 = compute_file_sha256(file_path).lower()
                 if expected_sha256 and actual_sha256 != expected_sha256:
-                    print(f"  [HASH FAIL] {rel} (expected {expected_sha256[:12]}..., got {actual_sha256[:12]}...)")
+                    print(
+                        f"  [HASH FAIL] {rel} (expected {expected_sha256[:12]}..., got {actual_sha256[:12]}...)"
+                    )
                     mismatch_count += 1
                     all_passed = False
                     continue
@@ -437,7 +447,9 @@ def verify_dataset(
                 mismatch_count += 1
                 all_passed = False
 
-        print(f"Result: {ok_count}/{total} OK (missing: {missing_count}, mismatched: {mismatch_count})")
+        print(
+            f"Result: {ok_count}/{total} OK (missing: {missing_count}, mismatched: {mismatch_count})"
+        )
 
     return all_passed
 
@@ -446,11 +458,14 @@ def verify_dataset(
 # List
 # ---------------------------------------------------------------------------
 
+
 def list_datasets(manifest_path: Path, repo_root: Path) -> None:
     manifest = load_manifest(manifest_path)
     datasets = manifest.get("datasets", [])
 
-    print(f"{'ID':<24} {'VER':<5} {'STORAGE':<8} {'LICENSE':<10} {'FILES':<6} {'TOTAL BYTES':<14} {'STATUS':<12}")
+    print(
+        f"{'ID':<24} {'VER':<5} {'STORAGE':<8} {'LICENSE':<10} {'FILES':<6} {'TOTAL BYTES':<14} {'STATUS':<12}"
+    )
     print("-" * 85)
 
     for ds in datasets:
@@ -474,12 +489,15 @@ def list_datasets(manifest_path: Path, repo_root: Path) -> None:
             else:
                 status = f"partial({present}/{len(files)})"
 
-        print(f"{ds_id:<24} {version:<5} {storage:<8} {license_spdx:<10} {len(files):<6} {total_bytes:<14} {status:<12}")
+        print(
+            f"{ds_id:<24} {version:<5} {storage:<8} {license_spdx:<10} {len(files):<6} {total_bytes:<14} {status:<12}"
+        )
 
 
 # ---------------------------------------------------------------------------
 # CLI
 # ---------------------------------------------------------------------------
+
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Turboism test corpus manager")
@@ -501,22 +519,38 @@ def main(argv: list[str] | None = None) -> int:
     # pack
     pack_p = subparsers.add_parser("pack", help="Pack dataset into deterministic release archive")
     pack_p.add_argument("dataset", help="Dataset ID to pack")
-    pack_p.add_argument("--source", type=Path, required=True, help="Directory containing source files")
+    pack_p.add_argument(
+        "--source", type=Path, required=True, help="Directory containing source files"
+    )
     pack_p.add_argument("--out", type=Path, required=True, help="Output directory for archive")
 
     # fetch
-    fetch_p = subparsers.add_parser("fetch", help="Fetch dataset archive into cache and materialize in repo")
-    fetch_p.add_argument("dataset", nargs="?", default=None, help="Dataset ID or omit if using --all")
-    fetch_p.add_argument("--all", dest="all_datasets", action="store_true", help="Fetch all release datasets")
+    fetch_p = subparsers.add_parser(
+        "fetch", help="Fetch dataset archive into cache and materialize in repo"
+    )
+    fetch_p.add_argument(
+        "dataset", nargs="?", default=None, help="Dataset ID or omit if using --all"
+    )
+    fetch_p.add_argument(
+        "--all", dest="all_datasets", action="store_true", help="Fetch all release datasets"
+    )
     fetch_p.add_argument("--cache", type=Path, default=None, help="Base cache directory")
-    fetch_p.add_argument("--copy", action="store_true", help="Copy files instead of creating symlinks")
-    fetch_p.add_argument("--from-file", type=Path, default=None, help="Use local archive instead of downloading")
+    fetch_p.add_argument(
+        "--copy", action="store_true", help="Copy files instead of creating symlinks"
+    )
+    fetch_p.add_argument(
+        "--from-file", type=Path, default=None, help="Use local archive instead of downloading"
+    )
     fetch_p.add_argument("--force", action="store_true", help="Force re-fetch/re-extraction")
 
     # verify
     verify_p = subparsers.add_parser("verify", help="Verify local files against manifest")
-    verify_p.add_argument("dataset", nargs="?", default=None, help="Dataset ID or omit if using --all")
-    verify_p.add_argument("--all", dest="all_datasets", action="store_true", help="Verify all datasets")
+    verify_p.add_argument(
+        "dataset", nargs="?", default=None, help="Dataset ID or omit if using --all"
+    )
+    verify_p.add_argument(
+        "--all", dest="all_datasets", action="store_true", help="Verify all datasets"
+    )
 
     # list
     subparsers.add_parser("list", help="List all datasets and their status")
@@ -543,7 +577,11 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "fetch":
             manifest = load_manifest(manifest_path)
             if args.all_datasets:
-                targets = [ds["id"] for ds in manifest.get("datasets", []) if ds.get("storage") == "release"]
+                targets = [
+                    ds["id"]
+                    for ds in manifest.get("datasets", [])
+                    if ds.get("storage") == "release"
+                ]
             elif args.dataset:
                 targets = [args.dataset]
             else:

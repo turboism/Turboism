@@ -18,24 +18,18 @@ public final class EditorRawImagePsdReplaceSelectorContract {
     public static final Set<String> SUPPORTED_CUBISM_VERSIONS = ReviewedVersions.since("5.0.00");
 
     /** Existing exact selectors reused for the current document/edit-state checks. */
-    public static final String APP_CONTROLLER_CLASS_ALIAS =
-        "cubism.editor-model.app-controller.class";
-    public static final String MODELING_DOCUMENT_CLASS_ALIAS =
-        "cubism.editor-model.modeling-document.class";
-    public static final String CURRENT_EDIT_MODE_ALIAS =
-        "cubism.editor-command.canvas.edit-mode";
-    public static final String EDITING_STATE_ALIAS =
-        "cubism.editor-command.canvas.is-editing";
-    public static final String LAYERED_IMAGE_CLASS_ALIAS =
-        EditorRawImagePsdSelectorContract.LAYERED_IMAGE_CLASS_ALIAS;
+    public static final String APP_CONTROLLER_CLASS_ALIAS = "cubism.editor-model.app-controller.class";
+
+    public static final String MODELING_DOCUMENT_CLASS_ALIAS = "cubism.editor-model.modeling-document.class";
+    public static final String CURRENT_EDIT_MODE_ALIAS = "cubism.editor-command.canvas.edit-mode";
+    public static final String EDITING_STATE_ALIAS = "cubism.editor-command.canvas.is-editing";
+    public static final String LAYERED_IMAGE_CLASS_ALIAS = EditorRawImagePsdSelectorContract.LAYERED_IMAGE_CLASS_ALIAS;
 
     /** Exact Kotlin-object receiver selectors for {@code com.live2d.cubism.process.psd.a}. */
-    public static final String PSD_IMPORT_PROCESS_CLASS_ALIAS =
-        "cubism.editor-model.psd-import-process.class";
-    public static final String PSD_IMPORT_PROCESS_INSTANCE_ALIAS =
-        "cubism.editor-model.psd-import-process.instance";
-    public static final String PSD_IMPORT_REPLACE_ALIAS =
-        "cubism.editor-model.psd-import-process.replace";
+    public static final String PSD_IMPORT_PROCESS_CLASS_ALIAS = "cubism.editor-model.psd-import-process.class";
+
+    public static final String PSD_IMPORT_PROCESS_INSTANCE_ALIAS = "cubism.editor-model.psd-import-process.instance";
+    public static final String PSD_IMPORT_REPLACE_ALIAS = "cubism.editor-model.psd-import-process.replace";
 
     // Static evidence selectors for the transaction native owns (native-edit-mode.class,
     // native-edit-mode.begin/end, group-undo.class) are deliberately not declared here: the
@@ -47,16 +41,14 @@ public final class EditorRawImagePsdReplaceSelectorContract {
      * owns that boundary and the adapter never resolves or invokes begin/end/GroupUndo members.
      */
     public static final Set<String> REQUIRED_ALIASES = Set.of(
-        APP_CONTROLLER_CLASS_ALIAS,
-        MODELING_DOCUMENT_CLASS_ALIAS,
-        CURRENT_EDIT_MODE_ALIAS,
-        EDITING_STATE_ALIAS,
-        LAYERED_IMAGE_CLASS_ALIAS,
-        PSD_IMPORT_PROCESS_CLASS_ALIAS,
-        PSD_IMPORT_PROCESS_INSTANCE_ALIAS,
-        PSD_IMPORT_REPLACE_ALIAS
-    );
+            APP_CONTROLLER_CLASS_ALIAS,
+            MODELING_DOCUMENT_CLASS_ALIAS,
+            CURRENT_EDIT_MODE_ALIAS,
+            EDITING_STATE_ALIAS,
+            LAYERED_IMAGE_CLASS_ALIAS,
+            PSD_IMPORT_PROCESS_CLASS_ALIAS,
+            PSD_IMPORT_PROCESS_INSTANCE_ALIAS,
+            PSD_IMPORT_REPLACE_ALIAS);
 
-    private EditorRawImagePsdReplaceSelectorContract() {
-    }
+    private EditorRawImagePsdReplaceSelectorContract() {}
 }

@@ -49,12 +49,10 @@ public final class EditorHistoryIngressSelectorContract {
     public static final String MODELING_EDIT_ENTRY_ALIAS = "cubism.editor-model.edit-mode.begin";
 
     public static final Set<String> REQUIRED_ALIASES = Set.of(
-        "cubism.editor-history.manager.undo-state-listener",
-        "cubism.editor-history.manager.undo-state-listener-remove",
-        "cubism.editor-history.undo-state-listener.class",
-        "cubism.editor-history.edit-mode.begin"
-    );
+            "cubism.editor-history.manager.undo-state-listener",
+            "cubism.editor-history.manager.undo-state-listener-remove",
+            "cubism.editor-history.undo-state-listener.class",
+            "cubism.editor-history.edit-mode.begin");
 
-    private EditorHistoryIngressSelectorContract() {
-    }
+    private EditorHistoryIngressSelectorContract() {}
 }

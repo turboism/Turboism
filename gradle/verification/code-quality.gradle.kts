@@ -440,21 +440,79 @@ tasks.register<JacocoReport>("jacocoAggregateReport") {
 }
 
 /*
- * scripts/ and validation/ probe lint is part of the daily gate: tooling/ruff.toml pins the
- * rule set and the wrapper pins the ruff release, so the baseline cannot drift with
- * ambient tools.
+ * Python lint covers every tracked Python directory (scripts/, packaging/, plugins/, testing/,
+ * validation/) and `ruff format --check` enforces formatting on active directories while
+ * keeping historical validation/ probes explicitly exempt from reformatting. tooling/ruff.toml
+ * pins the rule set and scripts/check_python_lint.py pins the ruff release so the baseline
+ * cannot drift with ambient tools.
  */
 val ruffConfig = "tooling/ruff.toml"
 
 tasks.register<Exec>("checkPythonLint") {
     group = "verification"
     description =
-        "Lints scripts/ and validation/ with the pinned ruff ruleset in tooling/ruff.toml."
+        "Lints all tracked Python directories and checks ruff formatting on active directories."
     workingDir(rootDir)
     inputs.file(ruffConfig)
     inputs.files("scripts/check_python_lint.py")
-    inputs.files(fileTree("scripts") { include("**/*.py") })
-    inputs.files(fileTree("validation") { include("**/*.py") })
+    inputs.files(
+        fileTree("scripts") {
+            include("**/*.py")
+            exclude("**/__pycache__/**")
+        }
+    )
+    inputs.files(
+        fileTree("packaging") {
+            include("**/*.py")
+            exclude("**/build/**", "**/__pycache__/**")
+        }
+    )
+    inputs.files(
+        fileTree("plugins") {
+            include("**/*.py")
+            exclude("**/build/**", "**/__pycache__/**")
+        }
+    )
+    inputs.files(
+        fileTree("testing") {
+            include("**/*.py")
+            exclude("**/build/**", "**/__pycache__/**")
+        }
+    )
+    inputs.files(
+        fileTree("validation") {
+            include("**/*.py")
+            exclude("**/build/**", "**/__pycache__/**")
+        }
+    )
     VerificationStamps.apply(this)
     commandLine("python3", "scripts/check_python_lint.py")
+}
+
+tasks.register<Exec>("formatPython") {
+    group = "formatting"
+    description = "Formats active Python directories using the pinned ruff release."
+    workingDir(rootDir)
+    commandLine("python3", "scripts/check_python_lint.py", "--format")
+}
+
+tasks.register<Exec>("checkFormattingCoverage") {
+    group = "verification"
+    description =
+        "Verifies every tracked Python and Java file is covered by Ruff/Spotless or the explicit validation/ exemption."
+    workingDir(rootDir)
+    inputs.file("scripts/check_formatting_coverage.py")
+    inputs.file("settings.gradle.kts")
+    inputs.file("build.gradle.kts")
+    inputs.files(fileTree("plugins") { include("*/build.gradle.kts") })
+    val trackedSourcePaths =
+        CommandLine.value(
+                project,
+                commandLine = listOf("git", "ls-files", "-z", "*.py", "*.java"),
+                workingDirectory = rootDir,
+            )
+            .map { result -> result.standardOutput.split('\u0000').filter { it.isNotEmpty() } }
+    inputs.property("trackedSourcePaths", trackedSourcePaths)
+    VerificationStamps.apply(this)
+    commandLine("python3", "scripts/check_formatting_coverage.py")
 }

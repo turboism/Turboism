@@ -19,6 +19,7 @@ In ``--ratchet`` mode (used by ``devCheck``), the check:
 
 Usage: check_suppress_warnings.py [repo-root] [--ratchet] [--report]
 """
+
 from __future__ import annotations
 
 import argparse
@@ -370,7 +371,9 @@ def main(argv: list[str] | None = None) -> int:
     if undocumented:
         for finding in undocumented:
             print(f"FAIL: {finding.path}:{finding.line}: missing rationale: {finding.snippet}")
-        print(f"\n{len(undocumented)} undocumented @SuppressWarnings finding(s) out of {len(findings)} total")
+        print(
+            f"\n{len(undocumented)} undocumented @SuppressWarnings finding(s) out of {len(findings)} total"
+        )
         return 1
 
     print(f"PASS: all {len(findings)} @SuppressWarnings annotation(s) carry inline rationales")

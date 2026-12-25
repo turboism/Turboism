@@ -3,6 +3,7 @@ package dev.turboism.validation;
 /** Offline owner selection; no class is loaded and no GL context is created. */
 public final class NativeTextureFactorySelectionTest {
     private NativeTextureFactorySelectionTest() {}
+
     public static void main(String[] args) {
         String previous = System.getProperty(NativeTextureUploadHostAgent.FACTORY_PROPERTY);
         try {
@@ -12,12 +13,18 @@ public final class NativeTextureFactorySelectionTest {
             for (String suffix : new String[] {"w", "y", "A"}) {
                 String owner = "com.live2d.graphics3d.shader." + suffix;
                 System.setProperty(NativeTextureUploadHostAgent.FACTORY_PROPERTY, owner);
-                if (!NativeTextureUploadHostAgent.factoryOwner().equals(owner)) throw new AssertionError("owner ignored");
+                if (!NativeTextureUploadHostAgent.factoryOwner().equals(owner))
+                    throw new AssertionError("owner ignored");
             }
-            for (String invalid : new String[] {"java.lang.System", "com/live2d/graphics3d/shader/A", "com.live2d.graphics3d.shader.A.extra"}) {
+            for (String invalid : new String[] {
+                "java.lang.System", "com/live2d/graphics3d/shader/A", "com.live2d.graphics3d.shader.A.extra"
+            }) {
                 System.setProperty(NativeTextureUploadHostAgent.FACTORY_PROPERTY, invalid);
-                try { NativeTextureUploadHostAgent.factoryOwner(); throw new AssertionError("foreign owner accepted"); }
-                catch (IllegalArgumentException expected) { }
+                try {
+                    NativeTextureUploadHostAgent.factoryOwner();
+                    throw new AssertionError("foreign owner accepted");
+                } catch (IllegalArgumentException expected) {
+                }
             }
         } finally {
             if (previous == null) System.clearProperty(NativeTextureUploadHostAgent.FACTORY_PROPERTY);

@@ -19,28 +19,26 @@ public final class EditorEditSelectionSelectorContract {
     public static final String ADAPTER_SLICE_ID = "${record:cubism-5.2.03-editor-model.json:adapterSliceId}";
 
     public static final String GET_SELECTED_OBJECTS_CAPABILITY_ID =
-        "cubism.editor-model.edit.selection.get-selected-objects";
+            "cubism.editor-model.edit.selection.get-selected-objects";
     public static final String ADD_SELECTED_OBJECTS_CAPABILITY_ID =
-        "cubism.editor-model.edit.selection.add-selected-objects";
+            "cubism.editor-model.edit.selection.add-selected-objects";
     public static final String CLEAR_SELECTED_OBJECTS_CAPABILITY_ID =
-        "cubism.editor-model.edit.selection.clear-selected-objects";
+            "cubism.editor-model.edit.selection.clear-selected-objects";
 
     /** Members that reach the update manager owning the editor selection. */
     private static final Set<String> SELECTION_ACCESS_ALIASES = Set.of(
-        "cubism.editor-model.app-controller.instance",
-        "cubism.editor-model.app-controller.current-document",
-        "cubism.editor-model.app-controller.update-manager",
-        "cubism.editor-model.update-manager.class"
-    );
+            "cubism.editor-model.app-controller.instance",
+            "cubism.editor-model.app-controller.current-document",
+            "cubism.editor-model.app-controller.update-manager",
+            "cubism.editor-model.update-manager.class");
 
     /** Members that translate object ids to and from the host's selection guid list. */
     private static final Set<String> SELECTION_IDENTITY_ALIASES = Set.of(
-        "cubism.editor-model.model-source.all-objects",
-        "cubism.editor-model.parameter-controllable-source.id",
-        "cubism.editor-model.parameter-controllable-source.guid",
-        "cubism.editor-model.id.value",
-        "cubism.editor-model.guid.value"
-    );
+            "cubism.editor-model.model-source.all-objects",
+            "cubism.editor-model.parameter-controllable-source.id",
+            "cubism.editor-model.parameter-controllable-source.guid",
+            "cubism.editor-model.id.value",
+            "cubism.editor-model.guid.value");
 
     /**
      * {@code GetSelectedObjects}: update-manager reach, the selection guid list, and the
@@ -48,10 +46,9 @@ public final class EditorEditSelectionSelectorContract {
      * record drops still fails the row closed.
      */
     public static final Set<String> GET_SELECTED_OBJECTS_REQUIRED_ALIASES = unionAll(
-        SELECTION_ACCESS_ALIASES,
-        SELECTION_IDENTITY_ALIASES,
-        Set.of("cubism.editor-model.update-manager.selection-guid-list")
-    );
+            SELECTION_ACCESS_ALIASES,
+            SELECTION_IDENTITY_ALIASES,
+            Set.of("cubism.editor-model.update-manager.selection-guid-list"));
 
     /**
      * {@code AddSelectedObjects}: the read side of the union-write plus the verified
@@ -59,18 +56,15 @@ public final class EditorEditSelectionSelectorContract {
      * documented as awaiting host validation (T7); the member set itself is verified.
      */
     public static final Set<String> ADD_SELECTED_OBJECTS_REQUIRED_ALIASES = unionAll(
-        SELECTION_ACCESS_ALIASES,
-        SELECTION_IDENTITY_ALIASES,
-        Set.of(
-            "cubism.editor-model.update-manager.selection-guid-list",
-            "cubism.editor-model.update-manager.set-selection")
-    );
+            SELECTION_ACCESS_ALIASES,
+            SELECTION_IDENTITY_ALIASES,
+            Set.of(
+                    "cubism.editor-model.update-manager.selection-guid-list",
+                    "cubism.editor-model.update-manager.set-selection"));
 
     /** {@code ClearSelectedObjects}: empties the selection through the same verified member. */
-    public static final Set<String> CLEAR_SELECTED_OBJECTS_REQUIRED_ALIASES = unionAll(
-        SELECTION_ACCESS_ALIASES,
-        Set.of("cubism.editor-model.update-manager.set-selection")
-    );
+    public static final Set<String> CLEAR_SELECTED_OBJECTS_REQUIRED_ALIASES =
+            unionAll(SELECTION_ACCESS_ALIASES, Set.of("cubism.editor-model.update-manager.set-selection"));
 
     @SafeVarargs
     private static Set<String> unionAll(final Set<String>... sets) {
@@ -81,6 +75,5 @@ public final class EditorEditSelectionSelectorContract {
         return Set.copyOf(values);
     }
 
-    private EditorEditSelectionSelectorContract() {
-    }
+    private EditorEditSelectionSelectorContract() {}
 }

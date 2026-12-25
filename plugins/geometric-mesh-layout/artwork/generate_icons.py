@@ -123,7 +123,9 @@ def main():
         for size, name in sizes:
             path = OUTPUT / f"{name}.png"
             if size == SIZE and path.exists() and not redraw_base:
-                print(f"kept {path.relative_to(OUTPUT.parent)} (pass --base after an artwork change)")
+                print(
+                    f"kept {path.relative_to(OUTPUT.parent)} (pass --base after an artwork change)"
+                )
                 continue
             image = render(background, frame, foreground, mask, size)
             with_plugin_badge(image, disabled="disabled" in suffix).save(path, optimize=True)

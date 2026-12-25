@@ -6,6 +6,7 @@ sibling reviewed-releases.json. Missing or malformed input fails closed.
 
 Usage: reviewed_host_artifacts.py sha256 VERSION | versions
 """
+
 from __future__ import annotations
 
 import json
@@ -31,6 +32,7 @@ def default_source() -> Path:
 
 
 DEFAULT_SOURCE = default_source()
+
 
 class ReviewedArtifact(NamedTuple):
     """One reviewed Editor jar identity."""
@@ -69,10 +71,19 @@ def load_document(source: Path = DEFAULT_SOURCE) -> dict:
     digests = set()
     codes = set()
     for release in releases:
-        if not isinstance(release, dict) or set(release) != {"version", "build", "artifact", "core", "fullRuntime", "hostLabel"}:
+        if not isinstance(release, dict) or set(release) != {
+            "version",
+            "build",
+            "artifact",
+            "core",
+            "fullRuntime",
+            "hostLabel",
+        }:
             raise ValueError("invalid release fields")
         version = release["version"]
-        if not isinstance(version, str) or not re.fullmatch(r"[1-9]\d*\.(?:0|[1-9]\d*)\.\d{2}", version):
+        if not isinstance(version, str) or not re.fullmatch(
+            r"[1-9]\d*\.(?:0|[1-9]\d*)\.\d{2}", version
+        ):
             raise ValueError(f"invalid exact version: {version!r}")
         key = tuple(map(int, version.split(".")))
         if key <= previous or compact(version) in codes:
@@ -82,21 +93,38 @@ def load_document(source: Path = DEFAULT_SOURCE) -> dict:
         if type(release["build"]) is not int or not 0 < release["build"] <= 2147483647:
             raise ValueError(f"invalid build: {version}")
         artifact = release["artifact"]
-        if not isinstance(artifact, dict) or set(artifact) != {"name", "size", "sha256"} or artifact["name"] != "Live2D_Cubism.jar":
+        if (
+            not isinstance(artifact, dict)
+            or set(artifact) != {"name", "size", "sha256"}
+            or artifact["name"] != "Live2D_Cubism.jar"
+        ):
             raise ValueError(f"invalid artifact: {version}")
         if type(artifact["size"]) is not int or not 0 < artifact["size"] <= 9223372036854775807:
             raise ValueError(f"invalid artifact size: {version}")
         digest = artifact["sha256"]
-        if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest) or digest in digests:
+        if (
+            not isinstance(digest, str)
+            or not re.fullmatch(r"[0-9a-f]{64}", digest)
+            or digest in digests
+        ):
             raise ValueError(f"invalid or duplicate artifact sha256: {version}")
         digests.add(digest)
         core = release["core"]
-        if not isinstance(core, dict) or set(core) != {"major", "minor", "patch"} or any(type(v) is not int or not 0 <= v <= 2147483647 for v in core.values()):
+        if (
+            not isinstance(core, dict)
+            or set(core) != {"major", "minor", "patch"}
+            or any(type(v) is not int or not 0 <= v <= 2147483647 for v in core.values())
+        ):
             raise ValueError(f"invalid Core tuple: {version}")
         if type(release["fullRuntime"]) is not bool:
             raise ValueError(f"invalid fullRuntime: {version}")
         label = release["hostLabel"]
-        if not isinstance(label, str) or not label.strip() or any(c in label for c in "/\\\r\n") or label in {".", ".."}:
+        if (
+            not isinstance(label, str)
+            or not label.strip()
+            or any(c in label for c in "/\\\r\n")
+            or label in {".", ".."}
+        ):
             raise ValueError(f"invalid hostLabel: {version}")
     if "dependencies" in document:
         dependencies = document["dependencies"]
@@ -111,7 +139,9 @@ def load_document(source: Path = DEFAULT_SOURCE) -> dict:
                 raise ValueError(f"invalid dependency name: {key}")
             if type(dep["size"]) is not int or not 0 < dep["size"] <= 9223372036854775807:
                 raise ValueError(f"invalid dependency size: {key}")
-            if not isinstance(dep["sha256"], str) or not re.fullmatch(r"[0-9a-f]{64}", dep["sha256"]):
+            if not isinstance(dep["sha256"], str) or not re.fullmatch(
+                r"[0-9a-f]{64}", dep["sha256"]
+            ):
                 raise ValueError(f"invalid dependency sha256: {key}")
     return document
 
@@ -135,8 +165,10 @@ def load_dependencies(source: Path = DEFAULT_SOURCE) -> dict[str, ReviewedArtifa
 
 def load(source: Path = DEFAULT_SOURCE) -> dict[str, ReviewedArtifact]:
     """Return reviewed artifacts keyed by exact dotted version, oldest first."""
-    return {r["version"]: ReviewedArtifact(r["version"], r["artifact"]["size"], r["artifact"]["sha256"])
-            for r in load_releases(source)}
+    return {
+        r["version"]: ReviewedArtifact(r["version"], r["artifact"]["size"], r["artifact"]["sha256"])
+        for r in load_releases(source)
+    }
 
 
 def dotted(version: str) -> str:

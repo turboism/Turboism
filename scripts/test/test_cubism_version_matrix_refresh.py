@@ -1,4 +1,5 @@
 """Regression coverage for repeatable additive version-matrix wiring."""
+
 from __future__ import annotations
 
 import importlib.util
@@ -33,7 +34,9 @@ class VersionTableTest(unittest.TestCase):
     def test_version_facts_derive_from_the_canonical_release_table(self):
         import cubism_matrix.constants as constants_module
 
-        releases = json.loads(constants_module.REVIEWED_RELEASES.read_text(encoding="utf-8"))["releases"]
+        releases = json.loads(constants_module.REVIEWED_RELEASES.read_text(encoding="utf-8"))[
+            "releases"
+        ]
         admitted = tuple(release["version"] for release in releases)
         self.assertEqual(admitted, constants_module.ADMITTED_VERSIONS)
         self.assertEqual(admitted, constants_module.ALL_VERSIONS)
@@ -69,9 +72,12 @@ class EditorModelRefreshTest(unittest.TestCase):
         capability = "inspector.write"
         constants = {
             "EditorInspectorDrawableWriteNoAlphaCompositionSelectorContract": {
-                "CAPABILITY_ID": capability, "SUPPORTED_CUBISM_VERSIONS": {"5.2.02", "5.2.03"},
+                "CAPABILITY_ID": capability,
+                "SUPPORTED_CUBISM_VERSIONS": {"5.2.02", "5.2.03"},
             },
-            "EditorInspectorDrawableWriteSelectorContract": {"ALPHA_COMPOSITION_ALIASES": {"alpha"}},
+            "EditorInspectorDrawableWriteSelectorContract": {
+                "ALPHA_COMPOSITION_ALIASES": {"alpha"}
+            },
             "EditorTextureSelectorContract": {"WRITE_CAPABILITY_ID": "texture.write"},
             "EditorModelInstanceReadSelectorContract": {"CAPABILITY_ID": "instance.read"},
             "EditorEditSessionSelectorContract": {},
@@ -90,12 +96,17 @@ class EditorModelRefreshTest(unittest.TestCase):
 
     def test_repeated_manifest_wiring_does_not_accumulate_blank_lines(self):
         import cubism_matrix.constants as constants_module
+
         wire_module = sys.modules["cubism_matrix.wire"]
         original = wire_module.TEMPLATE_DIR / "EditorModelVerificationManifest.java"
         with tempfile.TemporaryDirectory() as directory:
             target = Path(directory) / original.name
             target.write_bytes(original.read_bytes())
-            with patch.object(wire_module, "TEMPLATE_DIR", Path(directory)), patch.object(constants_module, "TEMPLATE_DIR", Path(directory)), patch.object(MATRIX, "TEMPLATE_DIR", Path(directory)):
+            with (
+                patch.object(wire_module, "TEMPLATE_DIR", Path(directory)),
+                patch.object(constants_module, "TEMPLATE_DIR", Path(directory)),
+                patch.object(MATRIX, "TEMPLATE_DIR", Path(directory)),
+            ):
                 MATRIX.wire_editor_model(list(MATRIX.TARGET_VERSIONS))
                 first = target.read_bytes()
                 MATRIX.wire_editor_model(list(MATRIX.TARGET_VERSIONS))

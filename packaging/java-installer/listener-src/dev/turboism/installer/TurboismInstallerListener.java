@@ -4,7 +4,6 @@ import com.izforge.izpack.api.data.InstallData;
 import com.izforge.izpack.api.data.Pack;
 import com.izforge.izpack.api.event.AbstractInstallerListener;
 import com.izforge.izpack.api.event.ProgressListener;
-
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -13,8 +12,8 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -104,8 +103,7 @@ public final class TurboismInstallerListener extends AbstractInstallerListener {
         }
         final Path home = Paths.get(installPath).toAbsolutePath().normalize();
         if (Files.exists(home, LinkOption.NOFOLLOW_LINKS)
-                && (Files.isSymbolicLink(home)
-                    || !Files.isDirectory(home, LinkOption.NOFOLLOW_LINKS))) {
+                && (Files.isSymbolicLink(home) || !Files.isDirectory(home, LinkOption.NOFOLLOW_LINKS))) {
             throw new IOException("install home is not an ordinary directory: " + home);
         }
     }
@@ -173,8 +171,7 @@ public final class TurboismInstallerListener extends AbstractInstallerListener {
         final boolean selected = selectedPackIds().contains(MANAGED_GRAAL_PACK_ID);
         final String declared = installData.getVariable(MANAGED_GRAAL_VAR);
         if (!selected) {
-            if (declared != null && !declared.isBlank()
-                && !"false".equalsIgnoreCase(declared.trim())) {
+            if (declared != null && !declared.isBlank() && !"false".equalsIgnoreCase(declared.trim())) {
                 throw new IOException("managed GraalVM selection variable disagreed with selected packs");
             }
             return;
@@ -190,23 +187,23 @@ public final class TurboismInstallerListener extends AbstractInstallerListener {
         }
         final Path home = Paths.get(installPath).toAbsolutePath().normalize();
         final Path agent = home.resolve("turboism-agent.jar");
-        if (!Files.isRegularFile(agent, LinkOption.NOFOLLOW_LINKS)
-            || Files.isSymbolicLink(agent)) {
+        if (!Files.isRegularFile(agent, LinkOption.NOFOLLOW_LINKS) || Files.isSymbolicLink(agent)) {
             throw new IOException("Turboism agent is missing or unsafe: " + agent);
         }
-        final Path java = Paths.get(
-            System.getProperty("java.home", ""), "bin", "java.exe"
-        ).toAbsolutePath().normalize();
-        if (!Files.isRegularFile(java, LinkOption.NOFOLLOW_LINKS)
-            || Files.isSymbolicLink(java)) {
+        final Path java = Paths.get(System.getProperty("java.home", ""), "bin", "java.exe")
+                .toAbsolutePath()
+                .normalize();
+        if (!Files.isRegularFile(java, LinkOption.NOFOLLOW_LINKS) || Files.isSymbolicLink(java)) {
             throw new IOException("the Java runtime executing the installer is unavailable: " + java);
         }
         final ProcessBuilder command = new ProcessBuilder(
-            java.toString(),
-            "-cp", agent.toString(),
-            "dev.turboism.graal.ManagedGraalRuntimeCli",
-            "install", home.toString()
-        ).inheritIO();
+                        java.toString(),
+                        "-cp",
+                        agent.toString(),
+                        "dev.turboism.graal.ManagedGraalRuntimeCli",
+                        "install",
+                        home.toString())
+                .inheritIO();
         command.environment().remove("JAVA_TOOL_OPTIONS");
         command.environment().remove("_JAVA_OPTIONS");
         command.environment().remove("JDK_JAVA_OPTIONS");
@@ -224,9 +221,7 @@ public final class TurboismInstallerListener extends AbstractInstallerListener {
     }
 
     private static List<String> closeRequiredPluginDependencies(
-        final List<String> disabled,
-        final Set<String> bundled
-    ) {
+            final List<String> disabled, final Set<String> bundled) {
         return List.copyOf(disabled);
     }
 
@@ -256,8 +251,8 @@ public final class TurboismInstallerListener extends AbstractInstallerListener {
     private Set<String> bundledPluginIds() throws ConfigMerge.ConfigException {
         String value = installData.getVariable(BUNDLED_PLUGINS_VAR);
         if (value == null || value.trim().isEmpty()) {
-            throw new ConfigMerge.ConfigException("bundled plugin inventory ("
-                    + BUNDLED_PLUGINS_VAR + ") is missing from the installer");
+            throw new ConfigMerge.ConfigException(
+                    "bundled plugin inventory (" + BUNDLED_PLUGINS_VAR + ") is missing from the installer");
         }
         Set<String> ids = new HashSet<>();
         for (String id : value.split(",")) {
@@ -311,7 +306,8 @@ public final class TurboismInstallerListener extends AbstractInstallerListener {
             return new File(localAppData, "Turboism").getPath();
         }
         if (os.contains("mac") || os.contains("darwin")) {
-            return new File(new File(userHome, "Library"), "Application Support" + File.separator + "Turboism").getPath();
+            return new File(new File(userHome, "Library"), "Application Support" + File.separator + "Turboism")
+                    .getPath();
         }
         String xdgDataHome = System.getenv("XDG_DATA_HOME");
         if (xdgDataHome == null || xdgDataHome.isEmpty()) {
@@ -319,5 +315,4 @@ public final class TurboismInstallerListener extends AbstractInstallerListener {
         }
         return new File(xdgDataHome, "Turboism").getPath();
     }
-
 }

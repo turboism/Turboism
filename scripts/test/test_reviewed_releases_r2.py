@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Fail-closed fixtures for patch-line version-set monotonicity."""
+
 from __future__ import annotations
 
 import json
@@ -15,7 +16,7 @@ from scripts import check_reviewed_releases as gate
 
 VERSIONS = ("5.2.03", "5.3.02", "5.3.03", "5.3.04")
 
-REVIEWED_HOST_ARTIFACTS = table(['5.2.03', '5.3.02', '5.3.03', '5.3.04'])
+REVIEWED_HOST_ARTIFACTS = table(["5.2.03", "5.3.02", "5.3.03", "5.3.04"])
 
 JAVA_CONTRACT = """
 final class Contract {
@@ -88,11 +89,15 @@ def exception(**overrides) -> dict:
 class VersionMonotonicityTest(unittest.TestCase):
     def setUp(self):
         original = gate.render_records
+
         def records(root):
             if root == ROOT:
                 return original(root)
-            return {path.name: path.read_bytes()
-                    for path in (root / gate.r2_VERIFICATION_DIR).glob("*.json")}
+            return {
+                path.name: path.read_bytes()
+                for path in (root / gate.r2_VERIFICATION_DIR).glob("*.json")
+            }
+
         self.patch = patch.object(gate, "render_records", side_effect=records)
         self.patch.start()
         self.addCleanup(self.patch.stop)
@@ -179,7 +184,10 @@ class VersionMonotonicityTest(unittest.TestCase):
         cases = {
             "prose only": ("not in the observation pack", False),
             "missing file": ("see docs/nowhere.md", False),
-            "bare command": ("javap -p -cp Live2D_Cubism.jar com.live2d.cubism.doc.model.parts.CPart", False),
+            "bare command": (
+                "javap -p -cp Live2D_Cubism.jar com.live2d.cubism.doc.model.parts.CPart",
+                False,
+            ),
             "self reference": ("see " + gate.r2_EXCEPTIONS_FILE.as_posix(), False),
             "existing evidence": ("see evidence.md", True),
         }
@@ -205,10 +213,7 @@ class VersionMonotonicityTest(unittest.TestCase):
             )
             findings = live(root)
             self.assertTrue(
-                any(
-                    f.kind == "java-annotation" and f.missing == ("5.3.03",)
-                    for f in findings
-                ),
+                any(f.kind == "java-annotation" and f.missing == ("5.3.03",) for f in findings),
                 [f.message() for f in findings],
             )
 
@@ -303,12 +308,17 @@ class VersionMonotonicityTest(unittest.TestCase):
             document = json.loads(path.read_text())
             del document["5.3.03"]
             path.write_text(json.dumps(document))
-            write_exceptions(root, [exception(
-                kind="class-pins",
-                path=f"{gate.r2_TARGET_CLASSES_DIR.as_posix()}/demo.json",
-                site="demo.json",
-                missing=["5.3.03"],
-            )])
+            write_exceptions(
+                root,
+                [
+                    exception(
+                        kind="class-pins",
+                        path=f"{gate.r2_TARGET_CLASSES_DIR.as_posix()}/demo.json",
+                        site="demo.json",
+                        missing=["5.3.03"],
+                    )
+                ],
+            )
             suppressed, findings = gate.r2_check(root)
             self.assertEqual([], findings)
             self.assertEqual(1, len(suppressed))
@@ -336,12 +346,16 @@ class VersionMonotonicityTest(unittest.TestCase):
             root = Path(directory)
             write_tree(root)
             path = root / gate.r2_TARGET_CLASSES_DIR / "demo.json"
-            path.write_text(json.dumps(
-                {"default": ["com/example/A"],
-                 "overrides": {"5.4.01": ["com/example/B"]}}))
+            path.write_text(
+                json.dumps(
+                    {"default": ["com/example/A"], "overrides": {"5.4.01": ["com/example/B"]}}
+                )
+            )
             problems = live(root)
-            self.assertTrue(any("target-classes" in f.message() for f in problems),
-                            [f.message() for f in problems])
+            self.assertTrue(
+                any("target-classes" in f.message() for f in problems),
+                [f.message() for f in problems],
+            )
 
     def test_host_validation_task_hole_fails(self):
         with tempfile.TemporaryDirectory() as directory:

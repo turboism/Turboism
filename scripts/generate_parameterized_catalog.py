@@ -21,6 +21,7 @@ Usage:
   generate_parameterized_catalog.py --check [--root REPO]
       Report any drift between the committed TSVs and generated output; write nothing.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -39,8 +40,12 @@ from preview.reviewed_host_artifacts import SOURCE_RELATIVE, load_releases
 
 ROOT = Path(__file__).resolve().parents[1]
 BOUNDARIES = Path("compatibility/cubism/version-boundaries.json")
-ENUM_PATH = Path("sdk/src/main/java/dev/turboism/sdk/cubism/command/EditorParameterizedCommand.java")
-CONTRACT_TSV = Path("compatibility/cubism/editor-commands/top-menu-parameterized-static-contract.tsv")
+ENUM_PATH = Path(
+    "sdk/src/main/java/dev/turboism/sdk/cubism/command/EditorParameterizedCommand.java"
+)
+CONTRACT_TSV = Path(
+    "compatibility/cubism/editor-commands/top-menu-parameterized-static-contract.tsv"
+)
 EVIDENCE_TSV = Path("sdk/api-contracts/editor-parameterized-static-evidence.tsv")
 
 BOUNDARY_PREFIX = "command:"
@@ -371,7 +376,7 @@ def load_absent_versions(root: Path, versions: list[str]) -> dict[str, set[str]]
         identifier = boundary.get("id", "")
         if not identifier.startswith(BOUNDARY_PREFIX):
             continue
-        name = identifier[len(BOUNDARY_PREFIX):]
+        name = identifier[len(BOUNDARY_PREFIX) :]
         recorded = set(boundary.get("absentOn", ()))
         unknown = recorded - admitted
         if unknown:
@@ -514,7 +519,9 @@ def render(root: Path) -> dict[str, str]:
 
         dispatch_cells: list[str] = []
         for idx, version in enumerate(versions):
-            dispatch_cells.extend(resolve_version_cells(name, version, idx, versions, source, cmd_absent))
+            dispatch_cells.extend(
+                resolve_version_cells(name, version, idx, versions, source, cmd_absent)
+            )
 
         contract_status = "TYPED_CONTRACT_VERIFIED" if name in verified else "EVIDENCE_REQUIRED"
         production_status = compute_production_status(name, verified, versions, absent)
@@ -533,7 +540,15 @@ def render(root: Path) -> dict[str, str]:
             reason = DEFAULT_UNAVAILABLE_REASON
 
         contract_rows.append(
-            [name, native_command, *dispatch_cells, delivery_wave, contract_status, production_status, reason]
+            [
+                name,
+                native_command,
+                *dispatch_cells,
+                delivery_wave,
+                contract_status,
+                production_status,
+                reason,
+            ]
         )
         evidence_rows.append(
             [name, native_command, *dispatch_cells, contract_status, production_status, reason]

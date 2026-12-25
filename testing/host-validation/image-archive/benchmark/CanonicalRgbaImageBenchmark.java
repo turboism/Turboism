@@ -16,8 +16,12 @@ import java.util.function.Function;
 /** Offline conversion only. No GL, decode, end-to-end loading or retained-memory claims. */
 public final class CanonicalRgbaImageBenchmark {
     private static final ComponentColorModel RGBA = new ComponentColorModel(
-            ColorSpace.getInstance(ColorSpace.CS_sRGB), new int[] {8, 8, 8, 8},
-            true, true, Transparency.TRANSLUCENT, DataBuffer.TYPE_BYTE);
+            ColorSpace.getInstance(ColorSpace.CS_sRGB),
+            new int[] {8, 8, 8, 8},
+            true,
+            true,
+            Transparency.TRANSLUCENT,
+            DataBuffer.TYPE_BYTE);
     private static final byte[] TABLE = table();
     private static volatile BufferedImage sink;
     private static final com.sun.management.ThreadMXBean ALLOCATIONS =
@@ -57,10 +61,10 @@ public final class CanonicalRgbaImageBenchmark {
         long oldBytes = -1, newBytes = -1;
         for (int i = 0; i < 9; i++) {
             // Alternate order; no forced GC inside or between measurements.
-            Measurement first = measure(source, i % 2 == 0 ? CanonicalRgbaImageBenchmark::legacy
-                    : CanonicalRgbaImage::prepare, iterations);
-            Measurement second = measure(source, i % 2 == 0 ? CanonicalRgbaImage::prepare
-                    : CanonicalRgbaImageBenchmark::legacy, iterations);
+            Measurement first = measure(
+                    source, i % 2 == 0 ? CanonicalRgbaImageBenchmark::legacy : CanonicalRgbaImage::prepare, iterations);
+            Measurement second = measure(
+                    source, i % 2 == 0 ? CanonicalRgbaImage::prepare : CanonicalRgbaImageBenchmark::legacy, iterations);
             Measurement old = i % 2 == 0 ? first : second, fast = i % 2 == 0 ? second : first;
             oldTimes[i] = old.ns() / 1e6;
             newTimes[i] = fast.ns() / 1e6;
@@ -69,24 +73,32 @@ public final class CanonicalRgbaImageBenchmark {
         }
         Arrays.sort(oldTimes);
         Arrays.sort(newTimes);
-        System.out.printf(java.util.Locale.ROOT, "%s,%dx%d,%s,%.4f,%.4f,%.2f,%d,%d%n",
-                type == BufferedImage.TYPE_INT_ARGB ? "ARGB" : "ABGR", width, height, cropped,
-                oldTimes[4], newTimes[4], oldTimes[4] / newTimes[4], oldBytes, newBytes);
+        System.out.printf(
+                java.util.Locale.ROOT,
+                "%s,%dx%d,%s,%.4f,%.4f,%.2f,%d,%d%n",
+                type == BufferedImage.TYPE_INT_ARGB ? "ARGB" : "ABGR",
+                width,
+                height,
+                cropped,
+                oldTimes[4],
+                newTimes[4],
+                oldTimes[4] / newTimes[4],
+                oldBytes,
+                newBytes);
     }
 
-    private static Measurement measure(BufferedImage source, Function<BufferedImage, BufferedImage> operation,
-                                       int iterations) {
+    private static Measurement measure(
+            BufferedImage source, Function<BufferedImage, BufferedImage> operation, int iterations) {
         long thread = Thread.currentThread().getId();
         long before = allocated(thread), start = System.nanoTime();
         for (int i = 0; i < iterations; i++) sink = operation.apply(source);
         long elapsed = System.nanoTime() - start, after = allocated(thread);
-        return new Measurement((double) elapsed / iterations,
-                before < 0 || after < 0 ? -1 : (after - before) / iterations);
+        return new Measurement(
+                (double) elapsed / iterations, before < 0 || after < 0 ? -1 : (after - before) / iterations);
     }
 
     private static long allocated(long thread) {
-        return ALLOCATIONS.isThreadAllocatedMemorySupported()
-                ? ALLOCATIONS.getThreadAllocatedBytes(thread) : -1;
+        return ALLOCATIONS.isThreadAllocatedMemorySupported() ? ALLOCATIONS.getThreadAllocatedBytes(thread) : -1;
     }
 
     // Frozen pre-fast-path implementation, including destination admission and row scratch allocation.

@@ -197,9 +197,8 @@ def fixture_path_for(task_name: str, version: str, environment: dict[str, str]) 
             override = environment.get(variable)
             if override:
                 return override
-    return (
-        environment.get(f"TURBOISM_HOST_VALIDATION_FIXTURE_{version}")
-        or environment.get("TURBOISM_HOST_VALIDATION_FIXTURE_5303")
+    return environment.get(f"TURBOISM_HOST_VALIDATION_FIXTURE_{version}") or environment.get(
+        "TURBOISM_HOST_VALIDATION_FIXTURE_5303"
     )
 
 
@@ -267,19 +266,21 @@ _JAR_EPOCH_PLACEHOLDER = 347155200  # 1981-01-01
 # java/lang/Object is the implicit supertype of every interface; its member
 # set is fixed by the JVM specification, so interface references such as
 # itf.toString() resolve exactly without a JDK jar.
-_OBJECT_MEMBERS = frozenset({
-    ("clone", "()Ljava/lang/Object;"),
-    ("equals", "(Ljava/lang/Object;)Z"),
-    ("finalize", "()V"),
-    ("getClass", "()Ljava/lang/Class;"),
-    ("hashCode", "()I"),
-    ("notify", "()V"),
-    ("notifyAll", "()V"),
-    ("toString", "()Ljava/lang/String;"),
-    ("wait", "()V"),
-    ("wait", "(J)V"),
-    ("wait", "(JI)V"),
-})
+_OBJECT_MEMBERS = frozenset(
+    {
+        ("clone", "()Ljava/lang/Object;"),
+        ("equals", "(Ljava/lang/Object;)Z"),
+        ("finalize", "()V"),
+        ("getClass", "()Ljava/lang/Class;"),
+        ("hashCode", "()I"),
+        ("notify", "()V"),
+        ("notifyAll", "()V"),
+        ("toString", "()Ljava/lang/String;"),
+        ("wait", "()V"),
+        ("wait", "(J)V"),
+        ("wait", "(JI)V"),
+    }
+)
 
 
 def _decode_mutf8(data: bytes) -> str:
@@ -297,11 +298,7 @@ def _decode_mutf8(data: bytes) -> str:
             i += 2
         else:
             chars.append(
-                chr(
-                    ((b & 0x0F) << 12)
-                    | ((data[i + 1] & 0x3F) << 6)
-                    | (data[i + 2] & 0x3F)
-                )
+                chr(((b & 0x0F) << 12) | ((data[i + 1] & 0x3F) << 6) | (data[i + 2] & 0x3F))
             )
             i += 3
     text = "".join(chars)
@@ -328,7 +325,7 @@ class _BundleClass:
     super_name: str | None
     interfaces: tuple[str | None, ...]
     members: frozenset  # (name, descriptor) across fields and methods
-    refs: tuple         # (kind, owner, name, descriptor); kind in {"field", "method"}
+    refs: tuple  # (kind, owner, name, descriptor); kind in {"field", "method"}
 
 
 def _parse_bundle_class(data: bytes) -> _BundleClass:
@@ -350,7 +347,7 @@ def _parse_bundle_class(data: bytes) -> _BundleClass:
         if tag == 1:
             (ln,) = struct.unpack_from(">H", data, pos)
             pos += 2
-            utf8[i] = _decode_mutf8(data[pos:pos + ln])
+            utf8[i] = _decode_mutf8(data[pos : pos + ln])
             pos += ln
         elif tag in (3, 4):
             pos += 4
@@ -414,8 +411,11 @@ def _parse_bundle_class(data: bytes) -> _BundleClass:
         name, desc = utf8[entry[0]], utf8[entry[1]]
         refs.append(("field" if tag == 9 else "method", owner, name, desc))
     return _BundleClass(
-        cname(this_i), cname(super_i), tuple(interfaces),
-        frozenset(members), tuple(refs),
+        cname(this_i),
+        cname(super_i),
+        tuple(interfaces),
+        frozenset(members),
+        tuple(refs),
     )
 
 
@@ -429,7 +429,9 @@ def _jar_classes(path: Path) -> list[_BundleClass]:
                 try:
                     classes.append(_parse_bundle_class(archive.read(entry)))
                 except ValueError as failure:
-                    raise ValueError(f"invalid class file {entry} in {path.name}: {failure}") from failure
+                    raise ValueError(
+                        f"invalid class file {entry} in {path.name}: {failure}"
+                    ) from failure
             return classes
     except zipfile.BadZipFile as failure:
         raise ValueError(f"not a readable jar: {path}") from failure
@@ -450,7 +452,7 @@ class _BundleIndex:
             for entry in archive.namelist():
                 if not entry.endswith(".class"):
                     continue
-                name = entry[:-len(".class")]
+                name = entry[: -len(".class")]
                 if name.startswith("META-INF/versions/"):
                     name = name.split("/", 3)[3] if name.count("/") >= 3 else name
                 if not name.startswith(DEV_TURBOISM_PREFIX):
@@ -518,8 +520,7 @@ def _resolve_member(index: _BundleIndex, owner: str, name: str, desc: str) -> st
     return None if external else f"no bundle class provides {owner}.{name}{desc}"
 
 
-def _link_findings(plugins: list[tuple[str, Path]],
-                   index: _BundleIndex) -> list[str]:
+def _link_findings(plugins: list[tuple[str, Path]], index: _BundleIndex) -> list[str]:
     findings = []
     for label, path in plugins:
         for node in _jar_classes(path):
@@ -534,9 +535,7 @@ def _link_findings(plugins: list[tuple[str, Path]],
                 detail = _resolve_member(index, owner, name, desc)
                 if detail is not None:
                     source = f"{node.name}.class" if node.name else path.name
-                    findings.append(
-                        f"{label}: {source} references {owner}.{name}{desc} — {detail}"
-                    )
+                    findings.append(f"{label}: {source} references {owner}.{name}{desc} — {detail}")
     return findings
 
 
@@ -594,8 +593,7 @@ def bundle_jar_inputs(argv: list[str], input_root: Path | None = None):
     index = 0
     while index < len(argv):
         flag = argv[index]
-        if flag in {"--agent", "--plugin", "--aux-agent", "--home-file"} \
-                and index + 1 < len(argv):
+        if flag in {"--agent", "--plugin", "--aux-agent", "--home-file"} and index + 1 < len(argv):
             value = argv[index + 1]
             index += 2
             if flag == "--agent":
@@ -603,7 +601,7 @@ def bundle_jar_inputs(argv: list[str], input_root: Path | None = None):
             else:
                 source, _, remote = value.partition(":")
             if input_root is not None and source.startswith("@INPUT@/"):
-                source = str(input_root / source[len("@INPUT@/"):])
+                source = str(input_root / source[len("@INPUT@/") :])
             path = Path(source)
             if flag == "--agent":
                 agent = path
@@ -614,8 +612,9 @@ def bundle_jar_inputs(argv: list[str], input_root: Path | None = None):
     return agent, plugins
 
 
-def check_bundle_jars(agent: Path | None, plugins: list[tuple[str, Path]],
-                      spec: str) -> tuple[str, ...]:
+def check_bundle_jars(
+    agent: Path | None, plugins: list[tuple[str, Path]], spec: str
+) -> tuple[str, ...]:
     """Link-check a bundle. Raises StaticGateRefusal(SKIP_STATIC,
     reason=stale-bundle) naming the jar and call that cannot link; returns
     advisory freshness notes otherwise."""
@@ -623,7 +622,8 @@ def check_bundle_jars(agent: Path | None, plugins: list[tuple[str, Path]],
     for label, path in jars:
         if not path.is_file():
             raise StaticGateRefusal(
-                "SKIP_STATIC", "stale-bundle",
+                "SKIP_STATIC",
+                "stale-bundle",
                 f"{spec}: bundle jar missing: {path}",
             )
     try:
@@ -631,29 +631,34 @@ def check_bundle_jars(agent: Path | None, plugins: list[tuple[str, Path]],
         findings = _link_findings(plugins, index)
     except (OSError, ValueError, zipfile.BadZipFile) as failure:
         raise StaticGateRefusal(
-            "SKIP_STATIC", "stale-bundle",
+            "SKIP_STATIC",
+            "stale-bundle",
             f"{spec}: bundle jar unreadable: {failure}",
         ) from failure
     if findings:
         shown = findings[:5]
         rest = f" (+{len(findings) - len(shown)} more)" if len(findings) > len(shown) else ""
         raise StaticGateRefusal(
-            "SKIP_STATIC", "stale-bundle",
+            "SKIP_STATIC",
+            "stale-bundle",
             f"{spec}: plugin/aux jars cannot link against the bundled agent: "
-            + "; ".join(shown) + rest,
+            + "; ".join(shown)
+            + rest,
         )
     return tuple(_freshness_notes(jars))
 
 
-def check_bundle_linkage(argv: list[str], spec: str,
-                         input_root: Path | None = None) -> tuple[str, ...]:
+def check_bundle_linkage(
+    argv: list[str], spec: str, input_root: Path | None = None
+) -> tuple[str, ...]:
     """Prepare/plan-stage gate over a normalized runner request argv."""
     agent, plugins = bundle_jar_inputs(argv, input_root)
     if not plugins:
         return ()
     if agent is None:
         raise StaticGateRefusal(
-            "SKIP_STATIC", "stale-bundle",
+            "SKIP_STATIC",
+            "stale-bundle",
             f"{spec}: bundle declares plugin jars but no --agent jar",
         )
     return check_bundle_jars(agent, plugins, spec)
@@ -680,7 +685,7 @@ def _git_head_branch(root: Path) -> str | None:
     except OSError:
         return None
     if head.startswith("ref: refs/heads/"):
-        return head[len("ref: refs/heads/"):]
+        return head[len("ref: refs/heads/") :]
     return None
 
 
@@ -695,7 +700,7 @@ def _resolve_worktree_id(environment: dict[str, str], root: Path) -> str | None:
             if branch in ("main", "master"):
                 raw = "main"
             elif branch and branch.startswith("worktree/"):
-                raw = branch[len("worktree/"):]
+                raw = branch[len("worktree/") :]
             elif branch:
                 raw = branch
             else:
@@ -703,8 +708,9 @@ def _resolve_worktree_id(environment: dict[str, str], root: Path) -> str | None:
     return _sanitize_worktree_id(raw)
 
 
-def plan_bundle_notes(arguments: list[str], root: Path,
-                      environment: dict[str, str]) -> tuple[str, ...]:
+def plan_bundle_notes(
+    arguments: list[str], root: Path, environment: dict[str, str]
+) -> tuple[str, ...]:
     """Best-effort plan-time bundle check over manifest-declared
     --agent/--plugin/--aux-agent jars plus the conventional
     build/preview/<worktree>/turboism-agent.jar. Advisory only: wrappers may
@@ -715,8 +721,9 @@ def plan_bundle_notes(arguments: list[str], root: Path,
     index = 0
     while index < len(arguments):
         flag = arguments[index]
-        if flag in {"--agent", "--plugin", "--aux-agent", "--home-file"} \
-                and index + 1 < len(arguments):
+        if flag in {"--agent", "--plugin", "--aux-agent", "--home-file"} and index + 1 < len(
+            arguments
+        ):
             value = arguments[index + 1]
             index += 2
             if flag == "--agent":
@@ -844,13 +851,17 @@ def covered_by_equivalent(
 @dataclass(frozen=True)
 class GateOutcome:
     spec: str
-    routed: bool            # variant was rerouted to an assisted variant
+    routed: bool  # variant was rerouted to an assisted variant
     notes: tuple[str, ...]
 
 
-def evaluate(request: Any, request_type: Any, manifest: Any,
-             environment: dict[str, str],
-             startup_assistance: bool = True) -> tuple[Any, GateOutcome]:
+def evaluate(
+    request: Any,
+    request_type: Any,
+    manifest: Any,
+    environment: dict[str, str],
+    startup_assistance: bool = True,
+) -> tuple[Any, GateOutcome]:
     """Apply L0 gates. Returns (request, outcome); request may be rerouted to
     an assisted variant. Raises StaticGateRefusal for admission/license.
     startup_assistance=False (--no-startup-assistance) skips every assisted
@@ -886,7 +897,8 @@ def evaluate(request: Any, request_type: Any, manifest: Any,
         )
     routed = False
     newer_fixture = bool(
-        doc_version and _semver_tuple(doc_version) > _semver_tuple(dotted(version)))
+        doc_version and _semver_tuple(doc_version) > _semver_tuple(dotted(version))
+    )
     if startup_assistance:
         assisted = assisted_variant(task, request.variant)
         if assisted and request.variant != assisted:
@@ -903,8 +915,7 @@ def evaluate(request: Any, request_type: Any, manifest: Any,
                     "startup dialog responder runs by default "
                     "(--no-startup-assistance exercises the unassisted path)"
                 )
-        elif newer_fixture and not assisted \
-                and task.name not in SELF_RESPONDING_STARTUP_TASKS:
+        elif newer_fixture and not assisted and task.name not in SELF_RESPONDING_STARTUP_TASKS:
             notes.append(
                 f"fixture-version-routing: fixture document {doc_version} > target "
                 f"{dotted(version)} but no assisted variant exists; the native "
@@ -931,9 +942,11 @@ def _audit_main(argv: list[str]) -> int:
         print(digest)
         return 0
     if len(argv) < 2 or argv[0] != "bundle-check":
-        print("usage: host_validation_static_gates.py bundle-check <bundle-dir> [...]\n"
-              "       host_validation_static_gates.py fixture-sha256 first-document|second-document",
-              file=sys.stderr)
+        print(
+            "usage: host_validation_static_gates.py bundle-check <bundle-dir> [...]\n"
+            "       host_validation_static_gates.py fixture-sha256 first-document|second-document",
+            file=sys.stderr,
+        )
         return 2
     failures = 0
     for name in argv[1:]:

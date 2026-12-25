@@ -114,7 +114,7 @@ class RuntimeGraph:
 
     def adjacency(self) -> dict[str, set[str]]:
         adjacency: dict[str, set[str]] = collections.defaultdict(set)
-        for (source, target) in self.edges:
+        for source, target in self.edges:
             adjacency[source].add(target)
         return adjacency
 
@@ -141,7 +141,10 @@ class RuntimeGraph:
 
 def strongly_connected_cycles(adjacency: dict[str, set[str]]) -> list[list[str]]:
     """Tarjan SCC; returns only components with more than one node, sorted."""
-    nodes = sorted({node for node in adjacency} | {target for targets in adjacency.values() for target in targets})
+    nodes = sorted(
+        {node for node in adjacency}
+        | {target for targets in adjacency.values() for target in targets}
+    )
     index: dict[str, int] = {}
     low: dict[str, int] = {}
     on_stack: set[str] = set()
@@ -173,7 +176,10 @@ def strongly_connected_cycles(adjacency: dict[str, set[str]]) -> list[list[str]]
     for node in nodes:
         if node not in index:
             visit(node)
-    return sorted((component for component in components if len(component) > 1), key=lambda item: (-len(item), item))
+    return sorted(
+        (component for component in components if len(component) > 1),
+        key=lambda item: (-len(item), item),
+    )
 
 
 def build(project_graph: dict[str, dict[str, list[str]]], graph: RuntimeGraph) -> dict:
@@ -191,7 +197,14 @@ def build(project_graph: dict[str, dict[str, list[str]]], graph: RuntimeGraph) -
 
 def report(project_graph: dict[str, dict[str, list[str]]], graph: RuntimeGraph) -> None:
     print("== module graph (production configurations only) ==")
-    production = {"api", "implementation", "compileOnly", "compileOnlyApi", "runtimeOnly", "annotationProcessor"}
+    production = {
+        "api",
+        "implementation",
+        "compileOnly",
+        "compileOnlyApi",
+        "runtimeOnly",
+        "annotationProcessor",
+    }
     for module in sorted(project_graph):
         edges = [
             f"{configuration} -> {', '.join(dependencies)}"
@@ -264,7 +277,9 @@ def describe_drift(committed: dict, observed: dict) -> list[str]:
             for cycle in sorted(new_cycles - old_cycles):
                 messages.append("new :runtime package cycle: " + ", ".join(cycle))
             for cycle in sorted(old_cycles - new_cycles):
-                messages.append("resolved :runtime package cycle (regenerate the baseline): " + ", ".join(cycle))
+                messages.append(
+                    "resolved :runtime package cycle (regenerate the baseline): " + ", ".join(cycle)
+                )
         else:
             old_set = {tuple(item) if isinstance(item, list) else item for item in old or []}
             new_set = {tuple(item) if isinstance(item, list) else item for item in new or []}
@@ -277,7 +292,9 @@ def describe_drift(committed: dict, observed: dict) -> list[str]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--project-graph", required=True, help="JSON written by dependencyInventoryRaw")
+    parser.add_argument(
+        "--project-graph", required=True, help="JSON written by dependencyInventoryRaw"
+    )
     modes = parser.add_mutually_exclusive_group(required=True)
     modes.add_argument("--write", action="store_true", help="regenerate the committed inventory")
     modes.add_argument("--check", action="store_true", help="fail closed on drift")

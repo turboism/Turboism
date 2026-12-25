@@ -5,6 +5,7 @@ first full installation and standard ZIP lifecycle, including cross-layer
 consistency, real helper execution with Ed25519 signing and ACL verification,
 upgraded receipt collision safety, and configurator propagation.
 """
+
 from __future__ import annotations
 
 import base64
@@ -59,7 +60,9 @@ def decode_console_output(raw: bytes) -> str:
         return raw.decode(oem_codepage_encoding())
 
 
-def run_console_process(cmd: list[str], *, timeout: int = 120, cwd: Path | None = None) -> subprocess.CompletedProcess:
+def run_console_process(
+    cmd: list[str], *, timeout: int = 120, cwd: Path | None = None
+) -> subprocess.CompletedProcess:
     """Run a console command and decode both streams strictly (never with errors="replace")."""
     result = subprocess.run(cmd, cwd=cwd, capture_output=True, timeout=timeout)
     return subprocess.CompletedProcess(
@@ -86,10 +89,14 @@ def remove_tree_without_following_junctions(root: Path) -> None:
     """
     root = root.resolve()
     expected_parent = Path(tempfile.gettempdir()).resolve()
-    if not root.is_absolute() or root.parent != expected_parent or not root.name.startswith(
-        TEMP_FIXTURE_PREFIX
+    if (
+        not root.is_absolute()
+        or root.parent != expected_parent
+        or not root.name.startswith(TEMP_FIXTURE_PREFIX)
     ):
-        raise AssertionError(f"refusing to clean a path that is not this test's fixture root: {root}")
+        raise AssertionError(
+            f"refusing to clean a path that is not this test's fixture root: {root}"
+        )
     if not root.exists():
         return
     for current, dirnames, _filenames in os.walk(root, topdown=True):
@@ -118,8 +125,12 @@ def resolve_verified_jdk_home() -> Path:
     java_executable = shutil.which("java.exe") or shutil.which("java")
     if java_executable:
         try:
-            probe = run_console_process([java_executable, "-XshowSettings:properties", "-version"], timeout=120)
-            match = re.search(r"^\s*java\.home\s*=\s*(.+?)\s*$", probe.stdout + probe.stderr, re.MULTILINE)
+            probe = run_console_process(
+                [java_executable, "-XshowSettings:properties", "-version"], timeout=120
+            )
+            match = re.search(
+                r"^\s*java\.home\s*=\s*(.+?)\s*$", probe.stdout + probe.stderr, re.MULTILINE
+            )
             if match:
                 candidates.append(Path(match.group(1)))
         except (OSError, subprocess.SubprocessError):
@@ -157,7 +168,9 @@ def resolve_bootstrap_receipt_test_classpath() -> str:
     if result.returncode:
         raise RuntimeError(f"Gradle classpath export failed:\n{result.stdout}\n{result.stderr}")
     prefix = "BOOTSTRAP_RECEIPT_TEST_CLASSPATH: "
-    exported = [line[len(prefix):] for line in result.stdout.splitlines() if line.startswith(prefix)]
+    exported = [
+        line[len(prefix) :] for line in result.stdout.splitlines() if line.startswith(prefix)
+    ]
     if len(exported) != 1:
         raise RuntimeError(f"Expected one current Gradle classpath export:\n{result.stdout}")
     path = Path(exported[0])
@@ -176,7 +189,7 @@ class BootstrapReceiptStaticContractTest(unittest.TestCase):
         script = ROOT / "packaging/windows-installer/bootstrap-receipt.ps1"
         self.assertTrue(script.is_file(), "bootstrap-receipt.ps1 must exist")
         text = script.read_text(encoding="utf-8")
-        self.assertIn("[Alias(\"Home\")]", text)
+        self.assertIn('[Alias("Home")]', text)
         self.assertIn("[string]$HomePath", text)
         self.assertIn("[string]$StagePath", text)
         self.assertIn("[string]$JavaPath", text)
@@ -197,24 +210,37 @@ class BootstrapReceiptStaticContractTest(unittest.TestCase):
         layout = json.loads(layout_file.read_text(encoding="utf-8"))
         json_roots = set(layout.get("frameworkRootFiles", []))
         self.assertIn("bootstrap-receipt.ps1", json_roots)
-        self.assertEqual(layout["frameworkRootFiles"], sorted(layout["frameworkRootFiles"]),
-                         "frameworkRootFiles must remain ASCII sorted")
+        self.assertEqual(
+            layout["frameworkRootFiles"],
+            sorted(layout["frameworkRootFiles"]),
+            "frameworkRootFiles must remain ASCII sorted",
+        )
 
         # 2. Java UpdateManifestEntry.FRAMEWORK_ROOT_FILES
-        java_entry = (ROOT / "runtime/src/main/java/dev/turboism/update/UpdateManifestEntry.java").read_text(encoding="utf-8")
+        java_entry = (
+            ROOT / "runtime/src/main/java/dev/turboism/update/UpdateManifestEntry.java"
+        ).read_text(encoding="utf-8")
         match = re.search(r"FRAMEWORK_ROOT_FILES\s*=\s*Set\.of\((.*?)\);", java_entry, re.DOTALL)
-        self.assertIsNotNone(match, "FRAMEWORK_ROOT_FILES must be present in UpdateManifestEntry.java")
+        self.assertIsNotNone(
+            match, "FRAMEWORK_ROOT_FILES must be present in UpdateManifestEntry.java"
+        )
         java_roots = {item.strip().strip('"') for item in match.group(1).split(",") if item.strip()}
         self.assertIn("bootstrap-receipt.ps1", java_roots)
-        self.assertEqual(json_roots, java_roots, "JSON layout and Java FRAMEWORK_ROOT_FILES must match exactly")
+        self.assertEqual(
+            json_roots, java_roots, "JSON layout and Java FRAMEWORK_ROOT_FILES must match exactly"
+        )
 
         # 3. installer.gradle.kts
-        gradle = (ROOT / "packaging/java-installer/installer.gradle.kts").read_text(encoding="utf-8")
+        gradle = (ROOT / "packaging/java-installer/installer.gradle.kts").read_text(
+            encoding="utf-8"
+        )
         self.assertIn('"packaging/windows-installer/bootstrap-receipt.ps1"', gradle)
         self.assertIn('from("packaging/windows-installer/bootstrap-receipt.ps1")', gradle)
 
         # 4. assemble-release.sh core payload
-        assemble = (ROOT / "packaging/windows-installer/assemble-release.sh").read_text(encoding="utf-8")
+        assemble = (ROOT / "packaging/windows-installer/assemble-release.sh").read_text(
+            encoding="utf-8"
+        )
         self.assertIn('("bootstrap-receipt.ps1", stage / "bootstrap-receipt.ps1")', assemble)
         core_block = assemble.split("core_payload = [", 1)[1].split("plugin_payload = [", 1)[0]
         core_roots = set(re.findall(r'\("([^"]+)",\s*stage\s*/\s*"[^"]+"\)', core_block))
@@ -227,7 +253,9 @@ class BootstrapReceiptStaticContractTest(unittest.TestCase):
 
     def test_assemble_release_embeds_bootstrap_receipt_and_restricts_dist_assets(self):
         """Point 1 & 2: assemble-release handles shared bootstrap stage and does not leak sidecars to dist."""
-        assemble = (ROOT / "packaging/windows-installer/assemble-release.sh").read_text(encoding="utf-8")
+        assemble = (ROOT / "packaging/windows-installer/assemble-release.sh").read_text(
+            encoding="utf-8"
+        )
         self.assertIn("--bootstrap-receipt-dir", assemble)
         self.assertIn("bootstrap_bundle_dir", assemble)
         self.assertIn("-DBOOTSTRAP_RECEIPT_DIR", assemble)
@@ -248,7 +276,9 @@ class BootstrapReceiptStaticContractTest(unittest.TestCase):
 
     def test_configurator_dispatches_initialize_receipt_and_propagates_failures(self):
         """Point 4 & 5: configurator passes snapshot digest and propagates failures."""
-        configurator = (ROOT / "packaging/windows-installer/configure_turboism.ps1").read_text(encoding="utf-8")
+        configurator = (ROOT / "packaging/windows-installer/configure_turboism.ps1").read_text(
+            encoding="utf-8"
+        )
         self.assertIn("[switch]$InitializeReceipt", configurator)
         self.assertIn("[switch]$SkipReceipt", configurator)
         self.assertIn("[switch]$ResetUpdateState", configurator)
@@ -269,12 +299,20 @@ class BootstrapReceiptStaticContractTest(unittest.TestCase):
             raw = script.read_bytes()
             if any(byte > 127 for byte in raw) and not raw.startswith(b"\xef\xbb\xbf"):
                 missing_bom.append(script.name)
-        self.assertEqual(missing_bom, [], f"Non-ASCII .ps1 files must include a UTF-8 BOM: {missing_bom}")
+        self.assertEqual(
+            missing_bom, [], f"Non-ASCII .ps1 files must include a UTF-8 BOM: {missing_bom}"
+        )
 
     def test_zip_builder_embeds_bootstrap_receipt_when_provided(self):
         """Point 1 & 4 (Cross-platform): ZIP builder includes bootstrap/manifest.json and .sig when directory is passed."""
-        assemble_text = (ROOT / "packaging/windows-installer/assemble-release.sh").read_text(encoding="utf-8")
-        block = assemble_text.split("zip_dir() {", 1)[1].split("<<'PYEOF'\n", 1)[1].split("\nPYEOF", 1)[0]
+        assemble_text = (ROOT / "packaging/windows-installer/assemble-release.sh").read_text(
+            encoding="utf-8"
+        )
+        block = (
+            assemble_text.split("zip_dir() {", 1)[1]
+            .split("<<'PYEOF'\n", 1)[1]
+            .split("\nPYEOF", 1)[0]
+        )
 
         with tempfile.TemporaryDirectory(prefix="turboism-zip-test-") as temp:
             fixture = Path(temp)
@@ -291,14 +329,27 @@ class BootstrapReceiptStaticContractTest(unittest.TestCase):
             (bdir / "manifest.json.sig").write_text("test-sig", encoding="utf-8")
 
             out_zip = fixture / "test-package.zip"
-            res = subprocess.run([sys.executable, "-", str(stage), str(out_zip), "1.0.0", str(bdir)],
-                                 input=block, text=True, capture_output=True, check=True)
+            res = subprocess.run(
+                [sys.executable, "-", str(stage), str(out_zip), "1.0.0", str(bdir)],
+                input=block,
+                text=True,
+                capture_output=True,
+                check=True,
+            )
             self.assertEqual(res.returncode, 0)
 
             with zipfile.ZipFile(out_zip) as z:
                 names = set(z.namelist())
-                self.assertIn("bootstrap/manifest.json", names, "bootstrap/manifest.json must be in standard ZIP")
-                self.assertIn("bootstrap/manifest.json.sig", names, "bootstrap/manifest.json.sig must be in standard ZIP")
+                self.assertIn(
+                    "bootstrap/manifest.json",
+                    names,
+                    "bootstrap/manifest.json must be in standard ZIP",
+                )
+                self.assertIn(
+                    "bootstrap/manifest.json.sig",
+                    names,
+                    "bootstrap/manifest.json.sig must be in standard ZIP",
+                )
                 self.assertEqual(z.read("bootstrap/manifest.json"), b'{"version":"1.0.0"}')
                 self.assertEqual(z.read("bootstrap/manifest.json.sig"), b"test-sig")
 
@@ -318,20 +369,40 @@ class BootstrapReceiptExecutionTest(unittest.TestCase):
         remove_tree_without_following_junctions(Path(self.temp_dir))
 
     def _run_ps(self, args: list[str]) -> subprocess.CompletedProcess:
-        cmd = ["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
-               "-File", str(self.bootstrap_script)] + args
+        cmd = [
+            "powershell",
+            "-NoProfile",
+            "-NonInteractive",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+            str(self.bootstrap_script),
+        ] + args
         return run_console_process(cmd, timeout=120)
 
-    def _run_ps_fixture(self, name: str, body: str, *, timeout: int = 120) -> subprocess.CompletedProcess:
+    def _run_ps_fixture(
+        self, name: str, body: str, *, timeout: int = 120
+    ) -> subprocess.CompletedProcess:
         path = self.fixture / name
         write_powershell_fixture(path, body)
-        cmd = ["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", str(path)]
+        cmd = [
+            "powershell",
+            "-NoProfile",
+            "-NonInteractive",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+            str(path),
+        ]
         return run_console_process(cmd, timeout=timeout)
 
     def _create_junction(self, link: Path, target: Path) -> None:
         result = run_console_process(["cmd", "/c", "mklink", "/J", str(link), str(target)])
-        self.assertEqual(result.returncode, 0,
-                         f"mklink /J failed: stdout={result.stdout!r} stderr={result.stderr!r}")
+        self.assertEqual(
+            result.returncode,
+            0,
+            f"mklink /J failed: stdout={result.stdout!r} stderr={result.stderr!r}",
+        )
 
     def _remove_junction(self, link: Path) -> None:
         # os.rmdir removes the reparse point itself and never touches the junction target.
@@ -348,7 +419,10 @@ class BootstrapReceiptExecutionTest(unittest.TestCase):
 
         result = self._run_ps(["-HomePath", str(home)])
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("No bootstrap documents found; self-update receipt initialization skipped", result.stdout)
+        self.assertIn(
+            "No bootstrap documents found; self-update receipt initialization skipped",
+            result.stdout,
+        )
         receipt = home / "state/runtime/update/installed-receipt.json"
         self.assertFalse(receipt.exists(), "Legacy install must not create installed-receipt.json")
 
@@ -365,8 +439,10 @@ class BootstrapReceiptExecutionTest(unittest.TestCase):
         # A PATH java.exe is often a launcher shim (Oracle javapath), whose parents[1] is not a JDK.
         # Resolve a verified JDK home whose bin/java really exists before building the fixture.
         jdk_home = resolve_verified_jdk_home()
-        self.assertTrue((jdk_home / "bin" / "java.exe").is_file(),
-                        f"fixture JDK home must contain bin/java.exe: {jdk_home}")
+        self.assertTrue(
+            (jdk_home / "bin" / "java.exe").is_file(),
+            f"fixture JDK home must contain bin/java.exe: {jdk_home}",
+        )
 
         home = self.fixture / "cubism-env-home"
         home.mkdir()
@@ -378,8 +454,10 @@ class BootstrapReceiptExecutionTest(unittest.TestCase):
         fake_jre = fake_app / "jre"
         self._create_junction(fake_jre, jdk_home)
         try:
-            self.assertTrue((fake_jre / "bin" / "java.exe").is_file(),
-                            f"fixture JRE junction must expose a real java.exe (jdk home: {jdk_home})")
+            self.assertTrue(
+                (fake_jre / "bin" / "java.exe").is_file(),
+                f"fixture JRE junction must expose a real java.exe (jdk home: {jdk_home})",
+            )
             fake_lib = fake_app / "lib"
             fake_lib.mkdir()
             (fake_cubism / "CubismEditor5.bat").write_text("@rem dummy", encoding="utf-8")
@@ -389,15 +467,13 @@ class BootstrapReceiptExecutionTest(unittest.TestCase):
                 "format": "turboism.cubism.installation-state",
                 "schemaVersion": 1,
                 "installations": [
-                    {
-                        "root": str(fake_cubism),
-                        "version": "5.1.00",
-                        "selected": True
-                    }
+                    {"root": str(fake_cubism), "version": "5.1.00", "selected": True}
                 ],
-                "managedShortcuts": []
+                "managedShortcuts": [],
             }
-            (home / "cubism-installations.json").write_text(json.dumps(cubism_state_doc), encoding="utf-8")
+            (home / "cubism-installations.json").write_text(
+                json.dumps(cubism_state_doc), encoding="utf-8"
+            )
 
             # Place bootstrap docs so Find-RunnableJava is invoked
             b_dir = home / "bootstrap"
@@ -418,13 +494,19 @@ class BootstrapReceiptExecutionTest(unittest.TestCase):
                 # UTF-8 file instead of the console (whose code page is shared process-globally).
                 f'[System.IO.File]::WriteAllText("{found_file}", [string]$found, (New-Object System.Text.UTF8Encoding($false)))\n',
             )
-            self.assertEqual(res.returncode, 0,
-                             f"Find-RunnableJava runner failed.\nstdout:\n{res.stdout}\nstderr:\n{res.stderr}")
+            self.assertEqual(
+                res.returncode,
+                0,
+                f"Find-RunnableJava runner failed.\nstdout:\n{res.stdout}\nstderr:\n{res.stderr}",
+            )
             found = found_file.read_text(encoding="utf-8") if found_file.is_file() else ""
-            self.assertIn(str(fake_cubism).lower(), found.lower(),
-                          f"Find-RunnableJava must select the state-selected Cubism JRE "
-                          f"(fixture JDK home: {jdk_home}, resolved: {found!r}).\n"
-                          f"stdout:\n{res.stdout}\nstderr:\n{res.stderr}")
+            self.assertIn(
+                str(fake_cubism).lower(),
+                found.lower(),
+                f"Find-RunnableJava must select the state-selected Cubism JRE "
+                f"(fixture JDK home: {jdk_home}, resolved: {found!r}).\n"
+                f"stdout:\n{res.stdout}\nstderr:\n{res.stderr}",
+            )
         finally:
             # Remove the junction before the fixture tree is deleted so no recursive delete can
             # ever follow it into the real JDK installation.
@@ -442,16 +524,16 @@ class BootstrapReceiptExecutionTest(unittest.TestCase):
             '$ErrorActionPreference="Stop"\n'
             f'. "{self.bootstrap_script}"\n'
             f'$dir = New-Object IO.DirectoryInfo("{state}")\n'
-            '$acl = $dir.GetAccessControl()\n'
-            '$ownerBefore = $acl.GetOwner([Security.Principal.SecurityIdentifier])\n'
-            '$acl.SetAccessRuleProtection($true,$false)\n'
-            'foreach($r in @($acl.GetAccessRules($true,$false,[Security.Principal.SecurityIdentifier]))) { [void]$acl.RemoveAccessRuleSpecific($r) }\n'
-            '$user = [Security.Principal.WindowsIdentity]::GetCurrent().User\n'
+            "$acl = $dir.GetAccessControl()\n"
+            "$ownerBefore = $acl.GetOwner([Security.Principal.SecurityIdentifier])\n"
+            "$acl.SetAccessRuleProtection($true,$false)\n"
+            "foreach($r in @($acl.GetAccessRules($true,$false,[Security.Principal.SecurityIdentifier]))) { [void]$acl.RemoveAccessRuleSpecific($r) }\n"
+            "$user = [Security.Principal.WindowsIdentity]::GetCurrent().User\n"
             '$allow = New-Object Security.AccessControl.FileSystemAccessRule($user,"Modify","ContainerInherit,ObjectInherit","None","Allow")\n'
             '$deny = New-Object Security.AccessControl.FileSystemAccessRule($user,"TakeOwnership","None","None","Deny")\n'
-            '$acl.AddAccessRule($allow); $acl.AddAccessRule($deny); $dir.SetAccessControl($acl)\n'
+            "$acl.AddAccessRule($allow); $acl.AddAccessRule($deny); $dir.SetAccessControl($acl)\n"
             f'Initialize-PrivateStateNamespace -TurboismHome "{home}"\n'
-            '$ownerAfter = $dir.GetAccessControl().GetOwner([Security.Principal.SecurityIdentifier])\n'
+            "$ownerAfter = $dir.GetAccessControl().GetOwner([Security.Principal.SecurityIdentifier])\n"
             'if (!$ownerBefore.Equals($ownerAfter)) { throw "Owner changed" }\n'
             'Write-Output "DACL_ONLY_PASS"\n',
         )
@@ -472,14 +554,15 @@ class BootstrapReceiptExecutionTest(unittest.TestCase):
         everyone = self._run_ps_fixture(
             "add-everyone.ps1",
             f'$d = New-Object System.IO.DirectoryInfo("{state_dir}")\n'
-            '$acl = $d.GetAccessControl()\n'
+            "$acl = $d.GetAccessControl()\n"
             '$sid = New-Object System.Security.Principal.SecurityIdentifier("S-1-1-0")\n'
             '$rule = New-Object System.Security.AccessControl.FileSystemAccessRule($sid, "FullControl", "ContainerInherit,ObjectInherit", "None", "Allow")\n'
-            '$acl.AddAccessRule($rule)\n'
-            '$d.SetAccessControl($acl)\n',
+            "$acl.AddAccessRule($rule)\n"
+            "$d.SetAccessControl($acl)\n",
         )
-        self.assertEqual(everyone.returncode, 0,
-                         f"stdout:\n{everyone.stdout}\nstderr:\n{everyone.stderr}")
+        self.assertEqual(
+            everyone.returncode, 0, f"stdout:\n{everyone.stdout}\nstderr:\n{everyone.stderr}"
+        )
 
         # Run Initialize-PrivateStateNamespace via dot-source
         init_res = self._run_ps_fixture(
@@ -487,8 +570,9 @@ class BootstrapReceiptExecutionTest(unittest.TestCase):
             f'. "{self.bootstrap_script}"\n'
             f'Initialize-PrivateStateNamespace -TurboismHome "{home}"\n',
         )
-        self.assertEqual(init_res.returncode, 0,
-                         f"stdout:\n{init_res.stdout}\nstderr:\n{init_res.stderr}")
+        self.assertEqual(
+            init_res.returncode, 0, f"stdout:\n{init_res.stdout}\nstderr:\n{init_res.stderr}"
+        )
 
         # Verify sentinel is intact
         self.assertEqual(sentinel.read_text(encoding="utf-8"), "user-preserved-data")
@@ -497,14 +581,16 @@ class BootstrapReceiptExecutionTest(unittest.TestCase):
         res = self._run_ps_fixture(
             "check-acl.ps1",
             f'$d = New-Object System.IO.DirectoryInfo("{state_dir}")\n'
-            '$hasEveryone = $false\n'
-            'foreach ($r in $d.GetAccessControl().GetAccessRules($true, $false, [System.Security.Principal.SecurityIdentifier])) {\n'
+            "$hasEveryone = $false\n"
+            "foreach ($r in $d.GetAccessControl().GetAccessRules($true, $false, [System.Security.Principal.SecurityIdentifier])) {\n"
             '  if ($r.IdentityReference.Value -eq "S-1-1-0") { $hasEveryone = $true }\n'
-            '}\n'
-            '[Console]::Out.WriteLine($hasEveryone)\n',
+            "}\n"
+            "[Console]::Out.WriteLine($hasEveryone)\n",
         )
         self.assertEqual(res.returncode, 0, f"stdout:\n{res.stdout}\nstderr:\n{res.stderr}")
-        self.assertEqual(res.stdout.strip().lower(), "false", "Explicit Everyone Allow must be purged")
+        self.assertEqual(
+            res.stdout.strip().lower(), "false", "Explicit Everyone Allow must be purged"
+        )
 
         # Junction test: state junction to external dir must throw and not modify external SDDL or content
         ext_home = self.fixture / "junc-home"
@@ -516,8 +602,7 @@ class BootstrapReceiptExecutionTest(unittest.TestCase):
 
         # Capture SDDL of externalTarget before junction attempt
         get_sddl_body = (
-            f'$sddl = (Get-Acl -LiteralPath "{ext_target}").Sddl\n'
-            '[Console]::Out.WriteLine($sddl)\n'
+            f'$sddl = (Get-Acl -LiteralPath "{ext_target}").Sddl\n[Console]::Out.WriteLine($sddl)\n'
         )
         sddl_before = self._run_ps_fixture("get-sddl.ps1", get_sddl_body)
         self.assertEqual(sddl_before.returncode, 0, sddl_before.stderr)
@@ -531,13 +616,18 @@ class BootstrapReceiptExecutionTest(unittest.TestCase):
                 f'. "{self.bootstrap_script}"\n'
                 f'Initialize-PrivateStateNamespace -TurboismHome "{ext_home}"\n',
             )
-            self.assertNotEqual(junc_res.returncode, 0, "Initialize-PrivateStateNamespace must throw on junction")
+            self.assertNotEqual(
+                junc_res.returncode, 0, "Initialize-PrivateStateNamespace must throw on junction"
+            )
             self.assertEqual(ext_file.read_text(encoding="utf-8"), "untouched")
 
             sddl_after = self._run_ps_fixture("get-sddl.ps1", get_sddl_body)
             self.assertEqual(sddl_after.returncode, 0, sddl_after.stderr)
-            self.assertEqual(sddl_after.stdout.strip(), sddl_before_value,
-                             "External target SDDL must be completely unmodified through junction")
+            self.assertEqual(
+                sddl_after.stdout.strip(),
+                sddl_before_value,
+                "External target SDDL must be completely unmodified through junction",
+            )
         finally:
             self._remove_junction(junc_state)
 
@@ -551,17 +641,24 @@ class BootstrapReceiptExecutionTest(unittest.TestCase):
         launcher against an isolated home and asserts the bootstrap script is only invoked for
         non-Probe launches.
         """
-        launcher = (ROOT / "packaging/windows-installer/launch-cubism-turboism.ps1").read_text(encoding="utf-8")
+        launcher = (ROOT / "packaging/windows-installer/launch-cubism-turboism.ps1").read_text(
+            encoding="utf-8"
+        )
         common = ROOT / "packaging/windows-installer/cubism-launch-common.ps1"
-        self.assertIn("Invoke-TurboismBootstrapReceiptInitialization", launcher,
-                      "the launcher must call the shared bootstrap orchestration function")
+        self.assertIn(
+            "Invoke-TurboismBootstrapReceiptInitialization",
+            launcher,
+            "the launcher must call the shared bootstrap orchestration function",
+        )
         self.assertLess(
             launcher.index("if (!$ProbeOnly) {"),
             launcher.index("Invoke-TurboismBootstrapReceiptInitialization"),
             "bootstrap receipt initialization must stay inside the non-Probe launch branch",
         )
-        self.assertIn("function Invoke-TurboismBootstrapReceiptInitialization",
-                      common.read_text(encoding="utf-8"))
+        self.assertIn(
+            "function Invoke-TurboismBootstrapReceiptInitialization",
+            common.read_text(encoding="utf-8"),
+        )
 
         home = self.fixture / "launcher-home"
         home.mkdir()
@@ -571,9 +668,11 @@ class BootstrapReceiptExecutionTest(unittest.TestCase):
         (docs / "manifest.json.sig").write_text("fixture", encoding="utf-8")
         marker = home / "invoked.txt"
         (home / "bootstrap-receipt.ps1").write_text(
-            'param($HomePath, $StagePath, $JavaPath, [switch]$PassThru)\n'
+            "param($HomePath, $StagePath, $JavaPath, [switch]$PassThru)\n"
             'Set-Content -LiteralPath (Join-Path $HomePath "invoked.txt") -Value $JavaPath\n'
-            '[pscustomobject]@{Success=$false; ExitCode=70}\n', encoding="utf-8")
+            "[pscustomobject]@{Success=$false; ExitCode=70}\n",
+            encoding="utf-8",
+        )
         journal = home / "state/runtime/update/helper/journal.json"
         receipt = home / "state/runtime/update/installed-receipt.json"
 
@@ -585,12 +684,17 @@ class BootstrapReceiptExecutionTest(unittest.TestCase):
                 f"-UpdateJournal '{journal}' -UpdateJava 'selected-java' 3>$null\n"
                 'Write-Output ("INVOKED=" + $invoked)\n',
             )
-            self.assertEqual(result.returncode, 0,
-                             f"real bootstrap orchestration failed.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}")
+            self.assertEqual(
+                result.returncode,
+                0,
+                f"real bootstrap orchestration failed.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+            )
             self.assertIn("INVOKED=", result.stdout, result.stdout + result.stderr)
             return "INVOKED=True" in result.stdout
 
-        self.assertTrue(run(), "the first standard-ZIP launch must invoke the package bootstrap documents")
+        self.assertTrue(
+            run(), "the first standard-ZIP launch must invoke the package bootstrap documents"
+        )
         self.assertEqual(marker.read_text().strip(), "selected-java")
 
         marker.unlink()
@@ -602,12 +706,16 @@ class BootstrapReceiptExecutionTest(unittest.TestCase):
         receipt.unlink()
         journal.parent.mkdir(parents=True)
         journal.write_bytes(b"recovery takes precedence")
-        self.assertFalse(run(), "a pending recovery journal must take precedence over bootstrapping")
+        self.assertFalse(
+            run(), "a pending recovery journal must take precedence over bootstrapping"
+        )
         self.assertFalse(marker.exists(), "Recovery must not bootstrap a missing receipt")
         journal.unlink()
         (docs / "manifest.json.sig").unlink()
         self.assertFalse(run(), "incomplete package documents must not trigger discovery elsewhere")
-        self.assertFalse(marker.exists(), "Missing package documents must not trigger discovery elsewhere")
+        self.assertFalse(
+            marker.exists(), "Missing package documents must not trigger discovery elsewhere"
+        )
 
     def test_upgraded_receipt_with_stale_bootstrap_documents_regression(self):
         """Point 4 & 5: existing upgraded receipt skips stale bootstrap docs; reports SKIPPED_EXISTING_RECEIPT."""
@@ -625,21 +733,31 @@ class BootstrapReceiptExecutionTest(unittest.TestCase):
         state_dir = home / "state/runtime/update"
         state_dir.mkdir(parents=True)
         upgraded_receipt = state_dir / "installed-receipt.json"
-        upgraded_receipt.write_text('{"schemaVersion":1,"version":"1.1.0","upgraded":true}', encoding="utf-8")
+        upgraded_receipt.write_text(
+            '{"schemaVersion":1,"version":"1.1.0","upgraded":true}', encoding="utf-8"
+        )
         expected_bytes = upgraded_receipt.read_bytes()
 
         # 1. Non-strict (default first-launch) mode: skips re-applying old bootstrap
         res_default = self._run_ps(["-HomePath", str(home), "-PassThru"])
         self.assertEqual(res_default.returncode, 0, res_default.stderr)
-        self.assertIn("Existing installation receipt detected; skipping bootstrap receipt initialization", res_default.stdout)
+        self.assertIn(
+            "Existing installation receipt detected; skipping bootstrap receipt initialization",
+            res_default.stdout,
+        )
         self.assertIn("SKIPPED_EXISTING_RECEIPT", res_default.stdout)
-        self.assertEqual(upgraded_receipt.read_bytes(), expected_bytes, "Upgraded receipt must not be touched")
+        self.assertEqual(
+            upgraded_receipt.read_bytes(), expected_bytes, "Upgraded receipt must not be touched"
+        )
 
         # 2. Strict mode: does not silently skip, fails closed with error
-        res_strict = self._run_ps(["-HomePath", str(home), "-Strict",
-                                   "-JavaPath", "C:\\nonexistent\\java.exe"])
+        res_strict = self._run_ps(
+            ["-HomePath", str(home), "-Strict", "-JavaPath", "C:\\nonexistent\\java.exe"]
+        )
         self.assertNotEqual(res_strict.returncode, 0)
-        self.assertEqual(upgraded_receipt.read_bytes(), expected_bytes, "Upgraded receipt must not be replaced")
+        self.assertEqual(
+            upgraded_receipt.read_bytes(), expected_bytes, "Upgraded receipt must not be replaced"
+        )
 
     def test_real_framework_receipt_initialization_and_tamper_protection(self):
         """Point 1 & 6: Integration test calling REAL FrameworkUpdateReceipt/Helper with real Ed25519 signing and ACLs."""
@@ -648,17 +766,23 @@ class BootstrapReceiptExecutionTest(unittest.TestCase):
         # Generate genuine Ed25519 test keypair
         key_pem = self.fixture / "test-key.pem"
         framework_update.openssl(["genpkey", "-algorithm", "Ed25519", "-out", str(key_pem)])
-        pub_der = framework_update.openssl(["pkey", "-in", str(key_pem), "-pubout", "-outform", "DER"])
+        pub_der = framework_update.openssl(
+            ["pkey", "-in", str(key_pem), "-pubout", "-outform", "DER"]
+        )
         pub_file = self.fixture / "test-pub.txt"
         pub_file.write_text(base64.b64encode(pub_der).decode("ascii"), encoding="utf-8")
         keyring = self.fixture / "keyring.json"
-        keyring.write_text(json.dumps({"local-test": base64.b64encode(pub_der).decode("ascii")}), encoding="utf-8")
+        keyring.write_text(
+            json.dumps({"local-test": base64.b64encode(pub_der).decode("ascii")}), encoding="utf-8"
+        )
 
         # Set up authentic installation payload matching frameworkRootFiles
         home = self.fixture / "real-home"
         home.mkdir()
         entries = []
-        layout_policy = json.loads((ROOT / "packaging/framework-update-layout.json").read_text(encoding="utf-8"))
+        layout_policy = json.loads(
+            (ROOT / "packaging/framework-update-layout.json").read_text(encoding="utf-8")
+        )
         for name in layout_policy["frameworkRootFiles"]:
             f = home / name
             f.parent.mkdir(parents=True, exist_ok=True)
@@ -671,7 +795,13 @@ class BootstrapReceiptExecutionTest(unittest.TestCase):
             jar = graal / lib
             jar.write_bytes(f"graal-lib:{lib}\n".encode("utf-8"))
             jar_digest = hashlib.sha256(jar.read_bytes()).hexdigest()
-            entries.append({"relativePath": f"graal/lib/{lib}", "bytes": jar.stat().st_size, "sha256": jar_digest})
+            entries.append(
+                {
+                    "relativePath": f"graal/lib/{lib}",
+                    "bytes": jar.stat().st_size,
+                    "sha256": jar_digest,
+                }
+            )
         entries.sort(key=lambda e: e["relativePath"])
 
         manifest_doc = {
@@ -686,7 +816,9 @@ class BootstrapReceiptExecutionTest(unittest.TestCase):
             "entries": entries,
         }
         manifest_bytes = framework_update.canonical_bytes(manifest_doc)
-        sig_bytes = framework_update.sign(manifest_bytes, "local-test", key_pem, keyring, self.fixture)
+        sig_bytes = framework_update.sign(
+            manifest_bytes, "local-test", key_pem, keyring, self.fixture
+        )
 
         stage = self.fixture / "real-stage"
         stage.mkdir()
@@ -694,18 +826,28 @@ class BootstrapReceiptExecutionTest(unittest.TestCase):
         (stage / "manifest.json.sig").write_bytes(sig_bytes)
 
         # Execute bootstrap-receipt.ps1 with the real TestKeyHelperMain
-        init_res = self._run_ps([
-            "-HomePath", str(home),
-            "-StagePath", str(stage),
-            "-Classpath", classpath,
-            "-HelperClass", "dev.turboism.update.TestKeyHelperMain",
-            "-HelperPrefixArgs", str(pub_file),
-        ])
+        init_res = self._run_ps(
+            [
+                "-HomePath",
+                str(home),
+                "-StagePath",
+                str(stage),
+                "-Classpath",
+                classpath,
+                "-HelperClass",
+                "dev.turboism.update.TestKeyHelperMain",
+                "-HelperPrefixArgs",
+                str(pub_file),
+            ]
+        )
         self.assertEqual(init_res.returncode, 0, init_res.stderr)
         self.assertIn("Framework update receipt initialized successfully", init_res.stdout)
 
         receipt = home / "state/runtime/update/installed-receipt.json"
-        self.assertTrue(receipt.is_file(), "Real FrameworkUpdateReceipt must have created installed-receipt.json")
+        self.assertTrue(
+            receipt.is_file(),
+            "Real FrameworkUpdateReceipt must have created installed-receipt.json",
+        )
         receipt_data = json.loads(receipt.read_text(encoding="utf-8"))
         self.assertEqual(receipt_data["format"], "turboism-installed-receipt-v1")
         self.assertEqual(receipt_data["layout"], "windows-standard-zip")
@@ -716,7 +858,9 @@ class BootstrapReceiptExecutionTest(unittest.TestCase):
         # Verify the signed documents are published at the fixed current location.
         receipt_docs = list((home / "state/runtime/update/receipts").rglob("manifest.json"))
         self.assertEqual(len(receipt_docs), 1, "Exactly one published manifest document expected")
-        self.assertEqual(receipt_docs[0], home / "state/runtime/update/receipts/current/manifest.json")
+        self.assertEqual(
+            receipt_docs[0], home / "state/runtime/update/receipts/current/manifest.json"
+        )
         self.assertEqual(receipt_docs[0].read_bytes(), manifest_bytes)
         published_manifest_data = json.loads(receipt_docs[0].read_text(encoding="utf-8"))
         self.assertEqual(published_manifest_data["version"], "1.0.0")
@@ -727,15 +871,24 @@ class BootstrapReceiptExecutionTest(unittest.TestCase):
         shutil.copytree(home, tamper_home)
         (tamper_home / "state/runtime/update/installed-receipt.json").unlink()
 
-        tamper_res = self._run_ps([
-            "-HomePath", str(tamper_home),
-            "-StagePath", str(stage),
-            "-Classpath", classpath,
-            "-HelperClass", "dev.turboism.update.TestKeyHelperMain",
-            "-HelperPrefixArgs", str(pub_file),
-            "-Strict",
-        ])
-        self.assertEqual(tamper_res.returncode, 74, "Real helper must reject tampered payload with exit code 74")
+        tamper_res = self._run_ps(
+            [
+                "-HomePath",
+                str(tamper_home),
+                "-StagePath",
+                str(stage),
+                "-Classpath",
+                classpath,
+                "-HelperClass",
+                "dev.turboism.update.TestKeyHelperMain",
+                "-HelperPrefixArgs",
+                str(pub_file),
+                "-Strict",
+            ]
+        )
+        self.assertEqual(
+            tamper_res.returncode, 74, "Real helper must reject tampered payload with exit code 74"
+        )
         self.assertFalse((tamper_home / "state/runtime/update/installed-receipt.json").exists())
 
     def test_real_different_receipt_collision_protection(self):
@@ -746,16 +899,22 @@ class BootstrapReceiptExecutionTest(unittest.TestCase):
 
         key_pem = self.fixture / "diff-key.pem"
         framework_update.openssl(["genpkey", "-algorithm", "Ed25519", "-out", str(key_pem)])
-        pub_der = framework_update.openssl(["pkey", "-in", str(key_pem), "-pubout", "-outform", "DER"])
+        pub_der = framework_update.openssl(
+            ["pkey", "-in", str(key_pem), "-pubout", "-outform", "DER"]
+        )
         pub_file = self.fixture / "diff-pub.txt"
         pub_file.write_text(base64.b64encode(pub_der).decode("ascii"), encoding="utf-8")
         keyring = self.fixture / "diff-keyring.json"
-        keyring.write_text(json.dumps({"local-test": base64.b64encode(pub_der).decode("ascii")}), encoding="utf-8")
+        keyring.write_text(
+            json.dumps({"local-test": base64.b64encode(pub_der).decode("ascii")}), encoding="utf-8"
+        )
 
         home = self.fixture / "diff-real-home"
         home.mkdir()
         entries = []
-        layout_policy = json.loads((ROOT / "packaging/framework-update-layout.json").read_text(encoding="utf-8"))
+        layout_policy = json.loads(
+            (ROOT / "packaging/framework-update-layout.json").read_text(encoding="utf-8")
+        )
         for name in layout_policy["frameworkRootFiles"]:
             f = home / name
             f.parent.mkdir(parents=True, exist_ok=True)
@@ -768,14 +927,26 @@ class BootstrapReceiptExecutionTest(unittest.TestCase):
             jar = graal / lib
             jar.write_bytes(f"graal-lib:{lib}\n".encode("utf-8"))
             jar_digest = hashlib.sha256(jar.read_bytes()).hexdigest()
-            entries.append({"relativePath": f"graal/lib/{lib}", "bytes": jar.stat().st_size, "sha256": jar_digest})
+            entries.append(
+                {
+                    "relativePath": f"graal/lib/{lib}",
+                    "bytes": jar.stat().st_size,
+                    "sha256": jar_digest,
+                }
+            )
         entries.sort(key=lambda e: e["relativePath"])
 
         # Sign manifest v1 (version 1.0.0)
         doc_v1 = {
-            "schemaVersion": 1, "keyId": "local-test", "version": "1.0.0",
-            "channel": "stable", "buildNumber": 1, "sourceRevision": "a" * 40,
-            "minimumUpdaterVersion": "0.1.0", "targetPlatform": "windows-x64", "entries": entries
+            "schemaVersion": 1,
+            "keyId": "local-test",
+            "version": "1.0.0",
+            "channel": "stable",
+            "buildNumber": 1,
+            "sourceRevision": "a" * 40,
+            "minimumUpdaterVersion": "0.1.0",
+            "targetPlatform": "windows-x64",
+            "entries": entries,
         }
         bytes_v1 = framework_update.canonical_bytes(doc_v1)
         sig_v1 = framework_update.sign(bytes_v1, "local-test", key_pem, keyring, self.fixture)
@@ -786,10 +957,20 @@ class BootstrapReceiptExecutionTest(unittest.TestCase):
         (stage_v1 / "manifest.json.sig").write_bytes(sig_v1)
 
         # Initialize v1
-        res_v1 = self._run_ps([
-            "-HomePath", str(home), "-StagePath", str(stage_v1), "-Classpath", classpath,
-            "-HelperClass", "dev.turboism.update.TestKeyHelperMain", "-HelperPrefixArgs", str(pub_file)
-        ])
+        res_v1 = self._run_ps(
+            [
+                "-HomePath",
+                str(home),
+                "-StagePath",
+                str(stage_v1),
+                "-Classpath",
+                classpath,
+                "-HelperClass",
+                "dev.turboism.update.TestKeyHelperMain",
+                "-HelperPrefixArgs",
+                str(pub_file),
+            ]
+        )
         self.assertEqual(res_v1.returncode, 0, res_v1.stderr)
         installed_receipt = home / "state/runtime/update/installed-receipt.json"
         self.assertTrue(installed_receipt.is_file())
@@ -816,13 +997,25 @@ class BootstrapReceiptExecutionTest(unittest.TestCase):
         for lib in ("sdk-2.0.0.jar",):
             jar = graal / lib
             jar_digest = hashlib.sha256(jar.read_bytes()).hexdigest()
-            entries_v2.append({"relativePath": f"graal/lib/{lib}", "bytes": jar.stat().st_size, "sha256": jar_digest})
+            entries_v2.append(
+                {
+                    "relativePath": f"graal/lib/{lib}",
+                    "bytes": jar.stat().st_size,
+                    "sha256": jar_digest,
+                }
+            )
         entries_v2.sort(key=lambda e: e["relativePath"])
 
         doc_v2 = {
-            "schemaVersion": 1, "keyId": "local-test", "version": "2.0.0",
-            "channel": "stable", "buildNumber": 2, "sourceRevision": "b" * 40,
-            "minimumUpdaterVersion": "0.1.0", "targetPlatform": "windows-x64", "entries": entries_v2
+            "schemaVersion": 1,
+            "keyId": "local-test",
+            "version": "2.0.0",
+            "channel": "stable",
+            "buildNumber": 2,
+            "sourceRevision": "b" * 40,
+            "minimumUpdaterVersion": "0.1.0",
+            "targetPlatform": "windows-x64",
+            "entries": entries_v2,
         }
         bytes_v2 = framework_update.canonical_bytes(doc_v2)
         sig_v2 = framework_update.sign(bytes_v2, "local-test", key_pem, keyring, self.fixture)
@@ -833,36 +1026,97 @@ class BootstrapReceiptExecutionTest(unittest.TestCase):
         (stage_v2 / "manifest.json.sig").write_bytes(sig_v2)
 
         # 1. Non-strict mode: detects existing receipt, skips re-bootstrap cleanly
-        res_auto = self._run_ps([
-            "-HomePath", str(home), "-StagePath", str(stage_v2), "-Classpath", classpath,
-            "-HelperClass", "dev.turboism.update.TestKeyHelperMain", "-HelperPrefixArgs", str(pub_file),
-            "-PassThru"
-        ])
+        res_auto = self._run_ps(
+            [
+                "-HomePath",
+                str(home),
+                "-StagePath",
+                str(stage_v2),
+                "-Classpath",
+                classpath,
+                "-HelperClass",
+                "dev.turboism.update.TestKeyHelperMain",
+                "-HelperPrefixArgs",
+                str(pub_file),
+                "-PassThru",
+            ]
+        )
         self.assertEqual(res_auto.returncode, 0)
         self.assertIn("SKIPPED_EXISTING_RECEIPT", res_auto.stdout)
-        self.assertEqual(installed_receipt.read_bytes(), receipt_bytes_v1, "Non-strict mode must not replace existing receipt index")
-        self.assertEqual(published_v1_manifest.read_bytes(), pub_manifest_v1_bytes, "Published v1 manifest must remain untouched")
-        self.assertEqual(published_v1_sig.read_bytes(), pub_sig_v1_bytes, "Published v1 sig must remain untouched")
+        self.assertEqual(
+            installed_receipt.read_bytes(),
+            receipt_bytes_v1,
+            "Non-strict mode must not replace existing receipt index",
+        )
+        self.assertEqual(
+            published_v1_manifest.read_bytes(),
+            pub_manifest_v1_bytes,
+            "Published v1 manifest must remain untouched",
+        )
+        self.assertEqual(
+            published_v1_sig.read_bytes(),
+            pub_sig_v1_bytes,
+            "Published v1 sig must remain untouched",
+        )
 
         # 2. Strict mode: invokes helper, helper strictly rejects collision with different receipt (exit 74)
-        res_strict = self._run_ps([
-            "-HomePath", str(home), "-StagePath", str(stage_v2), "-Classpath", classpath,
-            "-HelperClass", "dev.turboism.update.TestKeyHelperMain", "-HelperPrefixArgs", str(pub_file),
-            "-Strict"
-        ])
-        self.assertEqual(res_strict.returncode, 74, f"Real helper must reject different receipt with exit code 74 (err: {res_strict.stderr})")
-        self.assertIn("An existing different receipt must not be silently replaced", res_strict.stderr)
+        res_strict = self._run_ps(
+            [
+                "-HomePath",
+                str(home),
+                "-StagePath",
+                str(stage_v2),
+                "-Classpath",
+                classpath,
+                "-HelperClass",
+                "dev.turboism.update.TestKeyHelperMain",
+                "-HelperPrefixArgs",
+                str(pub_file),
+                "-Strict",
+            ]
+        )
+        self.assertEqual(
+            res_strict.returncode,
+            74,
+            f"Real helper must reject different receipt with exit code 74 (err: {res_strict.stderr})",
+        )
+        self.assertIn(
+            "An existing different receipt must not be silently replaced", res_strict.stderr
+        )
         # Point 3: Verify index AND published documents are 100% byte-identical
-        self.assertEqual(installed_receipt.read_bytes(), receipt_bytes_v1, "Strict mode must NOT replace existing receipt index")
-        self.assertEqual(published_v1_manifest.read_bytes(), pub_manifest_v1_bytes, "Published v1 manifest must not be replaced on strict failure")
-        self.assertEqual(published_v1_sig.read_bytes(), pub_sig_v1_bytes, "Published v1 sig must not be replaced on strict failure")
+        self.assertEqual(
+            installed_receipt.read_bytes(),
+            receipt_bytes_v1,
+            "Strict mode must NOT replace existing receipt index",
+        )
+        self.assertEqual(
+            published_v1_manifest.read_bytes(),
+            pub_manifest_v1_bytes,
+            "Published v1 manifest must not be replaced on strict failure",
+        )
+        self.assertEqual(
+            published_v1_sig.read_bytes(),
+            pub_sig_v1_bytes,
+            "Published v1 sig must not be replaced on strict failure",
+        )
 
         # 3. Refresh mode: installer refresh replaces an existing receipt with verified v2
-        res_refresh = self._run_ps([
-            "-HomePath", str(home), "-StagePath", str(stage_v2), "-Classpath", classpath,
-            "-HelperClass", "dev.turboism.update.TestKeyHelperMain", "-HelperPrefixArgs", str(pub_file),
-            "-RefreshExisting", "-PassThru"
-        ])
+        res_refresh = self._run_ps(
+            [
+                "-HomePath",
+                str(home),
+                "-StagePath",
+                str(stage_v2),
+                "-Classpath",
+                classpath,
+                "-HelperClass",
+                "dev.turboism.update.TestKeyHelperMain",
+                "-HelperPrefixArgs",
+                str(pub_file),
+                "-RefreshExisting",
+                "-PassThru",
+            ]
+        )
         self.assertEqual(res_refresh.returncode, 0, res_refresh.stderr)
         self.assertIn("INITIALIZED", res_refresh.stdout)
         self.assertIn(b'"version":"2.0.0"', published_v1_manifest.read_bytes())
@@ -888,10 +1142,20 @@ class BootstrapReceiptExecutionTest(unittest.TestCase):
             encoding="utf-8",
         )
 
-        reset_res = run_console_process([
-            "powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
-            "-File", str(configurator), "-Home", str(home), "-ResetUpdateState",
-        ])
+        reset_res = run_console_process(
+            [
+                "powershell",
+                "-NoProfile",
+                "-NonInteractive",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+                str(configurator),
+                "-Home",
+                str(home),
+                "-ResetUpdateState",
+            ]
+        )
         self.assertEqual(reset_res.returncode, 0, reset_res.stdout + reset_res.stderr)
         self.assertFalse((home / "bootstrap").exists())
         self.assertFalse((home / "state/runtime/update").exists())
@@ -900,10 +1164,21 @@ class BootstrapReceiptExecutionTest(unittest.TestCase):
         # Even if a stray manifest sits directly in home, -SkipReceipt prevents receipt bootstrap.
         (home / "manifest.json").write_text('{"version":"0.70.1"}', encoding="utf-8")
         (home / "manifest.json.sig").write_text("signed-sig", encoding="utf-8")
-        skip_res = run_console_process([
-            "powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
-            "-File", str(configurator), "-Home", str(home), "-InitializeSelection", "-SkipReceipt",
-        ])
+        skip_res = run_console_process(
+            [
+                "powershell",
+                "-NoProfile",
+                "-NonInteractive",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+                str(configurator),
+                "-Home",
+                str(home),
+                "-InitializeSelection",
+                "-SkipReceipt",
+            ]
+        )
         self.assertEqual(skip_res.returncode, 0, skip_res.stdout + skip_res.stderr)
         self.assertFalse((home / "state/runtime/update/installed-receipt.json").exists())
 
@@ -916,10 +1191,20 @@ class BootstrapReceiptExecutionTest(unittest.TestCase):
         sentinel.write_text("untouched", encoding="utf-8")
         self._create_junction(junc_home / "state", external)
         try:
-            junc_res = run_console_process([
-                "powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
-                "-File", str(configurator), "-Home", str(junc_home), "-ResetUpdateState",
-            ])
+            junc_res = run_console_process(
+                [
+                    "powershell",
+                    "-NoProfile",
+                    "-NonInteractive",
+                    "-ExecutionPolicy",
+                    "Bypass",
+                    "-File",
+                    str(configurator),
+                    "-Home",
+                    str(junc_home),
+                    "-ResetUpdateState",
+                ]
+            )
             self.assertNotEqual(junc_res.returncode, 0)
             self.assertEqual(sentinel.read_text(encoding="utf-8"), "untouched")
         finally:

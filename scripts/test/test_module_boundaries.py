@@ -34,7 +34,9 @@ def write_buildsrc(root: Path) -> None:
     internal = root / "buildSrc/src/main/java/dev/turboism/gradle/internal"
     boundary = internal / "boundary"
     boundary.mkdir(parents=True)
-    shutil.copy2(BUILDSRC_INTERNAL / "VerificationStamps.java", internal / "VerificationStamps.java")
+    shutil.copy2(
+        BUILDSRC_INTERNAL / "VerificationStamps.java", internal / "VerificationStamps.java"
+    )
     for source in sorted((BUILDSRC_INTERNAL / "boundary").glob("*.java")):
         shutil.copy2(source, boundary / source.name)
 
@@ -135,9 +137,19 @@ def run_gradle(
     """Run one fixture build; ``expected`` empty means the boundary task must pass."""
     with tempfile.TemporaryDirectory(prefix=f"turboism-boundary-{name}-") as directory:
         root = Path(directory)
-        write_fixture_build(root, plugin_source, resource_source, runtime_sources, shared_plugin_sources)
+        write_fixture_build(
+            root, plugin_source, resource_source, runtime_sources, shared_plugin_sources
+        )
         result = subprocess.run(
-            [str(GRADLEW), "-p", str(root), "--offline", "--no-daemon", "checkModuleBoundaries", "--console=plain"],
+            [
+                str(GRADLEW),
+                "-p",
+                str(root),
+                "--offline",
+                "--no-daemon",
+                "checkModuleBoundaries",
+                "--console=plain",
+            ],
             cwd=ROOT,
             text=True,
             capture_output=True,
@@ -161,10 +173,12 @@ def main() -> None:
         lambda: run_gradle(
             "runtime-host-package-literal",
             "class Fixture {}\n",
-            runtime_sources=((
-                "ui/Fixture.java",
-                'package dev.turboism.ui;\nclass Fixture { String owner = "com.live2d.fixture.Host"; }\n',
-            ),),
+            runtime_sources=(
+                (
+                    "ui/Fixture.java",
+                    'package dev.turboism.ui;\nclass Fixture { String owner = "com.live2d.fixture.Host"; }\n',
+                ),
+            ),
             expected="Forbidden runtime host-package literal",
         ),
         lambda: run_gradle(
@@ -177,14 +191,16 @@ def main() -> None:
         lambda: run_gradle(
             "host-ui-traversal-comment-ok",
             "class Fixture { // SwingUtilities.getWindowAncestor( stays a comment\n"
-            "    String note = \"SwingUtilities.getRoot(\";\n}\n",
+            '    String note = "SwingUtilities.getRoot(";\n}\n',
         ),
         # ``:runtime`` top-level packages are exhaustively classified: a package no layer
         # names cannot silently sit outside the layering contract.
         lambda: run_gradle(
             "runtime-unclassified-top-package",
             "class Fixture {}\n",
-            runtime_sources=(("rogue/Fixture.java", "package dev.turboism.rogue;\n\nclass Fixture {}\n"),),
+            runtime_sources=(
+                ("rogue/Fixture.java", "package dev.turboism.rogue;\n\nclass Fixture {}\n"),
+            ),
             expected="Unclassified :runtime top-level package dev.turboism.rogue",
         ),
         # ``dev.turboism.runtime.log`` is the leaf the MODULE_CONTRACTS entry promises: importing
@@ -546,7 +562,7 @@ def main() -> None:
                     "adapter/host/Fixture.java",
                     "package dev.turboism.adapter.host;\n\n"
                     "final class Fixture {\n"
-                    "    void run() { dev.turboism.kernel.RecentPreviewDiagnostics.emit(\"x\"); }\n"
+                    '    void run() { dev.turboism.kernel.RecentPreviewDiagnostics.emit("x"); }\n'
                     "}\n",
                 ),
             ),
@@ -590,7 +606,7 @@ def main() -> None:
                     "/** dev.turboism.adapter.host.HostSession */\n"
                     "final class Fixture {\n"
                     "    // org.objectweb.asm.ClassWriter\n"
-                    "    String note = \"dev.turboism.kernel.RecentPreviewDiagnostics\";\n"
+                    '    String note = "dev.turboism.kernel.RecentPreviewDiagnostics";\n'
                     "}\n",
                 ),
             ),

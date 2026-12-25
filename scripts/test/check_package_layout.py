@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Reject deprecated package layouts and package-only production Java shells."""
+
 from __future__ import annotations
 
 import re
@@ -121,7 +122,9 @@ def main() -> int:
             print(f"FAIL: {failure}")
         return 1
 
-    print("PASS: package layout uses hook/event/id/work ownership and has no production Java shells")
+    print(
+        "PASS: package layout uses hook/event/id/work ownership and has no production Java shells"
+    )
     return 0
 
 

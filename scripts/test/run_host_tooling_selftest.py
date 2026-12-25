@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Run offline host tooling contracts selected by the completed-commit gate."""
+
 from concurrent.futures import ThreadPoolExecutor
 import os
 from pathlib import Path
@@ -36,7 +37,16 @@ SUMMARY = re.compile(r"^Ran (\d+) tests? in ", re.MULTILINE)
 
 def _run_pattern_file(pattern_file: Path) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        [sys.executable, "-m", "unittest", "discover", "-s", "scripts/test", "-p", pattern_file.name],
+        [
+            sys.executable,
+            "-m",
+            "unittest",
+            "discover",
+            "-s",
+            "scripts/test",
+            "-p",
+            pattern_file.name,
+        ],
         cwd=ROOT,
         capture_output=True,
         text=True,

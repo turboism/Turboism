@@ -5,6 +5,7 @@ Generated trust roots and materialized records are checked against their sources
 Exceptions must match live sites; version-monotonicity-exceptions.json retains its
 existing evidence/pending semantics. SDK annotation coverage remains a separate gate.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -17,8 +18,14 @@ from pathlib import Path
 from turboism_dev import class_pins
 from turboism_dev.json_io import dump_json, read_json
 from turboism_dev.paths import COMPATIBILITY_MATRIX, repo_root
-from turboism_dev.versions import (reviewed_range_versions, cubism_version_key, dotted_to_compact,
-    compact_to_dotted as _compact_to_dotted, missing_higher, parse_cubism_version)
+from turboism_dev.versions import (
+    reviewed_range_versions,
+    cubism_version_key,
+    dotted_to_compact,
+    compact_to_dotted as _compact_to_dotted,
+    missing_higher,
+    parse_cubism_version,
+)
 from preview.reviewed_host_artifacts import SOURCE_RELATIVE, load_releases
 import generate_reviewed_releases as generated
 from materialize_verification_records import render_records, check_records
@@ -45,7 +52,9 @@ def read_source(root: Path, relative: Path | None = None) -> str:
     try:
         return path.read_text(encoding="utf-8")
     except OSError as exc:
-        raise ReleaseCheckError(f"unable to read {relative if relative is not None else path}: {exc}") from exc
+        raise ReleaseCheckError(
+            f"unable to read {relative if relative is not None else path}: {exc}"
+        ) from exc
 
 
 def admitted_versions(root: Path) -> set[str]:
@@ -77,9 +86,7 @@ r1_RELEASES = RELEASES
 r1_REVIEWED_HOST_ARTIFACTS = Path(
     "runtime/src/main/java/dev/turboism/mapping/verification/ReviewedHostArtifacts.java"
 )
-r1_COMPATIBILITY_CATALOG = Path(
-    "scripts/verification-sources/families/compatibility-catalog.json"
-)
+r1_COMPATIBILITY_CATALOG = Path("scripts/verification-sources/families/compatibility-catalog.json")
 r1_AVAILABILITY_POLICY = Path(
     "core/compatibility-policy/src/main/java/dev/turboism/compatibility/policy/CubismEditorAvailabilityPolicy.java"
 )
@@ -148,19 +155,31 @@ def r1_compatibility_catalog(root: Path) -> set[str]:
 def r1_derived_consumers(root: Path) -> list[str]:
     """Reject a stale consumer that stops using the generated table."""
     expected = {
-        r1_AVAILABILITY_POLICY: 'REVIEWED_VERSIONS = ReviewedReleaseTable.versions()',
-        Path('core/compatibility-policy/src/main/java/dev/turboism/compatibility/policy/ReviewedCubismReleases.java'): 'ReviewedReleaseTable.find(version)',
-        Path('runtime/src/main/java/dev/turboism/mapping/verification/CorePublicApiTrustRoots.java'): 'ReviewedReleaseTable.find(profile)',
-        Path('runtime/src/main/java/dev/turboism/adapter/cubism/core/CoreVersionExpectation.java'): 'ReviewedReleaseTable.find(profile)',
-        r1_HOST_VALIDATION_PY: 'reviewed_host_artifacts.load()',
+        r1_AVAILABILITY_POLICY: "REVIEWED_VERSIONS = ReviewedReleaseTable.versions()",
+        Path(
+            "core/compatibility-policy/src/main/java/dev/turboism/compatibility/policy/ReviewedCubismReleases.java"
+        ): "ReviewedReleaseTable.find(version)",
+        Path(
+            "runtime/src/main/java/dev/turboism/mapping/verification/CorePublicApiTrustRoots.java"
+        ): "ReviewedReleaseTable.find(profile)",
+        Path(
+            "runtime/src/main/java/dev/turboism/adapter/cubism/core/CoreVersionExpectation.java"
+        ): "ReviewedReleaseTable.find(profile)",
+        r1_HOST_VALIDATION_PY: "reviewed_host_artifacts.load()",
     }
-    return [f'{path}: must derive reviewed versions from the table'
-            for path, expression in expected.items() if expression not in read_source(root, path)]
+    return [
+        f"{path}: must derive reviewed versions from the table"
+        for path, expression in expected.items()
+        if expression not in read_source(root, path)
+    ]
 
 
 def r1_materialized_record_versions(root: Path) -> set[str]:
-    return {v for path in (root / "build/generated/verification").glob("*.json")
-            for v in r1_RECORD_FILENAME.findall(f'"{path.name}"')}
+    return {
+        v
+        for path in (root / "build/generated/verification").glob("*.json")
+        for v in r1_RECORD_FILENAME.findall(f'"{path.name}"')
+    }
 
 
 def r1_host_validation_tasks(root: Path) -> tuple[set[str], list[str]]:
@@ -229,7 +248,9 @@ def r1_probe_close_routes(root: Path) -> dict[str, set[str]]:
             continue  # Minimal fixture roots legitimately lack probe sources.
         match = r1_CLOSE_ROUTE_SWITCH.search(text)
         if match is not None:
-            versions = {compact_to_dotted(token) for token in COMPACT_LITERAL.findall(match.group(1))}
+            versions = {
+                compact_to_dotted(token) for token in COMPACT_LITERAL.findall(match.group(1))
+            }
             if relative == r1_CLOSE_ROUTE_SHARED:
                 shared = versions
         elif r1_CLOSE_ROUTE_DELEGATION.search(text):
@@ -278,11 +299,14 @@ def r1_family_range_coverage(root: Path) -> list[str]:
     for path in sorted((root / "scripts/verification-sources/families").glob("*.json")):
         family = read_json(path)
         covered = {
-            records[name]["cubismVersion"] for name in family.get("records", [])
+            records[name]["cubismVersion"]
+            for name in family.get("records", [])
             if name in records and records[name].get("status") == "VERIFIED_STATIC"
         }
-        sources = [Path("scripts/verification-sources/templates") / name
-                   for name in family.get("files", [])]
+        sources = [
+            Path("scripts/verification-sources/templates") / name
+            for name in family.get("files", [])
+        ]
         sources.extend(Path(name) for name in family.get("coverageSources", []))
         for relative in sources:
             text = strip_comments(read_source(root, relative))
@@ -324,6 +348,7 @@ def r1_check(root: Path) -> list[str]:
             )
     return violations
 
+
 # R2
 
 
@@ -331,9 +356,7 @@ r2_REVIEWED_HOST_ARTIFACTS = RELEASES
 r2_VERIFICATION_DIR = VERIFICATION_DIR
 r2_TARGET_CLASSES_DIR = TARGET_CLASSES_DIR
 r2_HOST_VALIDATION_TASKS = HOST_TASKS
-r2_MCP_SDK_COVERAGE = Path(
-    "plugins/mcp/src/main/resources/META-INF/turboism/mcp-sdk-coverage.json"
-)
+r2_MCP_SDK_COVERAGE = Path("plugins/mcp/src/main/resources/META-INF/turboism/mcp-sdk-coverage.json")
 r2_EXCEPTIONS_FILE = Path("scripts/version-monotonicity-exceptions.json")
 
 # Frozen exception discriminator. r2_apply_exceptions matches an exception entry on
@@ -365,7 +388,8 @@ r2_RECORD_FILENAME = re.compile(r"^cubism-(5\.\d{1,2}\.\d{2})-(.+)\.json$")
 r2_ANNOTATION_OPEN = re.compile(r"@(?:dev\.turboism\.sdk\.)?CubismEditor\s*\(")
 r2_COLLECTION_OPEN = re.compile(
     r"\b(?:java\.util\.)?(?:Set|List|Map|EnumSet)\s*\.\s*"
-    r"(?:of|ofEntries|copyOf)\s*\(")
+    r"(?:of|ofEntries|copyOf)\s*\("
+)
 r2_DOTTED_LITERAL = re.compile(r'"(5\.\d{1,2}\.\d{2})"')
 r2_RANGE_LITERAL = re.compile(r'"(5\.\d{1,2}\.\d{2})-(5\.\d{1,2}\.\d{2})"')
 r2_CONST_REF = re.compile(
@@ -459,8 +483,11 @@ def r2_range_versions(text: str, admitted: set[str]) -> set[str]:
 
 def strip_reviewed_ranges(text: str) -> str:
     """Range boundaries are selections from generated data, not literal rosters."""
-    return re.sub(r'\bReviewedVersions\.(?:since|line|between)\([^)]*\)',
-                  lambda match: ' ' * len(match.group()), text)
+    return re.sub(
+        r"\bReviewedVersions\.(?:since|line|between)\([^)]*\)",
+        lambda match: " " * len(match.group()),
+        text,
+    )
 
 
 def r2_match_paren(text: str, open_index: int) -> int:
@@ -629,16 +656,21 @@ def r2_java_findings(
                 relative,
                 ",".join(sorted(declared, key=parse_dotted)),
                 tuple(sorted(missing, key=parse_dotted)),
-                f"version tokens outside collection literals admit "
-                f"{sorted(declared)}",
+                f"version tokens outside collection literals admit {sorted(declared)}",
             )
         )
     ranges = r2_range_versions(strip_comments(text), admitted)
     missing = missing_higher(ranges, admitted)
     if missing:
-        findings.append(r2_Finding("java-range", relative,
+        findings.append(
+            r2_Finding(
+                "java-range",
+                relative,
                 ",".join(sorted(ranges, key=parse_dotted)),
-                tuple(sorted(missing, key=parse_dotted)), "reviewed range selections"))
+                tuple(sorted(missing, key=parse_dotted)),
+                "reviewed range selections",
+            )
+        )
     return findings, problems
 
 
@@ -659,9 +691,7 @@ def r2_collect_java(root: Path, admitted: set[str]) -> tuple[list[r2_Finding], l
             relative = source.relative_to(root).as_posix()
             if r2_JAVA_EXCLUDE.search(relative):
                 continue
-            file_findings, file_problems = r2_java_findings(
-                relative, read_source(source), admitted
-            )
+            file_findings, file_problems = r2_java_findings(relative, read_source(source), admitted)
             findings.extend(file_findings)
             problems.extend(file_problems)
     return findings, problems
@@ -725,16 +755,13 @@ def r2_collect_verification_records(
                             "compatibility/cubism/verification",
                             f"{family} {older}>{newer} {label}",
                             tuple(sorted(lost)),
-                            f"{family} record {newer} drops {len(lost)} {label} "
-                            f"present in {older}",
+                            f"{family} record {newer} drops {len(lost)} {label} present in {older}",
                         )
                     )
     return findings, problems
 
 
-def r2_collect_target_classes(
-    root: Path, admitted: set[str]
-) -> tuple[list[r2_Finding], list[str]]:
+def r2_collect_target_classes(root: Path, admitted: set[str]) -> tuple[list[r2_Finding], list[str]]:
     findings: list[r2_Finding] = []
     problems: list[str] = []
     base = root / r2_TARGET_CLASSES_DIR
@@ -787,8 +814,7 @@ def r2_collect_host_validation_tasks(
         for token in task.get("versions", []):
             if not COMPACT_TOKEN.fullmatch(str(token)):
                 problems.append(
-                    f"{r2_HOST_VALIDATION_TASKS}: task {name} has non-exact "
-                    f"version {token!r}"
+                    f"{r2_HOST_VALIDATION_TASKS}: task {name} has non-exact version {token!r}"
                 )
                 continue
             declared.add(compact_to_dotted(str(token)))
@@ -806,9 +832,7 @@ def r2_collect_host_validation_tasks(
     return findings, problems
 
 
-def r2_collect_mcp_coverage(
-    root: Path, admitted: set[str]
-) -> tuple[list[r2_Finding], list[str]]:
+def r2_collect_mcp_coverage(root: Path, admitted: set[str]) -> tuple[list[r2_Finding], list[str]]:
     findings: list[r2_Finding] = []
     problems: list[str] = []
     path = root / r2_MCP_SDK_COVERAGE
@@ -874,17 +898,13 @@ def r2_load_exceptions(root: Path) -> tuple[list[dict], list[str]]:
     for index, entry in enumerate(entries):
         for key in ("kind", "path", "site", "missing", "reason"):
             if key not in entry:
-                problems.append(
-                    f"{r2_EXCEPTIONS_FILE}: exception {index} lacks {key!r}"
-                )
+                problems.append(f"{r2_EXCEPTIONS_FILE}: exception {index} lacks {key!r}")
         if "pending" not in entry and "evidence" not in entry:
             problems.append(
                 f"{r2_EXCEPTIONS_FILE}: exception {index} needs 'pending' or 'evidence'"
             )
         for key in ("pending", "evidence"):
-            if key in entry and (
-                not isinstance(entry[key], str) or not entry[key].strip()
-            ):
+            if key in entry and (not isinstance(entry[key], str) or not entry[key].strip()):
                 problems.append(
                     f"{r2_EXCEPTIONS_FILE}: exception {index} {key!r} must be a non-empty string"
                 )
@@ -900,9 +920,7 @@ def r2_load_exceptions(root: Path) -> tuple[list[dict], list[str]]:
                 "use 'pending' for a gap that is not yet checked"
             )
         if not isinstance(entry.get("missing", []), list):
-            problems.append(
-                f"{r2_EXCEPTIONS_FILE}: exception {index} 'missing' must be a list"
-            )
+            problems.append(f"{r2_EXCEPTIONS_FILE}: exception {index} 'missing' must be a list")
     return entries, problems
 
 
@@ -928,8 +946,9 @@ def r2_apply_exceptions(
             suppressed.append(finding)
         else:
             live.append(
-                r2_Finding(finding.kind, finding.path, finding.site,
-                        tuple(remainder), finding.detail)
+                r2_Finding(
+                    finding.kind, finding.path, finding.site, tuple(remainder), finding.detail
+                )
             )
     for index, entry in enumerate(exceptions):
         if not used[index]:
@@ -974,6 +993,7 @@ def r2_check(root: Path) -> tuple[list[r2_Finding], list[r2_Finding]]:
     live.extend(remainder)
     return suppressed, live
 
+
 # R3
 
 
@@ -996,8 +1016,9 @@ def wrapper_versions(root: Path, admitted: set[str]):
     for wrapper in sorted((root / r3_PREVIEW_WRAPPERS_DIR).glob("run-*.sh")):
         if wrapper.name == r3_GENERIC_RUNNER_NAME:
             continue
-        code = "\n".join(line for line in read_source(wrapper).splitlines()
-                         if not line.lstrip().startswith("#"))
+        code = "\n".join(
+            line for line in read_source(wrapper).splitlines() if not line.lstrip().startswith("#")
+        )
         versions = {compact_to_dotted(token) for token in r3_SHELL_COMPACT_VERSION.findall(code)}
         versions.update(r3_SHELL_DOTTED_VERSION.findall(code))
         yield wrapper.relative_to(root).as_posix(), versions & admitted
@@ -1010,6 +1031,7 @@ def r3_collect_sites(root: Path) -> dict[tuple[str, str, str], int]:
     per-file residual set.
     """
     from generate_reviewed_releases import HOST, TABLE, RANGE_OUTPUTS
+
     generated_paths = {path.as_posix() for path in (HOST, TABLE, *RANGE_OUTPUTS)}
     admitted = admitted_versions(root)
     sites: dict[tuple[str, str, str], int] = {}
@@ -1021,9 +1043,7 @@ def r3_collect_sites(root: Path) -> dict[tuple[str, str, str], int]:
             # These outputs are checked byte-for-byte against the table by completeness.
             if relative in generated_paths or r2_JAVA_EXCLUDE.search(relative):
                 continue
-            stripped = strip_reviewed_ranges(strip_comments(
-                read_source(source)
-            ))
+            stripped = strip_reviewed_ranges(strip_comments(read_source(source)))
             spans: list[tuple[int, int]] = []
             for match in r2_ANNOTATION_OPEN.finditer(stripped):
                 try:
@@ -1037,9 +1057,7 @@ def r3_collect_sites(root: Path) -> dict[tuple[str, str, str], int]:
                 except r2_MonotonicityError:
                     continue
                 spans.append((match.start(), end))
-                declared = r2_literal_versions(
-                    stripped[match.start() : end], admitted
-                )
+                declared = r2_literal_versions(stripped[match.start() : end], admitted)
                 if declared:
                     key = (
                         "collection",
@@ -1084,8 +1102,11 @@ def r3_load_literal_exceptions(root: Path) -> tuple[list[dict], list[str]]:
         if not isinstance(entry.get("evidence"), str) or not entry["evidence"].strip():
             problems.append(f"site {index}: 'evidence' must justify the exception")
         versions = entry.get("versions")
-        if versions is not None and (not isinstance(versions, list) or not versions
-                                    or versions != r3_sort_versions(set(versions))):
+        if versions is not None and (
+            not isinstance(versions, list)
+            or not versions
+            or versions != r3_sort_versions(set(versions))
+        ):
             problems.append(f"site {index}: versions must be nonempty, unique and sorted")
         if entry["kind"] == "collection" and versions is None:
             problems.append(f"site {index}: collection exception needs exact versions")
@@ -1112,7 +1133,7 @@ def r3_bare_version_sets(root: Path) -> set[tuple[str, str]]:
             text = strip_comments(read_source(source))
             for match in r2_COLLECTION_OPEN.finditer(text):
                 end = r2_match_paren(text, match.end() - 1)
-                body = text[match.end():end - 1]
+                body = text[match.end() : end - 1]
                 if re.fullmatch(r'\s*(?:"5\.\d{1,2}\.\d{2}"\s*,?\s*)+', body):
                     versions = r2_literal_versions(body, set())
                     bare.add((relative, ",".join(r3_sort_versions(versions))))
@@ -1127,23 +1148,33 @@ def r3_check(root: Path) -> list[str]:
     bare = r3_bare_version_sets(root)
     used = set()
     for (kind, path, csv), count in sorted(observed.items()):
-        explicit = [i for i, entry in enumerate(entries)
-                    if entry["path"] == path and entry["kind"] == kind
-                    and entry.get("versions") == csv.split(",")]
-        general = [i for i, entry in enumerate(entries)
-                   if entry["path"] == path and entry["kind"] == "file"
-                   and "versions" not in entry]
+        explicit = [
+            i
+            for i, entry in enumerate(entries)
+            if entry["path"] == path
+            and entry["kind"] == kind
+            and entry.get("versions") == csv.split(",")
+        ]
+        general = [
+            i
+            for i, entry in enumerate(entries)
+            if entry["path"] == path and entry["kind"] == "file" and "versions" not in entry
+        ]
         matches = explicit or ([] if (path, csv) in bare else general)
         if not matches:
-            problems.append(f"unregistered {kind} version set at {path}: {csv}; "
-                            "derive a range or document an evidence-backed exception")
+            problems.append(
+                f"unregistered {kind} version set at {path}: {csv}; "
+                "derive a range or document an evidence-backed exception"
+            )
             continue
         for index in matches:
             used.add(index)
             entry = entries[index]
             if kind == "collection" and index in explicit and entry.get("count", 1) != count:
-                problems.append(f"{path}: set {csv} occurs {count} time(s), "
-                                f"exception declares {entry.get('count', 1)}")
+                problems.append(
+                    f"{path}: set {csv} occurs {count} time(s), "
+                    f"exception declares {entry.get('count', 1)}"
+                )
     for index, entry in enumerate(entries):
         if index not in used:
             problems.append(f"stale literal exception: {entry['path']}")
@@ -1164,7 +1195,12 @@ r4_MANIFEST_PATH = HOST_TASKS
 # Task -> explicit capability dependencies when taskGroupAliases/taskPluginAliases
 # either do not cover the task or name a broader documentation group.
 r4_TASK_EXPLICIT_CAPABILITIES: dict[str, tuple[str, ...]] = {
-    "atlas-folders": ("cubism.texture-atlas.layout.write", "cubism.editor-model.read", "cubism.editor-model.write", "cubism.editor-model.texture.read"),
+    "atlas-folders": (
+        "cubism.texture-atlas.layout.write",
+        "cubism.editor-model.read",
+        "cubism.editor-model.write",
+        "cubism.editor-model.texture.read",
+    ),
     "atlas-image": ("cubism.texture-atlas.data-model-hook",),
     # The probe reads and restores ArtMesh geometry, reads texture pixels for the Alpha IoU,
     # and drives native Undo/Redo around one custom run.
@@ -1318,12 +1354,10 @@ def r4_derive_all_task_versions(
         for capability in record.get("capabilityIds", []):
             cap_admitted.setdefault(capability, set()).add(record["cubismVersion"])
     group_caps: dict[str, list[str]] = {
-        row["id"]: list(row.get("capabilities", []))
-        for row in matrix.get("capabilityGroups", [])
+        row["id"]: list(row.get("capabilities", [])) for row in matrix.get("capabilityGroups", [])
     }
     plugin_supported: dict[str, set[str]] = {
-        row["directory"]: set(row.get("supportedVersions", []))
-        for row in matrix.get("plugins", [])
+        row["directory"]: set(row.get("supportedVersions", [])) for row in matrix.get("plugins", [])
     }
     pin_versions: dict[str, set[str]] = {}
     for path in (root / r2_TARGET_CLASSES_DIR).glob("*.json"):
@@ -1333,12 +1367,8 @@ def r4_derive_all_task_versions(
             if class_pins.is_compact(document)
             else set(document)
         )
-    task_plugin_aliases: dict[str, str] = dict(
-        matrix.get("taskPluginAliases", {})
-    )
-    task_group_aliases: dict[str, str] = dict(
-        matrix.get("taskGroupAliases", {})
-    )
+    task_plugin_aliases: dict[str, str] = dict(matrix.get("taskPluginAliases", {}))
+    task_group_aliases: dict[str, str] = dict(matrix.get("taskGroupAliases", {}))
 
     derived: dict[str, list[str]] = {}
     for task_name in sorted(manifest.get("tasks", {})):
@@ -1446,13 +1476,8 @@ def r4_check(root: Path = r4_ROOT) -> list[str]:
         if actual != expected:
             reg_key = ("file", f"{r4_MANIFEST_PATH.as_posix()}#{task_name}")
             reg_entry = registry_entries.get(reg_key)
-            expected_dotted = [
-                compact_to_dotted(v) for v in actual
-            ]
-            if (
-                reg_entry is None
-                or reg_entry.get("versions") != expected_dotted
-            ):
+            expected_dotted = [compact_to_dotted(v) for v in actual]
+            if reg_entry is None or reg_entry.get("versions") != expected_dotted:
                 failures.append(
                     f"{r4_MANIFEST_PATH}: task {task_name!r} versions {actual} != "
                     f"derived admitted versions {expected}"
@@ -1492,6 +1517,7 @@ def r4_update(root: Path = r4_ROOT) -> int:
     print(f"updated {r4_MANIFEST_PATH} with {len(derived)} derived task(s)")
     return 0
 
+
 # INDEX
 
 
@@ -1530,8 +1556,7 @@ def index_record_ids(root: Path) -> dict[str, str]:
             continue
         if verification_id in ids:
             problems.append(
-                f"duplicate verificationId {verification_id!r}: "
-                f"{ids[verification_id]} and {name}"
+                f"duplicate verificationId {verification_id!r}: {ids[verification_id]} and {name}"
             )
             continue
         ids[verification_id] = name
@@ -1599,9 +1624,7 @@ def index_check(root: Path) -> list[str]:
             )
     for record_name, source in sorted(index_template_record_pins(root).items()):
         if record_name not in ids.values():
-            violations.append(
-                f"{source}: placeholder pins missing record {record_name}"
-            )
+            violations.append(f"{source}: placeholder pins missing record {record_name}")
     return violations
 
 
@@ -1609,7 +1632,7 @@ r3_PREFIX_CHECK = re.compile(r'\.startsWith\(\s*"5\.')
 # A minor-line prefix literal states the same version selection without a startsWith call,
 # so a named constant such as PREFIX = "5.3." would otherwise escape the prefix check.
 r3_VERSION_PREFIX_LITERAL = re.compile(r'"5\.\d+\."')
-r3_RANGE_BRANCH = re.compile(r'\bReviewedVersions\.(?:between|line)\(')
+r3_RANGE_BRANCH = re.compile(r"\bReviewedVersions\.(?:between|line)\(")
 # Frozen residual runtime/bootstrap sites that still select by reviewed range or line.
 # Empty on purpose: the last four sites moved into target-classes tables. Keep it empty —
 # a new entry needs a documented reason and its own removal plan.
@@ -1641,12 +1664,12 @@ def r3_check_version_branch_guard(root: Path) -> list[str]:
             code = strip_comments(read_source(source))
             if r3_PREFIX_CHECK.search(code):
                 violations.append(
-                    f"{relative}: Cubism version prefix check (startsWith(\"5.\")) is forbidden; "
+                    f'{relative}: Cubism version prefix check (startsWith("5.")) is forbidden; '
                     "move version-varying values into target-classes/*.json or verification records"
                 )
             if r3_VERSION_PREFIX_LITERAL.search(code):
                 violations.append(
-                    f"{relative}: Cubism version prefix literal (\"5.<minor>.\") is forbidden; "
+                    f'{relative}: Cubism version prefix literal ("5.<minor>.") is forbidden; '
                     "move version-varying values into target-classes/*.json or verification records"
                 )
             if check_ranges and r3_RANGE_BRANCH.search(code):
@@ -1680,8 +1703,11 @@ def check(root: Path) -> list[str]:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", nargs="?", type=Path, default=repo_root())
-    parser.add_argument("--update-host-tasks", action="store_true",
-                        help="refresh task version declarations from R4 source intersections")
+    parser.add_argument(
+        "--update-host-tasks",
+        action="store_true",
+        help="refresh task version declarations from R4 source intersections",
+    )
     args = parser.parse_args()
     try:
         if args.update_host_tasks:

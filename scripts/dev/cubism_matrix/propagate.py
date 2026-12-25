@@ -1,4 +1,5 @@
 """Cross-version verification record and mapping pack propagation."""
+
 from __future__ import annotations
 
 import argparse
@@ -33,6 +34,7 @@ from .constants import (
 from .wire import vcompact, vtag
 
 PROPAGATE_REPORT_DIR = ROOT / "build/verification-propagation"
+
 
 def selector_identity(selector: dict) -> tuple:
     """The structural part of a selector — everything the verifier reads.
@@ -88,9 +90,7 @@ def load_symbol_resolver(module_path: Path | None = None):
     return resolve if callable(resolve) else None
 
 
-def verify_propagated(
-    jar: JarIndex, selector: dict, from_version: str, to_version: str, resolver
-):
+def verify_propagated(jar: JarIndex, selector: dict, from_version: str, to_version: str, resolver):
     """Returns (selector_to_use, status, via): 'direct' when the reference
     selector verifies as-is, 'variant' when a reviewed MEMBER_VARIANTS
     override does, 'symbol-map' when a resolver candidate does, or
@@ -130,9 +130,7 @@ def plan_version_propagation(
     alias x reason detail for the pending list."""
     resolved, failures = [], []
     for selector in source["selectors"]:
-        used, status, via = verify_propagated(
-            jar, selector, from_version, to_version, resolver
-        )
+        used, status, via = verify_propagated(jar, selector, from_version, to_version, resolver)
         if status == "VERIFIED_STATIC":
             resolved.append(used)
             continue
@@ -196,9 +194,7 @@ def propagated_record(
     )
     # derive_record pins the default editor jar; core slices verified against
     # source["artifact"]["name"], so the record must pin that artifact.
-    record["artifact"] = artifact_facts(
-        to_version, source["artifact"]["name"], ref_dir=ref_dir
-    )
+    record["artifact"] = artifact_facts(to_version, source["artifact"]["name"], ref_dir=ref_dir)
     return record
 
 
@@ -234,9 +230,7 @@ def merge_record(existing: dict, propagated: dict):
             continue
         capabilities.append(capability)
         added_capabilities.append(capability)
-        conditions[capability] = incoming_conditions.get(capability) or [
-            "declaredGeneration"
-        ]
+        conditions[capability] = incoming_conditions.get(capability) or ["declaredGeneration"]
     merged["capabilityIds"] = capabilities
     merged["capabilityConditions"] = conditions
     return merged, added, added_capabilities, conflicts
@@ -270,9 +264,7 @@ def propagated_pack(
         names = {entry["name"] for entry in existing_pack["entries"]}
         pack = dict(existing_pack)
         pack["entries"] = existing_pack["entries"] + [
-            retag_entry_source(entry)
-            for entry in derived["entries"]
-            if entry["name"] not in names
+            retag_entry_source(entry) for entry in derived["entries"] if entry["name"] not in names
         ]
         if "metadata" in derived:
             pack["metadata"] = derived["metadata"]
@@ -349,9 +341,7 @@ def propagate_family(
             results.append(entry)
             continue
         jar = JarIndex(jar_path)
-        resolved, failures = plan_version_propagation(
-            jar, source, from_version, version, resolver
-        )
+        resolved, failures = plan_version_propagation(jar, source, from_version, version, resolver)
         entry["selectorsVerified"] = len(resolved)
         entry["failures"] = failures
         if failures:
@@ -360,9 +350,7 @@ def propagate_family(
             continue
         record_path = verification_dir / f"cubism-{version}-{family}.json"
         pack_path = pack_dir / f"cubism-{version}-{pack_name_for(family)}.json"
-        existing = (
-            json.loads(record_path.read_text()) if record_path.is_file() else None
-        )
+        existing = json.loads(record_path.read_text()) if record_path.is_file() else None
         propagated = propagated_record(source, resolved, version, family, ref_dir=ref_dir)
         if existing is not None:
             if existing.get("artifact") != artifact_facts(version, jar_name, ref_dir=ref_dir):
@@ -397,9 +385,7 @@ def propagate_family(
         else:
             record = propagated
             entry["capabilitiesAdded"] = list(propagated["capabilityIds"])
-        existing_pack = (
-            json.loads(pack_path.read_text()) if pack_path.is_file() else None
-        )
+        existing_pack = json.loads(pack_path.read_text()) if pack_path.is_file() else None
         base_pack = existing_pack or source_pack
         if base_pack is None:
             entry["outcome"] = "no-source-pack"
@@ -433,16 +419,17 @@ def propagate_family(
         "symbolMapHook": resolver is not None,
         "results": results,
         "pending": [
-            {"version": r["version"], **failure}
-            for r in results
-            for failure in r["failures"]
+            {"version": r["version"], **failure} for r in results for failure in r["failures"]
         ],
         "filesWritten": [str(p) for p in changed],
     }
 
 
 def matrix_cell(
-    jar_for, family: str, sources: list[tuple[str, dict]], version: str,
+    jar_for,
+    family: str,
+    sources: list[tuple[str, dict]],
+    version: str,
     resolver=None,
 ) -> dict:
     """One family x version cell of the propagation matrix.
@@ -460,9 +447,7 @@ def matrix_cell(
         if jar is None:
             return {"status": "no-artifact"}
         stale = [
-            s["alias"]
-            for s in record["selectors"]
-            if verify_selector(jar, s) != "VERIFIED_STATIC"
+            s["alias"] for s in record["selectors"] if verify_selector(jar, s) != "VERIFIED_STATIC"
         ]
         if stale:
             return {"status": "conflict", "staleAliases": stale}
@@ -491,13 +476,9 @@ def matrix_cell(
         failures = []
         rescued = 0
         for s in source["selectors"]:
-            _used, status, via = verify_propagated(
-                jar, s, source_version, version, resolver
-            )
+            _used, status, via = verify_propagated(jar, s, source_version, version, resolver)
             if status != "VERIFIED_STATIC":
-                failures.append(
-                    {"alias": s["alias"], "status": status, "via": via}
-                )
+                failures.append({"alias": s["alias"], "status": status, "via": via})
             elif via == "symbol-map":
                 rescued += 1
         if not failures:
@@ -529,9 +510,7 @@ def propagation_matrix(resolver=None) -> dict:
             return jars[name]
 
         for family, sources in sorted(families.items()):
-            rows[family][version] = matrix_cell(
-                jar_for, family, sources, version, resolver
-            )
+            rows[family][version] = matrix_cell(jar_for, family, sources, version, resolver)
     return rows
 
 
@@ -567,7 +546,9 @@ def print_matrix(rows: dict[str, dict[str, dict]]) -> None:
             line.append(f"{code:>7}")
         print(f"{family:28}" + "".join(line))
     print()
-    print(f"{'family':28}{'verified':>9}{'extend':>8}{'propagatable':>14}{'blocked':>9}{'conflict':>10}")
+    print(
+        f"{'family':28}{'verified':>9}{'extend':>8}{'propagatable':>14}{'blocked':>9}{'conflict':>10}"
+    )
     for family in sorted(rows):
         cells = rows[family]
         counts = {code: 0 for code in CELL_CODES}
@@ -611,9 +592,7 @@ def propagate_main(argv: list[str]) -> int:
     args = parser.parse_args(argv)
 
     if args.all_families:
-        rows = propagation_matrix(
-            None if args.no_symbol_map else load_symbol_resolver()
-        )
+        rows = propagation_matrix(None if args.no_symbol_map else load_symbol_resolver())
         print_matrix(rows)
         PROPAGATE_REPORT_DIR.mkdir(parents=True, exist_ok=True)
         report_path = PROPAGATE_REPORT_DIR / "matrix.json"
@@ -631,15 +610,11 @@ def propagate_main(argv: list[str]) -> int:
             if not re.fullmatch(r"\d+\.\d+\.\d+", version):
                 parser.error(f"bad version {version!r}")
     resolver = None if args.no_symbol_map else load_symbol_resolver()
-    report = propagate_family(
-        args.family, args.from_version, targets, args.write, resolver
-    )
+    report = propagate_family(args.family, args.from_version, targets, args.write, resolver)
     for result in report["results"]:
         line = f"  {result['version']:8} {result['outcome']:16}"
         if result["outcome"] in ("written", "merged"):
-            line += (
-                f" selectors={result['selectors']} capabilities={result['capabilities']}"
-            )
+            line += f" selectors={result['selectors']} capabilities={result['capabilities']}"
             if result.get("selectorsAdded"):
                 line += f" +{len(result['selectorsAdded'])} aliases"
             if result.get("capabilitiesAdded"):

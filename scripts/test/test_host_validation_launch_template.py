@@ -3,6 +3,7 @@
 
 This never starts Cubism, Proton or Wine and never touches the validation queue.
 """
+
 import json
 import os
 from pathlib import Path
@@ -16,8 +17,16 @@ RUNNER = ROOT / "scripts/preview/run-cubism-host-validation.sh"
 
 
 class LaunchTemplateTest(unittest.TestCase):
-    def run_template(self, exit_code, graphics_device="inherit", ambient=None, *, focus=False,
-                     linux_environment_exports="", linux_environment_unsets=""):
+    def run_template(
+        self,
+        exit_code,
+        graphics_device="inherit",
+        ambient=None,
+        *,
+        focus=False,
+        linux_environment_exports="",
+        linux_environment_unsets="",
+    ):
         source = RUNNER.read_text()
         templates = re.findall(r'cat > "\$local_tmp/launch\.sh" <<SH\n.*?\nSH\n', source, re.S)
         self.assertEqual(1, len(templates), "expected the one production launch template")
@@ -30,16 +39,23 @@ class LaunchTemplateTest(unittest.TestCase):
             local.mkdir()
             focus_marker = base / "focus-called"
             niri = base / "niri"
-            niri.write_text("#!/usr/bin/env python3\nfrom pathlib import Path\n"
-                            + f"Path({str(focus_marker)!r}).write_text('observed')\nprint('[]')\n")
+            niri.write_text(
+                "#!/usr/bin/env python3\nfrom pathlib import Path\n"
+                + f"Path({str(focus_marker)!r}).write_text('observed')\nprint('[]')\n"
+            )
             niri.chmod(0o700)
             import shutil
+
             shutil.copy2(ROOT / "scripts/preview/focus-cubism-validation-window.py", task)
             recorder = base / "argv recorder"
             recorder.write_text(
                 "#!/usr/bin/env python3\n"
                 "import json, os, sys, time\nfrom pathlib import Path\n"
-                + (f"deadline=time.monotonic()+3\nwhile not Path({str(focus_marker)!r}).exists() and time.monotonic()<deadline: time.sleep(0.01)\n" if focus else "")
+                + (
+                    f"deadline=time.monotonic()+3\nwhile not Path({str(focus_marker)!r}).exists() and time.monotonic()<deadline: time.sleep(0.01)\n"
+                    if focus
+                    else ""
+                )
                 + "print(json.dumps({'argv':sys.argv[1:], 'task':os.environ.get('TURBOISM_HOST_VALIDATION_TASK_DIR'), "
                 "'display':os.environ.get('DISPLAY'), 'offload':os.environ.get('__NV_PRIME_RENDER_OFFLOAD'), "
                 "'glxVendor':os.environ.get('__GLX_VENDOR_LIBRARY_NAME'), "
@@ -50,25 +66,45 @@ class LaunchTemplateTest(unittest.TestCase):
             )
             recorder.chmod(0o700)
             values = {
-                "local_tmp": str(local), "task_dir": str(task), "evidence_dir": str(evidence),
-                "display": ":testing-only", "proton_wrapper": str(recorder),
-                "task_id": "queue-offline-template-fixture", "focus_editor_window": "1" if focus else "0",
+                "local_tmp": str(local),
+                "task_dir": str(task),
+                "evidence_dir": str(evidence),
+                "display": ":testing-only",
+                "proton_wrapper": str(recorder),
+                "task_id": "queue-offline-template-fixture",
+                "focus_editor_window": "1" if focus else "0",
                 "graphics_device": graphics_device,
-                "editor_window_python": os.sys.executable, "editor_window_niri": str(niri),
-                "prefix_dir": str(task / "prefix"), "proton_runner": str(base / "runner with spaces"),
-                "cmd_unix": str(task / "prefix/cmd.exe"), "win_launch": r"Z:\task with spaces\launch.bat",
+                "editor_window_python": os.sys.executable,
+                "editor_window_niri": str(niri),
+                "prefix_dir": str(task / "prefix"),
+                "proton_runner": str(base / "runner with spaces"),
+                "cmd_unix": str(task / "prefix/cmd.exe"),
+                "win_launch": r"Z:\task with spaces\launch.bat",
                 "linux_environment_exports": linux_environment_exports,
                 "linux_environment_unsets": linux_environment_unsets,
             }
-            generated = subprocess.run(["bash", "-c", templates[0]], env={**os.environ, **values},
-                                       capture_output=True, text=True, timeout=10)
+            generated = subprocess.run(
+                ["bash", "-c", templates[0]],
+                env={**os.environ, **values},
+                capture_output=True,
+                text=True,
+                timeout=10,
+            )
             self.assertEqual(0, generated.returncode, generated.stderr)
-            launch_env = {key: value for key, value in os.environ.items()
-                          if key not in {"__NV_PRIME_RENDER_OFFLOAD", "__GLX_VENDOR_LIBRARY_NAME"}}
+            launch_env = {
+                key: value
+                for key, value in os.environ.items()
+                if key not in {"__NV_PRIME_RENDER_OFFLOAD", "__GLX_VENDOR_LIBRARY_NAME"}
+            }
             launch_env.update(ambient or {})
             launch_env["PATH"] = str(base) + os.pathsep + os.environ["PATH"]
-            launched = subprocess.run(["sh", str(local / "launch.sh")], env=launch_env,
-                                      capture_output=True, text=True, timeout=10)
+            launched = subprocess.run(
+                ["sh", str(local / "launch.sh")],
+                env=launch_env,
+                capture_output=True,
+                text=True,
+                timeout=10,
+            )
             self.assertEqual(focus, focus_marker.exists(), "desktop helper must be opt-in")
             self.assertEqual(exit_code, launched.returncode)
             self.assertEqual(str(exit_code), (evidence / "wrapper.exit").read_text().strip())
@@ -84,24 +120,34 @@ class LaunchTemplateTest(unittest.TestCase):
         argv = record["argv"]
         self.assertIsNone(record["offload"])
         self.assertIsNone(record["glxVendor"])
-        self.assertEqual([
-            "-p", values["prefix_dir"], "--runner", values["proton_runner"],
-            values["cmd_unix"], "/c", values["win_launch"],
-        ], argv)
+        self.assertEqual(
+            [
+                "-p",
+                values["prefix_dir"],
+                "--runner",
+                values["proton_runner"],
+                values["cmd_unix"],
+                "/c",
+                values["win_launch"],
+            ],
+            argv,
+        )
 
     def test_opt_in_focus_helper_is_reaped_at_launcher_exit(self):
         self.run_template(0, focus=True)
 
     def test_cleanup_diagnostic_distinguishes_timeout_from_native_exit(self):
         source = RUNNER.read_text()
-        functions = re.findall(r'remote_record_wrapper_cleanup\(\) \{\n.*?\n\}', source, re.S)
+        functions = re.findall(r"remote_record_wrapper_cleanup\(\) \{\n.*?\n\}", source, re.S)
         self.assertEqual(1, len(functions))
         with tempfile.TemporaryDirectory(prefix="turboism-cleanup-reason-") as temporary:
             for reason in ("native-exit-evidence-observed", "launcher-exit-timeout"):
                 recorded = subprocess.run(
                     ["bash", "-c", functions[0] + '\nremote_record_wrapper_cleanup "$reason"'],
                     env={**os.environ, "evidence_dir": temporary, "reason": reason},
-                    capture_output=True, text=True, timeout=5,
+                    capture_output=True,
+                    text=True,
+                    timeout=5,
                 )
                 self.assertEqual(0, recorded.returncode, recorded.stderr)
                 self.assertEqual(
@@ -119,26 +165,53 @@ class LaunchTemplateTest(unittest.TestCase):
         record, values = self.run_template(17, "nvidia")
         self.assertEqual("1", record["offload"])
         self.assertEqual("nvidia", record["glxVendor"])
-        self.assertEqual(["-p", values["prefix_dir"], "--runner", values["proton_runner"],
-                          values["cmd_unix"], "/c", values["win_launch"]], record["argv"])
+        self.assertEqual(
+            [
+                "-p",
+                values["prefix_dir"],
+                "--runner",
+                values["proton_runner"],
+                values["cmd_unix"],
+                "/c",
+                values["win_launch"],
+            ],
+            record["argv"],
+        )
 
     def test_gpu_selection_and_focus_tracking_coexist(self):
         for graphics_device in ("inherit", "nvidia"):
             for exit_code in (0, 17):
                 with self.subTest(graphics_device=graphics_device, exit_code=exit_code):
                     record, values = self.run_template(
-                        exit_code, graphics_device,
-                        ambient={"__NV_PRIME_RENDER_OFFLOAD": "0", "__GLX_VENDOR_LIBRARY_NAME": "mesa"},
+                        exit_code,
+                        graphics_device,
+                        ambient={
+                            "__NV_PRIME_RENDER_OFFLOAD": "0",
+                            "__GLX_VENDOR_LIBRARY_NAME": "mesa",
+                        },
                         focus=True,
                     )
                     self.assertEqual("1" if graphics_device == "nvidia" else "0", record["offload"])
-                    self.assertEqual("nvidia" if graphics_device == "nvidia" else "mesa", record["glxVendor"])
-                    self.assertEqual(["-p", values["prefix_dir"], "--runner", values["proton_runner"],
-                                      values["cmd_unix"], "/c", values["win_launch"]], record["argv"])
+                    self.assertEqual(
+                        "nvidia" if graphics_device == "nvidia" else "mesa", record["glxVendor"]
+                    )
+                    self.assertEqual(
+                        [
+                            "-p",
+                            values["prefix_dir"],
+                            "--runner",
+                            values["proton_runner"],
+                            values["cmd_unix"],
+                            "/c",
+                            values["win_launch"],
+                        ],
+                        record["argv"],
+                    )
 
     def test_inherit_keeps_the_original_process_environment(self):
-        record, _ = self.run_template(0, ambient={"__NV_PRIME_RENDER_OFFLOAD": "0",
-                                                "__GLX_VENDOR_LIBRARY_NAME": "mesa"})
+        record, _ = self.run_template(
+            0, ambient={"__NV_PRIME_RENDER_OFFLOAD": "0", "__GLX_VENDOR_LIBRARY_NAME": "mesa"}
+        )
         self.assertEqual("0", record["offload"])
         self.assertEqual("mesa", record["glxVendor"])
 

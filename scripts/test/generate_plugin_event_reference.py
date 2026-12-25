@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Generate the deterministic first-party plugin public-event reference."""
+
 from __future__ import annotations
 
 import argparse
@@ -41,15 +42,17 @@ def load_descriptors(root: Path) -> list[dict]:
         exports, imports = normalize_event_metadata(document, label)
         contracts = normalize_event_contracts(document, label)
         dependencies = document.get("dependencies", [])
-        descriptors.append({
-            "id": plugin_id,
-            "version": version,
-            "module": path.parents[5].name,
-            "dependencies": dependencies,
-            "eventExports": exports,
-            "eventImports": imports,
-            "eventContracts": contracts,
-        })
+        descriptors.append(
+            {
+                "id": plugin_id,
+                "version": version,
+                "module": path.parents[5].name,
+                "dependencies": dependencies,
+                "eventExports": exports,
+                "eventImports": imports,
+                "eventContracts": contracts,
+            }
+        )
     descriptors.sort(key=lambda item: item["id"])
     validate_event_routes(descriptors, require_providers=False)
     return descriptors
@@ -57,14 +60,10 @@ def load_descriptors(root: Path) -> list[dict]:
 
 def render(descriptors: list[dict]) -> str:
     exports = [
-        (descriptor, event)
-        for descriptor in descriptors
-        for event in descriptor["eventExports"]
+        (descriptor, event) for descriptor in descriptors for event in descriptor["eventExports"]
     ]
     imports = [
-        (descriptor, event)
-        for descriptor in descriptors
-        for event in descriptor["eventImports"]
+        (descriptor, event) for descriptor in descriptors for event in descriptor["eventImports"]
     ]
     contracts = [
         (descriptor, contract)
@@ -87,10 +86,12 @@ def render(descriptors: list[dict]) -> str:
     if not exports:
         lines.append("No first-party plugin currently publishes a public plugin event contract.")
     else:
-        lines.extend([
-            "| Provider | Event ID | Contract | Java type |",
-            "|---|---|---|---|",
-        ])
+        lines.extend(
+            [
+                "| Provider | Event ID | Contract | Java type |",
+                "|---|---|---|---|",
+            ]
+        )
         for descriptor, event in exports:
             lines.append(
                 f"| `{descriptor['id']}` | `{event['id']}` | `{event['contractVersion']}` | "
@@ -100,10 +101,12 @@ def render(descriptors: list[dict]) -> str:
     if not imports:
         lines.append("No first-party plugin currently imports a public plugin event contract.")
     else:
-        lines.extend([
-            "| Consumer | Provider | Event ID | Contract range | Java type | Required |",
-            "|---|---|---|---|---|---|",
-        ])
+        lines.extend(
+            [
+                "| Consumer | Provider | Event ID | Contract range | Java type | Required |",
+                "|---|---|---|---|---|---|",
+            ]
+        )
         for descriptor, event in imports:
             lines.append(
                 f"| `{descriptor['id']}` | `{event['provider']}` | `{event['eventId']}` | "
@@ -114,26 +117,30 @@ def render(descriptors: list[dict]) -> str:
     if not contracts:
         lines.append("No first-party plugin currently embeds a published event contract artifact.")
     else:
-        lines.extend([
-            "| Plugin | Contract ID | Version | Artifact | Artifact SHA-256 |",
-            "|---|---|---|---|---|",
-        ])
+        lines.extend(
+            [
+                "| Plugin | Contract ID | Version | Artifact | Artifact SHA-256 |",
+                "|---|---|---|---|---|",
+            ]
+        )
         for descriptor, contract in contracts:
             lines.append(
                 f"| `{descriptor['id']}` | `{contract['id']}` | `{contract['version']}` | "
                 f"`{contract['artifact']}` | `{contract['sha256']}` |"
             )
-    lines.extend([
-        "",
-        "## Governance",
-        "",
-        "- `eventExports` is the authoritative declaration of a plugin-published public event contract.",
-        "- `eventImports` is the authoritative declaration of a dependent plugin's public event subscription contract.",
-        "- `eventContracts` is the authoritative declaration of a schema-v5 embedded contract artifact.",
-        "- Private plugin events and Runtime-owned SDK events are intentionally absent from this descriptor inventory.",
-        "- Generated output is ASCII-sorted by plugin ID and event route; `checkPluginEventReference` rejects drift.",
-        "",
-    ])
+    lines.extend(
+        [
+            "",
+            "## Governance",
+            "",
+            "- `eventExports` is the authoritative declaration of a plugin-published public event contract.",
+            "- `eventImports` is the authoritative declaration of a dependent plugin's public event subscription contract.",
+            "- `eventContracts` is the authoritative declaration of a schema-v5 embedded contract artifact.",
+            "- Private plugin events and Runtime-owned SDK events are intentionally absent from this descriptor inventory.",
+            "- Generated output is ASCII-sorted by plugin ID and event route; `checkPluginEventReference` rejects drift.",
+            "",
+        ]
+    )
     return "\n".join(lines)
 
 

@@ -42,6 +42,7 @@ Usage: generate_class_pins.py update --jar cubism.jar --version 5.3.03
        generate_class_pins.py update --jar cubism.jar --version 5.4.00 \
            --new mesh-mirror --class com/live2d/... [--class ...]
 """
+
 from __future__ import annotations
 
 import argparse
@@ -85,8 +86,9 @@ def _load_pin_files(selected: list[str]) -> dict[str, tuple[Path, dict[str, list
 
 def _collect_class_keys(tables: dict[str, dict[str, list[str]]]) -> dict[str, set[str]]:
     """Return table-name -> set of class keys (union across versions)."""
-    return {name: {key for block in table.values() for key in block}
-            for name, table in tables.items()}
+    return {
+        name: {key for block in table.values() for key in block} for name, table in tables.items()
+    }
 
 
 def _present_members(jar: zipfile.ZipFile, internal_names: set[str]) -> tuple[list[str], list[str]]:
@@ -149,8 +151,10 @@ def _cmd_update(args: argparse.Namespace) -> int:
                 for internal in missing:
                     print(f"  missing {internal}.class", file=sys.stderr)
                 if not args.allow_partial:
-                    print(f"{name}: skipped (use --allow-partial to write found classes)",
-                          file=sys.stderr)
+                    print(
+                        f"{name}: skipped (use --allow-partial to write found classes)",
+                        file=sys.stderr,
+                    )
                     exit_code = 1
                     continue
             block = sorted(present)
@@ -160,7 +164,11 @@ def _cmd_update(args: argparse.Namespace) -> int:
             ordered = {version: updated[version] for version in sorted(updated)}
             if args.dry_run:
                 print(f"--- {path} ---")
-                print(dump_json(class_pins.canonical(_folded_table(path, ordered)), indent=2).rstrip("\n"))
+                print(
+                    dump_json(class_pins.canonical(_folded_table(path, ordered)), indent=2).rstrip(
+                        "\n"
+                    )
+                )
             else:
                 _write_table(path, ordered)
                 print(f"{name}: wrote {len(block)} target(s) for {args.version} -> {path}")
@@ -190,22 +198,36 @@ def _cmd_check(args: argparse.Namespace) -> int:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__,
-                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     parser.add_argument("mode", choices=("update", "check"))
     parser.add_argument("--jar", required=True, help="path to the host application JAR")
-    parser.add_argument("--version", required=True,
-                        help="Cubism Editor version label, e.g. 5.3.03")
-    parser.add_argument("--pin", action="append", default=[],
-                        help="target table base name to process; repeatable; default is all")
-    parser.add_argument("--new", metavar="NAME",
-                        help="create a new target table NAME.json (requires --class)")
-    parser.add_argument("--class", dest="classes", action="append", default=[],
-                        help="internal class name to declare when using --new; repeatable")
-    parser.add_argument("--allow-partial", action="store_true",
-                        help="write targets found even if others are missing")
-    parser.add_argument("--dry-run", action="store_true",
-                        help="print resulting JSON instead of writing files")
+    parser.add_argument("--version", required=True, help="Cubism Editor version label, e.g. 5.3.03")
+    parser.add_argument(
+        "--pin",
+        action="append",
+        default=[],
+        help="target table base name to process; repeatable; default is all",
+    )
+    parser.add_argument(
+        "--new", metavar="NAME", help="create a new target table NAME.json (requires --class)"
+    )
+    parser.add_argument(
+        "--class",
+        dest="classes",
+        action="append",
+        default=[],
+        help="internal class name to declare when using --new; repeatable",
+    )
+    parser.add_argument(
+        "--allow-partial",
+        action="store_true",
+        help="write targets found even if others are missing",
+    )
+    parser.add_argument(
+        "--dry-run", action="store_true", help="print resulting JSON instead of writing files"
+    )
     args = parser.parse_args()
 
     if not Path(args.jar).is_file():

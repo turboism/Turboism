@@ -204,7 +204,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"error: {error.strerror or error}", file=sys.stderr)
         return 2
     state = "enabled" if prepared.enabled else "disabled"
-    print(f"framework-update client resources: {state} (wrote {len(prepared.written)}, removed {len(prepared.removed)})")
+    print(
+        f"framework-update client resources: {state} (wrote {len(prepared.written)}, removed {len(prepared.removed)})"
+    )
     return 0
 
 
@@ -236,7 +238,9 @@ def _write_atomic(path: Path, document: bytes) -> None:
     limit = MAX_POLICY_BYTES if path.name == CLIENT_RESOURCE else MAX_KEYRING_BYTES
     if len(payload) > limit:
         raise ReleaseError(f"{path.name} exceeds the runtime document limit")
-    handle, temporary = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".writing", dir=path.parent)
+    handle, temporary = tempfile.mkstemp(
+        prefix=f".{path.name}.", suffix=".writing", dir=path.parent
+    )
     try:
         with os.fdopen(handle, "wb") as stream:
             stream.write(payload)
@@ -273,14 +277,21 @@ def _validated_spki(key_id: str, encoded: str) -> str:
     except ValueError:
         raise ReleaseError(f"trusted keyring entry {key_id} is not valid base64") from None
     if len(raw) != SPKI_LENGTH or not raw.startswith(SPKI_PREFIX):
-        raise ReleaseError(f"trusted keyring entry {key_id} is not an Ed25519 X.509 SPKI public key")
+        raise ReleaseError(
+            f"trusted keyring entry {key_id} is not an Ed25519 X.509 SPKI public key"
+        )
     if base64.b64encode(raw).decode("ascii") != encoded:
         raise ReleaseError(f"trusted keyring entry {key_id} is not canonical base64")
     return encoded
 
 
 def _require_key_id(key_id: object) -> None:
-    if not isinstance(key_id, str) or not key_id or len(key_id) > MAX_KEY_ID or not _KEY_ID.match(key_id):
+    if (
+        not isinstance(key_id, str)
+        or not key_id
+        or len(key_id) > MAX_KEY_ID
+        or not _KEY_ID.match(key_id)
+    ):
         raise ReleaseError(f"invalid framework key id: {key_id!r}")
 
 
@@ -317,4 +328,6 @@ def _lstat(path: Path) -> os.stat_result | None:
 
 
 def _is_link(attributes: os.stat_result) -> bool:
-    return stat.S_ISLNK(attributes.st_mode) or bool(getattr(attributes, "st_file_attributes", 0) & 0x400)
+    return stat.S_ISLNK(attributes.st_mode) or bool(
+        getattr(attributes, "st_file_attributes", 0) & 0x400
+    )

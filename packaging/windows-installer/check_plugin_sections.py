@@ -30,7 +30,6 @@ from __future__ import annotations
 
 import argparse
 import difflib
-import json
 import os
 from pathlib import Path
 import subprocess
@@ -99,7 +98,7 @@ def manifest_modules(repo: Path) -> list[str]:
         fail("release plugin manifest forbids comment lines")
     if any(not entry.startswith(":plugins:") for entry in entries):
         fail("release plugin manifest contains non-plugin entries")
-    return [entry[len(":plugins:"):] for entry in entries]
+    return [entry[len(":plugins:") :] for entry in entries]
 
 
 def stage_plugin(repo: Path, module: str, stage: Path) -> None:
@@ -145,7 +144,9 @@ def synthesize_stage(repo: Path, stage: Path, work: Path) -> str:
         (stage / "graal" / "lib" / name).write_bytes(b"synthetic base library")
 
     verification = work / "verification-metadata.xml"
-    verification.write_text("<verification-metadata><components/></verification-metadata>", encoding="utf-8")
+    verification.write_text(
+        "<verification-metadata><components/></verification-metadata>", encoding="utf-8"
+    )
     return str(verification)
 
 
@@ -187,11 +188,13 @@ def regenerate(repo: Path, work: Path, assemble_script: Path | None = None) -> P
 def report_mismatch(tracked: Path, fresh: Path) -> None:
     tracked_lines = tracked.read_bytes().decode("utf-8-sig").splitlines()
     fresh_lines = fresh.read_bytes().decode("utf-8-sig").splitlines()
-    diff = list(difflib.unified_diff(tracked_lines, fresh_lines, "tracked", "regenerated", n=1, lineterm=""))
+    diff = list(
+        difflib.unified_diff(tracked_lines, fresh_lines, "tracked", "regenerated", n=1, lineterm="")
+    )
     print(f"error: {tracked} is stale: it differs from a fresh regeneration.", file=sys.stderr)
     print(
-        f"error: regenerate it with packaging/windows-installer/assemble-release.sh <version> "
-        f"and commit the result.",
+        "error: regenerate it with packaging/windows-installer/assemble-release.sh <version> "
+        "and commit the result.",
         file=sys.stderr,
     )
     for line in diff[:60]:
@@ -201,7 +204,9 @@ def report_mismatch(tracked: Path, fresh: Path) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     parser.add_argument("--repo", type=Path, default=DEFAULT_PACKAGE.parent.parent)
     parser.add_argument("--nsh", type=Path, default=DEFAULT_PACKAGE / "plugin-sections.nsh")
     parser.add_argument("--assemble", type=Path, default=DEFAULT_PACKAGE / "assemble-release.sh")
@@ -215,7 +220,9 @@ def main(argv: list[str] | None = None) -> int:
     with tempfile.TemporaryDirectory(prefix="turboism-plugin-sections-") as temp:
         fresh = regenerate(repo, Path(temp), args.assemble)
         if tracked.read_bytes() == fresh.read_bytes():
-            print(f"OK: {tracked.name} matches a fresh regeneration ({tracked.stat().st_size} bytes).")
+            print(
+                f"OK: {tracked.name} matches a fresh regeneration ({tracked.stat().st_size} bytes)."
+            )
             return 0
         report_mismatch(tracked, fresh)
         return 1

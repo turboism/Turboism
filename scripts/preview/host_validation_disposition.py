@@ -12,6 +12,7 @@ cross-boot orphans does one transaction register them all abandoned and return
 the host row to idle. Neither mode writes evidence files or marks verification
 accepted.
 """
+
 from __future__ import annotations
 
 import contextlib
@@ -42,6 +43,7 @@ DISPOSITION = "ABANDONED_UNVERIFIED"
 PRESERVATION = "unverified-indefinite"
 MAX_REASON = 2048
 
+
 def _owned_by_operator(info: os.stat_result) -> bool:
     """POSIX hosts carry a numeric owner; Windows reports none, so the check is inapplicable."""
     if not hasattr(os, "getuid"):
@@ -55,6 +57,7 @@ def _owner_only_mode(info: os.stat_result) -> bool:
         return True
     return not info.st_mode & 0o077
 
+
 MAX_METADATA_BYTES = 4 * 1024 * 1024
 
 JOB_ID = re.compile(r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}")
@@ -62,11 +65,18 @@ RUN_ID = re.compile(r"queue-[a-f0-9]{32}")
 APPROVAL = re.compile(r"[a-f0-9]{64}")
 COORDINATION = ("worker.lock", "storage.lock", "admission.lock")
 JOB_METADATA = (
-    "outcome.json", "supervisor-error.json", "runner-identity.json",
-    "containment.json", "heartbeat.json", "evidence/lifecycle-result.json",
-    "evidence/final-hashes.properties", "evidence/identity-before.properties",
-    "evidence/cloned-identity.properties", "evidence/fixture-before.properties",
-    "evidence/fixture-after.properties", "evidence/identity-after.properties",
+    "outcome.json",
+    "supervisor-error.json",
+    "runner-identity.json",
+    "containment.json",
+    "heartbeat.json",
+    "evidence/lifecycle-result.json",
+    "evidence/final-hashes.properties",
+    "evidence/identity-before.properties",
+    "evidence/cloned-identity.properties",
+    "evidence/fixture-before.properties",
+    "evidence/fixture-after.properties",
+    "evidence/identity-after.properties",
 )
 
 
@@ -107,12 +117,14 @@ def _identity(raw: Any, source: str) -> dict[str, Any]:
         parsed_ticks = int(ticks)
     else:
         raise queue.QueueError(f"{source} identity has invalid field types")
-    identity = {"pid": pid, "startTicks": parsed_ticks,
-                "bootId": raw.get("bootId"), "uid": uid}
-    if (identity["pid"] <= 0 or identity["startTicks"] < 0
-            or not isinstance(identity["bootId"], str)
-            or not JOB_ID.fullmatch(identity["bootId"])
-            or identity["uid"] != HostOs.current_uid()):
+    identity = {"pid": pid, "startTicks": parsed_ticks, "bootId": raw.get("bootId"), "uid": uid}
+    if (
+        identity["pid"] <= 0
+        or identity["startTicks"] < 0
+        or not isinstance(identity["bootId"], str)
+        or not JOB_ID.fullmatch(identity["bootId"])
+        or identity["uid"] != HostOs.current_uid()
+    ):
         raise queue.QueueError(f"{source} identity is invalid")
     return identity
 
@@ -140,9 +152,17 @@ def _member(path: Path) -> tuple[dict[str, Any], bytes | None]:
         current = path.lstat()
         if (current.st_dev, current.st_ino) != (info.st_dev, info.st_ino):
             raise queue.QueueError(f"metadata was replaced during read: {path}")
-        return ({"exists": True, "type": stat.S_IFREG, "device": info.st_dev,
-                 "inode": info.st_ino, "size": info.st_size,
-                 "sha256": hashlib.sha256(data).hexdigest()}, data)
+        return (
+            {
+                "exists": True,
+                "type": stat.S_IFREG,
+                "device": info.st_dev,
+                "inode": info.st_ino,
+                "size": info.st_size,
+                "sha256": hashlib.sha256(data).hexdigest(),
+            },
+            data,
+        )
     finally:
         os.close(fd)
 
@@ -174,8 +194,12 @@ def _listing(directory: Path) -> list[list[Any]]:
 
 
 def _expected(job: dict[str, Any]) -> dict[str, Any]:
-    return {"jobId": job["job_id"], "attemptId": job["attempt_id"],
-            "runId": job["run_id"], "preparedDigest": job["digest"]}
+    return {
+        "jobId": job["job_id"],
+        "attemptId": job["attempt_id"],
+        "runId": job["run_id"],
+        "preparedDigest": job["digest"],
+    }
 
 
 class _SnapshotDrift(Exception):
@@ -191,18 +215,25 @@ def _lifecycle_copy(path: Path, expected: dict[str, Any]) -> tuple[dict[str, Any
     if record.get("type") != stat.S_IFREG:
         raise queue.QueueError(f"lifecycle record is not a regular file: {path}")
     parsed = _bounded_json(path)
-    if (not isinstance(parsed, dict)
-            or type(parsed.get("schemaVersion")) is not int
-            or parsed["schemaVersion"] != SCHEMA_VERSION
-            or any(parsed.get(key) != value for key, value in expected.items())):
+    if (
+        not isinstance(parsed, dict)
+        or type(parsed.get("schemaVersion")) is not int
+        or parsed["schemaVersion"] != SCHEMA_VERSION
+        or any(parsed.get(key) != value for key, value in expected.items())
+    ):
         raise queue.QueueError(f"lifecycle record is malformed or foreign: {path}")
     if parsed.get("finalizedBy") == "contained-supervisor":
         raise _FinalVerdictPresent()
     return record, parsed
 
 
-def _closure(view: Any, job: dict[str, Any], historical_boot: str,
-             supervisor: dict[str, Any], descriptor: dict[str, Any]) -> dict[str, Any]:
+def _closure(
+    view: Any,
+    job: dict[str, Any],
+    historical_boot: str,
+    supervisor: dict[str, Any],
+    descriptor: dict[str, Any],
+) -> dict[str, Any]:
     """Fixed evidence closure as one consistent snapshot: every member read is
     bounded and link-free, and the whole inventory is re-read once before the
     closure is trusted so a torn or replaced assessment refuses."""
@@ -213,11 +244,13 @@ def _closure(view: Any, job: dict[str, Any], historical_boot: str,
         if files[required].get("type") != stat.S_IFREG:
             raise queue.QueueError(f"required attempt identity is missing: {required}")
     containment = _bounded_json(directory / "containment.json")
-    if (not isinstance(containment, dict)
-            or type(containment.get("schemaVersion")) is not int
-            or containment["schemaVersion"] != SCHEMA_VERSION
-            or any(containment.get(key) != value for key, value in expected.items())
-            or containment.get("bootId") != historical_boot):
+    if (
+        not isinstance(containment, dict)
+        or type(containment.get("schemaVersion")) is not int
+        or containment["schemaVersion"] != SCHEMA_VERSION
+        or any(containment.get(key) != value for key, value in expected.items())
+        or containment.get("bootId") != historical_boot
+    ):
         raise queue.QueueError("containment identity does not match this attempt")
     entry = _identity(containment.get("entryIdentity"), "containment entry")
     if entry["bootId"] != historical_boot:
@@ -230,10 +263,12 @@ def _closure(view: Any, job: dict[str, Any], historical_boot: str,
             raise queue.QueueError("a recorded attempt process is still active")
     if files["heartbeat.json"].get("exists"):
         heartbeat = _bounded_json(directory / "heartbeat.json")
-        if (not isinstance(heartbeat, dict)
-                or type(heartbeat.get("schemaVersion")) is not int
-                or heartbeat["schemaVersion"] != SCHEMA_VERSION
-                or any(heartbeat.get(key) != value for key, value in expected.items())):
+        if (
+            not isinstance(heartbeat, dict)
+            or type(heartbeat.get("schemaVersion")) is not int
+            or heartbeat["schemaVersion"] != SCHEMA_VERSION
+            or any(heartbeat.get(key) != value for key, value in expected.items())
+        ):
             raise queue.QueueError("heartbeat does not identify this attempt")
         if _identity(heartbeat.get("supervisor"), "heartbeat supervisor") != supervisor:
             raise queue.QueueError("heartbeat supervisor is not the recorded supervisor")
@@ -242,9 +277,9 @@ def _closure(view: Any, job: dict[str, Any], historical_boot: str,
     prepared_root = view.root / "prepared" / job["prepared_id"]
     task = layout(descriptor, prepared_root, job)["task"]
     job_record, job_copy = _lifecycle_copy(
-        directory / "evidence" / "lifecycle-result.json", expected)
-    task_record, task_copy = _lifecycle_copy(
-        task / "evidence" / "lifecycle-result.json", expected)
+        directory / "evidence" / "lifecycle-result.json", expected
+    )
+    task_record, task_copy = _lifecycle_copy(task / "evidence" / "lifecycle-result.json", expected)
     if job_copy is not None and task_copy is not None and job_copy != task_copy:
         raise queue.QueueError("job and task lifecycle copies conflict")
     job_listing = _listing(directory)
@@ -259,10 +294,12 @@ def _closure(view: Any, job: dict[str, Any], historical_boot: str,
     if _metadata_record(task / "evidence" / "lifecycle-result.json") != task_record:
         raise _SnapshotDrift("task lifecycle")
     files["evidence/lifecycle-result.json"] = job_record
-    return {"files": files,
-            "jobListing": job_listing,
-            "evidenceListing": evidence_listing,
-            "task": {"path": str(task), "lifecycleResult": task_record}}
+    return {
+        "files": files,
+        "jobListing": job_listing,
+        "evidenceListing": evidence_listing,
+        "task": {"path": str(task), "lifecycleResult": task_record},
+    }
 
 
 def _assess(view: Any, job: dict[str, Any], current_boot: str) -> dict[str, Any]:
@@ -271,12 +308,17 @@ def _assess(view: Any, job: dict[str, Any], current_boot: str) -> dict[str, Any]
     result: dict[str, Any] = {"blockers": blockers, "closure": None, "historicalBootId": None}
     state = job["state"]
     if state in queue.ADMINISTRATIVE:
-        blockers.append(_block("UNVERIFIED_DISPOSITION", "attempt is already administratively closed"))
+        blockers.append(
+            _block("UNVERIFIED_DISPOSITION", "attempt is already administratively closed")
+        )
         return result
-    if any(row["job_id"] == job["job_id"] and row["kind"] == EVENT_KIND
-           for row in view.event_rows):
-        blockers.append(_block("UNVERIFIED_DISPOSITION",
-                               "a prior administrative audit contradicts the current state"))
+    if any(row["job_id"] == job["job_id"] and row["kind"] == EVENT_KIND for row in view.event_rows):
+        blockers.append(
+            _block(
+                "UNVERIFIED_DISPOSITION",
+                "a prior administrative audit contradicts the current state",
+            )
+        )
         return result
     if state in queue.TERMINAL:
         blockers.append(_block("FINAL_VERDICT_PRESENT", f"attempt already reached {state}"))
@@ -284,13 +326,16 @@ def _assess(view: Any, job: dict[str, Any], current_boot: str) -> dict[str, Any]
     if state == "queued" or state not in queue.ACTIVE:
         blockers.append(_block("IDENTITY_INVALID", f"not a started active attempt: {state}"))
         return result
-    if (not JOB_ID.fullmatch(job["job_id"] or "")
-            or not JOB_ID.fullmatch(job["attempt_id"] or "")
-            or not RUN_ID.fullmatch(job["run_id"] or "")
-            or not APPROVAL.fullmatch(job["prepared_id"] or "")
-            or not APPROVAL.fullmatch(job["digest"] or "")
-            or job["digest"] != job["prepared_id"]
-            or not isinstance(job["request_key"], str) or not job["request_key"]):
+    if (
+        not JOB_ID.fullmatch(job["job_id"] or "")
+        or not JOB_ID.fullmatch(job["attempt_id"] or "")
+        or not RUN_ID.fullmatch(job["run_id"] or "")
+        or not APPROVAL.fullmatch(job["prepared_id"] or "")
+        or not APPROVAL.fullmatch(job["digest"] or "")
+        or job["digest"] != job["prepared_id"]
+        or not isinstance(job["request_key"], str)
+        or not job["request_key"]
+    ):
         blockers.append(_block("IDENTITY_INVALID", "incomplete attempt identity"))
         return result
     try:
@@ -304,17 +349,22 @@ def _assess(view: Any, job: dict[str, Any], current_boot: str) -> dict[str, Any]
         blockers.append(_block("SAME_BOOT", "attempt belongs to the current boot"))
         return result
     if queue.identity_alive(supervisor):
-        blockers.append(_block("CURRENT_OR_UNKNOWN_ACTIVITY", "recorded supervisor is still active"))
+        blockers.append(
+            _block("CURRENT_OR_UNKNOWN_ACTIVITY", "recorded supervisor is still active")
+        )
         return result
     try:
         descriptor = retention.describe(view, job["prepared_id"])
         result["closure"] = _closure(view, job, historical, supervisor, descriptor)
     except _FinalVerdictPresent:
-        blockers.append(_block("FINAL_VERDICT_PRESENT", "a finalized lifecycle copy already exists"))
+        blockers.append(
+            _block("FINAL_VERDICT_PRESENT", "a finalized lifecycle copy already exists")
+        )
         return result
     except _SnapshotDrift as failure:
-        blockers.append(_block("SNAPSHOT_CHANGED",
-                               f"fixed evidence moved during assessment: {failure}"))
+        blockers.append(
+            _block("SNAPSHOT_CHANGED", f"fixed evidence moved during assessment: {failure}")
+        )
         return result
     except (queue.QueueError, OSError, ValueError, KeyError, TypeError) as failure:
         blockers.append(_block("IDENTITY_INVALID", str(failure)))
@@ -338,37 +388,54 @@ def _assess(view: Any, job: dict[str, Any], current_boot: str) -> dict[str, Any]
 APPROVED_HOST = {"state": "idle", "job_id": None}
 
 
-def _disposition_digests(view: Any, job_id: str,
-                         exclude: frozenset = frozenset()) -> list[str]:
-    return sorted(queue.digest_json(row["payload"]) for row in view.event_rows
-                  if row["job_id"] == job_id and row["kind"] == EVENT_KIND
-                  and row["event_id"] not in exclude)
+def _disposition_digests(view: Any, job_id: str, exclude: frozenset = frozenset()) -> list[str]:
+    return sorted(
+        queue.digest_json(row["payload"])
+        for row in view.event_rows
+        if row["job_id"] == job_id and row["kind"] == EVENT_KIND and row["event_id"] not in exclude
+    )
 
 
-def _approval_facts(view: Any, job: dict[str, Any], current_boot: str,
-                    historical_boot: str, closure: dict[str, Any],
-                    exclude: frozenset = frozenset(),
-                    host: dict[str, Any] | None = None,
-                    root_identity: Any = None) -> dict[str, Any]:
+def _approval_facts(
+    view: Any,
+    job: dict[str, Any],
+    current_boot: str,
+    historical_boot: str,
+    closure: dict[str, Any],
+    exclude: frozenset = frozenset(),
+    host: dict[str, Any] | None = None,
+    root_identity: Any = None,
+) -> dict[str, Any]:
     """Stable approval inputs only; volatile observation times are excluded.
     `host` is the host fact bound at approval time, not the live row.
     `root_identity` re-derives a stored audit's digest with the identity the
     approval saw; kernel device numbers are reassigned at every boot, so the
     live value would never match a prior boot's audit."""
     host_row = view.host_row if host is None else host
-    return {"schemaVersion": SCHEMA_VERSION, "operation": EVENT_KIND,
-            "rootIdentity": view.identity if root_identity is None else root_identity,
-            "target": {"jobId": job["job_id"], "attemptId": job["attempt_id"],
-                       "runId": job["run_id"], "requestKey": job["request_key"],
-                       "preparedId": job["prepared_id"], "digest": job["digest"],
-                       "state": job["state"], "reason": job["reason"],
-                       "updatedAt": job["updated_at"], "cancelRequested": job["cancel_requested"],
-                       "supervisorIdentity": queue.digest_json(job["identity_json"]),
-                       "evidenceSha256": queue.digest_json(job["evidence_json"])},
-            "historicalBootId": historical_boot, "currentBootId": current_boot,
-            "host": {"state": host_row["state"], "jobId": host_row["job_id"]},
-            "evidence": closure,
-            "dispositions": _disposition_digests(view, job["job_id"], exclude)}
+    return {
+        "schemaVersion": SCHEMA_VERSION,
+        "operation": EVENT_KIND,
+        "rootIdentity": view.identity if root_identity is None else root_identity,
+        "target": {
+            "jobId": job["job_id"],
+            "attemptId": job["attempt_id"],
+            "runId": job["run_id"],
+            "requestKey": job["request_key"],
+            "preparedId": job["prepared_id"],
+            "digest": job["digest"],
+            "state": job["state"],
+            "reason": job["reason"],
+            "updatedAt": job["updated_at"],
+            "cancelRequested": job["cancel_requested"],
+            "supervisorIdentity": queue.digest_json(job["identity_json"]),
+            "evidenceSha256": queue.digest_json(job["evidence_json"]),
+        },
+        "historicalBootId": historical_boot,
+        "currentBootId": current_boot,
+        "host": {"state": host_row["state"], "jobId": host_row["job_id"]},
+        "evidence": closure,
+        "dispositions": _disposition_digests(view, job["job_id"], exclude),
+    }
 
 
 def _worker_status(root: Path) -> str:
@@ -391,15 +458,18 @@ def _locks_missing(root: Path) -> list[str]:
         try:
             checked_path(root / name)
             info = (root / name).lstat()
-            if not stat.S_ISREG(info.st_mode) or not _owned_by_operator(info) or not _owner_only_mode(info):
+            if (
+                not stat.S_ISREG(info.st_mode)
+                or not _owned_by_operator(info)
+                or not _owner_only_mode(info)
+            ):
                 missing.append(name)
         except (FileNotFoundError, queue.QueueError):
             missing.append(name)
     return missing
 
 
-def _evaluate(view: Any, job: dict[str, Any], current_boot: str, *,
-              busy: Any) -> dict[str, Any]:
+def _evaluate(view: Any, job: dict[str, Any], current_boot: str, *, busy: Any) -> dict[str, Any]:
     """Full eligibility + queue-side execution classification for one target."""
     assessment = _assess(view, job, current_boot)
     execution: list[dict[str, str]] = []
@@ -407,8 +477,9 @@ def _evaluate(view: Any, job: dict[str, Any], current_boot: str, *,
     host = view.host_row
     observation["host"] = {"state": host["state"], "jobId": host["job_id"]}
     if host["state"] != "idle" or host["job_id"] is not None:
-        execution.append(_block("HOST_NOT_UNOWNED_IDLE",
-                                f"host is {host['state']} with job_id={host['job_id']}"))
+        execution.append(
+            _block("HOST_NOT_UNOWNED_IDLE", f"host is {host['state']} with job_id={host['job_id']}")
+        )
     unverifiable = []
     for row in view.job_rows:
         if row["job_id"] == job["job_id"]:
@@ -423,8 +494,10 @@ def _evaluate(view: Any, job: dict[str, Any], current_boot: str, *,
                 unverifiable.append(row["job_id"])
             continue
         if row["state"] in queue.TERMINAL:
-            if any(event["job_id"] == row["job_id"] and event["kind"] == EVENT_KIND
-                   for event in view.event_rows):
+            if any(
+                event["job_id"] == row["job_id"] and event["kind"] == EVENT_KIND
+                for event in view.event_rows
+            ):
                 unverifiable.append(row["job_id"])
             continue
         if row["state"] == "queued":
@@ -436,41 +509,64 @@ def _evaluate(view: Any, job: dict[str, Any], current_boot: str, *,
         else:
             observation["otherOrphans"].append(row["job_id"])
     if unverifiable:
-        execution.append(_block("CURRENT_OR_UNKNOWN_ACTIVITY",
-                                "queued or unverifiable active records: " + ",".join(sorted(unverifiable))))
+        execution.append(
+            _block(
+                "CURRENT_OR_UNKNOWN_ACTIVITY",
+                "queued or unverifiable active records: " + ",".join(sorted(unverifiable)),
+            )
+        )
     try:
         externals = busy()
     except (queue.QueueError, OSError) as failure:
         externals = []
-        execution.append(_block("CURRENT_OR_UNKNOWN_ACTIVITY",
-                                f"cannot inspect host processes: {failure}"))
+        execution.append(
+            _block("CURRENT_OR_UNKNOWN_ACTIVITY", f"cannot inspect host processes: {failure}")
+        )
     observation["externalSessions"] = externals
     if externals:
-        execution.append(_block("CURRENT_OR_UNKNOWN_ACTIVITY",
-                                "external host session(s): " + ",".join(map(str, externals))))
+        execution.append(
+            _block(
+                "CURRENT_OR_UNKNOWN_ACTIVITY",
+                "external host session(s): " + ",".join(map(str, externals)),
+            )
+        )
     return {"assessment": assessment, "execution": execution, "observation": observation}
 
 
-def _report(view: Any, job: dict[str, Any], current_boot: str,
-            evaluation: dict[str, Any], extra: list[dict[str, str]],
-            observation: dict[str, Any]) -> dict[str, Any]:
+def _report(
+    view: Any,
+    job: dict[str, Any],
+    current_boot: str,
+    evaluation: dict[str, Any],
+    extra: list[dict[str, str]],
+    observation: dict[str, Any],
+) -> dict[str, Any]:
     assessment = evaluation["assessment"]
     blockers = assessment["blockers"] + evaluation["execution"] + extra
     eligible = not assessment["blockers"]
-    report = {"schemaVersion": SCHEMA_VERSION, "jobId": job["job_id"],
-              "attemptId": job["attempt_id"], "runId": job["run_id"],
-              "preparedDigest": job["digest"], "eligible": eligible,
-              "canConfirm": False, "blockers": blockers,
-              "historicalBootId": assessment["historicalBootId"],
-              "currentBootId": current_boot,
-              "evidenceInventory": assessment["closure"],
-              "observation": observation,
-              "disposition": DISPOSITION, "verificationAccepted": False}
+    report = {
+        "schemaVersion": SCHEMA_VERSION,
+        "jobId": job["job_id"],
+        "attemptId": job["attempt_id"],
+        "runId": job["run_id"],
+        "preparedDigest": job["digest"],
+        "eligible": eligible,
+        "canConfirm": False,
+        "blockers": blockers,
+        "historicalBootId": assessment["historicalBootId"],
+        "currentBootId": current_boot,
+        "evidenceInventory": assessment["closure"],
+        "observation": observation,
+        "disposition": DISPOSITION,
+        "verificationAccepted": False,
+    }
     if not blockers:
         report["canConfirm"] = True
         report["approvalDigest"] = queue.digest_json(
-            _approval_facts(view, job, current_boot,
-                            assessment["historicalBootId"], assessment["closure"]))
+            _approval_facts(
+                view, job, current_boot, assessment["historicalBootId"], assessment["closure"]
+            )
+        )
     return report
 
 
@@ -481,15 +577,28 @@ def inspect(root: Path, job_id: str, *, busy: Any = None) -> dict[str, Any]:
         current_boot = _current_boot()
         snapshot = retention.Snapshot(root)
     except (queue.QueueError, OSError, ValueError, KeyError, TypeError) as failure:
-        return {"schemaVersion": SCHEMA_VERSION, "jobId": job_id, "eligible": False,
-                "canConfirm": False,
-                "blockers": [_block("IDENTITY_INVALID", f"cannot read queue safely: {failure}")],
-                "disposition": DISPOSITION, "verificationAccepted": False}
-    report = {"schemaVersion": SCHEMA_VERSION, "jobId": job_id, "eligible": False,
-              "canConfirm": False, "currentBootId": current_boot,
-              "blockers": [], "observation": {}, "evidenceInventory": None,
-              "historicalBootId": None,
-              "disposition": DISPOSITION, "verificationAccepted": False}
+        return {
+            "schemaVersion": SCHEMA_VERSION,
+            "jobId": job_id,
+            "eligible": False,
+            "canConfirm": False,
+            "blockers": [_block("IDENTITY_INVALID", f"cannot read queue safely: {failure}")],
+            "disposition": DISPOSITION,
+            "verificationAccepted": False,
+        }
+    report = {
+        "schemaVersion": SCHEMA_VERSION,
+        "jobId": job_id,
+        "eligible": False,
+        "canConfirm": False,
+        "currentBootId": current_boot,
+        "blockers": [],
+        "observation": {},
+        "evidenceInventory": None,
+        "historicalBootId": None,
+        "disposition": DISPOSITION,
+        "verificationAccepted": False,
+    }
     rows = snapshot.jobs(job_id)
     if not rows:
         report["blockers"] = [_block("IDENTITY_INVALID", "unknown job id")]
@@ -503,8 +612,12 @@ def inspect(root: Path, job_id: str, *, busy: Any = None) -> dict[str, Any]:
         extra.append(_block("WORKER_ACTIVE_OR_LOCKED", f"worker is {worker}"))
     missing = _locks_missing(root)
     if missing:
-        extra.append(_block("WORKER_ACTIVE_OR_LOCKED",
-                            "coordination locks are missing or unsafe: " + ",".join(missing)))
+        extra.append(
+            _block(
+                "WORKER_ACTIVE_OR_LOCKED",
+                "coordination locks are missing or unsafe: " + ",".join(missing),
+            )
+        )
     evaluation = _evaluate(snapshot, job, current_boot, busy=busy)
     observation.update(evaluation["observation"])
     report = _report(snapshot, job, current_boot, evaluation, extra, observation)
@@ -513,12 +626,14 @@ def inspect(root: Path, job_id: str, *, busy: Any = None) -> dict[str, Any]:
         # the marker itself names a cross-boot orphan; surface the audited
         # all-cross-boot release as a separately digested candidate.
         report["hostRelease"] = _evaluate_release(
-            snapshot, current_boot, busy=busy, worker=worker, missing=missing)["report"]
+            snapshot, current_boot, busy=busy, worker=worker, missing=missing
+        )["report"]
     return report
 
 
-def _evaluate_release(view: Any, current_boot: str, *,
-                      busy: Any, worker: str, missing: list[str]) -> dict[str, Any]:
+def _evaluate_release(
+    view: Any, current_boot: str, *, busy: Any, worker: str, missing: list[str]
+) -> dict[str, Any]:
     """Host-scoped classification for the cross-boot release: the quarantined
     marker may be lifted only when it names a verified cross-boot orphan, every
     other live queue record is itself a verified cross-boot orphan or an
@@ -549,70 +664,131 @@ def _evaluate_release(view: Any, current_boot: str, *,
         else:
             orphans.append({"job": row, "assessment": assessment})
     if unverifiable:
-        blockers.append(_block("CURRENT_OR_UNKNOWN_ACTIVITY",
-                               "queued or unverifiable active records: "
-                               + ",".join(sorted(unverifiable))))
+        blockers.append(
+            _block(
+                "CURRENT_OR_UNKNOWN_ACTIVITY",
+                "queued or unverifiable active records: " + ",".join(sorted(unverifiable)),
+            )
+        )
     if host["state"] != "quarantined" or not host["job_id"]:
-        blockers.append(_block("HOST_QUARANTINE_NOT_ORPHAN",
-                               f"host is {host['state']} with job_id={host['job_id']}"))
+        blockers.append(
+            _block(
+                "HOST_QUARANTINE_NOT_ORPHAN",
+                f"host is {host['state']} with job_id={host['job_id']}",
+            )
+        )
     elif host["job_id"] not in {orphan["job"]["job_id"] for orphan in orphans}:
-        blockers.append(_block(
-            "HOST_QUARANTINE_NOT_ORPHAN",
-            f"host marker job {host['job_id']} is not a verified cross-boot orphan"))
+        blockers.append(
+            _block(
+                "HOST_QUARANTINE_NOT_ORPHAN",
+                f"host marker job {host['job_id']} is not a verified cross-boot orphan",
+            )
+        )
     if worker != "offline":
         blockers.append(_block("WORKER_ACTIVE_OR_LOCKED", f"worker is {worker}"))
     if missing:
-        blockers.append(_block("WORKER_ACTIVE_OR_LOCKED",
-                               "coordination locks are missing or unsafe: " + ",".join(missing)))
+        blockers.append(
+            _block(
+                "WORKER_ACTIVE_OR_LOCKED",
+                "coordination locks are missing or unsafe: " + ",".join(missing),
+            )
+        )
     try:
         externals = busy()
     except (queue.QueueError, OSError) as failure:
         externals = []
-        blockers.append(_block("CURRENT_OR_UNKNOWN_ACTIVITY",
-                               f"cannot inspect host processes: {failure}"))
+        blockers.append(
+            _block("CURRENT_OR_UNKNOWN_ACTIVITY", f"cannot inspect host processes: {failure}")
+        )
     if externals:
-        blockers.append(_block("CURRENT_OR_UNKNOWN_ACTIVITY",
-                               "external host session(s): " + ",".join(map(str, externals))))
-    report = {"operation": RELEASE_KIND, "canConfirm": False,
-              "blockers": blockers,
-              "jobs": [orphan["job"]["job_id"] for orphan in orphans],
-              "host": {"state": host["state"], "jobId": host["job_id"],
-                       "reason": host["reason"]},
-              "worker": worker, "externalSessions": externals,
-              "verificationAccepted": False}
+        blockers.append(
+            _block(
+                "CURRENT_OR_UNKNOWN_ACTIVITY",
+                "external host session(s): " + ",".join(map(str, externals)),
+            )
+        )
+    report = {
+        "operation": RELEASE_KIND,
+        "canConfirm": False,
+        "blockers": blockers,
+        "jobs": [orphan["job"]["job_id"] for orphan in orphans],
+        "host": {"state": host["state"], "jobId": host["job_id"], "reason": host["reason"]},
+        "worker": worker,
+        "externalSessions": externals,
+        "verificationAccepted": False,
+    }
     if not blockers:
         report["canConfirm"] = True
-        report["approvalDigest"] = queue.digest_json(
-            _release_facts(view, orphans, current_boot))
+        report["approvalDigest"] = queue.digest_json(_release_facts(view, orphans, current_boot))
     return {"report": report, "orphans": orphans}
 
 
-def _release_facts(view: Any, orphans: list[dict[str, Any]],
-                   current_boot: str) -> dict[str, Any]:
+def _release_facts(view: Any, orphans: list[dict[str, Any]], current_boot: str) -> dict[str, Any]:
     """Stable approval inputs for one all-cross-boot release; the quarantined
     host row and every orphan's single-disposition facts are bound together."""
     host = view.host_row
-    return {"schemaVersion": SCHEMA_VERSION, "operation": RELEASE_KIND,
-            "rootIdentity": view.identity, "currentBootId": current_boot,
-            "host": {"state": host["state"], "jobId": host["job_id"],
-                     "reason": host["reason"]},
-            "orphans": [_approval_facts(view, orphan["job"], current_boot,
-                                        orphan["assessment"]["historicalBootId"],
-                                        orphan["assessment"]["closure"])
-                        for orphan in orphans]}
+    return {
+        "schemaVersion": SCHEMA_VERSION,
+        "operation": RELEASE_KIND,
+        "rootIdentity": view.identity,
+        "currentBootId": current_boot,
+        "host": {"state": host["state"], "jobId": host["job_id"], "reason": host["reason"]},
+        "orphans": [
+            _approval_facts(
+                view,
+                orphan["job"],
+                current_boot,
+                orphan["assessment"]["historicalBootId"],
+                orphan["assessment"]["closure"],
+            )
+            for orphan in orphans
+        ],
+    }
 
 
-AUDIT_KEYS = frozenset({
-    "schemaVersion", "disposition", "jobId", "attemptId", "runId",
-    "preparedDigest", "fromState", "previousReason", "previousUpdatedAt",
-    "toState", "operatorUid", "recordedAt", "reason", "approvalDigest",
-    "historicalBootId", "currentBootId", "rootIdentity", "evidenceInventory",
-    "preservation", "verificationAccepted"})
+AUDIT_KEYS = frozenset(
+    {
+        "schemaVersion",
+        "disposition",
+        "jobId",
+        "attemptId",
+        "runId",
+        "preparedDigest",
+        "fromState",
+        "previousReason",
+        "previousUpdatedAt",
+        "toState",
+        "operatorUid",
+        "recordedAt",
+        "reason",
+        "approvalDigest",
+        "historicalBootId",
+        "currentBootId",
+        "rootIdentity",
+        "evidenceInventory",
+        "preservation",
+        "verificationAccepted",
+    }
+)
 
-RELEASE_AUDIT_KEYS = frozenset({
-    "schemaVersion", "operation", "jobIds", "previousState", "previousJobId",
-    "previousReason", "toState", "operatorUid", "recordedAt", "reason",
-    "approvalDigest", "currentBootId", "rootIdentity", "verificationAccepted"})
+RELEASE_AUDIT_KEYS = frozenset(
+    {
+        "schemaVersion",
+        "operation",
+        "jobIds",
+        "previousState",
+        "previousJobId",
+        "previousReason",
+        "toState",
+        "operatorUid",
+        "recordedAt",
+        "reason",
+        "approvalDigest",
+        "currentBootId",
+        "rootIdentity",
+        "verificationAccepted",
+    }
+)
 
 
 def _number(value: Any) -> bool:
@@ -622,15 +798,24 @@ def _number(value: Any) -> bool:
 def _valid_reason(value: Any) -> bool:
     """The stored operator reason must still satisfy the normal form applied at
     confirmation time; no coercion, no lossy re-normalization."""
-    return (type(value) is str and value == value.strip()
-            and 0 < len(value) <= MAX_REASON
-            and not any(unicodedata.category(character) == "Cc" for character in value))
+    return (
+        type(value) is str
+        and value == value.strip()
+        and 0 < len(value) <= MAX_REASON
+        and not any(unicodedata.category(character) == "Cc" for character in value)
+    )
 
 
 def _refusal(job_id: str, code: str, detail: str) -> Rejected:
-    return Rejected({"schemaVersion": SCHEMA_VERSION, "jobId": job_id,
-                     "blockers": [_block(code, detail)],
-                     "disposition": DISPOSITION, "verificationAccepted": False})
+    return Rejected(
+        {
+            "schemaVersion": SCHEMA_VERSION,
+            "jobId": job_id,
+            "blockers": [_block(code, detail)],
+            "disposition": DISPOSITION,
+            "verificationAccepted": False,
+        }
+    )
 
 
 def _stable_inventory(value: Any) -> Any:
@@ -656,10 +841,15 @@ def _bound_audit(view: Any, job: dict[str, Any]) -> dict[str, Any]:
     inode only; evidence re-derivation remains the stricter replay bar in
     _verify_audit.
     """
+
     def refuse(code: str, detail: str) -> Rejected:
         return _refusal(job["job_id"], code, detail)
-    audits = [row for row in view.event_rows
-              if row["job_id"] == job["job_id"] and row["kind"] == EVENT_KIND]
+
+    audits = [
+        row
+        for row in view.event_rows
+        if row["job_id"] == job["job_id"] and row["kind"] == EVENT_KIND
+    ]
     if len(audits) != 1:
         raise refuse("IDENTITY_INVALID", "administrative state lacks a unique audit")
     try:
@@ -709,12 +899,16 @@ def _bound_audit(view: Any, job: dict[str, Any]) -> dict[str, Any]:
     )
     if not valid:
         raise refuse("IDENTITY_INVALID", "administrative audit fails protocol validation")
-    bound = (payload["jobId"] == job["job_id"] and payload["attemptId"] == job["attempt_id"]
-             and payload["runId"] == job["run_id"] and payload["preparedDigest"] == job["digest"]
-             and job["digest"] == job["prepared_id"]
-             and job["state"] == queue.ADMINISTRATIVE_STATE
-             and job["reason"] == payload["reason"]
-             and job["updated_at"] == payload["recordedAt"])
+    bound = (
+        payload["jobId"] == job["job_id"]
+        and payload["attemptId"] == job["attempt_id"]
+        and payload["runId"] == job["run_id"]
+        and payload["preparedDigest"] == job["digest"]
+        and job["digest"] == job["prepared_id"]
+        and job["state"] == queue.ADMINISTRATIVE_STATE
+        and job["reason"] == payload["reason"]
+        and job["updated_at"] == payload["recordedAt"]
+    )
     if not bound:
         raise refuse("IDENTITY_INVALID", "administrative row disagrees with its audit")
     return payload, audits[0]
@@ -730,41 +924,60 @@ def _verify_audit(view: Any, job: dict[str, Any]) -> dict[str, Any]:
     facts (host already idle and unowned, this audit excluded). Used for
     identical-request replay.
     """
+
     def refuse(code: str, detail: str) -> Rejected:
         return _refusal(job["job_id"], code, detail)
+
     payload, audit = _bound_audit(view, job)
     try:
         supervisor = _identity(json.loads(job["identity_json"] or "null"), "supervisor")
         descriptor = retention.describe(view, job["prepared_id"])
         closure = _closure(view, job, payload["historicalBootId"], supervisor, descriptor)
-    except (queue.QueueError, OSError, ValueError, KeyError, TypeError,
-            _FinalVerdictPresent, _SnapshotDrift) as failure:
-        raise refuse("IDENTITY_INVALID",
-                     f"preserved evidence can no longer be verified: {failure}")
+    except (
+        queue.QueueError,
+        OSError,
+        ValueError,
+        KeyError,
+        TypeError,
+        _FinalVerdictPresent,
+        _SnapshotDrift,
+    ) as failure:
+        raise refuse("IDENTITY_INVALID", f"preserved evidence can no longer be verified: {failure}")
     if _stable_inventory(closure) != _stable_inventory(payload["evidenceInventory"]):
         raise refuse("IDENTITY_INVALID", "audit inventory no longer matches preserved evidence")
-    as_approved = {**job, "state": payload["fromState"], "reason": payload["previousReason"],
-                   "updated_at": payload["previousUpdatedAt"]}
+    as_approved = {
+        **job,
+        "state": payload["fromState"],
+        "reason": payload["previousReason"],
+        "updated_at": payload["previousUpdatedAt"],
+    }
     # The approved digest covered the stored inventory verbatim; the live
     # closure was just proven equal to it modulo volatile device numbers.
-    facts = _approval_facts(view, as_approved, payload["currentBootId"],
-                            payload["historicalBootId"], payload["evidenceInventory"],
-                            exclude=frozenset({audit["event_id"]}),
-                            host=APPROVED_HOST,
-                            root_identity=payload["rootIdentity"])
+    facts = _approval_facts(
+        view,
+        as_approved,
+        payload["currentBootId"],
+        payload["historicalBootId"],
+        payload["evidenceInventory"],
+        exclude=frozenset({audit["event_id"]}),
+        host=APPROVED_HOST,
+        root_identity=payload["rootIdentity"],
+    )
     if queue.digest_json(facts) != payload["approvalDigest"]:
         raise refuse("IDENTITY_INVALID", "audit digest no longer re-derives from stable facts")
     return payload
 
 
-def _replay(view: Any, job: dict[str, Any],
-            approval: str, reason: str) -> dict[str, Any]:
+def _replay(view: Any, job: dict[str, Any], approval: str, reason: str) -> dict[str, Any]:
     """Read-only replay of an identical committed confirmation; a receipt can
     never be upgraded into a verification result."""
     payload = _verify_audit(view, job)
     if payload["approvalDigest"] != approval or payload["reason"] != reason:
-        raise _refusal(job["job_id"], "CONFLICTING_CONFIRMATION",
-                       "request conflicts with the committed disposition")
+        raise _refusal(
+            job["job_id"],
+            "CONFLICTING_CONFIRMATION",
+            "request conflicts with the committed disposition",
+        )
     return {**payload, "replayed": True}
 
 
@@ -788,9 +1001,12 @@ def _existing_lock(path: Path) -> Iterator[int]:
     try:
         info = os.fstat(fd)
         current = path.lstat()
-        if (not stat.S_ISREG(info.st_mode) or not _owned_by_operator(info)
-                or not _owner_only_mode(info)
-                or (info.st_dev, info.st_ino) != (current.st_dev, current.st_ino)):
+        if (
+            not stat.S_ISREG(info.st_mode)
+            or not _owned_by_operator(info)
+            or not _owner_only_mode(info)
+            or (info.st_dev, info.st_ino) != (current.st_dev, current.st_ino)
+        ):
             raise queue.QueueError(f"coordination lock is missing or replaced: {path.name}")
         try:
             HostOs.try_lock(fd, exclusive=True)
@@ -799,7 +1015,8 @@ def _existing_lock(path: Path) -> Iterator[int]:
         current = path.lstat()
         if (current.st_dev, current.st_ino) != (info.st_dev, info.st_ino):
             raise queue.QueueError(
-                f"coordination lock was replaced during acquisition: {path.name}")
+                f"coordination lock was replaced during acquisition: {path.name}"
+            )
         yield fd
     finally:
         os.close(fd)
@@ -827,8 +1044,9 @@ def _open_existing(root: Path) -> sqlite3.Connection:
         if not stat.S_ISREG(pinned.st_mode) or not _owned_by_operator(pinned):
             raise queue.QueueError("unsafe queue database")
         try:
-            db = sqlite3.connect(f"file:{quote(str(database))}?mode=rw",
-                                 uri=True, timeout=30, isolation_level=None)
+            db = sqlite3.connect(
+                f"file:{quote(str(database))}?mode=rw", uri=True, timeout=30, isolation_level=None
+            )
         except sqlite3.Error as failure:
             raise queue.QueueError(f"queue database cannot be opened: {failure}") from failure
         try:
@@ -843,7 +1061,9 @@ def _open_existing(root: Path) -> sqlite3.Connection:
             version = db.execute("SELECT version FROM metadata").fetchone()
             if version is None or version[0] != queue.SCHEMA:
                 raise queue.QueueError("unsupported queue schema; migration required")
-            tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            tables = {
+                row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")
+            }
             if not {"jobs", "host", "events", "retention_objects", "metadata"} <= tables:
                 raise queue.QueueError("queue schema is incomplete")
         except BaseException:
@@ -856,6 +1076,7 @@ def _open_existing(root: Path) -> sqlite3.Connection:
 
 class _LiveView:
     """Thin read adapter over an existing locked connection; never writes."""
+
     validate_completion = staticmethod(queue.Store.validate_completion)
 
     def __init__(self, root: Path, db: sqlite3.Connection):
@@ -863,15 +1084,21 @@ class _LiveView:
         self.identity = retention.root_identity(root)
         self.job_rows = [dict(row) for row in db.execute("SELECT * FROM jobs ORDER BY sequence")]
         self.host_row = dict(db.execute("SELECT * FROM host WHERE singleton=1").fetchone())
-        self.event_rows = [dict(row) for row in db.execute("SELECT * FROM events ORDER BY event_id")]
-        self.objects = {(row["kind"], row["object_id"]): dict(row)
-                        for row in db.execute("SELECT * FROM retention_objects")}
+        self.event_rows = [
+            dict(row) for row in db.execute("SELECT * FROM events ORDER BY event_id")
+        ]
+        self.objects = {
+            (row["kind"], row["object_id"]): dict(row)
+            for row in db.execute("SELECT * FROM retention_objects")
+        }
 
     def jobs(self, job_id: str | None = None) -> list[dict[str, Any]]:
         return [row for row in self.job_rows if job_id is None or row["job_id"] == job_id]
 
 
-def confirm(root: Path, job_id: str, approval: str, reason: Any, *, busy: Any = None) -> dict[str, Any]:
+def confirm(
+    root: Path, job_id: str, approval: str, reason: Any, *, busy: Any = None
+) -> dict[str, Any]:
     """Atomically register one approved administrative disposition."""
     busy = queue.external_sessions if busy is None else busy
     normalized = _normalize_reason(reason)
@@ -889,19 +1116,28 @@ def confirm(root: Path, job_id: str, approval: str, reason: Any, *, busy: Any = 
         raise Rejected(report)
     if report["approvalDigest"] != approval:
         report["canConfirm"] = False
-        report["blockers"].append(_block("SNAPSHOT_CHANGED", "approval does not match current facts"))
+        report["blockers"].append(
+            _block("SNAPSHOT_CHANGED", "approval does not match current facts")
+        )
         raise Rejected(report)
     if _locks_missing(root):
         report["canConfirm"] = False
-        report["blockers"].append(_block("WORKER_ACTIVE_OR_LOCKED", "coordination locks are missing"))
+        report["blockers"].append(
+            _block("WORKER_ACTIVE_OR_LOCKED", "coordination locks are missing")
+        )
         raise Rejected(report)
     # Lock order: worker -> storage(exclusive) -> admission -> transaction.
     # Disposition never recreates a vanished coordination file.
-    with _existing_lock(root / "worker.lock") as worker_fd, \
-            _existing_lock(root / "storage.lock") as storage_fd, \
-            _existing_lock(root / "admission.lock") as admission_fd:
-        held = ((root / "worker.lock", worker_fd), (root / "storage.lock", storage_fd),
-                (root / "admission.lock", admission_fd))
+    with (
+        _existing_lock(root / "worker.lock") as worker_fd,
+        _existing_lock(root / "storage.lock") as storage_fd,
+        _existing_lock(root / "admission.lock") as admission_fd,
+    ):
+        held = (
+            (root / "worker.lock", worker_fd),
+            (root / "storage.lock", storage_fd),
+            (root / "admission.lock", admission_fd),
+        )
         db = _open_existing(root)
         try:
             db.execute("BEGIN IMMEDIATE")
@@ -916,35 +1152,56 @@ def confirm(root: Path, job_id: str, approval: str, reason: Any, *, busy: Any = 
                 evaluation = _evaluate(live, row, current_boot, busy=busy)
                 if _worker_status(root) != "offline":
                     evaluation["execution"].append(
-                        _block("WORKER_ACTIVE_OR_LOCKED", "worker came online"))
+                        _block("WORKER_ACTIVE_OR_LOCKED", "worker came online")
+                    )
                 outcome = _report(live, row, current_boot, evaluation, [], {})
                 if not outcome["canConfirm"]:
                     raise Rejected(outcome)
                 if outcome["approvalDigest"] != approval:
                     outcome["canConfirm"] = False
                     outcome["blockers"].append(
-                        _block("SNAPSHOT_CHANGED", "approved facts changed before commit"))
+                        _block("SNAPSHOT_CHANGED", "approved facts changed before commit")
+                    )
                     raise Rejected(outcome)
                 recorded_at = time.time()
-                payload = {"schemaVersion": SCHEMA_VERSION, "disposition": DISPOSITION,
-                           "jobId": row["job_id"], "attemptId": row["attempt_id"],
-                           "runId": row["run_id"], "preparedDigest": row["digest"],
-                           "fromState": row["state"], "previousReason": row["reason"],
-                           "previousUpdatedAt": row["updated_at"], "toState": queue.ADMINISTRATIVE_STATE,
-                           "operatorUid": HostOs.current_uid(), "recordedAt": recorded_at,
-                           "reason": normalized, "approvalDigest": approval,
-                           "historicalBootId": evaluation["assessment"]["historicalBootId"],
-                           "currentBootId": current_boot, "rootIdentity": live.identity,
-                           "evidenceInventory": evaluation["assessment"]["closure"],
-                           "preservation": PRESERVATION, "verificationAccepted": False}
+                payload = {
+                    "schemaVersion": SCHEMA_VERSION,
+                    "disposition": DISPOSITION,
+                    "jobId": row["job_id"],
+                    "attemptId": row["attempt_id"],
+                    "runId": row["run_id"],
+                    "preparedDigest": row["digest"],
+                    "fromState": row["state"],
+                    "previousReason": row["reason"],
+                    "previousUpdatedAt": row["updated_at"],
+                    "toState": queue.ADMINISTRATIVE_STATE,
+                    "operatorUid": HostOs.current_uid(),
+                    "recordedAt": recorded_at,
+                    "reason": normalized,
+                    "approvalDigest": approval,
+                    "historicalBootId": evaluation["assessment"]["historicalBootId"],
+                    "currentBootId": current_boot,
+                    "rootIdentity": live.identity,
+                    "evidenceInventory": evaluation["assessment"]["closure"],
+                    "preservation": PRESERVATION,
+                    "verificationAccepted": False,
+                }
                 updated = db.execute(
                     "UPDATE jobs SET state=?,reason=?,updated_at=? WHERE job_id=? AND state=?",
-                    (queue.ADMINISTRATIVE_STATE, normalized, recorded_at,
-                     row["job_id"], row["state"]))
+                    (
+                        queue.ADMINISTRATIVE_STATE,
+                        normalized,
+                        recorded_at,
+                        row["job_id"],
+                        row["state"],
+                    ),
+                )
                 if updated.rowcount != 1:
                     raise queue.QueueError("target changed during disposition")
-                db.execute("INSERT INTO events(job_id,kind,payload,created_at) VALUES(?,?,?,?)",
-                           (row["job_id"], EVENT_KIND, queue.canonical_json(payload), recorded_at))
+                db.execute(
+                    "INSERT INTO events(job_id,kind,payload,created_at) VALUES(?,?,?,?)",
+                    (row["job_id"], EVENT_KIND, queue.canonical_json(payload), recorded_at),
+                )
                 _verify_held(held)
                 db.execute("COMMIT")
             except BaseException:
@@ -956,19 +1213,22 @@ def confirm(root: Path, job_id: str, approval: str, reason: Any, *, busy: Any = 
         return {**payload, "replayed": False}
 
 
-def _refusal_release(job_id: str, code: str, detail: str,
-                     host_release: dict[str, Any] | None = None) -> Rejected:
-    report = {"schemaVersion": SCHEMA_VERSION, "jobId": job_id,
-              "operation": RELEASE_KIND,
-              "blockers": [_block(code, detail)],
-              "verificationAccepted": False}
+def _refusal_release(
+    job_id: str, code: str, detail: str, host_release: dict[str, Any] | None = None
+) -> Rejected:
+    report = {
+        "schemaVersion": SCHEMA_VERSION,
+        "jobId": job_id,
+        "operation": RELEASE_KIND,
+        "blockers": [_block(code, detail)],
+        "verificationAccepted": False,
+    }
     if host_release is not None:
         report["hostRelease"] = host_release
     return Rejected(report)
 
 
-def _replay_release(view: Any, job: dict[str, Any],
-                    approval: str, reason: str) -> dict[str, Any]:
+def _replay_release(view: Any, job: dict[str, Any], approval: str, reason: str) -> dict[str, Any]:
     """Read-only replay of an identical committed all-cross-boot release; the
     stored release event plus the still-bound job audits are the receipt."""
     candidates = []
@@ -982,8 +1242,11 @@ def _replay_release(view: Any, job: dict[str, Any],
         if isinstance(payload, dict) and payload.get("approvalDigest") == approval:
             candidates.append(payload)
     if len(candidates) != 1:
-        raise _refusal_release(job["job_id"], "IDENTITY_INVALID",
-                               "administrative row lacks a unique matching release audit")
+        raise _refusal_release(
+            job["job_id"],
+            "IDENTITY_INVALID",
+            "administrative row lacks a unique matching release audit",
+        )
     payload = candidates[0]
     valid = (
         set(payload) == RELEASE_AUDIT_KEYS
@@ -1010,38 +1273,55 @@ def _replay_release(view: Any, job: dict[str, Any],
         and type(payload["jobIds"]) is list
         and payload["jobIds"]
         and len(payload["jobIds"]) == len(set(payload["jobIds"]))
-        and all(type(member) is str and JOB_ID.fullmatch(member) is not None
-                for member in payload["jobIds"])
+        and all(
+            type(member) is str and JOB_ID.fullmatch(member) is not None
+            for member in payload["jobIds"]
+        )
     )
     if not valid:
-        raise _refusal_release(job["job_id"], "IDENTITY_INVALID",
-                               "release audit fails protocol validation")
+        raise _refusal_release(
+            job["job_id"], "IDENTITY_INVALID", "release audit fails protocol validation"
+        )
     if job["job_id"] not in payload["jobIds"]:
-        raise _refusal_release(job["job_id"], "CONFLICTING_CONFIRMATION",
-                               "request conflicts with the committed release")
+        raise _refusal_release(
+            job["job_id"],
+            "CONFLICTING_CONFIRMATION",
+            "request conflicts with the committed release",
+        )
     if payload["reason"] != reason:
-        raise _refusal_release(job["job_id"], "CONFLICTING_CONFIRMATION",
-                               "request conflicts with the committed release")
+        raise _refusal_release(
+            job["job_id"],
+            "CONFLICTING_CONFIRMATION",
+            "request conflicts with the committed release",
+        )
     if view.host_row["state"] != "idle" or view.host_row["job_id"] is not None:
-        raise _refusal_release(job["job_id"], "IDENTITY_INVALID",
-                               "release audit disagrees with the live host row")
+        raise _refusal_release(
+            job["job_id"], "IDENTITY_INVALID", "release audit disagrees with the live host row"
+        )
     rows = {row["job_id"]: row for row in view.job_rows}
     receipts = []
     for member in payload["jobIds"]:
         row = rows.get(member)
         if row is None or row["state"] not in queue.ADMINISTRATIVE:
-            raise _refusal_release(job["job_id"], "IDENTITY_INVALID",
-                                   f"released job {member} is not administratively closed")
+            raise _refusal_release(
+                job["job_id"],
+                "IDENTITY_INVALID",
+                f"released job {member} is not administratively closed",
+            )
         audit = _bound_audit(view, row)[0]
         if audit["approvalDigest"] != approval:
-            raise _refusal_release(job["job_id"], "IDENTITY_INVALID",
-                                   f"released job {member} carries a different approval")
+            raise _refusal_release(
+                job["job_id"],
+                "IDENTITY_INVALID",
+                f"released job {member} carries a different approval",
+            )
         receipts.append(audit)
     return {**payload, "receipts": receipts, "replayed": True}
 
 
-def confirm_release(root: Path, job_id: str, approval: str, reason: Any,
-                    *, busy: Any = None) -> dict[str, Any]:
+def confirm_release(
+    root: Path, job_id: str, approval: str, reason: Any, *, busy: Any = None
+) -> dict[str, Any]:
     """Atomically register every verified cross-boot orphan as abandoned and
     release the host quarantine their markers caused, in one transaction."""
     busy = queue.external_sessions if busy is None else busy
@@ -1058,27 +1338,34 @@ def confirm_release(root: Path, job_id: str, approval: str, reason: Any,
     preview = inspect(root, job_id, busy=busy)
     release = preview.get("hostRelease")
     if release is None:
-        preview.setdefault("blockers", []).append(_block(
-            "HOST_QUARANTINE_NOT_ORPHAN",
-            "host is not quarantined by a cross-boot orphan"))
+        preview.setdefault("blockers", []).append(
+            _block("HOST_QUARANTINE_NOT_ORPHAN", "host is not quarantined by a cross-boot orphan")
+        )
         preview["canConfirm"] = False
         raise Rejected(preview)
     if not release["canConfirm"]:
         preview["canConfirm"] = False
         raise Rejected(preview)
     if release["approvalDigest"] != approval:
-        raise _refusal_release(job_id, "SNAPSHOT_CHANGED",
-                               "approval does not match current facts", release)
+        raise _refusal_release(
+            job_id, "SNAPSHOT_CHANGED", "approval does not match current facts", release
+        )
     if _locks_missing(root):
-        raise _refusal_release(job_id, "WORKER_ACTIVE_OR_LOCKED",
-                               "coordination locks are missing", release)
+        raise _refusal_release(
+            job_id, "WORKER_ACTIVE_OR_LOCKED", "coordination locks are missing", release
+        )
     # Lock order: worker -> storage(exclusive) -> admission -> transaction.
     # Disposition never recreates a vanished coordination file.
-    with _existing_lock(root / "worker.lock") as worker_fd, \
-            _existing_lock(root / "storage.lock") as storage_fd, \
-            _existing_lock(root / "admission.lock") as admission_fd:
-        held = ((root / "worker.lock", worker_fd), (root / "storage.lock", storage_fd),
-                (root / "admission.lock", admission_fd))
+    with (
+        _existing_lock(root / "worker.lock") as worker_fd,
+        _existing_lock(root / "storage.lock") as storage_fd,
+        _existing_lock(root / "admission.lock") as admission_fd,
+    ):
+        held = (
+            (root / "worker.lock", worker_fd),
+            (root / "storage.lock", storage_fd),
+            (root / "admission.lock", admission_fd),
+        )
         db = _open_existing(root)
         try:
             db.execute("BEGIN IMMEDIATE")
@@ -1090,67 +1377,108 @@ def confirm_release(root: Path, job_id: str, approval: str, reason: Any,
                     return _replay_release(live, row, approval, normalized)
                 _verify_held(held)
                 current_boot = _current_boot()
-                outcome = _evaluate_release(live, current_boot, busy=busy,
-                                            worker=_worker_status(root),
-                                            missing=_locks_missing(root))
+                outcome = _evaluate_release(
+                    live,
+                    current_boot,
+                    busy=busy,
+                    worker=_worker_status(root),
+                    missing=_locks_missing(root),
+                )
                 release = outcome["report"]
                 if not release["canConfirm"]:
-                    raise _refusal_release(job_id, "CURRENT_OR_UNKNOWN_ACTIVITY",
-                                           "release conditions changed before commit",
-                                           release)
+                    raise _refusal_release(
+                        job_id,
+                        "CURRENT_OR_UNKNOWN_ACTIVITY",
+                        "release conditions changed before commit",
+                        release,
+                    )
                 if release["approvalDigest"] != approval:
-                    raise _refusal_release(job_id, "SNAPSHOT_CHANGED",
-                                           "approved facts changed before commit", release)
+                    raise _refusal_release(
+                        job_id, "SNAPSHOT_CHANGED", "approved facts changed before commit", release
+                    )
                 if job_id not in release["jobs"]:
-                    raise _refusal_release(job_id, "IDENTITY_INVALID",
-                                           "job is not one of the verified cross-boot orphans",
-                                           release)
+                    raise _refusal_release(
+                        job_id,
+                        "IDENTITY_INVALID",
+                        "job is not one of the verified cross-boot orphans",
+                        release,
+                    )
                 recorded_at = time.time()
                 receipts = []
                 for orphan in outcome["orphans"]:
                     target, assessment = orphan["job"], orphan["assessment"]
-                    payload = {"schemaVersion": SCHEMA_VERSION, "disposition": DISPOSITION,
-                               "jobId": target["job_id"], "attemptId": target["attempt_id"],
-                               "runId": target["run_id"], "preparedDigest": target["digest"],
-                               "fromState": target["state"], "previousReason": target["reason"],
-                               "previousUpdatedAt": target["updated_at"],
-                               "toState": queue.ADMINISTRATIVE_STATE,
-                               "operatorUid": HostOs.current_uid(), "recordedAt": recorded_at,
-                               "reason": normalized, "approvalDigest": approval,
-                               "historicalBootId": assessment["historicalBootId"],
-                               "currentBootId": current_boot, "rootIdentity": live.identity,
-                               "evidenceInventory": assessment["closure"],
-                               "preservation": PRESERVATION, "verificationAccepted": False}
+                    payload = {
+                        "schemaVersion": SCHEMA_VERSION,
+                        "disposition": DISPOSITION,
+                        "jobId": target["job_id"],
+                        "attemptId": target["attempt_id"],
+                        "runId": target["run_id"],
+                        "preparedDigest": target["digest"],
+                        "fromState": target["state"],
+                        "previousReason": target["reason"],
+                        "previousUpdatedAt": target["updated_at"],
+                        "toState": queue.ADMINISTRATIVE_STATE,
+                        "operatorUid": HostOs.current_uid(),
+                        "recordedAt": recorded_at,
+                        "reason": normalized,
+                        "approvalDigest": approval,
+                        "historicalBootId": assessment["historicalBootId"],
+                        "currentBootId": current_boot,
+                        "rootIdentity": live.identity,
+                        "evidenceInventory": assessment["closure"],
+                        "preservation": PRESERVATION,
+                        "verificationAccepted": False,
+                    }
                     updated = db.execute(
                         "UPDATE jobs SET state=?,reason=?,updated_at=? WHERE job_id=? AND state=?",
-                        (queue.ADMINISTRATIVE_STATE, normalized, recorded_at,
-                         target["job_id"], target["state"]))
+                        (
+                            queue.ADMINISTRATIVE_STATE,
+                            normalized,
+                            recorded_at,
+                            target["job_id"],
+                            target["state"],
+                        ),
+                    )
                     if updated.rowcount != 1:
                         raise queue.QueueError("target changed during disposition")
                     db.execute(
                         "INSERT INTO events(job_id,kind,payload,created_at) VALUES(?,?,?,?)",
-                        (target["job_id"], EVENT_KIND,
-                         queue.canonical_json(payload), recorded_at))
+                        (target["job_id"], EVENT_KIND, queue.canonical_json(payload), recorded_at),
+                    )
                     receipts.append(payload)
                 host = live.host_row
                 released = db.execute(
                     "UPDATE host SET state='idle',job_id=NULL,reason='' WHERE singleton=1 "
                     "AND state='quarantined' AND job_id=?",
-                    (host["job_id"],))
+                    (host["job_id"],),
+                )
                 if released.rowcount != 1:
                     raise queue.QueueError("host marker changed during release")
                 release_payload = {
-                    "schemaVersion": SCHEMA_VERSION, "operation": RELEASE_KIND,
+                    "schemaVersion": SCHEMA_VERSION,
+                    "operation": RELEASE_KIND,
                     "jobIds": [receipt["jobId"] for receipt in receipts],
-                    "previousState": host["state"], "previousJobId": host["job_id"],
-                    "previousReason": host["reason"], "toState": "idle",
-                    "operatorUid": HostOs.current_uid(), "recordedAt": recorded_at,
-                    "reason": normalized, "approvalDigest": approval,
-                    "currentBootId": current_boot, "rootIdentity": live.identity,
-                    "verificationAccepted": False}
-                db.execute("INSERT INTO events(job_id,kind,payload,created_at) VALUES(?,?,?,?)",
-                           (host["job_id"], RELEASE_KIND,
-                            queue.canonical_json(release_payload), recorded_at))
+                    "previousState": host["state"],
+                    "previousJobId": host["job_id"],
+                    "previousReason": host["reason"],
+                    "toState": "idle",
+                    "operatorUid": HostOs.current_uid(),
+                    "recordedAt": recorded_at,
+                    "reason": normalized,
+                    "approvalDigest": approval,
+                    "currentBootId": current_boot,
+                    "rootIdentity": live.identity,
+                    "verificationAccepted": False,
+                }
+                db.execute(
+                    "INSERT INTO events(job_id,kind,payload,created_at) VALUES(?,?,?,?)",
+                    (
+                        host["job_id"],
+                        RELEASE_KIND,
+                        queue.canonical_json(release_payload),
+                        recorded_at,
+                    ),
+                )
                 _verify_held(held)
                 db.execute("COMMIT")
             except BaseException:
@@ -1171,30 +1499,48 @@ def cli(args: Any, *, root: Path | None = None) -> int:
         return 2
     if args.inspect_job is not None:
         if args.approval is not None or args.reason is not None:
-            print("host-validation: --approval/--reason are only valid with a --confirm mode",
-                  file=sys.stderr)
+            print(
+                "host-validation: --approval/--reason are only valid with a --confirm mode",
+                file=sys.stderr,
+            )
             return 2
         report = inspect(root, job_id)
         print(json.dumps(report, ensure_ascii=False, sort_keys=True), flush=True)
         release = report.get("hostRelease") or {}
         return 0 if report["canConfirm"] or release.get("canConfirm") else 75
     if release_job is not None:
-        if not isinstance(args.approval, str) or not APPROVAL.fullmatch(args.approval) \
-                or args.reason is None:
-            print("host-validation: --confirm-all-cross-boot requires --approval DIGEST "
-                  "and --reason", file=sys.stderr)
+        if (
+            not isinstance(args.approval, str)
+            or not APPROVAL.fullmatch(args.approval)
+            or args.reason is None
+        ):
+            print(
+                "host-validation: --confirm-all-cross-boot requires --approval DIGEST and --reason",
+                file=sys.stderr,
+            )
             return 2
         try:
             receipt = confirm_release(root, job_id, args.approval, args.reason)
         except Rejected as refusal:
             print(json.dumps(refusal.report, ensure_ascii=False, sort_keys=True), flush=True)
             return 75
-        except (queue.QueueError, sqlite3.Error, OSError, ValueError, KeyError, TypeError) as failure:
+        except (
+            queue.QueueError,
+            sqlite3.Error,
+            OSError,
+            ValueError,
+            KeyError,
+            TypeError,
+        ) as failure:
             print(f"host-validation: {failure}", file=sys.stderr)
             return 75
         print(json.dumps(receipt, ensure_ascii=False, sort_keys=True), flush=True)
         return 0
-    if not isinstance(args.approval, str) or not APPROVAL.fullmatch(args.approval) or args.reason is None:
+    if (
+        not isinstance(args.approval, str)
+        or not APPROVAL.fullmatch(args.approval)
+        or args.reason is None
+    ):
         print("host-validation: --confirm requires --approval DIGEST and --reason", file=sys.stderr)
         return 2
     try:

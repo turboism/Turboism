@@ -12,15 +12,20 @@ from plugin_icon_badge import export_badge_assets, with_plugin_badge
 ROOT = Path(__file__).resolve().parents[2]
 ASSETS = {
     "boundingbox-warp-mirror": ("META-INF/turboism/icons", ("mirror.png", "mirror_hover.png")),
-    "warp-deformer-alt-symmetry": ("META-INF/turboism/icons", ("Vertical.png", "Horizon.png", "Off.png")),
+    "warp-deformer-alt-symmetry": (
+        "META-INF/turboism/icons",
+        ("Vertical.png", "Horizon.png", "Off.png"),
+    ),
     "history-panel": ("icons", ("history.png",)),
-    "modeling-guide": ("icons", ('direction-constraint-off.png', 'direction-constraint-on.png')),
+    "modeling-guide": ("icons", ("direction-constraint-off.png", "direction-constraint-on.png")),
 }
 
 
 def main():
     export_badge_assets()
-    runpy.run_path(str(ROOT / "plugins/selection-brush/artwork/generate_icons.py"), run_name="__main__")
+    runpy.run_path(
+        str(ROOT / "plugins/selection-brush/artwork/generate_icons.py"), run_name="__main__"
+    )
     for plugin, (resource_dir, names) in ASSETS.items():
         plugin_dir = ROOT / "plugins" / plugin
         for name in names:

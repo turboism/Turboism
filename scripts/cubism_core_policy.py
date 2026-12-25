@@ -142,9 +142,7 @@ DEFAULT_RULES: list[dict[str, Any]] = [
     },
     {
         "id": "type-method",
-        "match": {
-            "nameIn": ["getNumber", "toString", "toType", "valueOf", "values"]
-        },
+        "match": {"nameIn": ["getNumber", "toString", "toType", "valueOf", "values"]},
         "category": "TYPE_METADATA",
         "exposure": "MODEL",
     },
@@ -175,12 +173,15 @@ def fail(message: str) -> None:
 
 
 def compact_json(document: Any) -> str:
-    return json.dumps(
-        document,
-        ensure_ascii=False,
-        sort_keys=True,
-        separators=(",", ":"),
-    ) + "\n"
+    return (
+        json.dumps(
+            document,
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
+        )
+        + "\n"
+    )
 
 
 def version_key(version: str) -> tuple[int, ...]:
@@ -372,10 +373,7 @@ def expected_summary(
     return {
         "classifiedRosterSha256": roster_sha256(classified),
         "uniqueMemberCount": len(classified),
-        "versions": {
-            version: summaries[version]
-            for version in sorted(summaries, key=version_key)
-        },
+        "versions": {version: summaries[version] for version in sorted(summaries, key=version_key)},
     }
 
 

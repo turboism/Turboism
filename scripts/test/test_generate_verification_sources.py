@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Fail-closed fixtures for generated verification source equivalence."""
+
 from __future__ import annotations
 
 import importlib.util
@@ -34,8 +35,12 @@ def record() -> dict:
         "capabilityIds": ["cubism.fixture.read"],
         "artifact": {"name": "Live2D_Cubism.jar", "size": 1, "sha256": "ab" * 32},
         "selectors": [
-            {"mappingId": "m.%d" % index, "alias": alias, "kind": "method",
-             "status": "VERIFIED_STATIC"}
+            {
+                "mappingId": "m.%d" % index,
+                "alias": alias,
+                "kind": "method",
+                "status": "VERIFIED_STATIC",
+            }
             for index, alias in enumerate(ALIASES)
         ],
     }
@@ -136,8 +141,10 @@ class GenerateVerificationSourcesTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             write_tree(
-                root, document,
-                manifest_template(document), manifest_source(document),
+                root,
+                document,
+                manifest_template(document),
+                manifest_source(document),
             )
             self.assert_clean(root, equivalent=1)
 
@@ -146,13 +153,13 @@ class GenerateVerificationSourcesTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             write_tree(
-                root, document,
+                root,
+                document,
                 manifest_template(document),
                 manifest_source(document).replace("alpha", "renamed"),
             )
             found, _ = GEN.check(root)
-            self.assertTrue(any("differs from the checked-in" in v for v in found),
-                            found)
+            self.assertTrue(any("differs from the checked-in" in v for v in found), found)
 
     def test_tampered_record_bytes_fail(self):
         document = record()
@@ -161,12 +168,13 @@ class GenerateVerificationSourcesTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             write_tree(
-                root, tampered,
-                manifest_template(document), manifest_source(document),
+                root,
+                tampered,
+                manifest_template(document),
+                manifest_source(document),
             )
             found, _ = GEN.check(root)
-            self.assertTrue(any("differs from the checked-in" in v for v in found),
-                            found)
+            self.assertTrue(any("differs from the checked-in" in v for v in found), found)
 
     def test_alias_outside_record_universe_fails(self):
         document = record()
@@ -181,46 +189,40 @@ class GenerateVerificationSourcesTest(unittest.TestCase):
 
     def test_coverage_gap_fails(self):
         document = record()
-        source = manifest_source(document).replace(
-            f'        "{ALIASES[1]}"\n', ""
-        )
+        source = manifest_source(document).replace(f'        "{ALIASES[1]}"\n', "")
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             write_tree(root, document, source, source, coverage=True)
             found, _ = GEN.check(root)
-            self.assertTrue(any("absent from generated sources" in v for v in found),
-                            found)
+            self.assertTrue(any("absent from generated sources" in v for v in found), found)
 
     def test_placeholder_for_undeclared_record_fails(self):
         document = record()
-        template = manifest_template(document).replace(
-            RECORD_NAME, "cubism-9.9.09-other.json"
-        )
+        template = manifest_template(document).replace(RECORD_NAME, "cubism-9.9.09-other.json")
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             write_tree(root, document, template, manifest_source(document))
             found, _ = GEN.check(root)
-            self.assertTrue(any("not a declared family record" in v for v in found),
-                            found)
+            self.assertTrue(any("not a declared family record" in v for v in found), found)
 
     def test_unknown_placeholder_field_fails(self):
         document = record()
-        template = manifest_template(document).replace(
-            "verificationId}", "verificationStatus}"
-        )
+        template = manifest_template(document).replace("verificationId}", "verificationStatus}")
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             write_tree(root, document, template, manifest_source(document))
             found, _ = GEN.check(root)
-            self.assertTrue(any("unsupported record field" in v for v in found),
-                            found)
+            self.assertTrue(any("unsupported record field" in v for v in found), found)
 
     def test_family_declaring_non_target_fails(self):
         document = record()
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             write_tree(
-                root, document, None, None,
+                root,
+                document,
+                None,
+                None,
                 family_files=["dev/turboism/mapping/verification/StaticSelector.java"],
             )
             found, _ = GEN.check(root)
@@ -231,7 +233,9 @@ class GenerateVerificationSourcesTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             write_tree(
-                root, document, manifest_template(document),
+                root,
+                document,
+                manifest_template(document),
                 manifest_source(document),
                 extra_families={
                     "duplicate.json": {
@@ -258,7 +262,8 @@ class GenerateVerificationSourcesTest(unittest.TestCase):
             root = Path(directory)
             write_tree(root, document, manifest_template(document), None)
             stray = (
-                root / GEN.SOURCE_ROOT
+                root
+                / GEN.SOURCE_ROOT
                 / "dev/turboism/mapping/verification/StrayVerificationManifest.java"
             )
             stray.parent.mkdir(parents=True)
@@ -272,15 +277,15 @@ class GenerateVerificationSourcesTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             write_tree(
-                root, document, manifest_template(document),
+                root,
+                document,
+                manifest_template(document),
                 manifest_source(document),
                 family_files=[MANIFEST_RELPATH, second],
             )
             template = root / GEN.TEMPLATE_ROOT / second
             template.parent.mkdir(parents=True)
-            template.write_text(
-                "package dev.turboism.mapping.verification.selector;\n"
-            )
+            template.write_text("package dev.turboism.mapping.verification.selector;\n")
             found, _ = GEN.check(root)
             self.assertTrue(any("mixed migration state" in v for v in found), found)
 
@@ -289,7 +294,9 @@ class GenerateVerificationSourcesTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             write_tree(
-                root, document, manifest_template(document),
+                root,
+                document,
+                manifest_template(document),
                 manifest_source(document),
             )
             found, _ = GEN.check(root, expect="generated")
@@ -312,25 +319,26 @@ class GenerateVerificationSourcesTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             write_tree(
-                root, document, manifest_template(document),
+                root,
+                document,
+                manifest_template(document),
                 manifest_source(document),
             )
             rendered = GEN.render_all(root)
-            self.assertEqual(
-                manifest_source(document), rendered[MANIFEST_RELPATH]
-            )
+            self.assertEqual(manifest_source(document), rendered[MANIFEST_RELPATH])
 
     def test_extract_round_trip(self):
         document = record()
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             write_tree(
-                root, document, None, manifest_source(document),
+                root,
+                document,
+                None,
+                manifest_source(document),
             )
             self.assertEqual(0, GEN.extract(root))
-            template = (
-                root / GEN.TEMPLATE_ROOT / MANIFEST_RELPATH
-            ).read_text()
+            template = (root / GEN.TEMPLATE_ROOT / MANIFEST_RELPATH).read_text()
             self.assertIn("${record:%s:verificationId}" % RECORD_NAME, template)
             self.assert_clean(root, equivalent=1)
 
@@ -344,8 +352,10 @@ class AliasVocabularyGenerationTest(unittest.TestCase):
         self.root = Path(self.directory.name)
         self.document = record()
         write_tree(
-            self.root, self.document,
-            manifest_template(self.document), manifest_source(self.document),
+            self.root,
+            self.document,
+            manifest_template(self.document),
+            manifest_source(self.document),
             aliases=FIXTURE_ALIASES,
         )
 
@@ -354,34 +364,41 @@ class AliasVocabularyGenerationTest(unittest.TestCase):
 
     def test_one_constant_per_record_alias_plus_the_rollup(self):
         rendered = self.rendered()
-        self.assertIn(
-            'public static final String ALPHA = "cubism.fixture.alpha";', rendered)
-        self.assertIn(
-            'public static final String BETA = "cubism.fixture.beta";', rendered)
+        self.assertIn('public static final String ALPHA = "cubism.fixture.alpha";', rendered)
+        self.assertIn('public static final String BETA = "cubism.fixture.beta";', rendered)
         self.assertIn("public static final Set<String> ALL =", rendered)
         self.assertEqual(rendered.count("public static final String "), len(ALIASES))
         self.assertEqual(rendered, self.rendered())
 
     def test_vocabulary_needs_no_authoring_template(self):
         self.assertFalse((self.root / GEN.TEMPLATE_ROOT / FIXTURE_VOCABULARY_RELPATH).exists())
-        self.assertFalse(
-            (self.root / GEN.SOURCE_ROOT / FIXTURE_VOCABULARY_RELPATH).exists())
+        self.assertFalse((self.root / GEN.SOURCE_ROOT / FIXTURE_VOCABULARY_RELPATH).exists())
         self.assertIn("FixtureAliases", self.rendered())
 
     def test_colliding_constant_names_fail_closed(self):
         # Both spellings upper-snake to ``AL_PHA``, so one alias would be unreachable from Java.
         for index, alias in enumerate(("cubism.fixture.al-pha", "cubism.fixture.al.pha")):
-            self.document["selectors"].append({
-                "mappingId": "m.collision.%d" % index, "alias": alias, "kind": "method",
-                "status": "VERIFIED_STATIC"})
+            self.document["selectors"].append(
+                {
+                    "mappingId": "m.collision.%d" % index,
+                    "alias": alias,
+                    "kind": "method",
+                    "status": "VERIFIED_STATIC",
+                }
+            )
         (self.root / GEN.VERIFICATION_DIR / RECORD_NAME).write_text(json.dumps(self.document))
         with self.assertRaisesRegex(GEN.GenerationError, "both derive the constant name"):
             GEN.render_all(self.root)
 
     def test_alias_outside_the_declared_prefix_fails_closed(self):
-        self.document["selectors"].append({
-            "mappingId": "m.other", "alias": "cubism.other.alpha", "kind": "method",
-            "status": "VERIFIED_STATIC"})
+        self.document["selectors"].append(
+            {
+                "mappingId": "m.other",
+                "alias": "cubism.other.alpha",
+                "kind": "method",
+                "status": "VERIFIED_STATIC",
+            }
+        )
         (self.root / GEN.VERIFICATION_DIR / RECORD_NAME).write_text(json.dumps(self.document))
         with self.assertRaisesRegex(GEN.GenerationError, "must belong to exactly one of"):
             GEN.render_all(self.root)
@@ -412,11 +429,11 @@ class ModelUpdateTargetGenerationTest(unittest.TestCase):
         self.source = self.root / GEN.MODEL_UPDATE_SOURCE
         self.source.parent.mkdir(parents=True)
         self.document = json.loads((GEN.ROOT / GEN.MODEL_UPDATE_SOURCE).read_text())
-        releases = Path('compatibility/cubism/reviewed-releases.json')
+        releases = Path("compatibility/cubism/reviewed-releases.json")
         (self.root / releases).parent.mkdir(parents=True)
         (self.root / releases).write_bytes((GEN.ROOT / releases).read_bytes())
-        for family in ('model-update-skip', 'incremental-update'):
-            pin = GEN.MODEL_UPDATE_PINS / (family + '.json')
+        for family in ("model-update-skip", "incremental-update"):
+            pin = GEN.MODEL_UPDATE_PINS / (family + ".json")
             (self.root / pin).parent.mkdir(parents=True, exist_ok=True)
             (self.root / pin).write_bytes((GEN.ROOT / pin).read_bytes())
         self.write()
@@ -431,18 +448,18 @@ class ModelUpdateTargetGenerationTest(unittest.TestCase):
 
     def test_deterministic_and_covered_in_registry_order(self):
         first = GEN.render_model_update_targets(self.root)
-        self.document['targets'].reverse()
-        self.document['profiles'] = dict(reversed(list(self.document['profiles'].items())))
+        self.document["targets"].reverse()
+        self.document["profiles"] = dict(reversed(list(self.document["profiles"].items())))
         self.write()
         self.assertEqual(first, GEN.render_model_update_targets(self.root))
         source = first[GEN.MODEL_UPDATE_TARGET]
-        self.assertEqual(len(self.document['targets']), source.count('new Row('))
-        self.assertIn('ReviewedHostArtifacts.CUBISM_5_0_00', source)
-        self.assertLess(source.index('CUBISM_5_0_00'), source.index('CUBISM_5_3_04'))
+        self.assertEqual(len(self.document["targets"]), source.count("new Row("))
+        self.assertIn("ReviewedHostArtifacts.CUBISM_5_0_00", source)
+        self.assertLess(source.index("CUBISM_5_0_00"), source.index("CUBISM_5_3_04"))
 
     def test_missing_version(self):
-        self.document['targets'].pop(0)
-        self.fail('missing/unknown reviewed versions')
+        self.document["targets"].pop(0)
+        self.fail("missing/unknown reviewed versions")
 
     def test_missing_authoring(self):
         self.source.unlink()
@@ -450,60 +467,66 @@ class ModelUpdateTargetGenerationTest(unittest.TestCase):
             GEN.render_model_update_targets(self.root)
 
     def test_duplicate_and_conflicting_versions(self):
-        for profile in ('p1', 'p2'):
+        for profile in ("p1", "p2"):
             with self.subTest(profile=profile):
-                self.document['targets'].append({'version': '5.0.00', 'profile': profile})
-                self.fail('duplicate/conflicting')
-                self.document['targets'].pop()
+                self.document["targets"].append({"version": "5.0.00", "profile": profile})
+                self.fail("duplicate/conflicting")
+                self.document["targets"].pop()
 
     def test_unknown_version_and_profile(self):
-        self.document['targets'].append({'version': '5.3.99', 'profile': 'p1'})
-        self.fail('missing/unknown reviewed versions')
-        self.document['targets'].pop()
-        self.document['targets'][0]['profile'] = 'unknown'
-        self.fail('unknown profile')
+        self.document["targets"].append({"version": "5.3.99", "profile": "p1"})
+        self.fail("missing/unknown reviewed versions")
+        self.document["targets"].pop()
+        self.document["targets"][0]["profile"] = "unknown"
+        self.fail("unknown profile")
 
     def test_invalid_descriptor_and_unknown_placeholder(self):
-        for suffix in ('garbage', '${unknown}'):
+        for suffix in ("garbage", "${unknown}"):
             with self.subTest(suffix=suffix):
-                original = self.document['entryDescriptor']
-                self.document['entryDescriptor'] += suffix
-                self.fail('invalid method descriptor')
-                self.document['entryDescriptor'] = original
+                original = self.document["entryDescriptor"]
+                self.document["entryDescriptor"] += suffix
+                self.fail("invalid method descriptor")
+                self.document["entryDescriptor"] = original
 
     def test_descriptor_cannot_diverge_from_shared_context(self):
-        self.document['entryDescriptor'] = self.document['entryDescriptor'].replace('${updateContext}', 'wrong/Context')
-        self.fail('must reference shared context')
+        self.document["entryDescriptor"] = self.document["entryDescriptor"].replace(
+            "${updateContext}", "wrong/Context"
+        )
+        self.fail("must reference shared context")
 
     def test_duplicate_json_keys(self):
-        self.source.write_text(self.source.read_text().replace('"profiles":', '"format":"conflict", "profiles":'))
-        with self.assertRaisesRegex(GEN.GenerationError, 'duplicate JSON key'):
+        self.source.write_text(
+            self.source.read_text().replace('"profiles":', '"format":"conflict", "profiles":')
+        )
+        with self.assertRaisesRegex(GEN.GenerationError, "duplicate JSON key"):
             GEN.render_model_update_targets(self.root)
 
     def test_invalid_class_flag_schema_and_unused_profile(self):
-        profile = self.document['profiles']['p1']
-        for field, value, error in [('updater', 'bad;class', 'invalid class name'),
-                                    ('conflictPolygonFlag', 'false', 'must be booleans'),
-                                    ('extra', True, 'profile fields')]:
+        profile = self.document["profiles"]["p1"]
+        for field, value, error in [
+            ("updater", "bad;class", "invalid class name"),
+            ("conflictPolygonFlag", "false", "must be booleans"),
+            ("extra", True, "profile fields"),
+        ]:
             with self.subTest(field=field):
                 original = dict(profile)
                 profile[field] = value
                 self.fail(error)
                 profile.clear()
                 profile.update(original)
-        self.document['profiles']['unused'] = dict(profile)
-        self.fail('unused profiles')
+        self.document["profiles"]["unused"] = dict(profile)
+        self.fail("unused profiles")
 
     def test_unknown_symbol_reference(self):
-        self.document['profiles']['p1']['updater'] = 'com/live2d/cubism/view/unknown'
-        self.fail('unknown class pin references')
+        self.document["profiles"]["p1"]["updater"] = "com/live2d/cubism/view/unknown"
+        self.fail("unknown class pin references")
 
     def test_shadow_declarations_fail(self):
         for adapter in GEN.MODEL_UPDATE_ADAPTERS:
-            path = self.root / GEN.SOURCE_ROOT / 'dev/turboism/adapter/cubism' / adapter
+            path = self.root / GEN.SOURCE_ROOT / "dev/turboism/adapter/cubism" / adapter
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text('new ModelUpdateSkipTarget(ReviewedHostArtifacts.CUBISM_5_0_00);')
-            with self.assertRaisesRegex(GEN.GenerationError, 'shadow table|consume generated rows'):
+            path.write_text("new ModelUpdateSkipTarget(ReviewedHostArtifacts.CUBISM_5_0_00);")
+            with self.assertRaisesRegex(GEN.GenerationError, "shadow table|consume generated rows"):
                 GEN.render_model_update_targets(self.root)
             path.unlink()
 

@@ -34,7 +34,9 @@ def run_gate(*extra: str) -> subprocess.CompletedProcess:
     )
 
 
-def check(name: str, result: subprocess.CompletedProcess, expect_success: bool, expect_text: str) -> bool:
+def check(
+    name: str, result: subprocess.CompletedProcess, expect_success: bool, expect_text: str
+) -> bool:
     combined = result.stdout + result.stderr
     if expect_success:
         ok = result.returncode == 0
@@ -45,7 +47,10 @@ def check(name: str, result: subprocess.CompletedProcess, expect_success: bool, 
     if ok and expect_text not in combined:
         ok = False
         detail = f"expected output containing {expect_text!r}"
-    print(f"{'ok' if ok else 'FAIL'}: {name}" + ("" if ok else f" ({detail}, exit {result.returncode})"))
+    print(
+        f"{'ok' if ok else 'FAIL'}: {name}"
+        + ("" if ok else f" ({detail}, exit {result.returncode})")
+    )
     if not ok:
         print(combined[-2000:], file=sys.stderr)
     return ok
@@ -56,15 +61,27 @@ def main() -> int:
     with tempfile.TemporaryDirectory(prefix="turboism-plugin-sections-selftest-") as temp:
         work = Path(temp)
 
-        results.append(check("current tracked artifact is up to date", run_gate(), True, "matches a fresh regeneration"))
+        results.append(
+            check(
+                "current tracked artifact is up to date",
+                run_gate(),
+                True,
+                "matches a fresh regeneration",
+            )
+        )
 
         stale = work / "stale.nsh"
         text = NSH.read_text(encoding="utf-8-sig")
         if "0.68.1" not in text:
-            print("FAIL: fixture precondition: expected framework version in tracked artifact", file=sys.stderr)
+            print(
+                "FAIL: fixture precondition: expected framework version in tracked artifact",
+                file=sys.stderr,
+            )
             return 1
         stale.write_text(text.replace("0.68.1", "0.68.0"), encoding="utf-8-sig")
-        results.append(check("stale version is rejected", run_gate("--nsh", str(stale)), False, "is stale"))
+        results.append(
+            check("stale version is rejected", run_gate("--nsh", str(stale)), False, "is stale")
+        )
 
         pruned = work / "pruned.nsh"
         marker = 'File "/oname=acp.jar"'
@@ -73,7 +90,14 @@ def main() -> int:
             print("FAIL: fixture precondition: expected an acp payload line", file=sys.stderr)
             return 1
         pruned.write_text("\n".join(lines) + "\n", encoding="utf-8-sig")
-        results.append(check("dropped plugin payload is rejected", run_gate("--nsh", str(pruned)), False, "is stale"))
+        results.append(
+            check(
+                "dropped plugin payload is rejected",
+                run_gate("--nsh", str(pruned)),
+                False,
+                "is stale",
+            )
+        )
 
         no_generator = work / "assemble-release.sh"
         no_generator.write_text(

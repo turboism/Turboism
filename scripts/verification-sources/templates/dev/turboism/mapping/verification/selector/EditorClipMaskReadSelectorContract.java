@@ -15,11 +15,9 @@ public final class EditorClipMaskReadSelectorContract {
     public static final String CAPABILITY_ID = "cubism.editor-model.art-mesh-clip-mask.read";
 
     public static final Set<String> REQUIRED_ALIASES = Set.of(
-        "cubism.editor-model.art-mesh-source.clip-guid-list",
-        "cubism.editor-model.guid.value",
-        "cubism.editor-model.art-mesh-source.inverted-mask"
-    );
+            "cubism.editor-model.art-mesh-source.clip-guid-list",
+            "cubism.editor-model.guid.value",
+            "cubism.editor-model.art-mesh-source.inverted-mask");
 
-    private EditorClipMaskReadSelectorContract() {
-    }
+    private EditorClipMaskReadSelectorContract() {}
 }

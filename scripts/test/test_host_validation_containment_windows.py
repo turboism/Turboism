@@ -15,6 +15,7 @@ states which contract it proves on which host class:
 
 Nothing here launches Cubism, Atlas or the queue worker.
 """
+
 from __future__ import annotations
 
 import importlib.util
@@ -74,8 +75,15 @@ class ImportContractTest(unittest.TestCase):
     def test_imported_modules_expose_their_platform_neutral_surface(self) -> None:
         for module in (common, display, containment):
             self.assertIsNotNone(module, "module failed to import")
-        for name in ("account_root", "private_directory", "atomic_json", "process_identity",
-                     "identity_alive", "FileLock", "storage_lock"):
+        for name in (
+            "account_root",
+            "private_directory",
+            "atomic_json",
+            "process_identity",
+            "identity_alive",
+            "FileLock",
+            "storage_lock",
+        ):
             self.assertTrue(callable(getattr(common, name)), f"hvq.common.{name} is missing")
         for name in ("wake", "external_sessions", "scope_identity", "snapshot_module"):
             self.assertTrue(callable(getattr(display, name)), f"hvq.display.{name} is missing")
@@ -113,8 +121,11 @@ class AccountAndIdentityTest(unittest.TestCase):
             else:
                 os.environ["HOME"] = saved
         if common.pwd is not None and hasattr(os, "getuid"):
-            self.assertEqual(root, Path(common.pwd.getpwuid(os.getuid()).pw_dir)
-                             / ".local/state/turboism/host-validation")
+            self.assertEqual(
+                root,
+                Path(common.pwd.getpwuid(os.getuid()).pw_dir)
+                / ".local/state/turboism/host-validation",
+            )
         else:
             self.assertEqual(root, Path.home() / ".local/state/turboism/host-validation")
 
@@ -131,16 +142,19 @@ class AccountAndIdentityTest(unittest.TestCase):
         assert current is not None
         self.assertEqual(current["pid"], os.getpid())
         self.assertTrue(common.identity_alive(current))
-        self.assertFalse(common.identity_alive({**current, "startTicks": current["startTicks"] + 1}))
+        self.assertFalse(
+            common.identity_alive({**current, "startTicks": current["startTicks"] + 1})
+        )
         self.assertFalse(common.identity_alive({**current, "bootId": "some-other-boot"}))
         if WINDOWS_HOST:
             self.assertEqual(current["bootId"], "windows")
         else:
-            self.assertEqual(current["bootId"],
-                             Path("/proc/sys/kernel/random/boot_id").read_text().strip())
+            self.assertEqual(
+                current["bootId"], Path("/proc/sys/kernel/random/boot_id").read_text().strip()
+            )
 
     def test_missing_process_has_no_identity(self) -> None:
-        self.assertIsNone(common.process_identity(2 ** 22 + 12345))
+        self.assertIsNone(common.process_identity(2**22 + 12345))
 
 
 class PrivateStorageTest(unittest.TestCase):
@@ -153,8 +167,10 @@ class PrivateStorageTest(unittest.TestCase):
             if POSIX_HOST:
                 self.assertEqual(0, root.stat().st_mode & 0o077)
             common.atomic_json(root / "record.json", {"schemaVersion": 1, "z": [1, 2]})
-            self.assertEqual({"schemaVersion": 1, "z": [1, 2]},
-                             json.loads((root / "record.json").read_text(encoding="utf-8")))
+            self.assertEqual(
+                {"schemaVersion": 1, "z": [1, 2]},
+                json.loads((root / "record.json").read_text(encoding="utf-8")),
+            )
             self.assertEqual([], sorted(p.name for p in root.iterdir() if p.name.startswith(".")))
 
     def test_admission_lock_rejects_a_second_owner(self) -> None:
@@ -194,8 +210,10 @@ class DisplaySessionTest(unittest.TestCase):
 
     def test_wake_is_a_harmless_hint_on_every_host(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
+
             class _Store:
                 root = Path(raw)
+
             display.wake(_Store)  # No listener exists; durable state wins.
 
     def test_external_sessions_honours_a_synthetic_proc_root(self) -> None:
@@ -232,7 +250,9 @@ class ContainmentSeamTest(unittest.TestCase):
 
     def test_backend_selection_matches_the_host(self) -> None:
         supported = containment._windows_containment_supported()
-        self.assertEqual(supported, WINDOWS_HOST and containment._CGROUP_ROOT == Path("/sys/fs/cgroup"))
+        self.assertEqual(
+            supported, WINDOWS_HOST and containment._CGROUP_ROOT == Path("/sys/fs/cgroup")
+        )
         self.assertEqual(containment._CGROUP_ROOT, Path("/sys/fs/cgroup"))
 
     def test_prepare_directory_and_atomic_record(self) -> None:
@@ -240,23 +260,41 @@ class ContainmentSeamTest(unittest.TestCase):
             directory = containment._prepare_directory(Path(raw) / "job")
             self.assertTrue(directory.is_dir())
             containment._atomic_write_json(directory / "containment.json", IDENTITY)
-            self.assertEqual(IDENTITY, json.loads(
-                (directory / "containment.json").read_text(encoding="utf-8")))
+            self.assertEqual(
+                IDENTITY, json.loads((directory / "containment.json").read_text(encoding="utf-8"))
+            )
             with self.assertRaises(ValueError):
                 containment._prepare_directory(directory / ".." / "job")
 
     def test_start_rejects_invalid_input_before_any_host_side_effect(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             with self.assertRaises(ValueError):
-                containment.start([], directory=Path(raw), environment={}, admission_fd=0,
-                                  identity=IDENTITY, output=sys.stdout.buffer)
+                containment.start(
+                    [],
+                    directory=Path(raw),
+                    environment={},
+                    admission_fd=0,
+                    identity=IDENTITY,
+                    output=sys.stdout.buffer,
+                )
             with self.assertRaises(ValueError):
-                containment.start(["/bin/true"], directory=Path(raw), environment={},
-                                  admission_fd=-1, identity=IDENTITY, output=sys.stdout.buffer)
+                containment.start(
+                    ["/bin/true"],
+                    directory=Path(raw),
+                    environment={},
+                    admission_fd=-1,
+                    identity=IDENTITY,
+                    output=sys.stdout.buffer,
+                )
             with self.assertRaises(ValueError):
-                containment.start(["/bin/true"], directory=Path(raw), environment={},
-                                  admission_fd=0, identity={"jobId": "only"},
-                                  output=sys.stdout.buffer)
+                containment.start(
+                    ["/bin/true"],
+                    directory=Path(raw),
+                    environment={},
+                    admission_fd=0,
+                    identity={"jobId": "only"},
+                    output=sys.stdout.buffer,
+                )
 
     @unittest.skipUnless(POSIX_HOST, "BLOCKED: POSIX ownership and mode bits required")
     def test_posix_private_directory_requires_private_mode(self) -> None:
@@ -285,8 +323,9 @@ class WindowsJobContainmentTest(unittest.TestCase):
             directory = containment._prepare_directory(root / "job")
             marker = root / "grandchild.pid"
             admission = os.open(root / "admission.lock", os.O_RDWR | os.O_CREAT, 0o600)
-            environment = {key: os.environ[key] for key in ("PATH", "SYSTEMROOT", "TEMP")
-                           if key in os.environ}
+            environment = {
+                key: os.environ[key] for key in ("PATH", "SYSTEMROOT", "TEMP") if key in os.environ
+            }
             contained = None
             try:
                 with (directory / "runner.log").open("wb") as output:
@@ -304,7 +343,9 @@ class WindowsJobContainmentTest(unittest.TestCase):
                     grandchild_identity = common.process_identity(grandchild)
                     self.assertIsNotNone(grandchild_identity)
                     self.assertTrue(common.identity_alive(grandchild_identity))
-                    record = json.loads((directory / "containment.json").read_text(encoding="utf-8"))
+                    record = json.loads(
+                        (directory / "containment.json").read_text(encoding="utf-8")
+                    )
                     self.assertEqual(record["state"], "BOUND")
                     self.assertEqual(record["backend"], "windows-job")
                     self.assertEqual(record["schemaVersion"], 1)
@@ -321,9 +362,10 @@ class WindowsJobContainmentTest(unittest.TestCase):
                 self.assertTrue(proof["kernelProof"]["originalJobBound"])
                 self.assertEqual(proof["kernelProof"]["jobActiveProcesses"], 0)
                 self.assertEqual(proof["kernelProof"]["finalReading"]["populated"], 0)
-                self.assertTrue(_wait_for(
-                    lambda: common.process_identity(grandchild) is None),
-                    "contained descendant survived job cleanup")
+                self.assertTrue(
+                    _wait_for(lambda: common.process_identity(grandchild) is None),
+                    "contained descendant survived job cleanup",
+                )
                 persisted = json.loads((directory / "containment.json").read_text(encoding="utf-8"))
                 self.assertEqual(persisted["state"], "FINISHED")
                 self.assertEqual(persisted["cleanup"], "safe")

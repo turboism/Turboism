@@ -8,6 +8,7 @@ Validates every JSON table under
 ``dev.turboism.adapter.cubism.optimization.OptimizationHostNames`` from
 ``optimization-host-names.json``.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -78,7 +79,9 @@ def validate_all_tables(repo_root: Path) -> list[Path]:
             errors.append(f"{rel}: {exc}")
     if errors:
         detail = "\n  ".join(errors)
-        raise HostTableSchemaError(f"host table schema v2 validation failed ({len(errors)} error(s)):\n  {detail}")
+        raise HostTableSchemaError(
+            f"host table schema v2 validation failed ({len(errors)} error(s)):\n  {detail}"
+        )
     return paths
 
 
@@ -165,29 +168,35 @@ def render_optimization_host_names(repo_root: Path) -> str:
                     f"{OPTIMIZATION_HOST_NAMES_REL}: constant '{const_name}' for key '{key}' is invalid"
                 )
             if const_name in seen_constants:
-                raise HostTableSchemaError(f"duplicate generated constant '{const_name}' for key '{key}'")
+                raise HostTableSchemaError(
+                    f"duplicate generated constant '{const_name}' for key '{key}'"
+                )
             seen_constants.add(const_name)
-            lines.append(f'    public static final String {const_name} = TargetClassTable.baselineValue(TABLE, "{key}");')
+            lines.append(
+                f'    public static final String {const_name} = TargetClassTable.baselineValue(TABLE, "{key}");'
+            )
 
-    lines.extend([
-        "",
-        "    private static Set<String> distinctValues(final String id) {",
-        "        final List<String> versions = new ArrayList<>(TargetClassTable.load(TABLE).keySet());",
-        "        Collections.reverse(versions);",
-        "        final Set<String> ordered = new LinkedHashSet<>();",
-        "        for (final String version : versions) {",
-        "            final String value = TargetClassTable.values(TABLE, version).get(id);",
-        "            if (value != null) {",
-        "                ordered.add(value);",
-        "            }",
-        "        }",
-        "        return Collections.unmodifiableSet(ordered);",
-        "    }",
-        "",
-        "    private OptimizationHostNames() {}",
-        "}",
-        "",
-    ])
+    lines.extend(
+        [
+            "",
+            "    private static Set<String> distinctValues(final String id) {",
+            "        final List<String> versions = new ArrayList<>(TargetClassTable.load(TABLE).keySet());",
+            "        Collections.reverse(versions);",
+            "        final Set<String> ordered = new LinkedHashSet<>();",
+            "        for (final String version : versions) {",
+            "            final String value = TargetClassTable.values(TABLE, version).get(id);",
+            "            if (value != null) {",
+            "                ordered.add(value);",
+            "            }",
+            "        }",
+            "        return Collections.unmodifiableSet(ordered);",
+            "    }",
+            "",
+            "    private OptimizationHostNames() {}",
+            "}",
+            "",
+        ]
+    )
     return "\n".join(lines)
 
 
@@ -302,21 +311,29 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("repo_root", type=Path, help="Repository root directory")
     subparsers = parser.add_subparsers(dest="command", required=True)
 
-    subparsers.add_parser("validate", help="Validate all host mapping JSON tables against schema v2")
+    subparsers.add_parser(
+        "validate", help="Validate all host mapping JSON tables against schema v2"
+    )
 
     render_parser = subparsers.add_parser(
         "render",
         help="Validate all host mapping JSON tables and generate OptimizationHostNames.java and HostTableVersions.java",
     )
-    render_parser.add_argument("--out", type=Path, required=True, help="Generated Java source root directory")
+    render_parser.add_argument(
+        "--out", type=Path, required=True, help="Generated Java source root directory"
+    )
 
     args = parser.parse_args(argv)
     repo_root = args.repo_root.resolve()
     try:
         paths = validate_all_tables(repo_root)
         if args.command == "render":
-            _write_if_changed(args.out / GENERATED_CLASS_REL, render_optimization_host_names(repo_root))
-            _write_if_changed(args.out / GENERATED_VERSIONS_CLASS_REL, render_host_table_versions(repo_root))
+            _write_if_changed(
+                args.out / GENERATED_CLASS_REL, render_optimization_host_names(repo_root)
+            )
+            _write_if_changed(
+                args.out / GENERATED_VERSIONS_CLASS_REL, render_host_table_versions(repo_root)
+            )
         print(f"Validated {len(paths)} host mapping tables against schema v2.")
         return 0
     except HostTableSchemaError as exc:

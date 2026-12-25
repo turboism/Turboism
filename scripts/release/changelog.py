@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """CLI for structured changelog sync, validation, single-release inspection, and range queries."""
+
 from __future__ import annotations
 
 import argparse
@@ -122,7 +123,9 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
 
     sub.add_parser("sync", help="rebuild distribution/changelog.json from docs/*/CHANGELOG.md")
-    sub.add_parser("check", help="validate distribution/changelog.json and check for markdown drift")
+    sub.add_parser(
+        "check", help="validate distribution/changelog.json and check for markdown drift"
+    )
 
     versions_cmd = sub.add_parser("versions", help="list available release versions")
     versions_cmd.add_argument("--format", choices=("text", "json"), default="text")
@@ -132,7 +135,9 @@ def build_parser() -> argparse.ArgumentParser:
     show_cmd.add_argument("--lang", choices=structured.LOCALES, default=structured.DEFAULT_LOCALE)
     show_cmd.add_argument("--format", choices=("markdown", "json"), default="markdown")
 
-    diff_cmd = sub.add_parser("diff", help="query structured changes between two versions (from, to]")
+    diff_cmd = sub.add_parser(
+        "diff", help="query structured changes between two versions (from, to]"
+    )
     diff_cmd.add_argument("from_version", help="exclusive base version (e.g. 0.70.1)")
     diff_cmd.add_argument("to_version", help="inclusive target version (e.g. 0.70.3 or Unreleased)")
     diff_cmd.add_argument("--lang", choices=structured.LOCALES, default=structured.DEFAULT_LOCALE)

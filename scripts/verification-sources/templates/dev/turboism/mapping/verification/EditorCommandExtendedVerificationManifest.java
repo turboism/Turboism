@@ -13,199 +13,218 @@ import java.util.Set;
 public final class EditorCommandExtendedVerificationManifest {
 
     /** Cubism version reported for the reviewed 5.0.00 artifact. */
-    public static final String CUBISM_VERSION_5_0_00 = "${record:cubism-5.0.00-editor-command-extended.json:cubismVersion}";
+    public static final String CUBISM_VERSION_5_0_00 =
+            "${record:cubism-5.0.00-editor-command-extended.json:cubismVersion}";
     /** Cubism version reported for the reviewed 5.0.01 artifact. */
-    public static final String CUBISM_VERSION_5_0_01 = "${record:cubism-5.0.01-editor-command-extended.json:cubismVersion}";
+    public static final String CUBISM_VERSION_5_0_01 =
+            "${record:cubism-5.0.01-editor-command-extended.json:cubismVersion}";
     /** Cubism version reported for the reviewed 5.0.02 artifact. */
-    public static final String CUBISM_VERSION_5_0_02 = "${record:cubism-5.0.02-editor-command-extended.json:cubismVersion}";
+    public static final String CUBISM_VERSION_5_0_02 =
+            "${record:cubism-5.0.02-editor-command-extended.json:cubismVersion}";
     /** Cubism version reported for the reviewed 5.0.03 artifact. */
-    public static final String CUBISM_VERSION_5_0_03 = "${record:cubism-5.0.03-editor-command-extended.json:cubismVersion}";
+    public static final String CUBISM_VERSION_5_0_03 =
+            "${record:cubism-5.0.03-editor-command-extended.json:cubismVersion}";
     /** Cubism version reported for the reviewed 5.0.04 artifact. */
-    public static final String CUBISM_VERSION_5_0_04 = "${record:cubism-5.0.04-editor-command-extended.json:cubismVersion}";
+    public static final String CUBISM_VERSION_5_0_04 =
+            "${record:cubism-5.0.04-editor-command-extended.json:cubismVersion}";
     /** Cubism version reported for the reviewed 5.0.05 artifact. */
-    public static final String CUBISM_VERSION_5_0_05 = "${record:cubism-5.0.05-editor-command-extended.json:cubismVersion}";
+    public static final String CUBISM_VERSION_5_0_05 =
+            "${record:cubism-5.0.05-editor-command-extended.json:cubismVersion}";
     /** Cubism version reported for the reviewed 5.0.06 artifact. */
-    public static final String CUBISM_VERSION_5_0_06 = "${record:cubism-5.0.06-editor-command-extended.json:cubismVersion}";
+    public static final String CUBISM_VERSION_5_0_06 =
+            "${record:cubism-5.0.06-editor-command-extended.json:cubismVersion}";
     /** Cubism version reported for the reviewed 5.1.00 artifact. */
-    public static final String CUBISM_VERSION_5_1_00 = "${record:cubism-5.1.00-editor-command-extended.json:cubismVersion}";
+    public static final String CUBISM_VERSION_5_1_00 =
+            "${record:cubism-5.1.00-editor-command-extended.json:cubismVersion}";
     /** Cubism version reported for the reviewed 5.1.01 artifact. */
-    public static final String CUBISM_VERSION_5_1_01 = "${record:cubism-5.1.01-editor-command-extended.json:cubismVersion}";
+    public static final String CUBISM_VERSION_5_1_01 =
+            "${record:cubism-5.1.01-editor-command-extended.json:cubismVersion}";
     /** Cubism version reported for the reviewed 5.1.02 artifact. */
-    public static final String CUBISM_VERSION_5_1_02 = "${record:cubism-5.1.02-editor-command-extended.json:cubismVersion}";
+    public static final String CUBISM_VERSION_5_1_02 =
+            "${record:cubism-5.1.02-editor-command-extended.json:cubismVersion}";
     /** Cubism version reported for the reviewed 5.1.03 artifact. */
-    public static final String CUBISM_VERSION_5_1_03 = "${record:cubism-5.1.03-editor-command-extended.json:cubismVersion}";
+    public static final String CUBISM_VERSION_5_1_03 =
+            "${record:cubism-5.1.03-editor-command-extended.json:cubismVersion}";
     /** Cubism version reported for the reviewed 5.2.00 artifact. */
-    public static final String CUBISM_VERSION_5_2_00 = "${record:cubism-5.2.00-editor-command-extended.json:cubismVersion}";
+    public static final String CUBISM_VERSION_5_2_00 =
+            "${record:cubism-5.2.00-editor-command-extended.json:cubismVersion}";
     /** Cubism version reported for the reviewed 5.2.01 artifact. */
-    public static final String CUBISM_VERSION_5_2_01 = "${record:cubism-5.2.01-editor-command-extended.json:cubismVersion}";
+    public static final String CUBISM_VERSION_5_2_01 =
+            "${record:cubism-5.2.01-editor-command-extended.json:cubismVersion}";
     /** Cubism version reported for the reviewed 5.2.02 artifact. */
-    public static final String CUBISM_VERSION_5_2_02 = "${record:cubism-5.2.02-editor-command-extended.json:cubismVersion}";
+    public static final String CUBISM_VERSION_5_2_02 =
+            "${record:cubism-5.2.02-editor-command-extended.json:cubismVersion}";
     /** Cubism version reported for the reviewed 5.2.03 artifact. */
-    public static final String CUBISM_VERSION_5_2_03 = "${record:cubism-5.2.03-editor-command-extended.json:cubismVersion}";
+    public static final String CUBISM_VERSION_5_2_03 =
+            "${record:cubism-5.2.03-editor-command-extended.json:cubismVersion}";
     /** Cubism version reported for the reviewed 5.3.00 artifact. */
-    public static final String CUBISM_VERSION_5_3_00 = "${record:cubism-5.3.00-editor-command-extended.json:cubismVersion}";
+    public static final String CUBISM_VERSION_5_3_00 =
+            "${record:cubism-5.3.00-editor-command-extended.json:cubismVersion}";
     /** Cubism version reported for the reviewed 5.3.01 artifact. */
-    public static final String CUBISM_VERSION_5_3_01 = "${record:cubism-5.3.01-editor-command-extended.json:cubismVersion}";
+    public static final String CUBISM_VERSION_5_3_01 =
+            "${record:cubism-5.3.01-editor-command-extended.json:cubismVersion}";
     /** Cubism version reported for the reviewed 5.3.02 artifact. */
-    public static final String CUBISM_VERSION_5_3_02 = "${record:cubism-5.3.02-editor-command-extended.json:cubismVersion}";
+    public static final String CUBISM_VERSION_5_3_02 =
+            "${record:cubism-5.3.02-editor-command-extended.json:cubismVersion}";
     /** Cubism version reported for the reviewed 5.3.03 artifact. */
-    public static final String CUBISM_VERSION_5_3_03 = "${record:cubism-5.3.03-editor-command-extended.json:cubismVersion}";
+    public static final String CUBISM_VERSION_5_3_03 =
+            "${record:cubism-5.3.03-editor-command-extended.json:cubismVersion}";
     /** Cubism version reported for the reviewed 5.3.04 artifact. */
-    public static final String CUBISM_VERSION_5_3_04 = "${record:cubism-5.3.04-editor-command-extended.json:cubismVersion}";
+    public static final String CUBISM_VERSION_5_3_04 =
+            "${record:cubism-5.3.04-editor-command-extended.json:cubismVersion}";
     /** Cubism version reported for the reviewed 5.3.05 artifact. */
-    public static final String CUBISM_VERSION_5_3_05 = "${record:cubism-5.3.05-editor-command-extended.json:cubismVersion}";
+    public static final String CUBISM_VERSION_5_3_05 =
+            "${record:cubism-5.3.05-editor-command-extended.json:cubismVersion}";
 
     /** Reviewed record admitted for exact Cubism 5.0.00. */
     public static final ReviewedSliceRecord RECORD_5_0_00 = new ReviewedSliceRecord(
-        ReviewedHostArtifacts.CUBISM_5_0_00,
-        "${record:cubism-5.0.00-editor-command-extended.json:verificationId}",
-        CUBISM_VERSION_5_0_00,
-        "${record:cubism-5.0.00-editor-command-extended.json:profileId}"
-    );
+            ReviewedHostArtifacts.CUBISM_5_0_00,
+            "${record:cubism-5.0.00-editor-command-extended.json:verificationId}",
+            CUBISM_VERSION_5_0_00,
+            "${record:cubism-5.0.00-editor-command-extended.json:profileId}");
     /** Reviewed record admitted for exact Cubism 5.0.01. */
     public static final ReviewedSliceRecord RECORD_5_0_01 = new ReviewedSliceRecord(
-        ReviewedHostArtifacts.CUBISM_5_0_01,
-        "${record:cubism-5.0.01-editor-command-extended.json:verificationId}",
-        CUBISM_VERSION_5_0_01,
-        "${record:cubism-5.0.01-editor-command-extended.json:profileId}"
-    );
+            ReviewedHostArtifacts.CUBISM_5_0_01,
+            "${record:cubism-5.0.01-editor-command-extended.json:verificationId}",
+            CUBISM_VERSION_5_0_01,
+            "${record:cubism-5.0.01-editor-command-extended.json:profileId}");
     /** Reviewed record admitted for exact Cubism 5.0.02. */
     public static final ReviewedSliceRecord RECORD_5_0_02 = new ReviewedSliceRecord(
-        ReviewedHostArtifacts.CUBISM_5_0_02,
-        "${record:cubism-5.0.02-editor-command-extended.json:verificationId}",
-        CUBISM_VERSION_5_0_02,
-        "${record:cubism-5.0.02-editor-command-extended.json:profileId}"
-    );
+            ReviewedHostArtifacts.CUBISM_5_0_02,
+            "${record:cubism-5.0.02-editor-command-extended.json:verificationId}",
+            CUBISM_VERSION_5_0_02,
+            "${record:cubism-5.0.02-editor-command-extended.json:profileId}");
     /** Reviewed record admitted for exact Cubism 5.0.03. */
     public static final ReviewedSliceRecord RECORD_5_0_03 = new ReviewedSliceRecord(
-        ReviewedHostArtifacts.CUBISM_5_0_03,
-        "${record:cubism-5.0.03-editor-command-extended.json:verificationId}",
-        CUBISM_VERSION_5_0_03,
-        "${record:cubism-5.0.03-editor-command-extended.json:profileId}"
-    );
+            ReviewedHostArtifacts.CUBISM_5_0_03,
+            "${record:cubism-5.0.03-editor-command-extended.json:verificationId}",
+            CUBISM_VERSION_5_0_03,
+            "${record:cubism-5.0.03-editor-command-extended.json:profileId}");
     /** Reviewed record admitted for exact Cubism 5.0.04. */
     public static final ReviewedSliceRecord RECORD_5_0_04 = new ReviewedSliceRecord(
-        ReviewedHostArtifacts.CUBISM_5_0_04,
-        "${record:cubism-5.0.04-editor-command-extended.json:verificationId}",
-        CUBISM_VERSION_5_0_04,
-        "${record:cubism-5.0.04-editor-command-extended.json:profileId}"
-    );
+            ReviewedHostArtifacts.CUBISM_5_0_04,
+            "${record:cubism-5.0.04-editor-command-extended.json:verificationId}",
+            CUBISM_VERSION_5_0_04,
+            "${record:cubism-5.0.04-editor-command-extended.json:profileId}");
     /** Reviewed record admitted for exact Cubism 5.0.05. */
     public static final ReviewedSliceRecord RECORD_5_0_05 = new ReviewedSliceRecord(
-        ReviewedHostArtifacts.CUBISM_5_0_05,
-        "${record:cubism-5.0.05-editor-command-extended.json:verificationId}",
-        CUBISM_VERSION_5_0_05,
-        "${record:cubism-5.0.05-editor-command-extended.json:profileId}"
-    );
+            ReviewedHostArtifacts.CUBISM_5_0_05,
+            "${record:cubism-5.0.05-editor-command-extended.json:verificationId}",
+            CUBISM_VERSION_5_0_05,
+            "${record:cubism-5.0.05-editor-command-extended.json:profileId}");
     /** Reviewed record admitted for exact Cubism 5.0.06. */
     public static final ReviewedSliceRecord RECORD_5_0_06 = new ReviewedSliceRecord(
-        ReviewedHostArtifacts.CUBISM_5_0_06,
-        "${record:cubism-5.0.06-editor-command-extended.json:verificationId}",
-        CUBISM_VERSION_5_0_06,
-        "${record:cubism-5.0.06-editor-command-extended.json:profileId}"
-    );
+            ReviewedHostArtifacts.CUBISM_5_0_06,
+            "${record:cubism-5.0.06-editor-command-extended.json:verificationId}",
+            CUBISM_VERSION_5_0_06,
+            "${record:cubism-5.0.06-editor-command-extended.json:profileId}");
     /** Reviewed record admitted for exact Cubism 5.1.00. */
     public static final ReviewedSliceRecord RECORD_5_1_00 = new ReviewedSliceRecord(
-        ReviewedHostArtifacts.CUBISM_5_1_00,
-        "${record:cubism-5.1.00-editor-command-extended.json:verificationId}",
-        CUBISM_VERSION_5_1_00,
-        "${record:cubism-5.1.00-editor-command-extended.json:profileId}"
-    );
+            ReviewedHostArtifacts.CUBISM_5_1_00,
+            "${record:cubism-5.1.00-editor-command-extended.json:verificationId}",
+            CUBISM_VERSION_5_1_00,
+            "${record:cubism-5.1.00-editor-command-extended.json:profileId}");
     /** Reviewed record admitted for exact Cubism 5.1.01. */
     public static final ReviewedSliceRecord RECORD_5_1_01 = new ReviewedSliceRecord(
-        ReviewedHostArtifacts.CUBISM_5_1_01,
-        "${record:cubism-5.1.01-editor-command-extended.json:verificationId}",
-        CUBISM_VERSION_5_1_01,
-        "${record:cubism-5.1.01-editor-command-extended.json:profileId}"
-    );
+            ReviewedHostArtifacts.CUBISM_5_1_01,
+            "${record:cubism-5.1.01-editor-command-extended.json:verificationId}",
+            CUBISM_VERSION_5_1_01,
+            "${record:cubism-5.1.01-editor-command-extended.json:profileId}");
     /** Reviewed record admitted for exact Cubism 5.1.02. */
     public static final ReviewedSliceRecord RECORD_5_1_02 = new ReviewedSliceRecord(
-        ReviewedHostArtifacts.CUBISM_5_1_02,
-        "${record:cubism-5.1.02-editor-command-extended.json:verificationId}",
-        CUBISM_VERSION_5_1_02,
-        "${record:cubism-5.1.02-editor-command-extended.json:profileId}"
-    );
+            ReviewedHostArtifacts.CUBISM_5_1_02,
+            "${record:cubism-5.1.02-editor-command-extended.json:verificationId}",
+            CUBISM_VERSION_5_1_02,
+            "${record:cubism-5.1.02-editor-command-extended.json:profileId}");
     /** Reviewed record admitted for exact Cubism 5.1.03. */
     public static final ReviewedSliceRecord RECORD_5_1_03 = new ReviewedSliceRecord(
-        ReviewedHostArtifacts.CUBISM_5_1_03,
-        "${record:cubism-5.1.03-editor-command-extended.json:verificationId}",
-        CUBISM_VERSION_5_1_03,
-        "${record:cubism-5.1.03-editor-command-extended.json:profileId}"
-    );
+            ReviewedHostArtifacts.CUBISM_5_1_03,
+            "${record:cubism-5.1.03-editor-command-extended.json:verificationId}",
+            CUBISM_VERSION_5_1_03,
+            "${record:cubism-5.1.03-editor-command-extended.json:profileId}");
     /** Reviewed record admitted for exact Cubism 5.2.00. */
     public static final ReviewedSliceRecord RECORD_5_2_00 = new ReviewedSliceRecord(
-        ReviewedHostArtifacts.CUBISM_5_2_00,
-        "${record:cubism-5.2.00-editor-command-extended.json:verificationId}",
-        CUBISM_VERSION_5_2_00,
-        "${record:cubism-5.2.00-editor-command-extended.json:profileId}"
-    );
+            ReviewedHostArtifacts.CUBISM_5_2_00,
+            "${record:cubism-5.2.00-editor-command-extended.json:verificationId}",
+            CUBISM_VERSION_5_2_00,
+            "${record:cubism-5.2.00-editor-command-extended.json:profileId}");
     /** Reviewed record admitted for exact Cubism 5.2.01. */
     public static final ReviewedSliceRecord RECORD_5_2_01 = new ReviewedSliceRecord(
-        ReviewedHostArtifacts.CUBISM_5_2_01,
-        "${record:cubism-5.2.01-editor-command-extended.json:verificationId}",
-        CUBISM_VERSION_5_2_01,
-        "${record:cubism-5.2.01-editor-command-extended.json:profileId}"
-    );
+            ReviewedHostArtifacts.CUBISM_5_2_01,
+            "${record:cubism-5.2.01-editor-command-extended.json:verificationId}",
+            CUBISM_VERSION_5_2_01,
+            "${record:cubism-5.2.01-editor-command-extended.json:profileId}");
     /** Reviewed record admitted for exact Cubism 5.2.02. */
     public static final ReviewedSliceRecord RECORD_5_2_02 = new ReviewedSliceRecord(
-        ReviewedHostArtifacts.CUBISM_5_2_02,
-        "${record:cubism-5.2.02-editor-command-extended.json:verificationId}",
-        CUBISM_VERSION_5_2_02,
-        "${record:cubism-5.2.02-editor-command-extended.json:profileId}"
-    );
+            ReviewedHostArtifacts.CUBISM_5_2_02,
+            "${record:cubism-5.2.02-editor-command-extended.json:verificationId}",
+            CUBISM_VERSION_5_2_02,
+            "${record:cubism-5.2.02-editor-command-extended.json:profileId}");
     /** Reviewed record admitted for exact Cubism 5.2.03. */
     public static final ReviewedSliceRecord RECORD_5_2_03 = new ReviewedSliceRecord(
-        ReviewedHostArtifacts.CUBISM_5_2_03,
-        "${record:cubism-5.2.03-editor-command-extended.json:verificationId}",
-        CUBISM_VERSION_5_2_03,
-        "${record:cubism-5.2.03-editor-command-extended.json:profileId}"
-    );
+            ReviewedHostArtifacts.CUBISM_5_2_03,
+            "${record:cubism-5.2.03-editor-command-extended.json:verificationId}",
+            CUBISM_VERSION_5_2_03,
+            "${record:cubism-5.2.03-editor-command-extended.json:profileId}");
     /** Reviewed record admitted for exact Cubism 5.3.00. */
     public static final ReviewedSliceRecord RECORD_5_3_00 = new ReviewedSliceRecord(
-        ReviewedHostArtifacts.CUBISM_5_3_00,
-        "${record:cubism-5.3.00-editor-command-extended.json:verificationId}",
-        CUBISM_VERSION_5_3_00,
-        "${record:cubism-5.3.00-editor-command-extended.json:profileId}"
-    );
+            ReviewedHostArtifacts.CUBISM_5_3_00,
+            "${record:cubism-5.3.00-editor-command-extended.json:verificationId}",
+            CUBISM_VERSION_5_3_00,
+            "${record:cubism-5.3.00-editor-command-extended.json:profileId}");
     /** Reviewed record admitted for exact Cubism 5.3.01. */
     public static final ReviewedSliceRecord RECORD_5_3_01 = new ReviewedSliceRecord(
-        ReviewedHostArtifacts.CUBISM_5_3_01,
-        "${record:cubism-5.3.01-editor-command-extended.json:verificationId}",
-        CUBISM_VERSION_5_3_01,
-        "${record:cubism-5.3.01-editor-command-extended.json:profileId}"
-    );
+            ReviewedHostArtifacts.CUBISM_5_3_01,
+            "${record:cubism-5.3.01-editor-command-extended.json:verificationId}",
+            CUBISM_VERSION_5_3_01,
+            "${record:cubism-5.3.01-editor-command-extended.json:profileId}");
     /** Reviewed record admitted for exact Cubism 5.3.02. */
     public static final ReviewedSliceRecord RECORD_5_3_02 = new ReviewedSliceRecord(
-        ReviewedHostArtifacts.CUBISM_5_3_02,
-        "${record:cubism-5.3.02-editor-command-extended.json:verificationId}",
-        CUBISM_VERSION_5_3_02,
-        "${record:cubism-5.3.02-editor-command-extended.json:profileId}"
-    );
+            ReviewedHostArtifacts.CUBISM_5_3_02,
+            "${record:cubism-5.3.02-editor-command-extended.json:verificationId}",
+            CUBISM_VERSION_5_3_02,
+            "${record:cubism-5.3.02-editor-command-extended.json:profileId}");
     /** Reviewed record admitted for exact Cubism 5.3.03. */
     public static final ReviewedSliceRecord RECORD_5_3_03 = new ReviewedSliceRecord(
-        ReviewedHostArtifacts.CUBISM_5_3_03,
-        "${record:cubism-5.3.03-editor-command-extended.json:verificationId}",
-        CUBISM_VERSION_5_3_03,
-        "${record:cubism-5.3.03-editor-command-extended.json:profileId}"
-    );
+            ReviewedHostArtifacts.CUBISM_5_3_03,
+            "${record:cubism-5.3.03-editor-command-extended.json:verificationId}",
+            CUBISM_VERSION_5_3_03,
+            "${record:cubism-5.3.03-editor-command-extended.json:profileId}");
     /** Reviewed record admitted for exact Cubism 5.3.04. */
     public static final ReviewedSliceRecord RECORD_5_3_04 = new ReviewedSliceRecord(
-        ReviewedHostArtifacts.CUBISM_5_3_04,
-        "${record:cubism-5.3.04-editor-command-extended.json:verificationId}",
-        CUBISM_VERSION_5_3_04,
-        "${record:cubism-5.3.04-editor-command-extended.json:profileId}"
-    );
+            ReviewedHostArtifacts.CUBISM_5_3_04,
+            "${record:cubism-5.3.04-editor-command-extended.json:verificationId}",
+            CUBISM_VERSION_5_3_04,
+            "${record:cubism-5.3.04-editor-command-extended.json:profileId}");
     /** Reviewed record admitted for exact Cubism 5.3.05. */
     public static final ReviewedSliceRecord RECORD_5_3_05 = new ReviewedSliceRecord(
-        ReviewedHostArtifacts.CUBISM_5_3_05,
-        "${record:cubism-5.3.05-editor-command-extended.json:verificationId}",
-        CUBISM_VERSION_5_3_05,
-        "${record:cubism-5.3.05-editor-command-extended.json:profileId}"
-    );
+            ReviewedHostArtifacts.CUBISM_5_3_05,
+            "${record:cubism-5.3.05-editor-command-extended.json:verificationId}",
+            CUBISM_VERSION_5_3_05,
+            "${record:cubism-5.3.05-editor-command-extended.json:profileId}");
 
     private static final List<ReviewedSliceRecord> RECORDS = List.of(
-        RECORD_5_0_00, RECORD_5_0_01, RECORD_5_0_02, RECORD_5_0_03, RECORD_5_0_04, RECORD_5_0_05, RECORD_5_0_06, RECORD_5_1_00, RECORD_5_1_01, RECORD_5_1_02, RECORD_5_1_03, RECORD_5_2_00, RECORD_5_2_01, RECORD_5_2_02, RECORD_5_2_03, RECORD_5_3_00, RECORD_5_3_01, RECORD_5_3_02, RECORD_5_3_03, RECORD_5_3_04, RECORD_5_3_05
-    );
+            RECORD_5_0_00,
+            RECORD_5_0_01,
+            RECORD_5_0_02,
+            RECORD_5_0_03,
+            RECORD_5_0_04,
+            RECORD_5_0_05,
+            RECORD_5_0_06,
+            RECORD_5_1_00,
+            RECORD_5_1_01,
+            RECORD_5_1_02,
+            RECORD_5_1_03,
+            RECORD_5_2_00,
+            RECORD_5_2_01,
+            RECORD_5_2_02,
+            RECORD_5_2_03,
+            RECORD_5_3_00,
+            RECORD_5_3_01,
+            RECORD_5_3_02,
+            RECORD_5_3_03,
+            RECORD_5_3_04,
+            RECORD_5_3_05);
 
     /** Adapter slice identifier for extended parameterized command selectors. */
     public static final String ADAPTER_SLICE_ID = "${record:cubism-5.0.00-editor-command-extended.json:adapterSliceId}";
@@ -215,64 +234,60 @@ public final class EditorCommandExtendedVerificationManifest {
     public static final Set<String> CAPABILITY_IDS = Set.of(CAPABILITY_ID);
     /** Baseline selector aliases required across all 21 reviewed Cubism 5.0–5.3 releases. */
     public static final Set<String> REQUIRED_ALIASES = Set.of(
-        "cubism.editor-command.extended.blend-shape",
-        "cubism.editor-command.extended.convert-id-model",
-        "cubism.editor-command.extended.main-frame.view-ctrl",
-        "cubism.editor-command.extended.validate-deformer-dialog",
-        "cubism.editor-command.extended.validate-parameter-mapping-dialog",
-        "cubism.editor-command.extended.texture-atlas.get-name",
-        "cubism.editor-command.extended.texture-atlas.set-name",
-        "cubism.editor-command.extended.texture-atlas.get-width",
-        "cubism.editor-command.extended.texture-atlas.set-width",
-        "cubism.editor-command.extended.texture-atlas.get-height",
-        "cubism.editor-command.extended.texture-atlas.set-height",
-        "cubism.editor-command.extended.parameter.get-name",
-        "cubism.editor-command.extended.parameter.set-name",
-        "cubism.editor-command.extended.parameter.get-min",
-        "cubism.editor-command.extended.parameter.set-min",
-        "cubism.editor-command.extended.parameter.get-default",
-        "cubism.editor-command.extended.parameter.set-default",
-        "cubism.editor-command.extended.parameter.get-max",
-        "cubism.editor-command.extended.parameter.set-max",
-        "cubism.editor-command.extended.parameter.is-repeat",
-        "cubism.editor-command.extended.parameter.set-repeat",
-        "cubism.editor-command.extended.parameter-group.get-name",
-        "cubism.editor-command.extended.parameter-group.set-name",
-        "cubism.editor-command.extended.parameter-group.get-description",
-        "cubism.editor-command.extended.parameter-group.set-description",
-        "cubism.editor-command.extended.morph-constraint-set.clear",
-        "cubism.editor-command.extended.model-source.get-viewer-setting",
-        "cubism.editor-command.extended.model-source.get-all-parameters",
-        "cubism.editor-command.extended.viewer-setting.reorganize",
-        "cubism.editor-command.extended.app-setting.instance",
-        "cubism.editor-command.extended.app-setting.animation",
-        "cubism.editor-command.extended.animation-setting.parameter-bookmark",
-        "cubism.editor-command.extended.bookmark.get-window-position-recall",
-        "cubism.editor-command.extended.bookmark.set-window-position-recall",
-        "cubism.editor-command.extended.bookmark.get-default-lock-pin",
-        "cubism.editor-command.extended.bookmark.set-default-lock-pin",
-        "cubism.editor-command.extended.bookmark.get-label-copy-with-track",
-        "cubism.editor-command.extended.bookmark.set-label-copy-with-track",
-        "cubism.editor-command.extended.bookmark.get-window-opacity",
-        "cubism.editor-command.extended.bookmark.set-window-opacity",
-        "cubism.editor-command.extended.bookmark.get-label-opacity",
-        "cubism.editor-command.extended.bookmark.set-label-opacity",
-        "cubism.editor-command.extended.bookmark.get-label-size-effect",
-        "cubism.editor-command.extended.bookmark.set-label-size-effect",
-        "cubism.editor-command.extended.bookmark.get-hide-label",
-        "cubism.editor-command.extended.bookmark.set-hide-label",
-        "cubism.editor-command.extended.modeling-statistics.set-auto-update"
-    );
+            "cubism.editor-command.extended.blend-shape",
+            "cubism.editor-command.extended.convert-id-model",
+            "cubism.editor-command.extended.main-frame.view-ctrl",
+            "cubism.editor-command.extended.validate-deformer-dialog",
+            "cubism.editor-command.extended.validate-parameter-mapping-dialog",
+            "cubism.editor-command.extended.texture-atlas.get-name",
+            "cubism.editor-command.extended.texture-atlas.set-name",
+            "cubism.editor-command.extended.texture-atlas.get-width",
+            "cubism.editor-command.extended.texture-atlas.set-width",
+            "cubism.editor-command.extended.texture-atlas.get-height",
+            "cubism.editor-command.extended.texture-atlas.set-height",
+            "cubism.editor-command.extended.parameter.get-name",
+            "cubism.editor-command.extended.parameter.set-name",
+            "cubism.editor-command.extended.parameter.get-min",
+            "cubism.editor-command.extended.parameter.set-min",
+            "cubism.editor-command.extended.parameter.get-default",
+            "cubism.editor-command.extended.parameter.set-default",
+            "cubism.editor-command.extended.parameter.get-max",
+            "cubism.editor-command.extended.parameter.set-max",
+            "cubism.editor-command.extended.parameter.is-repeat",
+            "cubism.editor-command.extended.parameter.set-repeat",
+            "cubism.editor-command.extended.parameter-group.get-name",
+            "cubism.editor-command.extended.parameter-group.set-name",
+            "cubism.editor-command.extended.parameter-group.get-description",
+            "cubism.editor-command.extended.parameter-group.set-description",
+            "cubism.editor-command.extended.morph-constraint-set.clear",
+            "cubism.editor-command.extended.model-source.get-viewer-setting",
+            "cubism.editor-command.extended.model-source.get-all-parameters",
+            "cubism.editor-command.extended.viewer-setting.reorganize",
+            "cubism.editor-command.extended.app-setting.instance",
+            "cubism.editor-command.extended.app-setting.animation",
+            "cubism.editor-command.extended.animation-setting.parameter-bookmark",
+            "cubism.editor-command.extended.bookmark.get-window-position-recall",
+            "cubism.editor-command.extended.bookmark.set-window-position-recall",
+            "cubism.editor-command.extended.bookmark.get-default-lock-pin",
+            "cubism.editor-command.extended.bookmark.set-default-lock-pin",
+            "cubism.editor-command.extended.bookmark.get-label-copy-with-track",
+            "cubism.editor-command.extended.bookmark.set-label-copy-with-track",
+            "cubism.editor-command.extended.bookmark.get-window-opacity",
+            "cubism.editor-command.extended.bookmark.set-window-opacity",
+            "cubism.editor-command.extended.bookmark.get-label-opacity",
+            "cubism.editor-command.extended.bookmark.set-label-opacity",
+            "cubism.editor-command.extended.bookmark.get-label-size-effect",
+            "cubism.editor-command.extended.bookmark.set-label-size-effect",
+            "cubism.editor-command.extended.bookmark.get-hide-label",
+            "cubism.editor-command.extended.bookmark.set-hide-label",
+            "cubism.editor-command.extended.modeling-statistics.set-auto-update");
     /** Version-gated selector aliases for AutoYure (Cubism 5.1.00+). */
-    public static final Set<String> AUTO_YURE_ALIASES = Set.of(
-        "cubism.editor-command.extended.auto-yure-config"
-    );
+    public static final Set<String> AUTO_YURE_ALIASES = Set.of("cubism.editor-command.extended.auto-yure-config");
     /** Version-gated selector aliases for MultiPasteShape dialog toggle (Cubism 5.2.00+). */
     public static final Set<String> MULTI_PASTE_SHAPE_ALIASES = Set.of(
-        "cubism.editor-command.extended.multi-paste-shape.instance",
-        "cubism.editor-command.extended.multi-paste-shape.get-enabled",
-        "cubism.editor-command.extended.multi-paste-shape.set-enabled"
-    );
+            "cubism.editor-command.extended.multi-paste-shape.instance",
+            "cubism.editor-command.extended.multi-paste-shape.get-enabled",
+            "cubism.editor-command.extended.multi-paste-shape.set-enabled");
 
     static PinnedVerifiedResolverWorkflow.Manifest forArtifact(final HostArtifactDigest artifact) {
         final ReviewedSliceRecord record =
@@ -287,6 +302,5 @@ public final class EditorCommandExtendedVerificationManifest {
         return record.toManifest(ADAPTER_SLICE_ID, CAPABILITY_IDS, Set.copyOf(aliases));
     }
 
-    private EditorCommandExtendedVerificationManifest() {
-    }
+    private EditorCommandExtendedVerificationManifest() {}
 }

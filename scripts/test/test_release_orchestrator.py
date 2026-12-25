@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Tests for deterministic multi-component Turboism release planning."""
+
 from __future__ import annotations
 
 import copy
@@ -26,6 +27,7 @@ def load_package():
     from turboism_release import executor
     from turboism_release import planner
     from turboism_release import remote
+
     return candidate_builder, contracts, executor, planner, remote
 
 
@@ -49,8 +51,13 @@ def artifacts(version="0.43.0"):
         f"turboism-{version}-thin.zip.sha256",
     ]
     return [
-        {"name": name, "size": index + 1, "sha256": f"{index + 1:064x}",
-         "relativePath": f"framework/{name}", "mediaType": "application/octet-stream"}
+        {
+            "name": name,
+            "size": index + 1,
+            "sha256": f"{index + 1:064x}",
+            "relativePath": f"framework/{name}",
+            "mediaType": "application/octet-stream",
+        }
         for index, name in enumerate(names)
     ]
 
@@ -65,8 +72,13 @@ def developer_artifacts(version="0.43.0"):
         f"turboism_sdk-{version}-py3-none-any.whl.sha256",
     ]
     return [
-        {"name": name, "size": index + 9, "sha256": f"{index + 9:064x}",
-         "relativePath": f"framework/{name}", "mediaType": "application/octet-stream"}
+        {
+            "name": name,
+            "size": index + 9,
+            "sha256": f"{index + 9:064x}",
+            "relativePath": f"framework/{name}",
+            "mediaType": "application/octet-stream",
+        }
         for index, name in enumerate(names)
     ]
 
@@ -139,18 +151,30 @@ def plugin_candidate(version="0.2.0", *, built=True):
 
 
 def catalog(version=None, *, jar_hash=HASH_A, descriptor_hash=HASH_B):
-    releases = [] if version is None else [{
-        "version": version,
-        "channel": "stable",
-        "cubismVersions": ["5.2.03", "5.3.02"],
-        "artifact": {"sha256": jar_hash, "descriptorSha256": descriptor_hash},
-    }]
-    plugins = [] if version is None else [{
-        "id": "dev.turboism.plugin.webdav",
-        "repository": "https://github.com/turboism/Turboism",
-        "support": "https://github.com/turboism/Turboism/issues",
-        "releases": releases,
-    }]
+    releases = (
+        []
+        if version is None
+        else [
+            {
+                "version": version,
+                "channel": "stable",
+                "cubismVersions": ["5.2.03", "5.3.02"],
+                "artifact": {"sha256": jar_hash, "descriptorSha256": descriptor_hash},
+            }
+        ]
+    )
+    plugins = (
+        []
+        if version is None
+        else [
+            {
+                "id": "dev.turboism.plugin.webdav",
+                "repository": "https://github.com/turboism/Turboism",
+                "support": "https://github.com/turboism/Turboism/issues",
+                "releases": releases,
+            }
+        ]
+    )
     return {
         "format": "turboism.plugin.catalog",
         "schemaVersion": 2,
@@ -164,12 +188,23 @@ def catalog(version=None, *, jar_hash=HASH_A, descriptor_hash=HASH_B):
 class ContractTest(unittest.TestCase):
     def test_canonical_plan_is_deterministic(self):
         first = planner.make_plan(
-            candidate(), github=observation(), updates=updates_observation(), catalog=None, channel="stable")
+            candidate(),
+            github=observation(),
+            updates=updates_observation(),
+            catalog=None,
+            channel="stable",
+        )
         second = planner.make_plan(
-            copy.deepcopy(candidate()), github=copy.deepcopy(observation()),
-            updates=copy.deepcopy(updates_observation()), catalog=None, channel="stable")
+            copy.deepcopy(candidate()),
+            github=copy.deepcopy(observation()),
+            updates=copy.deepcopy(updates_observation()),
+            catalog=None,
+            channel="stable",
+        )
         self.assertEqual(first, second)
-        self.assertEqual(first["planId"], contracts.plan_id({k: v for k, v in first.items() if k != "planId"}))
+        self.assertEqual(
+            first["planId"], contracts.plan_id({k: v for k, v in first.items() if k != "planId"})
+        )
 
     def test_rejects_local_paths_and_secret_keys(self):
         with self.assertRaises(contracts.ReleaseError):
@@ -180,7 +215,9 @@ class ContractTest(unittest.TestCase):
     def test_round_trip_rejects_duplicate_json_keys(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "candidate.json"
-            path.write_text('{"format":"turboism.release-candidate","format":"x","schemaVersion":1}')
+            path.write_text(
+                '{"format":"turboism.release-candidate","format":"x","schemaVersion":1}'
+            )
             with self.assertRaises(contracts.ReleaseError):
                 contracts.read_document(path, "candidate")
 
@@ -204,7 +241,9 @@ class RemoteAdapterTest(unittest.TestCase):
         response.__enter__.return_value.read.return_value = b"{}"
         urlopen.return_value = response
 
-        planner.read_json_source("https://updates.turboism.dev/example.json", "updates", required=True)
+        planner.read_json_source(
+            "https://updates.turboism.dev/example.json", "updates", required=True
+        )
 
         request = urlopen.call_args.args[0]
         self.assertEqual(request.get_header("User-agent"), "turboism-release-orchestrator/1")
@@ -377,9 +416,7 @@ class CandidateBuilderTest(unittest.TestCase):
             dist = Path(directory) / "payload" / "dist"
             repo.mkdir()
             dist.mkdir(parents=True)
-            candidate_builder.build_candidate(
-                repo, dist=dist, market_dir=None, require_tag=False
-            )
+            candidate_builder.build_candidate(repo, dist=dist, market_dir=None, require_tag=False)
         framework.assert_called_once_with(repo.resolve(), dist.resolve(), "0.42.0")
 
     def _init_repo_without_changelog_entry(self, directory: Path, version: str = "0.70.18") -> Path:
@@ -395,14 +432,23 @@ class CandidateBuilderTest(unittest.TestCase):
             "# Changelog\n\n## [0.70.17] - 2026-09-01\n\n### Added\n- Earlier release\n",
             encoding="utf-8",
         )
-        (repo / "packaging" / "market-plugins.json").write_text('{"plugins": []}\n', encoding="utf-8")
+        (repo / "packaging" / "market-plugins.json").write_text(
+            '{"plugins": []}\n', encoding="utf-8"
+        )
         subprocess.run(["git", "-C", str(repo), "init", "-q", "-b", "main"], check=True)
         subprocess.run(["git", "-C", str(repo), "add", "."], check=True)
         subprocess.run(
             [
-                "git", "-C", str(repo),
-                "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
-                "commit", "-qm", "fixture",
+                "git",
+                "-C",
+                str(repo),
+                "-c",
+                "user.name=Test",
+                "-c",
+                "user.email=test@example.invalid",
+                "commit",
+                "-qm",
+                "fixture",
             ],
             check=True,
         )
@@ -429,19 +475,32 @@ class CandidateBuilderTest(unittest.TestCase):
             repo = self._init_repo_without_changelog_entry(root)
             dist = root / "dist"
             dist.mkdir()
-            with self.assertRaisesRegex(contracts.ReleaseError, "CHANGELOG.md must contain exactly one"):
+            with self.assertRaisesRegex(
+                contracts.ReleaseError, "CHANGELOG.md must contain exactly one"
+            ):
                 candidate_builder.build_candidate(
                     repo, dist=dist, market_dir=None, require_tag=False
                 )
             subprocess.run(
                 [
-                    "git", "-C", str(repo),
-                    "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
-                    "tag", "-a", "v0.70.18", "-m", "v0.70.18",
+                    "git",
+                    "-C",
+                    str(repo),
+                    "-c",
+                    "user.name=Test",
+                    "-c",
+                    "user.email=test@example.invalid",
+                    "tag",
+                    "-a",
+                    "v0.70.18",
+                    "-m",
+                    "v0.70.18",
                 ],
                 check=True,
             )
-            with self.assertRaisesRegex(contracts.ReleaseError, "CHANGELOG.md must contain exactly one"):
+            with self.assertRaisesRegex(
+                contracts.ReleaseError, "CHANGELOG.md must contain exactly one"
+            ):
                 candidate_builder.build_candidate(
                     repo, dist=None, market_dir=None, require_tag=True
                 )
@@ -460,14 +519,23 @@ class ManifestScriptTest(unittest.TestCase):
             first = root / "release-one.json"
             second = root / "release-two.json"
             common = [
-                "python3", str(self.script),
-                "--candidate", str(candidate_path),
-                "--source-run-id", "12345",
-                "--source-run-attempt", "2",
-                "--published-at", "2026-09-01T00:00:00.000Z",
+                "python3",
+                str(self.script),
+                "--candidate",
+                str(candidate_path),
+                "--source-run-id",
+                "12345",
+                "--source-run-attempt",
+                "2",
+                "--published-at",
+                "2026-09-01T00:00:00.000Z",
             ]
-            subprocess.run([*common, "--output", str(first)], check=True, capture_output=True, text=True)
-            subprocess.run([*common, "--output", str(second)], check=True, capture_output=True, text=True)
+            subprocess.run(
+                [*common, "--output", str(first)], check=True, capture_output=True, text=True
+            )
+            subprocess.run(
+                [*common, "--output", str(second)], check=True, capture_output=True, text=True
+            )
             self.assertEqual(first.read_bytes(), second.read_bytes())
             document = json.loads(first.read_text())
             self.assertEqual(document["schemaVersion"], 2)
@@ -480,33 +548,50 @@ class ManifestScriptTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             value = candidate(eligible=False, plugins=[plugin_candidate()])
-            plan = planner.make_plan(value, github=None, updates=None, catalog=catalog(), channel="stable")
+            plan = planner.make_plan(
+                value, github=None, updates=None, catalog=catalog(), channel="stable"
+            )
             plan_path = root / "plan.json"
             contracts.write_document(plan_path, plan, "plan")
             catalog_state = root / "catalog-state.json"
-            catalog_state.write_text(json.dumps({
-                "schemaVersion": 2,
-                "catalogFingerprint": {
-                    "catalogVersion": "5",
-                    "generation": 5,
-                    "sha256": "d" * 64,
-                    "keyId": "turboism-official-v1",
-                    "url": "https://plugin.turboism.dev/api/v2/catalog.json",
-                },
-                "plugins": [{
-                    "id": "dev.turboism.plugin.webdav",
-                    "version": "0.2.0",
-                    "jarSha256": HASH_A,
-                }],
-            }))
+            catalog_state.write_text(
+                json.dumps(
+                    {
+                        "schemaVersion": 2,
+                        "catalogFingerprint": {
+                            "catalogVersion": "5",
+                            "generation": 5,
+                            "sha256": "d" * 64,
+                            "keyId": "turboism-official-v1",
+                            "url": "https://plugin.turboism.dev/api/v2/catalog.json",
+                        },
+                        "plugins": [
+                            {
+                                "id": "dev.turboism.plugin.webdav",
+                                "version": "0.2.0",
+                                "jarSha256": HASH_A,
+                            }
+                        ],
+                    }
+                )
+            )
             output = root / "plugin-store-latest.json"
-            completed = subprocess.run([
-                "python3", str(self.script),
-                "--plan", str(plan_path),
-                "--catalog-state", str(catalog_state),
-                "--published-at", "2026-09-01T00:00:00.000Z",
-                "--output", str(output),
-            ], capture_output=True, text=True)
+            completed = subprocess.run(
+                [
+                    "python3",
+                    str(self.script),
+                    "--plan",
+                    str(plan_path),
+                    "--catalog-state",
+                    str(catalog_state),
+                    "--published-at",
+                    "2026-09-01T00:00:00.000Z",
+                    "--output",
+                    str(output),
+                ],
+                capture_output=True,
+                text=True,
+            )
             self.assertEqual(completed.returncode, 0, completed.stderr)
             document = json.loads(output.read_text())
             self.assertEqual(document["schemaVersion"], 2)
@@ -516,7 +601,9 @@ class ManifestScriptTest(unittest.TestCase):
 
 class ExecutorTest(unittest.TestCase):
     def test_dispatch_requires_candidate_run_id(self):
-        plan = planner.make_plan(candidate(), github=None, updates=None, catalog=None, channel="stable")
+        plan = planner.make_plan(
+            candidate(), github=None, updates=None, catalog=None, channel="stable"
+        )
         with self.assertRaisesRegex(contracts.ReleaseError, "candidate-run-id"):
             executor.dispatch_production(
                 Path("plan.json"),
@@ -532,7 +619,9 @@ class ExecutorTest(unittest.TestCase):
     @mock.patch("turboism_release.executor.subprocess.run")
     def test_dispatch_uses_workflow_inputs_only(self, run):
         run.return_value = subprocess.CompletedProcess([], 0, stdout="", stderr="")
-        plan = planner.make_plan(candidate(), github=None, updates=None, catalog=None, channel="stable")
+        plan = planner.make_plan(
+            candidate(), github=None, updates=None, catalog=None, channel="stable"
+        )
         executor.dispatch_production(
             Path("plan.json"),
             plan,
@@ -551,7 +640,9 @@ class ExecutorTest(unittest.TestCase):
     @mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "true"})
     @mock.patch("turboism_release.executor.subprocess.run")
     def test_dispatch_rejects_github_actions(self, run):
-        plan = planner.make_plan(candidate(), github=None, updates=None, catalog=None, channel="stable")
+        plan = planner.make_plan(
+            candidate(), github=None, updates=None, catalog=None, channel="stable"
+        )
         with self.assertRaisesRegex(contracts.ReleaseError, "recursively dispatch"):
             executor.dispatch_production(
                 Path("plan.json"),

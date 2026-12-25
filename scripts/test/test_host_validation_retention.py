@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Retention safety regressions: synthetic files and private queues; never Cubism."""
+
 from pathlib import Path
 import contextlib
 import io
@@ -49,12 +50,30 @@ class RetentionTest(unittest.TestCase):
         stage.mkdir()
         (stage / "fixture.cmo3").write_bytes(b"source")
         (stage / "agent.jar").write_bytes(b"synthetic-not-executable")
-        descriptor = {"schemaVersion": 1, "taskSpec": "test", "source": {"worktree": str(self.sources)},
-            "sourceInputs": [{"source": str(self.sources / "model.cmo3")}], "hostDependencies": [],
-            "argv": ["--name", "test", "--version", "5302", "--run-label", "one",
-                "--host-root", str(self.host), "--golden-prefix", str(self.base / "golden"),
-                "--fixture-host", "@INPUT@/fixture.cmo3", "--agent", "@INPUT@/agent.jar"],
-            "inventory": q.tree_inventory(stage)}
+        descriptor = {
+            "schemaVersion": 1,
+            "taskSpec": "test",
+            "source": {"worktree": str(self.sources)},
+            "sourceInputs": [{"source": str(self.sources / "model.cmo3")}],
+            "hostDependencies": [],
+            "argv": [
+                "--name",
+                "test",
+                "--version",
+                "5302",
+                "--run-label",
+                "one",
+                "--host-root",
+                str(self.host),
+                "--golden-prefix",
+                str(self.base / "golden"),
+                "--fixture-host",
+                "@INPUT@/fixture.cmo3",
+                "--agent",
+                "@INPUT@/agent.jar",
+            ],
+            "inventory": q.tree_inventory(stage),
+        }
         if keep:
             descriptor["argv"].append("--keep-prefix")
         if marker:
@@ -67,8 +86,14 @@ class RetentionTest(unittest.TestCase):
         stage.rename(dest)
         info = dest.stat()
         with self.store.transaction() as db:
-            db.execute("INSERT INTO retention_objects(kind,object_id,created_at,metadata) VALUES('prepared',?,?,?)",
-                       (digest, self.now - 20 * gc.DAY, q.canonical_json({"device": info.st_dev, "inode": info.st_ino})))
+            db.execute(
+                "INSERT INTO retention_objects(kind,object_id,created_at,metadata) VALUES('prepared',?,?,?)",
+                (
+                    digest,
+                    self.now - 20 * gc.DAY,
+                    q.canonical_json({"device": info.st_dev, "inode": info.st_ino}),
+                ),
+            )
         return digest
 
     def finish(self, state="failed", age=20, prepared=None):
@@ -86,17 +111,57 @@ class RetentionTest(unittest.TestCase):
         (task / "saved-model.cmo3").write_bytes(b"saved-result")
         (task / "evidence").mkdir()
         (task / "evidence/assertions.json").write_bytes(b'{"expected":1,"actual":1}')
-        identity = {"jobId": job["job_id"], "attemptId": job["attempt_id"], "runId": job["run_id"], "preparedDigest": prepared}
-        entry = {"pid": 999999999, "startTicks": "1", "bootId": "synthetic-boot", "uid": os.getuid(), "gid": os.getgid()}
-        kernel = {"originalCgroupBound": True, "errors": [], "bootId": "synthetic-boot",
-            "cgroupPath": "/synthetic/scope", "cgroupDevice": 1, "cgroupInode": 2, "finalReading": {"kind": "destroyed"}}
-        proof = {"schemaVersion": 1, **identity, "cleanup": "safe", "bootId": "synthetic-boot", "scopeUnit": "synthetic.scope",
-            "cgroupPath": "/synthetic/scope", "cgroupDevice": 1, "cgroupInode": 2, "entryIdentity": entry, "kernelProof": kernel}
-        final = {"schemaVersion": 1, **identity, "cleanup": "safe", "terminalState": state,
-            "validationStatus": "PASS" if state == "succeeded" else "FAIL", "identityVerified": True,
-            "fixtureUnchanged": True, "normalExit": True, "finalizedBy": "contained-supervisor", "containment": proof,
-            "details": {"taskDir": str(task), "taskOwnedCleanup": True,
-                "postContainmentChecks": {"terminalResult": {"passed": state == "succeeded"}}}}
+        identity = {
+            "jobId": job["job_id"],
+            "attemptId": job["attempt_id"],
+            "runId": job["run_id"],
+            "preparedDigest": prepared,
+        }
+        entry = {
+            "pid": 999999999,
+            "startTicks": "1",
+            "bootId": "synthetic-boot",
+            "uid": os.getuid(),
+            "gid": os.getgid(),
+        }
+        kernel = {
+            "originalCgroupBound": True,
+            "errors": [],
+            "bootId": "synthetic-boot",
+            "cgroupPath": "/synthetic/scope",
+            "cgroupDevice": 1,
+            "cgroupInode": 2,
+            "finalReading": {"kind": "destroyed"},
+        }
+        proof = {
+            "schemaVersion": 1,
+            **identity,
+            "cleanup": "safe",
+            "bootId": "synthetic-boot",
+            "scopeUnit": "synthetic.scope",
+            "cgroupPath": "/synthetic/scope",
+            "cgroupDevice": 1,
+            "cgroupInode": 2,
+            "entryIdentity": entry,
+            "kernelProof": kernel,
+        }
+        final = {
+            "schemaVersion": 1,
+            **identity,
+            "cleanup": "safe",
+            "terminalState": state,
+            "validationStatus": "PASS" if state == "succeeded" else "FAIL",
+            "identityVerified": True,
+            "fixtureUnchanged": True,
+            "normalExit": True,
+            "finalizedBy": "contained-supervisor",
+            "containment": proof,
+            "details": {
+                "taskDir": str(task),
+                "taskOwnedCleanup": True,
+                "postContainmentChecks": {"terminalResult": {"passed": state == "succeeded"}},
+            },
+        }
         directory = self.root / "jobs" / job["job_id"]
         (directory / "evidence").mkdir(parents=True)
         q.atomic_json(directory / "containment.json", {**proof, "state": "FINISHED"})
@@ -106,7 +171,10 @@ class RetentionTest(unittest.TestCase):
         (directory / "runner.log").write_text("verbose log")
         self.store.complete(job["job_id"], state, final)
         with self.store.transaction() as db:
-            db.execute("UPDATE jobs SET updated_at=? WHERE job_id=?", (self.now - age * gc.DAY, job["job_id"]))
+            db.execute(
+                "UPDATE jobs SET updated_at=? WHERE job_id=?",
+                (self.now - age * gc.DAY, job["job_id"]),
+            )
         return self.store.jobs(job["job_id"])[0], task, directory
 
     def plan(self):
@@ -123,21 +191,29 @@ class RetentionTest(unittest.TestCase):
         q.atomic_json(directory / "evidence/lifecycle-result.json", final)
         info = task.stat()
         with self.store.transaction() as db:
-            record = db.execute("SELECT metadata FROM retention_objects WHERE kind='job' AND object_id=?",
-                                (job["job_id"],)).fetchone()
+            record = db.execute(
+                "SELECT metadata FROM retention_objects WHERE kind='job' AND object_id=?",
+                (job["job_id"],),
+            ).fetchone()
             metadata = json.loads(record["metadata"])
             metadata.update(taskDir=str(task), taskIdentity=[info.st_dev, info.st_ino])
-            db.execute("UPDATE retention_objects SET metadata=? WHERE kind='job' AND object_id=?",
-                       (q.canonical_json(metadata), job["job_id"]))
-            db.execute("UPDATE jobs SET evidence_json=? WHERE job_id=?",
-                       (q.canonical_json(final), job["job_id"]))
+            db.execute(
+                "UPDATE retention_objects SET metadata=? WHERE kind='job' AND object_id=?",
+                (q.canonical_json(metadata), job["job_id"]),
+            )
+            db.execute(
+                "UPDATE jobs SET evidence_json=? WHERE job_id=?",
+                (q.canonical_json(final), job["job_id"]),
+            )
 
     def test_default_report_does_not_delete_or_change_queue(self):
         job, task, _ = self.finish()
         before = q.tree_inventory(self.root)
         report = self.plan()
         self.assertEqual(before, q.tree_inventory(self.root))
-        self.assertEqual({"prefix", "environment", "prepared"}, {i["kind"] for i in report["candidates"]})
+        self.assertEqual(
+            {"prefix", "environment", "prepared"}, {i["kind"] for i in report["candidates"]}
+        )
         self.assertTrue((task / "prefix").exists())
         self.assertFalse(report["policy"]["enabled"])
 
@@ -146,7 +222,10 @@ class RetentionTest(unittest.TestCase):
             job, task, _ = self.finish(state, age=days - 0.001)
             self.assertNotIn(job["job_id"], {i["id"] for i in self.plan()["candidates"]})
             with self.store.transaction() as db:
-                db.execute("UPDATE jobs SET updated_at=? WHERE job_id=?", (self.now - days * gc.DAY, job["job_id"]))
+                db.execute(
+                    "UPDATE jobs SET updated_at=? WHERE job_id=?",
+                    (self.now - days * gc.DAY, job["job_id"]),
+                )
             self.assertIn(job["job_id"], {i["id"] for i in self.plan()["candidates"]})
 
     def test_archive_then_collect_preserves_core_and_idempotency(self):
@@ -162,9 +241,14 @@ class RetentionTest(unittest.TestCase):
             self.assertEqual(b"saved-result", tar.extractfile("saved-model.cmo3").read())
             self.assertNotIn("turboism-home/logs/runtime.log", tar.getnames())
         with tarfile.open(directory / "retention-archive/logs.tar.gz") as tar:
-            self.assertEqual(b"diagnostic", tar.extractfile("turboism-home/logs/runtime.log").read())
+            self.assertEqual(
+                b"diagnostic", tar.extractfile("turboism-home/logs/runtime.log").read()
+            )
         self.assertFalse((self.root / "prepared" / self.prepared).exists())
-        self.assertEqual(job["job_id"], self.store.submit(self.prepared, self.prepared, job["request_key"])["job_id"])
+        self.assertEqual(
+            job["job_id"],
+            self.store.submit(self.prepared, self.prepared, job["request_key"])["job_id"],
+        )
         with self.assertRaisesRegex(q.QueueError, "retired"):
             self.store.submit(self.prepared, self.prepared, "new-request")
         self.assertEqual([], self.apply(report)["removed"])
@@ -208,7 +292,11 @@ class RetentionTest(unittest.TestCase):
         self.assertEqual([], report["blocked"])
         reported = {item["preparedId"] for item in report["missingPreparedInputs"]}
         self.assertIn(self.prepared, reported)
-        retained = {item["id"]: item.get("reason", "") for item in report["retained"] if item["kind"] == "job"}
+        retained = {
+            item["id"]: item.get("reason", "")
+            for item in report["retained"]
+            if item["kind"] == "job"
+        }
         self.assertIn(job["job_id"], retained)
         self.assertEqual([], [c for c in report["candidates"] if c["id"] == job["job_id"]])
         # Non-terminal references keep failing closed.
@@ -216,7 +304,12 @@ class RetentionTest(unittest.TestCase):
         self.store.submit(kept, kept, "queued-missing-prepared")
         shutil.rmtree(self.root / "prepared" / kept)
         report = self.plan()
-        self.assertTrue(any("cannot establish all protected input paths" in reason for reason in report["blocked"]))
+        self.assertTrue(
+            any(
+                "cannot establish all protected input paths" in reason
+                for reason in report["blocked"]
+            )
+        )
 
     def test_missing_terminal_prepared_does_not_block_unrelated_candidate(self):
         candidate, _, _ = self.finish()
@@ -228,12 +321,19 @@ class RetentionTest(unittest.TestCase):
 
         self.assertEqual([], report["blocked"])
         self.assertIn(candidate["job_id"], {item["id"] for item in report["candidates"]})
-        retained = {item["id"]: item.get("reason", "") for item in report["retained"] if item["kind"] == "job"}
+        retained = {
+            item["id"]: item.get("reason", "")
+            for item in report["retained"]
+            if item["kind"] == "job"
+        }
         self.assertIn(missing["job_id"], retained)
         self.assertIn("prepared descriptor missing", retained[missing["job_id"]])
 
     def test_missing_descriptor_task_path_still_rejects_same_or_nested_overlap(self):
-        for options, nested in (({"marker": True}, False), ({"result_file": "logs/result.log"}, True)):
+        for options, nested in (
+            ({"marker": True}, False),
+            ({"result_file": "logs/result.log"}, True),
+        ):
             with self.subTest(nested=nested):
                 candidate, candidate_task, _ = self.finish()
                 missing_prepared = self.make_prepared(**options)
@@ -248,7 +348,11 @@ class RetentionTest(unittest.TestCase):
                 report = self.plan()
 
                 self.assertNotIn(candidate["job_id"], {item["id"] for item in report["candidates"]})
-                retained = {item["id"]: item.get("reason", "") for item in report["retained"] if item["kind"] == "job"}
+                retained = {
+                    item["id"]: item.get("reason", "")
+                    for item in report["retained"]
+                    if item["kind"] == "job"
+                }
                 self.assertIn(candidate["job_id"], retained)
                 self.assertIn("task overlaps another run", retained[candidate["job_id"]])
 
@@ -262,13 +366,19 @@ class RetentionTest(unittest.TestCase):
         q.atomic_json(directory / "outcome.json", final)
         q.atomic_json(directory / "evidence/lifecycle-result.json", final)
         with self.store.transaction() as db:
-            db.execute("UPDATE jobs SET evidence_json=? WHERE job_id=?",
-                       (q.canonical_json(final), missing["job_id"]))
+            db.execute(
+                "UPDATE jobs SET evidence_json=? WHERE job_id=?",
+                (q.canonical_json(final), missing["job_id"]),
+            )
 
         report = self.plan()
 
         self.assertNotIn(candidate["job_id"], {item["id"] for item in report["candidates"]})
-        retained = {item["id"]: item.get("reason", "") for item in report["retained"] if item["kind"] == "job"}
+        retained = {
+            item["id"]: item.get("reason", "")
+            for item in report["retained"]
+            if item["kind"] == "job"
+        }
         self.assertIn(missing["job_id"], retained)
         self.assertIn("durable task directory binding conflicts", retained[candidate["job_id"]])
 
@@ -284,7 +394,10 @@ class RetentionTest(unittest.TestCase):
         for state, candidate, missing_prepared, missing in cases:
             with self.subTest(state=state):
                 with self.store.transaction() as db:
-                    db.execute("UPDATE jobs SET state=?,run_id=NULL WHERE job_id=?", (state, missing["job_id"]))
+                    db.execute(
+                        "UPDATE jobs SET state=?,run_id=NULL WHERE job_id=?",
+                        (state, missing["job_id"]),
+                    )
                 shutil.rmtree(self.root / "prepared" / missing_prepared)
 
                 report = self.plan()
@@ -368,10 +481,12 @@ class RetentionTest(unittest.TestCase):
             self.assertTrue(self.apply()["errors"])
         self.assertTrue((task / "prefix").exists())
         original = q.atomic_json
+
         def fail_receipt(path, value):
             if path.parent.name == "retention-receipts":
                 raise OSError("audit unavailable")
             return original(path, value)
+
         with mock.patch.object(q, "atomic_json", side_effect=fail_receipt):
             self.assertTrue(self.apply()["errors"])
         self.assertTrue((task / "prefix").exists())
@@ -386,9 +501,11 @@ class RetentionTest(unittest.TestCase):
 
     def test_interrupted_prepared_retirement_remains_recoverable_and_unsubmittable(self):
         report = self.plan()  # orphan prepared, over seven days
+
         def interrupted(path, manifest):
             (path / "fixture.cmo3").unlink()
             raise OSError("injected crash")
+
         with mock.patch.object(gc, "remove_manifest", side_effect=interrupted):
             self.assertTrue(self.apply(report)["errors"])
         with self.assertRaisesRegex(q.QueueError, "retired"):
@@ -405,8 +522,14 @@ class RetentionTest(unittest.TestCase):
         info = stage.stat()
         owner = {"bootId": "old-boot", "pid": 999999999, "startTicks": 1, "uid": os.getuid()}
         with self.store.transaction() as db:
-            db.execute("INSERT INTO retention_objects(kind,object_id,created_at,metadata) VALUES('staging',?,?,?)",
-                       (stage.name, self.now - 25 * 3600, q.canonical_json({"owner": owner, "device": info.st_dev, "inode": info.st_ino})))
+            db.execute(
+                "INSERT INTO retention_objects(kind,object_id,created_at,metadata) VALUES('staging',?,?,?)",
+                (
+                    stage.name,
+                    self.now - 25 * 3600,
+                    q.canonical_json({"owner": owner, "device": info.st_dev, "inode": info.st_ino}),
+                ),
+            )
         unknown = self.root / "staging" / "unknown"
         unknown.mkdir()
         self.assertFalse(self.apply()["errors"])
@@ -438,7 +561,9 @@ class RetentionTest(unittest.TestCase):
     def test_storage_lock_blocks_submit_until_collection_finishes(self):
         context = multiprocessing.get_context("spawn")
         ready, done = context.Event(), context.Event()
-        process = context.Process(target=locked_submit, args=(str(self.root), self.prepared, ready, done))
+        process = context.Process(
+            target=locked_submit, args=(str(self.root), self.prepared, ready, done)
+        )
         with q.storage_lock(self.root, exclusive=True):
             process.start()
             self.assertTrue(ready.wait(5))
@@ -477,15 +602,22 @@ class RetentionTest(unittest.TestCase):
         writer = sqlite3.connect(self.store.database)
         self.addCleanup(writer.close)
         writer.execute("PRAGMA journal_mode=WAL")
-        writer.execute("INSERT INTO events(job_id,kind,payload,created_at) VALUES(NULL,'wal-test','{}',?)", (self.now,))
+        writer.execute(
+            "INSERT INTO events(job_id,kind,payload,created_at) VALUES(NULL,'wal-test','{}',?)",
+            (self.now,),
+        )
         writer.commit()
         before = {p.name: (p.stat().st_size, p.stat().st_mtime_ns) for p in self.root.iterdir()}
         snap = gc.Snapshot(self.root)
         self.assertEqual(self.store.jobs(), snap.job_rows)
-        self.assertEqual(before, {p.name: (p.stat().st_size, p.stat().st_mtime_ns) for p in self.root.iterdir()})
+        self.assertEqual(
+            before, {p.name: (p.stat().st_size, p.stat().st_mtime_ns) for p in self.root.iterdir()}
+        )
         with gc.copied_database(self.store.database) as copied:
             db = sqlite3.connect(copied)
-            self.assertEqual(1, db.execute("SELECT count(*) FROM events WHERE kind='wal-test'").fetchone()[0])
+            self.assertEqual(
+                1, db.execute("SELECT count(*) FROM events WHERE kind='wal-test'").fetchone()[0]
+            )
             db.close()
 
     def test_new_payload_after_archive_is_not_deleted_by_later_batch(self):
@@ -500,10 +632,12 @@ class RetentionTest(unittest.TestCase):
     def test_same_filesystem_mount_boundary_is_rejected(self):
         _, task, _ = self.finish()
         original = Path.read_text
+
         def mountinfo(path, *args, **kwargs):
             if str(path) == "/proc/self/mountinfo":
                 return f"1 2 0:1 / {task}/prefix rw - btrfs dev rw\n"
             return original(path, *args, **kwargs)
+
         with mock.patch.object(Path, "read_text", mountinfo):
             report = self.plan()
         self.assertFalse(any(i["kind"] == "prefix" for i in report["candidates"]))
@@ -511,6 +645,7 @@ class RetentionTest(unittest.TestCase):
 
     def test_worker_waits_for_collector_admission_lock_without_exiting(self):
         from test_host_validation_queue import worker_process
+
         job = self.store.submit(self.prepared, self.prepared, "wait-for-collector")
         context = multiprocessing.get_context("spawn")
         stop = context.Event()
@@ -531,22 +666,33 @@ class RetentionTest(unittest.TestCase):
     def test_low_space_prevents_worker_claim_and_host_launch(self):
         import threading
         from test_host_validation_queue import IsolatedBackend
+
         job = self.store.submit(self.prepared, self.prepared, "space-blocked")
         self.store.production = True  # Only this explicitly injected temporary store.
         stop = threading.Event()
+
         def no_space(*_):
             stop.set()
             raise q.QueueError("insufficient free space: test")
-        with mock.patch.object(gc, "check_space", side_effect=no_space), mock.patch.object(IsolatedBackend, "run") as launch:
+
+        with (
+            mock.patch.object(gc, "check_space", side_effect=no_space),
+            mock.patch.object(IsolatedBackend, "run") as launch,
+        ):
             q.Worker(self.store, IsolatedBackend()).serve(stop=stop)
             launch.assert_not_called()
         self.assertEqual("queued", self.store.jobs(job["job_id"])[0]["state"])
 
     def test_enabled_scheduled_collection_requires_migration_and_records_receipt(self):
         self.finish()
-        q.atomic_json(self.root / "retention-policy.json", {"enabled": True, "writersMigrated": True})
+        q.atomic_json(
+            self.root / "retention-policy.json", {"enabled": True, "writersMigrated": True}
+        )
         args = cli.build_parser(Path("unused")).parse_args(["gc", "run"])
-        with mock.patch.object(q.RunnerBackend, "busy", return_value=[]), contextlib.redirect_stdout(io.StringIO()) as output:
+        with (
+            mock.patch.object(q.RunnerBackend, "busy", return_value=[]),
+            contextlib.redirect_stdout(io.StringIO()) as output,
+        ):
             self.assertEqual(0, gc.main(args, root=self.root))
         self.assertTrue(json.loads(output.getvalue())["removed"])
         self.assertTrue(list((self.root / "retention-receipts").glob("*.json")))
@@ -566,7 +712,9 @@ class RetentionTest(unittest.TestCase):
         for options in ({"marker": True}, {"result_file": "logs/runtime.log"}):
             prepared = self.make_prepared(**options)
             _, task, directory = self.finish(prepared=prepared)
-            (task / "turboism-home/state/result.log").write_text("structured assertion, not an ordinary log")
+            (task / "turboism-home/state/result.log").write_text(
+                "structured assertion, not an ordinary log"
+            )
             self.assertFalse(self.apply()["errors"])
             with tarfile.open(directory / "retention-archive/core.tar.gz") as tar:
                 self.assertIn("turboism-home/logs/runtime.log", tar.getnames())
@@ -592,7 +740,10 @@ class RetentionTest(unittest.TestCase):
         q.atomic_json(directory / "outcome.json", final)
         q.atomic_json(directory / "evidence/lifecycle-result.json", final)
         with self.store.transaction() as db:
-            db.execute("UPDATE jobs SET evidence_json=? WHERE job_id=?", (q.canonical_json(final), job["job_id"]))
+            db.execute(
+                "UPDATE jobs SET evidence_json=? WHERE job_id=?",
+                (q.canonical_json(final), job["job_id"]),
+            )
         (task / "turboism-agent.jar").write_bytes(b"disposable binary")
         (task / "turboism-home/config.json").write_bytes(b"private config")
         self.assertFalse(self.apply()["errors"])
@@ -608,26 +759,45 @@ class RetentionTest(unittest.TestCase):
         """A job already registered abandoned by the operator; evidence is left intact."""
         job, task, directory = self.finish(age=age)
         with self.store.transaction() as db:
-            db.execute("UPDATE jobs SET state='abandoned',reason=? WHERE job_id=?",
-                       ("administrative disposition; not a verification result", job["job_id"]))
-            db.execute("INSERT INTO events(job_id,created_at,kind,payload) VALUES(?,?,?,?)",
-                       (job["job_id"], self.now, "operator-abandoned",
-                        q.canonical_json({"toState": "abandoned", "fromState": job["state"],
-                            "verificationAccepted": False})))
+            db.execute(
+                "UPDATE jobs SET state='abandoned',reason=? WHERE job_id=?",
+                ("administrative disposition; not a verification result", job["job_id"]),
+            )
+            db.execute(
+                "INSERT INTO events(job_id,created_at,kind,payload) VALUES(?,?,?,?)",
+                (
+                    job["job_id"],
+                    self.now,
+                    "operator-abandoned",
+                    q.canonical_json(
+                        {
+                            "toState": "abandoned",
+                            "fromState": job["state"],
+                            "verificationAccepted": False,
+                        }
+                    ),
+                ),
+            )
         return self.store.jobs(job["job_id"])[0], task, directory
 
     def test_abandoned_job_task_and_inputs_are_permanently_protected(self):
         job, task, directory = self.abandoned()
         report = self.plan()
-        self.assertEqual([], [c for c in report["candidates"] if c["id"] in {job["job_id"], job["prepared_id"]}])
+        self.assertEqual(
+            [], [c for c in report["candidates"] if c["id"] in {job["job_id"], job["prepared_id"]}]
+        )
         reasons = {r["id"]: r["reason"] for r in report["retained"]}
         self.assertIn("administrative", reasons[job["job_id"]])
         self.assertIn("unverified", reasons[job["prepared_id"]])
         receipt = self.apply(report)
         self.assertEqual([], receipt["removed"])
-        for path in (task / "prefix/pfx/data", task / "evidence/assertions.json",
-                     directory / "outcome.json", directory / "runner.log",
-                     self.root / "prepared" / job["prepared_id"] / "prepared.json"):
+        for path in (
+            task / "prefix/pfx/data",
+            task / "evidence/assertions.json",
+            directory / "outcome.json",
+            directory / "runner.log",
+            self.root / "prepared" / job["prepared_id"] / "prepared.json",
+        ):
             self.assertTrue(path.exists(), path)
         self.assertEqual("abandoned", self.store.jobs(job["job_id"])[0]["state"])
 
@@ -638,7 +808,9 @@ class RetentionTest(unittest.TestCase):
         with self.assertRaises(q.QueueError):
             gc.mutate_hold(self.root, "adopt", job["job_id"], "reviewed")
         report = self.plan()
-        self.assertEqual([], [c for c in report["candidates"] if c["id"] in {job["job_id"], job["prepared_id"]}])
+        self.assertEqual(
+            [], [c for c in report["candidates"] if c["id"] in {job["job_id"], job["prepared_id"]}]
+        )
         self.assertTrue((task / "prefix/pfx/data").exists())
         snapshot = gc.Snapshot(self.root)
         with self.assertRaises(q.QueueError):

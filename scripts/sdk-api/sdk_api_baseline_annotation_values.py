@@ -1,4 +1,5 @@
 """Primitive annotation-value decoding for SDK class-file parsing."""
+
 from __future__ import annotations
 
 from sdk_api_baseline_common import (

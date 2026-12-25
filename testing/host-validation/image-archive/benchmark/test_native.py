@@ -1,4 +1,5 @@
 """Offline safety checks; no host launch or installed files are touched."""
+
 import importlib.util
 from pathlib import Path
 import tempfile
@@ -7,7 +8,9 @@ import json
 import zipfile
 from summarize_native import case
 
-spec = importlib.util.spec_from_file_location("texture_native_runner", Path(__file__).with_name("run_native.py"))
+spec = importlib.util.spec_from_file_location(
+    "texture_native_runner", Path(__file__).with_name("run_native.py")
+)
 runner = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(runner)
 
@@ -21,13 +24,19 @@ class NativePreparationTest(unittest.TestCase):
             source.write_bytes(original)
             runner.stage_launcher(source, Path("C:/OfficialHost"), output)
             self.assertEqual(original, source.read_bytes())
-            expected = original.replace(b"%~dp0", b"C:\\OfficialHost\\" if runner.os.name == "nt" else b"C:/OfficialHost\\")
+            expected = original.replace(
+                b"%~dp0", b"C:\\OfficialHost\\" if runner.os.name == "nt" else b"C:/OfficialHost\\"
+            )
             self.assertEqual(expected, output.read_bytes())
 
     def test_managed_launcher_and_unrecognized_bat_are_rejected(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            for content in (b"TURBOISM MANAGED BEGIN %~dp0", b"echo arbitrary", b"launch-cubism-turboism %~dp0"):
+            for content in (
+                b"TURBOISM MANAGED BEGIN %~dp0",
+                b"echo arbitrary",
+                b"launch-cubism-turboism %~dp0",
+            ):
                 source, output = root / "source.bat", root / "staged.bat"
                 source.write_bytes(content)
                 with self.assertRaises(ValueError):
@@ -35,9 +44,11 @@ class NativePreparationTest(unittest.TestCase):
                 self.assertFalse(output.exists())
 
     def test_jvm_options_with_spaces_are_quoted_and_injection_is_rejected(self):
-        self.assertEqual('"-Duser.home=C:\\a b" "-javaagent:C:\\c d.jar"',
-                         runner.java_options(["-Duser.home=C:\\a b", "-javaagent:C:\\c d.jar"]))
-        for bad in ('-Dx=a" -javaagent:bad', '-Dx=a\ncommand', '-Dx=a\rcommand'):
+        self.assertEqual(
+            '"-Duser.home=C:\\a b" "-javaagent:C:\\c d.jar"',
+            runner.java_options(["-Duser.home=C:\\a b", "-javaagent:C:\\c d.jar"]),
+        )
+        for bad in ('-Dx=a" -javaagent:bad', "-Dx=a\ncommand", "-Dx=a\rcommand"):
             with self.assertRaises(ValueError):
                 runner.java_options([bad])
 
@@ -46,8 +57,12 @@ class NativePreparationTest(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="texture cmd ") as temporary:
             root = Path(temporary)
             bat = root / "official copy.bat"
-            bat.write_bytes(b'@echo off\r\nif not "%~f1"=="%~dp0fixture copy.cmo3" exit /b 7\r\necho TEXTURE_CMD_PASS\r\n')
-            command = runner.official_command(runner.os.environ["COMSPEC"], str(bat), str(root / "fixture copy.cmo3"))
+            bat.write_bytes(
+                b'@echo off\r\nif not "%~f1"=="%~dp0fixture copy.cmo3" exit /b 7\r\necho TEXTURE_CMD_PASS\r\n'
+            )
+            command = runner.official_command(
+                runner.os.environ["COMSPEC"], str(bat), str(root / "fixture copy.cmo3")
+            )
             completed = runner.subprocess.run(command, capture_output=True, check=True)
             self.assertIn(b"TEXTURE_CMD_PASS", completed.stdout)
 
@@ -63,7 +78,10 @@ class NativePreparationTest(unittest.TestCase):
                     out.writestr(owner + ".class", ("fixture-" + suffix).encode())
                     pins[dotted] = [owner]
             with zipfile.ZipFile(agent, "w") as out:
-                out.writestr("dev/turboism/adapter/cubism/target-classes/texture-upload-preparation.json", json.dumps(pins))
+                out.writestr(
+                    "dev/turboism/adapter/cubism/target-classes/texture-upload-preparation.json",
+                    json.dumps(pins),
+                )
             for code, _, suffix in versions:
                 result = runner.factory_contract(code, host, agent)
                 self.assertEqual("com.live2d.graphics3d.shader." + suffix, result["owner"])
@@ -88,14 +106,20 @@ class NativePreparationTest(unittest.TestCase):
             }
             with zipfile.ZipFile(host, "w") as out:
                 for suffix in ("w", "y", "A"):
-                    out.writestr("com/live2d/graphics3d/shader/" + suffix + ".class",
-                                 ("fixture-" + suffix).encode())
+                    out.writestr(
+                        "com/live2d/graphics3d/shader/" + suffix + ".class",
+                        ("fixture-" + suffix).encode(),
+                    )
             with zipfile.ZipFile(agent, "w") as out:
-                out.writestr("dev/turboism/adapter/cubism/target-classes/texture-upload-preparation.json",
-                             json.dumps(compact))
+                out.writestr(
+                    "dev/turboism/adapter/cubism/target-classes/texture-upload-preparation.json",
+                    json.dumps(compact),
+                )
             for code, suffix in (("5000", "w"), ("5203", "y"), ("5304", "A")):
-                self.assertEqual("com.live2d.graphics3d.shader." + suffix,
-                                 runner.factory_contract(code, host, agent)["owner"])
+                self.assertEqual(
+                    "com.live2d.graphics3d.shader." + suffix,
+                    runner.factory_contract(code, host, agent)["owner"],
+                )
             # An unreviewed version inherits `default`; a host that lacks the pinned
             # class fails closed instead of reporting a factory it never shipped.
             missing = root / "missing.jar"
@@ -143,12 +167,26 @@ class NativeSummaryTest(unittest.TestCase):
     def test_failed_or_shadow_case_is_not_a_performance_sample(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            valid = {"status": "PASS", "cleanup": "safe", "normalExitCode": 0,
-                     "inputsUnchanged": True, "copyUnchanged": True, "stagedArtifactsUnchanged": True,
-                     "load": {"shadowComparison": "true"}}
-            for override in ({"profiling": True}, {"status": "FAIL"}, {"cleanup": "unknown"}, {"normalExitCode": 1},
-                             {"copyUnchanged": False}, {}):
-                (root / "envelope.json").write_text(json.dumps(dict(valid, **override)), encoding="utf-8")
+            valid = {
+                "status": "PASS",
+                "cleanup": "safe",
+                "normalExitCode": 0,
+                "inputsUnchanged": True,
+                "copyUnchanged": True,
+                "stagedArtifactsUnchanged": True,
+                "load": {"shadowComparison": "true"},
+            }
+            for override in (
+                {"profiling": True},
+                {"status": "FAIL"},
+                {"cleanup": "unknown"},
+                {"normalExitCode": 1},
+                {"copyUnchanged": False},
+                {},
+            ):
+                (root / "envelope.json").write_text(
+                    json.dumps(dict(valid, **override)), encoding="utf-8"
+                )
                 with self.assertRaises(AssertionError):
                     case(root)
 

@@ -1,4 +1,5 @@
 """CLI baseline envelope parsing and output helpers."""
+
 from __future__ import annotations
 
 import json
@@ -51,6 +52,7 @@ def _duplicate_rejector(label: str):
                 raise BaselineError(f"{label} contains duplicate JSON object key {key!r}")
             result[key] = value
         return result
+
     return reject
 
 
@@ -63,13 +65,25 @@ def load_baseline(path: Path) -> dict[str, Any]:
 
 
 def _verify_baseline_shape(value: Any) -> None:
-    expected = {"artifact", "canonicalDump", "commit", "format", "generatorVersion", "role", "schemaVersion"}
+    expected = {
+        "artifact",
+        "canonicalDump",
+        "commit",
+        "format",
+        "generatorVersion",
+        "role",
+        "schemaVersion",
+    }
     if not isinstance(value, dict) or set(value) != expected:
         raise BaselineError("baseline has an invalid top-level shape")
 
 
 def _verify_baseline_versions(value: dict[str, Any]) -> None:
-    valid_schema = value["format"] == FORMAT and type(value["schemaVersion"]) is int and value["schemaVersion"] == SCHEMA_VERSION
+    valid_schema = (
+        value["format"] == FORMAT
+        and type(value["schemaVersion"]) is int
+        and value["schemaVersion"] == SCHEMA_VERSION
+    )
     if not valid_schema:
         raise BaselineError("baseline format/schema is unsupported")
     if type(value["generatorVersion"]) is not int or value["generatorVersion"] != GENERATOR_VERSION:
