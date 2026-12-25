@@ -3,9 +3,10 @@ package dev.turboism.adapter.cubism.optimization.export;
 import static org.objectweb.asm.Opcodes.*;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
+import dev.turboism.adapter.cubism.optimization.FastPngEncoder;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.RuntimeExportScope;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
-import dev.turboism.adapter.cubism.optimization.image.FastPngEncoder;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;

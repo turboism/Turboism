@@ -1,4 +1,4 @@
-package dev.turboism.adapter.cubism.optimization.image;
+package dev.turboism.adapter.cubism.optimization;
 
 import dev.turboism.runtime.exec.RuntimeThreads;
 import java.awt.image.BufferedImage;

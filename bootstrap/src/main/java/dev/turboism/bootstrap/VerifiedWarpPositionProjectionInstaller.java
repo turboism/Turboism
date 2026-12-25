@@ -7,6 +7,7 @@ import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.geometry.WarpPositionProjectionBridge;
 import dev.turboism.adapter.cubism.optimization.geometry.WarpPositionProjectionTarget;
 import dev.turboism.adapter.cubism.optimization.geometry.WarpPositionProjectionTransformer;
+import dev.turboism.adapter.cubism.optimization.interpolation.MeshInterpolationTransformer;
 import dev.turboism.config.RuntimeStartupConfig;
 import java.lang.invoke.MethodType;
 import java.lang.reflect.Method;
@@ -81,8 +82,17 @@ final class VerifiedWarpPositionProjectionInstaller implements VerifiedHookInsta
     private static List<WeaveTarget> targets(
             final ReviewedHostContract.Bound<String> contract, final WeaveSource source) throws Exception {
         final Class<?> target = source.load(WarpPositionProjectionTransformer.TARGET);
+        final byte[] referenceBytes = source.referenceBytes(target);
+        List<String> composedShape = null;
+        if (MeshInterpolationTransformer.OWNER.equals(WarpPositionProjectionTransformer.TARGET)) {
+            try {
+                composedShape = MeshInterpolationTransformer.composedShape(referenceBytes);
+            } catch (RuntimeException ignored) {
+                composedShape = null;
+            }
+        }
         final WarpPositionProjectionTransformer transformer = new WarpPositionProjectionTransformer(
-                source.loader(), source.artifact(), source.referenceBytes(target));
+                source.loader(), source.artifact(), referenceBytes, composedShape);
         final Class<?> form = Class.forName(
                 VerifiedHookInstallerSupport.toBinaryName(WarpPositionProjectionTarget.FORM_OWNER),
                 false,

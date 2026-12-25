@@ -1,6 +1,5 @@
-package dev.turboism.adapter.cubism.optimization.uniform;
+package dev.turboism.adapter.cubism.optimization;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
@@ -139,10 +138,7 @@ public final class DeferredGlErrorReporter {
      * @return throwable to arm for frame return, or {@code null}
      */
     public static Throwable buildReport(
-            final UniformLocationHookBridge.DeferredAccessors accessors,
-            final int error,
-            final String context,
-            final boolean throwSite) {
+            final DeferredGlErrorAccessors accessors, final int error, final String context, final boolean throwSite) {
         if (error == 0) {
             return null;
         }
@@ -176,8 +172,7 @@ public final class DeferredGlErrorReporter {
      * @param message formatted error message
      * @return host exception instance when reachable, otherwise {@link IllegalStateException}
      */
-    public static Throwable newException(
-            final UniformLocationHookBridge.DeferredAccessors accessors, final String message) {
+    public static Throwable newException(final DeferredGlErrorAccessors accessors, final String message) {
         try {
             if (accessors != null) {
                 // invoke handles constructors whose concrete type is host GLException rather than Throwable.

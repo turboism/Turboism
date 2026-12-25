@@ -6,7 +6,6 @@ import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
-import dev.turboism.adapter.cubism.optimization.interpolation.MeshInterpolationTransformer;
 import java.lang.instrument.ClassFileTransformer;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
@@ -43,19 +42,20 @@ public final class WarpPositionProjectionTransformer implements ClassFileTransfo
 
     /** Reference bytes come from the installer's verified target-class snapshot. */
     public WarpPositionProjectionTransformer(ClassLoader loader, Path artifact, byte[] reference) {
+        this(loader, artifact, reference, null);
+    }
+
+    /**
+     * Reference bytes come from the installer's verified target-class snapshot, optionally paired
+     * with a pre-computed composed shape from an upstream interpolation transformer.
+     */
+    public WarpPositionProjectionTransformer(
+            ClassLoader loader, Path artifact, byte[] reference, List<String> composedShape) {
         this.loader = loader;
         this.artifact = artifact == null ? null : artifact.toAbsolutePath().normalize();
         shape = ReviewedMethodShape.resolveExpected(CONTRACT_ID, "default", reference, TARGET, METHOD, DESCRIPTOR);
         if (shape == null) throw new IllegalArgumentException("reviewed position consumer absent");
-        List<String> derived = null;
-        if (MeshInterpolationTransformer.OWNER.equals(TARGET)) {
-            try {
-                derived = MeshInterpolationTransformer.composedShape(reference);
-            } catch (RuntimeException ignored) {
-                derived = null;
-            }
-        }
-        composedShape = derived;
+        this.composedShape = composedShape == null ? null : List.copyOf(composedShape);
     }
 
     @Override

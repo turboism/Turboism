@@ -1,10 +1,10 @@
-package dev.turboism.adapter.cubism.optimization.export;
+package dev.turboism.adapter.cubism.optimization.atlas;
 
 import static org.objectweb.asm.Opcodes.*;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
+import dev.turboism.adapter.cubism.optimization.BytecodePatchRouter;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
-import dev.turboism.adapter.cubism.optimization.atlas.AtlasDirectCompositingPatcher;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -15,10 +15,10 @@ import org.objectweb.asm.Type;
  * Rewrites multi-page texture atlas batch loops ({@code texture/G.a}) and atlas input switches
  * ({@code CTextureManager.changeModelTextureInput_toAtlas}) to rebuild dirty pages in parallel.
  */
-final class AtlasParallelPatcher {
+public final class AtlasParallelPatcher {
 
-    static final String TARGET = OptimizationHostNames.ATLAS_PARALLEL_TARGET;
-    static final String TEXTURE_MANAGER_TARGET = "com/live2d/cubism/doc/model/texture/CTextureManager";
+    public static final String TARGET = OptimizationHostNames.ATLAS_PARALLEL_TARGET;
+    public static final String TEXTURE_MANAGER_TARGET = "com/live2d/cubism/doc/model/texture/CTextureManager";
 
     private static final String SWITCH_TO_ATLAS_METHOD = "changeModelTextureInput_toAtlas";
     private static final String VOID_DESC = "()V";
@@ -27,6 +27,14 @@ final class AtlasParallelPatcher {
     private static final String PREWARM_DESC = "(Ljava/lang/Object;)V";
 
     private AtlasParallelPatcher() {}
+
+    /** Registers atlas parallel rebuild routes on a {@link BytecodePatchRouter.Builder}. */
+    public static void registerRoutes(final BytecodePatchRouter.Builder builder) {
+        builder.exact(TARGET, (internalName, loader, classfileBuffer) -> patch(internalName, classfileBuffer))
+                .exact(
+                        TEXTURE_MANAGER_TARGET,
+                        (internalName, loader, classfileBuffer) -> patch(internalName, classfileBuffer));
+    }
 
     static boolean isSupportedTarget(final String internalName) {
         return TARGET.equals(internalName) || TEXTURE_MANAGER_TARGET.equals(internalName);

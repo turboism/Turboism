@@ -5,7 +5,6 @@ import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
-import dev.turboism.adapter.cubism.optimization.inputpath.InputPathElisionTransformer;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.lang.instrument.ClassFileTransformer;
@@ -86,6 +85,25 @@ public final class EditDragResponsivenessTransformer implements ClassFileTransfo
             final Path artifact,
             final Map<String, byte[]> references,
             final EditDragResponsivenessTarget contract) {
+        this(loader, artifact, references, contract, null);
+    }
+
+    /**
+     * Captures exact reference method shapes for all seven reviewed host classes, optionally
+     * accepting a pre-computed composed cursor shape from an upstream widget transformer.
+     *
+     * @param loader admitted host class loader
+     * @param artifact official host JAR path
+     * @param references official class bytes keyed by internal class name
+     * @param contract resolved version contract
+     * @param cursorComposedShape optional composed shape for {@code CWidget.setCursor}, or {@code null}
+     */
+    public EditDragResponsivenessTransformer(
+            final ClassLoader loader,
+            final Path artifact,
+            final Map<String, byte[]> references,
+            final EditDragResponsivenessTarget contract,
+            final List<String> cursorComposedShape) {
         this.loader = Objects.requireNonNull(loader, "loader");
         this.artifact =
                 Objects.requireNonNull(artifact, "artifact").toAbsolutePath().normalize();
@@ -124,7 +142,7 @@ public final class EditDragResponsivenessTransformer implements ClassFileTransfo
                 EditDragResponsivenessTarget.WIDGET_OWNER,
                 EditDragResponsivenessTarget.SET_CURSOR_METHOD,
                 EditDragResponsivenessTarget.SET_CURSOR_DESCRIPTOR);
-        this.cursorComposedShape = InputPathElisionTransformer.composedCursorShape(widgetRef);
+        this.cursorComposedShape = cursorComposedShape == null ? null : List.copyOf(cursorComposedShape);
         this.widgetRepaintShape = requireShape(
                 "widgetRepaint",
                 widgetRef,

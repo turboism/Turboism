@@ -1,8 +1,8 @@
 package dev.turboism.adapter.cubism.optimization.animation;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationProperties;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
-import dev.turboism.adapter.cubism.optimization.drag.EditDragResponsivenessTarget;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.util.List;
@@ -25,7 +25,7 @@ public record AnimationAccelerationTarget(
         List<String> targetClasses) {
 
     /** Shared startup toggle property gating edit-mode acceleration hooks. */
-    public static final String ENABLE_PROPERTY = EditDragResponsivenessTarget.ENABLE_PROPERTY;
+    public static final String ENABLE_PROPERTY = OptimizationProperties.EDIT_DRAG_RESPONSIVENESS_ENABLE;
 
     /** Explicit validation override property isolated from launcher policy. */
     public static final String VALIDATION_PROPERTY = "turboism.validation.animationAcceleration";

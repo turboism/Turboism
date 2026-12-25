@@ -1,4 +1,4 @@
-package dev.turboism.adapter.cubism.optimization.export;
+package dev.turboism.adapter.cubism.optimization;
 
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
