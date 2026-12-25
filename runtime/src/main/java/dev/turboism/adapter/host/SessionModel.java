@@ -101,6 +101,33 @@ final class SessionModel implements CubismModel {
     }
 
     @Override
+    public dev.turboism.sdk.cubism.model.HostConflictPolygonDiagnosticReport hostConflictPolygons(
+            final dev.turboism.sdk.cubism.model.HostConflictPolygonQuery query) {
+        return host.current(generation, model -> model.hostConflictPolygons(query), delegate);
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.model.HostConflictPolygonHighlightState hostConflictPolygonHighlight() {
+        return host.current(generation, CubismModel::hostConflictPolygonHighlight, delegate);
+    }
+
+    @Override
+    public int updateHostConflictPolygons(final java.util.List<dev.turboism.sdk.cubism.id.ArtMeshId> drawableIds) {
+        return host.current(generation, model -> model.updateHostConflictPolygons(drawableIds), delegate);
+    }
+
+    @Override
+    public int clearHostConflictPolygons(final java.util.List<dev.turboism.sdk.cubism.id.ArtMeshId> drawableIds) {
+        return host.current(generation, model -> model.clearHostConflictPolygons(drawableIds), delegate);
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.model.HostConflictPolygonHighlightState setHostConflictPolygonHighlight(
+            final boolean enabled, final dev.turboism.sdk.cubism.model.Color color) {
+        return host.current(generation, model -> model.setHostConflictPolygonHighlight(enabled, color), delegate);
+    }
+
+    @Override
     public java.util.List<dev.turboism.sdk.cubism.clipmask.PsdClipMaskDocumentSnapshot> psdDocuments() {
         return host.current(generation, CubismModel::psdDocuments, delegate);
     }
@@ -378,6 +405,37 @@ final class SessionModel implements CubismModel {
                     @Override
                     public java.util.Map<String, dev.turboism.sdk.cubism.model.Color> formScreenColors() {
                         return host.current(generation, ignored -> blend.formScreenColors(), delegate);
+                    }
+
+                    @Override
+                    public void writeGlueIntensity(float key, float intensity) {
+                        host.guardedVoid(generation, () -> blend.writeGlueIntensity(key, intensity));
+                    }
+
+                    @Override
+                    public java.util.Map<String, Float> formGlueIntensities() {
+                        return host.current(generation, ignored -> blend.formGlueIntensities(), delegate);
+                    }
+
+                    @Override
+                    public java.util.Map<dev.turboism.sdk.cubism.id.ParameterId, Float> editBaseParameters(float key) {
+                        return host.current(generation, ignored -> blend.editBaseParameters(key), delegate);
+                    }
+
+                    @Override
+                    public void captureEditBaseParameters(float key) {
+                        host.guardedVoid(generation, () -> blend.captureEditBaseParameters(key));
+                    }
+
+                    @Override
+                    public void writeEditBaseParameters(
+                            float key, java.util.Map<dev.turboism.sdk.cubism.id.ParameterId, Float> values) {
+                        host.guardedVoid(generation, () -> blend.writeEditBaseParameters(key, values));
+                    }
+
+                    @Override
+                    public void clearEditBaseParameters(float key) {
+                        host.guardedVoid(generation, () -> blend.clearEditBaseParameters(key));
                     }
 
                     @Override

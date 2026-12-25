@@ -2,9 +2,16 @@ package dev.turboism.plugin.mcp;
 
 import static dev.turboism.plugin.mcp.McpWriteResults.envelope;
 
+import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.model.ArtMeshAuthoringSnapshot;
+import dev.turboism.sdk.cubism.model.Color;
 import dev.turboism.sdk.cubism.model.DrawableConflictPolygonCount;
+import dev.turboism.sdk.cubism.model.DrawableConflictPolygonDiagnostic;
+import dev.turboism.sdk.cubism.model.HostConflictPolygonDiagnosticReport;
+import dev.turboism.sdk.cubism.model.HostConflictPolygonHighlightState;
+import dev.turboism.sdk.cubism.model.HostConflictPolygonQuery;
 import dev.turboism.sdk.cubism.model.HostConflictPolygonReport;
+import dev.turboism.sdk.cubism.model.Point2;
 import dev.turboism.sdk.json.Json;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
@@ -14,6 +21,11 @@ import java.util.function.Supplier;
 final class McpGeometryValidationDomain {
     static final String VALIDATE = "turboism.validation.geometry";
     static final String HOST_CONFLICT_POLYGONS = "turboism.validation.host_conflict_polygons";
+    static final String HOST_CONFLICT_POLYGONS_CONTROL = "turboism.validation.host_conflict_polygons_control";
+    static final int MAX_CONFLICT_RESPONSE_BYTES = 240 * 1024;
+    private static final int MAX_VERTICES_PER_DRAWABLE_CAP = 6000;
+    private static final int MAX_TOTAL_VERTICES_CAP = 24000;
+    private static final int MAX_DRAWABLE_FILTER_IDS = 1024;
     private final McpAuthoringSnapshotStore snapshots;
     private final McpExecutionBridge execution;
     private final Supplier<McpStoredAuthoringDomain.Context> context;
@@ -54,7 +66,7 @@ final class McpGeometryValidationDomain {
                                                 true,
                                                 McpVersionSupport.UndoVerification.NOT_APPLICABLE,
                                                 conflictVersions,
-                                                "Read-only host ConflictPolygon counts per drawable on Cubism Editor 5.3.00..5.3.05. Fails closed with UNSUPPORTED_VERSION on Cubism 5.0.00..5.2.03."))),
+                                                "Read-only host ConflictPolygon counts, optional bounded XY vertices, and optional highlight state on Cubism Editor 5.3.00..5.3.05. Fails closed with UNSUPPORTED_VERSION on Cubism 5.0.00..5.2.03."))),
                         execution,
                         this::validate),
                 McpRegisteredTool.typed(
@@ -72,57 +84,164 @@ final class McpGeometryValidationDomain {
                                                 true,
                                                 McpVersionSupport.UndoVerification.NOT_APPLICABLE,
                                                 conflictVersions,
-                                                "Read-only host ConflictPolygon counts per drawable on Cubism Editor 5.3.00..5.3.05. Fails closed with UNSUPPORTED_VERSION on Cubism 5.0.00..5.2.03."))),
+                                                "Read-only host ConflictPolygon counts, optional bounded XY vertices, and optional highlight state on Cubism Editor 5.3.00..5.3.05. Fails closed with UNSUPPORTED_VERSION on Cubism 5.0.00..5.2.03."))),
                         execution,
-                        this::hostConflictPolygons)));
+                        this::hostConflictPolygons),
+                McpRegisteredTool.typed(
+                        McpGeometryValidationSchemas.hostConflictPolygonsControlDefinition(),
+                        McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                        McpExecutionAffinity.UI_THREAD,
+                        false,
+                        McpVersionSupport.exact(
+                                "cubism.host-conflict-polygons.control",
+                                conflictVersions,
+                                List.of(
+                                        McpVersionSupport.OperationSupport.available(
+                                                "host_conflict_polygons_control",
+                                                McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                                                false,
+                                                McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                                conflictVersions,
+                                                "Synchronous host ConflictPolygon cache update/clear and editor-global viewport highlight control (persisted to UUConfig(\"conflictPolygon.highlightEnabled\"), non-undoable) on Cubism Editor 5.3.00..5.3.05. Fails closed with UNSUPPORTED_VERSION on Cubism 5.0.00..5.2.03."))),
+                        execution,
+                        this::hostConflictPolygonsControl)));
     }
 
     private Map<String, Object> hostConflictPolygons(Map<String, Object> args) {
         try {
             var required = Set.of("documentId", "modelId");
-            var allowed = Set.of("documentId", "modelId", "includeZeroCounts");
+            var allowed = Set.of(
+                    "documentId",
+                    "modelId",
+                    "includeZeroCounts",
+                    "includeVertices",
+                    "drawableIds",
+                    "maxVerticesPerDrawable",
+                    "maxTotalVertices",
+                    "includeHighlightState");
             if (!args.keySet().containsAll(required) || !allowed.containsAll(args.keySet())) {
                 throw new IllegalArgumentException();
             }
-            boolean includeZeroCounts = true;
-            if (args.containsKey("includeZeroCounts")) {
-                if (!(args.get("includeZeroCounts") instanceof Boolean flag)) {
-                    throw new IllegalArgumentException();
-                }
-                includeZeroCounts = flag;
-            }
-            var initial = context.get();
-            if (!McpDomainSupport.text(args.get("documentId"), 4096)
-                            .equals(initial.binding().get("documentId"))
-                    || !McpDomainSupport.text(args.get("modelId"), 4096)
-                            .equals(initial.binding().get("modelId"))) {
-                throw new McpDomainSupport.Stale();
-            }
-            HostConflictPolygonReport report = initial.model().hostConflictPolygons();
-            List<Map<String, Object>> drawables =
-                    new ArrayList<>(report.drawables().size());
-            for (DrawableConflictPolygonCount entry : report.drawables()) {
-                if (!includeZeroCounts && entry.conflictPolygonCount() == 0) {
-                    continue;
-                }
-                drawables.add(Map.of(
-                        "drawableId", entry.drawableId().value(),
-                        "conflictPolygonCount", entry.conflictPolygonCount()));
-            }
+            boolean includeZeroCounts = optionalBoolean(args, "includeZeroCounts", true);
+            boolean includeVertices = optionalBoolean(args, "includeVertices", false);
+            boolean includeHighlightState = optionalBoolean(args, "includeHighlightState", false);
+            List<ArtMeshId> drawableIds = optionalDrawableIds(args);
+            int maxVerticesPerDrawable = optionalBoundedInt(
+                    args,
+                    "maxVerticesPerDrawable",
+                    HostConflictPolygonQuery.DEFAULT_MAX_VERTICES_PER_DRAWABLE,
+                    1,
+                    MAX_VERTICES_PER_DRAWABLE_CAP);
+            int maxTotalVertices = optionalBoundedInt(
+                    args,
+                    "maxTotalVertices",
+                    HostConflictPolygonQuery.DEFAULT_MAX_TOTAL_VERTICES,
+                    1,
+                    MAX_TOTAL_VERTICES_CAP);
+
+            var initial = requireBoundContext(args);
             var output = new LinkedHashMap<String, Object>();
             output.put("ok", true);
             output.put("operation", "host_conflict_polygons");
             output.put("state", initial.binding());
+
+            if (!includeVertices && drawableIds.isEmpty()) {
+                HostConflictPolygonReport report = initial.model().hostConflictPolygons();
+                List<Map<String, Object>> drawables =
+                        new ArrayList<>(report.drawables().size());
+                for (DrawableConflictPolygonCount entry : report.drawables()) {
+                    if (!includeZeroCounts && entry.conflictPolygonCount() == 0) {
+                        continue;
+                    }
+                    drawables.add(Map.of(
+                            "drawableId", entry.drawableId().value(),
+                            "conflictPolygonCount", entry.conflictPolygonCount()));
+                }
+                output.put("hasConflictPolygons", report.hasConflictPolygons());
+                output.put("totalConflictPolygonCount", report.totalConflictPolygonCount());
+                if (includeHighlightState) {
+                    output.put("highlight", toHighlightMap(initial.model().hostConflictPolygonHighlight()));
+                }
+                output.put("drawables", List.copyOf(drawables));
+                return envelope(output);
+            }
+
+            HostConflictPolygonQuery query = new HostConflictPolygonQuery(
+                    includeVertices,
+                    includeZeroCounts,
+                    drawableIds,
+                    includeVertices ? maxVerticesPerDrawable : 0,
+                    includeVertices ? maxTotalVertices : 0);
+            HostConflictPolygonDiagnosticReport report = initial.model().hostConflictPolygons(query);
+
             output.put("hasConflictPolygons", report.hasConflictPolygons());
             output.put("totalConflictPolygonCount", report.totalConflictPolygonCount());
+            if (includeHighlightState) {
+                output.put("highlight", toHighlightMap(initial.model().hostConflictPolygonHighlight()));
+            }
+            if (includeVertices) {
+                output.put("vertexCoordinateLayout", "xy_triangle_list");
+                output.put("verticesTruncated", report.verticesTruncated());
+            }
+
+            boolean anyTruncated = report.verticesTruncated();
+            List<Map<String, Object>> drawables =
+                    new ArrayList<>(report.drawables().size());
+            output.put("drawables", drawables);
+            int baseBytes = Json.stringify(output).getBytes(StandardCharsets.UTF_8).length;
+            int estimatedBytes = baseBytes;
+
+            for (DrawableConflictPolygonDiagnostic entry : report.drawables()) {
+                if (!includeVertices) {
+                    drawables.add(Map.of(
+                            "drawableId", entry.drawableId().value(),
+                            "conflictPolygonCount", entry.conflictPolygonCount()));
+                    continue;
+                }
+                List<Map<String, Object>> retainedVertices =
+                        new ArrayList<>(entry.vertices().size());
+                boolean entryTruncated = entry.verticesTruncated();
+                var candidate = new LinkedHashMap<String, Object>();
+                candidate.put("drawableId", entry.drawableId().value());
+                candidate.put("conflictPolygonCount", entry.conflictPolygonCount());
+                candidate.put("totalVertexCount", entry.totalVertexCount());
+                candidate.put("verticesTruncated", entryTruncated);
+                candidate.put("vertices", retainedVertices);
+                int entryOverhead = Json.stringify(candidate).getBytes(StandardCharsets.UTF_8).length + 2;
+                if (estimatedBytes + entryOverhead > MAX_CONFLICT_RESPONSE_BYTES) {
+                    if (entry.totalVertexCount() > 0) {
+                        anyTruncated = true;
+                        entryTruncated = true;
+                    }
+                    candidate.put("verticesTruncated", entryTruncated);
+                    drawables.add(Collections.unmodifiableMap(candidate));
+                    estimatedBytes += entryOverhead;
+                    continue;
+                }
+                estimatedBytes += entryOverhead;
+                for (Point2 pt : entry.vertices()) {
+                    Map<String, Object> pointMap = Map.of("x", pt.x(), "y", pt.y());
+                    int pointBytes = Json.stringify(pointMap).getBytes(StandardCharsets.UTF_8).length + 1;
+                    if (estimatedBytes + pointBytes > MAX_CONFLICT_RESPONSE_BYTES) {
+                        entryTruncated = true;
+                        anyTruncated = true;
+                        break;
+                    }
+                    retainedVertices.add(pointMap);
+                    estimatedBytes += pointBytes;
+                }
+                candidate.put("verticesTruncated", entryTruncated);
+                candidate.put("vertices", List.copyOf(retainedVertices));
+                drawables.add(Collections.unmodifiableMap(candidate));
+            }
+
+            if (includeVertices) {
+                output.put("verticesTruncated", anyTruncated);
+            }
             output.put("drawables", List.copyOf(drawables));
             return envelope(output);
         } catch (UnsupportedOperationException unsupported) {
-            String message =
-                    unsupported.getMessage() == null || unsupported.getMessage().isBlank()
-                            ? "Host conflict-polygon diagnostics require Cubism Editor 5.3.00 or later."
-                            : unsupported.getMessage();
-            return envelope(Map.of("ok", false, "error", Map.of("code", "UNSUPPORTED_VERSION", "message", message)));
+            return unsupportedVersionEnvelope(unsupported);
         } catch (RuntimeException failure) {
             String code = McpDomainSupport.errorCode(failure, "READ_FAILED");
             return envelope(
@@ -136,6 +255,171 @@ final class McpGeometryValidationDomain {
                                     "message",
                                     "Host conflict-polygon diagnostics unavailable or rejected; rediscover active document scope.")));
         }
+    }
+
+    private Map<String, Object> hostConflictPolygonsControl(Map<String, Object> args) {
+        try {
+            var required = Set.of("documentId", "modelId", "action");
+            var allowed =
+                    Set.of("documentId", "modelId", "action", "drawableIds", "highlightEnabled", "highlightColor");
+            if (!args.keySet().containsAll(required) || !allowed.containsAll(args.keySet())) {
+                throw new IllegalArgumentException();
+            }
+            String action = McpDomainSupport.text(args.get("action"), 64);
+            var initial = requireBoundContext(args);
+
+            var output = new LinkedHashMap<String, Object>();
+            output.put("ok", true);
+            output.put("operation", "host_conflict_polygons_control");
+            output.put("action", action);
+            output.put("state", initial.binding());
+
+            switch (action) {
+                case "update" -> {
+                    if (args.containsKey("highlightEnabled") || args.containsKey("highlightColor")) {
+                        throw new IllegalArgumentException();
+                    }
+                    List<ArtMeshId> drawableIds = optionalDrawableIds(args);
+                    int affected = initial.model().updateHostConflictPolygons(drawableIds);
+                    output.put("scope", "model_runtime_cache_non_undoable");
+                    output.put("affectedDrawableCount", affected);
+                }
+                case "clear" -> {
+                    if (args.containsKey("highlightEnabled") || args.containsKey("highlightColor")) {
+                        throw new IllegalArgumentException();
+                    }
+                    List<ArtMeshId> drawableIds = optionalDrawableIds(args);
+                    int affected = initial.model().clearHostConflictPolygons(drawableIds);
+                    output.put("scope", "model_runtime_cache_non_undoable");
+                    output.put("affectedDrawableCount", affected);
+                }
+                case "set_highlight" -> {
+                    if (args.containsKey("drawableIds")) {
+                        throw new IllegalArgumentException();
+                    }
+                    boolean hasEnabled = args.containsKey("highlightEnabled");
+                    boolean hasColor = args.containsKey("highlightColor");
+                    if (!hasEnabled && !hasColor) {
+                        throw new IllegalArgumentException();
+                    }
+                    boolean enabled;
+                    Color color;
+                    if (!hasEnabled || !hasColor) {
+                        HostConflictPolygonHighlightState current =
+                                initial.model().hostConflictPolygonHighlight();
+                        enabled = hasEnabled ? requireBoolean(args.get("highlightEnabled")) : current.enabled();
+                        color = hasColor ? parseUnitColor(args.get("highlightColor")) : current.color();
+                    } else {
+                        enabled = requireBoolean(args.get("highlightEnabled"));
+                        color = parseUnitColor(args.get("highlightColor"));
+                    }
+                    HostConflictPolygonHighlightState updated =
+                            initial.model().setHostConflictPolygonHighlight(enabled, color);
+                    output.put("scope", "editor_global_non_undoable");
+                    output.put("highlight", toHighlightMap(updated));
+                }
+                default -> throw new IllegalArgumentException();
+            }
+            return envelope(output);
+        } catch (UnsupportedOperationException unsupported) {
+            return unsupportedVersionEnvelope(unsupported);
+        } catch (RuntimeException failure) {
+            String code = McpDomainSupport.errorCode(failure, "WRITE_FAILED");
+            return envelope(
+                    Map.of(
+                            "ok",
+                            false,
+                            "error",
+                            Map.of(
+                                    "code",
+                                    code,
+                                    "message",
+                                    "Host conflict-polygon control unavailable or rejected; rediscover active document scope.")));
+        }
+    }
+
+    private McpStoredAuthoringDomain.Context requireBoundContext(Map<String, Object> args) {
+        var initial = context.get();
+        if (!McpDomainSupport.text(args.get("documentId"), 4096)
+                        .equals(initial.binding().get("documentId"))
+                || !McpDomainSupport.text(args.get("modelId"), 4096)
+                        .equals(initial.binding().get("modelId"))) {
+            throw new McpDomainSupport.Stale();
+        }
+        return initial;
+    }
+
+    private static Map<String, Object> unsupportedVersionEnvelope(UnsupportedOperationException unsupported) {
+        String message =
+                unsupported.getMessage() == null || unsupported.getMessage().isBlank()
+                        ? "Host conflict-polygon operations require Cubism Editor 5.3.00 or later."
+                        : unsupported.getMessage();
+        return envelope(Map.of("ok", false, "error", Map.of("code", "UNSUPPORTED_VERSION", "message", message)));
+    }
+
+    private static boolean optionalBoolean(Map<String, Object> args, String key, boolean defaultValue) {
+        if (!args.containsKey(key)) {
+            return defaultValue;
+        }
+        return requireBoolean(args.get(key));
+    }
+
+    private static boolean requireBoolean(Object raw) {
+        if (!(raw instanceof Boolean flag)) {
+            throw new IllegalArgumentException();
+        }
+        return flag;
+    }
+
+    private static int optionalBoundedInt(Map<String, Object> args, String key, int defaultValue, int min, int max) {
+        if (!args.containsKey(key)) {
+            return defaultValue;
+        }
+        int value = McpDomainSupport.integer(args.get(key));
+        if (value < min || value > max) {
+            throw new IllegalArgumentException();
+        }
+        return value;
+    }
+
+    private static List<ArtMeshId> optionalDrawableIds(Map<String, Object> args) {
+        if (!args.containsKey("drawableIds")) {
+            return List.of();
+        }
+        if (!(args.get("drawableIds") instanceof List<?> values) || values.size() > MAX_DRAWABLE_FILTER_IDS) {
+            throw new IllegalArgumentException();
+        }
+        List<ArtMeshId> ids = new ArrayList<>(values.size());
+        for (Object item : values) {
+            ids.add(new ArtMeshId(text(item)));
+        }
+        return List.copyOf(ids);
+    }
+
+    private static Color parseUnitColor(Object raw) {
+        var colorFields = fields(raw, "red", "green", "blue", "alpha");
+        float red = requireUnitChannel(colorFields.get("red"));
+        float green = requireUnitChannel(colorFields.get("green"));
+        float blue = requireUnitChannel(colorFields.get("blue"));
+        float alpha = requireUnitChannel(colorFields.get("alpha"));
+        return new Color(red, green, blue, alpha);
+    }
+
+    private static float requireUnitChannel(Object raw) {
+        double value = McpDomainSupport.number(raw);
+        if (!Double.isFinite(value) || value < 0.0 || value > 1.0) {
+            throw new IllegalArgumentException();
+        }
+        return (float) value;
+    }
+
+    private static Map<String, Object> toHighlightMap(HostConflictPolygonHighlightState state) {
+        Color color = state.color();
+        return Map.of(
+                "enabled",
+                state.enabled(),
+                "color",
+                Map.of("red", color.red(), "green", color.green(), "blue", color.blue(), "alpha", color.alpha()));
     }
 
     private Map<String, Object> validate(Map<String, Object> args) {

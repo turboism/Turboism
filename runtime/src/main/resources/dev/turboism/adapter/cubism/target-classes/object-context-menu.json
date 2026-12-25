@@ -22,7 +22,13 @@
       "partsAppends": "22",
       "workspaceAppends": "22",
       "deformerInjectionPoint": "3",
-      "partsInjectionPoint": "1"
+      "parameterInjectionPoint": "3",
+      "partsInjectionPoint": "1",
+      "workspaceInjectionPoint": "1",
+      "deformerSourceLocals": "2,3",
+      "parameterSourceLocals": "2",
+      "partsSourceLocals": "5",
+      "workspaceSourceLocals": "1"
     },
     "overrides": {
       "5.0.00..5.0.02": {

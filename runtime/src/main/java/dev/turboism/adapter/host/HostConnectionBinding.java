@@ -156,6 +156,8 @@ final class HostConnectionBinding {
             dev.turboism.adapter.cubism.editor.NativeMotionSyncServiceBridge.configureHost(
                     resolver.admittedCubismVersion(), resolver.hostClassLoader());
             dev.turboism.adapter.cubism.editor.NativeMotionSyncServiceBridge.configureResolver(resolver);
+            dev.turboism.adapter.cubism.editor.OwViewerSessionKernel.configureHost(
+                    resolver.admittedCubismVersion(), resolver.hostClassLoader());
         } catch (IllegalStateException unavailable) {
             // Editor model resolver is optional on minimal or synthetic host connections.
         }

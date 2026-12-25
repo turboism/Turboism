@@ -15,6 +15,7 @@ import dev.turboism.sdk.cubism.model.AnimationTrack;
 import dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding;
 import dev.turboism.sdk.cubism.model.ArtPaths;
 import dev.turboism.sdk.cubism.model.AutoYureConfig;
+import dev.turboism.sdk.cubism.model.BlendShapeOperations;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.Deformer;
 import dev.turboism.sdk.cubism.model.Deformers;
@@ -84,8 +85,11 @@ final class CubismModelGatewayPermissionExhaustiveTest {
             AnimationAttribute.class.getName() + "#quantizeKeyframes",
             AnimationAttribute.class.getName() + "#scaleKeyframeTimes",
             AnimationAttribute.class.getName() + "#setKeyframes",
+            AnimationDocument.class.getName() + "#createResourceGroup",
             AnimationDocument.class.getName() + "#createScene",
             AnimationDocument.class.getName() + "#duplicateScene",
+            AnimationDocument.class.getName() + "#renameResource",
+            AnimationDocument.class.getName() + "#renameResourceGroup",
             AnimationFormAnimation.class.getName() + "#createKeyframe",
             AnimationScene.class.getName() + "#addGroupTrack",
             AnimationScene.class.getName() + "#addTrack",
@@ -100,8 +104,11 @@ final class CubismModelGatewayPermissionExhaustiveTest {
             CubismModel.class.getName() + "#bakeMotionSyncAsync",
             CubismModel.class.getName() + "#bakePhysics",
             CubismModel.class.getName() + "#bakePhysicsAsync",
+            CubismModel.class.getName() + "#clearHostConflictPolygons",
             CubismModel.class.getName() + "#replaceEffectParameterGroups",
             CubismModel.class.getName() + "#replaceMotionSyncSettings",
+            CubismModel.class.getName() + "#setHostConflictPolygonHighlight",
+            CubismModel.class.getName() + "#updateHostConflictPolygons",
             Deformer.class.getName() + "#deleteAndReflectToChildren",
             Deformers.class.getName() + "#autoCreate",
             Deformers.class.getName() + "#createRotation",
@@ -292,6 +299,7 @@ final class CubismModelGatewayPermissionExhaustiveTest {
     @Test
     void verbPrefixedReadOnlyGettersAndFailClosedEdgeCasesAreEnforced() throws Exception {
         // Explicit spot checks for verb-prefixed read-only model methods
+        assertReadOnlyAllowed(BlendShapeOperations.class, "editBaseParameters", float.class);
         assertReadOnlyAllowed(CubismModel.class, "editLevel");
         assertReadOnlyAllowed(
                 CubismModel.class, "exportMoc", dev.turboism.sdk.cubism.model.CubismMocExportSettings.class);

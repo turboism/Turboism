@@ -1,0 +1,551 @@
+{
+  "format": "turboism.verification-family/v1",
+  "family": "ow-model-settings",
+  "base": {
+    "format": "turboism.static.verification.record",
+    "schemaVersion": 1,
+    "adapterSliceId": "adapter.ow.model.settings.v5_3",
+    "capabilityIds": [
+      "cubism.ow.model-settings"
+    ],
+    "evidenceType": "JAR_METADATA",
+    "owner": "runtime-adapter",
+    "status": "VERIFIED_STATIC",
+    "verifiedBy": "turboism-ow-model-settings-static-verifier",
+    "safeMode": "Fail closed when OWViewer is closed or unverified; degrade texture settings explicitly on 5.0.00..5.0.02.",
+    "capabilityConditions": {
+      "cubism.ow.model-settings": [
+        "structure"
+      ]
+    }
+  },
+  "fieldRanges": [
+    {
+      "field": "adapterSliceId",
+      "versions": "5.0.00-5.1.03",
+      "value": "adapter.ow.model.settings.v5_0"
+    },
+    {
+      "field": "adapterSliceId",
+      "versions": "5.2.00-5.2.03",
+      "value": "adapter.ow.model.settings.v5_2"
+    }
+  ],
+  "artifactRanges": [],
+  "selectors": [
+    {
+      "base": {
+        "alias": "ow.model-settings.project.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/OWData_Project",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.ow_model_settings.01"
+        }
+      ],
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ]
+    },
+    {
+      "base": {
+        "alias": "ow.model-settings.model.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/model/modelSdk/OWData_ModelSDK",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.ow_model_settings.02"
+        }
+      ],
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ]
+    },
+    {
+      "base": {
+        "alias": "ow.model-settings.model.reset-parts-opacity",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/model/modelSdk/OWData_ModelSDK",
+        "memberName": "resetPartsOpacity",
+        "descriptor": "()V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.ow_model_settings.03"
+        }
+      ],
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ]
+    },
+    {
+      "base": {
+        "alias": "ow.model-settings.part-widget.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/setting/model/OWPartSettingWidget",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.ow_model_settings.04"
+        }
+      ],
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ]
+    },
+    {
+      "base": {
+        "alias": "ow.model-settings.setting.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/setting/model/OWSetting_forModel",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.ow_model_settings.05"
+        }
+      ],
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ]
+    },
+    {
+      "base": {
+        "alias": "ow.model-settings.texture-widget.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/setting/texture/OWTextureSettingWidget",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "versions": "5.0.03-",
+      "mappingId": [
+        {
+          "versions": "5.0.03-",
+          "id": "cubism.mapping.ow_model_settings.06"
+        }
+      ],
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ]
+    },
+    {
+      "base": {
+        "alias": "ow.model-settings.v1.physics.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/physics/OWData_Physics",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "versions": "5.0.00-5.1.03",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.1.03",
+          "id": "cubism.mapping.ow_model_settings.07"
+        }
+      ],
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ]
+    },
+    {
+      "base": {
+        "alias": "ow.model-settings.v1.physics.get-file-path",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/physics/OWData_Physics",
+        "memberName": "getFilePath",
+        "descriptor": "()Ljava/lang/String;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "versions": "5.0.00-5.1.03",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.1.03",
+          "id": "cubism.mapping.ow_model_settings.08"
+        }
+      ],
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ]
+    },
+    {
+      "base": {
+        "alias": "ow.model-settings.v2.physics.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/application/physics/OWPhysicsEntry",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-",
+          "id": "cubism.mapping.ow_model_settings.09"
+        }
+      ],
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ]
+    },
+    {
+      "base": {
+        "alias": "ow.model-settings.v2.physics.get-fps",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/application/physics/OWPhysicsEntry",
+        "memberName": "getFps",
+        "descriptor": "()Ljava/lang/Integer;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-",
+          "id": "cubism.mapping.ow_model_settings.10"
+        }
+      ],
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ]
+    },
+    {
+      "base": {
+        "alias": "ow.model-settings.v2.physics.apply",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/application/physics/OWPhysicsEntry",
+        "memberName": "applyPhysicsToModel",
+        "descriptor": "(Lcom/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/b/a;F)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "versions": "5.2.00-5.3.03",
+      "mappingId": [
+        {
+          "versions": "5.2.00-5.3.03",
+          "id": "cubism.mapping.ow_model_settings.11"
+        }
+      ],
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ]
+    },
+    {
+      "base": {
+        "alias": "ow.model-settings.v2.physics.apply",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/application/physics/OWPhysicsEntry",
+        "memberName": "applyPhysicsToModel",
+        "descriptor": "(Lcom/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/b/b;F)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "versions": "5.3.04-",
+      "mappingId": [
+        {
+          "versions": "5.3.04-",
+          "id": "cubism.mapping.ow_model_settings.11"
+        }
+      ],
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ]
+    }
+  ],
+  "selectorOrder": [
+    {
+      "versions": "5.0.00-5.0.02",
+      "value": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        6,
+        7
+      ]
+    },
+    {
+      "versions": "5.0.03-5.1.03",
+      "value": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ]
+    },
+    {
+      "versions": "5.2.00-5.3.03",
+      "value": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        8,
+        9,
+        10
+      ]
+    },
+    {
+      "versions": "5.3.04-",
+      "value": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        8,
+        9,
+        11
+      ]
+    }
+  ],
+  "releases": {
+    "5.0.00": {
+      "verifiedAt": "2026-12-25T00:00:00Z"
+    },
+    "5.0.01": {
+      "verifiedAt": "2026-12-25T00:00:00Z"
+    },
+    "5.0.02": {
+      "verifiedAt": "2026-12-25T00:00:00Z"
+    },
+    "5.0.03": {
+      "verifiedAt": "2026-12-25T00:00:00Z"
+    },
+    "5.0.04": {
+      "verifiedAt": "2026-12-25T00:00:00Z"
+    },
+    "5.0.05": {
+      "verifiedAt": "2026-12-25T00:00:00Z"
+    },
+    "5.0.06": {
+      "verifiedAt": "2026-12-25T00:00:00Z"
+    },
+    "5.1.00": {
+      "verifiedAt": "2026-12-25T00:00:00Z"
+    },
+    "5.1.01": {
+      "verifiedAt": "2026-12-25T00:00:00Z"
+    },
+    "5.1.02": {
+      "verifiedAt": "2026-12-25T00:00:00Z"
+    },
+    "5.1.03": {
+      "verifiedAt": "2026-12-25T00:00:00Z"
+    },
+    "5.2.00": {
+      "verifiedAt": "2026-12-25T00:00:00Z"
+    },
+    "5.2.01": {
+      "verifiedAt": "2026-12-25T00:00:00Z"
+    },
+    "5.2.02": {
+      "verifiedAt": "2026-12-25T00:00:00Z"
+    },
+    "5.2.03": {
+      "verifiedAt": "2026-12-25T00:00:00Z"
+    },
+    "5.3.00": {
+      "verifiedAt": "2026-12-25T00:00:00Z"
+    },
+    "5.3.01": {
+      "verifiedAt": "2026-12-25T00:00:00Z"
+    },
+    "5.3.02": {
+      "verifiedAt": "2026-12-25T00:00:00Z"
+    },
+    "5.3.03": {
+      "verifiedAt": "2026-12-25T00:00:00Z"
+    },
+    "5.3.04": {
+      "verifiedAt": "2026-12-25T00:00:00Z"
+    },
+    "5.3.05": {
+      "verifiedAt": "2026-12-25T00:00:00Z"
+    }
+  },
+  "layouts": [
+    {
+      "versions": "5.0.00-",
+      "value": {
+        "keyOrder": [
+          "format",
+          "schemaVersion",
+          "verificationId",
+          "adapterSliceId",
+          "capabilityIds",
+          "cubismVersion",
+          "profileId",
+          "artifact",
+          "evidenceType",
+          "evidencePath",
+          "owner",
+          "status",
+          "verifiedBy",
+          "verifiedAt",
+          "safeMode",
+          "selectors",
+          "capabilityConditions"
+        ],
+        "artifactKeyOrder": [
+          "name",
+          "size",
+          "sha256"
+        ],
+        "indent": 2,
+        "fieldStyle": {},
+        "duplicateValues": {}
+      }
+    }
+  ]
+}

@@ -153,7 +153,8 @@ final class KernelPluginServicesFactory implements AutoCloseable {
         Objects.requireNonNull(parameterLifecycle, "parameterLifecycle").attachEventBroker(eventBroker);
         Objects.requireNonNull(partLifecycle, "partLifecycle").attachEventBroker(eventBroker);
         Objects.requireNonNull(editorObjectLifecycle, "editorObjectLifecycle").attachEventBroker(eventBroker);
-        Objects.requireNonNull(hostAccess, "hostAccess").appearanceCoordinator().attachEventBroker(eventBroker);
+        Objects.requireNonNull(hostAccess, "hostAccess").attachEventBroker(eventBroker);
+        hostAccess.appearanceCoordinator().attachEventBroker(eventBroker);
         if (hostAccess.history()
                 instanceof dev.turboism.adapter.cubism.editor.history.EditorHistorySnapshotProvider history) {
             history.attachEventBroker(eventBroker);
@@ -167,6 +168,9 @@ final class KernelPluginServicesFactory implements AutoCloseable {
         if (hostAccess.cubismLog() instanceof CubismLogServiceHost cubismLog) {
             cubismLog.attachEventBroker(eventBroker, scheduler);
         }
+        hostAccess.mirrorRelations().attachEventBroker(eventBroker);
+        hostAccess.physicsEditorCoordinator().attachEventBroker(eventBroker);
+        hostAccess.previewSurfaces().attachEventBroker(eventBroker);
         this.performanceProbe = new RuntimePerformanceProbeService(
                 "runtime.performance", dev.turboism.permissions.PermissionChecker.allowAll(), Clock.systemUTC());
         eventBroker
