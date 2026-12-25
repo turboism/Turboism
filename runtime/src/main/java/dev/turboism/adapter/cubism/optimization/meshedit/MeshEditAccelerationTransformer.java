@@ -150,6 +150,9 @@ public final class MeshEditAccelerationTransformer implements TargetedClassFileT
     }
 
     private void recordFailure(final String className, final String message) {
+        if (MeshEditTopologyPatcher.G_EDITABLE_MESH_INTERNAL.equals(className)) {
+            EditableMeshRenderOptimizer.setTopologyInvalidationActive(false);
+        }
         final String safeMessage = message == null ? "" : message;
         outcomes.put(className, Outcome.SHAPE_REJECTED);
         diagnostics.put(className, safeMessage);

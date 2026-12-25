@@ -10,9 +10,12 @@ import java.lang.invoke.MethodType;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Eliminates quadratic point-in-edge scans and redundant buffer dirty marks during editable-mesh
@@ -27,8 +30,10 @@ public final class EditableMeshRenderOptimizer {
     private static final String CCOLOR_CLASS = "com.live2d.type.CColor";
 
     private static final WeakIdentityMap<Object, MeshPointCache> MESH_POINT_CACHE = new WeakIdentityMap<>();
+    private static final WeakIdentityMap<Object, AtomicLong> MESH_MUTATION_EPOCH = new WeakIdentityMap<>();
     private static final WeakIdentityMap<Object, EntityRenderState> ENTITY_RENDER_STATE = new WeakIdentityMap<>();
     private static final ThreadLocal<RenderPassState> RENDER_PASS = ThreadLocal.withInitial(RenderPassState::new);
+    private static volatile boolean topologyInvalidationActive;
 
     private static final AtomicInteger POINT_DIGEST_SCAN_COUNT = new AtomicInteger();
     private static final AtomicInteger EDGE_DIGEST_SCAN_COUNT = new AtomicInteger();
@@ -62,7 +67,7 @@ public final class EditableMeshRenderOptimizer {
     private static final ClassValue<ColorAccess> COLOR_ACCESS = new ClassValue<>() {
         @Override
         protected ColorAccess computeValue(final Class<?> type) {
-            return ColorAccess.resolve(type);
+            return CCOLOR_CLASS.equals(type.getName()) ? ColorAccess.resolve(type) : null;
         }
     };
     private static final ClassValue<SelectionAccess> SELECTION_ACCESS = new ClassValue<>() {
@@ -91,6 +96,32 @@ public final class EditableMeshRenderOptimizer {
     };
 
     private EditableMeshRenderOptimizer() {}
+
+    /**
+     * Advances the monotonic mutation epoch for a {@code GEditableMesh2} instance when an in-place
+     * topology or coordinate mutator executes.
+     *
+     * @param mesh mutated {@code GEditableMesh2} instance
+     */
+    public static void onMeshMutated(final Object mesh) {
+        if (mesh == null) {
+            return;
+        }
+        MESH_MUTATION_EPOCH.computeIfAbsent(mesh, ignored -> new AtomicLong()).incrementAndGet();
+    }
+
+    static boolean isTopologyInvalidationActive() {
+        return topologyInvalidationActive;
+    }
+
+    static void setTopologyInvalidationActive(final boolean active) {
+        topologyInvalidationActive = active;
+    }
+
+    private static long currentMutationEpoch(final Object mesh) {
+        final AtomicLong epoch = MESH_MUTATION_EPOCH.get(mesh);
+        return epoch == null ? 0L : epoch.get();
+    }
 
     static void resetScanCountsForTest() {
         POINT_DIGEST_SCAN_COUNT.set(0);
@@ -131,6 +162,7 @@ public final class EditableMeshRenderOptimizer {
         final RenderPassState pass = RENDER_PASS.get();
         try {
             final MeshAccess ma = MESH_ACCESS.get(mesh.getClass());
+            final long mutationEpoch = currentMutationEpoch(mesh);
             final int posVer = (int) ma.posVersion.invokeExact(mesh);
             final int edgeVer = (int) ma.edgeVersion.invokeExact(mesh);
             final List<?> points = (List<?>) ma.getPoints.invokeExact(mesh);
@@ -142,7 +174,8 @@ public final class EditableMeshRenderOptimizer {
                     && !pass.isolatedCacheConsumed
                     && pass.mesh == mesh
                     && pass.builtPointCache != null
-                    && pass.builtPointCache.matches(posVer, edgeVer, pointCount, edgeCount)) {
+                    && pass.builtPointCache.matches(posVer, edgeVer, pointCount, edgeCount)
+                    && pass.builtPointCache.mutationEpoch == mutationEpoch) {
                 pass.isolatedCacheConsumed = true;
                 return pass.builtPointCache.isolatedPositions;
             }
@@ -153,7 +186,8 @@ public final class EditableMeshRenderOptimizer {
             } else {
                 digestPass = null;
             }
-            final MeshPointCache resolved = resolveMeshPointCache(mesh, posVer, edgeVer, points, edges, digestPass);
+            final MeshPointCache resolved =
+                    resolveMeshPointCache(mesh, posVer, edgeVer, mutationEpoch, points, edges, digestPass);
             if (connected && digestPass != null) {
                 pass.recordBuiltPointCache(resolved);
             }
@@ -169,29 +203,37 @@ public final class EditableMeshRenderOptimizer {
             final Object mesh,
             final int posVer,
             final int edgeVer,
+            final long mutationEpoch,
             final List<?> points,
             final List<?> edges,
             final RenderPassState reusePass)
             throws Throwable {
         final int pointCount = points.size();
         final int edgeCount = edges.size();
+        final boolean trustEpoch = topologyInvalidationActive;
         final MeshPointCache cached = MESH_POINT_CACHE.get(mesh);
         if (cached != null && cached.matches(posVer, edgeVer, pointCount, edgeCount)) {
-            final boolean canReusePointDigest = reusePass != null
-                    && reusePass.hasPointDigest
-                    && reusePass.pointMetaValid
-                    && reusePass.posVer == posVer
-                    && reusePass.pointCount == pointCount;
-            final long coordDigest = canReusePointDigest ? reusePass.pointDigest : computePointDigest(points);
-            if (cached.coordDigest == coordDigest) {
-                final boolean canReuseEdgeDigest = reusePass != null
-                        && reusePass.hasEdgeDigest
-                        && reusePass.edgeMetaValid
-                        && reusePass.edgeVer == edgeVer
-                        && reusePass.edgeCount == edgeCount;
-                final long edgeDigest = canReuseEdgeDigest ? reusePass.edgeDigest : computeEdgeDigest(edges);
-                if (cached.edgeDigest == edgeDigest) {
+            if (trustEpoch) {
+                if (cached.epochTrusted && cached.mutationEpoch == mutationEpoch) {
                     return cached;
+                }
+            } else {
+                final boolean canReusePointDigest = reusePass != null
+                        && reusePass.hasPointDigest
+                        && reusePass.pointMetaValid
+                        && reusePass.posVer == posVer
+                        && reusePass.pointCount == pointCount;
+                final long coordDigest = canReusePointDigest ? reusePass.pointDigest : computePointDigest(points);
+                if (cached.coordDigest == coordDigest) {
+                    final boolean canReuseEdgeDigest = reusePass != null
+                            && reusePass.hasEdgeDigest
+                            && reusePass.edgeMetaValid
+                            && reusePass.edgeVer == edgeVer
+                            && reusePass.edgeCount == edgeCount;
+                    final long edgeDigest = canReuseEdgeDigest ? reusePass.edgeDigest : computeEdgeDigest(edges);
+                    if (cached.edgeDigest == edgeDigest) {
+                        return cached;
+                    }
                 }
             }
         }
@@ -251,7 +293,16 @@ public final class EditableMeshRenderOptimizer {
         }
 
         final MeshPointCache next = new MeshPointCache(
-                posVer, edgeVer, pointCount, edgeCount, coordDigest, edgeDigest, connectedArr, isolatedArr);
+                posVer,
+                edgeVer,
+                pointCount,
+                edgeCount,
+                mutationEpoch,
+                trustEpoch,
+                coordDigest,
+                edgeDigest,
+                connectedArr,
+                isolatedArr);
         MESH_POINT_CACHE.put(mesh, next);
         return next;
     }
@@ -287,6 +338,8 @@ public final class EditableMeshRenderOptimizer {
             if (state.overlayMesh.get() != mesh) {
                 return false;
             }
+            final boolean trustEpoch = topologyInvalidationActive;
+            final long mutationEpoch = currentMutationEpoch(mesh);
             final MeshAccess ma = MESH_ACCESS.get(mesh.getClass());
             final int posVer = (int) ma.posVersion.invokeExact(mesh);
             if (state.overlayPosVer != posVer) {
@@ -306,6 +359,9 @@ public final class EditableMeshRenderOptimizer {
             if (state.overlayEdgeCount != edgeCount) {
                 return false;
             }
+            if (trustEpoch && (!state.overlayEpochTrusted || state.overlayMutationEpoch != mutationEpoch)) {
+                return false;
+            }
             pass.recordMeshMetadata(posVer, edgeVer, pointCount, edgeCount);
             final long baseDigest = snapshotDigest(baseSetting);
             pass.recordBaseDigest(baseDigest);
@@ -317,15 +373,17 @@ public final class EditableMeshRenderOptimizer {
             if (state.overlayDrawDigest != drawDigest) {
                 return false;
             }
-            final long pointDigest = computePointDigest(points);
-            pass.recordPointDigest(pointDigest);
-            if (state.overlayPointDigest != pointDigest) {
-                return false;
-            }
-            final long edgeDigest = computeEdgeDigest(edges);
-            pass.recordEdgeDigest(edgeDigest);
-            if (state.overlayEdgeDigest != edgeDigest) {
-                return false;
+            if (!trustEpoch) {
+                final long pointDigest = computePointDigest(points);
+                pass.recordPointDigest(pointDigest);
+                if (state.overlayPointDigest != pointDigest) {
+                    return false;
+                }
+                final long edgeDigest = computeEdgeDigest(edges);
+                pass.recordEdgeDigest(edgeDigest);
+                if (state.overlayEdgeDigest != edgeDigest) {
+                    return false;
+                }
             }
             if (highlightEntity != null && state.overlayIsolatedEmpty) {
                 setEntityEnabled(highlightEntity, false);
@@ -355,6 +413,7 @@ public final class EditableMeshRenderOptimizer {
         try {
             final EntityRenderState state =
                     ENTITY_RENDER_STATE.computeIfAbsent(entity, ignored -> new EntityRenderState());
+            final long mutationEpoch = currentMutationEpoch(mesh);
             final MeshAccess ma = MESH_ACCESS.get(mesh.getClass());
             final int posVer = (int) ma.posVersion.invokeExact(mesh);
             final int edgeVer = (int) ma.edgeVersion.invokeExact(mesh);
@@ -367,11 +426,12 @@ public final class EditableMeshRenderOptimizer {
             if (matchesPass
                     && !pass.overlayRecordConsumed
                     && pass.builtPointCache != null
-                    && pass.builtPointCache.matches(posVer, edgeVer, pointCount, edgeCount)) {
+                    && pass.builtPointCache.matches(posVer, edgeVer, pointCount, edgeCount)
+                    && pass.builtPointCache.mutationEpoch == mutationEpoch) {
                 pass.overlayRecordConsumed = true;
                 pointCache = pass.builtPointCache;
             } else {
-                pointCache = resolveMeshPointCache(mesh, posVer, edgeVer, points, edges, null);
+                pointCache = resolveMeshPointCache(mesh, posVer, edgeVer, mutationEpoch, points, edges, null);
                 if (matchesPass && !pass.overlayRecordConsumed) {
                     pass.overlayRecordConsumed = true;
                     pass.recordBuiltPointCache(pointCache);
@@ -394,6 +454,8 @@ public final class EditableMeshRenderOptimizer {
             state.overlayEdgeVer = pointCache.edgeVer;
             state.overlayPointCount = pointCache.pointCount;
             state.overlayEdgeCount = pointCache.edgeCount;
+            state.overlayMutationEpoch = pointCache.mutationEpoch;
+            state.overlayEpochTrusted = pointCache.epochTrusted;
             state.overlayPointDigest = pointCache.coordDigest;
             state.overlayEdgeDigest = pointCache.edgeDigest;
             state.overlayBaseDigest = baseDigest;
@@ -443,6 +505,8 @@ public final class EditableMeshRenderOptimizer {
             if (state.selectionEditMode.get() != editMode) {
                 return false;
             }
+            final boolean trustEpoch = topologyInvalidationActive;
+            final long mutationEpoch = currentMutationEpoch(mesh);
             final MeshAccess ma = MESH_ACCESS.get(mesh.getClass());
             final int posVer = (int) ma.posVersion.invokeExact(mesh);
             if (state.selectionPosVer != posVer) {
@@ -480,21 +544,23 @@ public final class EditableMeshRenderOptimizer {
             if (state.selectionDigest != selDigest) {
                 return false;
             }
-            final long pointDigest;
-            if (canReusePass
-                    && pass.hasPointDigest
-                    && pass.pointMetaValid
-                    && pass.posVer == posVer
-                    && pass.pointCount == pointCount) {
-                pointDigest = pass.pointDigest;
-            } else {
-                pointDigest = computePointDigest(points);
-                if (canReusePass) {
-                    pass.recordPointMetadataAndDigest(posVer, pointCount, pointDigest);
+            if (!trustEpoch || !state.selectionEpochTrusted || state.selectionMutationEpoch != mutationEpoch) {
+                final long pointDigest;
+                if (canReusePass
+                        && pass.hasPointDigest
+                        && pass.pointMetaValid
+                        && pass.posVer == posVer
+                        && pass.pointCount == pointCount) {
+                    pointDigest = pass.pointDigest;
+                } else {
+                    pointDigest = computePointDigest(points);
+                    if (canReusePass) {
+                        pass.recordPointMetadataAndDigest(posVer, pointCount, pointDigest);
+                    }
                 }
-            }
-            if (state.selectionPointDigest != pointDigest) {
-                return false;
+                if (state.selectionPointDigest != pointDigest) {
+                    return false;
+                }
             }
             if (selectedEntity != null && state.selectionEmpty && state.selectionWasMeshEditor) {
                 setEntityEnabled(selectedEntity, false);
@@ -531,6 +597,8 @@ public final class EditableMeshRenderOptimizer {
         try {
             final EntityRenderState state =
                     ENTITY_RENDER_STATE.computeIfAbsent(entity, ignored -> new EntityRenderState());
+            final boolean trustEpoch = topologyInvalidationActive;
+            final long mutationEpoch = currentMutationEpoch(mesh);
             final MeshAccess ma = MESH_ACCESS.get(mesh.getClass());
             final int posVer = (int) ma.posVersion.invokeExact(mesh);
             final List<?> points = (List<?>) ma.getPoints.invokeExact(mesh);
@@ -545,13 +613,25 @@ public final class EditableMeshRenderOptimizer {
             if (canReusePass) {
                 pass.selectionRecordConsumed = true;
             }
-            final long pointDigest = canReusePass
-                            && pass.hasPointDigest
-                            && pass.pointMetaValid
-                            && pass.posVer == posVer
-                            && pass.pointCount == pointCount
-                    ? pass.pointDigest
-                    : computePointDigest(points);
+            final long pointDigest;
+            if (canReusePass
+                    && pass.hasPointDigest
+                    && pass.pointMetaValid
+                    && pass.posVer == posVer
+                    && pass.pointCount == pointCount) {
+                pointDigest = pass.pointDigest;
+            } else {
+                final MeshPointCache cachedPoints = trustEpoch ? MESH_POINT_CACHE.get(mesh) : null;
+                if (cachedPoints != null
+                        && cachedPoints.epochTrusted
+                        && cachedPoints.mutationEpoch == mutationEpoch
+                        && cachedPoints.posVer == posVer
+                        && cachedPoints.pointCount == pointCount) {
+                    pointDigest = cachedPoints.coordDigest;
+                } else {
+                    pointDigest = computePointDigest(points);
+                }
+            }
             final long drawDigest = canReusePass && pass.hasDrawDigest ? pass.drawDigest : snapshotDigest(drawSetting);
             final long selDigest = canReusePass && pass.hasSelectionDigest && pass.selection == selection
                     ? pass.selectionDigest
@@ -559,6 +639,8 @@ public final class EditableMeshRenderOptimizer {
             state.selectionMesh = new WeakReference<>(mesh);
             state.selectionPosVer = posVer;
             state.selectionPointCount = pointCount;
+            state.selectionMutationEpoch = mutationEpoch;
+            state.selectionEpochTrusted = trustEpoch;
             state.selectionPointDigest = pointDigest;
             state.selectionDrawDigest = drawDigest;
             state.selectionDigest = selDigest;
@@ -707,6 +789,8 @@ public final class EditableMeshRenderOptimizer {
         final int edgeVer;
         final int pointCount;
         final int edgeCount;
+        final long mutationEpoch;
+        final boolean epochTrusted;
         final long coordDigest;
         final long edgeDigest;
         final float[] connectedPositions;
@@ -717,6 +801,8 @@ public final class EditableMeshRenderOptimizer {
                 final int edgeVer,
                 final int pointCount,
                 final int edgeCount,
+                final long mutationEpoch,
+                final boolean epochTrusted,
                 final long coordDigest,
                 final long edgeDigest,
                 final float[] connectedPositions,
@@ -725,6 +811,8 @@ public final class EditableMeshRenderOptimizer {
             this.edgeVer = edgeVer;
             this.pointCount = pointCount;
             this.edgeCount = edgeCount;
+            this.mutationEpoch = mutationEpoch;
+            this.epochTrusted = epochTrusted;
             this.coordDigest = coordDigest;
             this.edgeDigest = edgeDigest;
             this.connectedPositions = connectedPositions;
@@ -873,11 +961,13 @@ public final class EditableMeshRenderOptimizer {
 
         boolean overlayValid;
         boolean overlayIsolatedEmpty;
+        boolean overlayEpochTrusted;
         WeakReference<Object> overlayMesh = new WeakReference<>(null);
         int overlayPosVer;
         int overlayEdgeVer;
         int overlayPointCount;
         int overlayEdgeCount;
+        long overlayMutationEpoch;
         long overlayPointDigest;
         long overlayEdgeDigest;
         long overlayBaseDigest;
@@ -886,10 +976,12 @@ public final class EditableMeshRenderOptimizer {
         boolean selectionValid;
         boolean selectionEmpty;
         boolean selectionWasMeshEditor;
+        boolean selectionEpochTrusted;
         WeakReference<Object> selectionMesh = new WeakReference<>(null);
         WeakReference<Object> selectionEditMode = new WeakReference<>(null);
         int selectionPosVer;
         int selectionPointCount;
+        long selectionMutationEpoch;
         long selectionPointDigest;
         long selectionDrawDigest;
         long selectionDigest;
@@ -991,42 +1083,136 @@ public final class EditableMeshRenderOptimizer {
 
     private static final class FieldSnapshotter {
 
-        private final Field[] fields;
+        private static final byte KIND_INT = 0;
+        private static final byte KIND_FLOAT = 1;
+        private static final byte KIND_BOOLEAN = 2;
+        private static final byte KIND_BYTE = 3;
+        private static final byte KIND_SHORT = 4;
+        private static final byte KIND_CHAR = 5;
+        private static final byte KIND_LONG = 6;
+        private static final byte KIND_DOUBLE = 7;
+        private static final byte KIND_CCOLOR = 8;
+        private static final byte KIND_IDENTITY_REF = 9;
+        private static final byte KIND_DYNAMIC_REF = 10;
 
-        private FieldSnapshotter(final Field[] fields) {
-            this.fields = fields;
+        private final byte[] kinds;
+        private final MethodHandle[] getters;
+        private final ColorAccess[] colorAccesses;
+
+        private FieldSnapshotter(final byte[] kinds, final MethodHandle[] getters, final ColorAccess[] colorAccesses) {
+            this.kinds = kinds;
+            this.getters = getters;
+            this.colorAccesses = colorAccesses;
         }
 
         static FieldSnapshotter resolve(final Class<?> type) {
+            final Class<?> cColorClass = resolveCColorClass(type.getClassLoader());
+            final MethodHandles.Lookup lookup = MethodHandles.lookup();
             final Field[] declared = type.getDeclaredFields();
+            final List<Field> instanceFields = new ArrayList<>(declared.length);
             for (final Field field : declared) {
-                field.setAccessible(true);
+                if (!Modifier.isStatic(field.getModifiers())) {
+                    instanceFields.add(field);
+                }
             }
-            return new FieldSnapshotter(declared);
+            final int count = instanceFields.size();
+            final byte[] kinds = new byte[count];
+            final MethodHandle[] getters = new MethodHandle[count];
+            final ColorAccess[] colorAccesses = new ColorAccess[count];
+            try {
+                for (int i = 0; i < count; i++) {
+                    final Field field = instanceFields.get(i);
+                    field.setAccessible(true);
+                    final MethodHandle raw = lookup.unreflectGetter(field);
+                    final Class<?> ft = field.getType();
+                    if (ft == int.class) {
+                        kinds[i] = KIND_INT;
+                        getters[i] = raw.asType(MethodType.methodType(int.class, Object.class));
+                    } else if (ft == float.class) {
+                        kinds[i] = KIND_FLOAT;
+                        getters[i] = raw.asType(MethodType.methodType(float.class, Object.class));
+                    } else if (ft == boolean.class) {
+                        kinds[i] = KIND_BOOLEAN;
+                        getters[i] = raw.asType(MethodType.methodType(boolean.class, Object.class));
+                    } else if (ft == byte.class) {
+                        kinds[i] = KIND_BYTE;
+                        getters[i] = raw.asType(MethodType.methodType(byte.class, Object.class));
+                    } else if (ft == short.class) {
+                        kinds[i] = KIND_SHORT;
+                        getters[i] = raw.asType(MethodType.methodType(short.class, Object.class));
+                    } else if (ft == char.class) {
+                        kinds[i] = KIND_CHAR;
+                        getters[i] = raw.asType(MethodType.methodType(char.class, Object.class));
+                    } else if (ft == long.class) {
+                        kinds[i] = KIND_LONG;
+                        getters[i] = raw.asType(MethodType.methodType(long.class, Object.class));
+                    } else if (ft == double.class) {
+                        kinds[i] = KIND_DOUBLE;
+                        getters[i] = raw.asType(MethodType.methodType(double.class, Object.class));
+                    } else if ((cColorClass != null && ft == cColorClass) || CCOLOR_CLASS.equals(ft.getName())) {
+                        kinds[i] = KIND_CCOLOR;
+                        getters[i] = raw.asType(MethodType.methodType(Object.class, Object.class));
+                        colorAccesses[i] = COLOR_ACCESS.get(ft);
+                    } else if (Modifier.isFinal(ft.getModifiers())) {
+                        kinds[i] = KIND_IDENTITY_REF;
+                        getters[i] = raw.asType(MethodType.methodType(Object.class, Object.class));
+                    } else {
+                        kinds[i] = KIND_DYNAMIC_REF;
+                        getters[i] = raw.asType(MethodType.methodType(Object.class, Object.class));
+                    }
+                }
+            } catch (final IllegalAccessException failure) {
+                throw new IllegalStateException("Failed to compile field snapshot plan for " + type, failure);
+            }
+            return new FieldSnapshotter(kinds, getters, colorAccesses);
         }
 
-        long digest(final Object instance) throws IllegalAccessException {
-            long hash = MeshArrayFingerprint.mix(fields.length);
-            for (final Field field : fields) {
-                if (java.lang.reflect.Modifier.isStatic(field.getModifiers())) {
-                    continue;
-                }
-                final Class<?> ft = field.getType();
-                if (ft == int.class) {
-                    hash = MeshArrayFingerprint.mix(hash ^ field.getInt(instance));
-                } else if (ft == float.class) {
-                    hash = MeshArrayFingerprint.mix(
-                            hash ^ (Float.floatToRawIntBits(field.getFloat(instance)) & LOW_INT_MASK));
-                } else if (ft == boolean.class) {
-                    hash = MeshArrayFingerprint.mix(hash ^ (field.getBoolean(instance) ? 1L : 0L));
-                } else {
-                    final Object val = field.get(instance);
-                    if (val != null && CCOLOR_CLASS.equals(val.getClass().getName())) {
+        private static Class<?> resolveCColorClass(final ClassLoader loader) {
+            if (loader == null) {
+                return null;
+            }
+            try {
+                return Class.forName(CCOLOR_CLASS, false, loader);
+            } catch (final ClassNotFoundException ignored) {
+                return null;
+            }
+        }
+
+        long digest(final Object instance) throws Throwable {
+            final int count = kinds.length;
+            long hash = MeshArrayFingerprint.mix(count);
+            for (int i = 0; i < count; i++) {
+                final MethodHandle getter = getters[i];
+                switch (kinds[i]) {
+                    case KIND_INT -> hash = MeshArrayFingerprint.mix(hash ^ (int) getter.invokeExact(instance));
+                    case KIND_FLOAT ->
                         hash = MeshArrayFingerprint.mix(
-                                hash ^ COLOR_ACCESS.get(val.getClass()).rgbaDigest(val));
-                    } else {
+                                hash ^ (Float.floatToRawIntBits((float) getter.invokeExact(instance)) & LOW_INT_MASK));
+                    case KIND_BOOLEAN ->
+                        hash = MeshArrayFingerprint.mix(hash ^ ((boolean) getter.invokeExact(instance) ? 1L : 0L));
+                    case KIND_BYTE -> hash = MeshArrayFingerprint.mix(hash ^ (byte) getter.invokeExact(instance));
+                    case KIND_SHORT -> hash = MeshArrayFingerprint.mix(hash ^ (short) getter.invokeExact(instance));
+                    case KIND_CHAR -> hash = MeshArrayFingerprint.mix(hash ^ (char) getter.invokeExact(instance));
+                    case KIND_LONG -> hash = MeshArrayFingerprint.mix(hash ^ (long) getter.invokeExact(instance));
+                    case KIND_DOUBLE ->
+                        hash = MeshArrayFingerprint.mix(
+                                hash ^ Double.doubleToRawLongBits((double) getter.invokeExact(instance)));
+                    case KIND_CCOLOR -> {
+                        final Object val = getter.invokeExact(instance);
+                        final long contribution = val != null ? colorAccesses[i].rgbaDigest(val) : 0L;
+                        hash = MeshArrayFingerprint.mix(hash ^ contribution);
+                    }
+                    case KIND_IDENTITY_REF -> {
+                        final Object val = getter.invokeExact(instance);
                         hash = MeshArrayFingerprint.mix(hash ^ System.identityHashCode(val));
                     }
+                    case KIND_DYNAMIC_REF -> {
+                        final Object val = getter.invokeExact(instance);
+                        final ColorAccess ca = val != null ? COLOR_ACCESS.get(val.getClass()) : null;
+                        final long contribution = ca != null ? ca.rgbaDigest(val) : System.identityHashCode(val);
+                        hash = MeshArrayFingerprint.mix(hash ^ contribution);
+                    }
+                    default -> throw new IllegalStateException("Unexpected field kind: " + kinds[i]);
                 }
             }
             return hash;

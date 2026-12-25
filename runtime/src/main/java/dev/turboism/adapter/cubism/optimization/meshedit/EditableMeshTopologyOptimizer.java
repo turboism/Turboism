@@ -700,6 +700,7 @@ public final class EditableMeshTopologyOptimizer {
         if (mesh == null || returnedIndex == null || returnedIndex < 0) {
             return;
         }
+        EditableMeshRenderOptimizer.onMeshMutated(mesh);
         final MeshIndex index = MESH_INDICES.get(mesh);
         if (index == null) {
             return;
@@ -744,7 +745,7 @@ public final class EditableMeshTopologyOptimizer {
     /**
      * Handles {@code GEditableMesh2.setEdgeUpdated}: records an expected version bump when invoked
      * inside an active {@code addEdge} scope on the current thread, or invalidates the cached
-     * topology index otherwise.
+     * topology index otherwise. Always advances the render mutation epoch for {@code mesh}.
      *
      * @param mesh {@code GEditableMesh2} instance
      */
@@ -754,17 +755,21 @@ public final class EditableMeshTopologyOptimizer {
         }
         if (!ADD_EDGE_SCOPE.get().recordEdgeUpdatedIfActive(mesh)) {
             invalidateMesh(mesh);
+        } else {
+            EditableMeshRenderOptimizer.onMeshMutated(mesh);
         }
     }
 
     /**
-     * Drops cached topology metadata for a mesh after structural edits.
+     * Drops cached topology metadata for a mesh after structural edits and advances its render
+     * mutation epoch.
      *
      * @param mesh {@code GEditableMesh2} instance
      */
     public static void invalidateMesh(final Object mesh) {
         if (mesh != null) {
             MESH_INDICES.remove(mesh);
+            EditableMeshRenderOptimizer.onMeshMutated(mesh);
         }
     }
 

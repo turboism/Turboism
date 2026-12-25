@@ -800,6 +800,220 @@ final class MeshEditAccelerationParityTest {
     }
 
     @Test
+    void overlayCacheEpochBridgeAvoidsScansOnIdleHitsInvalidatesOnMutatorsAndFallsBackOnShapeRejected()
+            throws Exception {
+        final SyntheticHostLoader host = new SyntheticHostLoader(getClass().getClassLoader());
+        final Class<?> edgeTypeClass = host.defineEdgeType();
+        final Class<?> edgeClass = host.defineMEdge();
+        final Class<?> pointClass = host.defineMPoint();
+        final Class<?> meshClass = host.defineEditableMesh();
+
+        final Object normalType = edgeTypeClass.getField("NORMAL").get(null);
+        final Object autoType = edgeTypeClass.getField("AUTO_TRIANGULATION").get(null);
+        final Constructor<?> pointCtor = pointClass.getConstructor(float.class, float.class, int.class, long.class);
+        final Constructor<?> edgeCtor = edgeClass.getConstructor(int.class, int.class, edgeTypeClass);
+        final Constructor<?> meshCtor = meshClass.getConstructor(List.class, List.class, int.class, int.class);
+
+        final List<Object> points = new java.util.ArrayList<>(List.of(
+                pointCtor.newInstance(0.0f, 0.0f, 0, 1L),
+                pointCtor.newInstance(1.0f, 0.0f, 1, 2L),
+                pointCtor.newInstance(0.0f, 1.0f, 2, 3L)));
+        final List<Object> edges = new java.util.ArrayList<>(
+                List.of(edgeCtor.newInstance(0, 1, normalType), edgeCtor.newInstance(1, 2, normalType)));
+        final Object mesh = meshCtor.newInstance(points, edges, 1, 1);
+        final Object entity = new Object();
+        final Object baseSetting = new Object();
+        final Object drawSetting = new Object();
+
+        final boolean previousActive = EditableMeshRenderOptimizer.isTopologyInvalidationActive();
+        try {
+            // 1. Active topology invalidation bridge: consecutive idle hits perform zero point/edge digest scans.
+            EditableMeshRenderOptimizer.setTopologyInvalidationActive(true);
+            EditableMeshRenderOptimizer.recordOverlayUpdate(entity, mesh, baseSetting, drawSetting);
+            EditableMeshRenderOptimizer.resetScanCountsForTest();
+            for (int frame = 0; frame < 5; frame++) {
+                assertTrue(
+                        EditableMeshRenderOptimizer.isOverlayCacheValid(entity, mesh, baseSetting, drawSetting, null));
+            }
+            assertEquals(0, EditableMeshRenderOptimizer.pointDigestScanCountForTest());
+            assertEquals(0, EditableMeshRenderOptimizer.edgeDigestScanCountForTest());
+            assertEquals(0, EditableMeshRenderOptimizer.pointCacheBuildCountForTest());
+
+            // 2. invalidateMesh immediately invalidates overlay cache even with unchanged posVer/edgeVer.
+            EditableMeshTopologyOptimizer.invalidateMesh(mesh);
+            assertFalse(EditableMeshRenderOptimizer.isOverlayCacheValid(entity, mesh, baseSetting, drawSetting, null));
+            EditableMeshRenderOptimizer.recordOverlayUpdate(entity, mesh, baseSetting, drawSetting);
+            assertTrue(EditableMeshRenderOptimizer.isOverlayCacheValid(entity, mesh, baseSetting, drawSetting, null));
+
+            // 3. onEdgeUpdated invalidates both outside and inside an active addEdge scope.
+            EditableMeshTopologyOptimizer.onEdgeUpdated(mesh);
+            assertFalse(EditableMeshRenderOptimizer.isOverlayCacheValid(entity, mesh, baseSetting, drawSetting, null));
+            EditableMeshRenderOptimizer.recordOverlayUpdate(entity, mesh, baseSetting, drawSetting);
+
+            EditableMeshTopologyOptimizer.onAddEdgeEnter(mesh);
+            try {
+                EditableMeshTopologyOptimizer.onEdgeUpdated(mesh);
+            } finally {
+                EditableMeshTopologyOptimizer.onAddEdgeExit(mesh);
+            }
+            assertFalse(EditableMeshRenderOptimizer.isOverlayCacheValid(entity, mesh, baseSetting, drawSetting, null));
+            EditableMeshRenderOptimizer.recordOverlayUpdate(entity, mesh, baseSetting, drawSetting);
+
+            // 4. onTypedEdgeChecked invalidates when returning a valid edge index (edge-type promotion).
+            EditableMeshTopologyOptimizer.onTypedEdgeChecked(mesh, 0);
+            assertFalse(EditableMeshRenderOptimizer.isOverlayCacheValid(entity, mesh, baseSetting, drawSetting, null));
+            EditableMeshRenderOptimizer.recordOverlayUpdate(entity, mesh, baseSetting, drawSetting);
+            assertTrue(EditableMeshRenderOptimizer.isOverlayCacheValid(entity, mesh, baseSetting, drawSetting, null));
+
+            // 5. SHAPE_REJECTED on GEditableMesh2 disables the bridge fail-closed and restores full digest scans.
+            final ClassWriter brokenMeshCw = new ClassWriter(0);
+            brokenMeshCw.visit(
+                    Opcodes.V17, Opcodes.ACC_PUBLIC, GEDITABLE_MESH2_INTERNAL, null, "java/lang/Object", null);
+            brokenMeshCw.visitEnd();
+            final MeshEditAccelerationTransformer transformer = new MeshEditAccelerationTransformer();
+            assertNull(transformer.transform(
+                    getClass().getClassLoader(), GEDITABLE_MESH2_INTERNAL, null, null, brokenMeshCw.toByteArray()));
+            assertEquals(
+                    MeshEditAccelerationTransformer.Outcome.SHAPE_REJECTED,
+                    transformer.outcomeFor(GEDITABLE_MESH2_INTERNAL));
+            assertFalse(EditableMeshRenderOptimizer.isTopologyInvalidationActive());
+
+            EditableMeshRenderOptimizer.resetScanCountsForTest();
+            assertTrue(EditableMeshRenderOptimizer.isOverlayCacheValid(entity, mesh, baseSetting, drawSetting, null));
+            assertEquals(1, EditableMeshRenderOptimizer.pointDigestScanCountForTest());
+            assertEquals(1, EditableMeshRenderOptimizer.edgeDigestScanCountForTest());
+
+            // Silent in-place coordinate/edge mutation without onMeshMutated must still be caught in fallback mode.
+            final Field ptX = pointClass.getDeclaredField("x");
+            ptX.setAccessible(true);
+            ptX.setFloat(points.get(0), 42.5f);
+            assertFalse(EditableMeshRenderOptimizer.isOverlayCacheValid(entity, mesh, baseSetting, drawSetting, null));
+            EditableMeshRenderOptimizer.recordOverlayUpdate(entity, mesh, baseSetting, drawSetting);
+            assertTrue(EditableMeshRenderOptimizer.isOverlayCacheValid(entity, mesh, baseSetting, drawSetting, null));
+
+            final Field edgeTypeField = edgeClass.getDeclaredField("type");
+            edgeTypeField.setAccessible(true);
+            edgeTypeField.set(edges.get(0), autoType);
+            assertFalse(EditableMeshRenderOptimizer.isOverlayCacheValid(entity, mesh, baseSetting, drawSetting, null));
+        } finally {
+            EditableMeshRenderOptimizer.invalidateRenderState(entity);
+            EditableMeshRenderOptimizer.setTopologyInvalidationActive(previousActive);
+        }
+    }
+
+    @Test
+    void fieldSnapshotterDetectsAllPrimitiveTypesColorMutationsAndIgnoresStaticFields() throws Exception {
+        final SyntheticHostLoader host = new SyntheticHostLoader(getClass().getClassLoader());
+        final Class<?> edgeTypeClass = host.defineEdgeType();
+        final Class<?> edgeClass = host.defineMEdge();
+        final Class<?> pointClass = host.defineMPoint();
+        final Class<?> meshClass = host.defineEditableMesh();
+        final Class<?> cColorClass = host.defineCColor();
+
+        final Object normalType = edgeTypeClass.getField("NORMAL").get(null);
+        final Object mesh = meshClass
+                .getConstructor(List.class, List.class, int.class, int.class)
+                .newInstance(
+                        List.of(pointClass
+                                .getConstructor(float.class, float.class, int.class, long.class)
+                                .newInstance(0.0f, 0.0f, 0, 1L)),
+                        List.of(edgeClass
+                                .getConstructor(int.class, int.class, edgeTypeClass)
+                                .newInstance(0, 0, normalType)),
+                        1,
+                        1);
+
+        final Constructor<?> colorCtor = cColorClass.getConstructor(float.class, float.class, float.class, float.class);
+        final Object c1 = colorCtor.newInstance(0.1f, 0.2f, 0.3f, 1.0f);
+        final Object c2 = colorCtor.newInstance(0.9f, 0.2f, 0.3f, 1.0f);
+        final Class<?> typedSettingClass = host.defineTypedColorSetting(cColorClass);
+        final Object baseSetting = typedSettingClass.getConstructor(cColorClass).newInstance(c1);
+        final AllTypesSetting drawSetting = new AllTypesSetting(c1);
+        final Object entity = new Object();
+
+        final boolean previousActive = EditableMeshRenderOptimizer.isTopologyInvalidationActive();
+        try {
+            EditableMeshRenderOptimizer.setTopologyInvalidationActive(true);
+            EditableMeshRenderOptimizer.recordOverlayUpdate(entity, mesh, baseSetting, drawSetting);
+            assertTrue(EditableMeshRenderOptimizer.isOverlayCacheValid(entity, mesh, baseSetting, drawSetting, null));
+
+            // Static field mutation must NOT invalidate snapshot digest.
+            AllTypesSetting.staticCounter++;
+            assertTrue(EditableMeshRenderOptimizer.isOverlayCacheValid(entity, mesh, baseSetting, drawSetting, null));
+
+            // Every primitive field mutation must immediately invalidate.
+            drawSetting.flag = !drawSetting.flag;
+            assertFalse(EditableMeshRenderOptimizer.isOverlayCacheValid(entity, mesh, baseSetting, drawSetting, null));
+            EditableMeshRenderOptimizer.recordOverlayUpdate(entity, mesh, baseSetting, drawSetting);
+
+            drawSetting.byteVal = 7;
+            assertFalse(EditableMeshRenderOptimizer.isOverlayCacheValid(entity, mesh, baseSetting, drawSetting, null));
+            EditableMeshRenderOptimizer.recordOverlayUpdate(entity, mesh, baseSetting, drawSetting);
+
+            drawSetting.shortVal = 123;
+            assertFalse(EditableMeshRenderOptimizer.isOverlayCacheValid(entity, mesh, baseSetting, drawSetting, null));
+            EditableMeshRenderOptimizer.recordOverlayUpdate(entity, mesh, baseSetting, drawSetting);
+
+            drawSetting.charVal = 'Z';
+            assertFalse(EditableMeshRenderOptimizer.isOverlayCacheValid(entity, mesh, baseSetting, drawSetting, null));
+            EditableMeshRenderOptimizer.recordOverlayUpdate(entity, mesh, baseSetting, drawSetting);
+
+            drawSetting.intVal = 99;
+            assertFalse(EditableMeshRenderOptimizer.isOverlayCacheValid(entity, mesh, baseSetting, drawSetting, null));
+            EditableMeshRenderOptimizer.recordOverlayUpdate(entity, mesh, baseSetting, drawSetting);
+
+            drawSetting.longVal = 999_999L;
+            assertFalse(EditableMeshRenderOptimizer.isOverlayCacheValid(entity, mesh, baseSetting, drawSetting, null));
+            EditableMeshRenderOptimizer.recordOverlayUpdate(entity, mesh, baseSetting, drawSetting);
+
+            drawSetting.floatVal = 3.5f;
+            assertFalse(EditableMeshRenderOptimizer.isOverlayCacheValid(entity, mesh, baseSetting, drawSetting, null));
+            EditableMeshRenderOptimizer.recordOverlayUpdate(entity, mesh, baseSetting, drawSetting);
+
+            drawSetting.doubleVal = 6.25;
+            assertFalse(EditableMeshRenderOptimizer.isOverlayCacheValid(entity, mesh, baseSetting, drawSetting, null));
+            EditableMeshRenderOptimizer.recordOverlayUpdate(entity, mesh, baseSetting, drawSetting);
+
+            // Final reference identity change must invalidate.
+            drawSetting.label = "changed";
+            assertFalse(EditableMeshRenderOptimizer.isOverlayCacheValid(entity, mesh, baseSetting, drawSetting, null));
+            EditableMeshRenderOptimizer.recordOverlayUpdate(entity, mesh, baseSetting, drawSetting);
+
+            // Dynamic Object-typed CColor mutation must invalidate.
+            drawSetting.dynamicColor = c2;
+            assertFalse(EditableMeshRenderOptimizer.isOverlayCacheValid(entity, mesh, baseSetting, drawSetting, null));
+            EditableMeshRenderOptimizer.recordOverlayUpdate(entity, mesh, baseSetting, drawSetting);
+
+            // Statically-typed CColor field RGBA component mutation must invalidate.
+            final Field redField = cColorClass.getDeclaredField("r");
+            redField.setAccessible(true);
+            redField.setFloat(c1, 0.77f);
+            assertFalse(EditableMeshRenderOptimizer.isOverlayCacheValid(entity, mesh, baseSetting, drawSetting, null));
+        } finally {
+            EditableMeshRenderOptimizer.invalidateRenderState(entity);
+            EditableMeshRenderOptimizer.setTopologyInvalidationActive(previousActive);
+        }
+    }
+
+    private static final class AllTypesSetting {
+        static int staticCounter;
+        boolean flag;
+        byte byteVal = 1;
+        short shortVal = 2;
+        char charVal = 'A';
+        int intVal = 3;
+        long longVal = 4L;
+        float floatVal = 1.5f;
+        double doubleVal = 2.5;
+        String label = "initial";
+        Object dynamicColor;
+
+        AllTypesSetting(final Object dynamicColor) {
+            this.dynamicColor = dynamicColor;
+        }
+    }
+
+    @Test
     void transformerIsFailClosedOnUnrelatedAndMalformedClasses() {
         final MeshEditAccelerationTransformer transformer = new MeshEditAccelerationTransformer();
         assertNull(transformer.transform(
@@ -1582,6 +1796,73 @@ final class MeshEditAccelerationParityTest {
             cw.visitEnd();
             final byte[] bytes = cw.toByteArray();
             return defineClass(GEDITABLE_MESH2_INTERNAL.replace('/', '.'), bytes, 0, bytes.length);
+        }
+
+        Class<?> defineCColor() {
+            final String colorInternal = "com/live2d/type/CColor";
+            final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+            cw.visit(
+                    Opcodes.V17, Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL, colorInternal, null, "java/lang/Object", null);
+            cw.visitField(Opcodes.ACC_PRIVATE, "r", "F", null, null).visitEnd();
+            cw.visitField(Opcodes.ACC_PRIVATE, "g", "F", null, null).visitEnd();
+            cw.visitField(Opcodes.ACC_PRIVATE, "b", "F", null, null).visitEnd();
+            cw.visitField(Opcodes.ACC_PRIVATE, "a", "F", null, null).visitEnd();
+
+            final MethodVisitor init = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "(FFFF)V", null, null);
+            init.visitCode();
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitVarInsn(Opcodes.FLOAD, 1);
+            init.visitFieldInsn(Opcodes.PUTFIELD, colorInternal, "r", "F");
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitVarInsn(Opcodes.FLOAD, 2);
+            init.visitFieldInsn(Opcodes.PUTFIELD, colorInternal, "g", "F");
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitVarInsn(Opcodes.FLOAD, 3);
+            init.visitFieldInsn(Opcodes.PUTFIELD, colorInternal, "b", "F");
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitVarInsn(Opcodes.FLOAD, 4);
+            init.visitFieldInsn(Opcodes.PUTFIELD, colorInternal, "a", "F");
+            init.visitInsn(Opcodes.RETURN);
+            init.visitMaxs(0, 0);
+            init.visitEnd();
+
+            emitFieldGetter(cw, colorInternal, "getRed", "r", "F", Opcodes.FRETURN);
+            emitFieldGetter(cw, colorInternal, "getGreen", "g", "F", Opcodes.FRETURN);
+            emitFieldGetter(cw, colorInternal, "getBlue", "b", "F", Opcodes.FRETURN);
+            emitFieldGetter(cw, colorInternal, "getAlpha", "a", "F", Opcodes.FRETURN);
+            cw.visitEnd();
+            final byte[] bytes = cw.toByteArray();
+            return defineClass(colorInternal.replace('/', '.'), bytes, 0, bytes.length);
+        }
+
+        Class<?> defineTypedColorSetting(final Class<?> cColorClass) {
+            final String settingInternal = "com/live2d/type/TurboismTypedColorSetting";
+            final String colorDesc = "L" + cColorClass.getName().replace('.', '/') + ";";
+            final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+            cw.visit(
+                    Opcodes.V17,
+                    Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL,
+                    settingInternal,
+                    null,
+                    "java/lang/Object",
+                    null);
+            cw.visitField(Opcodes.ACC_PRIVATE, "primaryColor", colorDesc, null, null)
+                    .visitEnd();
+            final MethodVisitor init = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "(" + colorDesc + ")V", null, null);
+            init.visitCode();
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitVarInsn(Opcodes.ALOAD, 1);
+            init.visitFieldInsn(Opcodes.PUTFIELD, settingInternal, "primaryColor", colorDesc);
+            init.visitInsn(Opcodes.RETURN);
+            init.visitMaxs(0, 0);
+            init.visitEnd();
+            cw.visitEnd();
+            final byte[] bytes = cw.toByteArray();
+            return defineClass(settingInternal.replace('/', '.'), bytes, 0, bytes.length);
         }
 
         private static void emitFieldGetter(

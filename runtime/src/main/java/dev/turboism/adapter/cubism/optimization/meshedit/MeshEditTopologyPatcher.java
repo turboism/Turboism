@@ -86,6 +86,7 @@ final class MeshEditTopologyPatcher {
     private static final String INIT_BY_MESH_NAME = "initByEditableMesh";
     private static final String INIT_BY_INDICES_NAME = "initByIndices";
     private static final String REINIT_EXE_NAME = "reinit_exe";
+    private static final String DESERIALIZE_NAME = "deserialize";
     private static final String SET_EDGE_UPDATED_NAME = "setEdgeUpdated";
     private static final String VOID_DESC = "()V";
 
@@ -341,7 +342,9 @@ final class MeshEditTopologyPatcher {
                     }
                 },
                 ClassReader.SKIP_FRAMES);
-        return writer.toByteArray();
+        final byte[] patched = writer.toByteArray();
+        EditableMeshRenderOptimizer.setTopologyInvalidationActive(true);
+        return patched;
     }
 
     private static EditableMesh2Survey surveyGEditableMesh2(final ClassReader reader) {
@@ -457,7 +460,8 @@ final class MeshEditTopologyPatcher {
                 || REMOVE_ALL_POINTS_NAME.equals(name)
                 || INIT_BY_MESH_NAME.equals(name)
                 || INIT_BY_INDICES_NAME.equals(name)
-                || REINIT_EXE_NAME.equals(name);
+                || REINIT_EXE_NAME.equals(name)
+                || DESERIALIZE_NAME.equals(name);
     }
 
     private static void emitMinRequiredDeg(final MethodVisitor mv, final boolean hasMinRequiredDegField) {
