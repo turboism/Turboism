@@ -222,6 +222,26 @@ class CubismLogServiceHostTest {
         }
     }
 
+    @Test
+    void brokerBackedLogHostDeliversOncePerSubscriberAndCleansUpOnClose() throws Exception {
+        final RuntimeScheduler scheduler = scheduler();
+        final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+        final CubismLogServiceHost host = new CubismLogServiceHost(4, 2, Duration.ofMillis(10));
+        final List<CubismLogService.LogEntry> directEntries = new CopyOnWriteArrayList<>();
+        host.subscribe(directEntries::add);
+        host.attachEventBroker(broker, scheduler);
+
+        host.publish(CubismLogService.LogLevel.INFO, "single-entry", 42L);
+        assertEquals(1, directEntries.size());
+        assertEquals("single-entry", directEntries.get(0).message());
+
+        host.close();
+        host.publish(CubismLogService.LogLevel.INFO, "after-close", 43L);
+        assertEquals(1, directEntries.size());
+        assertFalse(broker.hasObserversFor(CubismLogBatchEvent.class));
+        scheduler.shutdown();
+    }
+
     private static RuntimeScheduler scheduler() {
         final Clock clock = Clock.fixed(Instant.parse("2026-08-23T00:00:00Z"), ZoneOffset.UTC);
         return new RuntimeScheduler(

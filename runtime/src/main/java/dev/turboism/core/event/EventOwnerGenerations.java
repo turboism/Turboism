@@ -8,7 +8,10 @@ import dev.turboism.sdk.event.EventBus;
 import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
@@ -39,7 +42,7 @@ final class EventOwnerGenerations {
     private final ConcurrentMap<PluginEventOwnerKey, PluginExecutorSet> executorClaims = new ConcurrentHashMap<>();
 
     EventOwnerGenerations(final RuntimeScheduler scheduler, final int mailboxCapacity) {
-        this.scheduler = Objects.requireNonNull(scheduler, "scheduler");
+        this.scheduler = scheduler;
         this.mailboxCapacity = mailboxCapacity;
     }
 
@@ -228,7 +231,6 @@ final class EventOwnerGenerations {
             return true;
         }
         final long deadline = System.nanoTime() + timeout.toNanos();
-        boolean interrupted = false;
         final List<Runnable> listeners;
         synchronized (mailbox.monitor()) {
             final RuntimeEventBroker.OwnerLifecycle current = mailbox.lifecycle();
@@ -237,20 +239,8 @@ final class EventOwnerGenerations {
                     && current != RuntimeEventBroker.OwnerLifecycle.CLOSED) {
                 throw new IllegalStateException("Plugin event owner must begin closing before quiescence: " + owner);
             }
-            while (!mailbox.quiescent()) {
-                final long remaining = deadline - System.nanoTime();
-                if (remaining <= 0L) {
-                    if (interrupted) {
-                        Thread.currentThread().interrupt();
-                    }
-                    return false;
-                }
-                try {
-                    // ast-grep-ignore: no-sleep-polling-loop (deadline-bounded quiescence wait)
-                    mailbox.monitor().wait(remaining / NANOS_PER_MILLI, (int) (remaining % NANOS_PER_MILLI));
-                } catch (InterruptedException ignored) {
-                    interrupted = true;
-                }
+            if (!awaitMailboxQuiescent(mailbox, deadline)) {
+                return false;
             }
             if (mailbox.lifecycle() == RuntimeEventBroker.OwnerLifecycle.CLOSING) {
                 mailbox.lifecycle(RuntimeEventBroker.OwnerLifecycle.QUIESCED);
@@ -258,6 +248,46 @@ final class EventOwnerGenerations {
             listeners = mailbox.takeQuiesceListenersIfReady();
         }
         OwnerMailbox.runQuiesceListeners(listeners);
+        return true;
+    }
+
+    /**
+     * Waits up to {@code timeout} for all currently registered owner mailboxes to become quiescent
+     * (no queued async deliveries and no active drain). Used before synchronous exit dispatch so
+     * earlier async startup deliveries finish before exit callbacks run.
+     */
+    void awaitPendingDeliveries(final Duration timeout) {
+        final long timeoutNanos = Objects.requireNonNull(timeout, "timeout").toNanos();
+        if (timeoutNanos <= 0L) {
+            return;
+        }
+        final long deadline = System.nanoTime() + timeoutNanos;
+        for (final OwnerMailbox mailbox : owners.values()) {
+            synchronized (mailbox.monitor()) {
+                if (!awaitMailboxQuiescent(mailbox, deadline)) {
+                    return;
+                }
+            }
+        }
+    }
+
+    private static boolean awaitMailboxQuiescent(final OwnerMailbox mailbox, final long deadline) {
+        boolean interrupted = false;
+        while (!mailbox.quiescent()) {
+            final long remaining = deadline - System.nanoTime();
+            if (remaining <= 0L) {
+                if (interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+                return false;
+            }
+            try {
+                // ast-grep-ignore: no-sleep-polling-loop (deadline-bounded quiescence wait)
+                mailbox.monitor().wait(remaining / NANOS_PER_MILLI, (int) (remaining % NANOS_PER_MILLI));
+            } catch (InterruptedException ignored) {
+                interrupted = true;
+            }
+        }
         if (interrupted) {
             Thread.currentThread().interrupt();
         }
@@ -316,6 +346,7 @@ final class EventOwnerGenerations {
      * first claim wins so a re-driven fence never swaps the captured set mid-close.
      */
     void claimExecutors(final PluginEventOwnerKey key) {
+        if (scheduler == null) return;
         executorClaims.computeIfAbsent(key, value -> scheduler.claimPluginExecutors(value.pluginId()));
     }
 
@@ -326,7 +357,7 @@ final class EventOwnerGenerations {
      */
     void releaseExecutors(final PluginEventOwnerKey key) {
         final PluginExecutorSet claimed = executorClaims.remove(key);
-        if (claimed != null) {
+        if (claimed != null && scheduler != null) {
             scheduler.releasePluginExecutors(key.pluginId(), claimed);
         }
     }
@@ -338,7 +369,7 @@ final class EventOwnerGenerations {
      */
     void discardExecutors(final PluginEventOwnerKey key) {
         final PluginExecutorSet claimed = executorClaims.remove(key);
-        if (claimed != null) {
+        if (claimed != null && scheduler != null) {
             scheduler.discardPluginExecutors(key.pluginId(), claimed);
         }
     }
@@ -366,12 +397,16 @@ final class EventOwnerGenerations {
 
         private static final String EVENT_TASK_TYPE = "event.subscribe";
         private static final String DEFAULT_CAPABILITY = "none";
+        private static final int DEFAULT_CRITICAL_CAPACITY = 64;
 
         private final PluginEventOwnerKey key;
         private final PluginTask drainTask;
         private final int mailboxCapacity;
+        private final int criticalCapacity;
         private final Object monitor = new Object();
-        private final ArrayDeque<EventDelivery> mailbox = new ArrayDeque<>();
+        private final ArrayDeque<EventDelivery> criticalMailbox = new ArrayDeque<>();
+        private final LinkedHashMap<CoalesceKey, EventDelivery> coalescedMailbox = new LinkedHashMap<>();
+        private final ArrayDeque<EventDelivery> normalMailbox = new ArrayDeque<>();
         private final List<Runnable> quiesceListeners = new ArrayList<>();
         private volatile RuntimeEventBroker.OwnerLifecycle lifecycle;
         private RuntimeCancellationToken drainToken = new RuntimeCancellationToken();
@@ -390,8 +425,12 @@ final class EventOwnerGenerations {
                     key.pluginId() + " event generation " + key.generation(),
                     DEFAULT_CAPABILITY);
             this.mailboxCapacity = mailboxCapacity;
+            this.criticalCapacity = Math.max(DEFAULT_CRITICAL_CAPACITY, mailboxCapacity);
             this.lifecycle = lifecycle;
         }
+
+        private record CoalesceKey(
+                EventSubscription<? extends EventBus.TurboismEvent> subscription, Class<?> concreteEventType) {}
 
         PluginEventOwnerKey key() {
             return key;
@@ -417,28 +456,59 @@ final class EventOwnerGenerations {
             lifecycle = value;
         }
 
+        boolean isDeliverableLifecycle() {
+            final RuntimeEventBroker.OwnerLifecycle current = lifecycle;
+            return current == RuntimeEventBroker.OwnerLifecycle.ACTIVE
+                    || current == RuntimeEventBroker.OwnerLifecycle.ENABLING
+                    || current == RuntimeEventBroker.OwnerLifecycle.INITIALIZING;
+        }
+
         /**
-         * Admits one delivery under the backpressure contract: a full mailbox drops the delivery
-         * and counts it instead of blocking the publisher, and only the first queued delivery of a
-         * burst schedules a drain.
+         * Admits one delivery into its classified lane under the backpressure contract:
+         * critical lifecycle events use an independently reserved lane and dequeue first,
+         * coalesced state snapshots overwrite pending copies in O(1) by
+         * {@code (subscription, concreteEventType)}, and normal events use the bounded FIFO lane.
          */
-        EnqueueResult enqueue(final EventDelivery delivery, final long sequence) {
+        EnqueueResult enqueue(
+                final EventDelivery delivery,
+                final RuntimeEventContractCatalog.DeliveryLane lane,
+                final long sequence) {
             synchronized (monitor) {
-                if (lifecycle != RuntimeEventBroker.OwnerLifecycle.ACTIVE
-                        && lifecycle != RuntimeEventBroker.OwnerLifecycle.ENABLING
-                        && lifecycle != RuntimeEventBroker.OwnerLifecycle.INITIALIZING) {
+                if (!isDeliverableLifecycle()) {
                     return EnqueueResult.REJECTED_LIFECYCLE;
                 }
-                if (mailbox.size() >= mailboxCapacity) {
-                    droppedDeliveries++;
-                    return EnqueueResult.SATURATED;
+                switch (lane) {
+                    case CRITICAL -> {
+                        if (criticalMailbox.size() >= criticalCapacity) {
+                            droppedDeliveries++;
+                            return EnqueueResult.SATURATED;
+                        }
+                        if (isSupersededRetained(delivery, sequence)) {
+                            return EnqueueResult.SUPERSEDED;
+                        }
+                        criticalMailbox.addLast(delivery);
+                    }
+                    case COALESCED -> {
+                        if (isSupersededRetained(delivery, sequence)) {
+                            return EnqueueResult.SUPERSEDED;
+                        }
+                        coalescedMailbox.put(
+                                new CoalesceKey(
+                                        delivery.subscription(),
+                                        delivery.event().getClass()),
+                                delivery);
+                    }
+                    case NORMAL -> {
+                        if (normalMailbox.size() >= mailboxCapacity) {
+                            droppedDeliveries++;
+                            return EnqueueResult.SATURATED;
+                        }
+                        if (isSupersededRetained(delivery, sequence)) {
+                            return EnqueueResult.SUPERSEDED;
+                        }
+                        normalMailbox.addLast(delivery);
+                    }
                 }
-                if (sequence != EventDeliveryPipeline.UNRETAINED_SEQUENCE
-                        && !delivery.subscription()
-                                .claimRetainedSequence(delivery.event().getClass(), sequence)) {
-                    return EnqueueResult.SUPERSEDED;
-                }
-                mailbox.addLast(delivery);
                 if (drainScheduled) {
                     return EnqueueResult.QUEUED;
                 }
@@ -446,6 +516,12 @@ final class EventOwnerGenerations {
                 drainToken = new RuntimeCancellationToken();
                 return EnqueueResult.SCHEDULE;
             }
+        }
+
+        private static boolean isSupersededRetained(final EventDelivery delivery, final long sequence) {
+            return sequence != EventDeliveryPipeline.UNRETAINED_SEQUENCE
+                    && !delivery.subscription()
+                            .claimRetainedSequence(delivery.event().getClass(), sequence);
         }
 
         /**
@@ -471,22 +547,49 @@ final class EventOwnerGenerations {
             }
         }
 
-        /** Takes the next queued delivery, dropping the backlog once the owner stops admitting. */
+        /** Takes the next queued delivery in lane priority order, dropping the backlog once closing. */
         EventDelivery nextDelivery() {
             synchronized (monitor) {
-                if (lifecycle != RuntimeEventBroker.OwnerLifecycle.ACTIVE
-                        && lifecycle != RuntimeEventBroker.OwnerLifecycle.ENABLING
-                        && lifecycle != RuntimeEventBroker.OwnerLifecycle.INITIALIZING) {
-                    droppedDeliveries += mailbox.size();
-                    mailbox.clear();
+                if (!isDeliverableLifecycle()) {
+                    dropPending();
                     return null;
                 }
-                final EventDelivery delivery = mailbox.pollFirst();
+                final EventDelivery delivery = pollNextLaneDelivery();
                 if (delivery != null) {
                     runningDeliveries++;
                 }
                 return delivery;
             }
+        }
+
+        private EventDelivery pollNextLaneDelivery() {
+            final EventDelivery critical = criticalMailbox.pollFirst();
+            if (critical != null) {
+                return critical;
+            }
+            final EventDelivery normal = normalMailbox.pollFirst();
+            if (normal != null) {
+                return normal;
+            }
+            final Iterator<Map.Entry<CoalesceKey, EventDelivery>> iterator =
+                    coalescedMailbox.entrySet().iterator();
+            if (iterator.hasNext()) {
+                final EventDelivery coalesced = iterator.next().getValue();
+                iterator.remove();
+                return coalesced;
+            }
+            return null;
+        }
+
+        private boolean hasPending() {
+            return !criticalMailbox.isEmpty() || !normalMailbox.isEmpty() || !coalescedMailbox.isEmpty();
+        }
+
+        private void dropPending() {
+            droppedDeliveries += criticalMailbox.size() + normalMailbox.size() + coalescedMailbox.size();
+            criticalMailbox.clear();
+            normalMailbox.clear();
+            coalescedMailbox.clear();
         }
 
         void deliveryFinished() {
@@ -507,10 +610,7 @@ final class EventOwnerGenerations {
             final List<Runnable> listeners;
             synchronized (monitor) {
                 drainScheduled = false;
-                if ((lifecycle == RuntimeEventBroker.OwnerLifecycle.ACTIVE
-                                || lifecycle == RuntimeEventBroker.OwnerLifecycle.ENABLING
-                                || lifecycle == RuntimeEventBroker.OwnerLifecycle.INITIALIZING)
-                        && !mailbox.isEmpty()) {
+                if (isDeliverableLifecycle() && hasPending()) {
                     drainScheduled = true;
                     drainToken = new RuntimeCancellationToken();
                     return true;
@@ -526,8 +626,7 @@ final class EventOwnerGenerations {
         void rejectDrain() {
             final List<Runnable> listeners;
             synchronized (monitor) {
-                droppedDeliveries += mailbox.size();
-                mailbox.clear();
+                dropPending();
                 drainScheduled = false;
                 monitor.notifyAll();
                 listeners = takeQuiesceListenersIfReady();
@@ -536,8 +635,7 @@ final class EventOwnerGenerations {
         }
 
         void cancelPending() {
-            droppedDeliveries += mailbox.size();
-            mailbox.clear();
+            dropPending();
             drainToken.cancel();
             monitor.notifyAll();
         }

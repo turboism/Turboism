@@ -183,6 +183,30 @@ class SubscribeEventProcessorTest {
     }
 
     @Test
+    void emitsThreadAffinityWhenNonDefault() throws Exception {
+        final Compilation result = compile("""
+            package fixture;
+            import dev.turboism.sdk.event.EventPriority;
+            import dev.turboism.sdk.event.EventThreadAffinity;
+            import dev.turboism.sdk.event.SubscribeEvent;
+            import dev.turboism.sdk.event.TurboismEvent;
+            public final class Subscriber {
+                @SubscribeEvent(priority = EventPriority.HIGH, thread = EventThreadAffinity.UI)
+                public void onUi(TestEvent event) { }
+                @SubscribeEvent
+                public void onAsync(TestEvent event) { }
+                public record TestEvent(String value) implements TurboismEvent { }
+            }
+            """);
+
+        assertTrue(result.succeeded());
+        final String generated =
+                Files.readString(result.generated().resolve("fixture/Subscriber__TurboismSubscriberCatalog.java"));
+        assertTrue(generated.contains("EventPriority.HIGH, dev.turboism.sdk.event.EventThreadAffinity.UI, 1"));
+        assertTrue(generated.contains("EventPriority.NORMAL, 0"));
+    }
+
+    @Test
     void rejectsSubscriberHostedByAbstractClass() throws Exception {
         final Compilation result = compile("""
             package fixture;

@@ -21,6 +21,7 @@ public final class PartHookRegistry {
     public static final String INTERCEPT_PERMISSION = ParameterHookRegistry.INTERCEPT_PERMISSION;
 
     /** Declaring classes whose callback counts as the inherited no-op, not an override. */
+    @SuppressWarnings("deprecation") // Retains PartHooks base reference for override detection
     private static final java.util.Set<Class<?>> PART_HOOK_BASES =
             java.util.Set.of(PartHooks.class, TurboismPlugin.class);
 
@@ -45,6 +46,7 @@ public final class PartHookRegistry {
     }
 
     /** Scope-bound compatibility registration retained outside Preview composition. */
+    @SuppressWarnings("deprecation") // Retains legacy PartHooks compatibility registration
     public void register(
             final PluginDescriptor descriptor,
             final List<? extends TurboismPlugin> entrypoints,
@@ -65,6 +67,7 @@ public final class PartHookRegistry {
      * Registers legacy overrides as broker subscribers owned by the exact plugin generation.
      * An entrypoint that also declares an annotated handler for a state is not adapted for that state.
      */
+    @SuppressWarnings("deprecation") // Adapts legacy PartHooks overrides onto RuntimeEventBroker
     public void register(
             final PluginDescriptor descriptor,
             final List<? extends TurboismPlugin> entrypoints,

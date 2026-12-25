@@ -436,12 +436,25 @@ class ParameterLifecycleCoordinatorTest {
             final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
             final ParameterLifecycleCoordinator coordinator = new ParameterLifecycleCoordinator();
             coordinator.attachEventBroker(broker);
-            final List<String> legacyEvents = new ArrayList<>();
-            coordinator.register(plugin(
-                    "plugin-a",
-                    List.of(
-                            new TransformingHook("clamp", new ArrayList<>(), value -> Math.min(value, 10.0F)),
-                            new RecordingHook("a", legacyEvents))));
+            final List<String> legacyEvents = new java.util.concurrent.CopyOnWriteArrayList<>();
+            final CountDownLatch legacyDeliveries = new CountDownLatch(2);
+            final RuntimeEventBroker.Owner legacyOwner = broker.admit("plugin-a");
+            final dev.turboism.sdk.plugin.DisposableScope legacyScope = new dev.turboism.sdk.plugin.DisposableScope();
+            new ParameterHookRegistry(coordinator)
+                    .register(
+                            Stubs.descriptorBuilder("plugin-a")
+                                    .permissions(List.of(
+                                            Stubs.permissionRef(ParameterHookRegistry.INTERCEPT_PERMISSION),
+                                            Stubs.permissionRef(ParameterHookRegistry.OBSERVE_PERMISSION)))
+                                    .build(),
+                            List.of(
+                                    new TransformingHook("clamp", new ArrayList<>(), value -> Math.min(value, 10.0F)),
+                                    new CountingRecordingHook("a", legacyEvents, legacyDeliveries)),
+                            logger(),
+                            legacyScope,
+                            broker,
+                            legacyOwner.key());
+            legacyOwner.activate();
             final RuntimeEventBroker.Owner observer = broker.admit("grouped-observer");
             final List<String> brokerEvents = new java.util.concurrent.CopyOnWriteArrayList<>();
             final CountDownLatch standaloneDeliveries = new CountDownLatch(2);
@@ -466,9 +479,11 @@ class ParameterLifecycleCoordinatorTest {
             coordinator.setValue(parameter, 12.0F, parameter::write);
             coordinator.awaitIdle();
             assertTrue(standaloneDeliveries.await(1, TimeUnit.SECONDS));
+            assertTrue(legacyDeliveries.await(1, TimeUnit.SECONDS));
             assertEquals(10.0F, parameter.getValue());
             assertEquals(List.of("a:on:0.0->10.0", "a:after:10.0"), legacyEvents);
             assertEquals(List.of("on:0.0->10.0", "after:10.0"), brokerEvents);
+            legacyScope.close();
             coordinator.close();
         } finally {
             scheduler.shutdown();
@@ -525,6 +540,21 @@ class ParameterLifecycleCoordinatorTest {
         @Override
         public void afterSetParameterValue(final Parameter parameter, final float value) {
             events.add(name + ":after:" + value);
+        }
+    }
+
+    private record CountingRecordingHook(String name, List<String> events, CountDownLatch latch)
+            implements CubismPlugin {
+        @Override
+        public void onParameterValueChanged(final Parameter parameter, final float oldValue, final float newValue) {
+            events.add(name + ":on:" + oldValue + "->" + newValue);
+            latch.countDown();
+        }
+
+        @Override
+        public void afterSetParameterValue(final Parameter parameter, final float value) {
+            events.add(name + ":after:" + value);
+            latch.countDown();
         }
     }
 

@@ -9,8 +9,8 @@
     },
     "host-conflict-polygons": {
       "introducedIn": "5.3.00",
-      "boundaryIds": [ "cubism.host-conflict-polygons.read" ],
-      "rationale": "Native host ConflictPolygon drawable interface (com/live2d/cubism/doc/model/drawable/ConflictPolygon/h) was introduced in Cubism 5.3.00."
+      "boundaryIds": [ "cubism.host-conflict-polygons.read", "cubism.host-conflict-polygons.control" ],
+      "rationale": "Native host ConflictPolygon drawable interface (com/live2d/cubism/doc/model/drawable/ConflictPolygon/h) and viewport highlight settings (ConflictPolygon/b) were introduced in Cubism 5.3.00."
     }
   }
 }

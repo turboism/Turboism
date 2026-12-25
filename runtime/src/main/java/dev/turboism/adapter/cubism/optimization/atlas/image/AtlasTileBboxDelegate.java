@@ -48,9 +48,9 @@ import org.objectweb.asm.Opcodes;
  * transformer prove they exist before committing patched bytes, so a missing helper can only
  * ever decline the patch, never fail inside a draw call.</p>
  *
- * <p>When the bounding box cannot be computed or is clipped empty ({@code bw <= 0 || bh <= 0}),
- * the delegate returns immediately before copying, edge-filling, or splitting the source raster,
- * and releases the borrowed {@code s7}/{@code s8} scratch buffers in host order.</p>
+ * <p>When the clipped bounding box is empty (or cannot be computed due to a NaN transform),
+ * the delegate returns immediately before copying the source raster, running edge fill, or
+ * splitting the alpha mask, while still releasing pooled scratch buffers in host order.</p>
  */
 public final class AtlasTileBboxDelegate {
 

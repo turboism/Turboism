@@ -2,6 +2,7 @@ package dev.turboism.core.event;
 
 import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.event.EventPriority;
+import dev.turboism.sdk.event.EventThreadAffinity;
 import dev.turboism.sdk.event.PluginCustomEvent;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -57,6 +58,7 @@ final class EventSubscriptionRegistry {
             final PluginEventOwnerKey owner,
             final Class<T> type,
             final EventPriority priority,
+            final EventThreadAffinity threadAffinity,
             final int entrypointOrdinal,
             final int methodOrdinal,
             final boolean deliverWhileEnabling,
@@ -67,6 +69,7 @@ final class EventSubscriptionRegistry {
                 Objects.requireNonNull(owner, "owner"),
                 Objects.requireNonNull(type, "type"),
                 Objects.requireNonNull(priority, "priority"),
+                Objects.requireNonNull(threadAffinity, "threadAffinity"),
                 entrypointOrdinal,
                 methodOrdinal,
                 deliverWhileEnabling,
@@ -110,6 +113,7 @@ final class EventSubscriptionRegistry {
             final PluginEventOwnerKey owner,
             final EventRouteKey routeKey,
             final EventPriority priority,
+            final EventThreadAffinity threadAffinity,
             final int entrypointOrdinal,
             final int methodOrdinal,
             final boolean deliverWhileEnabling,
@@ -121,6 +125,7 @@ final class EventSubscriptionRegistry {
                 Objects.requireNonNull(owner, "owner"),
                 PluginCustomEvent.class,
                 Objects.requireNonNull(priority, "priority"),
+                Objects.requireNonNull(threadAffinity, "threadAffinity"),
                 entrypointOrdinal,
                 methodOrdinal,
                 deliverWhileEnabling,
@@ -257,11 +262,32 @@ final class EventSubscriptionRegistry {
         }
     }
 
-    /** Returns every route owned by one generation, in registration order. */
+    /** Returns every route owned by one generation, in deterministic subscription order. */
     List<EventSubscription<? extends EventBus.TurboismEvent>> routesOf(final PluginEventOwnerKey owner) {
         return subscribers.values().stream()
                 .flatMap(List::stream)
                 .filter(subscription -> subscription.owner().equals(owner))
+                .sorted(SUBSCRIPTION_ORDER)
                 .toList();
+    }
+
+    /** Clears slow-delivery quarantine on every typed and custom route owned by one generation. */
+    int clearQuarantine(final PluginEventOwnerKey owner) {
+        int cleared = 0;
+        for (CopyOnWriteArrayList<EventSubscription<? extends EventBus.TurboismEvent>> route : subscribers.values()) {
+            for (EventSubscription<? extends EventBus.TurboismEvent> subscription : route) {
+                if (subscription.owner().equals(owner) && subscription.clearQuarantine()) {
+                    cleared++;
+                }
+            }
+        }
+        for (CopyOnWriteArrayList<EventSubscription<PluginCustomEvent>> route : customSubscribers.values()) {
+            for (EventSubscription<PluginCustomEvent> subscription : route) {
+                if (subscription.owner().equals(owner) && subscription.clearQuarantine()) {
+                    cleared++;
+                }
+            }
+        }
+        return cleared;
     }
 }

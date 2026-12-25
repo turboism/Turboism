@@ -91,12 +91,47 @@ public final class TextureAtlasParallelMeshes implements AutoCloseable {
             }
         }
     };
-    private static final ThreadLocal<Boolean> WORKER = new ThreadLocal<>();
     private static final Map<ClassLoader, ThreadPoolExecutor> SHARED_POOLS = new WeakHashMap<>();
+    private static final ThreadLocal<Boolean> WORKER = new ThreadLocal<>();
 
     private final IdentityHashMap<Object, PreparedTask> prepared = new IdentityHashMap<>();
     private final PointBudget inFlightBudget = new PointBudget(MAX_IN_FLIGHT_POINTS);
     private Host host;
+
+    static ThreadPoolExecutor sharedPool(final ClassLoader loader) {
+        Objects.requireNonNull(loader, "loader");
+        synchronized (SHARED_POOLS) {
+            ThreadPoolExecutor pool = SHARED_POOLS.get(loader);
+            if (pool == null || pool.isShutdown()) {
+                pool = createSharedPool(loader, IDLE_KEEP_ALIVE);
+                SHARED_POOLS.put(loader, pool);
+            }
+            return pool;
+        }
+    }
+
+    static ThreadPoolExecutor createSharedPool(final ClassLoader loader, final Duration idleKeepAlive) {
+        final int cpus = Runtime.getRuntime().availableProcessors();
+        final int workerCount = Math.min(MAX_WORKERS_CAP, Math.max(MIN_WORKERS, cpus - 1));
+        return RuntimeThreads.boundedElasticLane(
+                workerCount,
+                RuntimeThreads.linkedQueue(MAX_QUEUE_CAPACITY),
+                idleKeepAlive,
+                weakLoaderDaemonThreads(WORKER_NAME, loader));
+    }
+
+    private static ThreadFactory weakLoaderDaemonThreads(final String prefix, final ClassLoader loader) {
+        final ThreadFactory base = RuntimeThreads.daemonThreads(prefix);
+        final WeakReference<ClassLoader> loaderRef = new WeakReference<>(loader);
+        return runnable -> {
+            final Thread thread = base.newThread(runnable);
+            final ClassLoader resolved = loaderRef.get();
+            if (resolved != null) {
+                thread.setContextClassLoader(resolved);
+            }
+            return thread;
+        };
+    }
 
     static boolean onWorker() {
         return WORKER.get() != null;
@@ -159,7 +194,7 @@ public final class TextureAtlasParallelMeshes implements AutoCloseable {
         }
         if (scheduled.size() < MIN_WORKERS) return;
 
-        final ExecutorService pool = sharedPoolFor(admitted.loader());
+        final ExecutorService pool = sharedPool(admitted.loader());
         for (final Candidate candidate : scheduled) {
             final Object mesh = candidate.mesh();
             final int points = candidate.pointCount();
@@ -172,41 +207,6 @@ public final class TextureAtlasParallelMeshes implements AutoCloseable {
                 break;
             }
         }
-    }
-
-    static ThreadPoolExecutor sharedPoolFor(final ClassLoader loader) {
-        Objects.requireNonNull(loader, "loader");
-        synchronized (SHARED_POOLS) {
-            ThreadPoolExecutor pool = SHARED_POOLS.get(loader);
-            if (pool == null || pool.isShutdown()) {
-                pool = createSharedPool(loader, IDLE_KEEP_ALIVE);
-                SHARED_POOLS.put(loader, pool);
-            }
-            return pool;
-        }
-    }
-
-    static ThreadPoolExecutor createSharedPool(final ClassLoader loader, final Duration idleKeepAlive) {
-        final int cpus = Runtime.getRuntime().availableProcessors();
-        final int workerCount = Math.min(MAX_WORKERS_CAP, Math.max(MIN_WORKERS, cpus - 1));
-        return RuntimeThreads.boundedElasticLane(
-                workerCount,
-                RuntimeThreads.linkedQueue(MAX_QUEUE_CAPACITY),
-                idleKeepAlive,
-                weakLoaderDaemonThreads(WORKER_NAME, loader));
-    }
-
-    private static ThreadFactory weakLoaderDaemonThreads(final String prefix, final ClassLoader loader) {
-        final WeakReference<ClassLoader> loaderRef = new WeakReference<>(loader);
-        final ThreadFactory base = RuntimeThreads.daemonThreads(prefix);
-        return runnable -> {
-            final Thread thread = base.newThread(runnable);
-            final ClassLoader current = loaderRef.get();
-            if (current != null) {
-                thread.setContextClassLoader(current);
-            }
-            return thread;
-        };
     }
 
     private PreparedResult solveOffEdt(

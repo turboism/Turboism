@@ -47,13 +47,14 @@ public final class TextureAtlasPreviewImages implements AutoCloseable {
     private static final String CREATE_SCALED_METHOD = "createScaled";
     private static final String GET_BUFFERED_IMAGE_METHOD = "getJBufferedImage";
 
+    private static final Map<ClassLoader, ThreadPoolExecutor> SHARED_POOLS = new WeakHashMap<>();
+
     private static final ClassValue<Optional<Host>> HOST = new ClassValue<>() {
         @Override
         protected Optional<Host> computeValue(final Class<?> srcImageClass) {
             return Host.bind(srcImageClass);
         }
     };
-    private static final Map<ClassLoader, ThreadPoolExecutor> SHARED_POOLS = new WeakHashMap<>();
 
     private final List<PendingPreview> pending = new ArrayList<>();
     private final IdentityHashMap<Object, List<DedupeEntry>> deduplicated = new IdentityHashMap<>();
@@ -72,44 +73,7 @@ public final class TextureAtlasPreviewImages implements AutoCloseable {
         return batch.submit(bound, layer, srcImage, width, height, colorType);
     }
 
-    private Object submit(
-            final Host bound,
-            final Object layer,
-            final Object srcImage,
-            final int width,
-            final int height,
-            final Object colorType)
-            throws Throwable {
-        if (host == null) {
-            host = bound;
-        }
-        try {
-            final Future<BufferedImage> future = reuseOrSubmit(bound, srcImage, width, height, colorType);
-            pending.add(new PendingPreview(layer, srcImage, width, height, colorType, future));
-            return null;
-        } catch (RejectedExecutionException rejected) {
-            RuntimeDiagnostics.error(LOG_COMPONENT, SCALE_FAILED, rejected);
-            return bound.buildSync(srcImage, width, height, colorType);
-        }
-    }
-
-    private Future<BufferedImage> reuseOrSubmit(
-            final Host bound, final Object srcImage, final int width, final int height, final Object colorType) {
-        final List<DedupeEntry> entries = deduplicated.computeIfAbsent(srcImage, ignored -> new ArrayList<>(1));
-        for (int i = 0; i < entries.size(); i++) {
-            final DedupeEntry entry = entries.get(i);
-            if (entry.matches(width, height, colorType)) {
-                return entry.future();
-            }
-        }
-        final ExecutorService pool = sharedPoolFor(bound.imageResourceClass().getClassLoader());
-        final Future<BufferedImage> future =
-                pool.submit(() -> bound.buildScaledBuffer(srcImage, width, height, colorType));
-        entries.add(new DedupeEntry(width, height, colorType, future));
-        return future;
-    }
-
-    static ThreadPoolExecutor sharedPoolFor(final ClassLoader loader) {
+    static ThreadPoolExecutor sharedPool(final ClassLoader loader) {
         Objects.requireNonNull(loader, "loader");
         synchronized (SHARED_POOLS) {
             ThreadPoolExecutor pool = SHARED_POOLS.get(loader);
@@ -132,16 +96,54 @@ public final class TextureAtlasPreviewImages implements AutoCloseable {
     }
 
     private static ThreadFactory weakLoaderDaemonThreads(final String prefix, final ClassLoader loader) {
-        final WeakReference<ClassLoader> loaderRef = new WeakReference<>(loader);
         final ThreadFactory base = RuntimeThreads.daemonThreads(prefix);
+        final WeakReference<ClassLoader> loaderRef = new WeakReference<>(loader);
         return runnable -> {
             final Thread thread = base.newThread(runnable);
-            final ClassLoader current = loaderRef.get();
-            if (current != null) {
-                thread.setContextClassLoader(current);
+            final ClassLoader resolved = loaderRef.get();
+            if (resolved != null) {
+                thread.setContextClassLoader(resolved);
             }
             return thread;
         };
+    }
+
+    private Object submit(
+            final Host bound,
+            final Object layer,
+            final Object srcImage,
+            final int width,
+            final int height,
+            final Object colorType)
+            throws Throwable {
+        if (host == null) {
+            host = bound;
+        }
+        final Future<BufferedImage> future;
+        try {
+            future = reuseOrSubmit(bound, srcImage, width, height, colorType);
+        } catch (RejectedExecutionException rejected) {
+            RuntimeDiagnostics.error(LOG_COMPONENT, SCALE_FAILED, rejected);
+            return bound.buildSync(srcImage, width, height, colorType);
+        }
+        pending.add(new PendingPreview(layer, srcImage, width, height, colorType, future));
+        return null;
+    }
+
+    private Future<BufferedImage> reuseOrSubmit(
+            final Host bound, final Object srcImage, final int width, final int height, final Object colorType) {
+        final List<DedupeEntry> entries = deduplicated.computeIfAbsent(srcImage, ignored -> new ArrayList<>(1));
+        for (int i = 0; i < entries.size(); i++) {
+            final DedupeEntry entry = entries.get(i);
+            if (entry.matches(width, height, colorType)) {
+                return entry.future();
+            }
+        }
+        final ExecutorService pool = sharedPool(bound.imageResourceClass().getClassLoader());
+        final Future<BufferedImage> future =
+                pool.submit(() -> bound.buildScaledBuffer(srcImage, width, height, colorType));
+        entries.add(new DedupeEntry(width, height, colorType, future));
+        return future;
     }
 
     void awaitAll() {

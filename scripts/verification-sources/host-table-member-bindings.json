@@ -280,7 +280,39 @@
       }
     },
     "host-conflict-polygons.json": {
+      "conflictPolyClearMethod": {
+        "owner": "@value:conflictPolyOwner",
+        "memberKind": "method"
+      },
       "conflictPolyCountMethod": {
+        "owner": "@value:conflictPolyOwner",
+        "memberKind": "method"
+      },
+      "conflictPolyHighlightGetColorMethod": {
+        "owner": "@value:conflictPolyHighlightOwner",
+        "memberKind": "method"
+      },
+      "conflictPolyHighlightGetEnabledMethod": {
+        "owner": "@value:conflictPolyHighlightOwner",
+        "memberKind": "method"
+      },
+      "conflictPolyHighlightInstanceField": {
+        "owner": "@value:conflictPolyHighlightOwner",
+        "memberKind": "field"
+      },
+      "conflictPolyHighlightSetColorMethod": {
+        "owner": "@value:conflictPolyHighlightOwner",
+        "memberKind": "method"
+      },
+      "conflictPolyHighlightSetEnabledMethod": {
+        "owner": "@value:conflictPolyHighlightOwner",
+        "memberKind": "method"
+      },
+      "conflictPolyUpdateMethod": {
+        "owner": "@value:conflictPolyOwner",
+        "memberKind": "method"
+      },
+      "conflictPolyVerticesMethod": {
         "owner": "@value:conflictPolyOwner",
         "memberKind": "method"
       },
