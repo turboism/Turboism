@@ -510,6 +510,7 @@ final class VerifiedTypedEditorCommandOperations {
             case EXPORT_VIDEO -> fileOps.exportSceneAsVideo(command);
             case EXPORT_ANIMATED_GIF -> fileOps.exportSceneAsAnimatedGif(command);
             case EXPORT_PNG_SEQUENCE -> fileOps.exportSceneAsPngSequence(command);
+            case EXPORT_COLLECTED_ANIMATION -> fileOps.exportCollectedAnimation(command);
         };
     }
 

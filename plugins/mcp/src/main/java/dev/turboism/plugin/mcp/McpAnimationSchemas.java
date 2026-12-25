@@ -2,6 +2,8 @@ package dev.turboism.plugin.mcp;
 
 import static dev.turboism.plugin.mcp.McpSchemas.*;
 
+import dev.turboism.sdk.cubism.model.AnimationResourceKind;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -490,6 +492,128 @@ final class McpAnimationSchemas {
                 object(input, List.of("operationId", "targetTrackGuid", "targetStartFrame", "template")),
                 "outputSchema",
                 oneOfSuccessOrError(object(success, List.of("ok", "operationId", "action"))),
+                "annotations",
+                annotations(false, false, true));
+    }
+
+    static Map<String, Object> resourceReadDefinition() {
+        var input = new LinkedHashMap<String, Object>();
+        input.put("onlyBroken", Map.of("type", "boolean"));
+        var trackRef = new LinkedHashMap<String, Object>();
+        trackRef.put("sceneGuid", text(256));
+        trackRef.put("sceneName", text(256));
+        trackRef.put("trackGuid", text(256));
+        trackRef.put("trackName", text(256));
+        var trackRefSchema = object(trackRef, List.of("sceneGuid", "sceneName", "trackGuid", "trackName"));
+
+        var group = new LinkedHashMap<String, Object>();
+        group.put("guid", text(256));
+        group.put("name", text(256));
+        group.put("parentGroupGuid", nullable(text(256)));
+        group.put("childEntryGuids", Map.of("type", "array", "items", text(256)));
+        group.put("childGroupGuids", Map.of("type", "array", "items", text(256)));
+        var groupSchema =
+                object(group, List.of("guid", "name", "parentGroupGuid", "childEntryGuids", "childGroupGuids"));
+
+        var entry = new LinkedHashMap<String, Object>();
+        entry.put("guid", text(256));
+        entry.put("name", text(256));
+        entry.put("customName", nullable(text(256)));
+        entry.put("parentGroupGuid", nullable(text(256)));
+        entry.put(
+                "kind",
+                Map.of(
+                        "enum",
+                        Arrays.stream(AnimationResourceKind.values())
+                                .map(Enum::name)
+                                .toList()));
+        entry.put("sourcePath", nullable(text(4096)));
+        entry.put("valid", Map.of("type", "boolean"));
+        entry.put("available", Map.of("type", "boolean"));
+        entry.put("broken", Map.of("type", "boolean"));
+        entry.put("referencingTracks", Map.of("type", "array", "items", trackRefSchema));
+        var entrySchema = object(
+                entry,
+                List.of(
+                        "guid",
+                        "name",
+                        "customName",
+                        "parentGroupGuid",
+                        "kind",
+                        "sourcePath",
+                        "valid",
+                        "available",
+                        "broken",
+                        "referencingTracks"));
+
+        var success = new LinkedHashMap<String, Object>();
+        success.put("ok", Map.of("const", true));
+        success.put("animationName", text(256));
+        success.put("rootGroupGuid", nullable(text(256)));
+        success.put("totalCount", integer(0, Integer.MAX_VALUE));
+        success.put("brokenCount", integer(0, Integer.MAX_VALUE));
+        success.put("groups", Map.of("type", "array", "items", groupSchema));
+        success.put("entries", Map.of("type", "array", "items", entrySchema));
+        success.put("brokenEntries", Map.of("type", "array", "items", entrySchema));
+        return Map.of(
+                "name",
+                McpAnimationDomain.RESOURCE_READ,
+                "title",
+                "Read animation resource tree and broken-link diagnostics",
+                "description",
+                "Reads the active animation document's linked resource tree (Model, Moc3, Sound, Image, GuideImages, QTClone), referencing tracks, and broken-link diagnostics.",
+                "inputSchema",
+                object(input, List.of()),
+                "outputSchema",
+                oneOfSuccessOrError(object(
+                        success,
+                        List.of(
+                                "ok",
+                                "animationName",
+                                "rootGroupGuid",
+                                "totalCount",
+                                "brokenCount",
+                                "groups",
+                                "entries",
+                                "brokenEntries"))),
+                "annotations",
+                annotations(true, false, true));
+    }
+
+    static Map<String, Object> resourceWriteDefinition() {
+        var input = new LinkedHashMap<String, Object>();
+        input.put("operationId", text(128));
+        input.put(
+                "action",
+                Map.of(
+                        "enum",
+                        List.of(
+                                "RENAME_RESOURCE",
+                                "RELINK_RESOURCE",
+                                "CREATE_GROUP",
+                                "RENAME_GROUP",
+                                "MOVE_ENTRY",
+                                "REMOVE_GROUP")));
+        input.put("resourceGuid", text(256));
+        input.put("groupGuid", text(256));
+        input.put("entryGuid", text(256));
+        input.put("parentGroupGuid", text(256));
+        input.put("targetGroupGuid", text(256));
+        input.put("name", text(256));
+        input.put("newName", text(256));
+        input.put("index", integer(-1, Integer.MAX_VALUE));
+        input.put("grantId", text(128));
+        return Map.of(
+                "name",
+                McpAnimationDomain.RESOURCE_WRITE,
+                "title",
+                "Mutate animation resources and groups",
+                "description",
+                "Renames or relinks linked animation resources and creates, renames, moves, or removes resource groups inside a single native Undo step.",
+                "inputSchema",
+                object(input, List.of("operationId", "action")),
+                "outputSchema",
+                oneOfSuccessOrError(writeSuccessSchema()),
                 "annotations",
                 annotations(false, false, true));
     }

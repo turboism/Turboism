@@ -2,7 +2,11 @@ package dev.turboism.adapter.cubism;
 
 import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.model.AnimationDocument;
+import dev.turboism.sdk.cubism.model.AnimationResourceEntry;
+import dev.turboism.sdk.cubism.model.AnimationResourceGroup;
+import dev.turboism.sdk.cubism.model.AnimationResourceTree;
 import dev.turboism.sdk.cubism.model.AnimationScene;
+import dev.turboism.sdk.ui.UserFileHandle;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -82,5 +86,75 @@ final class PermissionCheckedAnimationDocument implements AnimationDocument {
         final String subject = sceneGuid != null && !sceneGuid.isBlank() ? sceneGuid : delegate.animationName();
         facade.runSemanticConfirmed(
                 CubismOperation.MANAGE_ANIMATION_SCENES, subject, () -> delegate.deleteScene(sceneGuid));
+    }
+
+    @Override
+    public AnimationResourceTree resources() {
+        facade.requireModelRead("model.animationDocument.resources");
+        return delegate.resources();
+    }
+
+    @Override
+    public AnimationResourceEntry renameResource(final String resourceGuid, final String newName) {
+        facade.requireModelWrite("model.animationDocument.renameResource");
+        final String subject =
+                resourceGuid != null && !resourceGuid.isBlank() ? resourceGuid : delegate.animationName();
+        return facade.runSemanticWithOutcome(
+                CubismOperation.MANAGE_ANIMATION_RESOURCES,
+                subject,
+                () -> delegate.renameResource(resourceGuid, newName));
+    }
+
+    @Override
+    public AnimationResourceEntry relinkResource(final String resourceGuid, final UserFileHandle file) {
+        facade.requireModelWrite("model.animationDocument.relinkResource");
+        facade.requireFileRead("model.animationDocument.relinkResource");
+        final String subject =
+                resourceGuid != null && !resourceGuid.isBlank() ? resourceGuid : delegate.animationName();
+        return facade.runSemanticWithOutcome(
+                CubismOperation.MANAGE_ANIMATION_RESOURCES,
+                subject,
+                () -> EditorTrackAssetGrantBridge.withCallerPlugin(
+                        facade.pluginId(), () -> delegate.relinkResource(resourceGuid, file)));
+    }
+
+    @Override
+    public AnimationResourceGroup createResourceGroup(
+            final String parentGroupGuid, final String name, final int index) {
+        facade.requireModelWrite("model.animationDocument.createResourceGroup");
+        final String subject =
+                parentGroupGuid != null && !parentGroupGuid.isBlank() ? parentGroupGuid : delegate.animationName();
+        return facade.runSemanticWithOutcome(
+                CubismOperation.MANAGE_ANIMATION_RESOURCES,
+                subject,
+                () -> delegate.createResourceGroup(parentGroupGuid, name, index));
+    }
+
+    @Override
+    public AnimationResourceGroup renameResourceGroup(final String groupGuid, final String newName) {
+        facade.requireModelWrite("model.animationDocument.renameResourceGroup");
+        final String subject = groupGuid != null && !groupGuid.isBlank() ? groupGuid : delegate.animationName();
+        return facade.runSemanticWithOutcome(
+                CubismOperation.MANAGE_ANIMATION_RESOURCES,
+                subject,
+                () -> delegate.renameResourceGroup(groupGuid, newName));
+    }
+
+    @Override
+    public void moveResourceEntry(final String entryGuid, final String targetGroupGuid, final int index) {
+        facade.requireModelWrite("model.animationDocument.moveResourceEntry");
+        final String subject = entryGuid != null && !entryGuid.isBlank() ? entryGuid : delegate.animationName();
+        facade.runSemanticConfirmed(
+                CubismOperation.MANAGE_ANIMATION_RESOURCES,
+                subject,
+                () -> delegate.moveResourceEntry(entryGuid, targetGroupGuid, index));
+    }
+
+    @Override
+    public void removeResourceGroup(final String groupGuid) {
+        facade.requireModelWrite("model.animationDocument.removeResourceGroup");
+        final String subject = groupGuid != null && !groupGuid.isBlank() ? groupGuid : delegate.animationName();
+        facade.runSemanticConfirmed(
+                CubismOperation.MANAGE_ANIMATION_RESOURCES, subject, () -> delegate.removeResourceGroup(groupGuid));
     }
 }

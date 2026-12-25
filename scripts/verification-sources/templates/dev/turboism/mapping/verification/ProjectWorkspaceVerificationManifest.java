@@ -232,7 +232,34 @@ public final class ProjectWorkspaceVerificationManifest {
             "cubism.workspace.name",
             "cubism.workspace.guid",
             "cubism.id.value",
-            "cubism.guid.value");
+            "cubism.guid.value",
+            "cubism.animation-content.animation",
+            "cubism.animation.resource-manager",
+            "cubism.resource-manager.ref-list",
+            "cubism.resource-data.guid",
+            "cubism.resource-data.name",
+            "cubism.resource-data.ref",
+            "cubism.resource-file.class",
+            "cubism.resource-file.src-file",
+            "cubism.resource-linked-sound.class",
+            "cubism.resource-linked-image.class",
+            "cubism.resource-linked-guide-images.class",
+            "cubism.guid.uuid-string");
+
+    /** Verified selector aliases for populating animation {@code ProjectResourceSnapshot} lists. */
+    public static final Set<String> ANIMATION_RESOURCE_ALIASES = Set.of(
+            "cubism.animation-content.animation",
+            "cubism.animation.resource-manager",
+            "cubism.resource-manager.ref-list",
+            "cubism.resource-data.guid",
+            "cubism.resource-data.name",
+            "cubism.resource-data.ref",
+            "cubism.resource-file.class",
+            "cubism.resource-file.src-file",
+            "cubism.resource-linked-sound.class",
+            "cubism.resource-linked-image.class",
+            "cubism.resource-linked-guide-images.class",
+            "cubism.guid.uuid-string");
 
     /** Reviewed exact Cubism versions this project/workspace trust root can serve. */
     public static Set<String> reviewedCubismVersions() {

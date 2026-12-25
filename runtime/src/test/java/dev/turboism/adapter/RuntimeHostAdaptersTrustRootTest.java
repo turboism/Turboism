@@ -240,12 +240,66 @@ class RuntimeHostAdaptersTrustRootTest {
                                         "idString",
                                         "()Ljava/lang/String;",
                                         StaticSelector.ACCESS_PUBLIC);
-                            case "cubism.guid.value" ->
+                            case "cubism.guid.value", "cubism.guid.uuid-string" ->
                                 StaticSelector.method(
                                         alias,
                                         name(SyntheticGuid.class),
                                         "uuidString",
                                         "()Ljava/lang/String;",
+                                        StaticSelector.ACCESS_PUBLIC);
+                            case "cubism.animation-content.animation" ->
+                                StaticSelector.method(
+                                        alias,
+                                        name(SyntheticAnimationResourceStub.class),
+                                        "animation",
+                                        "()L" + name(SyntheticAnimationResourceStub.class) + ";",
+                                        StaticSelector.ACCESS_PUBLIC);
+                            case "cubism.animation.resource-manager" ->
+                                StaticSelector.method(
+                                        alias,
+                                        name(SyntheticAnimationResourceStub.class),
+                                        "resourceManager",
+                                        "()L" + name(SyntheticAnimationResourceStub.class) + ";",
+                                        StaticSelector.ACCESS_PUBLIC);
+                            case "cubism.resource-manager.ref-list" ->
+                                StaticSelector.method(
+                                        alias,
+                                        name(SyntheticAnimationResourceStub.class),
+                                        "refList",
+                                        "()Ljava/util/List;",
+                                        StaticSelector.ACCESS_PUBLIC);
+                            case "cubism.resource-data.guid" ->
+                                StaticSelector.method(
+                                        alias,
+                                        name(SyntheticAnimationResourceStub.class),
+                                        "guid",
+                                        "()L" + name(SyntheticGuid.class) + ";",
+                                        StaticSelector.ACCESS_PUBLIC);
+                            case "cubism.resource-data.name" ->
+                                StaticSelector.method(
+                                        alias,
+                                        name(SyntheticAnimationResourceStub.class),
+                                        "name",
+                                        "()Ljava/lang/String;",
+                                        StaticSelector.ACCESS_PUBLIC);
+                            case "cubism.resource-data.ref" ->
+                                StaticSelector.method(
+                                        alias,
+                                        name(SyntheticAnimationResourceStub.class),
+                                        "ref",
+                                        "()L" + name(SyntheticAnimationResourceStub.class) + ";",
+                                        StaticSelector.ACCESS_PUBLIC);
+                            case "cubism.resource-file.class",
+                                    "cubism.resource-linked-sound.class",
+                                    "cubism.resource-linked-image.class",
+                                    "cubism.resource-linked-guide-images.class" ->
+                                StaticSelector.classSelector(alias, name(SyntheticAnimationResourceStub.class));
+                            case "cubism.resource-file.src-file" ->
+                                StaticSelector.method(
+                                        alias,
+                                        name(SyntheticAnimationResourceStub.class),
+                                        "srcFile",
+                                        "()Ljava/io/File;",
                                         StaticSelector.ACCESS_PUBLIC);
                             default -> throw new IllegalArgumentException("unexpected project alias: " + alias);
                         })
@@ -401,4 +455,34 @@ class RuntimeHostAdaptersTrustRootTest {
     public record SyntheticMesh(SyntheticGuid guid, Object clipGuidList, boolean inverted) {}
 
     public record SyntheticGuid(String uuidString) {}
+
+    public static final class SyntheticAnimationResourceStub {
+        public SyntheticAnimationResourceStub animation() {
+            return this;
+        }
+
+        public SyntheticAnimationResourceStub resourceManager() {
+            return this;
+        }
+
+        public List<Object> refList() {
+            return List.of();
+        }
+
+        public SyntheticGuid guid() {
+            return new SyntheticGuid("stub-guid");
+        }
+
+        public String name() {
+            return "stub";
+        }
+
+        public SyntheticAnimationResourceStub ref() {
+            return this;
+        }
+
+        public java.io.File srcFile() {
+            return null;
+        }
+    }
 }
