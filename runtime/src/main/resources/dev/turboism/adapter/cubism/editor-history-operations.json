@@ -89,6 +89,16 @@
   }, {
     "targetType": "ART_PATH",
     "changeOperation": "SET",
+    "property": "multiplyColor",
+    "operation": "SET_ART_PATH_MULTIPLY_COLOR"
+  }, {
+    "targetType": "ART_PATH",
+    "changeOperation": "SET",
+    "property": "screenColor",
+    "operation": "SET_ART_PATH_SCREEN_COLOR"
+  }, {
+    "targetType": "ART_PATH",
+    "changeOperation": "SET",
     "property": "controlPointPositions",
     "operation": "SET_ART_PATH_CONTROL_POINTS"
   }, {
@@ -144,6 +154,21 @@
   }, {
     "targetType": "ART_PATH",
     "changeOperation": "SET",
+    "property": "colorComposition",
+    "operation": "SET_ART_PATH_COLOR_COMPOSITION"
+  }, {
+    "targetType": "ART_PATH",
+    "changeOperation": "SET",
+    "property": "userData",
+    "operation": "SET_ART_PATH_USER_DATA"
+  }, {
+    "targetType": "ART_PATH",
+    "changeOperation": "SET",
+    "property": "clippingMasks",
+    "operation": "SET_ART_PATH_CLIPPING_MASKS"
+  }, {
+    "targetType": "ART_PATH",
+    "changeOperation": "SET",
     "property": "invertClippingMask",
     "operation": "SET_ART_PATH_INVERT_CLIPPING_MASK"
   }, {
@@ -160,57 +185,57 @@
     "targetType": "ART_PATH_BRUSH",
     "changeOperation": "SET",
     "property": "name",
-    "operation": "UPDATE_DRAWABLE_PROPERTIES"
+    "operation": "UPDATE_ART_PATH_BRUSH"
   }, {
     "targetType": "ART_PATH_BRUSH",
     "changeOperation": "SET",
     "property": "drawingCurveType",
-    "operation": "UPDATE_DRAWABLE_PROPERTIES"
+    "operation": "UPDATE_ART_PATH_BRUSH"
   }, {
     "targetType": "ART_PATH_BRUSH",
     "changeOperation": "SET",
     "property": "widthCoefficient",
-    "operation": "UPDATE_DRAWABLE_PROPERTIES"
+    "operation": "UPDATE_ART_PATH_BRUSH"
   }, {
     "targetType": "ALIAS",
     "changeOperation": "SET",
     "property": "name",
-    "operation": "UPDATE_PART_PROPERTIES"
+    "operation": "UPDATE_ALIAS_PROPERTIES"
   }, {
     "targetType": "ALIAS",
     "changeOperation": "SET",
     "property": "visible",
-    "operation": "UPDATE_PART_PROPERTIES"
+    "operation": "UPDATE_ALIAS_PROPERTIES"
   }, {
     "targetType": "ALIAS",
     "changeOperation": "SET",
     "property": "locked",
-    "operation": "UPDATE_PART_PROPERTIES"
+    "operation": "UPDATE_ALIAS_PROPERTIES"
   }, {
     "targetType": "ALIAS",
     "changeOperation": "SET",
     "property": "referenceObjectGuid",
-    "operation": "UPDATE_PART_PROPERTIES"
+    "operation": "UPDATE_ALIAS_PROPERTIES"
   }, {
     "targetType": "ALIAS",
     "changeOperation": "SET",
     "property": "useOffscreen",
-    "operation": "UPDATE_PART_COMPOSITING"
+    "operation": "UPDATE_ALIAS_PROPERTIES"
   }, {
     "targetType": "ALIAS",
     "changeOperation": "SET",
     "property": "invertClippingMask",
-    "operation": "UPDATE_PART_COMPOSITING"
+    "operation": "UPDATE_ALIAS_PROPERTIES"
   }, {
     "targetType": "ALIAS",
     "changeOperation": "SET",
     "property": "colorComposition",
-    "operation": "UPDATE_PART_COMPOSITING"
+    "operation": "UPDATE_ALIAS_PROPERTIES"
   }, {
     "targetType": "ALIAS",
     "changeOperation": "SET",
     "property": "alphaComposition",
-    "operation": "UPDATE_PART_COMPOSITING"
+    "operation": "UPDATE_ALIAS_PROPERTIES"
   }, {
     "targetType": "SCENE",
     "changeOperation": "SET",
@@ -639,11 +664,19 @@
   }, {
     "targetType": "ART_PATH_BRUSH",
     "changeOperation": "ADD",
-    "operation": "MANAGE_DRAWABLES"
+    "operation": "CREATE_ART_PATH_BRUSH"
   }, {
     "targetType": "ART_PATH_BRUSH",
     "changeOperation": "REMOVE",
-    "operation": "MANAGE_DRAWABLES"
+    "operation": "DELETE_ART_PATH_BRUSH"
+  }, {
+    "targetType": "ALIAS",
+    "changeOperation": "ADD",
+    "operation": "MANAGE_ALIASES"
+  }, {
+    "targetType": "ALIAS",
+    "changeOperation": "REMOVE",
+    "operation": "MANAGE_ALIASES"
   }, {
     "targetType": "DEFORMER",
     "changeOperation": "ADD",

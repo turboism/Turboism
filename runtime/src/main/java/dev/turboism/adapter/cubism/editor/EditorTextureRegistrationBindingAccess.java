@@ -24,16 +24,24 @@ import dev.turboism.sdk.cubism.id.ModelImageId;
 import dev.turboism.sdk.cubism.id.RawImageId;
 import dev.turboism.sdk.cubism.id.TextureAtlasId;
 import dev.turboism.sdk.cubism.model.ArtMeshTextureInput;
+import dev.turboism.sdk.cubism.model.ArtMeshTextureInputs;
 import dev.turboism.sdk.cubism.model.AuthorizedImageContent;
 import dev.turboism.sdk.cubism.model.ModelImageBinding;
+import dev.turboism.sdk.cubism.model.TextureInputBinding;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionResult;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.EnumSet;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.Set;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
 import java.util.function.Supplier;
@@ -73,7 +81,10 @@ final class EditorTextureRegistrationBindingAccess {
     private static final String MESH_SET_TEXTURE = "cubism.editor-model.art-mesh-source.set-texture";
     private static final String MESH_TEXTURE_STATE = "cubism.editor-model.art-mesh-source.texture-state";
     private static final String MESH_SET_TEXTURE_STATE = "cubism.editor-model.art-mesh-source.set-texture-state";
+    private static final String MESH_UVS = "cubism.editor-model.art-mesh-source.uvs";
+    private static final String MESH_SET_UVS = "cubism.editor-model.art-mesh-source.set-uvs";
     private static final String TEXTURE_STATE_MODEL_IMAGE = "cubism.editor-model.texture-state.model-image";
+    private static final String TEXTURE_STATE_TEXTURE_ATLAS = "cubism.editor-model.texture-state.texture-atlas";
 
     private static final String IMAGE_RESOURCE_CREATE = "cubism.editor-model.image-resource.create";
     private static final String IMAGE_COLOR_TYPE = "cubism.editor-model.image-color-type.int-argb";
@@ -122,18 +133,32 @@ final class EditorTextureRegistrationBindingAccess {
     private static final String INPUT_CLASS = "cubism.editor-model.texture-input-model-image.class";
     private static final String ATLAS_REGION_INPUT_CLASS =
             "cubism.editor-model.texture-input-texture-atlas-region.class";
+    private static final String ATLAS_REGION_CREATE = "cubism.editor-model.texture-input-texture-atlas-region.create";
     private static final String ATLAS_REGION_GUID = "cubism.editor-model.texture-atlas-guid";
+    private static final String EXTENSION_CLASS = "cubism.editor-model.texture-input-extension.class";
     private static final String EXTENSION_CREATE = "cubism.editor-model.texture-input-extension.create";
     private static final String INPUT_CREATE = "cubism.editor-model.texture-input-model-image.create";
     private static final String EXTENSION_ADD_INPUT = "cubism.editor-model.texture-input-extension.add-input";
+    private static final String EXTENSION_REMOVE_INPUT = "cubism.editor-model.texture-input-extension.remove-input";
     private static final String EXTENSION_SET_CURRENT = "cubism.editor-model.texture-input-extension.set-current-input";
     private static final String EXTENSION_CURRENT_INPUT = "cubism.editor-model.texture-input-extension.current-input";
     private static final String EXTENSION_INPUTS = "cubism.editor-model.texture-input-extension.inputs";
+    private static final String EXTENSION_UPDATE_UVS =
+            "cubism.editor-model.texture-input-extension.update-art-mesh-source-uvs";
+    private static final String EXTENSION_MODEL_IMAGE_INPUT =
+            "cubism.editor-model.texture-input-extension.model-image-input";
+    private static final String EXTENSION_TEXTURE_ATLAS_INPUT =
+            "cubism.editor-model.texture-input-extension.texture-atlas-input";
     private static final String INPUT_MODEL_IMAGE = "cubism.editor-model.texture-input-model-image.model-image";
+    private static final String INPUT_MODEL_IMAGE_GUID =
+            "cubism.editor-model.texture-input-model-image.model-image-guid";
     private static final String INPUT_CACHED_IMAGE = "cubism.editor-model.texture-input-model-image.cached-image";
+    private static final String TEXTURE_INPUT_CACHED_IMAGE = "cubism.editor-model.texture-input.cached-image";
     private static final String CACHED_PARAM_COMPANION = "cubism.editor-model.cached-image-param.companion";
     private static final String CACHED_PARAM_DEFAULT = "cubism.editor-model.cached-image-param.default";
     private static final String CACHED_IMAGE_TEXTURE = "cubism.editor-model.cached-image.texture";
+    private static final String TEXTURE_ATLAS_CLASS = "cubism.editor-model.texture-atlas.class";
+    private static final String TEXTURE_ATLAS_GUID = "cubism.editor-model.texture-atlas.guid";
 
     private static final String ATLAS_UNDO_FORCE_REDO = "cubism.texture-atlas.undo.force-redo";
 
@@ -176,6 +201,16 @@ final class EditorTextureRegistrationBindingAccess {
                 EditorTextureSelectorContract.TEXTURE_INPUT_OBSERVE_ALIASES)) {
             throw new UnsupportedOperationException(
                     "ArtMesh texture input observation is unavailable without exact verified host evidence.");
+        }
+    }
+
+    private void requireRebindAuthorization() {
+        if (!resolver.authorizesFeature(
+                EditorTextureSelectorContract.ADAPTER_SLICE_ID,
+                EditorTextureSelectorContract.WRITE_CAPABILITY_ID,
+                EditorTextureSelectorContract.REBIND_REQUIRED_ALIASES)) {
+            throw new UnsupportedOperationException(
+                    "ArtMesh texture-input rebinding is unavailable without exact verified host evidence.");
         }
     }
 
@@ -274,6 +309,100 @@ final class EditorTextureRegistrationBindingAccess {
         modelGuard.requireCurrent(identity, model);
         return EditorHostThread.dispatch(
                 "ArtMesh texture input observation", () -> observeTextureInput(identity, source, model, target));
+    }
+
+    ArtMeshTextureInputs rebindModelImage(
+            final String identity,
+            final Object source,
+            final Object model,
+            final ArtMeshId target,
+            final ModelImageId image,
+            final boolean syncSourceUvs,
+            final boolean removePreviousInputs) {
+        requireRebindAuthorization();
+        Objects.requireNonNull(target, "target");
+        Objects.requireNonNull(image, "image");
+        modelGuard.requireCurrent(identity, model);
+        return EditorHostThread.dispatch("ArtMesh model-image rebinding", () -> {
+            modelGuard.requireCurrent(identity, model);
+            resolveBoundDocument(source, model);
+            final long generation = generationOf(identity);
+            final VerifiedEditorAuthoringTransactionHost host = selfHost(identity, source, model, generation);
+            final EditorAuthoringTransactionCoordinator active = authoringCoordinator != null
+                    ? authoringCoordinator
+                    : new EditorAuthoringTransactionCoordinator(host);
+            final EditorAuthoringTransactionCoordinator.Binding binding = bindingSupplier != null
+                    ? bindingSupplier.get()
+                    : host.binding(REGISTER_PLUGIN_ID)
+                            .orElseThrow(() -> new IllegalStateException("Editor authoring binding is unavailable."));
+            final Object meshSource = resolveArtMeshSource(source, target);
+            final Object extension = requireRebindableExtension(meshSource);
+            final Object modelImage = findUniqueModelImage(source, image);
+            final List<Object> oldInputs = List.copyOf(list(EXTENSION_INPUTS, extension, "texture input"));
+            final Object targetInput = resolveOrCreateModelImageInput(extension, oldInputs, modelImage, image);
+            final Object targetState = resolver.readStaticField(TEXTURE_STATE_MODEL_IMAGE);
+            return executeRebind(
+                    active,
+                    binding,
+                    source,
+                    target,
+                    meshSource,
+                    extension,
+                    oldInputs,
+                    targetInput,
+                    targetState,
+                    syncSourceUvs,
+                    removePreviousInputs,
+                    "Turboism: Rebind ArtMesh Model Image",
+                    "model-image:" + image.value());
+        });
+    }
+
+    ArtMeshTextureInputs rebindTextureAtlasRegion(
+            final String identity,
+            final Object source,
+            final Object model,
+            final ArtMeshId target,
+            final TextureAtlasId atlas,
+            final boolean syncSourceUvs,
+            final boolean removePreviousInputs) {
+        requireRebindAuthorization();
+        Objects.requireNonNull(target, "target");
+        Objects.requireNonNull(atlas, "atlas");
+        modelGuard.requireCurrent(identity, model);
+        return EditorHostThread.dispatch("ArtMesh texture-atlas region rebinding", () -> {
+            modelGuard.requireCurrent(identity, model);
+            resolveBoundDocument(source, model);
+            final long generation = generationOf(identity);
+            final VerifiedEditorAuthoringTransactionHost host = selfHost(identity, source, model, generation);
+            final EditorAuthoringTransactionCoordinator active = authoringCoordinator != null
+                    ? authoringCoordinator
+                    : new EditorAuthoringTransactionCoordinator(host);
+            final EditorAuthoringTransactionCoordinator.Binding binding = bindingSupplier != null
+                    ? bindingSupplier.get()
+                    : host.binding(REGISTER_PLUGIN_ID)
+                            .orElseThrow(() -> new IllegalStateException("Editor authoring binding is unavailable."));
+            final Object meshSource = resolveArtMeshSource(source, target);
+            final Object extension = requireRebindableExtension(meshSource);
+            final Object targetAtlas = findUniqueTextureAtlas(source, atlas);
+            final List<Object> oldInputs = List.copyOf(list(EXTENSION_INPUTS, extension, "texture input"));
+            final Object targetInput = resolveOrCreateAtlasInput(extension, oldInputs, targetAtlas, atlas);
+            final Object targetState = resolver.readStaticField(TEXTURE_STATE_TEXTURE_ATLAS);
+            return executeRebind(
+                    active,
+                    binding,
+                    source,
+                    target,
+                    meshSource,
+                    extension,
+                    oldInputs,
+                    targetInput,
+                    targetState,
+                    syncSourceUvs,
+                    removePreviousInputs,
+                    "Turboism: Rebind ArtMesh Texture Atlas Region",
+                    "texture-atlas:" + atlas.value());
+        });
     }
 
     /**
@@ -817,11 +946,11 @@ final class EditorTextureRegistrationBindingAccess {
                 resolver.readStaticField(TEXTURE_STATE_MODEL_IMAGE));
     }
 
-    private ModelImageBinding participateOrExecute(
+    private <T> T participateOrExecute(
             final EditorAuthoringTransactionCoordinator active,
             final EditorAuthoringTransactionCoordinator.Binding binding,
             final String label,
-            final Supplier<ModelImageBinding> work) {
+            final Supplier<T> work) {
         // mutate validates the binding on every contribution. Exceptions propagate to
         // the owning root; only that root can commit or restore the complete import.
         if (active.ambientScopeActive()) return work.get();
@@ -843,13 +972,289 @@ final class EditorTextureRegistrationBindingAccess {
                 Optional.of(target));
     }
 
-    private ModelImageBinding requireCommitted(
-            final AuthoringTransactionResult<ModelImageBinding> result, final String operation) {
+    private <T> T requireCommitted(final AuthoringTransactionResult<T> result, final String operation) {
         if (!result.successful()) {
             throw new IllegalStateException("Cubism " + operation + " transaction failed: " + result.outcome()
                     + result.diagnosticId().map(id -> " [" + id + "]").orElse(""));
         }
         return result.value().orElseThrow();
+    }
+
+    private Object requireRebindableExtension(final Object meshSource) {
+        if (Boolean.TRUE.equals(resolver.invoke(LOCKED_IN_HIERARCHY, meshSource))) {
+            throw new IllegalStateException("Cubism art mesh is locked in its hierarchy.");
+        }
+        final Object extension = resolver.invoke(MESH_TEXTURE_INPUT, meshSource);
+        if (extension == null) {
+            throw new IllegalStateException("Cubism art mesh does not carry a texture-input extension.");
+        }
+        if (!resolver.isInstance(EXTENSION_CLASS, extension)) {
+            throw new IllegalStateException("Cubism art mesh carries an invalid texture-input extension.");
+        }
+        return extension;
+    }
+
+    private Object findUniqueModelImage(final Object source, final ModelImageId id) {
+        Object match = null;
+        int matches = 0;
+        for (final Object image : list(ALL_MODEL_IMAGES, textureManager(source), "model image")) {
+            if (!resolver.isInstance("cubism.editor-model.model-image.class", image)) {
+                throw new IllegalStateException("Editor model image collection contains an invalid value.");
+            }
+            if (guidValue(resolver.invoke(MODEL_IMAGE_GUID, image), "model image")
+                    .equals(id.value())) {
+                match = image;
+                matches++;
+            }
+        }
+        if (matches == 0) {
+            throw new NoSuchElementException("Cubism model image is absent: " + id.value());
+        }
+        if (matches > 1) {
+            throw new IllegalStateException("Cubism model image id resolves to multiple entries: " + id.value());
+        }
+        return match;
+    }
+
+    private Object findUniqueTextureAtlas(final Object source, final TextureAtlasId id) {
+        Object match = null;
+        int matches = 0;
+        for (final Object atlas : list(TEXTURE_ATLASES, textureManager(source), "texture atlas")) {
+            if (!resolver.isInstance(TEXTURE_ATLAS_CLASS, atlas)) {
+                throw new IllegalStateException("Editor texture atlas collection contains an invalid value.");
+            }
+            if (guidValue(resolver.invoke(TEXTURE_ATLAS_GUID, atlas), "texture atlas")
+                    .equals(id.value())) {
+                match = atlas;
+                matches++;
+            }
+        }
+        if (matches == 0) {
+            throw new NoSuchElementException("Cubism texture atlas is absent: " + id.value());
+        }
+        if (matches > 1) {
+            throw new IllegalStateException("Cubism texture atlas id resolves to multiple entries: " + id.value());
+        }
+        return match;
+    }
+
+    private Object resolveOrCreateModelImageInput(
+            final Object extension,
+            final List<Object> existingInputs,
+            final Object modelImage,
+            final ModelImageId imageId) {
+        final Object primary = resolver.invoke(EXTENSION_MODEL_IMAGE_INPUT, extension);
+        if (matchesModelImageInput(primary, modelImage, imageId)) {
+            return primary;
+        }
+        for (final Object candidate : existingInputs) {
+            if (matchesModelImageInput(candidate, modelImage, imageId)) {
+                return candidate;
+            }
+        }
+        return resolver.construct(INPUT_CREATE, extension, modelImage);
+    }
+
+    private boolean matchesModelImageInput(
+            final Object candidate, final Object modelImage, final ModelImageId imageId) {
+        if (candidate == null || !resolver.isInstance(INPUT_CLASS, candidate)) {
+            return false;
+        }
+        final Object resolved = resolver.invoke(INPUT_MODEL_IMAGE, candidate);
+        if (resolved == modelImage) {
+            return true;
+        }
+        final Object guid = resolver.invoke(INPUT_MODEL_IMAGE_GUID, candidate);
+        return guid != null && imageId.value().equals(guidValue(guid, "model image texture input"));
+    }
+
+    private Object resolveOrCreateAtlasInput(
+            final Object extension,
+            final List<Object> existingInputs,
+            final Object targetAtlas,
+            final TextureAtlasId atlasId) {
+        final Object primary = resolver.invoke(EXTENSION_TEXTURE_ATLAS_INPUT, extension);
+        if (matchesAtlasInput(primary, atlasId)) {
+            return primary;
+        }
+        for (final Object candidate : existingInputs) {
+            if (matchesAtlasInput(candidate, atlasId)) {
+                return candidate;
+            }
+        }
+        return resolver.construct(ATLAS_REGION_CREATE, extension, targetAtlas);
+    }
+
+    private boolean matchesAtlasInput(final Object candidate, final TextureAtlasId atlasId) {
+        if (candidate == null || !resolver.isInstance(ATLAS_REGION_INPUT_CLASS, candidate)) {
+            return false;
+        }
+        final Object guid = resolver.invoke(ATLAS_REGION_GUID, candidate);
+        return guid != null && atlasId.value().equals(guidValue(guid, "texture atlas region"));
+    }
+
+    private ArtMeshTextureInputs executeRebind(
+            final EditorAuthoringTransactionCoordinator active,
+            final EditorAuthoringTransactionCoordinator.Binding binding,
+            final Object source,
+            final ArtMeshId target,
+            final Object meshSource,
+            final Object extension,
+            final List<Object> oldInputs,
+            final Object targetInput,
+            final Object targetState,
+            final boolean syncSourceUvs,
+            final boolean removePreviousInputs,
+            final String transactionLabel,
+            final String targetSummary) {
+        final List<Object> inputsToRemove = removePreviousInputs
+                ? oldInputs.stream().filter(input -> input != targetInput).toList()
+                : List.of();
+        final RebindMembers members = new RebindMembers(
+                target.value(),
+                extension,
+                oldInputs,
+                targetInput,
+                inputsToRemove,
+                resolver.invoke(EXTENSION_CURRENT_INPUT, extension),
+                resolver.invoke(MESH_TEXTURE, meshSource),
+                resolver.invoke(MESH_TEXTURE_STATE, meshSource),
+                targetState,
+                copyUvs(meshSource),
+                syncSourceUvs,
+                targetSummary);
+        return participateOrExecute(active, binding, transactionLabel, () -> {
+            active.mutate(
+                    binding,
+                    rebindContribution(
+                            binding,
+                            CubismOperation.REBIND_ARTMESH_TEXTURE_INPUT.id(),
+                            meshSource,
+                            transactionLabel,
+                            members));
+            return snapshotArtMeshTextureInputs(source, target, extension);
+        });
+    }
+
+    private EditorUndoContribution rebindContribution(
+            final EditorAuthoringTransactionCoordinator.Binding binding,
+            final String operationId,
+            final Object meshSource,
+            final String label,
+            final RebindMembers members) {
+        final Object uuUndo = resolver.readStaticField(UU_UNDO_INSTANCE);
+        return new EditorUndoContribution(
+                operationId,
+                binding.modelIdentity() + ":art-mesh:" + members.meshId,
+                label,
+                (edit, transactionLabel) -> {
+                    final Object undoable = resolver.invoke(
+                            UU_UNDO_CREATE,
+                            uuUndo,
+                            transactionLabel,
+                            Boolean.FALSE,
+                            resolver.createFunctionalArgumentProxy(UU_UNDO_CREATE, 2, ignored -> {
+                                members.applyForward(meshSource);
+                                return null;
+                            }),
+                            resolver.createFunctionalArgumentProxy(UU_UNDO_CREATE, 3, ignored -> {
+                                members.applyBackward(meshSource);
+                                return null;
+                            }),
+                            null);
+                    admit(edit, undoable);
+                },
+                () -> members.applyForward(meshSource),
+                () -> members.applied(meshSource),
+                () -> members.applyBackward(meshSource),
+                () -> members.reverted(meshSource),
+                EnumSet.of(
+                        EditorRefreshRequirement.MODEL_INSTANCES,
+                        EditorRefreshRequirement.MARK_DIRTY,
+                        EditorRefreshRequirement.CANVAS),
+                members.detail(binding.pluginId(), operationId));
+    }
+
+    private ArtMeshTextureInputs snapshotArtMeshTextureInputs(
+            final Object source, final ArtMeshId target, final Object extension) {
+        final Set<ModelImageId> modelImageIds = new HashSet<>();
+        for (final Object image : list(ALL_MODEL_IMAGES, textureManager(source), "model image")) {
+            if (resolver.isInstance("cubism.editor-model.model-image.class", image)) {
+                modelImageIds.add(new ModelImageId(guidValue(resolver.invoke(MODEL_IMAGE_GUID, image), "model image")));
+            }
+        }
+        final Set<String> atlasIds = new HashSet<>();
+        for (final Object atlas : list(TEXTURE_ATLASES, textureManager(source), "texture atlas")) {
+            if (resolver.isInstance(TEXTURE_ATLAS_CLASS, atlas)) {
+                atlasIds.add(guidValue(resolver.invoke(TEXTURE_ATLAS_GUID, atlas), "texture atlas"));
+            }
+        }
+        final List<?> inputs = list(EXTENSION_INPUTS, extension, "texture input");
+        final List<TextureInputBinding> bindings = new ArrayList<>(inputs.size());
+        final IdentityHashMap<Object, Integer> indices = new IdentityHashMap<>();
+        for (int index = 0; index < inputs.size(); index++) {
+            final Object input = inputs.get(index);
+            indices.put(input, index);
+            bindings.add(projectTextureInputBinding(input, modelImageIds, atlasIds));
+        }
+        final Object current = resolver.invoke(EXTENSION_CURRENT_INPUT, extension);
+        final OptionalInt currentIndex;
+        if (current == null) {
+            currentIndex = OptionalInt.empty();
+        } else {
+            final Integer index = indices.get(current);
+            if (index == null) {
+                throw new IllegalStateException("ArtMesh current texture input is not in its input list.");
+            }
+            currentIndex = OptionalInt.of(index);
+        }
+        return new ArtMeshTextureInputs(target, bindings, currentIndex);
+    }
+
+    private TextureInputBinding projectTextureInputBinding(
+            final Object input, final Set<ModelImageId> modelImages, final Set<String> atlasIds) {
+        if (input != null && resolver.isInstance(INPUT_CLASS, input)) {
+            final Object guid = resolver.invoke(INPUT_MODEL_IMAGE_GUID, input);
+            if (guid == null) {
+                return TextureInputBinding.modelImage(null, TextureInputBinding.ResolutionState.UNAVAILABLE);
+            }
+            final ModelImageId id = new ModelImageId(guidValue(guid, "model image texture input"));
+            return TextureInputBinding.modelImage(
+                    id,
+                    modelImages.contains(id)
+                            ? TextureInputBinding.ResolutionState.RESOLVED
+                            : TextureInputBinding.ResolutionState.UNAVAILABLE);
+        }
+        if (input != null && resolver.isInstance(ATLAS_REGION_INPUT_CLASS, input)) {
+            final Object guid = resolver.invoke(ATLAS_REGION_GUID, input);
+            if (guid == null) {
+                return TextureInputBinding.atlas(null, TextureInputBinding.ResolutionState.UNAVAILABLE);
+            }
+            final TextureAtlasId id = new TextureAtlasId(guidValue(guid, "texture atlas region"));
+            return TextureInputBinding.atlas(
+                    id,
+                    atlasIds.contains(id.value())
+                            ? TextureInputBinding.ResolutionState.RESOLVED
+                            : TextureInputBinding.ResolutionState.UNAVAILABLE);
+        }
+        return TextureInputBinding.unknown();
+    }
+
+    private float[] copyUvs(final Object meshSource) {
+        final Object raw = resolver.invoke(MESH_UVS, meshSource);
+        if (raw == null) {
+            return null;
+        }
+        if (!(raw instanceof float[] uvs)) {
+            throw new IllegalStateException("Editor ArtMesh UV buffer is invalid.");
+        }
+        return uvs.clone();
+    }
+
+    private Object cachedImageTexture(final Object textureInput) {
+        final Object param = resolver.invoke(CACHED_PARAM_DEFAULT, resolver.readStaticField(CACHED_PARAM_COMPANION));
+        final Object cached = resolver.invoke(TEXTURE_INPUT_CACHED_IMAGE, textureInput, param);
+        return Objects.requireNonNull(resolver.invoke(CACHED_IMAGE_TEXTURE, cached), "rebound texture");
     }
 
     private Object textureManager(final Object source) {
@@ -1061,6 +1466,176 @@ final class EditorTextureRegistrationBindingAccess {
                             new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of()))),
                     Optional.empty(),
                     Optional.empty());
+        }
+    }
+
+    private final class RebindMembers {
+        private final String meshId;
+        private final Object extension;
+        private final List<Object> oldInputs;
+        private final Object targetInput;
+        private final List<Object> inputsToRemove;
+        private final Object oldCurrent;
+        private final Object oldTexture;
+        private final Object oldState;
+        private final Object targetState;
+        private final float[] oldUvs;
+        private final boolean syncSourceUvs;
+        private final String targetSummary;
+        private final Object[] newTexture = new Object[1];
+        private final float[][] newUvs = new float[1][];
+
+        private RebindMembers(
+                final String meshId,
+                final Object extension,
+                final List<Object> oldInputs,
+                final Object targetInput,
+                final List<Object> inputsToRemove,
+                final Object oldCurrent,
+                final Object oldTexture,
+                final Object oldState,
+                final Object targetState,
+                final float[] oldUvs,
+                final boolean syncSourceUvs,
+                final String targetSummary) {
+            this.meshId = meshId;
+            this.extension = extension;
+            this.oldInputs = oldInputs;
+            this.targetInput = targetInput;
+            this.inputsToRemove = inputsToRemove;
+            this.oldCurrent = oldCurrent;
+            this.oldTexture = oldTexture;
+            this.oldState = oldState;
+            this.targetState = targetState;
+            this.oldUvs = oldUvs;
+            this.syncSourceUvs = syncSourceUvs;
+            this.targetSummary = targetSummary;
+        }
+
+        private void applyForward(final Object meshSource) {
+            if (!containsByIdentity(list(EXTENSION_INPUTS, extension, "texture input"), targetInput)) {
+                resolver.invoke(EXTENSION_ADD_INPUT, extension, targetInput);
+            }
+            for (final Object obsolete : inputsToRemove) {
+                if (containsByIdentity(list(EXTENSION_INPUTS, extension, "texture input"), obsolete)) {
+                    resolver.invoke(EXTENSION_REMOVE_INPUT, extension, obsolete);
+                }
+            }
+            resolver.invoke(EXTENSION_SET_CURRENT, extension, targetInput);
+            if (syncSourceUvs) {
+                resolver.invoke(EXTENSION_UPDATE_UVS, extension);
+                Object updatedTexture = resolver.invoke(MESH_TEXTURE, meshSource);
+                if (updatedTexture == null) {
+                    updatedTexture = cachedImageTexture(targetInput);
+                    resolver.invoke(MESH_SET_TEXTURE, meshSource, updatedTexture);
+                }
+                newTexture[0] = updatedTexture;
+                newUvs[0] = copyUvs(meshSource);
+            } else {
+                newTexture[0] = cachedImageTexture(targetInput);
+                resolver.invoke(MESH_SET_TEXTURE, meshSource, newTexture[0]);
+            }
+            resolver.invoke(MESH_SET_TEXTURE_STATE, meshSource, targetState);
+        }
+
+        private void applyBackward(final Object meshSource) {
+            final List<Object> currentInputs = List.copyOf(list(EXTENSION_INPUTS, extension, "texture input"));
+            for (final Object item : currentInputs) {
+                resolver.invoke(EXTENSION_REMOVE_INPUT, extension, item);
+            }
+            for (final Object original : oldInputs) {
+                resolver.invoke(EXTENSION_ADD_INPUT, extension, original);
+            }
+            resolver.invoke(EXTENSION_SET_CURRENT, extension, oldCurrent);
+            resolver.invoke(MESH_SET_TEXTURE, meshSource, oldTexture);
+            resolver.invoke(MESH_SET_TEXTURE_STATE, meshSource, oldState);
+            if (oldUvs != null) {
+                resolver.invoke(MESH_SET_UVS, meshSource, oldUvs.clone());
+            }
+        }
+
+        private boolean applied(final Object meshSource) {
+            final List<?> inputs = list(EXTENSION_INPUTS, extension, "texture input");
+            if (!containsByIdentity(inputs, targetInput)) {
+                return false;
+            }
+            for (final Object obsolete : inputsToRemove) {
+                if (containsByIdentity(inputs, obsolete)) {
+                    return false;
+                }
+            }
+            if (resolver.invoke(EXTENSION_CURRENT_INPUT, extension) != targetInput
+                    || resolver.invoke(MESH_TEXTURE, meshSource) != newTexture[0]
+                    || resolver.invoke(MESH_TEXTURE_STATE, meshSource) != targetState) {
+                return false;
+            }
+            if (syncSourceUvs && newUvs[0] != null) {
+                return Arrays.equals(copyUvs(meshSource), newUvs[0]);
+            }
+            return true;
+        }
+
+        private boolean reverted(final Object meshSource) {
+            final List<?> inputs = list(EXTENSION_INPUTS, extension, "texture input");
+            if (inputs.size() != oldInputs.size()) {
+                return false;
+            }
+            for (int i = 0; i < oldInputs.size(); i++) {
+                if (inputs.get(i) != oldInputs.get(i)) {
+                    return false;
+                }
+            }
+            if (resolver.invoke(EXTENSION_CURRENT_INPUT, extension) != oldCurrent
+                    || resolver.invoke(MESH_TEXTURE, meshSource) != oldTexture
+                    || resolver.invoke(MESH_TEXTURE_STATE, meshSource) != oldState) {
+                return false;
+            }
+            if (oldUvs != null) {
+                return Arrays.equals(copyUvs(meshSource), oldUvs);
+            }
+            return true;
+        }
+
+        private boolean containsByIdentity(final List<?> list, final Object target) {
+            for (final Object item : list) {
+                if (item == target) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private HistoryEntryDetail detail(final String pluginId, final String operationId) {
+            final String previousSummary = describeInputSummary(oldCurrent);
+            return new HistoryEntryDetail(
+                    "Rebind texture input on " + meshId + " to " + targetSummary,
+                    HistoryAction.DetailLevel.FULL,
+                    HistoryOrigin.turboism(pluginId, operationId),
+                    List.of(new HistoryTarget("ART_MESH", Optional.of(meshId), Optional.empty())),
+                    List.of(new HistoryChange(
+                            HistoryChange.Operation.SET,
+                            Optional.of(0),
+                            Optional.of("textureInput"),
+                            Optional.of(previousSummary),
+                            Optional.of(targetSummary),
+                            new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of()))),
+                    Optional.empty(),
+                    Optional.empty());
+        }
+
+        private String describeInputSummary(final Object input) {
+            if (input == null) {
+                return "none";
+            }
+            if (resolver.isInstance(INPUT_CLASS, input)) {
+                final Object guid = resolver.invoke(INPUT_MODEL_IMAGE_GUID, input);
+                return guid == null ? "model-image:unknown" : "model-image:" + guidValue(guid, "model image");
+            }
+            if (resolver.isInstance(ATLAS_REGION_INPUT_CLASS, input)) {
+                final Object guid = resolver.invoke(ATLAS_REGION_GUID, input);
+                return guid == null ? "texture-atlas:unknown" : "texture-atlas:" + guidValue(guid, "texture atlas");
+            }
+            return "unknown";
         }
     }
 }
