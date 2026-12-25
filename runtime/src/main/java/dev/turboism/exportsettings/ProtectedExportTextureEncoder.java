@@ -134,6 +134,7 @@ final class ProtectedExportTextureEncoder {
                     writeOne(page, batchWriter);
                     completion.complete(null);
                 } catch (final Throwable failure) {
+                    // @containment-exempt: cancel sibling tasks and unblock awaiting future before rethrowing fatal
                     if (firstFailure.compareAndSet(null, failure)) {
                         batchFailed.set(true);
                         cancelAll(futures, submittedTasks);
@@ -156,6 +157,7 @@ final class ProtectedExportTextureEncoder {
                     writeOne(page, batchWriter);
                     completion.complete(null);
                 } catch (final Throwable failure) {
+                    // @containment-exempt: cancel sibling tasks and complete batch future before rethrowing fatal
                     if (firstFailure.compareAndSet(null, failure)) {
                         batchFailed.set(true);
                         cancelAll(futures, submittedTasks);
