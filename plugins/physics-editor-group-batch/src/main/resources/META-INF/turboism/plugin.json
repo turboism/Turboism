@@ -3,8 +3,8 @@
   "schemaVersion": 3,
   "id": "dev.turboism.plugin.physics-editor-group-batch",
   "name": "Physics Group Batch Control",
-  "version": "0.1.0",
-  "description": "Adds a tri-state select-all checkbox to the Physics Settings group list header and retains enabled group states when reopening the dialog.",
+  "version": "0.1.1",
+  "description": "Adds a tri-state select-all checkbox to the Physics Settings group list header.",
   "entrypoints": [ "dev.turboism.plugin.physicseditorgroupbatch.PhysicsEditorGroupBatchPlugin" ],
   "turboismApi": "[0.70.19,)",
   "authors": [ {
