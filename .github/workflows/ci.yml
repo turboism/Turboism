@@ -1,13 +1,13 @@
 # Minimum ordinary CI gate. Expensive host and release integration checks remain
 # in their dedicated workflows and completed-commit verification paths.
 #
-# Pull requests run `:buildSrc:test` plus the fast `devCheck` gate (including
-# `@all-module-spotless`) and the `:test` tasks for every affected subproject
-# (falling back to `@all-module-tests` on shared build/SDK/core changes) under
-# an isolated Xvfb display. Pushes to `main` execute the full `devCheck` +
-# `checkCompletedCommit` closure (all module tests, packaged integration,
-# Javadoc, formatting and tooling selftests). This workflow never publishes,
-# never allocates a product build number and never launches a real host.
+# Pull requests run `:buildSrc:test`, the fast `devCheck` gate (including
+# `@all-module-spotless`), and affected subproject `:test` tasks plus root
+# verification gates (falling back to all module tests and managed root gates
+# on shared build/SDK/core changes) under an isolated Xvfb display. Pushes to
+# `main` execute the full `devCheck` + `checkCompletedCommit` closure (all
+# module tests, packaged integration, Javadoc, formatting and tooling selftests).
+# This workflow never publishes, allocates a build number or launches a host.
 
 name: CI
 
@@ -85,7 +85,7 @@ jobs:
           TURBOISM_SDK_API_BASE_REF: ${{ github.event.pull_request.base.sha }}
         run: xvfb-run -a -s '-screen 0 1920x1080x24' ./gradlew --no-daemon :buildSrc:test :buildSrc:spotlessCheck devCheck --console=plain
 
-      - name: Run affected module tests on pull requests
+      - name: Run affected module tests and root verification gates on pull requests
         if: github.event_name == 'pull_request'
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -93,11 +93,11 @@ jobs:
           set -euo pipefail
           SELECTED="$(python3 scripts/select_affected_tests.py --base "$BASE_SHA")"
           if [ -z "$SELECTED" ]; then
-            echo "No affected module test tasks to run."
+            echo "No affected module test or root verification gate tasks to run."
             exit 0
           fi
           mapfile -t TASKS <<< "$SELECTED"
-          echo "Running affected module tests (${#TASKS[@]}): ${TASKS[*]}"
+          echo "Running affected module tests and root verification gates (${#TASKS[@]}): ${TASKS[*]}"
           xvfb-run -a -s '-screen 0 1920x1080x24' ./gradlew --no-daemon "${TASKS[@]}" --console=plain
 
       - name: Install image optimizer for completed-commit verification

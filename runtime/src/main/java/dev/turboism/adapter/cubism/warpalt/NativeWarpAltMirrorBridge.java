@@ -584,11 +584,9 @@ public final class NativeWarpAltMirrorBridge {
 
     /** Finds the declared field carrying the subtype's transform payload. */
     private static Optional<Field> findFieldOfType(final Class<?> refClass, final Class<?> fieldType) {
-        for (Class<?> type = refClass; type != null; type = type.getSuperclass()) {
-            for (final Field field : type.getDeclaredFields()) {
-                if (fieldType.isAssignableFrom(field.getType()) && field.trySetAccessible()) {
-                    return Optional.of(field);
-                }
+        for (final Field field : ReflectAccess.declaredFieldsUp(refClass)) {
+            if (fieldType.isAssignableFrom(field.getType()) && field.trySetAccessible()) {
+                return Optional.of(field);
             }
         }
         return Optional.empty();

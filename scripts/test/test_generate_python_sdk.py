@@ -2479,6 +2479,108 @@ public interface ParamService {
             self.assertIn("Reserved-keyword constant name test.", const_docs["from_"])
             self.assertIn("Deprecated:\n    Use READ_MODEL instead.", const_docs["from_"])
 
+    def test_forbids_ui_thread_classification_and_bitset_generation(self) -> None:
+        model_owner = "dev/turboism/sdk/cubism/model/CubismModel"
+        self.assertTrue(gen.method_forbids_ui_thread(model_owner, "bakeMotionSync", False, False))
+        self.assertFalse(gen.method_requires_ui_thread(model_owner, "bakeMotionSync", False, False))
+        self.assertTrue(gen.method_forbids_ui_thread(model_owner, "bakePhysics", False, False))
+        self.assertFalse(gen.method_requires_ui_thread(model_owner, "bakePhysics", False, False))
+
+        # Static/ctor calls and async or regular CubismModel methods must not be marked forbids_ui_thread
+        self.assertFalse(gen.method_forbids_ui_thread(model_owner, "bakeMotionSync", True, False))
+        self.assertFalse(gen.method_forbids_ui_thread(model_owner, "bakeMotionSync", False, True))
+        self.assertFalse(gen.method_forbids_ui_thread(model_owner, "bakeMotionSyncAsync", False, False))
+        self.assertTrue(gen.method_requires_ui_thread(model_owner, "bakeMotionSyncAsync", False, False))
+        self.assertFalse(gen.method_forbids_ui_thread(model_owner, "bakePhysicsAsync", False, False))
+        self.assertTrue(gen.method_requires_ui_thread(model_owner, "bakePhysicsAsync", False, False))
+        self.assertFalse(gen.method_forbids_ui_thread(model_owner, "parameters", False, False))
+        self.assertTrue(gen.method_requires_ui_thread(model_owner, "parameters", False, False))
+
+        # Verify FORBIDS_UI_THREAD_BITS and UI_THREAD_BITS rendering on synthetic members
+        model_cls = _make_class(model_owner, access=ACC_PUBLIC | ACC_INTERFACE)
+        void_ret, _ = gen.parse_type("V")
+        members = [
+            gen.AdmittedMember(
+                method_id=0,
+                owner_internal=model_owner,
+                owner_binary="dev.turboism.sdk.cubism.model.CubismModel",
+                owner_java="dev.turboism.sdk.cubism.model.CubismModel",
+                owner_is_interface=True,
+                name="bakeMotionSync",
+                snake_name="bake_motion_sync",
+                descriptor="()V",
+                is_static=False,
+                is_constructor=False,
+                params=[],
+                param_names=[],
+                return_type=void_ret,
+                requires_ui_thread=False,
+                forbids_ui_thread=True,
+            ),
+            gen.AdmittedMember(
+                method_id=1,
+                owner_internal=model_owner,
+                owner_binary="dev.turboism.sdk.cubism.model.CubismModel",
+                owner_java="dev.turboism.sdk.cubism.model.CubismModel",
+                owner_is_interface=True,
+                name="bakePhysics",
+                snake_name="bake_physics",
+                descriptor="()V",
+                is_static=False,
+                is_constructor=False,
+                params=[],
+                param_names=[],
+                return_type=void_ret,
+                requires_ui_thread=False,
+                forbids_ui_thread=True,
+            ),
+            gen.AdmittedMember(
+                method_id=2,
+                owner_internal=model_owner,
+                owner_binary="dev.turboism.sdk.cubism.model.CubismModel",
+                owner_java="dev.turboism.sdk.cubism.model.CubismModel",
+                owner_is_interface=True,
+                name="parameters",
+                snake_name="parameters",
+                descriptor="()V",
+                is_static=False,
+                is_constructor=False,
+                params=[],
+                param_names=[],
+                return_type=void_ret,
+                requires_ui_thread=True,
+                forbids_ui_thread=False,
+            ),
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            java_out = Path(tmp) / "GeneratedSdkDispatcher.java"
+            gen.render_java_dispatcher([model_cls], members, java_out)
+            java_src = java_out.read_text(encoding="utf-8")
+        # Bit 2 (0x4) requires UI thread; bits 0 and 1 (0x3) forbid UI thread.
+        self.assertIn("private static final long[] UI_THREAD_BITS = new long[] {0x0000000000000004L};", java_src)
+        self.assertIn("private static final long[] FORBIDS_UI_THREAD_BITS = new long[] {0x0000000000000003L};", java_src)
+        self.assertIn("public boolean forbidsUiThread(final int methodId)", java_src)
+
+        # If compiled :sdk classes exist, verify actual CubismModel members in collect_sdk_model
+        sdk_dir = _find_compiled_sdk_dir()
+        if sdk_dir is not None:
+            _admitted, sdk_members, _consts, _by_name = gen.collect_sdk_model(sdk_dir)
+            model_members = [m for m in sdk_members if m.owner_internal == model_owner]
+            bake_ms = [m for m in model_members if m.name == "bakeMotionSync"]
+            bake_phys = [m for m in model_members if m.name == "bakePhysics"]
+            bake_ms_async = [m for m in model_members if m.name == "bakeMotionSyncAsync"]
+            bake_phys_async = [m for m in model_members if m.name == "bakePhysicsAsync"]
+            self.assertGreaterEqual(len(bake_ms), 1)
+            self.assertEqual(len(bake_phys), 1)
+            self.assertGreaterEqual(len(bake_ms_async), 1)
+            self.assertEqual(len(bake_phys_async), 1)
+            for m in (*bake_ms, *bake_phys):
+                self.assertFalse(m.requires_ui_thread, f"{m.name}{m.descriptor} must not require UI thread")
+                self.assertTrue(m.forbids_ui_thread, f"{m.name}{m.descriptor} must forbid UI thread")
+            for m in (*bake_ms_async, *bake_phys_async):
+                self.assertTrue(m.requires_ui_thread, f"{m.name}{m.descriptor} must keep requires_ui_thread=True")
+                self.assertFalse(m.forbids_ui_thread, f"{m.name}{m.descriptor} must not forbid UI thread")
+
 
 if __name__ == "__main__":
     unittest.main()
