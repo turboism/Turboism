@@ -47,11 +47,16 @@ def render(root: Path) -> dict[Path, str]:
             jogl_symbols.append(key)
     if not jogl_symbols:
         raise ValueError('reviewed-releases.json dependencies must declare at least one jogl-all.jar artifact')
-    jogl_set = ',\n'.join('            ' + sym for sym in jogl_symbols)
-    dep_lines.append(
-        '    private static final Set<HostArtifactDigest> REVIEWED_JOGL_ARTIFACTS = Set.of(\n'
-        f'{jogl_set});'
-    )
+    if len(jogl_symbols) == 1:
+        dep_lines.append(
+            f'    private static final Set<HostArtifactDigest> REVIEWED_JOGL_ARTIFACTS = Set.of({jogl_symbols[0]});'
+        )
+    else:
+        jogl_set = ',\n'.join('            ' + sym for sym in jogl_symbols)
+        dep_lines.append(
+            '    private static final Set<HostArtifactDigest> REVIEWED_JOGL_ARTIFACTS = Set.of(\n'
+            f'{jogl_set});'
+        )
     dependencies_block = '\n\n'.join(dep_lines)
     symbols = ['CUBISM_' + r['version'].replace('.', '_') for r in releases]
     constants = []

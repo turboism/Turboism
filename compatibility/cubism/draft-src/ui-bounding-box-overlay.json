@@ -26,22 +26,7 @@
   "templates": [
     {
       "annotations": {
-        "confidence": "high",
-        "owner": "runtime-editor-ui-bounding-box-overlay-provider",
-        "source": "derived-from-verified-record",
-        "stability": "experimental",
-        "status": "DRAFT",
-        "verifiedAt": null,
-        "verifiedBy": "none"
-      },
-      "includeDescriptor": false
-    },
-    {
-      "annotations": {
-        "confidence": "high",
-        "owner": "runtime-editor-ui-bounding-box-overlay-provider",
-        "source": "derived-from-verified-record",
-        "stability": "experimental",
+        "confidence": "medium",
         "status": "DRAFT",
         "verifiedAt": null,
         "verifiedBy": "none"
@@ -53,73 +38,73 @@
     "cubism.ui-bounding-box-overlay.bounding-box.setup-button": [
       {
         "versions": "5.0.00-5.3.05",
-        "template": 1
+        "template": 0
       }
     ],
     "cubism.ui-bounding-box-overlay.bounding-box.update": [
       {
         "versions": "5.0.00-5.3.05",
-        "template": 1
+        "template": 0
       }
     ],
     "cubism.ui-bounding-box-overlay.button.create": [
       {
         "versions": "5.0.00-5.3.05",
-        "template": 1
+        "template": 0
       }
     ],
     "cubism.ui-bounding-box-overlay.button.set-enabled": [
       {
         "versions": "5.0.00-5.3.05",
-        "template": 1
+        "template": 0
       }
     ],
     "cubism.ui-bounding-box-overlay.entities.remove": [
       {
         "versions": "5.0.00-5.3.05",
-        "template": 1
+        "template": 0
       }
     ],
     "cubism.ui-bounding-box-overlay.entity.children": [
       {
         "versions": "5.0.00-5.3.05",
-        "template": 1
+        "template": 0
       }
     ],
     "cubism.ui-bounding-box-overlay.icon-set.create": [
       {
         "versions": "5.0.00-5.3.05",
-        "template": 1
+        "template": 0
       }
     ],
     "cubism.ui-bounding-box-overlay.scene.component-objects": [
       {
         "versions": "5.0.00-5.3.05",
-        "template": 1
+        "template": 0
       }
     ],
     "cubism.ui-bounding-box-overlay.scene.remove-volatile": [
       {
         "versions": "5.0.00-5.3.05",
-        "template": 1
+        "template": 0
       }
     ],
     "cubism.ui-bounding-box-overlay.vector.plus": [
       {
         "versions": "5.0.00-5.3.05",
-        "template": 1
+        "template": 0
       }
     ],
     "cubism.ui-bounding-box-overlay.vector.times": [
       {
         "versions": "5.0.00-5.3.05",
-        "template": 1
+        "template": 0
       }
     ],
     "cubism.ui-bounding-box-overlay.writable-image.create": [
       {
         "versions": "5.0.00-5.3.05",
-        "template": 1
+        "template": 0
       }
     ]
   },
@@ -130,9 +115,13 @@
         "cubismVersion": "${version}",
         "format": "turboism.mapping.pack",
         "metadata": {
+          "artifactName": "${artifactName}",
           "artifactSha256": "${artifactSha256}",
+          "artifactSize": "${artifactSize}",
           "capabilityCount": "${capabilityCount}",
           "capabilityIds": "${capabilityIds}",
+          "confidenceBasis": "Medium-confidence draft projection of matching static selectors; no real-host verification is claimed.",
+          "description": "Exact Cubism 5.3.03 red-box overlay native setup and cleanup selector evidence.",
           "inventoryRef": "${inventoryRef}",
           "profileId": "${profileId}",
           "selectorCount": "${selectorCount}",
