@@ -271,10 +271,9 @@ final class PaletteComponentFinder {
                 return tree;
             }
         }
-        Class<?> type = table.getClass();
-        int depth = 0;
-        while (type != null && depth < 4) {
-            for (Field field : type.getDeclaredFields()) {
+        final List<Class<?>> chain = ReflectAccess.hierarchy(table.getClass());
+        for (int depth = 0; depth < Math.min(4, chain.size()); depth++) {
+            for (Field field : chain.get(depth).getDeclaredFields()) {
                 if (java.lang.reflect.Modifier.isStatic(field.getModifiers())) {
                     continue;
                 }
@@ -294,8 +293,6 @@ final class PaletteComponentFinder {
                     // Try the next field.
                 }
             }
-            type = type.getSuperclass();
-            depth++;
         }
         return null;
     }

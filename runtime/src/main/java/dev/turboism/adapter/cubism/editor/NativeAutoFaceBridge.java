@@ -43,28 +43,10 @@ final class NativeAutoFaceBridge {
     private static final String MOTION_ACTION_NAME = "Turboism: Auto-Generate Facial Motion";
     private static final String MOTION_REFUSAL_LABEL = "AutoFace.generateMotion";
 
-    private static final String ALIAS_APP_INSTANCE = "cubism.editor-model.app-controller.instance";
-    private static final String ALIAS_CURRENT_DOCUMENT = "cubism.editor-model.app-controller.current-document";
-    private static final String ALIAS_MODELING_DOCUMENT_CLASS = "cubism.editor-model.modeling-document.class";
-    private static final String ALIAS_MODELING_EDIT_MODE = "cubism.editor-model.modeling-document.edit-mode";
-    private static final String ALIAS_MODELING_LAST_ACTIVE_VIEW =
-            "cubism.editor-model.modeling-document.last-active-view";
-    private static final String ALIAS_VIEW_COMPLETE_PACK = "cubism.editor-model.view.complete-pack";
-
     private static final String ALIAS_MODEL_SOURCE_PARTS = "cubism.editor-model.model-source.parts";
     private static final String ALIAS_PART_SOURCE_CLASS = "cubism.editor-model.part-source.class";
     private static final String ALIAS_PART_SOURCE_ID = "cubism.editor-model.part-source.id";
-    private static final String ALIAS_ALL_DEFORMERS = "cubism.editor-model.model.all-deformers";
-    private static final String ALIAS_DEFORMER_SOURCE = "cubism.editor-model.deformer.source";
-    private static final String ALIAS_WARP_SOURCE_CLASS = "cubism.editor-model.warp-source.class";
     private static final String ALIAS_DEFORMER_SOURCE_GUID = "cubism.editor-model.deformer-source.guid";
-    private static final String ALIAS_SOURCE_ID = "cubism.editor-model.parameter-controllable-source.id";
-    private static final String ALIAS_PARAMETER_SET = "cubism.editor-model.model.parameter-set";
-    private static final String ALIAS_PARAMETERS = "cubism.editor-model.parameter-set.parameters";
-    private static final String ALIAS_PARAMETER_CLASS = "cubism.editor-model.parameter.class";
-    private static final String ALIAS_PARAMETER_ID = "cubism.editor-model.parameter.id";
-    private static final String ALIAS_UPDATE_INSTANCES = "cubism.editor-model.model-source.update-instances";
-    private static final String ALIAS_ID_VALUE = "cubism.editor-model.id.value";
 
     private static final String ALIAS_DEFORMER_SLOT_CLASS = "cubism.editor-model.auto-face-deformer-slot.class";
     private static final String ALIAS_DEFORMER_SLOT_VALUE_OF = "cubism.editor-model.auto-face-deformer-slot.value-of";
@@ -123,7 +105,9 @@ final class NativeAutoFaceBridge {
         }
         EditorHostThread.dispatch(DEFORMER_WRITE_LABEL, () -> {
             modelGuard.requireCurrent(identity, model);
-            final ModelingContext context = resolveModelingContext(resolver);
+            final NativeExtensionBridgeSupport.ModelingContext context =
+                    NativeExtensionBridgeSupport.resolveModelingContext(
+                            resolver, "Editor modeling context for Auto Facial Motion is unavailable.");
             final Map<Object, Object> nativeParts = new LinkedHashMap<>();
             for (final Map.Entry<AutoFacePartSlot, PartId> entry :
                     request.partAssignments().entrySet()) {
@@ -151,10 +135,13 @@ final class NativeAutoFaceBridge {
                             .subject(subjectId)
                             .refusalLabel(DEFORMER_REFUSAL_LABEL)
                             .admit((edit, transactionLabel) -> authoringRuntime.admitSimpleUndo(
-                                    edit, transactionLabel, modelSource, () -> refreshModel(resolver, modelSource)))
+                                    edit,
+                                    transactionLabel,
+                                    modelSource,
+                                    () -> NativeExtensionBridgeSupport.refreshModel(resolver, modelSource)))
                             .mutate(() -> {
                                 resolver.invoke(ALIAS_DEFORMER_CREATOR_RUN, creator);
-                                refreshModel(resolver, modelSource);
+                                NativeExtensionBridgeSupport.refreshModel(resolver, modelSource);
                             })
                             .verifyApplied(() -> verifyDeformersCreated(resolver, model, beforeDeformerGuids))
                             .refresh(PhysicsAuthoringRuntime.PHYSICS_REFRESH_REQUIREMENTS)
@@ -191,9 +178,13 @@ final class NativeAutoFaceBridge {
         }
         EditorHostThread.dispatch(MOTION_WRITE_LABEL, () -> {
             modelGuard.requireCurrent(identity, model);
-            final ModelingContext context = resolveModelingContext(resolver);
-            final Object xParam = resolveParameter(resolver, model, request.xParameterId());
-            final Object yParam = resolveParameter(resolver, model, request.yParameterId());
+            final NativeExtensionBridgeSupport.ModelingContext context =
+                    NativeExtensionBridgeSupport.resolveModelingContext(
+                            resolver, "Editor modeling context for Auto Facial Motion is unavailable.");
+            final Object xParam =
+                    NativeExtensionBridgeSupport.resolveParameter(resolver, model, request.xParameterId());
+            final Object yParam =
+                    NativeExtensionBridgeSupport.resolveParameter(resolver, model, request.yParameterId());
 
             final Map<Object, Object> nativeDeformerGuids = new LinkedHashMap<>();
             final List<Object> assignedWarpSources = new ArrayList<>();
@@ -238,7 +229,7 @@ final class NativeAutoFaceBridge {
                             .refusalLabel(MOTION_REFUSAL_LABEL)
                             .admit((edit, transactionLabel) -> {
                                 resolver.invoke(ALIAS_MOTION_GENERATOR_APPLY, generator, slotArray, edit);
-                                refreshModel(resolver, modelSource);
+                                NativeExtensionBridgeSupport.refreshModel(resolver, modelSource);
                             })
                             .mutate(() -> {})
                             .verifyApplied(() -> verifyMotionGenerated(
@@ -269,21 +260,6 @@ final class NativeAutoFaceBridge {
         return Path.of(System.getProperty("user.dir", ".")).toAbsolutePath();
     }
 
-    private static ModelingContext resolveModelingContext(final VerifiedMemberResolver resolver) {
-        final Object app = resolver.invokeStatic(ALIAS_APP_INSTANCE);
-        final Object document = app == null ? null : resolver.invoke(ALIAS_CURRENT_DOCUMENT, app);
-        if (document == null || !resolver.isInstance(ALIAS_MODELING_DOCUMENT_CLASS, document)) {
-            throw new IllegalStateException("The active Cubism document is not a modeling document.");
-        }
-        final Object editMode = resolver.invoke(ALIAS_MODELING_EDIT_MODE, document);
-        final Object view = resolver.invoke(ALIAS_MODELING_LAST_ACTIVE_VIEW, document);
-        final Object completePack = view == null ? null : resolver.invoke(ALIAS_VIEW_COMPLETE_PACK, view);
-        if (editMode == null || completePack == null) {
-            throw new IllegalStateException("Editor modeling context for Auto Facial Motion is unavailable.");
-        }
-        return new ModelingContext(completePack, editMode);
-    }
-
     private static Object resolvePartSource(
             final VerifiedMemberResolver resolver, final Object modelSource, final PartId partId) {
         final Object rawParts = resolver.invoke(ALIAS_MODEL_SOURCE_PARTS, modelSource);
@@ -292,7 +268,8 @@ final class NativeAutoFaceBridge {
         }
         for (final Object part : parts) {
             if (part == null || !resolver.isInstance(ALIAS_PART_SOURCE_CLASS, part)) continue;
-            final String id = idValue(resolver, resolver.invoke(ALIAS_PART_SOURCE_ID, part));
+            final String id =
+                    NativeExtensionBridgeSupport.idValue(resolver, resolver.invoke(ALIAS_PART_SOURCE_ID, part));
             if (partId.value().equals(id)) {
                 return part;
             }
@@ -301,14 +278,14 @@ final class NativeAutoFaceBridge {
     }
 
     private static Set<Object> collectDeformerGuids(final VerifiedMemberResolver resolver, final Object model) {
-        final Object rawDeformers = resolver.invoke(ALIAS_ALL_DEFORMERS, model);
+        final Object rawDeformers = resolver.invoke(NativeExtensionBridgeSelectors.ALIAS_ALL_DEFORMERS, model);
         if (!(rawDeformers instanceof List<?> deformers)) {
             throw new IllegalStateException("Editor model deformer list is unavailable.");
         }
         final Set<Object> guids = new LinkedHashSet<>();
         for (final Object deformer : deformers) {
             if (deformer == null) continue;
-            final Object source = resolver.invoke(ALIAS_DEFORMER_SOURCE, deformer);
+            final Object source = resolver.invoke(NativeExtensionBridgeSelectors.ALIAS_DEFORMER_SOURCE, deformer);
             if (source == null) continue;
             final Object guid = resolver.invoke(ALIAS_DEFORMER_SOURCE_GUID, source);
             if (guid != null) {
@@ -353,7 +330,8 @@ final class NativeAutoFaceBridge {
             boolean hasY = false;
             for (final Object binding : bindings) {
                 if (binding == null) continue;
-                final String boundId = idValue(resolver, resolver.invoke(ALIAS_KEYFORM_BINDING_PARAM_ID, binding));
+                final String boundId = NativeExtensionBridgeSupport.idValue(
+                        resolver, resolver.invoke(ALIAS_KEYFORM_BINDING_PARAM_ID, binding));
                 if (xParameterId.value().equals(boundId) && hasNonEmptyKeys(resolver, binding)) {
                     hasX = true;
                 }
@@ -387,57 +365,20 @@ final class NativeAutoFaceBridge {
 
     private static WarpDeformerTarget resolveWarpDeformerTarget(
             final VerifiedMemberResolver resolver, final Object model, final DeformerId deformerId) {
-        final Object rawDeformers = resolver.invoke(ALIAS_ALL_DEFORMERS, model);
-        if (!(rawDeformers instanceof List<?> deformers)) {
-            throw new IllegalStateException("Editor model deformer list is unavailable.");
+        final NativeExtensionBridgeSupport.WarpDeformerMatch warp = NativeExtensionBridgeSupport.resolveWarpDeformer(
+                resolver,
+                model,
+                deformerId,
+                null,
+                "Auto Facial Motion requires a warp deformer, but '"
+                        + deformerId.value()
+                        + "' is not a warp deformer.");
+        final Object guid = resolver.invoke(ALIAS_DEFORMER_SOURCE_GUID, warp.source());
+        if (guid == null) {
+            throw new IllegalStateException("Editor deformer GUID is unavailable for: " + deformerId.value());
         }
-        for (final Object deformer : deformers) {
-            if (deformer == null) continue;
-            final Object source = resolver.invoke(ALIAS_DEFORMER_SOURCE, deformer);
-            if (source == null) continue;
-            final String id = idValue(resolver, resolver.invoke(ALIAS_SOURCE_ID, source));
-            if (!deformerId.value().equals(id)) continue;
-            if (!resolver.isInstance(ALIAS_WARP_SOURCE_CLASS, source)) {
-                throw new IllegalArgumentException("Auto Facial Motion requires a warp deformer, but '"
-                        + deformerId.value() + "' is not a warp deformer.");
-            }
-            final Object guid = resolver.invoke(ALIAS_DEFORMER_SOURCE_GUID, source);
-            if (guid == null) {
-                throw new IllegalStateException("Editor deformer GUID is unavailable for: " + deformerId.value());
-            }
-            return new WarpDeformerTarget(source, guid);
-        }
-        throw new NoSuchElementException("Deformer not found: " + deformerId.value());
+        return new WarpDeformerTarget(warp.source(), guid);
     }
-
-    private static Object resolveParameter(
-            final VerifiedMemberResolver resolver, final Object model, final ParameterId parameterId) {
-        final Object parameterSet = resolver.invoke(ALIAS_PARAMETER_SET, model);
-        final Object rawParameters = parameterSet == null ? null : resolver.invoke(ALIAS_PARAMETERS, parameterSet);
-        if (!(rawParameters instanceof List<?> parameters)) {
-            throw new IllegalStateException("Editor model parameter list is unavailable.");
-        }
-        for (final Object parameter : parameters) {
-            if (parameter == null || !resolver.isInstance(ALIAS_PARAMETER_CLASS, parameter)) continue;
-            final String id = idValue(resolver, resolver.invoke(ALIAS_PARAMETER_ID, parameter));
-            if (parameterId.value().equals(id)) {
-                return parameter;
-            }
-        }
-        throw new NoSuchElementException("Parameter not found: " + parameterId.value());
-    }
-
-    private static void refreshModel(final VerifiedMemberResolver resolver, final Object modelSource) {
-        resolver.invoke(ALIAS_UPDATE_INSTANCES, modelSource);
-    }
-
-    private static String idValue(final VerifiedMemberResolver resolver, final Object idObject) {
-        if (idObject == null) return null;
-        final Object raw = resolver.invoke(ALIAS_ID_VALUE, idObject);
-        return raw instanceof String s && !s.isBlank() ? s : null;
-    }
-
-    private record ModelingContext(Object completePack, Object editMode) {}
 
     private record WarpDeformerTarget(Object source, Object guid) {}
 }

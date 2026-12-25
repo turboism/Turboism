@@ -5,23 +5,50 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.internal.core.CorePluginManagement.OperationResult;
+import dev.turboism.internal.core.CorePluginManagement.PluginInfo;
+import dev.turboism.pluginmanagement.PendingPluginOperations;
 import dev.turboism.pluginmanagement.PluginCatalog;
+import dev.turboism.pluginmanagement.PluginCatalog.CatalogArtifact;
+import dev.turboism.pluginmanagement.PluginCatalog.CatalogPermission;
+import dev.turboism.pluginmanagement.PluginCatalog.CatalogPlugin;
+import dev.turboism.pluginmanagement.PluginCatalog.CatalogRelease;
+import dev.turboism.pluginmanagement.PluginCatalogClient;
+import dev.turboism.pluginmanagement.PluginCatalogStateStore;
+import dev.turboism.pluginmanagement.PluginCatalogVerifier;
 import dev.turboism.pluginmanagement.PluginMarketService;
 import dev.turboism.pluginmanagement.RuntimePluginManagementService;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.test.plugin.FakePluginContext;
+import java.awt.Component;
+import java.awt.Container;
+import java.awt.GraphicsEnvironment;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.net.HttpURLConnection;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import javax.swing.JButton;
+import javax.swing.JComboBox;
+import javax.swing.JDialog;
+import javax.swing.JEditorPane;
 import javax.swing.JLabel;
 import javax.swing.JTable;
 import javax.swing.SwingUtilities;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -71,6 +98,290 @@ class PluginMarketWindowAsyncTest {
                 assertTrue(feedback.statusText().contains("updates.error.timeout"));
                 assertFalse(feedback.statusText().contains("restart-required"));
             });
+        }
+    }
+
+    @Test
+    void versionSelectorUpdatesPrimaryButtonForRollbackAndUninstalledPluginLoadsRemoteReadme() throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing dialog test requires a display");
+        final List<PluginInfo> installed = List.of(new PluginInfo(
+                "dev.turboism.multi",
+                "Multi Plugin",
+                "1.2.0",
+                "",
+                "ENABLED",
+                "ENABLED",
+                false,
+                Optional.empty(),
+                "workflow",
+                List.of()));
+        final String remoteMarkdown = "# Fresh Remote README\n\nLoaded before install.";
+        final PluginCatalogClient remoteClient = new PluginCatalogClient(
+                PluginCatalogClient.CATALOG_URI, PluginCatalogClient.SIGNATURE_URI, Duration.ofSeconds(5), uri -> {
+                    if (uri.toString().contains("dev.turboism.fresh")
+                            && uri.toString().endsWith("/README.md")) {
+                        return new HttpURLConnection(uri.toURL()) {
+                            @Override
+                            public void disconnect() {}
+
+                            @Override
+                            public boolean usingProxy() {
+                                return false;
+                            }
+
+                            @Override
+                            public void connect() {}
+
+                            @Override
+                            public int getResponseCode() {
+                                return 200;
+                            }
+
+                            @Override
+                            public InputStream getInputStream() {
+                                return new ByteArrayInputStream(remoteMarkdown.getBytes(StandardCharsets.UTF_8));
+                            }
+                        };
+                    }
+                    throw new IOException("Offline");
+                });
+        final CatalogPlugin multi = new CatalogPlugin(
+                "dev.turboism.multi",
+                "multi",
+                "Multi Plugin",
+                "Multi summary",
+                "official",
+                "Turboism",
+                "MIT",
+                "https://github.com/turboism/multi",
+                "https://github.com/turboism/multi/issues",
+                Map.of(),
+                List.of(release("1.0.0"), release("1.2.0"), release("1.1.0")));
+        final CatalogPlugin fresh = new CatalogPlugin(
+                "dev.turboism.fresh",
+                "fresh",
+                "Fresh Plugin",
+                "Fresh catalog summary fallback",
+                "third-party",
+                "Community",
+                "MIT",
+                "https://github.com/turboism/fresh",
+                "https://github.com/turboism/fresh/issues",
+                Map.of(),
+                List.of(release("1.0.0")));
+        final PluginCatalog catalog = new PluginCatalog(
+                PluginCatalog.FORMAT, 2, 3L, Instant.now(), "0".repeat(64), "test-key", List.of(multi, fresh));
+
+        try (var mgmt = new RuntimePluginManagementService(home, Optional::empty, () -> installed);
+                var market = new PluginMarketService(
+                        home,
+                        remoteClient,
+                        new PluginCatalogVerifier(),
+                        new PluginCatalogStateStore(home),
+                        new PendingPluginOperations(home),
+                        mgmt,
+                        Optional::empty,
+                        dev.turboism.core.FrameworkBuildInfo.current().apiVersion(),
+                        ignored -> {})) {
+            final var snap = market.snapshot(catalog).toCompletableFuture().get(5, TimeUnit.SECONDS);
+            final var window = new PluginMarketWindow(localization(), market, mgmt, Locale.ENGLISH);
+            final JDialog[] dialogRef = new JDialog[1];
+            try {
+                SwingUtilities.invokeAndWait(() -> {
+                    dialogRef[0] = (JDialog) invokeReturn(window, "createDialog");
+                    final var model = get(window, "tableModel");
+                    invoke(model, "setSnapshot", PluginMarketService.MarketSnapshot.class, snap);
+                    set(window, "snapshot", snap);
+                    invoke(window, "updateDetailPane", CatalogPlugin.class, multi);
+
+                    final JComboBox<?> selector = findByName(dialogRef[0], "market.version.selector", JComboBox.class);
+                    final JButton primary = findByName(dialogRef[0], "market.action.primary", JButton.class);
+                    assertEquals(3, selector.getItemCount(), "All 3 compatible releases must appear in selector");
+                    // Default selected is newest (1.2.0 == installed): button disabled with installed label.
+                    assertFalse(primary.isEnabled());
+                    assertEquals("market.state.installed", primary.getText());
+
+                    // Selecting older release 1.1.0 switches button to enabled Roll Back.
+                    selector.setSelectedIndex(1);
+                    final JButton rollbackPrimary = findByName(dialogRef[0], "market.action.primary", JButton.class);
+                    assertTrue(rollbackPrimary.isEnabled());
+                    assertEquals("market.action.rollback", rollbackPrimary.getText());
+
+                    // Switching to uninstalled plugin loads remote README without requiring installedVersion.
+                    invoke(window, "updateDetailPane", CatalogPlugin.class, fresh);
+                });
+
+                // Wait for remote README to arrive on EDT.
+                final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+                final String[] readmeText = new String[1];
+                while (System.nanoTime() < deadline) {
+                    SwingUtilities.invokeAndWait(() -> {
+                        final JEditorPane pane = (JEditorPane) get(window, "readmePane");
+                        readmeText[0] = pane.getText();
+                    });
+                    if (readmeText[0] != null && readmeText[0].contains("Fresh Remote README")) {
+                        break;
+                    }
+                    Thread.sleep(25);
+                }
+                assertTrue(
+                        readmeText[0] != null && readmeText[0].contains("Fresh Remote README"),
+                        "Expected remote README to render for uninstalled plugin, got: " + readmeText[0]);
+            } finally {
+                window.close();
+                if (dialogRef[0] != null) {
+                    SwingUtilities.invokeAndWait(() -> dialogRef[0].dispose());
+                }
+            }
+        }
+    }
+
+    @Test
+    void sequentialOperationQueueExecutesInOrderAndCancelsPendingItems() throws Exception {
+        try (var management = new RuntimePluginManagementService(home, Optional::empty, List::of)) {
+            final PluginLocalization i18n = localization();
+            final var window = new PluginMarketWindow(i18n, management.marketService(), management, Locale.ENGLISH);
+            final ActionFeedback feedback = new ActionFeedback(i18n);
+            final CompletableFuture<OperationResult> firstFuture = new CompletableFuture<>();
+            final List<String> started = new ArrayList<>();
+            final CountDownLatch secondStarted = new CountDownLatch(1);
+            final CatalogPlugin p1 = new CatalogPlugin(
+                    "dev.turboism.q1",
+                    "q1",
+                    "Q1",
+                    "",
+                    "official",
+                    "T",
+                    "MIT",
+                    "",
+                    "",
+                    Map.of(),
+                    List.of(release("1.0.0")));
+            final CatalogPlugin p2 = new CatalogPlugin(
+                    "dev.turboism.q2",
+                    "q2",
+                    "Q2",
+                    "",
+                    "official",
+                    "T",
+                    "MIT",
+                    "",
+                    "",
+                    Map.of(),
+                    List.of(release("1.0.0")));
+            final CatalogPlugin p3 = new CatalogPlugin(
+                    "dev.turboism.q3",
+                    "q3",
+                    "Q3",
+                    "",
+                    "official",
+                    "T",
+                    "MIT",
+                    "",
+                    "",
+                    Map.of(),
+                    List.of(release("1.0.0")));
+
+            SwingUtilities.invokeAndWait(() -> {
+                set(window, "actionFeedback", feedback);
+                invokeRunOperation(window, p1, () -> {
+                    started.add("q1");
+                    return firstFuture;
+                });
+                invokeRunOperation(window, p2, () -> {
+                    started.add("q2");
+                    secondStarted.countDown();
+                    return CompletableFuture.completedFuture(OperationResult.accepted("OK", "ok"));
+                });
+                invokeRunOperation(window, p3, () -> {
+                    started.add("q3");
+                    return CompletableFuture.completedFuture(OperationResult.accepted("OK", "ok"));
+                });
+                assertEquals(List.of("q1"), started, "Only first operation should start immediately");
+                assertEquals(2, window.queuedOperationCount(), "Remaining two operations must be queued");
+
+                // Cancel pending operations while q1 is in flight.
+                window.cancelAllQueuedOperations();
+                assertEquals(0, window.queuedOperationCount());
+            });
+
+            firstFuture.complete(OperationResult.accepted("OK", "ok"));
+            SwingUtilities.invokeAndWait(() -> {});
+            assertEquals(List.of("q1"), started, "Cancelled pending operations must never execute");
+            assertFalse(secondStarted.await(50, TimeUnit.MILLISECONDS));
+        }
+    }
+
+    private static CatalogRelease release(final String version) {
+        return new CatalogRelease(
+                version,
+                "stable",
+                "active",
+                Instant.parse("2026-10-13T10:00:00Z"),
+                "workflow",
+                List.of("test"),
+                "[0.1.0,2.0.0)",
+                false,
+                List.of(),
+                List.of("windows-x64"),
+                List.of(),
+                List.of(new CatalogPermission("turboism.file.read", "application", "Read")),
+                "https://github.com/turboism/test/releases/tag/v" + version,
+                Optional.empty(),
+                new CatalogArtifact(
+                        "application/java-archive",
+                        "test-" + version + ".jar",
+                        "https://github.com/turboism/test/releases/download/v" + version + "/test-" + version + ".jar",
+                        "0".repeat(64),
+                        "1".repeat(64),
+                        1024L),
+                true);
+    }
+
+    private static void invokeRunOperation(
+            final PluginMarketWindow window,
+            final CatalogPlugin plugin,
+            final java.util.function.Supplier<java.util.concurrent.CompletionStage<OperationResult>> action) {
+        try {
+            final Method m = PluginMarketWindow.class.getDeclaredMethod(
+                    "runOperation", CatalogPlugin.class, java.util.function.Supplier.class, Runnable.class);
+            m.setAccessible(true);
+            m.invoke(window, plugin, action, (Runnable) () -> {});
+        } catch (ReflectiveOperationException failure) {
+            throw new AssertionError(failure);
+        }
+    }
+
+    private static <T extends Component> T findByName(final Container root, final String name, final Class<T> type) {
+        for (Component c : root.getComponents()) {
+            if (name.equals(c.getName()) && type.isInstance(c)) {
+                return type.cast(c);
+            }
+            if (c instanceof Container child) {
+                final T found = findByName(child, name, type);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    private static Object get(final Object target, final String name) {
+        try {
+            final Field field = target.getClass().getDeclaredField(name);
+            field.setAccessible(true);
+            return field.get(target);
+        } catch (ReflectiveOperationException failure) {
+            throw new AssertionError(failure);
+        }
+    }
+
+    private static Object invokeReturn(final Object target, final String name) {
+        try {
+            final Method method = target.getClass().getDeclaredMethod(name);
+            method.setAccessible(true);
+            return method.invoke(target);
+        } catch (ReflectiveOperationException failure) {
+            throw new AssertionError(failure);
         }
     }
 

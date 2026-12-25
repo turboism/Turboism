@@ -1,11 +1,6 @@
 {
   "description": "Explicitly audited production Java files permitted to retain narrow timer, debounce, animation, timeout-boundary, or OS/host-boundary sleep calls. Every entry records an exact max_matches count; adding or removing a forbidden token without updating this allowlist fails closed in checkCodeQuality.",
   "entries": {
-    "bootstrap/src/main/java/dev/turboism/bootstrap/HostClassLocator.java": {
-      "category": "host-boundary",
-      "max_matches": 2,
-      "rationale": "Bounded retry wait while Cubism's custom ClassLoader finishes loading host classes during early premain agent attach before any host lifecycle hook exists."
-    },
     "bootstrap/src/main/java/dev/turboism/bootstrap/KernelAgentProbeMain.java": {
       "category": "host-boundary",
       "max_matches": 1,
@@ -150,11 +145,6 @@
       "category": "timeout-boundary",
       "max_matches": 1,
       "rationale": "Single-shot deadline wait for retry backoff (nextAttemptNanos) after a failed or rejected reclaim attempt; idle and async readiness waits use un-timed monitor.wait()."
-    },
-    "runtime/src/main/java/dev/turboism/performance/RuntimePerformanceEventPublisher.java": {
-      "category": "telemetry-sampling",
-      "max_matches": 1,
-      "rationale": "Rate-limited publication schedule for runtime performance telemetry snapshots."
     },
     "runtime/src/main/java/dev/turboism/performance/RuntimePerformanceProbeService.java": {
       "category": "telemetry-sampling",

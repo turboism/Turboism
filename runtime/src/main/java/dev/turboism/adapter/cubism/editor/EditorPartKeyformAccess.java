@@ -1,25 +1,26 @@
 package dev.turboism.adapter.cubism.editor;
 
+import dev.turboism.adapter.cubism.editor.EditorKeyformSelectionSupport.AxisView;
+import dev.turboism.adapter.cubism.editor.EditorKeyformSelectionSupport.CellView;
+import dev.turboism.adapter.cubism.editor.EditorKeyformSelectionSupport.CoordinateView;
+import dev.turboism.adapter.cubism.editor.EditorKeyformSelectionSupport.Selection;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorPartKeyformSelectorContract;
 import dev.turboism.sdk.cubism.model.Color;
 import dev.turboism.sdk.cubism.model.PartAuthoringSnapshot;
-import dev.turboism.sdk.cubism.model.PartAuthoringSnapshot.Cell;
 import dev.turboism.sdk.cubism.model.PartAuthoringSnapshot.Coordinate;
 import dev.turboism.sdk.cubism.model.PartAuthoringSnapshot.Form;
 import dev.turboism.sdk.cubism.model.PartId;
 import dev.turboism.sdk.cubism.model.PartKeyform;
 import dev.turboism.sdk.cubism.model.PartKeyformValues;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
-import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -27,6 +28,11 @@ import java.util.stream.Collectors;
 /** Stored-form Cubism 5.3+ offscreen Part keyform targeting and batch writing. */
 final class EditorPartKeyformAccess implements PartKeyform {
     private static final int MAX_BATCH_TARGETS = 4096;
+    private static final String KEYFORMS_ALIAS = "cubism.editor-model.part-source.keyforms";
+    private static final String WRITE_UNAVAILABLE =
+            "verified stored Part keyform writes are unavailable on this Cubism host";
+    private static final String DEFAULT_EDIT_DENIED = "default ordinary Part keyform cannot be modified directly";
+    private static final String NULL_COLOR_MESSAGE = "Part form color object is unavailable.";
 
     @FunctionalInterface
     interface Writer {
@@ -73,7 +79,7 @@ final class EditorPartKeyformAccess implements PartKeyform {
             throw new IllegalArgumentException("keyform batch exceeds target budget");
         }
         EditorHostThread.dispatch("Part ordinary stored values batch", () -> {
-            requireWriteAuthorized(resolver);
+            authorizeWrite(resolver);
             final Object source = currentSource.get();
             final PartAuthoringSnapshot current = new EditorPartAuthoringReadAccess(resolver).read(id, source);
             if (!current.equals(expected)) {
@@ -100,9 +106,15 @@ final class EditorPartKeyformAccess implements PartKeyform {
         this.source = Objects.requireNonNull(currentSource.get());
         this.writer = Objects.requireNonNull(writer);
         this.layout = read();
-        this.selection = select(layout, coordinates);
+        this.selection = EditorKeyformSelectionSupport.select(
+                axisViews(layout),
+                cellViews(layout),
+                morphFormGuids(layout),
+                coordinateViews(coordinates),
+                "Part",
+                true);
         this.defaultFormGuid = selection.defaultFormGuid();
-        this.form = nativeForm(selection.formGuid());
+        this.form = formByGuid(selection.formGuid());
     }
 
     private EditorPartKeyformAccess(
@@ -117,7 +129,8 @@ final class EditorPartKeyformAccess implements PartKeyform {
         this.writer = Objects.requireNonNull(writer);
         this.layout = read();
         this.selection = null;
-        this.defaultFormGuid = optionalDefaultFormGuid(layout);
+        this.defaultFormGuid =
+                EditorKeyformSelectionSupport.optionalDefaultFormGuid(axisViews(layout), cellViews(layout), true);
         this.form = null;
     }
 
@@ -125,7 +138,7 @@ final class EditorPartKeyformAccess implements PartKeyform {
     public List<Coordinate> coordinates() {
         return EditorHostThread.dispatch("Part keyform coordinates", () -> {
             checked();
-            return selection.coordinates();
+            return toCoordinates(selection.coordinates());
         });
     }
 
@@ -138,7 +151,7 @@ final class EditorPartKeyformAccess implements PartKeyform {
     public boolean defaultKeyform() {
         return EditorHostThread.dispatch("Part default keyform identity", () -> {
             checked();
-            return isDefaultForm(selection.formGuid());
+            return EditorKeyformSelectionSupport.isDefaultForm(defaultFormGuid, selection.formGuid());
         });
     }
 
@@ -148,9 +161,10 @@ final class EditorPartKeyformAccess implements PartKeyform {
             throw new IllegalArgumentException("keyform opacity must be finite and between 0 and 1");
         }
         EditorHostThread.dispatch("Part stored keyform opacity edit", () -> {
-            requireWriteAuthorized(resolver);
+            authorizeWrite(resolver);
             final PartAuthoringSnapshot before = checked();
-            requireNotDefaultForm(selection.formGuid());
+            EditorKeyformSelectionSupport.requireNotDefaultForm(
+                    defaultFormGuid, selection.formGuid(), DEFAULT_EDIT_DENIED);
             final Form old = target(before);
             if (Float.compare(old.opacity(), opacity) == 0) {
                 return null;
@@ -173,9 +187,10 @@ final class EditorPartKeyformAccess implements PartKeyform {
             throw new IllegalArgumentException("keyform draw order must be between 0 and 1000");
         }
         EditorHostThread.dispatch("Part stored keyform draw order edit", () -> {
-            requireWriteAuthorized(resolver);
+            authorizeWrite(resolver);
             final PartAuthoringSnapshot before = checked();
-            requireNotDefaultForm(selection.formGuid());
+            EditorKeyformSelectionSupport.requireNotDefaultForm(
+                    defaultFormGuid, selection.formGuid(), DEFAULT_EDIT_DENIED);
             final Form old = target(before);
             if (old.drawOrder().isPresent() && old.drawOrder().orElseThrow() == drawOrder) {
                 return null;
@@ -202,9 +217,10 @@ final class EditorPartKeyformAccess implements PartKeyform {
     public void setMultiplyColor(final Color color) {
         final Color checkedColor = Objects.requireNonNull(color, "color");
         EditorHostThread.dispatch("Part stored keyform multiply color edit", () -> {
-            requireWriteAuthorized(resolver);
+            authorizeWrite(resolver);
             final PartAuthoringSnapshot before = checked();
-            requireNotDefaultForm(selection.formGuid());
+            EditorKeyformSelectionSupport.requireNotDefaultForm(
+                    defaultFormGuid, selection.formGuid(), DEFAULT_EDIT_DENIED);
             final Form old = target(before);
             if (old.multiplyColor().isPresent()
                     && old.multiplyColor().orElseThrow().equals(checkedColor)) {
@@ -222,10 +238,9 @@ final class EditorPartKeyformAccess implements PartKeyform {
                     before,
                     expected,
                     "Set Part keyform multiply color",
-                    () -> applyFormColor(form, "cubism.editor-model.part-form.multiply-color", checkedColor),
+                    () -> applyColor("cubism.editor-model.part-form.multiply-color", form, checkedColor),
                     () -> old.multiplyColor()
-                            .ifPresent(prev ->
-                                    applyFormColor(form, "cubism.editor-model.part-form.multiply-color", prev)));
+                            .ifPresent(prev -> applyColor("cubism.editor-model.part-form.multiply-color", form, prev)));
             return null;
         });
     }
@@ -234,9 +249,10 @@ final class EditorPartKeyformAccess implements PartKeyform {
     public void setScreenColor(final Color color) {
         final Color checkedColor = Objects.requireNonNull(color, "color");
         EditorHostThread.dispatch("Part stored keyform screen color edit", () -> {
-            requireWriteAuthorized(resolver);
+            authorizeWrite(resolver);
             final PartAuthoringSnapshot before = checked();
-            requireNotDefaultForm(selection.formGuid());
+            EditorKeyformSelectionSupport.requireNotDefaultForm(
+                    defaultFormGuid, selection.formGuid(), DEFAULT_EDIT_DENIED);
             final Form old = target(before);
             if (old.screenColor().isPresent() && old.screenColor().orElseThrow().equals(checkedColor)) {
                 return null;
@@ -253,10 +269,9 @@ final class EditorPartKeyformAccess implements PartKeyform {
                     before,
                     expected,
                     "Set Part keyform screen color",
-                    () -> applyFormColor(form, "cubism.editor-model.part-form.screen-color", checkedColor),
+                    () -> applyColor("cubism.editor-model.part-form.screen-color", form, checkedColor),
                     () -> old.screenColor()
-                            .ifPresent(
-                                    prev -> applyFormColor(form, "cubism.editor-model.part-form.screen-color", prev)));
+                            .ifPresent(prev -> applyColor("cubism.editor-model.part-form.screen-color", form, prev)));
             return null;
         });
     }
@@ -269,19 +284,23 @@ final class EditorPartKeyformAccess implements PartKeyform {
         if (!before.equals(layout)) {
             throw stale();
         }
+        final var axes = axisViews(before);
+        final var cells = cellViews(before);
+        final var morphGuids = morphFormGuids(before);
         final var seenGuids = new HashSet<String>();
         final var planned = new ArrayList<PlannedEdit>(edits.size());
         final var updatedFormsByGuid = new HashMap<String, Form>();
         for (final PartKeyformValues edit : edits) {
-            final Selection sel = select(before, edit.coordinates());
+            final Selection sel = EditorKeyformSelectionSupport.select(
+                    axes, cells, morphGuids, coordinateViews(edit.coordinates()), "Part", true);
             if (!sel.formGuid().equals(edit.formGuid())) {
                 throw new IllegalArgumentException("edit formGuid does not match grid cell form");
             }
             if (!seenGuids.add(sel.formGuid())) {
                 throw new IllegalArgumentException("duplicate keyform target in batch: " + sel.formGuid());
             }
-            requireNotDefaultForm(sel.formGuid());
-            final Object nativeForm = nativeForm(sel.formGuid());
+            EditorKeyformSelectionSupport.requireNotDefaultForm(defaultFormGuid, sel.formGuid(), DEFAULT_EDIT_DENIED);
+            final Object nativeForm = formByGuid(sel.formGuid());
             final Form oldForm = findForm(before, sel.formGuid());
             final float nextOpacity = edit.opacity().orElse(oldForm.opacity());
             final Optional<Integer> nextOrder = edit.drawOrder().isPresent() ? edit.drawOrder() : oldForm.drawOrder();
@@ -317,12 +336,12 @@ final class EditorPartKeyformAccess implements PartKeyform {
                         item.edit().drawOrder().ifPresent(v -> applyDrawOrder(item.nativeForm(), v));
                         item.edit()
                                 .multiplyColor()
-                                .ifPresent(c -> applyFormColor(
-                                        item.nativeForm(), "cubism.editor-model.part-form.multiply-color", c));
+                                .ifPresent(c -> applyColor(
+                                        "cubism.editor-model.part-form.multiply-color", item.nativeForm(), c));
                         item.edit()
                                 .screenColor()
-                                .ifPresent(c -> applyFormColor(
-                                        item.nativeForm(), "cubism.editor-model.part-form.screen-color", c));
+                                .ifPresent(c ->
+                                        applyColor("cubism.editor-model.part-form.screen-color", item.nativeForm(), c));
                     }
                 },
                 () -> read().equals(expected),
@@ -332,15 +351,33 @@ final class EditorPartKeyformAccess implements PartKeyform {
                         item.before().drawOrder().ifPresent(v -> applyDrawOrder(item.nativeForm(), v));
                         item.before()
                                 .multiplyColor()
-                                .ifPresent(c -> applyFormColor(
-                                        item.nativeForm(), "cubism.editor-model.part-form.multiply-color", c));
+                                .ifPresent(c -> applyColor(
+                                        "cubism.editor-model.part-form.multiply-color", item.nativeForm(), c));
                         item.before()
                                 .screenColor()
-                                .ifPresent(c -> applyFormColor(
-                                        item.nativeForm(), "cubism.editor-model.part-form.screen-color", c));
+                                .ifPresent(c ->
+                                        applyColor("cubism.editor-model.part-form.screen-color", item.nativeForm(), c));
                     }
                 },
                 () -> read().equals(before));
+    }
+
+    private static void authorizeWrite(final VerifiedMemberResolver resolver) {
+        EditorKeyformSelectionSupport.requireWriteAuthorized(
+                resolver,
+                EditorPartKeyformSelectorContract.ADAPTER_SLICE_ID,
+                EditorPartKeyformSelectorContract.CAPABILITY_ID,
+                EditorPartKeyformSelectorContract.REQUIRED_ALIASES,
+                WRITE_UNAVAILABLE);
+    }
+
+    private void applyColor(final String colorAlias, final Object targetForm, final Color color) {
+        EditorKeyformSelectionSupport.setNativeColor(resolver, colorAlias, targetForm, color, NULL_COLOR_MESSAGE);
+    }
+
+    private Object formByGuid(final String formGuid) {
+        return EditorKeyformSelectionSupport.nativeForm(
+                resolver, source, KEYFORMS_ALIAS, formGuid, EditorPartKeyformAccess::stale);
     }
 
     private void applyOpacity(final Object targetForm, final float opacity) {
@@ -349,17 +386,6 @@ final class EditorPartKeyformAccess implements PartKeyform {
 
     private void applyDrawOrder(final Object targetForm, final int drawOrder) {
         resolver.invoke("cubism.editor-model.part-form.set-draw-order", targetForm, Integer.valueOf(drawOrder));
-    }
-
-    private void applyFormColor(final Object targetForm, final String getterAlias, final Color color) {
-        final Object floatColor = resolver.invoke(getterAlias, targetForm);
-        if (floatColor == null) {
-            throw new IllegalStateException("Part form color object is unavailable.");
-        }
-        resolver.invoke("cubism.editor-model.float-color.set-red", floatColor, Float.valueOf(color.red()));
-        resolver.invoke("cubism.editor-model.float-color.set-green", floatColor, Float.valueOf(color.green()));
-        resolver.invoke("cubism.editor-model.float-color.set-blue", floatColor, Float.valueOf(color.blue()));
-        resolver.invoke("cubism.editor-model.float-color.set-alpha", floatColor, Float.valueOf(color.alpha()));
     }
 
     private void writeSingle(
@@ -380,7 +406,7 @@ final class EditorPartKeyformAccess implements PartKeyform {
             throw stale();
         }
         final PartAuthoringSnapshot current = read();
-        if (!sameLayout(layout, current) || nativeForm(selection.formGuid()) != form) {
+        if (!sameLayout(layout, current) || formByGuid(selection.formGuid()) != form) {
             throw stale();
         }
         return current;
@@ -418,112 +444,39 @@ final class EditorPartKeyformAccess implements PartKeyform {
                 before.morphKeys());
     }
 
-    private Object nativeForm(final String formGuid) {
-        final Object rawForms = resolver.invoke("cubism.editor-model.part-source.keyforms", source);
-        if (!(rawForms instanceof List<?> forms)) {
-            throw stale();
-        }
-        for (final Object candidate : forms) {
-            final Object nativeGuid = resolver.invoke("cubism.editor-history.semantic.form.guid", candidate);
-            final Object text = resolver.invoke("cubism.editor-model.form-guid.value", nativeGuid);
-            if (formGuid.equals(text)) {
-                return candidate;
-            }
-        }
-        throw stale();
-    }
-
-    private boolean isDefaultForm(final String formGuid) {
-        return defaultFormGuid.isPresent() && defaultFormGuid.orElseThrow().equals(formGuid);
-    }
-
-    private void requireNotDefaultForm(final String formGuid) {
-        if (isDefaultForm(formGuid)) {
-            throw new UnsupportedOperationException("default ordinary Part keyform cannot be modified directly");
-        }
-    }
-
-    static void requireWriteAuthorized(final VerifiedMemberResolver resolver) {
-        if (!EditorReviewedGeneration.admits(resolver)
-                || !resolver.authorizesFeature(
-                        EditorPartKeyformSelectorContract.ADAPTER_SLICE_ID,
-                        EditorPartKeyformSelectorContract.CAPABILITY_ID,
-                        EditorPartKeyformSelectorContract.REQUIRED_ALIASES)) {
-            throw new UnsupportedOperationException(
-                    "verified stored Part keyform writes are unavailable on this Cubism host");
-        }
-    }
-
-    private static Selection select(final PartAuthoringSnapshot snapshot, final List<Coordinate> requested) {
-        if (snapshot.axes().isEmpty()) {
-            throw new IllegalArgumentException("Part has no ordinary parameter bindings");
-        }
-        final Map<String, Float> byGuid = new HashMap<>();
-        for (final Coordinate c : requested) {
-            if (byGuid.put(c.parameterGuid(), c.value()) != null) {
-                throw new IllegalArgumentException("duplicate coordinate parameter GUID: " + c.parameterGuid());
-            }
-        }
-        if (byGuid.size() != snapshot.axes().size()) {
-            throw new IllegalArgumentException("coordinates must specify every bound ordinary parameter");
-        }
-        for (final var axis : snapshot.axes()) {
-            final Float val = byGuid.get(axis.parameterGuid());
-            if (val == null || !axis.keys().contains(val)) {
-                throw new IllegalArgumentException("coordinate is not a declared key for " + axis.parameterGuid());
-            }
-        }
-        final List<Coordinate> normalized = snapshot.axes().stream()
-                .map(a -> new Coordinate(a.parameterGuid(), byGuid.get(a.parameterGuid())))
-                .sorted(Comparator.comparing(Coordinate::parameterGuid))
+    private static List<AxisView> axisViews(final PartAuthoringSnapshot snapshot) {
+        return snapshot.axes().stream()
+                .map(a -> new AxisView(a.parameterGuid(), a.defaultValue(), a.keys()))
                 .toList();
-        final List<Cell> matches = snapshot.cells().stream()
-                .filter(cell -> canonical(cell.coordinates()).equals(normalized))
-                .toList();
-        if (matches.isEmpty()) {
-            throw new NoSuchElementException("ordinary Part keyform does not exist for coordinates");
-        }
-        if (matches.size() > 1) {
-            throw new IllegalArgumentException("ambiguous ordinary Part keyform cell");
-        }
-        final String formGuid = matches.get(0).formGuid();
-        final long refs = snapshot.cells().stream()
-                        .filter(c -> c.formGuid().equals(formGuid))
-                        .count()
-                + snapshot.morphKeys().stream()
-                        .filter(m -> m.formGuid().equals(formGuid))
-                        .count();
-        if (refs > 1) {
-            throw new IllegalArgumentException("ordinary Part keyform is shared across multiple cells or morph keys");
-        }
-        return new Selection(formGuid, normalized, optionalDefaultFormGuid(snapshot));
     }
 
-    private static Optional<String> optionalDefaultFormGuid(final PartAuthoringSnapshot snapshot) {
-        if (snapshot.axes().isEmpty()) {
-            return Optional.empty();
-        }
-        final List<Coordinate> defaults = snapshot.axes().stream()
-                .map(a -> new Coordinate(a.parameterGuid(), a.defaultValue()))
-                .sorted(Comparator.comparing(Coordinate::parameterGuid))
-                .toList();
+    private static List<CellView> cellViews(final PartAuthoringSnapshot snapshot) {
         return snapshot.cells().stream()
-                .filter(cell -> canonical(cell.coordinates()).equals(defaults))
-                .map(Cell::formGuid)
-                .findFirst();
+                .map(c -> new CellView(c.formGuid(), coordinateViews(c.coordinates())))
+                .toList();
     }
 
-    private static List<Coordinate> canonical(final List<Coordinate> coords) {
-        return coords.stream()
-                .sorted(Comparator.comparing(Coordinate::parameterGuid))
-                .collect(Collectors.toList());
+    private static Set<String> morphFormGuids(final PartAuthoringSnapshot snapshot) {
+        return snapshot.morphKeys().stream()
+                .map(PartAuthoringSnapshot.MorphKey::formGuid)
+                .collect(Collectors.toSet());
+    }
+
+    private static List<CoordinateView> coordinateViews(final List<Coordinate> coordinates) {
+        return coordinates.stream()
+                .map(c -> new CoordinateView(c.parameterGuid(), c.value()))
+                .toList();
+    }
+
+    private static List<Coordinate> toCoordinates(final List<CoordinateView> coordinates) {
+        return coordinates.stream()
+                .map(c -> new Coordinate(c.parameterGuid(), c.value()))
+                .toList();
     }
 
     private static IllegalStateException stale() {
         return new IllegalStateException("Part ordinary keyform handle or expected snapshot is stale.");
     }
-
-    private record Selection(String formGuid, List<Coordinate> coordinates, Optional<String> defaultFormGuid) {}
 
     private record PlannedEdit(Object nativeForm, Form before, PartKeyformValues edit) {}
 }

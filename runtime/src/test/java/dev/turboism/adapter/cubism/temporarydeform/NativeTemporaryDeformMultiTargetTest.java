@@ -4,16 +4,23 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.core.reflect.HostClassCache;
+import dev.turboism.core.reflect.ReflectHandles;
+import dev.turboism.mapping.verification.ReviewedResourceTable;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ModelObjectId;
 import dev.turboism.sdk.cubism.model.Point2;
 import dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformContext;
+import java.lang.invoke.MethodHandle;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
+import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.Opcodes;
 
 class NativeTemporaryDeformMultiTargetTest {
 
@@ -105,6 +112,87 @@ class NativeTemporaryDeformMultiTargetTest {
         assertTrue(warp instanceof TemporaryDeformContext.DeformTarget);
         assertEquals(TemporaryDeformContext.TargetKind.WARP_DEFORMER, warp.kind());
         assertEquals(new ModelObjectId("Warp_1"), warp.targetId());
+    }
+
+    @Test
+    void rotationDeformerFallbackOriginAndMissingOptionalHostMethodsResolveOnce() throws Exception {
+        final MinimalSource source = new MinimalSource("Rot_Fallback");
+        final FallbackOriginRotationForm form = new FallbackOriginRotationForm(4.0F, 6.0F, 10.0F, 1.0F);
+        final FallbackRotationDeformer deformer = new FallbackRotationDeformer(source, form);
+        final ModelWithoutUpdate model = new ModelWithoutUpdate();
+
+        final NativeRotationDeformerTargetAdapter adapter = new NativeRotationDeformerTargetAdapter(
+                deformer, model, 1, NativeTemporaryDeformMultiTargetTest.class.getClassLoader());
+
+        assertEquals(new Point2(4.0F, 6.0F), adapter.origin());
+        adapter.snapshotStrokeBaseline();
+        adapter.applyTransformDelta(new Point2(2.0F, -1.0F), 5.0F, 2.0F);
+        assertEquals(new Point2(6.0F, 5.0F), adapter.origin());
+        assertEquals(15.0F, adapter.angleDegrees(), 1e-5F);
+        assertEquals(2.0F, adapter.scale(), 1e-5F);
+
+        // Subsequent drag frames reuse cached Optional.empty() for missing setOriginX/update/setUpdatedFlag.
+        adapter.applyTransformDelta(new Point2(-3.0F, 4.0F), -2.0F, 0.5F);
+        assertEquals(new Point2(1.0F, 10.0F), adapter.origin());
+        assertEquals(8.0F, adapter.angleDegrees(), 1e-5F);
+        assertEquals(0.5F, adapter.scale(), 1e-5F);
+        assertTrue(ReflectHandles.optionalMethod(form.getClass(), "setOriginX", float.class)
+                .isEmpty());
+        assertTrue(ReflectHandles.optionalMethod(model.getClass(), "update").isEmpty());
+        assertTrue(ReflectHandles.optionalMethod(source.getClass(), "setUpdatedFlag")
+                .isEmpty());
+    }
+
+    @Test
+    void artMeshApplyVertexDeltasCachesGVector2AndMissingOptionalMethodsAcrossFrames() throws Exception {
+        final CountingGVectorLoader loader = new CountingGVectorLoader();
+        final Class<?> vecClass = loader.loadClass("com.live2d.graphics3d.type.GVector2");
+        final Class<?> refClass = loader.loadClass("fixture.StubArtMeshPointRef");
+        final MethodHandle refCtor = ReflectHandles.constructor(refClass, float.class, float.class);
+        final Object ref0 = ReflectHandles.invokeFloat2(refCtor, 1.0F, 2.0F);
+        final Object ref1 = ReflectHandles.invokeFloat2(refCtor, 3.0F, 4.0F);
+
+        final MinimalSource source = new MinimalSource("ArtMesh_Cached");
+        final GenericArtMesh mesh = new GenericArtMesh(source, List.of(ref0, ref1));
+        final ModelWithoutUpdate model = new ModelWithoutUpdate();
+
+        final NativeArtMeshTargetAdapter adapter = new NativeArtMeshTargetAdapter(mesh, model, 2, loader);
+        assertEquals(List.of(new Point2(1.0F, 2.0F), new Point2(3.0F, 4.0F)), adapter.vertices());
+
+        adapter.snapshotStrokeBaseline();
+        adapter.applyVertexDeltas(Map.of(0, new Point2(2.0F, -1.0F), 1, new Point2(0.5F, 1.5F)));
+        assertEquals(List.of(new Point2(3.0F, 1.0F), new Point2(3.5F, 5.5F)), adapter.vertices());
+
+        // Second drag frame must not re-query the class loader for GVector2.
+        final int gvecLookupsAfterFirstFrame = loader.gvecFindCalls.get();
+        adapter.applyVertexDeltas(Map.of(0, new Point2(-1.0F, 3.0F)));
+        assertEquals(List.of(new Point2(0.0F, 5.0F), new Point2(3.5F, 5.5F)), adapter.vertices());
+        assertEquals(gvecLookupsAfterFirstFrame, loader.gvecFindCalls.get());
+        assertTrue(ReflectHandles.optionalMethod(model.getClass(), "update").isEmpty());
+        assertTrue(ReflectHandles.optionalMethod(source.getClass(), "setUpdatedFlag")
+                .isEmpty());
+    }
+
+    @Test
+    void coordinatorRepaintCanvasNegativeCachesMissingActionBaseClassAcrossFrames() throws Exception {
+        final CountingMissingClassLoader loader = new CountingMissingClassLoader();
+        final TemporaryDeformCoordinator coordinator = new TemporaryDeformCoordinator();
+        final MethodHandle setHostClasses =
+                ReflectHandles.declaredFieldSetter(TemporaryDeformCoordinator.class, "hostClasses");
+        ReflectHandles.invoke2(setHostClasses, coordinator, new HostClassCache(loader));
+        final MethodHandle repaintCanvas = ReflectHandles.declaredMethod(
+                TemporaryDeformCoordinator.class, "repaintCanvas", Object.class, Object.class);
+
+        final FakeCompletePack pack = new FakeCompletePack();
+        final FakeModelingView view = new FakeModelingView(pack);
+        final Object dummyContext = new Object();
+
+        ReflectHandles.invoke3(repaintCanvas, coordinator, view, dummyContext);
+        ReflectHandles.invoke3(repaintCanvas, coordinator, view, dummyContext);
+        ReflectHandles.invoke3(repaintCanvas, coordinator, view, dummyContext);
+
+        assertEquals(3, pack.updateProjectCalls.get());
+        assertEquals(1, loader.findCalls.get(), "Missing ACTION_BASE_CLASS must be negative-cached after first frame");
     }
 
     public static final class FakeSource {
@@ -270,5 +358,255 @@ class NativeTemporaryDeformMultiTargetTest {
 
         @Override
         public void applyBezierDeltas(final Map<Integer, Point2> deltaByAnchorIndex) {}
+    }
+
+    public static final class MinimalSource {
+        private final String id;
+
+        MinimalSource(final String id) {
+            this.id = id;
+        }
+
+        public String getId() {
+            return id;
+        }
+    }
+
+    public static final class ModelWithoutUpdate {}
+
+    public static final class MutableVec2 {
+        private float x;
+        private float y;
+
+        MutableVec2(final float x, final float y) {
+            this.x = x;
+            this.y = y;
+        }
+
+        public float getX() {
+            return x;
+        }
+
+        public float getY() {
+            return y;
+        }
+
+        public void setX(final float value) {
+            this.x = value;
+        }
+
+        public void setY(final float value) {
+            this.y = value;
+        }
+    }
+
+    public static final class FallbackOriginRotationForm {
+        private final MutableVec2 origin;
+        private float angle;
+        private float scale;
+
+        FallbackOriginRotationForm(final float x, final float y, final float angle, final float scale) {
+            this.origin = new MutableVec2(x, y);
+            this.angle = angle;
+            this.scale = scale;
+        }
+
+        public MutableVec2 getOrigin() {
+            return origin;
+        }
+
+        public float getAngle() {
+            return angle;
+        }
+
+        public void setAngle(final float value) {
+            this.angle = value;
+        }
+
+        public float getScale() {
+            return scale;
+        }
+
+        public void setScale(final float value) {
+            this.scale = value;
+        }
+    }
+
+    public static final class FallbackRotationDeformer {
+        private final MinimalSource source;
+        private final FallbackOriginRotationForm form;
+
+        FallbackRotationDeformer(final MinimalSource source, final FallbackOriginRotationForm form) {
+            this.source = source;
+            this.form = form;
+        }
+
+        public MinimalSource getSource() {
+            return source;
+        }
+
+        public FallbackOriginRotationForm getInterpolatedForm() {
+            return form;
+        }
+    }
+
+    public static final class GenericArtMesh {
+        private final MinimalSource source;
+        private final List<Object> refs;
+
+        GenericArtMesh(final MinimalSource source, final List<Object> refs) {
+            this.source = source;
+            this.refs = refs;
+        }
+
+        public MinimalSource getSource() {
+            return source;
+        }
+
+        public List<Object> getAllPointRefEx() {
+            return refs;
+        }
+    }
+
+    public static final class FakeCompletePack {
+        final AtomicInteger updateProjectCalls = new AtomicInteger();
+
+        public void updateProject() {
+            updateProjectCalls.incrementAndGet();
+        }
+    }
+
+    public static final class FakeModelingView {
+        private final FakeCompletePack pack;
+
+        FakeModelingView(final FakeCompletePack pack) {
+            this.pack = pack;
+        }
+
+        public FakeCompletePack getCompletePack() {
+            return pack;
+        }
+    }
+
+    private static final class CountingMissingClassLoader extends ClassLoader {
+        final AtomicInteger findCalls = new AtomicInteger();
+
+        CountingMissingClassLoader() {
+            super(NativeTemporaryDeformMultiTargetTest.class.getClassLoader());
+        }
+
+        @Override
+        protected Class<?> findClass(final String name) throws ClassNotFoundException {
+            findCalls.incrementAndGet();
+            throw new ClassNotFoundException(name);
+        }
+    }
+
+    private static final class CountingGVectorLoader extends ClassLoader {
+        final AtomicInteger gvecFindCalls = new AtomicInteger();
+        private final byte[] gvecBytes = emitGVector2();
+        private final byte[] refBytes = emitStubPointRef(
+                ReviewedResourceTable.hostSymbol("canvasPosMethod"),
+                ReviewedResourceTable.hostSymbol("moveCanvasMethod"));
+
+        CountingGVectorLoader() {
+            super(NativeTemporaryDeformMultiTargetTest.class.getClassLoader());
+        }
+
+        @Override
+        protected Class<?> findClass(final String name) throws ClassNotFoundException {
+            if ("com.live2d.graphics3d.type.GVector2".equals(name)) {
+                gvecFindCalls.incrementAndGet();
+                return defineClass(name, gvecBytes, 0, gvecBytes.length);
+            }
+            if ("fixture.StubArtMeshPointRef".equals(name)) {
+                return defineClass(name, refBytes, 0, refBytes.length);
+            }
+            throw new ClassNotFoundException(name);
+        }
+
+        private static byte[] emitGVector2() {
+            final ClassWriter w = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+            w.visit(
+                    Opcodes.V17,
+                    Opcodes.ACC_PUBLIC,
+                    "com/live2d/graphics3d/type/GVector2",
+                    null,
+                    "java/lang/Object",
+                    null);
+            w.visitField(Opcodes.ACC_PRIVATE, "x", "F", null, null).visitEnd();
+            w.visitField(Opcodes.ACC_PRIVATE, "y", "F", null, null).visitEnd();
+            final MethodVisitor ctor = w.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "(FF)V", null, null);
+            ctor.visitCode();
+            ctor.visitVarInsn(Opcodes.ALOAD, 0);
+            ctor.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+            ctor.visitVarInsn(Opcodes.ALOAD, 0);
+            ctor.visitVarInsn(Opcodes.FLOAD, 1);
+            ctor.visitFieldInsn(Opcodes.PUTFIELD, "com/live2d/graphics3d/type/GVector2", "x", "F");
+            ctor.visitVarInsn(Opcodes.ALOAD, 0);
+            ctor.visitVarInsn(Opcodes.FLOAD, 2);
+            ctor.visitFieldInsn(Opcodes.PUTFIELD, "com/live2d/graphics3d/type/GVector2", "y", "F");
+            ctor.visitInsn(Opcodes.RETURN);
+            ctor.visitMaxs(0, 0);
+            ctor.visitEnd();
+            for (final String[] getter : new String[][] {{"getX", "x"}, {"getY", "y"}}) {
+                final MethodVisitor mv = w.visitMethod(Opcodes.ACC_PUBLIC, getter[0], "()F", null, null);
+                mv.visitCode();
+                mv.visitVarInsn(Opcodes.ALOAD, 0);
+                mv.visitFieldInsn(Opcodes.GETFIELD, "com/live2d/graphics3d/type/GVector2", getter[1], "F");
+                mv.visitInsn(Opcodes.FRETURN);
+                mv.visitMaxs(0, 0);
+                mv.visitEnd();
+            }
+            w.visitEnd();
+            return w.toByteArray();
+        }
+
+        private static byte[] emitStubPointRef(final String canvasPosMethod, final String moveCanvasMethod) {
+            final ClassWriter w = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+            w.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "fixture/StubArtMeshPointRef", null, "java/lang/Object", null);
+            w.visitField(Opcodes.ACC_PRIVATE, "pos", "Lcom/live2d/graphics3d/type/GVector2;", null, null)
+                    .visitEnd();
+            final MethodVisitor ctor = w.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "(FF)V", null, null);
+            ctor.visitCode();
+            ctor.visitVarInsn(Opcodes.ALOAD, 0);
+            ctor.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+            ctor.visitVarInsn(Opcodes.ALOAD, 0);
+            ctor.visitTypeInsn(Opcodes.NEW, "com/live2d/graphics3d/type/GVector2");
+            ctor.visitInsn(Opcodes.DUP);
+            ctor.visitVarInsn(Opcodes.FLOAD, 1);
+            ctor.visitVarInsn(Opcodes.FLOAD, 2);
+            ctor.visitMethodInsn(
+                    Opcodes.INVOKESPECIAL, "com/live2d/graphics3d/type/GVector2", "<init>", "(FF)V", false);
+            ctor.visitFieldInsn(
+                    Opcodes.PUTFIELD, "fixture/StubArtMeshPointRef", "pos", "Lcom/live2d/graphics3d/type/GVector2;");
+            ctor.visitInsn(Opcodes.RETURN);
+            ctor.visitMaxs(0, 0);
+            ctor.visitEnd();
+
+            final MethodVisitor getPos = w.visitMethod(
+                    Opcodes.ACC_PUBLIC, canvasPosMethod, "()Lcom/live2d/graphics3d/type/GVector2;", null, null);
+            getPos.visitCode();
+            getPos.visitVarInsn(Opcodes.ALOAD, 0);
+            getPos.visitFieldInsn(
+                    Opcodes.GETFIELD, "fixture/StubArtMeshPointRef", "pos", "Lcom/live2d/graphics3d/type/GVector2;");
+            getPos.visitInsn(Opcodes.ARETURN);
+            getPos.visitMaxs(0, 0);
+            getPos.visitEnd();
+
+            final MethodVisitor move = w.visitMethod(
+                    Opcodes.ACC_PUBLIC, moveCanvasMethod, "(Lcom/live2d/graphics3d/type/GVector2;F)V", null, null);
+            move.visitCode();
+            move.visitVarInsn(Opcodes.ALOAD, 0);
+            move.visitVarInsn(Opcodes.ALOAD, 1);
+            move.visitFieldInsn(
+                    Opcodes.PUTFIELD, "fixture/StubArtMeshPointRef", "pos", "Lcom/live2d/graphics3d/type/GVector2;");
+            move.visitInsn(Opcodes.RETURN);
+            move.visitMaxs(0, 0);
+            move.visitEnd();
+
+            w.visitEnd();
+            return w.toByteArray();
+        }
     }
 }

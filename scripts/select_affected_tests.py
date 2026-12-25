@@ -1,14 +1,20 @@
 #!/usr/bin/env python3
-"""Select Gradle subproject `:test` tasks affected by pull request file changes.
+"""Select Gradle subproject `:test` tasks and root verification gates affected by PR changes.
 
 Reads subproject includes and `projectDir` overrides from `settings.gradle.kts`,
 parses subproject build scripts and `buildSrc` convention plugins for inter-module
 dependencies and external `java.srcDir(...)` source trees, expands directly
-affected subprojects to their transitive reverse dependents, and falls back to
-all subproject `:test` tasks (equivalent to `@all-module-tests`) when shared
-build configuration, `sdk/**`, `core/**`, `plugins/build.gradle.kts`, or an
-unmapped `plugins/shared/**` path changes, or when the base diff cannot be
-computed.
+affected subprojects to their transitive reverse dependents, and maps non-module
+and cross-module contract paths to their corresponding `checkCompletedCommit`
+root verification gates via `ROOT_GATE_RULES`.
+
+Falls back (fail-closed) to all subproject `:test` tasks (equivalent to
+`@all-module-tests`) plus all managed root verification gates when shared build
+configuration, `sdk/**`, `core/**`, `plugins/build.gradle.kts`, or an unmapped
+`plugins/shared/**` path changes, or when the base diff cannot be computed.
+
+Developers can preview selected tasks locally with:
+    python3 scripts/select_affected_tests.py --paths <repo-relative-path> [...]
 """
 from __future__ import annotations
 
@@ -19,6 +25,7 @@ import subprocess
 import sys
 from collections import deque
 from pathlib import Path
+from typing import NamedTuple
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -39,6 +46,135 @@ FALLBACK_PREFIXES = (
 )
 
 SHARED_PLUGIN_PREFIX = 'plugins/shared/'
+
+
+class RootGateRule(NamedTuple):
+    """Declarative POSIX path-matching rule for a `checkCompletedCommit` root gate."""
+
+    exact: frozenset[str] = frozenset()
+    prefixes: tuple[str, ...] = ()
+    globs: tuple[str, ...] = ()
+
+
+# Declarative mapping from repo-relative POSIX paths to root `check*` gates that
+# belong to `checkCompletedCommit` outside `devCheck` and `checkIntegration`.
+# Inputs stay aligned with the Gradle task declarations in `gradle/verification/*.gradle.kts`,
+# `gradle/sdk-api.gradle.kts`, and `gradle/image-archive-validation.gradle.kts`.
+ROOT_GATE_RULES: dict[str, RootGateRule] = {
+    'checkBootstrapReceipt': RootGateRule(
+        exact=frozenset({
+            'scripts/test/test_bootstrap_receipt.py',
+            'packaging/framework-update-layout.json',
+            'packaging/windows-installer/bootstrap-receipt.ps1',
+            'packaging/windows-installer/assemble-release.sh',
+            'packaging/windows-installer/installer.nsi',
+            'packaging/windows-installer/configure_turboism.ps1',
+            'packaging/windows-installer/launch-cubism-turboism.ps1',
+            'runtime/src/main/java/dev/turboism/update/UpdateManifestEntry.java',
+        }),
+        prefixes=(
+            'scripts/release/turboism_release/',
+        ),
+    ),
+    'checkFrameworkUpdateTooling': RootGateRule(
+        exact=frozenset({
+            '.github/workflows/release.yml',
+            '.github/workflows/release-github-only.yml',
+            '.github/workflows/framework-release-signing.yml',
+            'scripts/test/test_release_tooling.py',
+            'bootstrap/build.gradle.kts',
+            'LICENSE',
+        }),
+        prefixes=(
+            'scripts/release/',
+            'packaging/',
+        ),
+        globs=(
+            'scripts/test/test_framework_*.py',
+        ),
+    ),
+    'checkHostToolingSelfTest': RootGateRule(
+        prefixes=(
+            'scripts/host-validation/',
+            'scripts/dev/',
+            'scripts/test/',
+            'scripts/turboism_dev/',
+            'docs/cubism-version-matrix/',
+            'compatibility/',
+            'scripts/preview/',
+            'scripts/python_sdk_template/',
+        ),
+    ),
+    'checkLocalizedChangelogsSelfTest': RootGateRule(
+        exact=frozenset({
+            'scripts/release/render_localized_changelogs.py',
+            'scripts/test/test_render_localized_changelogs.py',
+        }),
+    ),
+    'checkNativeHookHandles': RootGateRule(
+        prefixes=(
+            'testing/host-validation/image-archive/',
+        ),
+    ),
+    'checkNativeTextureFactorySelection': RootGateRule(
+        prefixes=(
+            'testing/host-validation/image-archive/',
+        ),
+    ),
+    'checkPerformanceProbeReports': RootGateRule(
+        exact=frozenset({
+            'scripts/preview/verify-cubism-performance-probe.py',
+            'scripts/test/test_image_performance_probe.py',
+        }),
+    ),
+    'checkPluginEventReference': RootGateRule(
+        exact=frozenset({
+            'scripts/plugin_event_metadata.py',
+            'scripts/test/generate_plugin_event_reference.py',
+        }),
+        globs=(
+            'plugins/*/src/main/resources/META-INF/turboism/plugin.json',
+        ),
+    ),
+    'checkSdkApiBaselineTool': RootGateRule(
+        exact=frozenset({
+            'scripts/test/test_sdk_api_baseline.sh',
+        }),
+        prefixes=(
+            'scripts/sdk-api/',
+        ),
+        globs=(
+            'scripts/test/sdk_api_baseline_selftest*.py',
+        ),
+    ),
+    'checkStructuredChangelogSelfTest': RootGateRule(
+        exact=frozenset({
+            'distribution/changelog.json',
+            'scripts/release/changelog.py',
+            'scripts/release/turboism_release/changelog.py',
+            'scripts/test/test_structured_changelog.py',
+        }),
+    ),
+    'checkVerificationSources': RootGateRule(
+        exact=frozenset({
+            'scripts/generate_verification_sources.py',
+            'compatibility/cubism/reviewed-releases.json',
+            'scripts/preview/reviewed_host_artifacts.py',
+        }),
+        prefixes=(
+            'scripts/verification-sources/',
+            'scripts/turboism_dev/',
+            'runtime/src/main/resources/dev/turboism/adapter/cubism/target-classes/',
+            'runtime/src/main/java/dev/turboism/mapping/verification/',
+            'runtime/src/main/java/dev/turboism/adapter/cubism/',
+            'runtime/src/main/java/dev/turboism/ui/',
+        ),
+    ),
+}
+
+# Explicit exclusions for `checkCompletedCommit`-only root `check*` gates that are
+# intentionally omitted from PR path selection, mapped to a non-empty rationale.
+ROOT_GATE_EXCLUSIONS: dict[str, str] = {}
 
 _KOTLIN_COMMENT_OR_STRING_RE = re.compile(
     r'"(?:\\.|[^"\\])*"|/\*[\s\S]*?\*/|//[^\n]*'
@@ -213,8 +349,67 @@ def all_module_test_tasks(dir_to_project: dict[str, str]) -> list[str]:
     return sorted(f'{project}:test' for project in dir_to_project.values())
 
 
+def all_root_gate_tasks() -> list[str]:
+    """Return sorted root verification gate tasks managed by `ROOT_GATE_RULES`."""
+    return sorted(ROOT_GATE_RULES)
+
+
+def all_fallback_tasks(dir_to_project: dict[str, str]) -> list[str]:
+    """Return sorted fail-closed fallback tasks: all subproject `:test` tasks plus all managed root gates."""
+    return sorted({*all_module_test_tasks(dir_to_project), *all_root_gate_tasks()})
+
+
+def _glob_matches(pattern: str, path: str) -> bool:
+    """Match a normalized POSIX relative path against a segment-aware glob pattern."""
+    regex_parts: list[str] = ['^']
+    index = 0
+    length = len(pattern)
+    while index < length:
+        if pattern.startswith('**/', index):
+            regex_parts.append('(?:.+/)?')
+            index += 3
+        elif pattern[index:index + 2] == '**':
+            regex_parts.append('.*')
+            index += 2
+        elif pattern[index] == '*':
+            regex_parts.append('[^/]*')
+            index += 1
+        elif pattern[index] == '?':
+            regex_parts.append('[^/]')
+            index += 1
+        else:
+            regex_parts.append(re.escape(pattern[index]))
+            index += 1
+    regex_parts.append('$')
+    return re.match(''.join(regex_parts), path) is not None
+
+
+def _rule_matches_path(rule: RootGateRule, normalized_path: str) -> bool:
+    """Return True when a normalized repo-relative POSIX path matches `rule`."""
+    if normalized_path in rule.exact:
+        return True
+    for prefix in rule.prefixes:
+        bare = prefix.rstrip('/')
+        if normalized_path == bare or normalized_path.startswith(bare + '/'):
+            return True
+    return any(_glob_matches(pattern, normalized_path) for pattern in rule.globs)
+
+
+def select_root_gate_tasks(changed_paths: list[str]) -> list[str]:
+    """Map changed repo-relative paths to deterministic `checkCompletedCommit` root gate tasks."""
+    selected: set[str] = set()
+    for raw_path in changed_paths:
+        normalized = _normalize_repo_path(raw_path)
+        if not normalized:
+            continue
+        for gate_name, rule in ROOT_GATE_RULES.items():
+            if _rule_matches_path(rule, normalized):
+                selected.add(gate_name)
+    return sorted(selected)
+
+
 def triggers_all_module_fallback(path: str) -> bool:
-    """Return True when a modified path requires running `@all-module-tests`."""
+    """Return True when a modified path requires running `@all-module-tests` and all managed root gates."""
     normalized = _normalize_repo_path(path)
     if not normalized:
         return False
@@ -233,10 +428,10 @@ def select_test_tasks(
     reverse_deps: dict[str, set[str]] | None = None,
     external_src_dirs: dict[str, set[str]] | None = None,
 ) -> list[str]:
-    """Map changed repo-relative paths to deterministic Gradle `:test` tasks."""
+    """Map changed repo-relative paths to deterministic subproject `:test` and root gate tasks."""
     for raw_path in changed_paths:
         if triggers_all_module_fallback(raw_path):
-            return all_module_test_tasks(dir_to_project)
+            return all_fallback_tasks(dir_to_project)
 
     if reverse_deps is None or external_src_dirs is None:
         built_reverse_deps, built_external_src_dirs = build_project_graph(root, dir_to_project)
@@ -273,10 +468,12 @@ def select_test_tasks(
             or normalized.startswith(SHARED_PLUGIN_PREFIX)
         )
         if is_shared_plugin_path and not matched_external and not matched_subproject:
-            return all_module_test_tasks(dir_to_project)
+            return all_fallback_tasks(dir_to_project)
 
     affected = expand_reverse_dependents(directly_affected, reverse_deps)
-    return sorted(f'{project}:test' for project in affected)
+    selected_tasks = {f'{project}:test' for project in affected}
+    selected_tasks.update(select_root_gate_tasks(changed_paths))
+    return sorted(selected_tasks)
 
 
 def git_changed_paths(root: Path, base: str, head: str) -> list[str] | None:
@@ -318,10 +515,10 @@ def main(argv: list[str] | None = None) -> int:
         if changed is None:
             print(
                 f'select_affected_tests: unable to diff against base {args.base!r}; '
-                'falling back to all module tests',
+                'falling back to all module tests and managed root gates',
                 file=sys.stderr,
             )
-            tasks = all_module_test_tasks(dir_to_project)
+            tasks = all_fallback_tasks(dir_to_project)
         else:
             tasks = select_test_tasks(changed, dir_to_project, root=args.root)
 
