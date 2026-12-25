@@ -1,6 +1,8 @@
 package dev.turboism.adapter.cubism.editor.history.decoder;
 
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.MAX_SUMMARY_LENGTH;
+import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.authorized;
+import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.invoke;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.isExactInstance;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.readField;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.sanitize;
@@ -25,6 +27,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.WeakHashMap;
+import java.util.function.Supplier;
 import javax.swing.undo.UndoableEdit;
 
 /**
@@ -98,7 +101,28 @@ public final class SwingUndoDecoderRegistry {
     private final SwingAnimeUndoDecoder anime = new SwingAnimeUndoDecoder();
     private final SwingUiCoreUndoDecoder uiCore = new SwingUiCoreUndoDecoder();
     private final SwingLegacyUiUndoDecoder legacyUi = new SwingLegacyUiUndoDecoder();
+    private final NativeHistoryDecoderRegistry nativeDecoders;
+    private final Supplier<Optional<VerifiedMemberResolver>> nativeResolver;
     private final Map<VerifiedMemberResolver, Map<String, Tier2Route>> tier2DispatchCache = new WeakHashMap<>();
+
+    /** Creates a Swing decoder registry without native bridge delegation. */
+    public SwingUndoDecoderRegistry() {
+        this(null, Optional::empty);
+    }
+
+    /**
+     * Creates a Swing decoder registry that can unwrap verified native-to-Swing bridge wrappers
+     * into {@link NativeHistoryDecoderRegistry}.
+     *
+     * @param nativeDecoders optional native history decoder registry for bridge unwrapping
+     * @param nativeResolver supplier of the optional native editor-model {@link VerifiedMemberResolver}
+     */
+    public SwingUndoDecoderRegistry(
+            final NativeHistoryDecoderRegistry nativeDecoders,
+            final Supplier<Optional<VerifiedMemberResolver>> nativeResolver) {
+        this.nativeDecoders = nativeDecoders;
+        this.nativeResolver = Objects.requireNonNull(nativeResolver, "nativeResolver");
+    }
 
     static Set<String> declaredTier2TargetTypes() {
         final java.util.LinkedHashSet<String> types = new java.util.LinkedHashSet<>();
@@ -188,6 +212,25 @@ public final class SwingUndoDecoderRegistry {
                 final Optional<HistoryEntryDetail> compound = decodeCompound(resolver, edit, label, budget, depth);
                 if (compound.isPresent()) {
                     return new SwingDecodeResult(label, significant, domain, compound.orElseThrow(), true);
+                }
+            }
+
+            if (isExactInstance(resolver, EditorSwingHistorySliceLoader.MANAGER_CLASS_ALIAS, edit)) {
+                final Optional<HistoryEntryDetail> nestedManager =
+                        decodeNestedManager(resolver, edit, label, budget, depth);
+                if (nestedManager.isPresent()) {
+                    return new SwingDecodeResult(label, significant, domain, nestedManager.orElseThrow(), true);
+                }
+            }
+
+            if (isExactInstance(resolver, EditorSwingHistorySliceLoader.NATIVE_BRIDGE_CLASS_ALIAS, edit)) {
+                final Optional<HistoryEntryDetail> bridged = decodeNativeBridge(resolver, edit, label, budget, depth);
+                if (bridged.isPresent()) {
+                    final HistoryEntryDetail detail = bridged.orElseThrow();
+                    final boolean limited = detail.degradationCode()
+                            .filter("history.swing.depth-or-node-limit"::equals)
+                            .isPresent();
+                    return new SwingDecodeResult(label, significant, domain, detail, !limited);
                 }
             }
 
@@ -295,9 +338,90 @@ public final class SwingUndoDecoderRegistry {
         if (rawList.isEmpty() || !(rawList.orElseThrow() instanceof List<?> childEdits)) {
             return Optional.empty();
         }
+        return projectChildGroup(resolver, childEdits, label, budget, depth, false);
+    }
+
+    private Optional<HistoryEntryDetail> decodeNestedManager(
+            final VerifiedMemberResolver resolver,
+            final Object edit,
+            final String label,
+            final DecodeBudget budget,
+            final int depth) {
+        if (!authorized(
+                resolver,
+                Set.of(
+                        EditorSwingHistorySliceLoader.MANAGER_CLASS_ALIAS,
+                        EditorSwingHistorySliceLoader.MANAGER_EDITS_ALIAS))) {
+            return Optional.empty();
+        }
+        final Optional<Object> rawList = invoke(resolver, EditorSwingHistorySliceLoader.MANAGER_EDITS_ALIAS, edit);
+        if (rawList.isEmpty() || !(rawList.orElseThrow() instanceof List<?> childEdits)) {
+            return Optional.empty();
+        }
+        return projectChildGroup(resolver, childEdits, label, budget, depth, true);
+    }
+
+    private Optional<HistoryEntryDetail> decodeNativeBridge(
+            final VerifiedMemberResolver resolver,
+            final Object edit,
+            final String label,
+            final DecodeBudget budget,
+            final int depth) {
+        if (!authorized(
+                resolver,
+                Set.of(
+                        EditorSwingHistorySliceLoader.NATIVE_BRIDGE_CLASS_ALIAS,
+                        EditorSwingHistorySliceLoader.NATIVE_BRIDGE_WRAPPED_FIELD_ALIAS))) {
+            return Optional.empty();
+        }
+        final Optional<Object> rawWrapped =
+                readField(resolver, EditorSwingHistorySliceLoader.NATIVE_BRIDGE_WRAPPED_FIELD_ALIAS, edit);
+        if (rawWrapped.isEmpty()) {
+            return Optional.empty();
+        }
+        final Object wrapped = rawWrapped.orElseThrow();
+        if (!budget.enter(wrapped, depth + 1)) {
+            return Optional.of(HistoryEntryDetail.labelOnly(
+                    label, HistoryOrigin.hostUnattributed(), "history.swing.depth-or-node-limit"));
+        }
+        if (nativeDecoders == null) {
+            return Optional.empty();
+        }
+        final Optional<VerifiedMemberResolver> activeNativeResolver;
+        try {
+            activeNativeResolver = Objects.requireNonNull(nativeResolver.get(), "nativeResolver.get()");
+        } catch (RuntimeException unavailable) {
+            return Optional.empty();
+        }
+        if (activeNativeResolver.isEmpty()) {
+            return Optional.empty();
+        }
+        final NativeHistoryDecodeResult decoded =
+                nativeDecoders.decode(activeNativeResolver.orElseThrow(), wrapped, label);
+        return decoded.detail();
+    }
+
+    private Optional<HistoryEntryDetail> projectChildGroup(
+            final VerifiedMemberResolver resolver,
+            final List<?> childEdits,
+            final String label,
+            final DecodeBudget budget,
+            final int depth,
+            final boolean allowEmptyGroup) {
         final int total = childEdits.size();
         if (total == 0) {
-            return Optional.empty();
+            if (!allowEmptyGroup) {
+                return Optional.empty();
+            }
+            final HistoryGroup emptyGroup = new HistoryGroup(Optional.empty(), 0, List.of(), false);
+            return Optional.of(new HistoryEntryDetail(
+                    summary(label),
+                    HistoryAction.DetailLevel.PARTIAL,
+                    HistoryOrigin.hostUnattributed(),
+                    List.of(),
+                    List.of(),
+                    Optional.of(emptyGroup),
+                    Optional.of("history.swing.compound-partial")));
         }
         final int limit = Math.min(total, MAX_CHILDREN);
         final List<HistoryEntryDetail> projected = new ArrayList<>(limit);

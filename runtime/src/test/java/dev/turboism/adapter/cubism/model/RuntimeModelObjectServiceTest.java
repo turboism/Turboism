@@ -15,6 +15,7 @@ import dev.turboism.sdk.cubism.model.Color;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.CubismModelAccess;
 import dev.turboism.sdk.cubism.model.Deformer;
+import dev.turboism.sdk.cubism.model.DeformerDeleteAndReflectResult;
 import dev.turboism.sdk.cubism.model.Deformers;
 import dev.turboism.sdk.cubism.model.Drawable;
 import dev.turboism.sdk.cubism.model.Drawables;
@@ -154,6 +155,44 @@ final class RuntimeModelObjectServiceTest {
 
         assertEquals(warp, model.deformers.find(warp.id()));
         assertEquals(rotation, model.deformers.find(rotation.id()));
+    }
+
+    @Test
+    void deleteWithReflectToChildrenDelegatesToDeformerAndRejectsNonDeformers() {
+        final MutableModel model = new MutableModel();
+        final MutablePart root = model.addPart("PartRoot", "Root", null);
+        final MutableDrawable face = model.addDrawable("ArtMeshFace", "Face", root);
+        final MutableWarp warp = model.addWarp("WarpFace", "Face Warp", root, grid(1, 1));
+        final MutableRotation rotation = model.addRotation(
+                "RotationHead", "Head Rotation", root, new RotationDeformerForm(0F, 0F, 0F, 1F, false, false));
+        final RuntimeModelObjectService service = service(model, () -> true);
+
+        final ModelObjectReference warpRef = new ModelObjectReference(
+                ModelObjectKind.WARP_DEFORMER, warp.id().value());
+        final ModelObjectReference rotationRef = new ModelObjectReference(
+                ModelObjectKind.ROTATION_DEFORMER, rotation.id().value());
+        final ModelObjectReference partRef =
+                new ModelObjectReference(ModelObjectKind.PART, root.id().value());
+        final ModelObjectReference meshRef =
+                new ModelObjectReference(ModelObjectKind.ART_MESH, face.id().value());
+
+        final ModelObjectOperationException partFailure = assertThrows(
+                ModelObjectOperationException.class,
+                () -> service.delete(partRef, ModelObjectDeletePolicy.REFLECT_TO_CHILDREN));
+        assertEquals(ModelObjectOperationException.Code.INVALID_REQUEST, partFailure.code());
+
+        final ModelObjectOperationException meshFailure = assertThrows(
+                ModelObjectOperationException.class,
+                () -> service.delete(meshRef, ModelObjectDeletePolicy.REFLECT_TO_CHILDREN));
+        assertEquals(ModelObjectOperationException.Code.INVALID_REQUEST, meshFailure.code());
+
+        service.delete(warpRef, ModelObjectDeletePolicy.REFLECT_TO_CHILDREN);
+        assertTrue(warp.reflectedOnDelete);
+        assertFalse(model.contains(warpRef));
+
+        service.delete(rotationRef, ModelObjectDeletePolicy.REFLECT_TO_CHILDREN);
+        assertTrue(rotation.reflectedOnDelete);
+        assertFalse(model.contains(rotationRef));
     }
 
     @Test
@@ -355,7 +394,7 @@ final class RuntimeModelObjectServiceTest {
         }
 
         MutableWarp addWarp(final String id, final String name, final MutablePart parent, final WarpGrid grid) {
-            final MutableWarp value = new MutableWarp(id, name, parent, grid);
+            final MutableWarp value = new MutableWarp(id, name, parent, grid, this);
             deformers.values.add(value);
             warps.values.add(value);
             return value;
@@ -363,7 +402,7 @@ final class RuntimeModelObjectServiceTest {
 
         MutableRotation addRotation(
                 final String id, final String name, final MutablePart parent, final RotationDeformerForm form) {
-            final MutableRotation value = new MutableRotation(id, name, parent, form);
+            final MutableRotation value = new MutableRotation(id, name, parent, form, this);
             deformers.values.add(value);
             rotations.values.add(value);
             return value;
@@ -979,11 +1018,21 @@ final class RuntimeModelObjectServiceTest {
         private String name;
         private MutablePart parentPart;
         private Deformer parentDeformer;
+        private final MutableModel owner;
+        boolean reflectedOnDelete;
 
-        MutableDeformer(final String id, final String name, final MutablePart parent) {
+        MutableDeformer(final String id, final String name, final MutablePart parent, final MutableModel owner) {
             this.id = new DeformerId(id);
             this.name = name;
             this.parentPart = parent;
+            this.owner = owner;
+        }
+
+        @Override
+        public DeformerDeleteAndReflectResult deleteAndReflectToChildren() {
+            reflectedOnDelete = true;
+            owner.deformers.remove(this);
+            return new DeformerDeleteAndReflectResult(id, List.of(), List.of());
         }
 
         @Override
@@ -1036,8 +1085,13 @@ final class RuntimeModelObjectServiceTest {
     private static final class MutableWarp extends MutableDeformer implements WarpDeformer {
         private WarpGrid grid;
 
-        MutableWarp(final String id, final String name, final MutablePart parent, final WarpGrid grid) {
-            super(id, name, parent);
+        MutableWarp(
+                final String id,
+                final String name,
+                final MutablePart parent,
+                final WarpGrid grid,
+                final MutableModel owner) {
+            super(id, name, parent, owner);
             this.grid = grid;
         }
 
@@ -1055,8 +1109,13 @@ final class RuntimeModelObjectServiceTest {
     private static final class MutableRotation extends MutableDeformer implements RotationDeformer {
         private RotationDeformerForm form;
 
-        MutableRotation(final String id, final String name, final MutablePart parent, final RotationDeformerForm form) {
-            super(id, name, parent);
+        MutableRotation(
+                final String id,
+                final String name,
+                final MutablePart parent,
+                final RotationDeformerForm form,
+                final MutableModel owner) {
+            super(id, name, parent, owner);
             this.form = form;
         }
 

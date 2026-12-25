@@ -239,7 +239,7 @@ public final class AtlasTilePageCompositor {
         if (h == null || atlas == null) {
             return null;
         }
-        final PrewarmedPage prepared = resolveAndPrewarmPage(h, atlas, edgeFill, false);
+        final PrewarmedPage prepared = resolveAndPrewarmPage(h, atlas, edgeFill, false, newPrewarmCache());
         if (prepared == null) {
             return null;
         }
@@ -262,17 +262,46 @@ public final class AtlasTilePageCompositor {
         return bakePreparedPage(atlasClass, h, page, page.edgeFill, null, allowParallelTiles);
     }
 
+    /**
+     * Creates a single-batch owner-thread deduplication cache so shared {@code CModelImage} and
+     * {@code CImageResource} instances across pages are resolved at most once.
+     *
+     * @return fresh per-batch prewarm cache
+     */
+    public static PrewarmCache newPrewarmCache() {
+        return new PrewarmCache();
+    }
+
     /** Pre-warms every model image, filtered buffer, and affine transform referenced by {@code atlas}. */
     public static Object prewarmAtlasInputs(final Class<?> atlasClass, final Object atlas, final boolean edgeFill) {
+        return prewarmAtlasInputs(atlasClass, atlas, edgeFill, null);
+    }
+
+    /**
+     * Pre-warms every model image, filtered buffer, and affine transform referenced by {@code atlas},
+     * deduplicating shared {@code CModelImage} and {@code CImageResource} resolutions via {@code cache}.
+     *
+     * @param atlasClass host {@code CTextureAtlas} class
+     * @param atlas target atlas page instance
+     * @param edgeFill whether edge fill is enabled for this page
+     * @param cache optional owner-thread cross-page deduplication cache
+     * @return opaque prewarmed page snapshot for {@link #bakePrewarmedWritableImage}, or {@code null}
+     */
+    public static Object prewarmAtlasInputs(
+            final Class<?> atlasClass, final Object atlas, final boolean edgeFill, final PrewarmCache cache) {
         final AtlasHostHandles h = ATLAS_HANDLES.get(atlasClass).orElse(null);
         if (h == null || atlas == null) {
             return null;
         }
-        return resolveAndPrewarmPage(h, atlas, edgeFill, false);
+        return resolveAndPrewarmPage(h, atlas, edgeFill, false, cache != null ? cache : newPrewarmCache());
     }
 
     private static PrewarmedPage resolveAndPrewarmPage(
-            final AtlasHostHandles h, final Object atlas, final boolean edgeFill, final boolean applyEdgeFillNow) {
+            final AtlasHostHandles h,
+            final Object atlas,
+            final boolean edgeFill,
+            final boolean applyEdgeFillNow,
+            final PrewarmCache cache) {
         try {
             final int pageW = h.getWidth(atlas);
             final int pageH = h.getHeight(atlas);
@@ -284,7 +313,7 @@ public final class AtlasTilePageCompositor {
             final Map<BufferedImage, Boolean> visited = applyEdgeFillNow ? new IdentityHashMap<>() : null;
             int totalEntryCount = entries.size();
             for (final Object entry : entries) {
-                final TileWork work = resolveTileWork(h, textureManager, entry, pageW, pageH, edgeFill, null);
+                final TileWork work = resolveTileWork(h, textureManager, entry, pageW, pageH, edgeFill, cache);
                 if (work == null) {
                     continue;
                 }
@@ -367,7 +396,8 @@ public final class AtlasTilePageCompositor {
             }
 
             if (edgeFill) {
-                if (!DirectEdgeFillOp.tryEdgeFill(dstBi, EDGE_FILL_DISTANCE)) {
+                if (!DirectEdgeFillOp.tryEdgeFill(
+                        dstBi, EDGE_FILL_DISTANCE, allowParallelTiles && !inMultiPageWorker())) {
                     h.invokeHostEdgeFill(dstBi, EDGE_FILL_DISTANCE);
                 }
             }
@@ -390,17 +420,19 @@ public final class AtlasTilePageCompositor {
             final int pageW,
             final int pageH,
             final boolean edgeFill,
-            final Object progress)
+            final PrewarmCache cache)
             throws Throwable {
         final Object guid = h.getEntryGuid(entry);
         final Object modelImage = h.getModelImage(textureManager, guid);
         if (modelImage == null) {
             return null;
         }
-        final String modelImageName = h.getModelImageName(modelImage);
-        final Object filtered = h.getFilteredImage(modelImage);
-        final Object srcWritable = h.getResourceImage(filtered);
-        final BufferedImage srcBi = h.getJBufferedImage(srcWritable);
+        final ResolvedModelImage resolvedModel = resolveModelImage(h, modelImage, cache);
+        if (resolvedModel.filtered == null) {
+            return null;
+        }
+        final ResolvedResource resolvedResource = resolveImageResource(h, resolvedModel.filtered, cache);
+        final BufferedImage srcBi = resolvedResource.srcBi;
         if (srcBi == null) {
             return null;
         }
@@ -422,8 +454,65 @@ public final class AtlasTilePageCompositor {
         if (box.isEmpty()) {
             return null;
         }
-        return new TileWork(modelImageName, srcWritable, srcBi, cAffine, transform, box, exactGrid, downscales);
+        return new TileWork(
+                resolvedModel.name,
+                resolvedResource.srcWritable,
+                srcBi,
+                cAffine,
+                transform,
+                box,
+                exactGrid,
+                downscales);
     }
+
+    private static ResolvedModelImage resolveModelImage(
+            final AtlasHostHandles h, final Object modelImage, final PrewarmCache cache) throws Throwable {
+        if (cache != null) {
+            final ResolvedModelImage cached = cache.modelImages.get(modelImage);
+            if (cached != null) {
+                return cached;
+            }
+        }
+        final String modelImageName = h.getModelImageName(modelImage);
+        final Object filtered = h.getFilteredImage(modelImage);
+        final ResolvedModelImage resolved = new ResolvedModelImage(modelImageName, filtered);
+        if (cache != null) {
+            cache.modelImages.put(modelImage, resolved);
+        }
+        return resolved;
+    }
+
+    private static ResolvedResource resolveImageResource(
+            final AtlasHostHandles h, final Object filtered, final PrewarmCache cache) throws Throwable {
+        if (cache != null) {
+            final ResolvedResource cached = cache.imageResources.get(filtered);
+            if (cached != null) {
+                return cached;
+            }
+        }
+        final Object srcWritable = h.getResourceImage(filtered);
+        final BufferedImage srcBi = h.getJBufferedImage(srcWritable);
+        final ResolvedResource resolved = new ResolvedResource(srcWritable, srcBi);
+        if (cache != null) {
+            cache.imageResources.put(filtered, resolved);
+        }
+        return resolved;
+    }
+
+    /**
+     * Owner-thread deduplication cache for a single multi-page prewarm batch, ensuring shared
+     * {@code CModelImage} and {@code CImageResource} instances resolve at most once across pages.
+     */
+    public static final class PrewarmCache {
+        private final IdentityHashMap<Object, ResolvedModelImage> modelImages = new IdentityHashMap<>();
+        private final IdentityHashMap<Object, ResolvedResource> imageResources = new IdentityHashMap<>();
+
+        private PrewarmCache() {}
+    }
+
+    private record ResolvedModelImage(String name, Object filtered) {}
+
+    private record ResolvedResource(Object srcWritable, BufferedImage srcBi) {}
 
     private static void prefillEdgeFillSources(
             final AtlasHostHandles h, final Map<BufferedImage, Boolean> edgeFilledSources, final boolean allowParallel)
@@ -433,7 +522,7 @@ public final class AtlasTilePageCompositor {
             return;
         }
         if (!allowParallel || inMultiPageWorker() || sourceCount <= 1) {
-            final boolean allowInternalParallel = !inMultiPageWorker();
+            final boolean allowInternalParallel = allowParallel && !inMultiPageWorker();
             for (final BufferedImage srcBi : edgeFilledSources.keySet()) {
                 prefillSingleSource(h, srcBi, allowInternalParallel);
             }

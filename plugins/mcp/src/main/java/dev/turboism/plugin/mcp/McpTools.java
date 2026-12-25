@@ -298,7 +298,10 @@ final class McpTools {
                                                 "policy",
                                                 enumSchema(
                                                         "Reference handling policy.",
-                                                        List.of("reject_referenced", "cascade")))),
+                                                        List.of(
+                                                                "reject_referenced",
+                                                                "cascade",
+                                                                "reflect_to_children")))),
                                 List.of("kind", "id")),
                         Map.of("readOnlyHint", false, "destructiveHint", true, "idempotentHint", true)));
     }
@@ -1084,7 +1087,10 @@ final class McpTools {
                 .map(value -> switch (value) {
                     case "reject_referenced" -> ModelObjectDeletePolicy.REJECT_REFERENCED;
                     case "cascade" -> ModelObjectDeletePolicy.CASCADE;
-                    default -> throw new ToolInputException("policy must be reject_referenced or cascade");
+                    case "reflect_to_children" -> ModelObjectDeletePolicy.REFLECT_TO_CHILDREN;
+                    default ->
+                        throw new ToolInputException(
+                                "policy must be reject_referenced, cascade, or reflect_to_children");
                 })
                 .orElse(ModelObjectDeletePolicy.REJECT_REFERENCED);
         if (target.kind() == ModelObjectKind.ALIAS) {
@@ -1109,11 +1115,17 @@ final class McpTools {
         } else {
             service.delete(target, policy);
         }
+        final String policyName =
+                switch (policy) {
+                    case CASCADE -> "cascade";
+                    case REFLECT_TO_CHILDREN -> "reflect_to_children";
+                    case REJECT_REFERENCED -> "reject_referenced";
+                };
         return linked(
                 entry("ok", true),
                 entry("deleted", true),
                 entry("target", reference(target)),
-                entry("policy", policy == ModelObjectDeletePolicy.CASCADE ? "cascade" : "reject_referenced"));
+                entry("policy", policyName));
     }
 
     Map<String, Object> callOnUi(final String name, final Map<String, Object> arguments) {

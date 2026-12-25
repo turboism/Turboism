@@ -591,7 +591,10 @@ final class McpProductionDomainCatalog {
                                         entry("expectedState", state),
                                         entry("kind", deleteKindSchema()),
                                         entry("id", stringSchema()),
-                                        entry("policy", enumSchema(List.of("reject_referenced", "cascade"))),
+                                        entry(
+                                                "policy",
+                                                enumSchema(List.of(
+                                                        "reject_referenced", "cascade", "reflect_to_children"))),
                                         entry("confirmDelete", booleanSchema())),
                                 List.of("operation", "expectedState", "kind", "id")))));
     }
@@ -611,7 +614,7 @@ final class McpProductionDomainCatalog {
                         entry("kind", readKindSchema()),
                         entry("deleted", booleanSchema()),
                         entry("target", referenceSchema()),
-                        entry("policy", enumSchema(List.of("reject_referenced", "cascade"))),
+                        entry("policy", enumSchema(List.of("reject_referenced", "cascade", "reflect_to_children"))),
                         entry("matchedPartCount", linked(entry("type", "integer"), entry("minimum", 0))),
                         entry("reparentedCount", linked(entry("type", "integer"), entry("minimum", 0))),
                         entry("targetParent", referenceSchema())),
@@ -634,7 +637,7 @@ final class McpProductionDomainCatalog {
                         entry("kind", readKindSchema()),
                         entry("deleted", booleanSchema()),
                         entry("target", referenceSchema()),
-                        entry("policy", enumSchema(List.of("reject_referenced", "cascade"))),
+                        entry("policy", enumSchema(List.of("reject_referenced", "cascade", "reflect_to_children"))),
                         entry("matchedPartCount", linked(entry("type", "integer"), entry("minimum", 0))),
                         entry("reparentedCount", linked(entry("type", "integer"), entry("minimum", 0))),
                         entry("targetParent", referenceSchema())),
