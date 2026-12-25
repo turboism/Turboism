@@ -235,6 +235,14 @@ final class McpSoftwarePoseEvaluator {
      */
     static ModelPoseSnapshot captureSnapshot(
             final CubismFacade cubism, final McpRenderDomain render, final Object expectedState) {
+        return captureSnapshot(cubism, render, expectedState, null);
+    }
+
+    static ModelPoseSnapshot captureSnapshot(
+            final CubismFacade cubism,
+            final McpRenderDomain render,
+            final Object expectedState,
+            final Set<String> bindingParameterIds) {
         final McpRenderDomain.Context before = render.context();
         if (expectedState != null) {
             McpRenderDomain.requireExpected(expectedState, before.state());
@@ -243,6 +251,27 @@ final class McpSoftwarePoseEvaluator {
         requireHistoryBinding(historyBefore);
 
         final CubismModel model = before.model();
+        try (CubismModel.ReadScope ignored = openReadScope(model)) {
+            return captureScopedSnapshot(cubism, render, before, historyBefore, model, bindingParameterIds);
+        }
+    }
+
+    private static CubismModel.ReadScope openReadScope(final CubismModel model) {
+        try {
+            final CubismModel.ReadScope scope = model.openReadScope();
+            return scope != null ? scope : CubismModel.ReadScope.NOOP;
+        } catch (UnsupportedOperationException unavailable) {
+            return CubismModel.ReadScope.NOOP;
+        }
+    }
+
+    private static ModelPoseSnapshot captureScopedSnapshot(
+            final CubismFacade cubism,
+            final McpRenderDomain render,
+            final McpRenderDomain.Context before,
+            final HistorySnapshot historyBefore,
+            final CubismModel model,
+            final Set<String> bindingParameterIds) {
         final List<Parameter> allParams = model.parameters().all();
         final Map<String, ParameterSpec> paramsById = new LinkedHashMap<>();
         final Map<String, String> guidToId = new HashMap<>();
@@ -260,11 +289,14 @@ final class McpSoftwarePoseEvaluator {
             final boolean repeat =
                     safeCall(param::repeat, Optional.<Boolean>empty()).orElse(false);
             List<ParameterBinding> bindings = List.of();
-            boolean bindingsKnown = true;
-            try {
-                bindings = List.copyOf(param.getParameterBindings());
-            } catch (RuntimeException unavailable) {
-                bindingsKnown = false;
+            boolean bindingsKnown = false;
+            if (bindingParameterIds == null || bindingParameterIds.contains(id)) {
+                bindingsKnown = true;
+                try {
+                    bindings = List.copyOf(param.getParameterBindings());
+                } catch (RuntimeException unavailable) {
+                    bindingsKnown = false;
+                }
             }
             final float[] keyValues = safeFloatArray(param::keyValues);
             final ParameterSpec spec = new ParameterSpec(

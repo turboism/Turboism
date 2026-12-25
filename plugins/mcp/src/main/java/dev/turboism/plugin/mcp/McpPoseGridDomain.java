@@ -229,11 +229,26 @@ final class McpPoseGridDomain {
     private CapturedScan captureSnapshot(PreparedScan prepared) {
         try {
             var snapshot = McpSoftwarePoseEvaluator.captureSnapshot(
-                    cubism, render, prepared.args().get("expectedState"));
+                    cubism, render, prepared.args().get("expectedState"), requestedBindingParameterIds(prepared));
             return new CapturedScan(prepared, snapshot, null);
         } catch (RuntimeException failure) {
             return new CapturedScan(prepared, null, failure);
         }
+    }
+
+    private static Set<String> requestedBindingParameterIds(final PreparedScan prepared) {
+        if (prepared.inspection() == null) {
+            return Set.of();
+        }
+        final Map<String, Object> args = prepared.args();
+        final Set<String> ids = new LinkedHashSet<>(2);
+        if (args.get(McpInterpolationSchemas.PARAM) instanceof String primary && !primary.isBlank()) {
+            ids.add(primary);
+        }
+        if (args.get(McpInterpolationSchemas.SECOND) instanceof String secondary && !secondary.isBlank()) {
+            ids.add(secondary);
+        }
+        return ids;
     }
 
     private Map<String, Object> computeScan(CapturedScan captured) {
