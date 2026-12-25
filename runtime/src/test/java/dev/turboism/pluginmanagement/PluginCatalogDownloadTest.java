@@ -26,7 +26,9 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -962,5 +964,92 @@ class PluginCatalogDownloadTest {
         public InputStream getInputStream() {
             return new ByteArrayInputStream(BYTES);
         }
+    }
+
+    @Test
+    void fetchCatalogReadmeFallsBackFromLocalizedVariantToEnglishAndFormats8DigitGeneration() throws Exception {
+        final List<URI> requested = new ArrayList<>();
+        final PluginCatalogClient client = client(uri -> {
+            requested.add(uri);
+            if (uri.getPath().endsWith("/README_zh.md")) {
+                return statusResponse(uri, 404, "");
+            }
+            if (uri.getPath().endsWith("/README.md")) {
+                return statusResponse(uri, 200, "# English Fallback\n\nDetails.");
+            }
+            return statusResponse(uri, 404, "");
+        });
+
+        final Optional<String> result =
+                client.fetchCatalogReadme(69L, "dev.turboism.sample", "1.2.3", Locale.SIMPLIFIED_CHINESE);
+
+        assertEquals(Optional.of("# English Fallback\n\nDetails."), result);
+        assertEquals(2, requested.size());
+        assertEquals(
+                "/api/v2/generations/00000069/readmes/dev.turboism.sample/1.2.3/README_zh.md",
+                requested.get(0).getPath());
+        assertEquals(
+                "/api/v2/generations/00000069/readmes/dev.turboism.sample/1.2.3/README.md",
+                requested.get(1).getPath());
+    }
+
+    @Test
+    void fetchCatalogReadmeReturnsLocalizedMarkdownWhenPresentAndHandlesMissingOrServerErrors() throws Exception {
+        final PluginCatalogClient localizedClient = client(uri -> {
+            if (uri.getPath().endsWith("/README_ja.md")) {
+                return statusResponse(uri, 200, "# 日本語 README");
+            }
+            return statusResponse(uri, 404, "");
+        });
+        assertEquals(
+                Optional.of("# 日本語 README"),
+                localizedClient.fetchCatalogReadme(12L, "dev.turboism.sample", "1.0.0", Locale.JAPANESE));
+
+        final PluginCatalogClient missingClient = client(uri -> statusResponse(uri, 404, ""));
+        assertTrue(missingClient
+                .fetchCatalogReadme(12L, "dev.turboism.sample", "1.0.0", Locale.KOREAN)
+                .isEmpty());
+        assertTrue(missingClient
+                .fetchCatalogReadme(0L, "dev.turboism.sample", "1.0.0", Locale.ENGLISH)
+                .isEmpty());
+
+        final PluginCatalogClient errorClient = client(uri -> statusResponse(uri, 503, "Service Unavailable"));
+        assertThrows(
+                IOException.class,
+                () -> errorClient.fetchCatalogReadme(12L, "dev.turboism.sample", "1.0.0", Locale.ENGLISH));
+        assertThrows(
+                IOException.class, () -> missingClient.fetchCatalogReadme(12L, "../escape", "1.0.0", Locale.ENGLISH));
+    }
+
+    private static HttpURLConnection statusResponse(final URI uri, final int status, final String body)
+            throws IOException {
+        final byte[] bytes = body.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        return new HttpURLConnection(uri.toURL()) {
+            @Override
+            public void connect() {}
+
+            @Override
+            public void disconnect() {}
+
+            @Override
+            public boolean usingProxy() {
+                return false;
+            }
+
+            @Override
+            public int getResponseCode() {
+                return status;
+            }
+
+            @Override
+            public InputStream getInputStream() {
+                return new ByteArrayInputStream(bytes);
+            }
+
+            @Override
+            public InputStream getErrorStream() {
+                return new ByteArrayInputStream(bytes);
+            }
+        };
     }
 }
