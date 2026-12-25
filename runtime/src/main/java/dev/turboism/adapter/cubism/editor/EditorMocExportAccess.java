@@ -71,16 +71,15 @@ public final class EditorMocExportAccess {
     private static final String MOTION_SYNC_JSON_INSTANCE =
             "cubism.editor-model.official-export.motion-sync-json-instance";
     private static final String MOTION_SYNC_JSON_FORMAT = "cubism.editor-model.official-export.motion-sync-json-format";
-    private static final String WRITABLE_IMAGE_CREATE_REDUCED =
-            EditorMocExportSelectorContract.WRITABLE_IMAGE_CREATE_REDUCED_ALIAS;
-    private static final String WRITABLE_IMAGE_FLUSH = EditorMocExportSelectorContract.WRITABLE_IMAGE_FLUSH_ALIAS;
-    private static final String EXPORT_TYPE_SDK = EditorMocExportSelectorContract.EXPORT_TYPE_SDK_ALIAS;
-    private static final String EXPORT_TYPE_NIZIMA = EditorMocExportSelectorContract.EXPORT_TYPE_NIZIMA_ALIAS;
-    private static final String MODEL_VIEWER_SETTING = EditorMocExportSelectorContract.MODEL_VIEWER_SETTING_ALIAS;
-    private static final String TRACK_CURSOR_SETTINGS = EditorMocExportSelectorContract.TRACK_CURSOR_SETTINGS_ALIAS;
-    private static final String TRACK_CURSOR_GUID = EditorMocExportSelectorContract.TRACK_CURSOR_GUID_ALIAS;
-    private static final String TRACK_CURSOR_VALUE = EditorMocExportSelectorContract.TRACK_CURSOR_VALUE_ALIAS;
-    private static final String TRACK_CURSOR_WEIGHT = EditorMocExportSelectorContract.TRACK_CURSOR_WEIGHT_ALIAS;
+    private static final String WRITABLE_IMAGE_CREATE_REDUCED = "cubism.editor-model.writable-image.create-reduced";
+    private static final String WRITABLE_IMAGE_FLUSH = "cubism.editor-model.writable-image.flush";
+    private static final String EXPORT_TYPE_SDK = "cubism.editor-model.official-export.export-type-sdk";
+    private static final String EXPORT_TYPE_NIZIMA = "cubism.editor-model.official-export.export-type-nizima";
+    private static final String MODEL_VIEWER_SETTING = "cubism.editor-model.official-export.model-viewer-setting";
+    private static final String TRACK_CURSOR_SETTINGS = "cubism.editor-model.official-export.track-cursor-settings";
+    private static final String TRACK_CURSOR_GUID = "cubism.editor-model.official-export.track-cursor-guid";
+    private static final String TRACK_CURSOR_VALUE = "cubism.editor-model.official-export.track-cursor-value";
+    private static final String TRACK_CURSOR_WEIGHT = "cubism.editor-model.official-export.track-cursor-weight";
     private static final String PARAMETER_SOURCE_SET = EditorMocExportSelectorContract.PARAMETER_SOURCE_SET_ALIAS;
     private static final String PARAMETER_SOURCE_SET_GET =
             EditorMocExportSelectorContract.PARAMETER_SOURCE_SET_GET_ALIAS;
