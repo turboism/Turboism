@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.physicsopen;
 
+import dev.turboism.adapter.cubism.optimization.OptimizationProperties;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
-import dev.turboism.adapter.cubism.optimization.drag.EditDragResponsivenessTarget;
 import dev.turboism.internal.Requirements;
 import dev.turboism.mapping.verification.CubismVersionAdapter;
 import dev.turboism.mapping.verification.CubismVersionAdapter.VersionFacts;
@@ -44,7 +44,7 @@ public record PhysicsOpenTarget(
         List<String> targetClasses) {
 
     /** Shared umbrella preference gating edit-mode acceleration features. */
-    public static final String ENABLE_PROPERTY = EditDragResponsivenessTarget.ENABLE_PROPERTY;
+    public static final String ENABLE_PROPERTY = OptimizationProperties.EDIT_DRAG_RESPONSIVENESS_ENABLE;
 
     /** Explicit validation override property isolated from the persisted launcher preference. */
     public static final String VALIDATION_PROPERTY = "turboism.validation.physicsOpen";

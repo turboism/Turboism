@@ -1,6 +1,5 @@
-package dev.turboism.adapter.cubism.optimization.export;
+package dev.turboism.adapter.cubism.optimization.atlas;
 
-import dev.turboism.adapter.cubism.optimization.atlas.AtlasPageRebuildCoordinator;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.reflect.Field;
