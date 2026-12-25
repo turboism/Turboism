@@ -315,6 +315,25 @@ public final class FastPngExporter {
      */
     static byte[] renderAndEncodePage(final BufferedImage source, final int scale, final boolean extendEdgeColor)
             throws IOException {
+        return renderAndEncodePage(source, scale, extendEdgeColor, true, false);
+    }
+
+    static byte[] renderAndEncodePage(
+            final BufferedImage source,
+            final int scale,
+            final boolean extendEdgeColor,
+            final boolean allowInnerParallelism)
+            throws IOException {
+        return renderAndEncodePage(source, scale, extendEdgeColor, allowInnerParallelism, true);
+    }
+
+    private static byte[] renderAndEncodePage(
+            final BufferedImage source,
+            final int scale,
+            final boolean extendEdgeColor,
+            final boolean allowInnerParallelism,
+            final boolean checkInterrupt)
+            throws IOException {
         final int[] srcPixels = FastPngEncoder.extractIntArgbData(source);
         if (srcPixels == null) {
             return null;
@@ -327,16 +346,28 @@ public final class FastPngExporter {
 
         if (extendEdgeColor && dstW >= MIN_EDGE_EXTEND_DIMENSION && dstH >= MIN_EDGE_EXTEND_DIMENSION) {
             final BufferedImage workingImage = new BufferedImage(dstW, dstH, BufferedImage.TYPE_INT_ARGB);
-            final int[] backing = ((DataBufferInt) workingImage.getRaster().getDataBuffer()).getData();
-            if (scale == SCALE_ONE) {
-                System.arraycopy(srcPixels, 0, backing, 0, backing.length);
-            } else {
-                DownscaleFastOp.downscaleBox(scale, srcPixels, srcW, srcH, backing, dstW, dstH, NO_PADDING);
+            try {
+                final int[] backing = ((DataBufferInt) workingImage.getRaster().getDataBuffer()).getData();
+                if (scale == SCALE_ONE) {
+                    System.arraycopy(srcPixels, 0, backing, 0, backing.length);
+                } else {
+                    DownscaleFastOp.downscaleBox(
+                            scale, srcPixels, srcW, srcH, backing, dstW, dstH, NO_PADDING, allowInnerParallelism);
+                    if (checkInterrupt && Thread.currentThread().isInterrupted()) {
+                        return null;
+                    }
+                }
+                if (!EdgeExtendFastOp.tryExtendEdgeColor(
+                        workingImage, EDGE_EXTEND_THRESHOLD, null, allowInnerParallelism)) {
+                    return null;
+                }
+                if (checkInterrupt && Thread.currentThread().isInterrupted()) {
+                    return null;
+                }
+                return FastPngEncoder.encodeArgbToBytes(backing, dstW, dstH, allowInnerParallelism, checkInterrupt);
+            } finally {
+                workingImage.flush();
             }
-            EdgeExtendFastOp.tryExtendEdgeColor(workingImage, EDGE_EXTEND_THRESHOLD, null);
-            final byte[] bytes = FastPngEncoder.encodeArgbToBytes(backing, dstW, dstH);
-            workingImage.flush();
-            return bytes;
         }
 
         // Reuse srcPixels directly as read-only input when scale == 1 to avoid a full-frame copy.
@@ -345,15 +376,22 @@ public final class FastPngExporter {
             inputPixels = srcPixels;
         } else {
             inputPixels = new int[dstW * dstH];
-            DownscaleFastOp.downscaleBox(scale, srcPixels, srcW, srcH, inputPixels, dstW, dstH, NO_PADDING);
+            DownscaleFastOp.downscaleBox(
+                    scale, srcPixels, srcW, srcH, inputPixels, dstW, dstH, NO_PADDING, allowInnerParallelism);
+            if (checkInterrupt && Thread.currentThread().isInterrupted()) {
+                return null;
+            }
         }
         if (extendEdgeColor) {
-            return FastPngEncoder.encodeArgbToBytes(inputPixels, dstW, dstH);
+            return FastPngEncoder.encodeArgbToBytes(inputPixels, dstW, dstH, allowInnerParallelism, checkInterrupt);
         }
 
         final int[] cleaned = new int[dstW * dstH];
-        EdgeCleanFastOp.cleanPixels(inputPixels, dstW, dstH, EDGE_CLEAN_RADIUS, false, cleaned);
-        return FastPngEncoder.encodeArgbToBytes(cleaned, dstW, dstH);
+        EdgeCleanFastOp.cleanPixels(inputPixels, dstW, dstH, EDGE_CLEAN_RADIUS, false, cleaned, allowInnerParallelism);
+        if (checkInterrupt && Thread.currentThread().isInterrupted()) {
+            return null;
+        }
+        return FastPngEncoder.encodeArgbToBytes(cleaned, dstW, dstH, allowInnerParallelism, checkInterrupt);
     }
 
     private static BufferedImage[] tryMatchSpeculative(
@@ -406,23 +444,58 @@ public final class FastPngExporter {
             final Object resource,
             final BufferedImage prefetchedSource,
             final int scale,
-            final boolean extendEdgeColor)
+            final boolean extendEdgeColor,
+            final boolean allowInnerParallelism)
             throws Exception {
         if (Thread.currentThread().isInterrupted()) {
             throw new InterruptedException("PNG export page decode interrupted");
         }
         final BufferedImage source =
                 prefetchedSource != null ? prefetchedSource : decodeResourceImage(handles, resource);
-        return renderAndEncodePageChecked(source, scale, extendEdgeColor);
+        return renderAndEncodePageChecked(source, scale, extendEdgeColor, allowInnerParallelism);
     }
 
     private static byte[] renderAndEncodePageChecked(
-            final BufferedImage source, final int scale, final boolean extendEdgeColor)
+            final BufferedImage source,
+            final int scale,
+            final boolean extendEdgeColor,
+            final boolean allowInnerParallelism)
             throws IOException, InterruptedException {
         if (Thread.currentThread().isInterrupted()) {
             throw new InterruptedException("PNG export page encode interrupted");
         }
-        return renderAndEncodePage(source, scale, extendEdgeColor);
+        final byte[] encoded = renderAndEncodePage(source, scale, extendEdgeColor, allowInnerParallelism, true);
+        if (Thread.currentThread().isInterrupted()) {
+            throw new InterruptedException("PNG export page encode interrupted");
+        }
+        return encoded;
+    }
+
+    private static int countDistinctPages(final BufferedImage[] sources) {
+        if (sources.length < MIN_PARALLEL_PAGES) {
+            return sources.length == 1 && sources[0] != null ? 1 : 0;
+        }
+        final IdentityHashMap<BufferedImage, Boolean> seen = new IdentityHashMap<>(sources.length);
+        for (final BufferedImage page : sources) {
+            if (page != null) {
+                seen.put(page, Boolean.TRUE);
+            }
+        }
+        return seen.size();
+    }
+
+    private static int countDistinctResources(final List<?> resources) {
+        final int size = resources.size();
+        if (size < MIN_PARALLEL_PAGES) {
+            return size == 1 && resources.get(0) != null ? 1 : 0;
+        }
+        final IdentityHashMap<Object, Boolean> seen = new IdentityHashMap<>(size);
+        for (final Object resource : resources) {
+            if (resource != null) {
+                seen.put(resource, Boolean.TRUE);
+            }
+        }
+        return seen.size();
     }
 
     private static List<Future<byte[]>> submitPages(
@@ -430,6 +503,7 @@ public final class FastPngExporter {
             final BufferedImage[] sources,
             final int scale,
             final boolean extendEdgeColor) {
+        final boolean allowInnerParallelism = countDistinctPages(sources) < MIN_PARALLEL_PAGES;
         final List<Future<byte[]>> pageFutures = new ArrayList<>(sources.length);
         final List<Future<byte[]>> submittedFutures = new ArrayList<>(sources.length);
         final IdentityHashMap<BufferedImage, Future<byte[]>> deduplicated = new IdentityHashMap<>(sources.length);
@@ -443,8 +517,8 @@ public final class FastPngExporter {
                         continue;
                     }
                 }
-                final Future<byte[]> future =
-                        executor.submit(() -> renderAndEncodePageChecked(page, scale, extendEdgeColor));
+                final Future<byte[]> future = executor.submit(
+                        () -> renderAndEncodePageChecked(page, scale, extendEdgeColor, allowInnerParallelism));
                 submittedFutures.add(future);
                 pageFutures.add(future);
                 if (page != null) {
@@ -470,12 +544,26 @@ public final class FastPngExporter {
             throws Exception {
         final int count = resources.size();
         final byte[][] pages = new byte[count][];
-        if (count < MIN_PARALLEL_PAGES) {
+        final int distinctCount = countDistinctResources(resources);
+        if (distinctCount < MIN_PARALLEL_PAGES) {
             if (Thread.interrupted()) {
                 throw new InterruptedException("PNG export interrupted");
             }
-            final BufferedImage knownSource = prefetched != null ? prefetched[0] : null;
-            pages[0] = decodeAndEncodePage(handles, resources.get(0), knownSource, scale, extendEdgeColor);
+            Object decodedResource = null;
+            byte[] decodedBytes = null;
+            for (int i = 0; i < count; i++) {
+                final Object res = resources.get(i);
+                if (res == null) {
+                    pages[i] = null;
+                } else if (res == decodedResource) {
+                    pages[i] = decodedBytes;
+                } else {
+                    final BufferedImage knownSource = prefetched != null ? prefetched[i] : null;
+                    decodedResource = res;
+                    decodedBytes = decodeAndEncodePage(handles, res, knownSource, scale, extendEdgeColor, true);
+                    pages[i] = decodedBytes;
+                }
+            }
             return pages;
         }
         final List<Future<byte[]>> pageFutures = new ArrayList<>(count);
@@ -495,8 +583,8 @@ public final class FastPngExporter {
                         continue;
                     }
                 }
-                final Future<byte[]> future =
-                        executor.submit(() -> decodeAndEncodePage(handles, res, knownSource, scale, extendEdgeColor));
+                final Future<byte[]> future = executor.submit(
+                        () -> decodeAndEncodePage(handles, res, knownSource, scale, extendEdgeColor, false));
                 submittedFutures.add(future);
                 pageFutures.add(future);
                 if (res != null) {

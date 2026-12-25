@@ -13,6 +13,7 @@ public final class DownscaleFastOp {
 
     private static final int PARALLEL_PIXEL_THRESHOLD = 262_144;
     private static final int ROW_STRIPE_SIZE = 64;
+    private static final int INTERRUPT_CHECK_ROW_MASK = 63;
     private static final int ALPHA_MAX = 255;
     private static final int BYTE_MASK = 0xFF;
     private static final int SHIFT_ALPHA = 24;
@@ -42,13 +43,44 @@ public final class DownscaleFastOp {
             final int dstWidth,
             final int dstHeight,
             final int padding) {
+        downscaleBox(scale, src, srcWidth, srcHeight, dst, dstWidth, dstHeight, padding, true);
+    }
+
+    /**
+     * Downscales packed {@code TYPE_INT_ARGB} pixels into {@code dst} with optional border padding
+     * and explicit control over inner row-band parallelism.
+     *
+     * @param scale integer downscale factor per axis
+     * @param src source ARGB pixel buffer
+     * @param srcWidth source image width
+     * @param srcHeight source image height
+     * @param dst destination ARGB pixel buffer
+     * @param dstWidth unpadded destination width
+     * @param dstHeight unpadded destination height
+     * @param padding border padding in destination pixels
+     * @param allowParallel {@code true} to allow {@code ForkJoinPool.commonPool()} band fan-out,
+     *     {@code false} to run sequentially on the calling thread
+     */
+    public static void downscaleBox(
+            final int scale,
+            final int[] src,
+            final int srcWidth,
+            final int srcHeight,
+            final int[] dst,
+            final int dstWidth,
+            final int dstHeight,
+            final int padding,
+            final boolean allowParallel) {
         Arrays.fill(dst, 0);
-        if (dstWidth <= 0 || dstHeight <= 0 || scale <= 0) {
+        if (dstWidth <= 0
+                || dstHeight <= 0
+                || scale <= 0
+                || Thread.currentThread().isInterrupted()) {
             return;
         }
         final int stride = dstWidth + padding * 2;
         final int kernelArea = scale * scale;
-        if ((long) srcWidth * srcHeight < PARALLEL_PIXEL_THRESHOLD || dstHeight < ROW_STRIPE_SIZE) {
+        if (!allowParallel || (long) srcWidth * srcHeight < PARALLEL_PIXEL_THRESHOLD || dstHeight < ROW_STRIPE_SIZE) {
             processBand(0, dstHeight, scale, kernelArea, src, srcWidth, srcHeight, dst, dstWidth, stride, padding);
             return;
         }
@@ -75,6 +107,10 @@ public final class DownscaleFastOp {
         final int maxSrcX = srcWidth - 1;
         final int maxSrcY = srcHeight - 1;
         for (int dy = yStart; dy < yEnd; dy++) {
+            if (((dy - yStart) & INTERRUPT_CHECK_ROW_MASK) == 0
+                    && Thread.currentThread().isInterrupted()) {
+                return;
+            }
             final int dstRowBase = (dy + padding) * stride + padding;
             final int sy0 = dy * scale;
             final int sy1 = Math.min(sy0 + scale - 1, maxSrcY);

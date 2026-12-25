@@ -21,10 +21,12 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.zip.Adler32;
 import java.util.zip.CRC32;
@@ -503,6 +505,141 @@ final class FastPngParallelParityTest {
                     .get();
         } finally {
             workerPool.shutdownNow();
+        }
+    }
+
+    @Test
+    void encodeArgbToBytesSequentialOverloadSkipsStripLaneMatchesPixelsAndAbortsOnInterrupt() throws Exception {
+        final Random rng = new Random(TEST_SEED + 12);
+        final int[] pixels = createPatternPixels(PARALLEL_WIDTH, PARALLEL_HEIGHT, rng);
+        final long stripTasksBefore = FastPngEncoder.stripLaneTaskCount();
+
+        final byte[] sequentialPng =
+                FastPngEncoder.encodeArgbToBytes(pixels, PARALLEL_WIDTH, PARALLEL_HEIGHT, false, true);
+        assertNotNull(sequentialPng);
+        assertEquals(
+                stripTasksBefore,
+                FastPngEncoder.stripLaneTaskCount(),
+                "encodeArgbToBytes with allowParallelStrips=false must not submit tasks to STRIP_LANE");
+        assertChunkChecksumsMatchSinglePass(sequentialPng);
+        final BufferedImage decoded = ImageIO.read(new ByteArrayInputStream(sequentialPng));
+        assertNotNull(decoded);
+        assertArrayEquals(
+                pixels,
+                decoded.getRGB(0, 0, PARALLEL_WIDTH, PARALLEL_HEIGHT, null, 0, PARALLEL_WIDTH),
+                "Sequential ARGB byte encoding must preserve exact decoded pixel parity");
+
+        final ExecutorService workerPool = Executors.newSingleThreadExecutor();
+        try {
+            workerPool
+                    .submit(() -> {
+                        Thread.currentThread().interrupt();
+                        final byte[] aborted =
+                                FastPngEncoder.encodeArgbToBytes(pixels, PARALLEL_WIDTH, PARALLEL_HEIGHT, false, true);
+                        assertNull(aborted, "Interrupted sequential ARGB encode must return null");
+                        assertTrue(
+                                Thread.currentThread().isInterrupted(),
+                                "Cooperative interrupt check must preserve thread interrupt flag");
+                        assertTrue(
+                                FastPngEncoder.pooledZlibDeflaterCount() >= 1,
+                                "Aborted sequential ARGB encode must return Zlib Deflater to pool");
+                        assertTrue(Thread.interrupted());
+                        return null;
+                    })
+                    .get();
+        } finally {
+            workerPool.shutdownNow();
+        }
+    }
+
+    @Test
+    void compressStripAbortsWithinBoundedRowsOnInterruptAndReleasesRawDeflater() throws Exception {
+        final int width = 256;
+        final int stripRows = 512;
+        final int height = stripRows * 2;
+        final int rowBytes = 1 + width * 4;
+
+        // 1. Inline single-strip cooperative interrupt check mid-strip.
+        final AtomicInteger inlineRowsEncoded = new AtomicInteger();
+        final ExecutorService inlineWorker = Executors.newSingleThreadExecutor();
+        try {
+            inlineWorker
+                    .submit(() -> {
+                        final byte[] aborted = FastPngEncoder.encodeParallelWithRowEncoder(
+                                width,
+                                stripRows,
+                                (y, row) -> {
+                                    Arrays.fill(row, 0, rowBytes, (byte) y);
+                                    inlineRowsEncoded.incrementAndGet();
+                                    if (y == 10) {
+                                        Thread.currentThread().interrupt();
+                                    }
+                                },
+                                stripRows,
+                                true);
+                        assertNull(aborted, "Interrupted inline compressStrip must abort and return null");
+                        assertTrue(
+                                Thread.currentThread().isInterrupted(),
+                                "Interrupted inline compressStrip must preserve interrupt flag");
+                        assertTrue(
+                                inlineRowsEncoded.get() <= 64,
+                                "compressStrip must abort at the next 64-row checkpoint, encoded="
+                                        + inlineRowsEncoded.get());
+                        assertTrue(
+                                FastPngEncoder.pooledRawDeflaterCount() >= 1,
+                                "Aborted inline compressStrip must return Raw Deflater to pool");
+                        assertTrue(Thread.interrupted());
+                        return null;
+                    })
+                    .get();
+        } finally {
+            inlineWorker.shutdownNow();
+        }
+
+        // 2. STRIP_LANE cancellation via future.cancel(true) interrupts running strip workers promptly.
+        final CountDownLatch stripEntered = new CountDownLatch(1);
+        final CountDownLatch allowStripProgress = new CountDownLatch(1);
+        final AtomicInteger laneRowsEncoded = new AtomicInteger();
+        final ExecutorService callerPool = Executors.newSingleThreadExecutor();
+        try {
+            final Future<byte[]> encodeFuture = callerPool.submit(() -> FastPngEncoder.encodeParallelWithRowEncoder(
+                    width,
+                    height,
+                    (y, row) -> {
+                        Arrays.fill(row, 0, rowBytes, (byte) y);
+                        laneRowsEncoded.incrementAndGet();
+                        if (y == 0) {
+                            stripEntered.countDown();
+                            try {
+                                allowStripProgress.await(5, TimeUnit.SECONDS);
+                            } catch (InterruptedException interrupted) {
+                                Thread.currentThread().interrupt();
+                            }
+                        }
+                    },
+                    stripRows,
+                    true));
+            assertTrue(stripEntered.await(5, TimeUnit.SECONDS), "Strip worker must start encoding");
+            assertTrue(encodeFuture.cancel(true), "Outer encode future must be cancellable");
+            allowStripProgress.countDown();
+            assertTrue(encodeFuture.isCancelled());
+            assertTrue(
+                    laneRowsEncoded.get() < height,
+                    "Cancelled strip workers must abort early rather than encoding all rows: " + laneRowsEncoded.get());
+            assertTrue(
+                    FastPngEncoder.pooledRawDeflaterCount() >= 1,
+                    "Cancelled strip workers must release Raw Deflaters back to pool");
+
+            // Verify subsequent parallel encode still produces bit-identical output after cancellation.
+            final Random rng = new Random(TEST_SEED + 13);
+            final int[] pixels = createPatternPixels(PARALLEL_WIDTH, PARALLEL_HEIGHT, rng);
+            final byte[] recovered = FastPngEncoder.encodeArgbToBytes(pixels, PARALLEL_WIDTH, PARALLEL_HEIGHT);
+            final BufferedImage decoded = ImageIO.read(new ByteArrayInputStream(recovered));
+            assertNotNull(decoded);
+            assertArrayEquals(pixels, decoded.getRGB(0, 0, PARALLEL_WIDTH, PARALLEL_HEIGHT, null, 0, PARALLEL_WIDTH));
+        } finally {
+            allowStripProgress.countDown();
+            callerPool.shutdownNow();
         }
     }
 

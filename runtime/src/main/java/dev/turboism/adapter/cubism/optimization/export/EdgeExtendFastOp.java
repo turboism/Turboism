@@ -30,6 +30,7 @@ public final class EdgeExtendFastOp {
     private static final int PERCENT_SCALE = 100;
     private static final int PARALLEL_PIXEL_THRESHOLD = 65_536;
     private static final int PARALLEL_CHUNK_SIZE = 64;
+    private static final int INTERRUPT_CHECK_ROW_MASK = 63;
     private static final int COL_STRIP_WIDTH = 512;
 
     private static final String MSG_READ_PIXELS = "read pixels.";
@@ -54,6 +55,22 @@ public final class EdgeExtendFastOp {
      */
     public static boolean tryExtendEdgeColor(
             final BufferedImage image, final int alphaThreshold, final Object progress) {
+        return tryExtendEdgeColor(image, alphaThreshold, progress, true);
+    }
+
+    /**
+     * Extends opaque edge RGB colors into transparent regions for {@code TYPE_INT_ARGB} images
+     * with explicit control over inner parallelism.
+     *
+     * @param image target buffered image modified in place
+     * @param alphaThreshold minimum alpha threshold exclusive to act as a seed pixel
+     * @param progress optional Kotlin {@code Function2<Integer, String, Unit>} callback
+     * @param allowParallel {@code true} to allow {@code ForkJoinPool.commonPool()} fan-out,
+     *     {@code false} to run sequentially on the calling thread
+     * @return {@code true} if handled directly, {@code false} if fallback is needed or interrupted
+     */
+    public static boolean tryExtendEdgeColor(
+            final BufferedImage image, final int alphaThreshold, final Object progress, final boolean allowParallel) {
         if (image == null) {
             return false;
         }
@@ -77,7 +94,7 @@ public final class EdgeExtendFastOp {
         }
         final int[] pixels = intBuf.getData();
         final int pixelCount = width * height;
-        if (pixels.length < pixelCount) {
+        if (pixels.length < pixelCount || Thread.currentThread().isInterrupted()) {
             return false;
         }
 
@@ -91,25 +108,45 @@ public final class EdgeExtendFastOp {
         final int strips = (width + COL_STRIP_WIDTH - 1) / COL_STRIP_WIDTH;
         final boolean[] colStripIncomplete = new boolean[strips];
         Arrays.fill(colStripIncomplete, true);
-        prepareWorkingPixels(pixels, origAlpha, rowIncomplete, width, height, alphaThreshold);
+        prepareWorkingPixels(pixels, origAlpha, rowIncomplete, width, height, alphaThreshold, allowParallel);
+        if (Thread.currentThread().isInterrupted()) {
+            return false;
+        }
 
         final int steps = (int) (Math.log(Math.max(width, height)) / Math.log(STEP_GROWTH_BASE));
         double stepFloat = 1.0d;
         for (int step = 0; step < steps; step++) {
+            if (Thread.currentThread().isInterrupted()) {
+                return false;
+            }
             final int maxDist = (int) stepFloat;
             if (progress != null) {
                 reportProgress(progress, (step * PERCENT_SCALE) / steps, MSG_SPREAD_PREFIX + maxDist);
             }
             final int writeAlpha = step + STEP_ALPHA_OFFSET;
             if (!runPropagationPass(
-                    pixels, dist, rowIncomplete, colStripIncomplete, width, height, maxDist, writeAlpha)) {
+                    pixels,
+                    dist,
+                    rowIncomplete,
+                    colStripIncomplete,
+                    width,
+                    height,
+                    maxDist,
+                    writeAlpha,
+                    allowParallel)) {
                 break;
             }
             stepFloat *= STEP_GROWTH_BASE;
         }
+        if (Thread.currentThread().isInterrupted()) {
+            return false;
+        }
 
         reportProgress(progress, PERCENT_SCALE, MSG_RESTORE_ALPHA);
-        restoreAlpha(pixels, origAlpha, width, height);
+        restoreAlpha(pixels, origAlpha, width, height, allowParallel);
+        if (Thread.currentThread().isInterrupted()) {
+            return false;
+        }
         reportProgress(progress, PERCENT_SCALE, MSG_WRITE_PIXELS);
         image.flush();
         reportProgress(progress, PERCENT_SCALE, MSG_COMPLETE);
@@ -122,8 +159,9 @@ public final class EdgeExtendFastOp {
             final boolean[] rowIncomplete,
             final int width,
             final int height,
-            final int alphaThreshold) {
-        if ((long) width * height < PARALLEL_PIXEL_THRESHOLD) {
+            final int alphaThreshold,
+            final boolean allowParallel) {
+        if (!allowParallel || (long) width * height < PARALLEL_PIXEL_THRESHOLD) {
             prepareWorkingRowRange(pixels, origAlpha, rowIncomplete, width, 0, height, alphaThreshold);
             return;
         }
@@ -144,6 +182,10 @@ public final class EdgeExtendFastOp {
             final int yEnd,
             final int alphaThreshold) {
         for (int y = yStart; y < yEnd; y++) {
+            if (((y - yStart) & INTERRUPT_CHECK_ROW_MASK) == 0
+                    && Thread.currentThread().isInterrupted()) {
+                return;
+            }
             final int rowBase = y * width;
             boolean hasZero = false;
             for (int x = 0; x < width; x++) {
@@ -165,11 +207,24 @@ public final class EdgeExtendFastOp {
         }
     }
 
-    private static void restoreAlpha(final int[] pixels, final byte[] origAlpha, final int width, final int height) {
+    private static void restoreAlpha(
+            final int[] pixels,
+            final byte[] origAlpha,
+            final int width,
+            final int height,
+            final boolean allowParallel) {
         final int pixelCount = width * height;
-        if (pixelCount < PARALLEL_PIXEL_THRESHOLD) {
-            for (int i = 0; i < pixelCount; i++) {
-                pixels[i] = ((origAlpha[i] & BYTE_MASK) << SHIFT_ALPHA) | (pixels[i] & RGB_MASK);
+        if (!allowParallel || pixelCount < PARALLEL_PIXEL_THRESHOLD) {
+            for (int y = 0; y < height; y++) {
+                if ((y & INTERRUPT_CHECK_ROW_MASK) == 0
+                        && Thread.currentThread().isInterrupted()) {
+                    return;
+                }
+                final int start = y * width;
+                final int end = start + width;
+                for (int i = start; i < end; i++) {
+                    pixels[i] = ((origAlpha[i] & BYTE_MASK) << SHIFT_ALPHA) | (pixels[i] & RGB_MASK);
+                }
             }
             return;
         }
@@ -191,18 +246,47 @@ public final class EdgeExtendFastOp {
             final int width,
             final int height,
             final int maxDist,
-            final int writeAlpha) {
+            final int writeAlpha,
+            final boolean allowParallel) {
         final boolean rowChanged;
         final boolean colChanged;
-        if ((long) width * height < PARALLEL_PIXEL_THRESHOLD) {
+        if (!allowParallel || (long) width * height < PARALLEL_PIXEL_THRESHOLD) {
             rowChanged = sweepRowRange(0, height, pixels, dist, rowIncomplete, width, maxDist, writeAlpha);
-            colChanged =
-                    sweepColRange(0, width, 0, pixels, dist, colStripIncomplete, width, height, maxDist, writeAlpha);
+            if (Thread.currentThread().isInterrupted()) {
+                return false;
+            }
+            colChanged = sequentialSweepCols(pixels, dist, colStripIncomplete, width, height, maxDist, writeAlpha);
         } else {
             rowChanged = parallelSweepRows(pixels, dist, rowIncomplete, width, height, maxDist, writeAlpha);
+            if (Thread.currentThread().isInterrupted()) {
+                return false;
+            }
             colChanged = parallelSweepCols(pixels, dist, colStripIncomplete, width, height, maxDist, writeAlpha);
         }
         return rowChanged || colChanged;
+    }
+
+    private static boolean sequentialSweepCols(
+            final int[] pixels,
+            final short[] dist,
+            final boolean[] colStripIncomplete,
+            final int width,
+            final int height,
+            final int maxDist,
+            final int writeAlpha) {
+        final int strips = colStripIncomplete.length;
+        boolean changed = false;
+        for (int strip = 0; strip < strips; strip++) {
+            if (Thread.currentThread().isInterrupted()) {
+                return false;
+            }
+            final int x0 = strip * COL_STRIP_WIDTH;
+            final int x1 = Math.min(width, x0 + COL_STRIP_WIDTH);
+            if (sweepColRange(x0, x1, strip, pixels, dist, colStripIncomplete, width, height, maxDist, writeAlpha)) {
+                changed = true;
+            }
+        }
+        return changed;
     }
 
     private static boolean parallelSweepRows(
@@ -274,6 +358,10 @@ public final class EdgeExtendFastOp {
         boolean changed = false;
         final int writeMask = writeAlpha << SHIFT_ALPHA;
         for (int y = yStart; y < yEnd; y++) {
+            if (((y - yStart) & INTERRUPT_CHECK_ROW_MASK) == 0
+                    && Thread.currentThread().isInterrupted()) {
+                return false;
+            }
             if (!rowIncomplete[y]) {
                 continue;
             }
@@ -359,6 +447,9 @@ public final class EdgeExtendFastOp {
 
         // Sweep rows sequentially inside each column strip to avoid power-of-2 L1 cache-set thrashing.
         for (int y = 0; y < height; y++) {
+            if ((y & INTERRUPT_CHECK_ROW_MASK) == 0 && Thread.currentThread().isInterrupted()) {
+                return false;
+            }
             final int rowBase = y * width + xStart;
             for (int i = 0; i < stripWidth; i++) {
                 final int idx = rowBase + i;
@@ -384,6 +475,9 @@ public final class EdgeExtendFastOp {
         Arrays.fill(seedY, -1);
         boolean stillHasZero = false;
         for (int y = height - 1; y >= 0; y--) {
+            if ((y & INTERRUPT_CHECK_ROW_MASK) == 0 && Thread.currentThread().isInterrupted()) {
+                return false;
+            }
             final int rowBase = y * width + xStart;
             for (int i = 0; i < stripWidth; i++) {
                 final int idx = rowBase + i;

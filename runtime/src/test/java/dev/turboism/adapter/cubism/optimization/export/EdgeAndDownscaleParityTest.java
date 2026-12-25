@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.optimization.export;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.image.BufferedImage;
@@ -226,6 +227,81 @@ final class EdgeAndDownscaleParityTest {
                     }
                 }
             }
+        }
+    }
+
+    @Test
+    void sequentialModeMatchesParallelModeBitForBitAboveParallelThreshold() {
+        final Random random = new Random(TEST_SEED + 10);
+
+        // 1. DownscaleFastOp above PARALLEL_PIXEL_THRESHOLD (512x512 = 262,144 pixels)
+        final int dsWidth = 512;
+        final int dsHeight = 512;
+        final int[] dsSrc = new int[dsWidth * dsHeight];
+        for (int i = ZERO; i < dsSrc.length; i++) {
+            dsSrc[i] = random.nextInt();
+        }
+        final int dsDstW = dsWidth / 2;
+        final int dsDstH = dsHeight / 2;
+        final int[] dsParallel = new int[(dsDstW + 2) * (dsDstH + 2)];
+        final int[] dsSequential = new int[(dsDstW + 2) * (dsDstH + 2)];
+        DownscaleFastOp.downscaleBox(2, dsSrc, dsWidth, dsHeight, dsParallel, dsDstW, dsDstH, 1, true);
+        DownscaleFastOp.downscaleBox(2, dsSrc, dsWidth, dsHeight, dsSequential, dsDstW, dsDstH, 1, false);
+        assertArrayEquals(dsParallel, dsSequential, "DownscaleFastOp sequential mode must match parallel mode");
+
+        // 2. EdgeExtendFastOp above PARALLEL_PIXEL_THRESHOLD (320x256 = 81,920 pixels)
+        final BufferedImage extendBase = createRandomArgbImage(320, 256, random);
+        final BufferedImage extendParallel = copyArgb(extendBase);
+        final BufferedImage extendSequential = copyArgb(extendBase);
+        assertTrue(EdgeExtendFastOp.tryExtendEdgeColor(extendParallel, 8, null, true));
+        assertTrue(EdgeExtendFastOp.tryExtendEdgeColor(extendSequential, 8, null, false));
+        assertArrayEquals(
+                pixelsOf(extendParallel),
+                pixelsOf(extendSequential),
+                "EdgeExtendFastOp sequential mode must match parallel mode");
+
+        // 3. EdgeCleanFastOp above PARALLEL_PIXEL_THRESHOLD (320x260 = 83,200 pixels)
+        final BufferedImage cleanBase = createSparseAtlasImage(320, 260, random);
+        final int[] cleanSrc = pixelsOf(cleanBase);
+        for (final boolean greyFill : new boolean[] {false, true}) {
+            final int[] cleanParallel = new int[cleanSrc.length];
+            final int[] cleanSequential = new int[cleanSrc.length];
+            EdgeCleanFastOp.cleanPixels(cleanSrc, 320, 260, 3, greyFill, cleanParallel, true);
+            EdgeCleanFastOp.cleanPixels(cleanSrc, 320, 260, 3, greyFill, cleanSequential, false);
+            assertArrayEquals(
+                    cleanParallel,
+                    cleanSequential,
+                    "EdgeCleanFastOp sequential mode must match parallel mode for greyFill=" + greyFill);
+        }
+    }
+
+    @Test
+    void sequentialOpsAbortEarlyWhenThreadInterrupted() {
+        final Random random = new Random(TEST_SEED + 11);
+        final int width = 320;
+        final int height = 260;
+        final BufferedImage base = createRandomArgbImage(width, height, random);
+        final int[] src = pixelsOf(base);
+
+        try {
+            Thread.currentThread().interrupt();
+            final int[] downscaleDst = new int[(width / 2) * (height / 2)];
+            DownscaleFastOp.downscaleBox(2, src, width, height, downscaleDst, width / 2, height / 2, 0, false);
+            assertTrue(Thread.currentThread().isInterrupted(), "downscaleBox must preserve interrupt flag");
+            assertArrayEquals(new int[downscaleDst.length], downscaleDst, "Interrupted downscaleBox must abort early");
+
+            final BufferedImage extendImg = copyArgb(base);
+            assertFalse(
+                    EdgeExtendFastOp.tryExtendEdgeColor(extendImg, 8, null, false),
+                    "Interrupted tryExtendEdgeColor must return false");
+            assertTrue(Thread.currentThread().isInterrupted(), "tryExtendEdgeColor must preserve interrupt flag");
+
+            final int[] cleanOut = new int[src.length];
+            EdgeCleanFastOp.cleanPixels(src, width, height, 3, false, cleanOut, false);
+            assertTrue(Thread.currentThread().isInterrupted(), "cleanPixels must preserve interrupt flag");
+            assertArrayEquals(new int[cleanOut.length], cleanOut, "Interrupted cleanPixels must abort early");
+        } finally {
+            Thread.interrupted();
         }
     }
 
