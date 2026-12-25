@@ -452,7 +452,7 @@ final class McpAnimationSchemas {
         input.put(
                 "conflictPolicy",
                 Map.of("enum", List.of("SKIP_DUPLICATE_PARAMETERS", "OVERWRITE_SAME_TITLE", "APPEND_COPY")));
-        var success = writeSuccessSchema();
+        var success = bookmarkWriteSuccessSchema();
         return Map.of(
                 "name",
                 McpAnimationDomain.BOOKMARK_WRITE,
@@ -461,11 +461,28 @@ final class McpAnimationSchemas {
                 "description",
                 "Creates, renames, re-parameterises, moves, or deletes Animator parameter bookmarks and carrier tracks, and copies bookmarks between model tracks without the native label copy dialog. Every call is one native Undo step.",
                 "inputSchema",
-                object(input, List.of("operationId", "action", "trackGuid")),
+                object(input, List.of("operationId", "action")),
                 "outputSchema",
                 oneOfSuccessOrError(success),
                 "annotations",
                 annotations(false, false, true));
+    }
+
+    private static Map<String, Object> bookmarkWriteSuccessSchema() {
+        var target = new LinkedHashMap<String, Object>();
+        target.put("trackGuid", text(256));
+        target.put("copiedTitles", Map.of("type", "array", "items", text(256)));
+        target.put("skippedReasons", Map.of("type", "array", "items", text(256)));
+        target.put("missingParameters", Map.of("type", "array", "items", text(256)));
+        var success = new LinkedHashMap<String, Object>();
+        success.put("ok", Map.of("const", true));
+        success.put("operationId", text(128));
+        success.put("action", text(64));
+        success.put("affectedCount", nullable(integer(0, Integer.MAX_VALUE)));
+        success.put("createdGuid", nullable(text(256)));
+        success.put("skippedCount", integer(0, Integer.MAX_VALUE));
+        success.put("targets", Map.of("type", "array", "items", object(target)));
+        return object(success, List.of("ok", "operationId", "action"));
     }
 
     private static Map<String, Object> bookmarkTrackSchema() {

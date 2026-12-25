@@ -446,6 +446,10 @@ public final class NativeAnimationParameterBookmarkService implements AnimationP
             final Object carrierTrackSet = requireCarrierTrackSet(sceneSource);
             final List<Object> sorted =
                     list(call(carrierTrackSet, AnimationParameterBookmarkMember.CARRIER_SORTED_TRACKS_GETTER));
+            if (indexOfGuid(sorted, rawGuid) < 0) {
+                throw new IllegalArgumentException("Track '" + trackGuid
+                        + "' is not registered in the scene's parameter bookmark carrier tracks.");
+            }
             requireElementIndex(sorted.size(), toIndex, "Carrier track", trackGuid);
             final Object anchor = sorted.get(toIndex);
             write(
@@ -453,7 +457,7 @@ public final class NativeAnimationParameterBookmarkService implements AnimationP
                     List.of(carrierTrackSet),
                     UNDO_LABEL_PREFIX + "Reorder Parameter Bookmark Track",
                     () -> {
-                        if (anchor != rawGuid) {
+                        if (!sameGuid(anchor, rawGuid)) {
                             call(
                                     carrierTrackSet,
                                     AnimationParameterBookmarkMember.CARRIER_TRACK_CHANGE_ORDER_METHOD,
@@ -505,20 +509,52 @@ public final class NativeAnimationParameterBookmarkService implements AnimationP
                 requireLabelHandler(targetTrack);
                 targets.add(new Object[] {targetGuid, targetTrackGuid, targetTrack});
             }
+            final List<Object> undoTargets = new ArrayList<>();
+            final Set<Object> seenTargets = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+            for (final Object[] target : targets) {
+                for (final Object undoTarget : undoableTargets(sceneSource, target[2])) {
+                    if (seenTargets.add(undoTarget)) {
+                        undoTargets.add(undoTarget);
+                    }
+                }
+            }
             final List<ParameterBookmarkCopyTarget> results = new ArrayList<>();
+            final List<Object[]> appendedByTarget = new ArrayList<>();
+            write(
+                    sceneDocument,
+                    undoTargets,
+                    UNDO_LABEL_PREFIX + "Copy Parameter Bookmarks",
+                    () -> {
+                        results.clear();
+                        appendedByTarget.clear();
+                        for (final Object[] target : targets) {
+                            final List<Object> appended = new ArrayList<>();
+                            final ParameterBookmarkCopyTarget result = copyToTrack(
+                                    carrierTrackSet,
+                                    target[0],
+                                    (String) target[1],
+                                    target[2],
+                                    selected,
+                                    request.conflictPolicy(),
+                                    appended);
+                            results.add(result);
+                            appendedByTarget.add(new Object[] {target[0], target[2], appended});
+                        }
+                    },
+                    () -> {
+                        for (final Object[] entry : appendedByTarget) {
+                            @SuppressWarnings("unchecked")
+                            final List<Object> appended = (List<Object>) entry[2];
+                            if (!labelObjects(carrierTrackSet, entry[1], entry[0])
+                                    .containsAll(appended)) {
+                                return false;
+                            }
+                        }
+                        return true;
+                    });
             int copiedCount = 0;
             int skippedCount = 0;
-            for (final Object[] target : targets) {
-                final ParameterBookmarkCopyTarget result = copyToTrack(
-                        sceneDocument,
-                        sceneSource,
-                        carrierTrackSet,
-                        target[0],
-                        (String) target[1],
-                        target[2],
-                        selected,
-                        request.conflictPolicy());
-                results.add(result);
+            for (final ParameterBookmarkCopyTarget result : results) {
                 copiedCount += result.copiedTitles().size();
                 skippedCount += result.skippedReasons().size();
             }
@@ -527,77 +563,68 @@ public final class NativeAnimationParameterBookmarkService implements AnimationP
     }
 
     private ParameterBookmarkCopyTarget copyToTrack(
-            final Object sceneDocument,
-            final Object sceneSource,
             final Object carrierTrackSet,
             final Object targetGuid,
             final String targetTrackGuid,
             final Object targetTrack,
             final List<Object> sourceLabels,
-            final ParameterBookmarkConflictPolicy policy) {
+            final ParameterBookmarkConflictPolicy policy,
+            final List<Object> appended) {
         final Set<String> modelParameterIds = modelParameterIds(targetTrack);
         final List<String> copiedTitles = new ArrayList<>();
         final List<String> skippedReasons = new ArrayList<>();
         final Set<String> missingParameters = new LinkedHashSet<>();
-        final List<Object> appended = new ArrayList<>();
-        write(
-                sceneDocument,
-                undoableTargets(sceneSource, targetTrack),
-                UNDO_LABEL_PREFIX + "Copy Parameter Bookmarks",
-                () -> {
-                    ensureCarrierTrack(carrierTrackSet, targetGuid);
-                    final Object labelSet = ensureLabelSet(targetTrack);
-                    final List<Object> existing = labelObjects(carrierTrackSet, targetTrack, targetGuid);
-                    for (final Object sourceLabel : sourceLabels) {
-                        final Object copy = call(
-                                sourceLabel, AnimationParameterBookmarkMember.LABEL_DEEP_COPY_METHOD, (Object) null);
-                        if (copy == null) {
-                            throw new IllegalStateException("Cubism returned no copied parameter bookmark.");
-                        }
-                        call(copy, AnimationParameterBookmarkMember.LABEL_OWNER_TRACK_SETTER, targetGuid);
-                        final String title = text(call(copy, AnimationParameterBookmarkMember.LABEL_TITLE_GETTER));
-                        final List<Object> retainedParameters = new ArrayList<>();
-                        for (final Object parameter :
-                                list(call(copy, AnimationParameterBookmarkMember.LABEL_PARAM_IDS_GETTER))) {
-                            if (parameter == null) {
-                                continue;
-                            }
-                            final String parameterText = idText(parameter);
-                            if (modelParameterIds.contains(parameterText)) {
-                                retainedParameters.add(host.construct(parameterIdClass, parameterText));
-                            } else {
-                                missingParameters.add(parameterText);
-                            }
-                        }
-                        call(
-                                copy,
-                                AnimationParameterBookmarkMember.LABEL_PARAM_IDS_SETTER,
-                                host.construct(parameterIdListClass, retainedParameters));
-                        if (!retainedParameters.isEmpty() && holdsSameParameters(existing, copy)) {
-                            if (policy == ParameterBookmarkConflictPolicy.SKIP_DUPLICATE_PARAMETERS) {
-                                skippedReasons.add("duplicate parameter set: " + title);
-                                continue;
-                            }
-                        }
-                        if (policy == ParameterBookmarkConflictPolicy.OVERWRITE_SAME_TITLE) {
-                            final Object sameTitle = findByTitle(existing, title);
-                            if (sameTitle != null) {
-                                call(
-                                        sameTitle,
-                                        AnimationParameterBookmarkMember.LABEL_PARAM_IDS_SETTER,
-                                        host.construct(parameterIdListClass, retainedParameters));
-                                copiedTitles.add(title);
-                                continue;
-                            }
-                        }
-                        list(call(labelSet, AnimationParameterBookmarkMember.LABEL_SET_LABELS_GETTER))
-                                .add(copy);
-                        call(carrierTrackSet, AnimationParameterBookmarkMember.CARRIER_ADD_LABEL_METHOD, copy);
-                        appended.add(copy);
-                        copiedTitles.add(title);
-                    }
-                },
-                () -> labelObjects(carrierTrackSet, targetTrack, targetGuid).containsAll(appended));
+        ensureCarrierTrack(carrierTrackSet, targetGuid);
+        final Object labelSet = ensureLabelSet(targetTrack);
+        final List<Object> existing = new ArrayList<>(labelObjects(carrierTrackSet, targetTrack, targetGuid));
+        for (final Object sourceLabel : sourceLabels) {
+            final Object copy =
+                    call(sourceLabel, AnimationParameterBookmarkMember.LABEL_DEEP_COPY_METHOD, (Object) null);
+            if (copy == null) {
+                throw new IllegalStateException("Cubism returned no copied parameter bookmark.");
+            }
+            call(copy, AnimationParameterBookmarkMember.LABEL_OWNER_TRACK_SETTER, targetGuid);
+            final String title = text(call(copy, AnimationParameterBookmarkMember.LABEL_TITLE_GETTER));
+            final List<Object> retainedParameters = new ArrayList<>();
+            for (final Object parameter : list(call(copy, AnimationParameterBookmarkMember.LABEL_PARAM_IDS_GETTER))) {
+                if (parameter == null) {
+                    continue;
+                }
+                final String parameterText = idText(parameter);
+                if (modelParameterIds.contains(parameterText)) {
+                    retainedParameters.add(host.construct(parameterIdClass, parameterText));
+                } else {
+                    missingParameters.add(parameterText);
+                }
+            }
+            call(
+                    copy,
+                    AnimationParameterBookmarkMember.LABEL_PARAM_IDS_SETTER,
+                    host.construct(parameterIdListClass, retainedParameters));
+            if (!retainedParameters.isEmpty() && holdsSameParameters(existing, copy)) {
+                if (policy == ParameterBookmarkConflictPolicy.SKIP_DUPLICATE_PARAMETERS) {
+                    skippedReasons.add("duplicate parameter set: " + title);
+                    continue;
+                }
+            }
+            if (policy == ParameterBookmarkConflictPolicy.OVERWRITE_SAME_TITLE) {
+                final Object sameTitle = findByTitle(existing, title);
+                if (sameTitle != null) {
+                    call(
+                            sameTitle,
+                            AnimationParameterBookmarkMember.LABEL_PARAM_IDS_SETTER,
+                            host.construct(parameterIdListClass, retainedParameters));
+                    copiedTitles.add(title);
+                    continue;
+                }
+            }
+            list(call(labelSet, AnimationParameterBookmarkMember.LABEL_SET_LABELS_GETTER))
+                    .add(copy);
+            call(carrierTrackSet, AnimationParameterBookmarkMember.CARRIER_ADD_LABEL_METHOD, copy);
+            existing.add(copy);
+            appended.add(copy);
+            copiedTitles.add(title);
+        }
         return new ParameterBookmarkCopyTarget(
                 targetTrackGuid, copiedTitles, skippedReasons, asParameterIds(missingParameters));
     }
@@ -677,8 +704,10 @@ public final class NativeAnimationParameterBookmarkService implements AnimationP
             if (!verifyApplied.getAsBoolean()) {
                 throw new IllegalStateException("Animator parameter bookmark postcondition failed: " + label);
             }
-            call(completePack, AnimationParameterBookmarkMember.COMPLETE_PACK_UPDATE_METHOD);
-            call(completePack, AnimationParameterBookmarkMember.COMPLETE_PACK_REPAINT_METHOD, Boolean.TRUE);
+            if (completePack != null) {
+                call(completePack, AnimationParameterBookmarkMember.COMPLETE_PACK_UPDATE_METHOD);
+                call(completePack, AnimationParameterBookmarkMember.COMPLETE_PACK_REPAINT_METHOD, Boolean.TRUE);
+            }
             call(sceneDocument, AnimationParameterBookmarkMember.SCENE_DOC_UPDATE_MODIFIED_METHOD);
             completed = true;
         } catch (Throwable failure) {
@@ -998,8 +1027,8 @@ public final class NativeAnimationParameterBookmarkService implements AnimationP
         return ids;
     }
 
-    private Set<String> parameterIds(final Object bookmark) {
-        final Set<String> ids = new LinkedHashSet<>();
+    private List<String> parameterIds(final Object bookmark) {
+        final List<String> ids = new ArrayList<>();
         for (final Object parameterId : list(call(bookmark, AnimationParameterBookmarkMember.LABEL_PARAM_IDS_GETTER))) {
             if (parameterId != null) {
                 ids.add(idText(parameterId));

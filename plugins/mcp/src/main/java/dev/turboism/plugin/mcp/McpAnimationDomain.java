@@ -1768,45 +1768,50 @@ final class McpAnimationDomain {
             final AnimationScene scene = resolveScene(document, optionalText(args.get("sceneGuid")));
             final String action = requireText(args.get("action"), "action");
             final String operationId = requireText(args.get("operationId"), "operationId");
-            final String trackGuid = requireText(args.get("trackGuid"), "trackGuid");
             final AnimationParameterBookmarkService bookmarks = cubism.animationParameterBookmarks();
             final String sceneName = scene.name();
             switch (action) {
                 case "createLabel" ->
                     bookmarks.createLabel(new AnimationParameterBookmarkService.ParameterBookmarkCreateRequest(
                             sceneName,
-                            trackGuid,
+                            requireText(args.get("trackGuid"), "trackGuid"),
                             requireString(args.get("title"), "title"),
                             parseParameterIds(args.get("paramIds")),
                             parseBookmarkPosition(args)));
                 case "renameLabel" ->
                     bookmarks.renameLabel(
                             sceneName,
-                            trackGuid,
+                            requireText(args.get("trackGuid"), "trackGuid"),
                             requireInt(args.get("labelIndex"), "labelIndex"),
                             requireString(args.get("title"), "title"));
                 case "updateParameters" ->
                     bookmarks.updateLabelParameters(
                             sceneName,
-                            trackGuid,
+                            requireText(args.get("trackGuid"), "trackGuid"),
                             requireInt(args.get("labelIndex"), "labelIndex"),
                             parseParameterIds(args.get("paramIds")));
                 case "updatePosition" ->
                     bookmarks.updateLabelPosition(
                             sceneName,
-                            trackGuid,
+                            requireText(args.get("trackGuid"), "trackGuid"),
                             requireInt(args.get("labelIndex"), "labelIndex"),
                             parseBookmarkPosition(args));
                 case "deleteLabel" ->
-                    bookmarks.deleteLabel(sceneName, trackGuid, requireInt(args.get("labelIndex"), "labelIndex"));
+                    bookmarks.deleteLabel(
+                            sceneName,
+                            requireText(args.get("trackGuid"), "trackGuid"),
+                            requireInt(args.get("labelIndex"), "labelIndex"));
                 case "moveLabel" ->
                     bookmarks.moveLabel(
                             sceneName,
-                            trackGuid,
+                            requireText(args.get("trackGuid"), "trackGuid"),
                             requireInt(args.get("labelIndex"), "labelIndex"),
                             requireInt(args.get("toIndex"), "toIndex"));
                 case "moveCarrierTrack" ->
-                    bookmarks.moveCarrierTrack(sceneName, trackGuid, requireInt(args.get("toIndex"), "toIndex"));
+                    bookmarks.moveCarrierTrack(
+                            sceneName,
+                            requireText(args.get("trackGuid"), "trackGuid"),
+                            requireInt(args.get("toIndex"), "toIndex"));
                 case "copyLabels" -> {
                     final AnimationParameterBookmarkService.ParameterBookmarkCopyResult copied =
                             bookmarks.copyLabels(new AnimationParameterBookmarkService.ParameterBookmarkCopyRequest(
