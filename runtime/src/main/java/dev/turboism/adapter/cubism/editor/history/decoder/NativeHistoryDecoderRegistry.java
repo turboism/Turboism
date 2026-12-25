@@ -1,12 +1,23 @@
 package dev.turboism.adapter.cubism.editor.history.decoder;
 
+import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorHistorySemanticSelectorContract;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.WeakHashMap;
 
 /** Verified exact-class and polymorphic-fallback native history decoder registry. */
 public final class NativeHistoryDecoderRegistry {
+
+    @FunctionalInterface
+    interface ExactRouteRegistrar {
+        void register(String classAlias, Set<String> requiredAliases, NativeHistoryDecoder handler);
+    }
+
+    private record ExactRoute(Set<String> requiredAliases, NativeHistoryDecoder handler) {}
 
     private final GroupUndoDecoder group = new GroupUndoDecoder();
     private final SelectionUndoDecoder selection = new SelectionUndoDecoder();
@@ -24,6 +35,7 @@ public final class NativeHistoryDecoderRegistry {
     private final DeformerToolUndoDecoder deformerTool = new DeformerToolUndoDecoder();
     private final BrushAndExtensionUndoDecoder brushAndExtension = new BrushAndExtensionUndoDecoder();
     private final GenericUndoableDecoder genericUndoable = new GenericUndoableDecoder();
+    private final Map<VerifiedMemberResolver, Map<String, ExactRoute>> exactDispatchCache = new WeakHashMap<>();
 
     /** Decodes one exact native history entry through independently authorized families. */
     public NativeHistoryDecodeResult decode(
@@ -57,54 +69,12 @@ public final class NativeHistoryDecoderRegistry {
         }
         final VerifiedMemberResolver resolver = context.resolver();
         try {
-            if (authorized(resolver, EditorHistorySemanticSelectorContract.GROUP_REQUIRED_ALIASES)
-                    && resolver.isExactInstance("cubism.editor-history.semantic.group.class", entry)) {
-                return group.decode(entry, label, context, depth, this);
-            }
-            if (selection.supports(resolver, entry)) {
-                return selection.decode(entry, label, context, depth, this);
-            }
-            if (keyFormGrid.supports(resolver, entry)) {
-                return keyFormGrid.decode(entry, label, context, depth, this);
-            }
-            if (partMembership.supports(resolver, entry)) {
-                return partMembership.decode(entry, label, context, depth, this);
-            }
-            if (domain.supports(resolver, entry)) {
-                return domain.decode(entry, label, context, depth, this);
-            }
-            if (addOrRemove.supports(resolver, entry)) {
-                return addOrRemove.decode(entry, label, context, depth, this);
-            }
-            if (authorized(resolver, EditorHistorySemanticSelectorContract.PROPERTY_REQUIRED_ALIASES)
-                    && resolver.isExactInstance("cubism.editor-history.semantic.property.class", entry)) {
-                return property.decode(entry, label, context, depth, this);
-            }
-            if (authorized(resolver, EditorHistorySemanticSelectorContract.SIMPLE_REQUIRED_ALIASES)
-                    && resolver.isExactInstance("cubism.editor-history.semantic.simple.class", entry)) {
-                return simple.decode(entry, label, context, depth, this);
-            }
-            if (authorized(resolver, EditorHistorySemanticSelectorContract.LIST_REQUIRED_ALIASES)
-                    && resolver.isExactInstance("cubism.editor-history.semantic.list.class", entry)) {
-                return list.decode(entry, label, context, depth, this);
-            }
-            if (morphTarget.supports(resolver, entry)) {
-                return morphTarget.decode(entry, label, context, depth, this);
-            }
-            if (formAnimation.supports(resolver, entry)) {
-                return formAnimation.decode(entry, label, context, depth, this);
-            }
-            if (atlasUpdate.supports(resolver, entry)) {
-                return atlasUpdate.decode(entry, label, context, depth, this);
-            }
-            if (paramCtrlElement.supports(resolver, entry)) {
-                return paramCtrlElement.decode(entry, label, context, depth, this);
-            }
-            if (deformerTool.supports(resolver, entry)) {
-                return deformerTool.decode(entry, label, context, depth, this);
-            }
-            if (brushAndExtension.supports(resolver, entry)) {
-                return brushAndExtension.decode(entry, label, context, depth, this);
+            final Class<?> entryClass = entry.getClass();
+            if (entryClass.getClassLoader() == resolver.hostClassLoader()) {
+                final ExactRoute route = exactDispatchTable(resolver).get(entryClass.getName());
+                if (route != null && authorized(resolver, route.requiredAliases())) {
+                    return route.handler().decode(entry, label, context, depth, this);
+                }
             }
             // Polymorphic fallback tier 1: unrecognized Undo_AddOrRemove subclasses.
             if (addOrRemove.supportsPolymorphic(resolver, entry)) {
@@ -119,6 +89,77 @@ public final class NativeHistoryDecoderRegistry {
         } catch (RuntimeException failure) {
             return NativeHistoryDecodeResult.failed("history.detail.decoder-failed");
         }
+    }
+
+    private Map<String, ExactRoute> exactDispatchTable(final VerifiedMemberResolver resolver) {
+        synchronized (exactDispatchCache) {
+            final Map<String, ExactRoute> cached = exactDispatchCache.get(resolver);
+            if (cached != null) {
+                return cached;
+            }
+        }
+        final Map<String, ExactRoute> built = buildExactDispatchTable(resolver);
+        synchronized (exactDispatchCache) {
+            final Map<String, ExactRoute> existing = exactDispatchCache.get(resolver);
+            if (existing != null) {
+                return existing;
+            }
+            exactDispatchCache.put(resolver, built);
+            return built;
+        }
+    }
+
+    private Map<String, ExactRoute> buildExactDispatchTable(final VerifiedMemberResolver resolver) {
+        final Map<String, ExactRoute> routes = new HashMap<>();
+        final ExactRouteRegistrar registrar = (classAlias, requiredAliases, handler) -> {
+            if (!hasAllAliases(resolver, requiredAliases) || !resolver.hasAlias(classAlias)) {
+                return;
+            }
+            final StaticSelector selector = resolver.verifiedSelector(classAlias);
+            if (selector.kind() != StaticSelector.Kind.CLASS) {
+                return;
+            }
+            routes.putIfAbsent(
+                    selector.ownerInternalName().replace('/', '.'), new ExactRoute(requiredAliases, handler));
+        };
+
+        registrar.register(
+                "cubism.editor-history.semantic.group.class",
+                EditorHistorySemanticSelectorContract.GROUP_REQUIRED_ALIASES,
+                group);
+        selection.registerExactRoutes(registrar);
+        keyFormGrid.registerExactRoutes(registrar);
+        partMembership.registerExactRoutes(registrar);
+        domain.registerExactRoutes(registrar);
+        addOrRemove.registerExactRoutes(registrar);
+        registrar.register(
+                "cubism.editor-history.semantic.property.class",
+                EditorHistorySemanticSelectorContract.PROPERTY_REQUIRED_ALIASES,
+                property);
+        registrar.register(
+                "cubism.editor-history.semantic.simple.class",
+                EditorHistorySemanticSelectorContract.SIMPLE_REQUIRED_ALIASES,
+                simple);
+        registrar.register(
+                "cubism.editor-history.semantic.list.class",
+                EditorHistorySemanticSelectorContract.LIST_REQUIRED_ALIASES,
+                list);
+        morphTarget.registerExactRoutes(registrar);
+        formAnimation.registerExactRoutes(registrar);
+        atlasUpdate.registerExactRoutes(registrar);
+        paramCtrlElement.registerExactRoutes(registrar);
+        deformerTool.registerExactRoutes(registrar);
+        brushAndExtension.registerExactRoutes(registrar);
+        return Map.copyOf(routes);
+    }
+
+    private static boolean hasAllAliases(final VerifiedMemberResolver resolver, final Set<String> requiredAliases) {
+        for (final String alias : requiredAliases) {
+            if (!resolver.hasAlias(alias)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     static boolean authorized(final VerifiedMemberResolver resolver, final Set<String> aliases) {

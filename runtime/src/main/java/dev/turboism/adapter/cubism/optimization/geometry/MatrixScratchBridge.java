@@ -3,6 +3,8 @@ package dev.turboism.adapter.cubism.optimization.geometry;
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationProperties;
+import dev.turboism.adapter.cubism.optimization.OptimizationRuntimeSignals;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
@@ -25,6 +27,7 @@ import java.util.function.BiFunction;
 import java.util.function.BiPredicate;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.function.ToLongBiFunction;
 import org.objectweb.asm.ClassWriter;
@@ -47,6 +50,12 @@ public final class MatrixScratchBridge implements AutoCloseable {
     /** Property key publishing the {@code ToLongBiFunction<Object, Object>} sorting-Z resolver. */
     public static final String SORTING_CALLBACK_PROPERTY = "turboism.matrix-scratch.sorting-callback";
 
+    /** Property key publishing the {@code Predicate<Object>} sort-batch scope entry callback. */
+    public static final String SORT_BATCH_BEGIN_PROPERTY = OptimizationProperties.SORT_BATCH_BEGIN_PROPERTY;
+
+    /** Property key publishing the {@code Runnable} sort-batch scope exit callback. */
+    public static final String SORT_BATCH_END_PROPERTY = OptimizationProperties.SORT_BATCH_END_PROPERTY;
+
     /** Property key exposing cache telemetry counters. */
     public static final String STATS_PROPERTY = "turboism.matrix-scratch.stats";
 
@@ -57,8 +66,11 @@ public final class MatrixScratchBridge implements AutoCloseable {
     private static final String STAT_CACHE_MISSES = "cacheMisses";
     private static final String STAT_STATIC_HITS = "staticHits";
     private static final String STAT_FAILURES = "failures";
+    private static final String STAT_SORT_SCOPE_HITS = "sortScopeHits";
+    private static final String STAT_SORT_SCOPE_FALLBACKS = "sortScopeFallbacks";
+    private static final int INITIAL_SORT_SCOPE_CAPACITY = 4;
+    private static final int MAX_SORT_SCOPE_DEPTH = 64;
 
-    private static final String CAMERA_CACHE_GET_PROPERTY = "turboism.camera-matrix.get";
     private static final String MESH_CONTAINER_OWNER = "com/live2d/graphics3d/component/GMeshContainer";
     private static final String MESH_OWNER = OptimizationHostNames.MESH_OWNER;
     private static final String CAMERA_OWNER = "com/live2d/graphics3d/GCamera";
@@ -246,11 +258,15 @@ public final class MatrixScratchBridge implements AutoCloseable {
     private final AtomicLong retiredCacheMisses = new AtomicLong();
     private final AtomicLong retiredStaticHits = new AtomicLong();
     private final AtomicLong retiredFailures = new AtomicLong();
+    private final AtomicLong retiredSortScopeHits = new AtomicLong();
+    private final AtomicLong retiredSortScopeFallbacks = new AtomicLong();
     private final ThreadLocal<ThreadState> threadState = ThreadLocal.withInitial(this::registerThreadState);
 
     private final Function<Object, Object> callback = this::resolveWorldMatrix;
     private final Function<Object, Object> renderCallback = this::resolveRenderMatrix;
     private final ToLongBiFunction<Object, Object> sortingCallback = this::resolveSortingZOrder;
+    private final Predicate<Object> sortBatchBeginCallback = this::beginSortBatch;
+    private final Runnable sortBatchEndCallback = this::endSortBatch;
     private final Supplier<Map<String, Long>> statistics = this::snapshot;
 
     /**
@@ -335,6 +351,7 @@ public final class MatrixScratchBridge implements AutoCloseable {
     /** Disarms bridge resolution immediately before restoration or teardown. */
     public void deactivate() {
         active.set(false);
+        threadState.remove();
     }
 
     /** Returns the callback registered under {@link #CALLBACK_PROPERTY}. */
@@ -352,9 +369,32 @@ public final class MatrixScratchBridge implements AutoCloseable {
         return sortingCallback;
     }
 
+    /**
+     * Returns the sort-batch scope entry callback registered under {@link #SORT_BATCH_BEGIN_PROPERTY}.
+     *
+     * @return callback that resolves and scopes the camera inverse matrix for a sort batch
+     */
+    public Predicate<Object> sortBatchBeginCallback() {
+        return sortBatchBeginCallback;
+    }
+
+    /**
+     * Returns the sort-batch scope exit callback registered under {@link #SORT_BATCH_END_PROPERTY}.
+     *
+     * @return callback that releases the active sort-batch camera scope on the current thread
+     */
+    public Runnable sortBatchEndCallback() {
+        return sortBatchEndCallback;
+    }
+
     /** Returns the counter snapshot supplier registered under {@link #STATS_PROPERTY}. */
     public Supplier<Map<String, Long>> statistics() {
         return statistics;
+    }
+
+    /** Returns the active sort-batch scope nesting depth on the current thread. */
+    int activeSortScopeDepth() {
+        return active.get() ? threadState.get().sortScopeDepth : 0;
     }
 
     /** Returns whether optional renderer and camera fast-path accessors resolved on this loader. */
@@ -381,6 +421,8 @@ public final class MatrixScratchBridge implements AutoCloseable {
         long totalMisses = retiredCacheMisses.get();
         long totalStatic = retiredStaticHits.get();
         long totalFailures = retiredFailures.get();
+        long totalSortScopeHits = retiredSortScopeHits.get();
+        long totalSortScopeFallbacks = retiredSortScopeFallbacks.get();
         for (final ThreadCounters counters : threadCounters) {
             totalCalls += counters.calls;
             totalHits += counters.cacheHits;
@@ -388,6 +430,8 @@ public final class MatrixScratchBridge implements AutoCloseable {
             totalMisses += counters.cacheMisses;
             totalStatic += counters.staticHits;
             totalFailures += counters.failures;
+            totalSortScopeHits += counters.sortScopeHits;
+            totalSortScopeFallbacks += counters.sortScopeFallbacks;
         }
         return Map.of(
                 STAT_ACTIVE, active.get() ? 1L : 0L,
@@ -396,7 +440,9 @@ public final class MatrixScratchBridge implements AutoCloseable {
                 STAT_IDENTITY_HITS, totalIdentityHits,
                 STAT_CACHE_MISSES, totalMisses,
                 STAT_STATIC_HITS, totalStatic,
-                STAT_FAILURES, totalFailures);
+                STAT_FAILURES, totalFailures,
+                STAT_SORT_SCOPE_HITS, totalSortScopeHits,
+                STAT_SORT_SCOPE_FALLBACKS, totalSortScopeFallbacks);
     }
 
     @Override
@@ -431,6 +477,8 @@ public final class MatrixScratchBridge implements AutoCloseable {
             retiredCacheMisses.addAndGet(counters.cacheMisses);
             retiredStaticHits.addAndGet(counters.staticHits);
             retiredFailures.addAndGet(counters.failures);
+            retiredSortScopeHits.addAndGet(counters.sortScopeHits);
+            retiredSortScopeFallbacks.addAndGet(counters.sortScopeFallbacks);
         }
     }
 
@@ -535,7 +583,14 @@ public final class MatrixScratchBridge implements AutoCloseable {
             final float wx = transformX(world, vx, vy, vz);
             final float wy = transformY(world, vx, vy, vz);
 
-            final float[] cameraData = resolveWorldToCameraData(camera, state);
+            final float[] cameraData;
+            if (state.scopedCamera == camera && state.scopedCameraData != null) {
+                state.counters.sortScopeHits++;
+                cameraData = state.scopedCameraData;
+            } else {
+                state.counters.sortScopeFallbacks++;
+                cameraData = resolveWorldToCameraData(camera, state);
+            }
             if (cameraData == null) {
                 return SORTING_FALLBACK;
             }
@@ -550,11 +605,49 @@ public final class MatrixScratchBridge implements AutoCloseable {
         }
     }
 
-    @SuppressWarnings("unchecked")
+    private boolean beginSortBatch(final Object camera) {
+        if (!active.get()
+                || !admission.get()
+                || renderAccessors == null
+                || camera == null
+                || camera.getClass() != renderAccessors.cameraType()) {
+            return false;
+        }
+        final ThreadState state = threadState.get();
+        if (state.sortScopeDepth >= MAX_SORT_SCOPE_DEPTH) {
+            return false;
+        }
+        try {
+            final float[] cameraData = resolveWorldToCameraData(camera, state);
+            if (cameraData == null || cameraData.length < MATRIX_LENGTH) {
+                return false;
+            }
+            state.pushSortScope(camera, cameraData);
+            return true;
+        } catch (final Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            state.counters.failures++;
+            return false;
+        }
+    }
+
+    private void endSortBatch() {
+        if (!active.get()) {
+            threadState.remove();
+            return;
+        }
+        try {
+            threadState.get().popSortScope();
+        } catch (final Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            threadState.remove();
+        }
+    }
+
     private float[] resolveWorldToCameraData(final Object camera, final ThreadState state) {
-        final Object camCacheFn = System.getProperties().get(CAMERA_CACHE_GET_PROPERTY);
-        if (camCacheFn instanceof Function<?, ?> getter) {
-            final Object cachedMatrix = ((Function<Object, Object>) getter).apply(camera);
+        final Function<Object, Object> camCacheFn = OptimizationRuntimeSignals.cameraMatrixCacheGetter();
+        if (camCacheFn != null) {
+            final Object cachedMatrix = camCacheFn.apply(camera);
             if (cachedMatrix != null) {
                 final float[] cachedData =
                         (float[]) renderAccessors.matrixDataReader().apply(cachedMatrix);
@@ -1765,6 +1858,8 @@ public final class MatrixScratchBridge implements AutoCloseable {
         long cacheMisses;
         long staticHits;
         long failures;
+        long sortScopeHits;
+        long sortScopeFallbacks;
 
         boolean isDead() {
             final Thread thread = owner.get();
@@ -1787,11 +1882,57 @@ public final class MatrixScratchBridge implements AutoCloseable {
         final ScratchMatrix cameraWorldScratch = new ScratchMatrix();
         final ScratchMatrix cameraInverseScratch = new ScratchMatrix();
         final LocalCache cache = new LocalCache();
+        SortScopeFrame[] sortScopeStack = new SortScopeFrame[INITIAL_SORT_SCOPE_CAPACITY];
+        int sortScopeDepth;
+        Object scopedCamera;
+        float[] scopedCameraData;
 
         ThreadState() {
             packet[PACKET_BITS_INDEX] = bits;
             sortingPacket[SORTING_PACKET_FLAGS_INDEX] = sortingFlags;
         }
+
+        void pushSortScope(final Object camera, final float[] cameraData) {
+            if (sortScopeDepth == sortScopeStack.length) {
+                sortScopeStack = Arrays.copyOf(sortScopeStack, sortScopeStack.length * 2);
+            }
+            SortScopeFrame frame = sortScopeStack[sortScopeDepth];
+            if (frame == null) {
+                frame = new SortScopeFrame();
+                sortScopeStack[sortScopeDepth] = frame;
+            }
+            frame.camera = camera;
+            System.arraycopy(cameraData, 0, frame.matrix, 0, MATRIX_LENGTH);
+            sortScopeDepth++;
+            scopedCamera = camera;
+            scopedCameraData = frame.matrix;
+        }
+
+        void popSortScope() {
+            if (sortScopeDepth <= 0) {
+                scopedCamera = null;
+                scopedCameraData = null;
+                return;
+            }
+            sortScopeDepth--;
+            final SortScopeFrame popped = sortScopeStack[sortScopeDepth];
+            if (popped != null) {
+                popped.camera = null;
+            }
+            if (sortScopeDepth > 0) {
+                final SortScopeFrame parent = sortScopeStack[sortScopeDepth - 1];
+                scopedCamera = parent.camera;
+                scopedCameraData = parent.matrix;
+            } else {
+                scopedCamera = null;
+                scopedCameraData = null;
+            }
+        }
+    }
+
+    private static final class SortScopeFrame {
+        Object camera;
+        final float[] matrix = new float[MATRIX_LENGTH];
     }
 
     private static final class TransformSlot extends WeakReference<Object> {

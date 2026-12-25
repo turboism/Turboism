@@ -65,6 +65,57 @@ final class SwingAtlasEditorUndoDecoder {
                 "history.swing.atlas.tab-partial");
     }
 
+    void registerExactRoutes(final SwingUndoDecoderRegistry.Tier2RouteRegistrar registrar) {
+        registrar.register(
+                EditorSwingHistorySliceLoader.ATLAS_ADD_ITEM_EDIT_CLASS_ALIAS,
+                ADD_ITEM_ALIASES,
+                (resolver, edit, label) -> Optional.of(decodeItemAddOrRemove(
+                        resolver,
+                        edit,
+                        label,
+                        EditorSwingHistorySliceLoader.ATLAS_ADD_ITEM_EDIT_INDEX_ALIAS,
+                        HistoryChange.Operation.ADD)));
+        registrar.register(
+                EditorSwingHistorySliceLoader.ATLAS_REMOVE_ITEM_EDIT_CLASS_ALIAS,
+                REMOVE_ITEM_ALIASES,
+                (resolver, edit, label) -> Optional.of(decodeItemAddOrRemove(
+                        resolver,
+                        edit,
+                        label,
+                        EditorSwingHistorySliceLoader.ATLAS_REMOVE_ITEM_EDIT_INDEX_ALIAS,
+                        HistoryChange.Operation.REMOVE)));
+        registrar.register(
+                EditorSwingHistorySliceLoader.ATLAS_LAYER_ORDER_EDIT_CLASS_ALIAS,
+                LAYER_ORDER_ALIASES,
+                (resolver, edit, label) -> Optional.of(decodeIndexTransition(
+                        resolver,
+                        edit,
+                        label,
+                        "ATLAS_LAYER",
+                        "layerIndex",
+                        EditorSwingHistorySliceLoader.ATLAS_LAYER_ORDER_EDIT_BEFORE_INDEX_ALIAS,
+                        EditorSwingHistorySliceLoader.ATLAS_LAYER_ORDER_EDIT_AFTER_INDEX_ALIAS,
+                        HistoryChange.Operation.MOVE,
+                        "history.swing.atlas.layer-order-partial")));
+        registrar.register(
+                EditorSwingHistorySliceLoader.ATLAS_RESIZE_EDIT_CLASS_ALIAS,
+                RESIZE_ALIASES,
+                (resolver, edit, label) -> Optional.of(decodeResize(resolver, edit, label)));
+        registrar.register(
+                EditorSwingHistorySliceLoader.ATLAS_TAB_EDIT_CLASS_ALIAS,
+                TAB_ALIASES,
+                (resolver, edit, label) -> Optional.of(decodeIndexTransition(
+                        resolver,
+                        edit,
+                        label,
+                        "ATLAS_TAB",
+                        "tabIndex",
+                        EditorSwingHistorySliceLoader.ATLAS_TAB_EDIT_BEFORE_INDEX_ALIAS,
+                        EditorSwingHistorySliceLoader.ATLAS_TAB_EDIT_AFTER_INDEX_ALIAS,
+                        HistoryChange.Operation.SET,
+                        "history.swing.atlas.tab-partial")));
+    }
+
     Optional<HistoryEntryDetail> decode(final VerifiedMemberResolver resolver, final Object edit, final String label) {
         if (authorized(resolver, ADD_ITEM_ALIASES)
                 && isExactInstance(resolver, EditorSwingHistorySliceLoader.ATLAS_ADD_ITEM_EDIT_CLASS_ALIAS, edit)) {

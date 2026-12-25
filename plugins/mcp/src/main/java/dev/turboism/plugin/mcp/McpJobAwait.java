@@ -47,6 +47,24 @@ final class McpJobAwait {
     }
 
     /**
+     * Reports whether {@code args} carries a valid positive {@link #PARAM} within
+     * {@code [1, MAX_TIMEOUT_MS]}. Omitted, zero, negative, non-integer, or out-of-range values
+     * return {@code false} so they stay on the synchronous transport fast path and preserve
+     * existing validation errors.
+     */
+    static boolean hasPositiveTimeout(final Map<?, ?> args) {
+        if (args == null) return false;
+        final Object raw = args.get(PARAM);
+        if (!(raw instanceof Number number)) return false;
+        try {
+            final int value = new BigDecimal(number.toString()).intValueExact();
+            return value > 0 && value <= MAX_TIMEOUT_MS;
+        } catch (ArithmeticException | NumberFormatException ignored) {
+            return false;
+        }
+    }
+
+    /**
      * Waits up to {@code timeoutMs} milliseconds for {@code completion} without polling.
      *
      * <p>Returns {@code true} if the future completed before the timeout, {@code false} on timeout,
