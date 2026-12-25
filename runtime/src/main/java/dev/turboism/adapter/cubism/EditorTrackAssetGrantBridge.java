@@ -15,6 +15,8 @@ public final class EditorTrackAssetGrantBridge {
 
     private static volatile BiFunction<String, UserFileHandle, Path> readFileResolver =
             (callerPluginId, handle) -> null;
+    private static volatile BiFunction<String, UserFileHandle, Path> writeFileResolver =
+            (callerPluginId, handle) -> null;
     private static final ThreadLocal<String> CALLER_PLUGIN_ID = new ThreadLocal<>();
 
     private EditorTrackAssetGrantBridge() {}
@@ -27,6 +29,16 @@ public final class EditorTrackAssetGrantBridge {
      */
     public static void registerReadFileResolver(final BiFunction<String, UserFileHandle, Path> resolver) {
         readFileResolver = Objects.requireNonNull(resolver, "resolver");
+    }
+
+    /**
+     * Registers the runtime owner-scoped write-file grant resolver.
+     *
+     * @param resolver non-null function mapping {@code (callerPluginId, handle)} to a validated
+     *     host {@link Path}, or {@code null} when rejected
+     */
+    public static void registerWriteFileResolver(final BiFunction<String, UserFileHandle, Path> resolver) {
+        writeFileResolver = Objects.requireNonNull(resolver, "resolver");
     }
 
     /**
@@ -74,5 +86,15 @@ public final class EditorTrackAssetGrantBridge {
      */
     public static Path resolveReadFile(final UserFileHandle handle) {
         return readFileResolver.apply(CALLER_PLUGIN_ID.get(), Objects.requireNonNull(handle, "handle"));
+    }
+
+    /**
+     * Resolves a caller-owned write-file grant handle to a validated host path.
+     *
+     * @param handle user file handle granted for write operations
+     * @return validated host path, or {@code null} when rejected or unowned
+     */
+    public static Path resolveWriteFile(final UserFileHandle handle) {
+        return writeFileResolver.apply(CALLER_PLUGIN_ID.get(), Objects.requireNonNull(handle, "handle"));
     }
 }

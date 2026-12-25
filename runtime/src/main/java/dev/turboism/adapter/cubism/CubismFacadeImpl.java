@@ -485,11 +485,15 @@ public final class CubismFacadeImpl implements CubismFacade {
 
     @Override
     public dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService expressionPose() {
+        return expressionPose(dev.turboism.adapter.cubism.editor.NativeExpressionPoseBridge.createLiveService());
+    }
+
+    dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService expressionPose(
+            final dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService live) {
         requireActiveScope();
+        Objects.requireNonNull(live, "live");
         final dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService unavailable =
                 dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService.unavailable();
-        final dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService live =
-                dev.turboism.adapter.cubism.editor.NativeExpressionPoseBridge.createLiveService();
         return new dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService() {
             @Override
             public ViewerWindowState windowState() {
@@ -535,6 +539,21 @@ public final class CubismFacadeImpl implements CubismFacade {
             }
 
             @Override
+            public ExpressionSnapshot saveExpressionTo(
+                    final String expressionName, final dev.turboism.sdk.ui.UserFileHandle targetFile) {
+                requireExpressionPoseWrite(EXPRESSION_POSE_SAVE);
+                requireFileWrite(EXPRESSION_POSE_SAVE);
+                Objects.requireNonNull(expressionName, "expressionName");
+                if (expressionName.isBlank()) {
+                    throw new IllegalArgumentException("expressionName must not be blank.");
+                }
+                Objects.requireNonNull(targetFile, "targetFile");
+                if (!source.isHostPresent()) return unavailable.saveExpressionTo(expressionName, targetFile);
+                final java.nio.file.Path resolvedTarget = resolveExpressionPoseWriteTarget(targetFile);
+                return live.saveExpressionTo(expressionName, resolvedTarget);
+            }
+
+            @Override
             public PoseSnapshot pose() {
                 requireModelRead(EXPRESSION_POSE_POSE_READ);
                 if (!source.isHostPresent()) return unavailable.pose();
@@ -563,6 +582,16 @@ public final class CubismFacadeImpl implements CubismFacade {
             }
 
             @Override
+            public PoseSnapshot savePoseTo(final dev.turboism.sdk.ui.UserFileHandle targetFile) {
+                requireExpressionPoseWrite(EXPRESSION_POSE_POSE_SAVE);
+                requireFileWrite(EXPRESSION_POSE_POSE_SAVE);
+                Objects.requireNonNull(targetFile, "targetFile");
+                if (!source.isHostPresent()) return unavailable.savePoseTo(targetFile);
+                final java.nio.file.Path resolvedTarget = resolveExpressionPoseWriteTarget(targetFile);
+                return live.savePoseTo(resolvedTarget);
+            }
+
+            @Override
             public ViewerWindowState previewExpression(final String expressionName) {
                 requireExpressionPoseWrite(EXPRESSION_POSE_PREVIEW);
                 if (!source.isHostPresent()) return unavailable.previewExpression(expressionName);
@@ -579,6 +608,17 @@ public final class CubismFacadeImpl implements CubismFacade {
             private void requireExpressionPoseWrite(final String operation) {
                 requireModelRead(operation);
                 requireModelWrite(operation);
+            }
+
+            private java.nio.file.Path resolveExpressionPoseWriteTarget(
+                    final dev.turboism.sdk.ui.UserFileHandle targetFile) {
+                final java.nio.file.Path resolved = EditorTrackAssetGrantBridge.withCallerPlugin(
+                        pluginId(), () -> EditorTrackAssetGrantBridge.resolveWriteFile(targetFile));
+                if (resolved == null) {
+                    throw new IllegalArgumentException(
+                            "Target file grant is invalid, revoked, wrong mode, or not a writable target path.");
+                }
+                return resolved;
             }
         };
     }
@@ -1493,6 +1533,11 @@ public final class CubismFacadeImpl implements CubismFacade {
     void requireFileRead(final String operation) {
         requireActiveScope();
         permissionGate.require(PermissionIds.TURBOISM_FILE_READ, operation);
+    }
+
+    void requireFileWrite(final String operation) {
+        requireActiveScope();
+        permissionGate.require(PermissionIds.TURBOISM_FILE_WRITE, operation);
     }
 
     String pluginId() {

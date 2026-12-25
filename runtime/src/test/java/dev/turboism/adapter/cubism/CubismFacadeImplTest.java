@@ -10,6 +10,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.core.TestCoreApiFixture;
 import dev.turboism.adapter.cubism.lifecycle.ParameterLifecycleCoordinator;
+import dev.turboism.core.runtime.DefaultWorkBudgetPolicy;
+import dev.turboism.core.runtime.RuntimeScheduler;
+import dev.turboism.core.runtime.work.PluginWorkExecutorRegistry;
 import dev.turboism.diagnostics.CubismFacadeAuditEvent;
 import dev.turboism.permissions.CubismPermissionGate;
 import dev.turboism.sdk.cubism.CubismPlugin;
@@ -48,15 +51,30 @@ import dev.turboism.sdk.cubism.model.RotationDeformerForm;
 import dev.turboism.sdk.cubism.model.WarpDeformer;
 import dev.turboism.sdk.cubism.model.WarpGrid;
 import dev.turboism.sdk.permission.CubismPermissionException;
+import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.permission.PluginPermission;
+import dev.turboism.sdk.plugin.DisposableScope;
+import dev.turboism.sdk.ui.UserFileHandle;
+import dev.turboism.sdk.ui.UserFileHandleState;
+import dev.turboism.sdk.ui.UserFileLifetime;
+import dev.turboism.sdk.ui.UserFileMode;
+import dev.turboism.sdk.ui.UserFileRequest;
+import dev.turboism.task.RuntimePluginTaskScheduler;
+import dev.turboism.userfile.RuntimeUserFileAccessService;
+import dev.turboism.userfile.UserFileGrantSource;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -1949,6 +1967,199 @@ class CubismFacadeImplTest {
         // and session generation; it must stay legal.
         assertEquals(0, target.copyKeyframesFrom(separateView, false));
         assertEquals(List.of("attr.copyKeyframesFrom", "attr.copyKeyframesFrom"), calls);
+    }
+
+    @Test
+    void expressionPoseSaveToUserFileHandleEnforcesPermissionsGrantOwnershipAndPathSafety(@TempDir final Path tempDir)
+            throws Exception {
+        final Path exprTarget = tempDir.resolve("smile.exp3.json");
+        final Path poseTarget = tempDir.resolve("model.pose3.json");
+        final Path existingReadFile = tempDir.resolve("readonly.exp3.json");
+        Files.writeString(existingReadFile, "{}");
+        final Path realTarget = tempDir.resolve("real.exp3.json");
+        Files.writeString(realTarget, "{}");
+        final Path toctouTarget = tempDir.resolve("toctou.exp3.json");
+        final Path missingParentDir = Files.createDirectories(tempDir.resolve("removable-dir"));
+        final Path toctouParentDir = Files.createDirectories(tempDir.resolve("replaceable-dir"));
+        final Path realDir = Files.createDirectories(tempDir.resolve("real-dir"));
+
+        final List<Path> savedExprPaths = new ArrayList<>();
+        final List<Path> savedPosePaths = new ArrayList<>();
+        final dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService fakeLive =
+                (dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService)
+                        java.lang.reflect.Proxy.newProxyInstance(
+                                dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService.class
+                                        .getClassLoader(),
+                                new Class<?>[] {dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService.class
+                                },
+                                (proxy, method, args) -> switch (method.getName()) {
+                                    case "saveExpressionTo" -> {
+                                        final Path p = (Path) args[1];
+                                        savedExprPaths.add(p);
+                                        yield new dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService
+                                                .ExpressionSnapshot(
+                                                (String) args[0], p.toString(), 500, 500, false, List.of());
+                                    }
+                                    case "savePoseTo" -> {
+                                        final Path p = (Path) args[0];
+                                        savedPosePaths.add(p);
+                                        yield new dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService
+                                                .PoseSnapshot(
+                                                true, true, p.toString(), 500, false, List.of(), List.of());
+                                    }
+                                    default -> throw new UnsupportedOperationException(method.getName());
+                                });
+
+        final DisposableScope scope = new DisposableScope();
+        final RuntimeScheduler scheduler = new RuntimeScheduler(
+                new DefaultWorkBudgetPolicy(),
+                new PluginWorkExecutorRegistry(1, 32, ignored -> {}, Clock.systemUTC()),
+                ignored -> {});
+        try {
+            final RuntimeUserFileAccessService pluginFiles =
+                    userFileService("plugin.demo", exprTarget, scheduler, scope);
+            final RuntimeUserFileAccessService poseFiles = userFileService("plugin.demo", poseTarget, scheduler, scope);
+            final RuntimeUserFileAccessService readFiles =
+                    userFileService("plugin.demo", existingReadFile, scheduler, scope);
+            final RuntimeUserFileAccessService otherPluginFiles =
+                    userFileService("plugin.other", exprTarget, scheduler, scope);
+            final RuntimeUserFileAccessService symlinkTargetFiles =
+                    userFileService("plugin.demo", toctouTarget, scheduler, scope);
+            final RuntimeUserFileAccessService missingParentFiles =
+                    userFileService("plugin.demo", missingParentDir.resolve("a.exp3.json"), scheduler, scope);
+            final RuntimeUserFileAccessService symlinkParentFiles =
+                    userFileService("plugin.demo", toctouParentDir.resolve("a.exp3.json"), scheduler, scope);
+
+            final List<PluginPermission> fullPerms = List.of(
+                    permission(CubismFacadeImpl.MODEL_READ_PERMISSION),
+                    permission(CubismFacadeImpl.MODEL_WRITE_PERMISSION),
+                    permission(PermissionIds.TURBOISM_FILE_WRITE));
+            final CubismFacadeImpl fullFacade = facadeWith(sampleSource(), new ArrayList<>(), fullPerms);
+            final var fullService = fullFacade.expressionPose(fakeLive);
+
+            // Missing file.write rejects without consuming a single-use handle
+            final UserFileHandle singleUseExpr =
+                    requestUserFileGrant(pluginFiles, UserFileMode.WRITE, UserFileLifetime.ONE_OPERATION);
+            final CubismFacadeImpl noFileWriteFacade = facadeWith(
+                    sampleSource(),
+                    new ArrayList<>(),
+                    List.of(
+                            permission(CubismFacadeImpl.MODEL_READ_PERMISSION),
+                            permission(CubismFacadeImpl.MODEL_WRITE_PERMISSION)));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> noFileWriteFacade.expressionPose(fakeLive).saveExpressionTo("Smile", singleUseExpr));
+            assertEquals(UserFileHandleState.ACTIVE, singleUseExpr.state());
+
+            // Missing model.write rejects without consuming the handle
+            final CubismFacadeImpl noModelWriteFacade = facadeWith(
+                    sampleSource(),
+                    new ArrayList<>(),
+                    List.of(
+                            permission(CubismFacadeImpl.MODEL_READ_PERMISSION),
+                            permission(PermissionIds.TURBOISM_FILE_WRITE)));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> noModelWriteFacade.expressionPose(fakeLive).saveExpressionTo("Smile", singleUseExpr));
+            assertEquals(UserFileHandleState.ACTIVE, singleUseExpr.state());
+
+            // Blank expressionName rejects without consuming the handle
+            assertThrows(IllegalArgumentException.class, () -> fullService.saveExpressionTo("   ", singleUseExpr));
+            assertEquals(UserFileHandleState.ACTIVE, singleUseExpr.state());
+
+            // Absent host rejects without consuming the handle
+            final CubismFacadeImpl absentHostFacade = facadeWith(emptySource(), new ArrayList<>(), fullPerms);
+            assertThrows(
+                    UnsupportedOperationException.class,
+                    () -> absentHostFacade.expressionPose(fakeLive).saveExpressionTo("Smile", singleUseExpr));
+            assertEquals(UserFileHandleState.ACTIVE, singleUseExpr.state());
+
+            // Valid single-use WRITE handle succeeds and is then consumed
+            final var exprSnap = fullService.saveExpressionTo("Smile", singleUseExpr);
+            assertEquals("Smile", exprSnap.name());
+            assertEquals(
+                    List.of(exprTarget.getParent().toRealPath().resolve(exprTarget.getFileName())), savedExprPaths);
+            assertEquals(UserFileHandleState.CLOSED, singleUseExpr.state());
+            assertThrows(IllegalArgumentException.class, () -> fullService.saveExpressionTo("Smile", singleUseExpr));
+
+            // Valid pose WRITE handle succeeds
+            final UserFileHandle poseHandle =
+                    requestUserFileGrant(poseFiles, UserFileMode.WRITE, UserFileLifetime.ONE_OPERATION);
+            final var poseSnap = fullService.savePoseTo(poseHandle);
+            assertTrue(poseSnap.available());
+            assertEquals(
+                    List.of(poseTarget.getParent().toRealPath().resolve(poseTarget.getFileName())), savedPosePaths);
+
+            // READ-mode handle rejected
+            final UserFileHandle readHandle =
+                    requestUserFileGrant(readFiles, UserFileMode.READ, UserFileLifetime.UNTIL_DISABLE);
+            assertThrows(IllegalArgumentException.class, () -> fullService.saveExpressionTo("Smile", readHandle));
+            assertThrows(IllegalArgumentException.class, () -> fullService.savePoseTo(readHandle));
+
+            // Cross-plugin handle rejected
+            final UserFileHandle foreignHandle =
+                    requestUserFileGrant(otherPluginFiles, UserFileMode.WRITE, UserFileLifetime.UNTIL_DISABLE);
+            assertThrows(IllegalArgumentException.class, () -> fullService.saveExpressionTo("Smile", foreignHandle));
+            assertThrows(IllegalArgumentException.class, () -> fullService.savePoseTo(foreignHandle));
+
+            // Revoked handle rejected
+            final UserFileHandle revokedHandle =
+                    requestUserFileGrant(pluginFiles, UserFileMode.WRITE, UserFileLifetime.UNTIL_DISABLE);
+            revokedHandle.revoke();
+            assertThrows(IllegalArgumentException.class, () -> fullService.saveExpressionTo("Smile", revokedHandle));
+            assertThrows(IllegalArgumentException.class, () -> fullService.savePoseTo(revokedHandle));
+
+            // Symlink target, missing parent, and symlink parent (TOCTOU after grant) rejected fail-closed
+            final UserFileHandle symlinkTargetHandle =
+                    requestUserFileGrant(symlinkTargetFiles, UserFileMode.WRITE, UserFileLifetime.UNTIL_DISABLE);
+            Files.createSymbolicLink(toctouTarget, realTarget);
+            assertThrows(
+                    IllegalArgumentException.class, () -> fullService.saveExpressionTo("Smile", symlinkTargetHandle));
+            assertThrows(IllegalArgumentException.class, () -> fullService.savePoseTo(symlinkTargetHandle));
+
+            final UserFileHandle missingParentHandle =
+                    requestUserFileGrant(missingParentFiles, UserFileMode.WRITE, UserFileLifetime.UNTIL_DISABLE);
+            Files.delete(missingParentDir);
+            assertThrows(IllegalArgumentException.class, () -> fullService.savePoseTo(missingParentHandle));
+
+            final UserFileHandle symlinkParentHandle =
+                    requestUserFileGrant(symlinkParentFiles, UserFileMode.WRITE, UserFileLifetime.UNTIL_DISABLE);
+            Files.delete(toctouParentDir);
+            Files.createSymbolicLink(toctouParentDir, realDir);
+            assertThrows(IllegalArgumentException.class, () -> fullService.savePoseTo(symlinkParentHandle));
+
+            assertEquals(1, savedExprPaths.size());
+            assertEquals(1, savedPosePaths.size());
+        } finally {
+            scope.close();
+            if (!scheduler.isClosed()) {
+                scheduler.shutdown();
+            }
+        }
+    }
+
+    private static RuntimeUserFileAccessService userFileService(
+            final String pluginId, final Path path, final RuntimeScheduler scheduler, final DisposableScope scope) {
+        return new RuntimeUserFileAccessService(
+                pluginId,
+                Set.of(
+                        PermissionIds.TURBOISM_UI_FILE_CHOOSER_REQUEST,
+                        PermissionIds.TURBOISM_FILE_READ,
+                        PermissionIds.TURBOISM_FILE_WRITE),
+                UserFileGrantSource.fixedSelection(path),
+                new RuntimePluginTaskScheduler(pluginId, scheduler, scope),
+                scope);
+    }
+
+    private static UserFileHandle requestUserFileGrant(
+            final RuntimeUserFileAccessService files, final UserFileMode mode, final UserFileLifetime lifetime)
+            throws Exception {
+        final UserFileRequest request = new UserFileRequest("test", "test", List.of(), mode, lifetime);
+        return files.request(request)
+                .toCompletableFuture()
+                .get(5, TimeUnit.SECONDS)
+                .handle()
+                .orElseThrow();
     }
 
     private CubismFacadeImpl facadeWith(
