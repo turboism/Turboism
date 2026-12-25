@@ -26,7 +26,11 @@ public final class TextureAtlasInitializationScope {
         }
     }
 
-    /** Returns whether the current thread is executing inside texture atlas initialization. */
+    /**
+     * Returns whether the current thread is executing inside texture atlas initialization.
+     *
+     * @return {@code true} if the current thread is inside texture atlas initialization
+     */
     public static boolean isInitializing() {
         final Integer current = ACTIVE_DEPTH.get();
         return current != null && current > 0;

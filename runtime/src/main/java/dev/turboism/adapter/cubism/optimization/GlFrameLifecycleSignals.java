@@ -11,7 +11,13 @@ public final class GlFrameLifecycleSignals {
 
     /** Observer receiving validated render-frame boundary and invalidation notifications. */
     public interface ShaderUniformFrameObserver {
-        /** Opens a validated render-thread frame scope. */
+        /**
+         * Opens a validated render-thread frame scope.
+         *
+         * @param gl host GL instance for the active render frame
+         * @param context host GL context object
+         * @param handle native GL context handle
+         */
         void beginFrame(Object gl, Object context, long handle);
 
         /** Closes the active render-thread frame scope. */
@@ -25,12 +31,22 @@ public final class GlFrameLifecycleSignals {
 
     private GlFrameLifecycleSignals() {}
 
-    /** Registers the stateless shader-uniform observer owned by {@code NativeShaderUniformBridge}. */
+    /**
+     * Registers the stateless shader-uniform observer owned by {@code NativeShaderUniformBridge}.
+     *
+     * @param observer observer to receive frame lifecycle notifications, or {@code null} to clear
+     */
     public static void registerShaderUniformObserver(final ShaderUniformFrameObserver observer) {
         shaderUniformObserver = observer;
     }
 
-    /** Notifies the shader-uniform cache that a validated render frame has begun. */
+    /**
+     * Notifies the shader-uniform cache that a validated render frame has begun.
+     *
+     * @param gl host GL instance for the active render frame
+     * @param context host GL context object
+     * @param handle native GL context handle
+     */
     public static void beginShaderFrame(final Object gl, final Object context, final long handle) {
         final ShaderUniformFrameObserver observer = shaderUniformObserver;
         if (observer != null) {
@@ -66,7 +82,12 @@ public final class GlFrameLifecycleSignals {
         }
     }
 
-    /** Feeds a real host GL error result to the published upload-elision error observer slot. */
+    /**
+     * Feeds a real host GL error result to the published upload-elision error observer slot.
+     *
+     * @param gl host GL instance reporting the error
+     * @param error OpenGL error code returned by the host
+     */
     @SuppressWarnings("unchecked")
     public static void observeUploadError(final Object gl, final int error) {
         try {

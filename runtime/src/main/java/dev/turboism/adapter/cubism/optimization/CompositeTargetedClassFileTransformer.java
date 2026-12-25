@@ -29,7 +29,12 @@ public final class CompositeTargetedClassFileTransformer
         this.targetPackagePrefixes = Set.copyOf(prefixes);
     }
 
-    /** Creates a composite transformer chaining {@code delegates} in declaration order. */
+    /**
+     * Creates a composite transformer chaining {@code delegates} in declaration order.
+     *
+     * @param delegates ordered delegate transformers to compose
+     * @return composite transformer delegating to {@code delegates} in order
+     */
     public static CompositeTargetedClassFileTransformer of(final TargetedClassFileTransformer... delegates) {
         Objects.requireNonNull(delegates, "delegates");
         return new CompositeTargetedClassFileTransformer(List.of(delegates));

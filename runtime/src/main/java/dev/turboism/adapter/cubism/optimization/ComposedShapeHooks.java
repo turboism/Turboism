@@ -14,23 +14,41 @@ public final class ComposedShapeHooks {
 
     private ComposedShapeHooks() {}
 
-    /** Registers the pure {@code CWidget.setCursor} composed-shape provider. */
+    /**
+     * Registers the pure {@code CWidget.setCursor} composed-shape provider.
+     *
+     * @param provider provider deriving the composed method shape from reference class bytecode
+     */
     public static void registerInputPathCursorShapeProvider(final Function<byte[], List<String>> provider) {
         inputPathCursorShapeProvider = provider;
     }
 
-    /** Derives the composed {@code CWidget.setCursor} shape when the upstream hook is loaded. */
+    /**
+     * Derives the composed {@code CWidget.setCursor} shape when the upstream hook is loaded.
+     *
+     * @param reference reference host class bytecode
+     * @return composed method shape, or {@code null} if no provider is registered
+     */
     public static List<String> composedInputPathCursorShape(final byte[] reference) {
         final Function<byte[], List<String>> provider = inputPathCursorShapeProvider;
         return provider == null ? null : provider.apply(reference);
     }
 
-    /** Registers the pure {@code CExtendedInterpolationExtension} composed-shape provider. */
+    /**
+     * Registers the pure {@code CExtendedInterpolationExtension} composed-shape provider.
+     *
+     * @param provider provider deriving the composed method shape from reference class bytecode
+     */
     public static void registerMeshInterpolationShapeProvider(final Function<byte[], List<String>> provider) {
         meshInterpolationShapeProvider = provider;
     }
 
-    /** Derives the composed mesh-interpolation shape when the upstream hook is loaded. */
+    /**
+     * Derives the composed mesh-interpolation shape when the upstream hook is loaded.
+     *
+     * @param reference reference host class bytecode
+     * @return composed method shape, or {@code null} if no provider is registered
+     */
     public static List<String> composedMeshInterpolationShape(final byte[] reference) {
         final Function<byte[], List<String>> provider = meshInterpolationShapeProvider;
         return provider == null ? null : provider.apply(reference);

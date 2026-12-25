@@ -26,12 +26,22 @@ public final class PreparedPngChannel {
 
     private PreparedPngChannel() {}
 
-    /** Registers the prepared PNG consumer, or clears registration when {@code null}. */
+    /**
+     * Registers the prepared PNG consumer, or clears registration when {@code null}.
+     *
+     * @param preparedConsumer consumer handling prepared PNG payloads, or {@code null} to clear
+     */
     public static void register(final PreparedPngConsumer preparedConsumer) {
         consumer = preparedConsumer;
     }
 
-    /** Attempts to drain a prepared PNG payload to {@code output}. */
+    /**
+     * Attempts to drain a prepared PNG payload to {@code output}.
+     *
+     * @param output destination stream receiving encoded PNG bytes
+     * @return {@code true} if a prepared PNG payload was written
+     * @throws IOException if writing to {@code output} fails
+     */
     public static boolean tryConsume(final OutputStream output) throws IOException {
         final PreparedPngConsumer active = consumer;
         return active != null && active.tryConsume(output);
