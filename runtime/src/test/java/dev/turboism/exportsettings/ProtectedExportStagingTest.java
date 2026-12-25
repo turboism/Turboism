@@ -311,6 +311,118 @@ class ProtectedExportStagingTest {
                 () -> staging().publish(stagedPick.toFile(), List.of(stagedDir.resolve("model.moc3")), pick));
     }
 
+    @Test
+    void validateShortCircuitsTextureWatermarkDecodingAfterFirstValidPng() throws Exception {
+        final Path stage = Files.createDirectories(tempDir.resolve("wm-short-circuit"));
+        final Path mocPath = stage.resolve("model.moc3");
+        Files.write(mocPath, new byte[] {'M', 'O', 'C', '3', 5, 0});
+
+        final String payload = "buyer:short-circuit";
+        final String secret = "short-circuit-secret";
+        final int flags = ProtectedExportWatermark.FLAG_RECIPIENT;
+        final String expectedTag = ProtectedExportWatermark.computeTagHex(payload, secret);
+        final byte[] frame = ProtectedExportWatermark.buildFrame(payload, secret, flags);
+
+        final int dim = 64;
+        final int[] validPixels = new int[dim * dim];
+        final int[] cleanPixels = new int[dim * dim];
+        for (int y = 0; y < dim; y++) {
+            for (int x = 0; x < dim; x++) {
+                final int argb = 0xFF000000 | ((x * 3) << 16) | ((y * 3) << 8) | ((x + y) & 0xFF);
+                validPixels[y * dim + x] = argb;
+                cleanPixels[y * dim + x] = argb;
+            }
+        }
+        ProtectedExportWatermark.embedInPixels(validPixels, dim, dim, frame);
+
+        final Path valid0 = stage.resolve("texture_00.png");
+        final Path valid1 = stage.resolve("texture_01.png");
+        final Path valid2 = stage.resolve("texture_02.png");
+        final Path clean0 = stage.resolve("clean_00.png");
+        ProtectedExportTextureEncoder.IMAGE_IO_WRITER.write(valid0, dim, dim, validPixels);
+        ProtectedExportTextureEncoder.IMAGE_IO_WRITER.write(valid1, dim, dim, validPixels);
+        ProtectedExportTextureEncoder.IMAGE_IO_WRITER.write(valid2, dim, dim, validPixels);
+        ProtectedExportTextureEncoder.IMAGE_IO_WRITER.write(clean0, dim, dim, cleanPixels);
+
+        final dev.turboism.sdk.cubism.core.MocLoader loader = data -> minimalConsistentMoc();
+        final ProtectedExportStaging.HardeningValidation checks = new ProtectedExportStaging.HardeningValidation(
+                java.util.Map.of(), false, java.util.Set.of(), java.util.Map.of(), false, true, expectedTag, flags);
+
+        // Case 1: All 3 PNGs carry valid watermark -> must decode only the first valid PNG.
+        final java.util.concurrent.atomic.AtomicInteger decodeCount1 = new java.util.concurrent.atomic.AtomicInteger();
+        final ProtectedExportStaging staging1 = new ProtectedExportStaging(
+                loader,
+                null,
+                (src, dst) -> Files.move(src, dst, java.nio.file.StandardCopyOption.REPLACE_EXISTING),
+                path -> {
+                    decodeCount1.incrementAndGet();
+                    return ProtectedExportWatermark.extractFromPng(path);
+                });
+        final ProtectedExportStaging.Validation res1 = staging1.validate(
+                mocPath.toFile(),
+                List.of(mocPath.toString(), valid0.toString(), valid1.toString(), valid2.toString()),
+                java.util.Set.of(),
+                java.util.Map.of(),
+                java.util.Set.of(),
+                java.util.Set.of(),
+                List.of(),
+                List.of(),
+                null,
+                checks);
+        assertTrue(res1.valid(), "expected valid staging: " + res1.failureKey() + " " + res1.failureDetail());
+        assertEquals(1, decodeCount1.get(), "must short-circuit after first valid watermarked PNG");
+
+        // Case 2: First PNG has no watermark, second PNG is valid -> must continue to second and short-circuit before
+        // third.
+        final java.util.concurrent.atomic.AtomicInteger decodeCount2 = new java.util.concurrent.atomic.AtomicInteger();
+        final ProtectedExportStaging staging2 = new ProtectedExportStaging(
+                loader,
+                null,
+                (src, dst) -> Files.move(src, dst, java.nio.file.StandardCopyOption.REPLACE_EXISTING),
+                path -> {
+                    decodeCount2.incrementAndGet();
+                    return ProtectedExportWatermark.extractFromPng(path);
+                });
+        final ProtectedExportStaging.Validation res2 = staging2.validate(
+                mocPath.toFile(),
+                List.of(mocPath.toString(), clean0.toString(), valid1.toString(), valid2.toString()),
+                java.util.Set.of(),
+                java.util.Map.of(),
+                java.util.Set.of(),
+                java.util.Set.of(),
+                List.of(),
+                List.of(),
+                null,
+                checks);
+        assertTrue(res2.valid(), "expected valid staging when second PNG matches: " + res2.failureKey());
+        assertEquals(2, decodeCount2.get(), "must continue past invalid first PNG and stop at second valid PNG");
+
+        // Case 3: No PNG has a valid watermark -> rejects with watermark-texture-unverified after checking all PNGs.
+        final java.util.concurrent.atomic.AtomicInteger decodeCount3 = new java.util.concurrent.atomic.AtomicInteger();
+        final ProtectedExportStaging staging3 = new ProtectedExportStaging(
+                loader,
+                null,
+                (src, dst) -> Files.move(src, dst, java.nio.file.StandardCopyOption.REPLACE_EXISTING),
+                path -> {
+                    decodeCount3.incrementAndGet();
+                    return ProtectedExportWatermark.extractFromPng(path);
+                });
+        final ProtectedExportStaging.Validation res3 = staging3.validate(
+                mocPath.toFile(),
+                List.of(mocPath.toString(), clean0.toString()),
+                java.util.Set.of(),
+                java.util.Map.of(),
+                java.util.Set.of(),
+                java.util.Set.of(),
+                List.of(),
+                List.of(),
+                null,
+                checks);
+        assertFalse(res3.valid());
+        assertEquals("protected-export.watermark-texture-unverified", res3.failureKey());
+        assertEquals(1, decodeCount3.get());
+    }
+
     /**
      * MoveOp that fails only the "place" move for {@code targetName} — backup and
      * rollback moves (which never originate inside {@code incoming}) still run.
@@ -322,6 +434,74 @@ class ProtectedExportStagingTest {
                 throw new IOException("injected place failure on " + targetName);
             }
             Files.move(source, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        };
+    }
+
+    private static dev.turboism.sdk.cubism.core.OwnedMoc minimalConsistentMoc() {
+        return new dev.turboism.sdk.cubism.core.OwnedMoc() {
+            @Override
+            public dev.turboism.sdk.cubism.core.MocVersion version() {
+                return dev.turboism.sdk.cubism.core.MocVersion.V5_0;
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.core.MocConsistency consistency() {
+                return dev.turboism.sdk.cubism.core.MocConsistency.CONSISTENT;
+            }
+
+            @Override
+            public long nativeHandle() {
+                return 1L;
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.core.OwnedModel instantiateModel() {
+                return new dev.turboism.sdk.cubism.core.OwnedModel() {
+                    @Override
+                    public long nativeHandle() {
+                        return 1L;
+                    }
+
+                    @Override
+                    public dev.turboism.sdk.cubism.core.OwnedCanvasInfo canvasInfo() {
+                        return new dev.turboism.sdk.cubism.core.OwnedCanvasInfo(1000f, 1000f, 500f, 500f, 1000f);
+                    }
+
+                    @Override
+                    public List<dev.turboism.sdk.cubism.core.OwnedParameter> parameters() {
+                        return List.of();
+                    }
+
+                    @Override
+                    public List<dev.turboism.sdk.cubism.core.OwnedPart> parts() {
+                        return List.of();
+                    }
+
+                    @Override
+                    public List<dev.turboism.sdk.cubism.core.OwnedDrawable> drawables() {
+                        return List.of();
+                    }
+
+                    @Override
+                    public List<dev.turboism.sdk.cubism.core.OwnedGlue> glues() {
+                        return List.of();
+                    }
+
+                    @Override
+                    public List<dev.turboism.sdk.cubism.core.OwnedDeformer> deformers() {
+                        return List.of();
+                    }
+
+                    @Override
+                    public void update() {}
+
+                    @Override
+                    public void close() {}
+                };
+            }
+
+            @Override
+            public void close() {}
         };
     }
 
