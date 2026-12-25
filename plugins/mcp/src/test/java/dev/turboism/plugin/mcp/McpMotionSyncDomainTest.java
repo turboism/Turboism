@@ -5,11 +5,14 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.MotionSyncSettings;
 import dev.turboism.sdk.cubism.motionsync.MotionSyncService;
 import dev.turboism.sdk.json.Json;
 import dev.turboism.sdk.permission.CubismPermissionException;
+import dev.turboism.sdk.plugin.Registration;
+import dev.turboism.sdk.ui.UiScheduler;
 import dev.turboism.sdk.ui.UserFileAccessService;
 import dev.turboism.sdk.ui.UserFileHandle;
 import dev.turboism.sdk.ui.UserFileMode;
@@ -17,19 +20,29 @@ import dev.turboism.sdk.ui.UserFileReadResult;
 import dev.turboism.sdk.ui.UserFileWriteResult;
 import dev.turboism.test.ui.FakeDirectUiScheduler;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 final class McpMotionSyncDomainTest {
@@ -390,6 +403,590 @@ final class McpMotionSyncDomainTest {
         assertTrue(((String) analyzed51.get("capabilityNote")).contains("5.2.00"));
     }
 
+    @Test
+    void hybridAffinityRegistrationKeepsPresetsAndOwPreviewDirectAndTransactionalToolsUiThread() {
+        final var grants = new McpFileGrantDomain(NOOP_FILES, DIRECT);
+        final var domain = new McpMotionSyncDomain(NOOP_FILES, grants, DIRECT, () -> {
+            throw new AssertionError("not invoked");
+        });
+        final McpToolCatalog catalog = domain.tools();
+
+        assertEquals(
+                McpExecutionAffinity.UI_THREAD,
+                catalog.registration(McpMotionSyncDomain.READ).affinity());
+        assertTrue(catalog.registration(McpMotionSyncDomain.READ).transactionEligible());
+        assertEquals(
+                McpExecutionAffinity.UI_THREAD,
+                catalog.registration(McpMotionSyncDomain.APPLY).affinity());
+        assertTrue(catalog.registration(McpMotionSyncDomain.APPLY).transactionEligible());
+        assertEquals(
+                McpExecutionAffinity.UI_THREAD,
+                catalog.registration(McpMotionSyncDomain.IO).affinity());
+        assertTrue(catalog.registration(McpMotionSyncDomain.IO).transactionEligible());
+
+        assertEquals(
+                McpExecutionAffinity.DIRECT,
+                catalog.registration(McpMotionSyncDomain.PRESETS).affinity());
+        assertFalse(catalog.registration(McpMotionSyncDomain.PRESETS).transactionEligible());
+        assertEquals(
+                McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                catalog.registration(McpMotionSyncDomain.PRESETS).effect());
+
+        assertEquals(
+                McpExecutionAffinity.DIRECT,
+                catalog.registration(McpMotionSyncDomain.OW_PREVIEW).affinity());
+        assertFalse(catalog.registration(McpMotionSyncDomain.OW_PREVIEW).transactionEligible());
+        assertEquals(
+                McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                catalog.registration(McpMotionSyncDomain.OW_PREVIEW).effect());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void fileIoAndAuthorizedGrantsRunOffEdtAcrossApplyPresetsIoAndOwPreview() throws Exception {
+        final var edt = new MockEdtScheduler();
+        try {
+            final var execution = new McpExecutionBridge(edt, Duration.ofSeconds(10));
+            final var grants = new McpFileGrantDomainTest.Fixture();
+            final var store = new AtomicReference<List<MotionSyncSettings.Setting>>(List.of());
+            final var revision = new AtomicLong(1L);
+            final var anyUserFileOnEdt = new AtomicBoolean(false);
+            final var userFileReadOffEdt = new AtomicInteger();
+            final var userFileWriteOffEdt = new AtomicInteger();
+            final var hostCallOffEdt = new AtomicBoolean(false);
+            final var stagedPaths = new ArrayList<Path>();
+            final var written = new ByteArrayOutputStream();
+            final byte[] wavPayload = "RIFF-test-wav-payload".getBytes(StandardCharsets.UTF_8);
+            final byte[] jsonPayload =
+                    "{\"Version\":1,\"Settings\":[{\"Id\":\"Granted\"}]}".getBytes(StandardCharsets.UTF_8);
+
+            final UserFileAccessService userFiles = (UserFileAccessService) Proxy.newProxyInstance(
+                    UserFileAccessService.class.getClassLoader(),
+                    new Class<?>[] {UserFileAccessService.class},
+                    (proxy, method, args) -> {
+                        if (edt.isOnEdt()) {
+                            anyUserFileOnEdt.set(true);
+                        }
+                        if ("readBytesBounded".equals(method.getName())) {
+                            userFileReadOffEdt.incrementAndGet();
+                            final int maxBytes = ((Number) args[1]).intValue();
+                            final byte[] payload = maxBytes > 8 * 1024 * 1024 ? wavPayload : jsonPayload;
+                            return CompletableFuture.completedFuture(
+                                    new UserFileReadResult<>(Optional.of(payload), Optional.empty(), false));
+                        }
+                        if ("writeBytesAtomicBounded".equals(method.getName())) {
+                            userFileWriteOffEdt.incrementAndGet();
+                            final byte[] data = (byte[]) args[1];
+                            written.reset();
+                            written.write(data);
+                            return CompletableFuture.completedFuture(new UserFileWriteResult(true, Optional.empty()));
+                        }
+                        throw new UnsupportedOperationException(method.getName());
+                    });
+
+            final CubismModel model = (CubismModel) Proxy.newProxyInstance(
+                    CubismModel.class.getClassLoader(), new Class<?>[] {CubismModel.class}, (proxy, method, args) -> {
+                        if (!edt.isOnEdt()) {
+                            hostCallOffEdt.set(true);
+                        }
+                        if ("motionSyncSettings".equals(method.getName())) {
+                            final var current = store.get();
+                            return (MotionSyncSettings) () -> current;
+                        }
+                        if ("replaceMotionSyncSettings".equals(method.getName())) {
+                            final var spec = (MotionSyncSettings.DocumentSpec) args[0];
+                            store.set(spec.settings());
+                            revision.incrementAndGet();
+                            return (MotionSyncSettings) spec::settings;
+                        }
+                        if ("bakeMotionSync".equals(method.getName())) {
+                            final var req = (MotionSyncSettings.BakeRequest) args[0];
+                            assertTrue(Files.isRegularFile(req.audioFile()));
+                            stagedPaths.add(req.audioFile());
+                            return new MotionSyncSettings.BakeResult(
+                                    req.settingId(),
+                                    req.framesPerSecond(),
+                                    req.startFrame(),
+                                    2,
+                                    0,
+                                    Map.of(
+                                            new ParameterId("ParamMouthOpenY"),
+                                            List.of(new MotionSyncSettings.BakedKeyframe(0, 0.5f))));
+                        }
+                        throw new UnsupportedOperationException(method.getName());
+                    });
+
+            final var fakeService = new FakeMotionSyncService(store, revision, true) {
+                @Override
+                public MotionSyncJsonExportResult exportMotionSyncJson() {
+                    if (!edt.isOnEdt()) hostCallOffEdt.set(true);
+                    return super.exportMotionSyncJson();
+                }
+
+                @Override
+                public MotionSyncJsonImportResult importMotionSyncJson(final Path inputPath) {
+                    if (!edt.isOnEdt()) hostCallOffEdt.set(true);
+                    assertTrue(Files.isRegularFile(inputPath));
+                    stagedPaths.add(inputPath);
+                    return super.importMotionSyncJson(inputPath);
+                }
+
+                @Override
+                public OwAudioPreviewState loadOwAudio(final Path audioFile) {
+                    if (!edt.isOnEdt()) hostCallOffEdt.set(true);
+                    assertTrue(Files.isRegularFile(audioFile));
+                    stagedPaths.add(audioFile);
+                    return super.loadOwAudio(audioFile);
+                }
+            };
+
+            final var domain = new McpMotionSyncDomain(
+                    userFiles,
+                    grants.domain,
+                    execution,
+                    () -> {
+                        if (!edt.isOnEdt()) hostCallOffEdt.set(true);
+                        return context(model, revision.get());
+                    },
+                    () -> fakeService);
+            final McpToolCatalog catalog = domain.tools();
+
+            final Map<String, Object> state1 = (Map<String, Object>)
+                    unwrap(catalog.call(McpMotionSyncDomain.READ, Map.of())).get("state");
+
+            // 1. apply(bake)
+            final String bakeGrant = issueGrant(grants, "bake-wav", UserFileMode.READ, List.of("wav"));
+            final Map<String, Object> bakeResp = unwrap(McpRequestRegistry.inSession(
+                    grants.session,
+                    () -> catalog.call(
+                            McpMotionSyncDomain.APPLY,
+                            Map.of(
+                                    "expectedState",
+                                    state1,
+                                    "operation",
+                                    McpMotionSyncDomain.OP_BAKE,
+                                    "settingId",
+                                    "Default",
+                                    "audioGrantId",
+                                    bakeGrant))));
+            assertEquals(Boolean.TRUE, bakeResp.get("ok"));
+
+            // 2. presets(export_xml)
+            final String xmlGrant = issueGrant(grants, "presets-xml", UserFileMode.WRITE, List.of("xml"));
+            final Map<String, Object> xmlResp = unwrap(McpRequestRegistry.inSession(
+                    grants.session,
+                    () -> catalog.call(
+                            McpMotionSyncDomain.PRESETS,
+                            Map.of(
+                                    "operation",
+                                    McpMotionSyncDomain.OP_PRESETS_EXPORT_XML,
+                                    "outputGrantId",
+                                    xmlGrant))));
+            assertEquals(Boolean.TRUE, xmlResp.get("ok"));
+
+            // 3. presets(export_json)
+            final String presetJsonGrant = issueGrant(grants, "presets-json", UserFileMode.WRITE, List.of("json"));
+            final Map<String, Object> presetJsonResp = unwrap(McpRequestRegistry.inSession(
+                    grants.session,
+                    () -> catalog.call(
+                            McpMotionSyncDomain.PRESETS,
+                            Map.of(
+                                    "operation",
+                                    McpMotionSyncDomain.OP_PRESETS_EXPORT_JSON,
+                                    "settings",
+                                    List.of(),
+                                    "outputGrantId",
+                                    presetJsonGrant))));
+            assertEquals(Boolean.TRUE, presetJsonResp.get("ok"));
+
+            // 4. io(export_json)
+            final String ioExportGrant = issueGrant(grants, "io-export", UserFileMode.WRITE, List.of("json"));
+            final Map<String, Object> ioExportResp = unwrap(McpRequestRegistry.inSession(
+                    grants.session,
+                    () -> catalog.call(
+                            McpMotionSyncDomain.IO,
+                            Map.of(
+                                    "operation",
+                                    McpMotionSyncDomain.OP_IO_EXPORT_JSON,
+                                    "outputGrantId",
+                                    ioExportGrant))));
+            assertEquals(Boolean.TRUE, ioExportResp.get("ok"));
+
+            // 5. io(import_json)
+            final String ioImportGrant = issueGrant(grants, "io-import", UserFileMode.READ, List.of("json"));
+            final Map<String, Object> ioImportResp = unwrap(McpRequestRegistry.inSession(
+                    grants.session,
+                    () -> catalog.call(
+                            McpMotionSyncDomain.IO,
+                            Map.of(
+                                    "operation",
+                                    McpMotionSyncDomain.OP_IO_IMPORT_JSON,
+                                    "expectedState",
+                                    state1,
+                                    "inputGrantId",
+                                    ioImportGrant))));
+            assertEquals(Boolean.TRUE, ioImportResp.get("ok"));
+
+            // 6. ow_preview(load_audio)
+            final String owWavGrant = issueGrant(grants, "ow-wav", UserFileMode.READ, List.of("wav"));
+            final Map<String, Object> owLoadResp = unwrap(McpRequestRegistry.inSession(
+                    grants.session,
+                    () -> catalog.call(
+                            McpMotionSyncDomain.OW_PREVIEW,
+                            Map.of("operation", McpMotionSyncDomain.OP_OW_LOAD_AUDIO, "audioGrantId", owWavGrant))));
+            assertEquals(Boolean.TRUE, owLoadResp.get("ok"));
+
+            assertFalse(anyUserFileOnEdt.get(), "UserFileAccessService must never be called on the EDT");
+            assertFalse(hostCallOffEdt.get(), "Host model/service calls must execute on the EDT");
+            assertEquals(3, userFileReadOffEdt.get());
+            assertEquals(3, userFileWriteOffEdt.get());
+            assertEquals(3, stagedPaths.size());
+            for (final Path staged : stagedPaths) {
+                assertFalse(Files.exists(staged), "Temp file must be deleted after call: " + staged);
+            }
+        } finally {
+            edt.close();
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void staleStateCleansUpStagedTempFilesForBakeAndIoImport() throws Exception {
+        final var edt = new MockEdtScheduler();
+        try {
+            final var execution = new McpExecutionBridge(edt, Duration.ofSeconds(10));
+            final var grants = new McpFileGrantDomainTest.Fixture();
+            final var store = new AtomicReference<List<MotionSyncSettings.Setting>>(List.of());
+            final var revision = new AtomicLong(1L);
+            final var fakeService = new FakeMotionSyncService(store, revision, true);
+            final var bakeInvoked = new AtomicBoolean(false);
+            final CubismModel model = (CubismModel) Proxy.newProxyInstance(
+                    CubismModel.class.getClassLoader(), new Class<?>[] {CubismModel.class}, (proxy, method, args) -> {
+                        if ("motionSyncSettings".equals(method.getName())) {
+                            final var current = store.get();
+                            return (MotionSyncSettings) () -> current;
+                        }
+                        if ("bakeMotionSync".equals(method.getName())) {
+                            bakeInvoked.set(true);
+                            throw new AssertionError("bakeMotionSync must not run on stale state");
+                        }
+                        throw new UnsupportedOperationException(method.getName());
+                    });
+            final var userFiles = fakeUserFiles(
+                    new ByteArrayOutputStream(), "{\"Version\":1,\"Settings\":[]}".getBytes(StandardCharsets.UTF_8));
+            final var domain = new McpMotionSyncDomain(
+                    userFiles, grants.domain, execution, () -> context(model, revision.get()), () -> fakeService);
+            final McpToolCatalog catalog = domain.tools();
+
+            final Map<String, Object> staleState = (Map<String, Object>)
+                    unwrap(catalog.call(McpMotionSyncDomain.READ, Map.of())).get("state");
+            revision.incrementAndGet(); // advance state so staleState is now stale
+
+            final Path tmpDir = Path.of(System.getProperty("java.io.tmpdir"));
+            final Set<Path> beforeWav = listMatchingTempFiles(tmpDir, "turboism-motionsync-", ".wav");
+            final String wavGrant = issueGrant(grants, "stale-wav", UserFileMode.READ, List.of("wav"));
+            final Map<String, Object> staleBake = unwrap(McpRequestRegistry.inSession(
+                    grants.session,
+                    () -> catalog.call(
+                            McpMotionSyncDomain.APPLY,
+                            Map.of(
+                                    "expectedState",
+                                    staleState,
+                                    "operation",
+                                    McpMotionSyncDomain.OP_BAKE,
+                                    "settingId",
+                                    "Default",
+                                    "audioGrantId",
+                                    wavGrant))));
+            assertEquals(Boolean.FALSE, staleBake.get("ok"));
+            assertEquals("STALE_STATE", staleBake.get("error"));
+            assertFalse(bakeInvoked.get());
+            assertEquals(beforeWav, listMatchingTempFiles(tmpDir, "turboism-motionsync-", ".wav"));
+
+            final Set<Path> beforeJson =
+                    listMatchingTempFiles(tmpDir, "turboism-motionsync-import-", ".motionsync3.json");
+            final String jsonGrant = issueGrant(grants, "stale-json", UserFileMode.READ, List.of("json"));
+            final Map<String, Object> staleImport = unwrap(McpRequestRegistry.inSession(
+                    grants.session,
+                    () -> catalog.call(
+                            McpMotionSyncDomain.IO,
+                            Map.of(
+                                    "operation",
+                                    McpMotionSyncDomain.OP_IO_IMPORT_JSON,
+                                    "expectedState",
+                                    staleState,
+                                    "inputGrantId",
+                                    jsonGrant))));
+            assertEquals(Boolean.FALSE, staleImport.get("ok"));
+            assertEquals("STALE_STATE", staleImport.get("error"));
+            assertEquals(0, fakeService.importBytesCalls.get());
+            assertEquals(beforeJson, listMatchingTempFiles(tmpDir, "turboism-motionsync-import-", ".motionsync3.json"));
+        } finally {
+            edt.close();
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void inProcessTransactionStepsRunOnEdtWithoutDeadlock() throws Exception {
+        final var edt = new MockEdtScheduler();
+        try {
+            final var execution = new McpExecutionBridge(edt, Duration.ofSeconds(5));
+            final var grants = new McpFileGrantDomainTest.Fixture();
+            final var store = new AtomicReference<List<MotionSyncSettings.Setting>>(List.of());
+            final var revision = new AtomicLong(1L);
+            final var fakeService = new FakeMotionSyncService(store, revision, true);
+            final var model = modelBackedBy(store, revision, null);
+            final var domain = new McpMotionSyncDomain(
+                    NOOP_FILES, grants.domain, execution, () -> context(model, revision.get()), () -> fakeService);
+            final McpToolCatalog catalog = domain.tools();
+
+            // Simulate McpTransactionDomain invoking callRaw() sequentially on the single-threaded EDT.
+            // Any re-entrant execution.ui(...) call here would deadlock the single-threaded mock EDT.
+            final Future<Void> txFuture = edt.executor.submit(() -> {
+                final Map<String, Object> read1 = unwrap(catalog.callRaw(McpMotionSyncDomain.READ, Map.of()));
+                assertEquals(Boolean.TRUE, read1.get("ok"));
+                final Map<String, Object> state1 = (Map<String, Object>) read1.get("state");
+
+                final Map<String, Object> replaceResp = unwrap(catalog.callRaw(
+                        McpMotionSyncDomain.APPLY,
+                        Map.of(
+                                "expectedState",
+                                state1,
+                                "operation",
+                                McpMotionSyncDomain.OP_REPLACE,
+                                "settings",
+                                List.of())));
+                assertEquals(Boolean.TRUE, replaceResp.get("ok"));
+                final Map<String, Object> state2 = (Map<String, Object>) replaceResp.get("state");
+
+                final Map<String, Object> importResp = unwrap(catalog.callRaw(
+                        McpMotionSyncDomain.IO,
+                        Map.of(
+                                "operation",
+                                McpMotionSyncDomain.OP_IO_IMPORT_JSON,
+                                "expectedState",
+                                state2,
+                                "json",
+                                "{\"Version\":1,\"Settings\":[]}")));
+                assertEquals(Boolean.TRUE, importResp.get("ok"));
+                return null;
+            });
+            txFuture.get(5, TimeUnit.SECONDS);
+            assertEquals(1, fakeService.importBytesCalls.get());
+        } finally {
+            edt.close();
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void largePayloadBenchmarkConfirmsZeroEdtBlockingForFileIo() throws Exception {
+        final var edt = new MockEdtScheduler();
+        try {
+            final var execution = new McpExecutionBridge(edt, Duration.ofSeconds(15));
+            final var grants = new McpFileGrantDomainTest.Fixture();
+            final var store = new AtomicReference<List<MotionSyncSettings.Setting>>(List.of());
+            final var revision = new AtomicLong(1L);
+            final byte[] wav16MiB = new byte[16 * 1024 * 1024];
+            Arrays.fill(wav16MiB, (byte) 0x55);
+            final byte[] json8MiB = new byte[8 * 1024 * 1024];
+            Arrays.fill(json8MiB, (byte) ' ');
+            final byte[] jsonPrefix = "{\"Version\":1,\"Settings\":[]}".getBytes(StandardCharsets.UTF_8);
+            System.arraycopy(jsonPrefix, 0, json8MiB, 0, jsonPrefix.length);
+
+            final var edtFileIoNanos = new AtomicLong();
+            final var workerFileIoNanos = new AtomicLong();
+            final UserFileAccessService userFiles = (UserFileAccessService) Proxy.newProxyInstance(
+                    UserFileAccessService.class.getClassLoader(),
+                    new Class<?>[] {UserFileAccessService.class},
+                    (proxy, method, args) -> {
+                        final long start = System.nanoTime();
+                        final boolean onEdt = edt.isOnEdt();
+                        if ("readBytesBounded".equals(method.getName())) {
+                            final int maxBytes = ((Number) args[1]).intValue();
+                            final byte[] payload = maxBytes > 8 * 1024 * 1024 ? wav16MiB : json8MiB;
+                            final long elapsed = System.nanoTime() - start;
+                            (onEdt ? edtFileIoNanos : workerFileIoNanos).addAndGet(elapsed);
+                            return CompletableFuture.completedFuture(
+                                    new UserFileReadResult<>(Optional.of(payload), Optional.empty(), false));
+                        }
+                        if ("writeBytesAtomicBounded".equals(method.getName())) {
+                            final long elapsed = System.nanoTime() - start;
+                            (onEdt ? edtFileIoNanos : workerFileIoNanos).addAndGet(elapsed);
+                            return CompletableFuture.completedFuture(new UserFileWriteResult(true, Optional.empty()));
+                        }
+                        throw new UnsupportedOperationException(method.getName());
+                    });
+
+            final CubismModel model = (CubismModel) Proxy.newProxyInstance(
+                    CubismModel.class.getClassLoader(), new Class<?>[] {CubismModel.class}, (proxy, method, args) -> {
+                        if ("motionSyncSettings".equals(method.getName())) {
+                            final var current = store.get();
+                            return (MotionSyncSettings) () -> current;
+                        }
+                        if ("bakeMotionSync".equals(method.getName())) {
+                            final var req = (MotionSyncSettings.BakeRequest) args[0];
+                            assertEquals(wav16MiB.length, Files.size(req.audioFile()));
+                            return new MotionSyncSettings.BakeResult(
+                                    req.settingId(), req.framesPerSecond(), req.startFrame(), 1, 0, Map.of());
+                        }
+                        throw new UnsupportedOperationException(method.getName());
+                    });
+
+            final String largeJsonString = new String(json8MiB, StandardCharsets.UTF_8);
+            final var fakeService = new FakeMotionSyncService(store, revision, true) {
+                @Override
+                public byte[] exportPresetsXml() {
+                    return json8MiB;
+                }
+
+                @Override
+                public MotionSyncJsonExportResult exportPresetsJson(final List<MotionSyncSettings.Setting> settings) {
+                    return new MotionSyncJsonExportResult(true, settings.size(), largeJsonString);
+                }
+
+                @Override
+                public MotionSyncJsonExportResult exportMotionSyncJson() {
+                    return new MotionSyncJsonExportResult(true, 1, largeJsonString);
+                }
+            };
+
+            final var domain = new McpMotionSyncDomain(
+                    userFiles, grants.domain, execution, () -> context(model, revision.get()), () -> fakeService);
+            final McpToolCatalog catalog = domain.tools();
+
+            final Map<String, Object> state1 = (Map<String, Object>)
+                    unwrap(catalog.call(McpMotionSyncDomain.READ, Map.of())).get("state");
+
+            final String bakeGrant = issueGrant(grants, "bench-wav", UserFileMode.READ, List.of("wav"));
+            assertEquals(
+                    Boolean.TRUE,
+                    unwrap(McpRequestRegistry.inSession(
+                                    grants.session,
+                                    () -> catalog.call(
+                                            McpMotionSyncDomain.APPLY,
+                                            Map.of(
+                                                    "expectedState",
+                                                    state1,
+                                                    "operation",
+                                                    McpMotionSyncDomain.OP_BAKE,
+                                                    "settingId",
+                                                    "Default",
+                                                    "audioGrantId",
+                                                    bakeGrant))))
+                            .get("ok"));
+
+            final String owGrant = issueGrant(grants, "bench-ow-wav", UserFileMode.READ, List.of("wav"));
+            assertEquals(
+                    Boolean.TRUE,
+                    unwrap(McpRequestRegistry.inSession(
+                                    grants.session,
+                                    () -> catalog.call(
+                                            McpMotionSyncDomain.OW_PREVIEW,
+                                            Map.of(
+                                                    "operation",
+                                                    McpMotionSyncDomain.OP_OW_LOAD_AUDIO,
+                                                    "audioGrantId",
+                                                    owGrant))))
+                            .get("ok"));
+
+            final String xmlGrant = issueGrant(grants, "bench-xml", UserFileMode.WRITE, List.of("xml"));
+            assertEquals(
+                    Boolean.TRUE,
+                    unwrap(McpRequestRegistry.inSession(
+                                    grants.session,
+                                    () -> catalog.call(
+                                            McpMotionSyncDomain.PRESETS,
+                                            Map.of(
+                                                    "operation",
+                                                    McpMotionSyncDomain.OP_PRESETS_EXPORT_XML,
+                                                    "outputGrantId",
+                                                    xmlGrant))))
+                            .get("ok"));
+
+            final String ioExportGrant = issueGrant(grants, "bench-io-exp", UserFileMode.WRITE, List.of("json"));
+            assertEquals(
+                    Boolean.TRUE,
+                    unwrap(McpRequestRegistry.inSession(
+                                    grants.session,
+                                    () -> catalog.call(
+                                            McpMotionSyncDomain.IO,
+                                            Map.of(
+                                                    "operation",
+                                                    McpMotionSyncDomain.OP_IO_EXPORT_JSON,
+                                                    "outputGrantId",
+                                                    ioExportGrant))))
+                            .get("ok"));
+
+            final String ioImportGrant = issueGrant(grants, "bench-io-imp", UserFileMode.READ, List.of("json"));
+            assertEquals(
+                    Boolean.TRUE,
+                    unwrap(McpRequestRegistry.inSession(
+                                    grants.session,
+                                    () -> catalog.call(
+                                            McpMotionSyncDomain.IO,
+                                            Map.of(
+                                                    "operation",
+                                                    McpMotionSyncDomain.OP_IO_IMPORT_JSON,
+                                                    "expectedState",
+                                                    state1,
+                                                    "inputGrantId",
+                                                    ioImportGrant))))
+                            .get("ok"));
+
+            assertEquals(0L, edtFileIoNanos.get(), "EDT must spend 0 ns in userFiles I/O");
+            assertTrue(workerFileIoNanos.get() > 0L, "Worker thread must execute userFiles I/O");
+        } finally {
+            edt.close();
+        }
+    }
+
+    private static Set<Path> listMatchingTempFiles(final Path dir, final String prefix, final String suffix)
+            throws IOException {
+        try (Stream<Path> entries = Files.list(dir)) {
+            return entries.filter(p -> {
+                        final String name = p.getFileName().toString();
+                        return name.startsWith(prefix) && name.endsWith(suffix);
+                    })
+                    .collect(java.util.stream.Collectors.toSet());
+        }
+    }
+
+    private static final class MockEdtScheduler implements UiScheduler, AutoCloseable {
+        final ExecutorService executor;
+        private volatile Thread edtThread;
+
+        MockEdtScheduler() {
+            this.executor = Executors.newSingleThreadExecutor(r -> {
+                final Thread t = new Thread(r, "mock-motion-sync-edt");
+                t.setDaemon(true);
+                this.edtThread = t;
+                return t;
+            });
+        }
+
+        boolean isOnEdt() {
+            return Thread.currentThread() == edtThread;
+        }
+
+        @Override
+        public Registration runOnUiThread(final Runnable task) {
+            final Future<?> future = executor.submit(task);
+            return () -> future.cancel(false);
+        }
+
+        @Override
+        public Registration runOnUiThreadLater(final Runnable task, final Duration delay) {
+            throw new UnsupportedOperationException("runOnUiThreadLater not used");
+        }
+
+        @Override
+        public void close() {
+            executor.shutdownNow();
+        }
+    }
+
     private static String issueGrant(
             final McpFileGrantDomainTest.Fixture grants,
             final String operationId,
@@ -430,7 +1027,7 @@ final class McpMotionSyncDomainTest {
                 });
     }
 
-    private static final class FakeMotionSyncService implements MotionSyncService {
+    private static class FakeMotionSyncService implements MotionSyncService {
         final AtomicReference<List<MotionSyncSettings.Setting>> store;
         final AtomicLong revision;
         final boolean analyzedSupported;
