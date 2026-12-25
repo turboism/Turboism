@@ -796,6 +796,8 @@ final class McpVisualInspectDomainTest {
                         }
                         default -> throw new AssertionError(dm);
                     });
+                case "aliases" -> proxy(dev.turboism.sdk.cubism.model.Aliases.class, (am, aa) -> List.of());
+                case "artPaths" -> proxy(dev.turboism.sdk.cubism.model.ArtPaths.class, (am, aa) -> List.of());
                 default -> throw new AssertionError("Unexpected CubismModel call: " + m);
             });
 
@@ -826,6 +828,11 @@ final class McpVisualInspectDomainTest {
                 case "name" -> name;
                 case "parentId", "parentPartId" ->
                     parentId == null ? Optional.empty() : Optional.of(new PartId(parentId));
+                case "visible", "visibleInHierarchy" -> true;
+                case "getOpacity" -> 1.0F;
+                case "multiplyColor", "screenColor" -> null;
+                case "maskIds" -> List.of();
+                case "invertClippingMask" -> false;
                 default -> throw new AssertionError("Unexpected Part call: " + m);
             });
         }
@@ -948,6 +955,8 @@ final class McpVisualInspectDomainTest {
                 case "blendMode" -> BlendMode.NORMAL;
                 case "multiplyColor" -> new Color(1, 1, 1, 1);
                 case "screenColor" -> new Color(0, 0, 0, 1);
+                case "maskIds" -> List.of();
+                case "invertedMask" -> false;
                 case "textureIndex" -> 0;
                 case "texturePixels" -> {
                     textureReadCounts

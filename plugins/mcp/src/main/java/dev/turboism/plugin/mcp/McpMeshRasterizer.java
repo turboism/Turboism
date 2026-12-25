@@ -1,5 +1,6 @@
 package dev.turboism.plugin.mcp;
 
+import dev.turboism.sdk.cubism.model.ArtPathPoint;
 import dev.turboism.sdk.cubism.model.BlendMode;
 import dev.turboism.sdk.cubism.model.Color;
 import dev.turboism.sdk.cubism.model.TexturePixels;
@@ -20,6 +21,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import javax.imageio.ImageIO;
 
 /**
@@ -86,7 +88,70 @@ final class McpMeshRasterizer {
             TexturePixels pixels,
             BlendMode blendMode,
             Color multiplyColor,
-            Color screenColor) {}
+            Color screenColor,
+            List<String> maskIds,
+            boolean invertedMask) {
+        RenderMesh {
+            maskIds = maskIds == null ? List.of() : List.copyOf(maskIds);
+        }
+
+        RenderMesh(
+                final String id,
+                final String name,
+                final String parentDeformerId,
+                final int drawOrder,
+                final int stableOrder,
+                final float opacity,
+                final boolean visibleInHierarchy,
+                final float[] positions,
+                final float[] uvs,
+                final int[] indices,
+                final TexturePixels pixels,
+                final BlendMode blendMode,
+                final Color multiplyColor,
+                final Color screenColor) {
+            this(
+                    id,
+                    name,
+                    parentDeformerId,
+                    drawOrder,
+                    stableOrder,
+                    opacity,
+                    visibleInHierarchy,
+                    positions,
+                    uvs,
+                    indices,
+                    pixels,
+                    blendMode,
+                    multiplyColor,
+                    screenColor,
+                    List.of(),
+                    false);
+        }
+    }
+
+    /** Immutable evaluated ArtPath stroke input required for read-only software rasterization. */
+    record RenderArtPath(
+            String id,
+            String name,
+            String parentDeformerId,
+            int drawOrder,
+            int stableOrder,
+            float opacity,
+            boolean visibleInHierarchy,
+            boolean closed,
+            String curveType,
+            List<ArtPathPoint> points,
+            BlendMode blendMode,
+            Color multiplyColor,
+            Color screenColor,
+            List<String> maskIds,
+            boolean invertedMask) {
+        RenderArtPath {
+            points = points == null ? List.of() : List.copyOf(points);
+            maskIds = maskIds == null ? List.of() : List.copyOf(maskIds);
+        }
+    }
 
     /** Single rendered mesh summary with its projected bounds inside the output image. */
     record RenderedMeshInfo(
@@ -277,7 +342,43 @@ final class McpMeshRasterizer {
             float[] positions,
             float[] uvs,
             int[] indices,
-            TexturePixels pixels) {}
+            TexturePixels pixels,
+            List<String> maskIds,
+            boolean invertedMask) {
+        PickMesh {
+            maskIds = maskIds == null ? List.of() : List.copyOf(maskIds);
+        }
+
+        PickMesh(
+                final String id,
+                final String name,
+                final String parentDeformerId,
+                final String parentPartId,
+                final int drawOrder,
+                final int stableOrder,
+                final float opacity,
+                final boolean visibleInHierarchy,
+                final float[] positions,
+                final float[] uvs,
+                final int[] indices,
+                final TexturePixels pixels) {
+            this(
+                    id,
+                    name,
+                    parentDeformerId,
+                    parentPartId,
+                    drawOrder,
+                    stableOrder,
+                    opacity,
+                    visibleInHierarchy,
+                    positions,
+                    uvs,
+                    indices,
+                    pixels,
+                    List.of(),
+                    false);
+        }
+    }
 
     /** Deformer or Part hierarchy entry returned in hit-picking chains. */
     record ChainNode(String id, String name, String kind) {
@@ -530,6 +631,12 @@ final class McpMeshRasterizer {
         final double offsetY = (outHeight - modelHeight * scale) * 0.5;
 
         final int[] canvas = new int[outWidth * outHeight];
+        final Map<String, RenderMesh> meshesById = new HashMap<>(meshes.size());
+        for (RenderMesh mesh : meshes) {
+            meshesById.putIfAbsent(mesh.id(), mesh);
+        }
+        final McpClippingMaskBuffer maskBuffer =
+                new McpClippingMaskBuffer(outWidth, outHeight, scale, offsetX, offsetY, minX, minY, meshesById);
         final List<RenderedMeshInfo> renderedInfos = new ArrayList<>(meshes.size());
 
         int overlayCounter = 0;
@@ -557,6 +664,7 @@ final class McpMeshRasterizer {
                 }
             }
             if (mesh.pixels() != null && mesh.opacity() > 0.0F && indices.length >= 3) {
+                final byte[] maskAlpha = maskBuffer.resolveMaskAlpha(mesh.maskIds());
                 for (int t = 0; t + 2 < indices.length; t += 3) {
                     final int i0 = indices[t];
                     final int i1 = indices[t + 1];
@@ -584,7 +692,9 @@ final class McpMeshRasterizer {
                             mesh.opacity(),
                             mesh.blendMode(),
                             mesh.multiplyColor(),
-                            mesh.screenColor());
+                            mesh.screenColor(),
+                            maskAlpha,
+                            mesh.invertedMask());
                 }
             }
             PixelBounds meshBounds = null;
@@ -642,6 +752,25 @@ final class McpMeshRasterizer {
             final double minModelY,
             final double modelWidth,
             final double modelHeight) {
+        return rasterizeToViewport(
+                meshes, List.of(), fullWidth, fullHeight, crop, minModelX, minModelY, modelWidth, modelHeight);
+    }
+
+    /**
+     * Composites evaluated ArtMeshes and ArtPaths in unified draw-order into a fixed viewport of
+     * {@code fullWidth} x {@code fullHeight} pixels, applying clipping masks and returning the
+     * cropped sub-region defined by {@code crop}.
+     */
+    static BufferedImage rasterizeToViewport(
+            final List<RenderMesh> meshes,
+            final List<RenderArtPath> artPaths,
+            final int fullWidth,
+            final int fullHeight,
+            final McpRenderDomain.Crop crop,
+            final double minModelX,
+            final double minModelY,
+            final double modelWidth,
+            final double modelHeight) {
         final double safeModelWidth = Math.max(MIN_EXTENT_EPSILON, modelWidth);
         final double safeModelHeight = Math.max(MIN_EXTENT_EPSILON, modelHeight);
         final double scale = Math.min(fullWidth / safeModelWidth, fullHeight / safeModelHeight);
@@ -651,51 +780,95 @@ final class McpMeshRasterizer {
         final int outHeight = crop.height();
         final int[] canvas = new int[outWidth * outHeight];
 
+        final Map<String, RenderMesh> meshesById = new HashMap<>(meshes.size());
         for (RenderMesh mesh : meshes) {
-            if (!mesh.visibleInHierarchy() || mesh.pixels() == null || mesh.opacity() <= 0.0F) {
-                continue;
-            }
-            final float[] pos = mesh.positions();
-            final float[] uvs = mesh.uvs();
-            final int[] indices = mesh.indices();
-            final int vertexCount = Math.min(pos.length, uvs.length) / 2;
-            if (vertexCount < 3 || indices.length < 3) {
-                continue;
-            }
-            final double[] sx = new double[vertexCount];
-            final double[] sy = new double[vertexCount];
-            for (int v = 0; v < vertexCount; v++) {
-                sx[v] = offsetX + (pos[v * 2] - minModelX) * scale;
-                sy[v] = offsetY + (pos[v * 2 + 1] - minModelY) * scale;
-            }
-            for (int t = 0; t + 2 < indices.length; t += 3) {
-                final int i0 = indices[t];
-                final int i1 = indices[t + 1];
-                final int i2 = indices[t + 2];
-                if (i0 < 0 || i1 < 0 || i2 < 0 || i0 >= vertexCount || i1 >= vertexCount || i2 >= vertexCount) {
+            meshesById.putIfAbsent(mesh.id(), mesh);
+        }
+        final McpClippingMaskBuffer maskBuffer = new McpClippingMaskBuffer(
+                outWidth, outHeight, scale, offsetX, offsetY, minModelX, minModelY, meshesById);
+
+        final List<DrawEntry> entries = new ArrayList<>(meshes.size() + artPaths.size());
+        for (RenderMesh mesh : meshes) {
+            entries.add(new DrawEntry(mesh.drawOrder(), 0, mesh.stableOrder(), mesh, null));
+        }
+        for (RenderArtPath path : artPaths) {
+            entries.add(new DrawEntry(path.drawOrder(), 1, path.stableOrder(), null, path));
+        }
+        entries.sort(Comparator.comparingInt(DrawEntry::drawOrder)
+                .thenComparingInt(DrawEntry::kindOrder)
+                .thenComparingInt(DrawEntry::stableOrder));
+
+        for (DrawEntry entry : entries) {
+            if (entry.mesh() != null) {
+                final RenderMesh mesh = entry.mesh();
+                if (!mesh.visibleInHierarchy() || mesh.pixels() == null || mesh.opacity() <= 0.0F) {
                     continue;
                 }
-                rasterizeTriangle(
+                final float[] pos = mesh.positions();
+                final float[] uvs = mesh.uvs();
+                final int[] indices = mesh.indices();
+                final int vertexCount = Math.min(pos.length, uvs.length) / 2;
+                if (vertexCount < 3 || indices.length < 3) {
+                    continue;
+                }
+                final double[] sx = new double[vertexCount];
+                final double[] sy = new double[vertexCount];
+                for (int v = 0; v < vertexCount; v++) {
+                    sx[v] = offsetX + (pos[v * 2] - minModelX) * scale;
+                    sy[v] = offsetY + (pos[v * 2 + 1] - minModelY) * scale;
+                }
+                final byte[] maskAlpha = maskBuffer.resolveMaskAlpha(mesh.maskIds());
+                for (int t = 0; t + 2 < indices.length; t += 3) {
+                    final int i0 = indices[t];
+                    final int i1 = indices[t + 1];
+                    final int i2 = indices[t + 2];
+                    if (i0 < 0 || i1 < 0 || i2 < 0 || i0 >= vertexCount || i1 >= vertexCount || i2 >= vertexCount) {
+                        continue;
+                    }
+                    rasterizeTriangle(
+                            canvas,
+                            outWidth,
+                            outHeight,
+                            sx[i0],
+                            sy[i0],
+                            uvs[i0 * 2],
+                            uvs[i0 * 2 + 1],
+                            sx[i1],
+                            sy[i1],
+                            uvs[i1 * 2],
+                            uvs[i1 * 2 + 1],
+                            sx[i2],
+                            sy[i2],
+                            uvs[i2 * 2],
+                            uvs[i2 * 2 + 1],
+                            mesh.pixels(),
+                            mesh.opacity(),
+                            mesh.blendMode(),
+                            mesh.multiplyColor(),
+                            mesh.screenColor(),
+                            maskAlpha,
+                            mesh.invertedMask());
+                }
+            } else if (entry.artPath() != null) {
+                final RenderArtPath path = entry.artPath();
+                if (!path.visibleInHierarchy()
+                        || path.opacity() <= 0.0F
+                        || path.points().size() < 2) {
+                    continue;
+                }
+                final byte[] maskAlpha = maskBuffer.resolveMaskAlpha(path.maskIds());
+                rasterizeArtPath(
                         canvas,
                         outWidth,
                         outHeight,
-                        sx[i0],
-                        sy[i0],
-                        uvs[i0 * 2],
-                        uvs[i0 * 2 + 1],
-                        sx[i1],
-                        sy[i1],
-                        uvs[i1 * 2],
-                        uvs[i1 * 2 + 1],
-                        sx[i2],
-                        sy[i2],
-                        uvs[i2 * 2],
-                        uvs[i2 * 2 + 1],
-                        mesh.pixels(),
-                        mesh.opacity(),
-                        mesh.blendMode(),
-                        mesh.multiplyColor(),
-                        mesh.screenColor());
+                        path,
+                        scale,
+                        offsetX,
+                        offsetY,
+                        minModelX,
+                        minModelY,
+                        maskAlpha,
+                        path.invertedMask());
             }
         }
 
@@ -704,6 +877,8 @@ final class McpMeshRasterizer {
         return out;
     }
 
+    private record DrawEntry(int drawOrder, int kindOrder, int stableOrder, RenderMesh mesh, RenderArtPath artPath) {}
+
     /**
      * Composites a full-model software diagnostic view framed by an explicit ROI or target meshes,
      * with toggleable wireframe, deformation strain, chain-colored deformer hierarchy, bounding-box,
@@ -711,6 +886,36 @@ final class McpMeshRasterizer {
      */
     static InspectResult rasterizeFullModelInspect(
             final List<InspectMesh> meshes,
+            final List<DeformerOverlayNode> deformers,
+            final ModelRoi explicitRoi,
+            final double paddingModel,
+            final Integer explicitWidth,
+            final Integer explicitHeight,
+            final int maxDimension,
+            final int paddingPx,
+            final InspectOverlays overlays) {
+        return rasterizeFullModelInspect(
+                meshes,
+                List.of(),
+                Map.of(),
+                deformers,
+                explicitRoi,
+                paddingModel,
+                explicitWidth,
+                explicitHeight,
+                maxDimension,
+                paddingPx,
+                overlays);
+    }
+
+    /**
+     * Composites a full-model software diagnostic view including ArtPaths and clipping masks,
+     * framed by an explicit ROI or target meshes, with toggleable overlays.
+     */
+    static InspectResult rasterizeFullModelInspect(
+            final List<InspectMesh> meshes,
+            final List<RenderArtPath> artPaths,
+            final Map<String, RenderMesh> extraMaskMeshes,
             final List<DeformerOverlayNode> deformers,
             final ModelRoi explicitRoi,
             final double paddingModel,
@@ -733,6 +938,9 @@ final class McpMeshRasterizer {
                 computed = computeMeshBounds(meshes, false);
             }
             if (computed == null) {
+                computed = computeArtPathBounds(artPaths);
+            }
+            if (computed == null) {
                 computed = computeDeformerBounds(deformers, false);
             }
             if (computed == null) {
@@ -748,9 +956,80 @@ final class McpMeshRasterizer {
         final int[] canvas = new int[outWidth * outHeight];
         final List<RenderedMeshInfo> renderedInfos = new ArrayList<>(meshes.size());
 
+        final Map<String, RenderMesh> maskMeshesById = new HashMap<>(meshes.size() + extraMaskMeshes.size());
+        maskMeshesById.putAll(extraMaskMeshes);
+        for (InspectMesh inspectMesh : meshes) {
+            maskMeshesById.putIfAbsent(inspectMesh.renderMesh().id(), inspectMesh.renderMesh());
+        }
+        final McpClippingMaskBuffer maskBuffer = new McpClippingMaskBuffer(
+                outWidth,
+                outHeight,
+                transform.scale(),
+                transform.offsetX(),
+                transform.offsetY(),
+                transform.minModelX(),
+                transform.minModelY(),
+                maskMeshesById);
+
+        final List<InspectDrawEntry> drawEntries = new ArrayList<>(meshes.size() + artPaths.size());
+        for (InspectMesh inspectMesh : meshes) {
+            final RenderMesh m = inspectMesh.renderMesh();
+            drawEntries.add(new InspectDrawEntry(m.drawOrder(), 0, m.stableOrder(), inspectMesh, null));
+        }
+        for (RenderArtPath path : artPaths) {
+            drawEntries.add(new InspectDrawEntry(path.drawOrder(), 1, path.stableOrder(), null, path));
+        }
+        drawEntries.sort(Comparator.comparingInt(InspectDrawEntry::drawOrder)
+                .thenComparingInt(InspectDrawEntry::kindOrder)
+                .thenComparingInt(InspectDrawEntry::stableOrder));
+
         final List<ProjectedInspectMesh> projectedMeshes = new ArrayList<>(meshes.size());
         int overlayCounter = 0;
-        for (InspectMesh inspectMesh : meshes) {
+        for (InspectDrawEntry entry : drawEntries) {
+            if (entry.artPath() != null) {
+                final RenderArtPath path = entry.artPath();
+                if (overlays.isolate() && hasTargets) {
+                    continue;
+                }
+                if (!path.visibleInHierarchy()
+                        || path.opacity() <= 0.0F
+                        || path.points().size() < 2) {
+                    continue;
+                }
+                final RenderArtPath effectivePath = (overlays.dimBackground() && hasTargets)
+                        ? new RenderArtPath(
+                                path.id(),
+                                path.name(),
+                                path.parentDeformerId(),
+                                path.drawOrder(),
+                                path.stableOrder(),
+                                (float) clamp01(path.opacity() * overlays.backgroundDimOpacity()),
+                                path.visibleInHierarchy(),
+                                path.closed(),
+                                path.curveType(),
+                                path.points(),
+                                path.blendMode(),
+                                path.multiplyColor(),
+                                path.screenColor(),
+                                path.maskIds(),
+                                path.invertedMask())
+                        : path;
+                final byte[] maskAlpha = maskBuffer.resolveMaskAlpha(effectivePath.maskIds());
+                rasterizeArtPath(
+                        canvas,
+                        outWidth,
+                        outHeight,
+                        effectivePath,
+                        transform.scale(),
+                        transform.offsetX(),
+                        transform.offsetY(),
+                        transform.minModelX(),
+                        transform.minModelY(),
+                        maskAlpha,
+                        effectivePath.invertedMask());
+                continue;
+            }
+            final InspectMesh inspectMesh = entry.inspectMesh();
             final RenderMesh mesh = inspectMesh.renderMesh();
             final boolean isBackground = hasTargets && !inspectMesh.isTarget();
             if (overlays.isolate() && isBackground) {
@@ -790,6 +1069,7 @@ final class McpMeshRasterizer {
                     && meshMinY <= outHeight;
             if (intersectsView && mesh.pixels() != null && effectiveOpacity > 0.0F && indices.length >= 3) {
                 final int texturedVerts = Math.min(vertexCount, uvVertexCount);
+                final byte[] maskAlpha = maskBuffer.resolveMaskAlpha(mesh.maskIds());
                 for (int t = 0; t + 2 < indices.length; t += 3) {
                     final int i0 = indices[t];
                     final int i1 = indices[t + 1];
@@ -822,7 +1102,9 @@ final class McpMeshRasterizer {
                             effectiveOpacity,
                             mesh.blendMode(),
                             mesh.multiplyColor(),
-                            mesh.screenColor());
+                            mesh.screenColor(),
+                            maskAlpha,
+                            mesh.invertedMask());
                 }
             }
             PixelBounds meshBounds = null;
@@ -884,7 +1166,50 @@ final class McpMeshRasterizer {
             final double radiusModel,
             final boolean includeTransparent,
             final int maxHitsPerPoint) {
-        final List<PickMesh> topToBottom = new ArrayList<>(meshes);
+        return pickPoints(
+                meshes,
+                Map.of(),
+                Set.of(),
+                deformerNodes,
+                deformerParents,
+                partNodes,
+                partParents,
+                queryPoints,
+                transform,
+                radiusModel,
+                includeTransparent,
+                maxHitsPerPoint);
+    }
+
+    /**
+     * Resolves CPU triangle hit-picking with clipping-mask coverage modulation and optional target
+     * ArtMesh filtering.
+     */
+    static List<PickPointResult> pickPoints(
+            final List<PickMesh> meshes,
+            final Map<String, PickMesh> extraMaskMeshes,
+            final Set<String> targetArtMeshIds,
+            final Map<String, ChainNode> deformerNodes,
+            final Map<String, String> deformerParents,
+            final Map<String, ChainNode> partNodes,
+            final Map<String, String> partParents,
+            final List<PickQueryPoint> queryPoints,
+            final ViewTransform transform,
+            final double radiusModel,
+            final boolean includeTransparent,
+            final int maxHitsPerPoint) {
+        final Map<String, PickMesh> maskMeshesById = new HashMap<>(meshes.size() + extraMaskMeshes.size());
+        maskMeshesById.putAll(extraMaskMeshes);
+        for (PickMesh mesh : meshes) {
+            maskMeshesById.putIfAbsent(mesh.id(), mesh);
+        }
+        final boolean filterTargets = targetArtMeshIds != null && !targetArtMeshIds.isEmpty();
+        final List<PickMesh> topToBottom = new ArrayList<>(meshes.size());
+        for (PickMesh mesh : meshes) {
+            if (!filterTargets || targetArtMeshIds.contains(mesh.id())) {
+                topToBottom.add(mesh);
+            }
+        }
         topToBottom.sort(Comparator.comparingInt(PickMesh::drawOrder)
                 .reversed()
                 .thenComparing(Comparator.comparingInt(PickMesh::stableOrder).reversed()));
@@ -981,7 +1306,7 @@ final class McpMeshRasterizer {
                         v = 0.0;
                     }
                     final Double sampledAlpha;
-                    final double effectiveAlpha;
+                    double effectiveAlpha;
                     if (mesh.pixels() != null && i0 < uvCount && i1 < uvCount && i2 < uvCount) {
                         mesh.pixels().uvToPixel(u, v, texCoord);
                         final int sampled = sampleBilinear(mesh.pixels(), texCoord[0], texCoord[1]);
@@ -991,6 +1316,11 @@ final class McpMeshRasterizer {
                     } else {
                         sampledAlpha = null;
                         effectiveAlpha = mesh.opacity();
+                    }
+                    if (!mesh.maskIds().isEmpty()) {
+                        final double maskCoverage = McpClippingMaskBuffer.evaluateModelPointCoverage(
+                                hitX, hitY, mesh.maskIds(), mesh.invertedMask(), maskMeshesById);
+                        effectiveAlpha *= maskCoverage;
                     }
                     if (!includeTransparent && effectiveAlpha <= MIN_EXTENT_EPSILON) {
                         continue;
@@ -1062,6 +1392,9 @@ final class McpMeshRasterizer {
         return List.copyOf(results);
     }
 
+    private record InspectDrawEntry(
+            int drawOrder, int kindOrder, int stableOrder, InspectMesh inspectMesh, RenderArtPath artPath) {}
+
     private record ProjectedInspectMesh(InspectMesh mesh, double[] sx, double[] sy, int vertexCount) {}
 
     private record ClosestTrianglePoint(double x, double y, double w0, double w1, double w2, double distance) {}
@@ -1130,6 +1463,31 @@ final class McpMeshRasterizer {
                 maxX = Math.max(maxX, x);
                 minY = Math.min(minY, y);
                 maxY = Math.max(maxY, y);
+            }
+        }
+        return Double.isFinite(minX) && Double.isFinite(minY) ? new ModelRoi(minX, minY, maxX, maxY) : null;
+    }
+
+    private static ModelRoi computeArtPathBounds(final List<RenderArtPath> artPaths) {
+        double minX = Double.POSITIVE_INFINITY;
+        double maxX = Double.NEGATIVE_INFINITY;
+        double minY = Double.POSITIVE_INFINITY;
+        double maxY = Double.NEGATIVE_INFINITY;
+        for (RenderArtPath path : artPaths) {
+            if (!path.visibleInHierarchy() || path.opacity() <= 0.0F) {
+                continue;
+            }
+            for (ArtPathPoint pt : path.points()) {
+                final double x = pt.position().x();
+                final double y = pt.position().y();
+                if (!Double.isFinite(x) || !Double.isFinite(y)) {
+                    continue;
+                }
+                final double halfW = pt.width() * 0.5;
+                minX = Math.min(minX, x - halfW);
+                maxX = Math.max(maxX, x + halfW);
+                minY = Math.min(minY, y - halfW);
+                maxY = Math.max(maxY, y + halfW);
             }
         }
         return Double.isFinite(minX) && Double.isFinite(minY) ? new ModelRoi(minX, minY, maxX, maxY) : null;
@@ -1694,6 +2052,266 @@ final class McpMeshRasterizer {
         g.drawString(label, lx + OVERLAY_LABEL_PAD_X, ly + OVERLAY_LABEL_PAD_Y + textH - 1);
     }
 
+    private static void rasterizeArtPath(
+            final int[] canvas,
+            final int canvasWidth,
+            final int canvasHeight,
+            final RenderArtPath path,
+            final double scale,
+            final double offsetX,
+            final double offsetY,
+            final double minModelX,
+            final double minModelY,
+            final byte[] maskAlpha,
+            final boolean invertedMask) {
+        final List<ArtPathPoint> controlPoints = path.points();
+        if (controlPoints.size() < 2) {
+            return;
+        }
+        final List<StrokeSample> samples = buildArtPathSamples(
+                controlPoints, path.closed(), path.curveType(), scale, offsetX, offsetY, minModelX, minModelY);
+        if (samples.size() < 2) {
+            return;
+        }
+
+        double minPxD = Double.POSITIVE_INFINITY;
+        double minPyD = Double.POSITIVE_INFINITY;
+        double maxPxD = Double.NEGATIVE_INFINITY;
+        double maxPyD = Double.NEGATIVE_INFINITY;
+        for (StrokeSample s : samples) {
+            final double pad = s.radiusPx() + 1.0;
+            minPxD = Math.min(minPxD, s.x() - pad);
+            minPyD = Math.min(minPyD, s.y() - pad);
+            maxPxD = Math.max(maxPxD, s.x() + pad);
+            maxPyD = Math.max(maxPyD, s.y() + pad);
+        }
+        final int bx0 = clampInt((int) Math.floor(minPxD), 0, canvasWidth - 1);
+        final int by0 = clampInt((int) Math.floor(minPyD), 0, canvasHeight - 1);
+        final int bx1 = clampInt((int) Math.ceil(maxPxD), 0, canvasWidth - 1);
+        final int by1 = clampInt((int) Math.ceil(maxPyD), 0, canvasHeight - 1);
+        if (bx1 < bx0 || by1 < by0) {
+            return;
+        }
+        final int bw = bx1 - bx0 + 1;
+        final int bh = by1 - by0 + 1;
+        final float[] covBuf = new float[bw * bh];
+        final int[] rgbBuf = new int[bw * bh];
+
+        for (int i = 0; i + 1 < samples.size(); i++) {
+            final StrokeSample a = samples.get(i);
+            final StrokeSample b = samples.get(i + 1);
+            final double segPad = Math.max(a.radiusPx(), b.radiusPx()) + 1.0;
+            final int sx0 = clampInt((int) Math.floor(Math.min(a.x(), b.x()) - segPad), bx0, bx1);
+            final int sy0 = clampInt((int) Math.floor(Math.min(a.y(), b.y()) - segPad), by0, by1);
+            final int sx1 = clampInt((int) Math.ceil(Math.max(a.x(), b.x()) + segPad), bx0, bx1);
+            final int sy1 = clampInt((int) Math.ceil(Math.max(a.y(), b.y()) + segPad), by0, by1);
+            final double dx = b.x() - a.x();
+            final double dy = b.y() - a.y();
+            final double lenSq = dx * dx + dy * dy;
+
+            for (int py = sy0; py <= sy1; py++) {
+                final double sampleY = py + 0.5;
+                final int localRow = (py - by0) * bw;
+                for (int px = sx0; px <= sx1; px++) {
+                    final double sampleX = px + 0.5;
+                    final double t = lenSq <= MIN_AREA_EPSILON
+                            ? 0.0
+                            : clamp01(((sampleX - a.x()) * dx + (sampleY - a.y()) * dy) / lenSq);
+                    final double cx = a.x() + dx * t;
+                    final double cy = a.y() + dy * t;
+                    final double dist = Math.hypot(sampleX - cx, sampleY - cy);
+                    final double radius = a.radiusPx() + (b.radiusPx() - a.radiusPx()) * t;
+                    final double edgeCov = clamp01(radius + 0.5 - dist);
+                    if (edgeCov <= 0.0) {
+                        continue;
+                    }
+                    final float segAlpha = (float) (edgeCov * (a.alpha() + (b.alpha() - a.alpha()) * t));
+                    final int localIdx = localRow + (px - bx0);
+                    if (segAlpha > covBuf[localIdx]) {
+                        covBuf[localIdx] = segAlpha;
+                        final int cr = clampByte((a.r() + (b.r() - a.r()) * t) * CHANNEL_SCALE);
+                        final int cg = clampByte((a.g() + (b.g() - a.g()) * t) * CHANNEL_SCALE);
+                        final int cb = clampByte((a.b() + (b.b() - a.b()) * t) * CHANNEL_SCALE);
+                        rgbBuf[localIdx] = (cr << RED_SHIFT) | (cg << GREEN_SHIFT) | cb;
+                    }
+                }
+            }
+        }
+
+        final float mulR =
+                path.multiplyColor() == null ? 1.0F : path.multiplyColor().red();
+        final float mulG =
+                path.multiplyColor() == null ? 1.0F : path.multiplyColor().green();
+        final float mulB =
+                path.multiplyColor() == null ? 1.0F : path.multiplyColor().blue();
+        final float scrR =
+                path.screenColor() == null ? 0.0F : path.screenColor().red();
+        final float scrG =
+                path.screenColor() == null ? 0.0F : path.screenColor().green();
+        final float scrB =
+                path.screenColor() == null ? 0.0F : path.screenColor().blue();
+        final boolean hasColorMod =
+                mulR != 1.0F || mulG != 1.0F || mulB != 1.0F || scrR != 0.0F || scrG != 0.0F || scrB != 0.0F;
+
+        for (int py = by0; py <= by1; py++) {
+            final int localRow = (py - by0) * bw;
+            final int canvasRow = py * canvasWidth;
+            for (int px = bx0; px <= bx1; px++) {
+                final int localIdx = localRow + (px - bx0);
+                final float cov = covBuf[localIdx];
+                if (cov <= 0.0F) {
+                    continue;
+                }
+                double srcA = cov * path.opacity();
+                if (maskAlpha != null) {
+                    final double maskCov = (maskAlpha[canvasRow + px] & CHANNEL_MASK) / CHANNEL_SCALE;
+                    srcA *= invertedMask ? (1.0 - maskCov) : maskCov;
+                }
+                if (srcA <= 0.0) {
+                    continue;
+                }
+                final int rgb = rgbBuf[localIdx];
+                double srcR = ((rgb >>> RED_SHIFT) & CHANNEL_MASK) / CHANNEL_SCALE;
+                double srcG = ((rgb >>> GREEN_SHIFT) & CHANNEL_MASK) / CHANNEL_SCALE;
+                double srcB = (rgb & CHANNEL_MASK) / CHANNEL_SCALE;
+                if (hasColorMod) {
+                    srcR = clamp01(srcR * mulR + scrR - srcR * mulR * scrR);
+                    srcG = clamp01(srcG * mulG + scrG - srcG * mulG * scrG);
+                    srcB = clamp01(srcB * mulB + scrB - srcB * mulB * scrB);
+                }
+                canvas[canvasRow + px] =
+                        compositePixel(canvas[canvasRow + px], srcR, srcG, srcB, srcA, path.blendMode());
+            }
+        }
+    }
+
+    private record StrokeSample(double x, double y, double radiusPx, double r, double g, double b, double alpha) {}
+
+    private static List<StrokeSample> buildArtPathSamples(
+            final List<ArtPathPoint> pts,
+            final boolean closed,
+            final String curveType,
+            final double scale,
+            final double offsetX,
+            final double offsetY,
+            final double minModelX,
+            final double minModelY) {
+        final int n = pts.size();
+        final boolean linearOnly = n <= 2
+                || (curveType != null
+                        && curveType.toLowerCase(java.util.Locale.ROOT).contains("linear"));
+        final int segCount = closed ? n : n - 1;
+        final int stepsPerSeg = linearOnly ? 1 : 8;
+        final List<StrokeSample> out = new ArrayList<>(segCount * stepsPerSeg + 1);
+
+        for (int seg = 0; seg < segCount; seg++) {
+            final ArtPathPoint p1 = pts.get(seg);
+            final ArtPathPoint p2 = pts.get((seg + 1) % n);
+            final boolean sharpSeg = linearOnly || (p1.corner() && p2.corner());
+            final ArtPathPoint p0;
+            final ArtPathPoint p3;
+            if (sharpSeg) {
+                p0 = p1;
+                p3 = p2;
+            } else {
+                p0 = p1.corner() ? p1 : (seg == 0 ? (closed ? pts.get(n - 1) : p1) : pts.get(seg - 1));
+                p3 = p2.corner() ? p2 : (seg + 2 < n ? pts.get(seg + 2) : (closed ? pts.get((seg + 2) % n) : p2));
+            }
+            final int subSteps = sharpSeg ? 1 : stepsPerSeg;
+            for (int step = 0; step < subSteps; step++) {
+                final double t = (double) step / subSteps;
+                out.add(sampleArtPathSegment(
+                        p0, p1, p2, p3, t, sharpSeg, scale, offsetX, offsetY, minModelX, minModelY));
+            }
+        }
+        final ArtPathPoint last = closed ? pts.get(0) : pts.get(n - 1);
+        out.add(toStrokeSample(last, scale, offsetX, offsetY, minModelX, minModelY));
+        return out;
+    }
+
+    private static StrokeSample sampleArtPathSegment(
+            final ArtPathPoint p0,
+            final ArtPathPoint p1,
+            final ArtPathPoint p2,
+            final ArtPathPoint p3,
+            final double t,
+            final boolean linear,
+            final double scale,
+            final double offsetX,
+            final double offsetY,
+            final double minModelX,
+            final double minModelY) {
+        final double mx;
+        final double my;
+        if (linear) {
+            mx = p1.position().x() + (p2.position().x() - p1.position().x()) * t;
+            my = p1.position().y() + (p2.position().y() - p1.position().y()) * t;
+        } else {
+            final double t2 = t * t;
+            final double t3 = t2 * t;
+            mx = 0.5
+                    * ((2.0 * p1.position().x())
+                            + (-p0.position().x() + p2.position().x()) * t
+                            + (2.0 * p0.position().x()
+                                            - 5.0 * p1.position().x()
+                                            + 4.0 * p2.position().x()
+                                            - p3.position().x())
+                                    * t2
+                            + (-p0.position().x()
+                                            + 3.0 * p1.position().x()
+                                            - 3.0 * p2.position().x()
+                                            + p3.position().x())
+                                    * t3);
+            my = 0.5
+                    * ((2.0 * p1.position().y())
+                            + (-p0.position().y() + p2.position().y()) * t
+                            + (2.0 * p0.position().y()
+                                            - 5.0 * p1.position().y()
+                                            + 4.0 * p2.position().y()
+                                            - p3.position().y())
+                                    * t2
+                            + (-p0.position().y()
+                                            + 3.0 * p1.position().y()
+                                            - 3.0 * p2.position().y()
+                                            + p3.position().y())
+                                    * t3);
+        }
+        final double width = p1.width() + (p2.width() - p1.width()) * t;
+        final double opacity = clamp01(p1.opacity() + (p2.opacity() - p1.opacity()) * t);
+        final double r =
+                clamp01(p1.color().red() + (p2.color().red() - p1.color().red()) * t);
+        final double g =
+                clamp01(p1.color().green() + (p2.color().green() - p1.color().green()) * t);
+        final double b =
+                clamp01(p1.color().blue() + (p2.color().blue() - p1.color().blue()) * t);
+        final double a =
+                clamp01(p1.color().alpha() + (p2.color().alpha() - p1.color().alpha()) * t) * opacity;
+        final double px = offsetX + (mx - minModelX) * scale;
+        final double py = offsetY + (my - minModelY) * scale;
+        final double radiusPx = Math.max(0.5, width * 0.5 * scale);
+        return new StrokeSample(px, py, radiusPx, r, g, b, a);
+    }
+
+    private static StrokeSample toStrokeSample(
+            final ArtPathPoint p,
+            final double scale,
+            final double offsetX,
+            final double offsetY,
+            final double minModelX,
+            final double minModelY) {
+        final double px = offsetX + (p.position().x() - minModelX) * scale;
+        final double py = offsetY + (p.position().y() - minModelY) * scale;
+        final double radiusPx = Math.max(0.5, p.width() * 0.5 * scale);
+        return new StrokeSample(
+                px,
+                py,
+                radiusPx,
+                clamp01(p.color().red()),
+                clamp01(p.color().green()),
+                clamp01(p.color().blue()),
+                clamp01(p.color().alpha()) * clamp01(p.opacity()));
+    }
+
     private static void rasterizeTriangle(
             final int[] canvas,
             final int canvasWidth,
@@ -1715,6 +2333,54 @@ final class McpMeshRasterizer {
             final BlendMode blendMode,
             final Color multiplyColor,
             final Color screenColor) {
+        rasterizeTriangle(
+                canvas,
+                canvasWidth,
+                canvasHeight,
+                x0,
+                y0,
+                u0,
+                v0,
+                x1,
+                y1,
+                u1,
+                v1,
+                x2,
+                y2,
+                u2,
+                v2,
+                pixels,
+                opacity,
+                blendMode,
+                multiplyColor,
+                screenColor,
+                null,
+                false);
+    }
+
+    private static void rasterizeTriangle(
+            final int[] canvas,
+            final int canvasWidth,
+            final int canvasHeight,
+            final double x0,
+            final double y0,
+            final double u0,
+            final double v0,
+            final double x1,
+            final double y1,
+            final double u1,
+            final double v1,
+            final double x2,
+            final double y2,
+            final double u2,
+            final double v2,
+            final TexturePixels pixels,
+            final float opacity,
+            final BlendMode blendMode,
+            final Color multiplyColor,
+            final Color screenColor,
+            final byte[] maskAlpha,
+            final boolean invertedMask) {
         final double area = edgeFunction(x0, y0, x1, y1, x2, y2);
         if (!Double.isFinite(area) || Math.abs(area) < MIN_AREA_EPSILON) {
             return;
@@ -1760,6 +2426,10 @@ final class McpMeshRasterizer {
                     continue;
                 }
                 double srcA = (srcAInt / CHANNEL_SCALE) * opacity;
+                if (maskAlpha != null) {
+                    final double maskCov = (maskAlpha[rowOffset + px] & CHANNEL_MASK) / CHANNEL_SCALE;
+                    srcA *= invertedMask ? (1.0 - maskCov) : maskCov;
+                }
                 if (srcA <= 0.0) {
                     continue;
                 }
@@ -1776,7 +2446,7 @@ final class McpMeshRasterizer {
         }
     }
 
-    private static int sampleBilinear(final TexturePixels pixels, final double tx, final double ty) {
+    static int sampleBilinear(final TexturePixels pixels, final double tx, final double ty) {
         final int w = pixels.width();
         final int h = pixels.height();
         if (tx < -0.5 || ty < -0.5 || tx >= w + 0.5 || ty >= h + 0.5) {
