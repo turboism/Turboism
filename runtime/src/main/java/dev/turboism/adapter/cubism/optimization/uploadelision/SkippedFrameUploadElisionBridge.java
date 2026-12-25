@@ -513,7 +513,7 @@ public final class SkippedFrameUploadElisionBridge implements AutoCloseable {
         try {
             final AtomicLong counter = skippedFrameEpochSlot;
             if (counter != null) return counter.get();
-            final Object slot = System.getProperties().get(ModelUpdateSkipBridge.SKIPPED_FRAME_EPOCH_PROPERTY);
+            final Object slot = System.getProperties().get(OptimizationProperties.MODEL_UPDATE_SKIPPED_FRAME_EPOCH);
             if (!(slot instanceof AtomicLong published)) return 0L;
             skippedFrameEpochSlot = published;
             return published.get();

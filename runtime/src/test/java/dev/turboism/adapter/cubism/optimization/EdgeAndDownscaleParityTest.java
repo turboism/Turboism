@@ -1,4 +1,4 @@
-package dev.turboism.adapter.cubism.optimization.export;
+package dev.turboism.adapter.cubism.optimization;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -6,8 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.turboism.adapter.cubism.optimization.DownscaleFastOp;
-import dev.turboism.adapter.cubism.optimization.EdgeCleanFastOp;
+import dev.turboism.adapter.cubism.optimization.export.EdgeExtendFastOp;
 import java.awt.image.BufferedImage;
 import java.awt.image.DataBufferInt;
 import java.io.IOException;
