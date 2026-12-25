@@ -10,6 +10,7 @@ import java.lang.ref.ReferenceQueue;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Method;
 import java.util.ArrayDeque;
+import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -17,6 +18,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Properties;
 import java.util.RandomAccess;
+import java.util.Set;
+import java.util.WeakHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.LongAdder;
 import java.util.function.Consumer;
@@ -77,7 +80,10 @@ public final class ClipMaskScissorBridge implements AutoCloseable {
     private static final int MAX_TEXTURE_STATES = 128;
     private static final int MAX_FRAME_ENTRIES = 512;
 
+    private static final Set<ClipMaskScissorBridge> LIVE_BRIDGES =
+            Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
     private static volatile boolean configuredDefault = true;
+    private static volatile boolean resolvedEnabled = computeEnabled();
 
     private final HostHandles.HostField renderSystemLease;
     private final MethodHandle contextCamera;
@@ -155,7 +161,7 @@ public final class ClipMaskScissorBridge implements AutoCloseable {
     private boolean cachedScissorEnabled;
     private final int[] cachedScissorBox = new int[4];
     private boolean pendingActive;
-    private boolean enabled = configuredDefault;
+    private volatile boolean enabled = resolvedEnabled;
     private Properties installedProperties;
     private boolean reportedFailure;
 
@@ -272,10 +278,32 @@ public final class ClipMaskScissorBridge implements AutoCloseable {
     /** Sets the startup-configured default when the diagnostic property is absent. */
     public static void setConfiguredDefault(final boolean enabled) {
         configuredDefault = enabled;
+        refreshEnabled();
+    }
+
+    /**
+     * Re-evaluates {@link #ENABLE_PROPERTY} against {@code configuredDefault} and synchronizes
+     * all active scissor bridges.
+     *
+     * @return updated activation state
+     */
+    public static boolean refreshEnabled() {
+        final boolean current = computeEnabled();
+        resolvedEnabled = current;
+        synchronized (LIVE_BRIDGES) {
+            for (final ClipMaskScissorBridge bridge : LIVE_BRIDGES) {
+                bridge.enabled = current;
+            }
+        }
+        return current;
     }
 
     /** True unless the diagnostic property explicitly disables scissor clears. */
     public static boolean enabledByPreference() {
+        return computeEnabled();
+    }
+
+    private static boolean computeEnabled() {
         final String value = System.getProperty(ENABLE_PROPERTY);
         return value == null ? configuredDefault : Boolean.parseBoolean(value);
     }
@@ -285,13 +313,15 @@ public final class ClipMaskScissorBridge implements AutoCloseable {
         if (!active.compareAndSet(false, true)) {
             throw new IllegalStateException("clip mask scissor bridge already active");
         }
-        enabled = enabledByPreference();
+        enabled = refreshEnabled();
         final Properties properties = System.getProperties();
         synchronized (properties) {
             if (properties.containsKey(CLEAR_PROPERTY) || properties.containsKey(STATS_PROPERTY)) {
                 active.set(false);
                 throw new IllegalStateException("clip mask scissor slots occupied");
             }
+            LIVE_BRIDGES.add(this);
+            enabled = resolvedEnabled;
             properties.put(CLEAR_PROPERTY, clearConsult);
             properties.put(STATS_PROPERTY, statistics);
             installedProperties = properties;
@@ -301,6 +331,7 @@ public final class ClipMaskScissorBridge implements AutoCloseable {
     @Override
     public synchronized void close() {
         if (!active.compareAndSet(true, false)) return;
+        LIVE_BRIDGES.remove(this);
         abortPending();
         pending.reset();
         currentRenderSystem = null;
@@ -347,7 +378,7 @@ public final class ClipMaskScissorBridge implements AutoCloseable {
         final long cleared = clearedPixels.sum();
         final long saved = Math.max(0L, baseline - cleared);
         map.put("active", active.get() ? 1L : 0L);
-        map.put("enabled", enabledByPreference() ? 1L : 0L);
+        map.put("enabled", (active.get() ? enabled : enabledByPreference()) ? 1L : 0L);
         map.put("clearPasses", clearPasses.sum());
         map.put("scissorPasses", scissorPasses.sum());
         map.put("fullClearPasses", fullClearPasses.sum());
@@ -417,7 +448,6 @@ public final class ClipMaskScissorBridge implements AutoCloseable {
         currentMaskCount = 0;
         dropFrameCaches();
         dirtyTextures.expungeAll();
-        enabled = enabledByPreference();
     }
 
     /**
