@@ -9,6 +9,7 @@ import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -124,12 +125,135 @@ final class BytecodeContractJarVerifierTest {
                 }
                 """);
 
-        final var result =
-                BytecodeContractJarVerifier.verifyInventories(jars, List.of(mixedContract, contractLevelSince));
+        final var result = BytecodeContractJarVerifier.verifyInventories(
+                jars,
+                List.of(mixedContract, contractLevelSince),
+                Set.of("mixed-valid#wildcardEntry"),
+                BytecodeContractTable.DEFAULT_RESOLVER);
         assertTrue(result.isSuccess(), result.formatFailureSummary());
         assertEquals(2, result.versionsChecked());
         assertEquals(2, result.contractsChecked());
         assertEquals(7, result.concreteChecksPerformed());
+        assertEquals(2, result.wildcardOwnerSkipped());
+        assertEquals(0, result.wildcardMemberSkipped());
+        assertEquals(2, result.wildcardDescriptorSkipped());
+        assertEquals(2, result.nonHostSkipped());
+        assertEquals(Set.of("mixed-valid#wildcardEntry"), result.wildcardOwnerEntries());
+        assertTrue(result.wildcardMemberEntries().isEmpty());
+        assertEquals(Set.of("mixed-valid#wildcardDescriptor"), result.wildcardDescriptorEntries());
+    }
+
+    @Test
+    void verifiesJpNoidsHostPrefixReferenceResolutionAndBaselineRatchet() throws Exception {
+        final Map<String, HostTableJarVerifier.JarInventory> jars = new LinkedHashMap<>();
+        jars.put(
+                "5.3.00",
+                HostTableJarVerifier.JarInventory.fromClassesAndMembers(
+                        Set.of("jp/noids/sample/NoidsHost", "com/live2d/cubism/ResolvedHost"),
+                        Map.of(
+                                "jp/noids/sample/NoidsHost",
+                                HostTableJarVerifier.parseClassMembers(
+                                        generateClassBytes("jp/noids/sample/NoidsHost", Map.of("tick", "(F)V"))),
+                                "com/live2d/cubism/ResolvedHost",
+                                HostTableJarVerifier.parseClassMembers(generateClassBytes(
+                                        "com/live2d/cubism/ResolvedHost", Map.of("apply", "(I)Z"))))));
+
+        final Path refAndNoidsContract = writeFile("noids-and-refs.json", """
+                {
+                  "format": "turboism.bytecode.contract",
+                  "schemaVersion": 1,
+                  "contractId": "noids-and-refs",
+                  "status": "VERIFIED",
+                  "cubismVersion": "5.3.00",
+                  "methods": {
+                    "noidsOk": {
+                      "owner": "jp/noids/sample/NoidsHost",
+                      "method": "tick",
+                      "descriptor": "(F)V"
+                    },
+                    "noidsMissing": {
+                      "owner": "jp/noids/sample/NoidsHost",
+                      "method": "tick",
+                      "descriptor": "(D)V"
+                    },
+                    "refResolved": {
+                      "owner": "@cubism.resolved.host",
+                      "method": "@targetTable:sample-table#methodName",
+                      "descriptor": "@targetTable:sample-table#methodDesc"
+                    },
+                    "refMemberWildcard": {
+                      "owner": "com/live2d/cubism/ResolvedHost",
+                      "method": "*",
+                      "descriptor": "*"
+                    }
+                  }
+                }
+                """);
+
+        final BytecodeContractTable.ReferenceResolver resolver = new BytecodeContractTable.ReferenceResolver() {
+            @Override
+            public Optional<String> resolveCatalogClass(final String alias, final String cubismVersion) {
+                return "cubism.resolved.host".equals(alias)
+                        ? Optional.of("com/live2d/cubism/ResolvedHost")
+                        : Optional.empty();
+            }
+
+            @Override
+            public Optional<String> resolveTargetTableValue(
+                    final String tableId, final String cubismVersion, final String key) {
+                if ("sample-table".equals(tableId) && "methodName".equals(key)) {
+                    return Optional.of("apply");
+                }
+                if ("sample-table".equals(tableId) && "methodDesc".equals(key)) {
+                    return Optional.of("(I)Z");
+                }
+                return Optional.empty();
+            }
+
+            @Override
+            public List<String> reviewedVersions() {
+                return List.of("5.3.00");
+            }
+        };
+
+        final var result =
+                BytecodeContractJarVerifier.verifyInventories(jars, List.of(refAndNoidsContract), Set.of(), resolver);
+        assertFalse(result.isSuccess());
+        assertEquals(1, result.missingEntries().size());
+        assertTrue(
+                result.formatFailureSummary()
+                        .contains("noids-and-refs.json [noidsMissing] -> jp/noids/sample/NoidsHost.tick(D)V"),
+                result.formatFailureSummary());
+        assertEquals(1, result.wildcardMemberSkipped());
+        assertEquals(Set.of("noids-and-refs#refMemberWildcard"), result.wildcardMemberEntries());
+
+        final Path matchingBaseline = writeFile("baseline-ok.json", """
+                {
+                  "format": "turboism.bytecode-contract-coverage-baseline/v1",
+                  "schemaVersion": 1,
+                  "wildcardOwnerEntries": [],
+                  "wildcardMemberEntries": ["noids-and-refs#refMemberWildcard"],
+                  "wildcardDescriptorEntries": [],
+                  "uncoveredAsmVisitors": []
+                }
+                """);
+        final var okBaseline = BytecodeContractJarVerifier.verifyBaseline(result, matchingBaseline);
+        assertTrue(okBaseline.isSuccess(), okBaseline.formatFailureSummary());
+
+        final Path mismatchedBaseline = writeFile("baseline-bad.json", """
+                {
+                  "format": "turboism.bytecode-contract-coverage-baseline/v1",
+                  "schemaVersion": 1,
+                  "wildcardOwnerEntries": ["stale#owner"],
+                  "wildcardMemberEntries": [],
+                  "wildcardDescriptorEntries": [],
+                  "uncoveredAsmVisitors": []
+                }
+                """);
+        final var badBaseline = BytecodeContractJarVerifier.verifyBaseline(result, mismatchedBaseline);
+        assertFalse(badBaseline.isSuccess());
+        assertEquals(Set.of("stale#owner"), badBaseline.staleWildcardOwners());
+        assertEquals(Set.of("noids-and-refs#refMemberWildcard"), badBaseline.unexpectedWildcardMembers());
     }
 
     @Test
