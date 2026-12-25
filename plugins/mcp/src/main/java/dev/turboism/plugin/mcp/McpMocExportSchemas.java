@@ -148,8 +148,13 @@ final class McpMocExportSchemas {
             required.add(key);
         }
         fields.put("includeArtMeshDisplayInfo", Map.of("type", "boolean"));
+        fields.put("includeArtMeshNamesInDisplayInfo", Map.of("type", "boolean"));
         fields.put("includeUserDataJson", Map.of("type", "boolean"));
         fields.put("includeHitAreas", Map.of("type", "boolean"));
+        fields.put("includeTrackCursorJson", Map.of("type", "boolean"));
+        fields.put("ignorePhysicsFps", Map.of("type", "boolean"));
+        fields.put("textureScale", Map.of("type", "integer", "enum", List.of(1, 2, 4, 8, 16, 32, 64)));
+        fields.put("exportType", enumSchema(List.of("SDK", "NIZIMA")));
         fields.put(
                 "targetFormat",
                 enumSchema(List.of("V3_00_00", "V3_03_00", "V4_00_00", "V4_02_00", "V5_00_00", "V5_03_00")));
@@ -230,7 +235,7 @@ final class McpMocExportSchemas {
                 "settings",
                 settings(),
                 "artifacts",
-                array(artifact, 3, 104),
+                array(artifact, 3, 105),
                 "mocValidation",
                 object(Map.of(
                         "version",

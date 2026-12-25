@@ -61,7 +61,9 @@ public final class HistoryPanelPlugin implements TurboismPlugin {
     @Override
     public void enable() {
         try {
-            context.disposableScope().register(registerAction(TOGGLE_ACTION_ID, "History", ignored -> toggle()));
+            context.disposableScope()
+                    .register(registerAction(
+                            TOGGLE_ACTION_ID, localization.text("history.panel.title"), ignored -> toggle()));
             context.disposableScope()
                     .register(context.services()
                             .require(UiHostCapabilityService.class)
