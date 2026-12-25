@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.memory;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationRuntimeSignals;
 import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -91,6 +92,10 @@ final class DeformerPaletteHelper {
         void onDeformerTreeDetached();
 
         void onDeformerTreeReused();
+
+        default void onDeformerEpochFastHit() {}
+
+        default void onDeformerFingerprintFallback() {}
     }
 
     DeformerPaletteHelper(
@@ -295,6 +300,11 @@ final class DeformerPaletteHelper {
     /**
      * Checks whether the existing {@code CDeformerTreeTable} matches document, model, view context,
      * filter booleans, hierarchy, names, visibility, and locks; skips rebuild when unchanged.
+     *
+     * <p>Uses a two-level check: Level 1 validates document identity, O(1) panel metadata/filter
+     * fingerprint, and event-driven model/document epochs without scanning deformer, mesh, path,
+     * or part collections. Level 2 runs {@link #computeModelFingerprint} on epoch advance or
+     * metadata change, refreshing cached epochs when the full fingerprint still matches.</p>
      */
     boolean tryReuseDeformerPalette(final Object panel, final boolean skipExpand) {
         if (panel == null) {
@@ -316,44 +326,45 @@ final class DeformerPaletteHelper {
             final Object handler = panelHandlerField.get(panel);
             final boolean initialized =
                     panelInitFlagField != null && Boolean.TRUE.equals(panelInitFlagField.get(panel));
-            final long fingerprint = computeFingerprint(panel, viewCtx, doc, model, modelSource);
-            if (fingerprint == 0L || currentTree == null || handler == null || !initialized) {
-                cachedStates.put(panel, new TreeTableSupport.CachedPanelState(doc, fingerprint));
-                return false;
-            }
+            final long globalEpoch = OptimizationRuntimeSignals.currentPaletteModelEpoch();
+            final long docEpoch = OptimizationRuntimeSignals.currentPaletteDocumentEpoch(doc);
+            final long panelMetaFingerprint = computePanelMetaFingerprint(panel, viewCtx, doc, model, modelSource);
 
             final TreeTableSupport.CachedPanelState prev = cachedStates.get(panel);
-            if (prev == null || prev.docRef.get() != doc || prev.fingerprint != fingerprint) {
-                cachedStates.put(panel, new TreeTableSupport.CachedPanelState(doc, fingerprint));
+            if (currentTree != null
+                    && handler != null
+                    && initialized
+                    && prev != null
+                    && prev.fingerprint != 0L
+                    && prev.docRef.get() == doc
+                    && prev.panelMetaFingerprint == panelMetaFingerprint
+                    && prev.globalModelEpoch == globalEpoch
+                    && prev.docModelEpoch == docEpoch) {
+                statsListener.onDeformerEpochFastHit();
+                finishDeformerReuse(panel, currentTree, handler, skipExpand);
+                return true;
+            }
+
+            if (currentTree == null || handler == null || !initialized) {
+                final long fingerprint = computeModelFingerprint(panelMetaFingerprint, model, modelSource);
+                cachedStates.put(
+                        panel,
+                        new TreeTableSupport.CachedPanelState(
+                                doc, panelMetaFingerprint, fingerprint, globalEpoch, docEpoch));
                 return false;
             }
 
-            final Object pack = panelCompletePackField.get(panel);
-            if (!skipExpand && pack != null && updateMgrExpandDeformer != null) {
-                final Object updateMgr = (Object) packGetUpdateManager.invokeExact(pack);
-                if (updateMgr != null) {
-                    final List<?> selectedGuids = (List<?>) updateMgrSelectionGuids.invokeExact(updateMgr);
-                    updateMgrExpandDeformer.invokeExact(updateMgr, selectedGuids);
-                }
+            statsListener.onDeformerFingerprintFallback();
+            final long fingerprint = computeModelFingerprint(panelMetaFingerprint, model, modelSource);
+            cachedStates.put(
+                    panel,
+                    new TreeTableSupport.CachedPanelState(
+                            doc, panelMetaFingerprint, fingerprint, globalEpoch, docEpoch));
+            if (fingerprint == 0L || prev == null || prev.docRef.get() != doc || prev.fingerprint != fingerprint) {
+                return false;
             }
-            if (handlerSyncSelection != null) {
-                handlerSyncSelection.invokeExact(handler);
-            } else if (handlerSyncTreeSelection != null) {
-                handlerSyncTreeSelection.invokeExact(handler);
-                final Object rawTree = detacher.treeTableJTreeField().get(currentTree);
-                if (rawTree instanceof JTree jTree) {
-                    TreeTableSupport.syncSelectionListFromTree(
-                            handler, handlerSelectionListField, jTree, deformerNodeClass);
-                }
-            }
-            if (pack != null && repaintCanvasDefaultFlag != null) {
-                packRepaintCanvas.invokeExact(pack, repaintCanvasDefaultFlag);
-            }
-            final JTable jTable = (JTable) detacher.treeTableGetJTable().invokeExact(currentTree);
-            if (jTable != null) {
-                jTable.repaint();
-            }
-            statsListener.onDeformerTreeReused();
+
+            finishDeformerReuse(panel, currentTree, handler, skipExpand);
             return true;
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
@@ -361,7 +372,38 @@ final class DeformerPaletteHelper {
         }
     }
 
-    private long computeFingerprint(
+    private void finishDeformerReuse(
+            final Object panel, final Object currentTree, final Object handler, final boolean skipExpand)
+            throws Throwable {
+        final Object pack = panelCompletePackField.get(panel);
+        if (!skipExpand && pack != null && updateMgrExpandDeformer != null) {
+            final Object updateMgr = (Object) packGetUpdateManager.invokeExact(pack);
+            if (updateMgr != null) {
+                final List<?> selectedGuids = (List<?>) updateMgrSelectionGuids.invokeExact(updateMgr);
+                updateMgrExpandDeformer.invokeExact(updateMgr, selectedGuids);
+            }
+        }
+        if (handlerSyncSelection != null) {
+            handlerSyncSelection.invokeExact(handler);
+        } else if (handlerSyncTreeSelection != null) {
+            handlerSyncTreeSelection.invokeExact(handler);
+            final Object rawTree = detacher.treeTableJTreeField().get(currentTree);
+            if (rawTree instanceof JTree jTree) {
+                TreeTableSupport.syncSelectionListFromTree(
+                        handler, handlerSelectionListField, jTree, deformerNodeClass);
+            }
+        }
+        if (pack != null && repaintCanvasDefaultFlag != null) {
+            packRepaintCanvas.invokeExact(pack, repaintCanvasDefaultFlag);
+        }
+        final JTable jTable = (JTable) detacher.treeTableGetJTable().invokeExact(currentTree);
+        if (jTable != null) {
+            jTable.repaint();
+        }
+        statsListener.onDeformerTreeReused();
+    }
+
+    private long computePanelMetaFingerprint(
             final Object panel, final Object viewCtx, final Object doc, final Object model, final Object modelSource)
             throws Throwable {
         long h = TreeTableSupport.FNV_OFFSET_BASIS;
@@ -374,7 +416,12 @@ final class DeformerPaletteHelper {
         for (final HostHandles.HostField f : panelBoolFilterFields) {
             h = TreeTableSupport.mix(h, Boolean.TRUE.equals(f.get(panel)) ? 1L : 0L);
         }
+        return h;
+    }
 
+    private long computeModelFingerprint(final long panelMetaFingerprint, final Object model, final Object modelSource)
+            throws Throwable {
+        long h = panelMetaFingerprint;
         h = mixControllables(h, (List<?>) modelGetAllDeformers.invokeExact(model));
         if (h == 0L) {
             return 0L;

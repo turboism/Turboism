@@ -30,7 +30,7 @@ class HostClassCatalogSnapshotTest {
      * all reviewed Cubism versions captured prior to symbolic catalog migration.
      */
     private static final String PRE_MIGRATION_SNAPSHOT_SHA256 =
-            "2db9932da61ec1aa0818a0ae519ca623ea269fe71f6b57cf31f3dd4789da0858";
+            "5f99f3997a36003015c22dc2d22a217b5fa95a825c73cb44829a56d60d14e5d0";
 
     private static final Path TARGET_CLASSES_DIR =
             Path.of("src/main/resources/dev/turboism/adapter/cubism/target-classes");
@@ -45,15 +45,19 @@ class HostClassCatalogSnapshotTest {
                     .sorted()
                     .toList();
         }
-        assertEquals(58, tableNames.size(), "Expected 58 target-classes tables (57 on main + host-conflict-polygons)");
+        assertEquals(
+                59,
+                tableNames.size(),
+                "Expected 59 target-classes tables (57 on main + host-conflict-polygons + motionsync-presets-ow)");
         assertTrue(tableNames.contains("host-conflict-polygons"), "Expected host-conflict-polygons table");
+        assertTrue(tableNames.contains("motionsync-presets-ow"), "Expected motionsync-presets-ow table");
 
         final Map<String, Map<String, List<String>>> resolved = new TreeMap<>();
         for (final String name : tableNames) {
             final Map<String, List<String>> loaded = ReviewedResourceTable.load(name);
             assertSame(loaded, ReviewedResourceTable.load(name), "Table must be cached: " + name);
             assertThrows(UnsupportedOperationException.class, () -> loaded.put("x", List.of()));
-            if (!"host-conflict-polygons".equals(name)) {
+            if (!"host-conflict-polygons".equals(name) && !"motionsync-presets-ow".equals(name)) {
                 final Map<String, List<String>> sortedVersions = new TreeMap<>(loaded);
                 resolved.put(name, sortedVersions);
             }

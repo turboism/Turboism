@@ -7,14 +7,27 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.MotionSyncSettings;
+import dev.turboism.sdk.cubism.motionsync.MotionSyncService;
 import dev.turboism.sdk.json.Json;
 import dev.turboism.sdk.permission.CubismPermissionException;
 import dev.turboism.sdk.ui.UserFileAccessService;
+import dev.turboism.sdk.ui.UserFileHandle;
+import dev.turboism.sdk.ui.UserFileMode;
+import dev.turboism.sdk.ui.UserFileReadResult;
+import dev.turboism.sdk.ui.UserFileWriteResult;
 import dev.turboism.test.ui.FakeDirectUiScheduler;
+import java.io.ByteArrayOutputStream;
 import java.lang.reflect.Proxy;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
@@ -143,6 +156,463 @@ final class McpMotionSyncDomainTest {
         final Map<String, Object> deniedResp = unwrap(deniedDomain.tools().call(McpMotionSyncDomain.READ, Map.of()));
         assertEquals(Boolean.FALSE, deniedResp.get("ok"));
         assertEquals("PERMISSION_DENIED", deniedResp.get("error"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void presetsToolLifecycleAndAuthorizedExport() {
+        final var grants = new McpFileGrantDomainTest.Fixture();
+        final var fakeService = new FakeMotionSyncService(new AtomicReference<>(List.of()), new AtomicLong(1L), true);
+        final var written = new ByteArrayOutputStream();
+        final var userFiles = userFileAccessRecordingWrites(written);
+        final var model = modelBackedBy(fakeService.store, fakeService.revision, null);
+        final var domain = new McpMotionSyncDomain(
+                userFiles, grants.domain, DIRECT, () -> context(model, fakeService.revision.get()), () -> fakeService);
+        final McpToolCatalog catalog = domain.tools();
+
+        // list
+        final Map<String, Object> listResp = unwrap(
+                catalog.call(McpMotionSyncDomain.PRESETS, Map.of("operation", McpMotionSyncDomain.OP_PRESETS_LIST)));
+        assertEquals(Boolean.TRUE, listResp.get("ok"));
+        assertEquals(1, ((List<?>) listResp.get("presets")).size());
+
+        // create
+        final Map<String, Object> createResp = unwrap(catalog.call(
+                McpMotionSyncDomain.PRESETS,
+                Map.of("operation", McpMotionSyncDomain.OP_PRESETS_CREATE, "id", "user_mouth", "name", "User Mouth")));
+        assertEquals(Boolean.TRUE, createResp.get("ok"));
+        assertEquals("user_mouth", ((Map<String, Object>) createResp.get("preset")).get("id"));
+
+        // get
+        final Map<String, Object> getResp = unwrap(catalog.call(
+                McpMotionSyncDomain.PRESETS,
+                Map.of("operation", McpMotionSyncDomain.OP_PRESETS_GET, "idOrName", "user_mouth")));
+        assertEquals(Boolean.TRUE, getResp.get("ok"));
+        assertEquals(Boolean.TRUE, getResp.get("found"));
+
+        // rename
+        final Map<String, Object> renameResp = unwrap(catalog.call(
+                McpMotionSyncDomain.PRESETS,
+                Map.of(
+                        "operation",
+                        McpMotionSyncDomain.OP_PRESETS_RENAME,
+                        "presetId",
+                        "user_mouth",
+                        "newName",
+                        "Renamed Mouth")));
+        assertEquals(Boolean.TRUE, renameResp.get("ok"));
+        assertEquals("Renamed Mouth", ((Map<String, Object>) renameResp.get("preset")).get("name"));
+
+        // export_xml inline
+        final Map<String, Object> xmlInline = unwrap(catalog.call(
+                McpMotionSyncDomain.PRESETS, Map.of("operation", McpMotionSyncDomain.OP_PRESETS_EXPORT_XML)));
+        assertEquals(Boolean.TRUE, xmlInline.get("ok"));
+        assertTrue(((String) xmlInline.get("xml")).contains("<MotionSyncPresets"));
+
+        // export_xml via authorized write grant
+        final String xmlGrantId = issueGrant(grants, "xml-out", UserFileMode.WRITE, List.of("xml"));
+        final Map<String, Object> xmlGrantResp = unwrap(McpRequestRegistry.inSession(
+                grants.session,
+                () -> catalog.call(
+                        McpMotionSyncDomain.PRESETS,
+                        Map.of("operation", McpMotionSyncDomain.OP_PRESETS_EXPORT_XML, "outputGrantId", xmlGrantId))));
+        assertEquals(Boolean.TRUE, xmlGrantResp.get("ok"));
+        assertEquals(Boolean.TRUE, xmlGrantResp.get("writtenToGrant"));
+        assertTrue(written.toString(StandardCharsets.UTF_8).contains("<MotionSyncPresets"));
+
+        // delete (built-in skipped, user deleted)
+        final Map<String, Object> delResp = unwrap(catalog.call(
+                McpMotionSyncDomain.PRESETS,
+                Map.of(
+                        "operation",
+                        McpMotionSyncDomain.OP_PRESETS_DELETE,
+                        "presetIds",
+                        List.of("default_mouth", "user_mouth"))));
+        assertEquals(Boolean.TRUE, delResp.get("ok"));
+        assertEquals(List.of("user_mouth"), delResp.get("deletedIds"));
+        assertEquals(List.of("default_mouth"), delResp.get("skippedDefaultIds"));
+
+        // save & reset
+        final Map<String, Object> saveResp = unwrap(
+                catalog.call(McpMotionSyncDomain.PRESETS, Map.of("operation", McpMotionSyncDomain.OP_PRESETS_SAVE)));
+        assertEquals(Boolean.TRUE, saveResp.get("ok"));
+        assertEquals(1, fakeService.saveCalls.get());
+
+        final Map<String, Object> resetResp = unwrap(
+                catalog.call(McpMotionSyncDomain.PRESETS, Map.of("operation", McpMotionSyncDomain.OP_PRESETS_RESET)));
+        assertEquals(Boolean.TRUE, resetResp.get("ok"));
+        assertEquals(Boolean.FALSE, resetResp.get("hasCustomizedPresets"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void ioToolExportImportInlineAndAuthorizedGrants() {
+        final var grants = new McpFileGrantDomainTest.Fixture();
+        final var fakeService = new FakeMotionSyncService(new AtomicReference<>(List.of()), new AtomicLong(1L), true);
+        final var written = new ByteArrayOutputStream();
+        final var userFiles = fakeUserFiles(
+                written, "{\"Version\":1,\"Settings\":[{\"Id\":\"Granted\"}]}".getBytes(StandardCharsets.UTF_8));
+        final var model = modelBackedBy(fakeService.store, fakeService.revision, null);
+        final var domain = new McpMotionSyncDomain(
+                userFiles, grants.domain, DIRECT, () -> context(model, fakeService.revision.get()), () -> fakeService);
+        final McpToolCatalog catalog = domain.tools();
+
+        final Map<String, Object> read1 = unwrap(catalog.call(McpMotionSyncDomain.READ, Map.of()));
+        final Map<String, Object> state1 = (Map<String, Object>) read1.get("state");
+
+        // export_json inline
+        final Map<String, Object> exportInline = unwrap(
+                catalog.call(McpMotionSyncDomain.IO, Map.of("operation", McpMotionSyncDomain.OP_IO_EXPORT_JSON)));
+        assertEquals(Boolean.TRUE, exportInline.get("ok"));
+        assertFalse(Boolean.TRUE.equals(exportInline.get("writtenToGrant")));
+        assertTrue(((String) exportInline.get("json")).contains("\"Settings\""));
+
+        // export_json via authorized write grant
+        final String exportGrantId = issueGrant(grants, "json-out", UserFileMode.WRITE, List.of("json"));
+        final Map<String, Object> exportGrant = unwrap(McpRequestRegistry.inSession(
+                grants.session,
+                () -> catalog.call(
+                        McpMotionSyncDomain.IO,
+                        Map.of("operation", McpMotionSyncDomain.OP_IO_EXPORT_JSON, "outputGrantId", exportGrantId))));
+        assertEquals(Boolean.TRUE, exportGrant.get("ok"));
+        assertEquals(Boolean.TRUE, exportGrant.get("writtenToGrant"));
+        assertTrue(written.toString(StandardCharsets.UTF_8).contains("\"Settings\""));
+
+        // import_json inline
+        final Map<String, Object> importInline = unwrap(catalog.call(
+                McpMotionSyncDomain.IO,
+                Map.of(
+                        "operation",
+                        McpMotionSyncDomain.OP_IO_IMPORT_JSON,
+                        "expectedState",
+                        state1,
+                        "json",
+                        "{\"Version\":1,\"Settings\":[{\"Id\":\"Default\"}]}")));
+        assertEquals(Boolean.TRUE, importInline.get("ok"));
+        assertEquals("STANDALONE_NATIVE_UNDO", importInline.get("undoEnvelope"));
+        assertEquals(1, ((Number) importInline.get("importedSettingCount")).intValue());
+
+        // stale state rejected
+        final Map<String, Object> staleImport = unwrap(catalog.call(
+                McpMotionSyncDomain.IO,
+                Map.of(
+                        "operation",
+                        McpMotionSyncDomain.OP_IO_IMPORT_JSON,
+                        "expectedState",
+                        state1,
+                        "json",
+                        "{\"Version\":1,\"Settings\":[]}")));
+        assertEquals(Boolean.FALSE, staleImport.get("ok"));
+        assertEquals("STALE_STATE", staleImport.get("error"));
+
+        // import_json via authorized read grant with fresh state
+        final Map<String, Object> state2 = (Map<String, Object>)
+                unwrap(catalog.call(McpMotionSyncDomain.READ, Map.of())).get("state");
+        final String importGrantId = issueGrant(grants, "json-in", UserFileMode.READ, List.of("json"));
+        final Map<String, Object> importGrant = unwrap(McpRequestRegistry.inSession(
+                grants.session,
+                () -> catalog.call(
+                        McpMotionSyncDomain.IO,
+                        Map.of(
+                                "operation",
+                                McpMotionSyncDomain.OP_IO_IMPORT_JSON,
+                                "expectedState",
+                                state2,
+                                "inputGrantId",
+                                importGrantId))));
+        assertEquals(Boolean.TRUE, importGrant.get("ok"));
+        assertEquals(2, fakeService.importBytesCalls.get());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void owPreviewToolAudioGrantControlAndVersionGating() {
+        final var grants = new McpFileGrantDomainTest.Fixture();
+        final var fake52 = new FakeMotionSyncService(new AtomicReference<>(List.of()), new AtomicLong(1L), true);
+        final var userFiles =
+                fakeUserFiles(new ByteArrayOutputStream(), "RIFFfakewav".getBytes(StandardCharsets.UTF_8));
+        final var model = modelBackedBy(fake52.store, fake52.revision, null);
+        final var domain52 = new McpMotionSyncDomain(
+                userFiles, grants.domain, DIRECT, () -> context(model, fake52.revision.get()), () -> fake52);
+        final McpToolCatalog catalog52 = domain52.tools();
+
+        // state
+        final Map<String, Object> stateResp = unwrap(
+                catalog52.call(McpMotionSyncDomain.OW_PREVIEW, Map.of("operation", McpMotionSyncDomain.OP_OW_STATE)));
+        assertEquals(Boolean.TRUE, stateResp.get("ok"));
+        assertEquals(Boolean.TRUE, stateResp.get("analyzedResultSupported"));
+
+        // load_audio via authorized WAV read grant
+        final String wavGrantId = issueGrant(grants, "wav-in", UserFileMode.READ, List.of("wav"));
+        final Map<String, Object> loadResp = unwrap(McpRequestRegistry.inSession(
+                grants.session,
+                () -> catalog52.call(
+                        McpMotionSyncDomain.OW_PREVIEW,
+                        Map.of("operation", McpMotionSyncDomain.OP_OW_LOAD_AUDIO, "audioGrantId", wavGrantId))));
+        assertEquals(Boolean.TRUE, loadResp.get("ok"));
+        assertEquals(Boolean.TRUE, loadResp.get("audioLoaded"));
+        assertEquals(1, fake52.loadAudioPathCalls.get());
+
+        // control
+        final Map<String, Object> ctrlResp = unwrap(catalog52.call(
+                McpMotionSyncDomain.OW_PREVIEW,
+                Map.of(
+                        "operation",
+                        McpMotionSyncDomain.OP_OW_CONTROL,
+                        "action",
+                        "RESTART",
+                        "repeat",
+                        true,
+                        "selectedSettingId",
+                        "Default")));
+        assertEquals(Boolean.TRUE, ctrlResp.get("ok"));
+        assertEquals(Boolean.TRUE, ctrlResp.get("playing"));
+        assertEquals(Boolean.TRUE, ctrlResp.get("repeat"));
+        assertEquals("Default", ctrlResp.get("selectedSettingId"));
+
+        // analyzed_result on 5.2.00+
+        final Map<String, Object> analyzed52 = unwrap(catalog52.call(
+                McpMotionSyncDomain.OW_PREVIEW, Map.of("operation", McpMotionSyncDomain.OP_OW_ANALYZED_RESULT)));
+        assertEquals(Boolean.TRUE, analyzed52.get("ok"));
+        assertEquals(Boolean.TRUE, analyzed52.get("available"));
+        assertEquals(Boolean.TRUE, analyzed52.get("analyzedResultSupported"));
+        assertNotNull(analyzed52.get("analyzedResult"));
+
+        // analyzed_result on 5.0–5.1 (version-gated graceful fallback)
+        final var fake51 = new FakeMotionSyncService(new AtomicReference<>(List.of()), new AtomicLong(1L), false);
+        final var domain51 = new McpMotionSyncDomain(
+                userFiles, grants.domain, DIRECT, () -> context(model, fake51.revision.get()), () -> fake51);
+        final Map<String, Object> analyzed51 = unwrap(domain51.tools()
+                .call(McpMotionSyncDomain.OW_PREVIEW, Map.of("operation", McpMotionSyncDomain.OP_OW_ANALYZED_RESULT)));
+        assertEquals(Boolean.TRUE, analyzed51.get("ok"));
+        assertEquals(Boolean.FALSE, analyzed51.get("analyzedResultSupported"));
+        assertFalse(analyzed51.containsKey("analyzedResult"));
+        assertTrue(((String) analyzed51.get("capabilityNote")).contains("5.2.00"));
+    }
+
+    private static String issueGrant(
+            final McpFileGrantDomainTest.Fixture grants,
+            final String operationId,
+            final UserFileMode mode,
+            final List<String> extensions) {
+        final Map<String, Object> args = new LinkedHashMap<>();
+        args.put("operationId", operationId);
+        args.put("mode", mode.name());
+        args.put("allowedExtensions", extensions);
+        args.put("purpose", "test grant");
+        grants.call(McpFileGrantDomain.REQUEST, args);
+        final var handle = new McpFileGrantDomainTest.Handle();
+        handle.mode = mode;
+        grants.grant(handle);
+        return (String) grants.status(operationId).get("grantId");
+    }
+
+    private static UserFileAccessService userFileAccessRecordingWrites(final ByteArrayOutputStream sink) {
+        return fakeUserFiles(sink, new byte[0]);
+    }
+
+    private static UserFileAccessService fakeUserFiles(final ByteArrayOutputStream sink, final byte[] readPayload) {
+        return (UserFileAccessService) Proxy.newProxyInstance(
+                UserFileAccessService.class.getClassLoader(),
+                new Class<?>[] {UserFileAccessService.class},
+                (proxy, method, args) -> {
+                    if ("writeBytesAtomicBounded".equals(method.getName())) {
+                        final byte[] data = (byte[]) args[1];
+                        sink.reset();
+                        sink.write(data);
+                        return CompletableFuture.completedFuture(new UserFileWriteResult(true, Optional.empty()));
+                    }
+                    if ("readBytesBounded".equals(method.getName())) {
+                        return CompletableFuture.completedFuture(
+                                new UserFileReadResult<>(Optional.of(readPayload), Optional.empty(), false));
+                    }
+                    throw new UnsupportedOperationException(method.getName());
+                });
+    }
+
+    private static final class FakeMotionSyncService implements MotionSyncService {
+        final AtomicReference<List<MotionSyncSettings.Setting>> store;
+        final AtomicLong revision;
+        final boolean analyzedSupported;
+        final List<PresetEntry> presets = new ArrayList<>();
+        final AtomicInteger saveCalls = new AtomicInteger();
+        final AtomicInteger importBytesCalls = new AtomicInteger();
+        final AtomicInteger loadAudioPathCalls = new AtomicInteger();
+        final AtomicBoolean audioLoaded = new AtomicBoolean();
+        final AtomicBoolean playing = new AtomicBoolean();
+        final AtomicBoolean repeat = new AtomicBoolean();
+        final AtomicReference<String> selectedSettingId = new AtomicReference<>("Default");
+
+        FakeMotionSyncService(
+                final AtomicReference<List<MotionSyncSettings.Setting>> store,
+                final AtomicLong revision,
+                final boolean analyzedSupported) {
+            this.store = store;
+            this.revision = revision;
+            this.analyzedSupported = analyzedSupported;
+            this.presets.add(new PresetEntry("default_mouth", "Default Mouth", "guid-default", true, Optional.empty()));
+        }
+
+        @Override
+        public PresetCatalog listPresets() {
+            return new PresetCatalog(true, presets.stream().anyMatch(p -> !p.builtIn()), List.copyOf(presets));
+        }
+
+        @Override
+        public Optional<PresetEntry> preset(final String idOrName) {
+            return presets.stream()
+                    .filter(p -> p.id().equals(idOrName) || p.name().equals(idOrName))
+                    .findFirst();
+        }
+
+        @Override
+        public PresetEntry createPreset(final CreatePresetRequest request) {
+            final var created =
+                    new PresetEntry(request.id(), request.name(), "guid-" + request.id(), false, request.mapping());
+            presets.add(created);
+            return created;
+        }
+
+        @Override
+        public PresetEntry renamePreset(final String presetId, final String newName) {
+            for (int i = 0; i < presets.size(); i++) {
+                final var current = presets.get(i);
+                if (current.id().equals(presetId)) {
+                    final var updated = new PresetEntry(
+                            current.id(), newName, current.guid(), current.builtIn(), current.mapping());
+                    presets.set(i, updated);
+                    return updated;
+                }
+            }
+            throw new IllegalArgumentException("not found: " + presetId);
+        }
+
+        @Override
+        public DeletePresetsResult deletePresets(final List<String> presetIds) {
+            final var deleted = new ArrayList<String>();
+            final var skipped = new ArrayList<String>();
+            for (final String id : presetIds) {
+                final var match =
+                        presets.stream().filter(p -> p.id().equals(id)).findFirst();
+                if (match.isPresent()) {
+                    if (match.get().builtIn()) {
+                        skipped.add(id);
+                    } else {
+                        presets.remove(match.get());
+                        deleted.add(id);
+                    }
+                }
+            }
+            return new DeletePresetsResult(deleted, skipped);
+        }
+
+        @Override
+        public byte[] exportPresetsXml() {
+            return "<MotionSyncPresets/>".getBytes(StandardCharsets.UTF_8);
+        }
+
+        @Override
+        public MotionSyncJsonExportResult exportPresetsJson(final List<MotionSyncSettings.Setting> settings) {
+            return new MotionSyncJsonExportResult(true, settings.size(), "{\"Version\":1,\"Settings\":[]}");
+        }
+
+        @Override
+        public void savePresets() {
+            saveCalls.incrementAndGet();
+        }
+
+        @Override
+        public PresetCatalog resetPresets() {
+            presets.removeIf(p -> !p.builtIn());
+            return listPresets();
+        }
+
+        @Override
+        public MotionSyncJsonExportResult exportMotionSyncJson() {
+            return new MotionSyncJsonExportResult(true, store.get().size(), "{\"Version\":1,\"Settings\":[]}");
+        }
+
+        @Override
+        public MotionSyncJsonExportResult exportMotionSyncJson(final Path outputPath) {
+            return exportMotionSyncJson();
+        }
+
+        @Override
+        public MotionSyncJsonExportResult exportMotionSyncJson(final UserFileHandle outputFile) {
+            return exportMotionSyncJson();
+        }
+
+        @Override
+        public MotionSyncJsonImportResult importMotionSyncJson(final byte[] jsonBytes) {
+            importBytesCalls.incrementAndGet();
+            revision.incrementAndGet();
+            return new MotionSyncJsonImportResult(true, 1, store::get);
+        }
+
+        @Override
+        public MotionSyncJsonImportResult importMotionSyncJson(final Path inputPath) {
+            return importMotionSyncJson(new byte[0]);
+        }
+
+        @Override
+        public MotionSyncJsonImportResult importMotionSyncJson(final UserFileHandle inputFile) {
+            return importMotionSyncJson(new byte[0]);
+        }
+
+        @Override
+        public OwAudioPreviewState owAudioState() {
+            final Optional<OwAnalyzedResult> analyzed = owAnalyzedResult();
+            return new OwAudioPreviewState(
+                    true,
+                    true,
+                    audioLoaded.get(),
+                    audioLoaded.get() ? "voice.wav" : "",
+                    playing.get(),
+                    repeat.get(),
+                    playing.get() ? 250_000L : 0L,
+                    selectedSettingId.get(),
+                    analyzedSupported,
+                    analyzedSupported ? "" : "Requires Cubism Editor 5.2.00 or later.",
+                    analyzed);
+        }
+
+        @Override
+        public OwAudioPreviewState loadOwAudio(final Path audioFile) {
+            loadAudioPathCalls.incrementAndGet();
+            audioLoaded.set(true);
+            return owAudioState();
+        }
+
+        @Override
+        public OwAudioPreviewState loadOwAudio(final UserFileHandle audioFile) {
+            audioLoaded.set(true);
+            return owAudioState();
+        }
+
+        @Override
+        public OwAudioPreviewState controlOwAudio(final OwAudioControlRequest request) {
+            if (request.repeat() != null) repeat.set(request.repeat());
+            if (request.selectedSettingId() != null) selectedSettingId.set(request.selectedSettingId());
+            if (request.action() == OwAudioControlAction.RESTART || request.action() == OwAudioControlAction.RESUME) {
+                playing.set(true);
+            } else if (request.action() == OwAudioControlAction.STOP) {
+                playing.set(false);
+            } else if (request.action() == OwAudioControlAction.CLEAR) {
+                playing.set(false);
+                audioLoaded.set(false);
+            }
+            return owAudioState();
+        }
+
+        @Override
+        public Optional<OwAnalyzedResult> owAnalyzedResult() {
+            if (!analyzedSupported) return Optional.empty();
+            return Optional.of(new OwAnalyzedResult(
+                    2,
+                    false,
+                    List.of("ParamMouthOpenY"),
+                    List.of(new OwAnalyzedFrameSample(0, Map.of("ParamMouthOpenY", 0.75f)))));
+        }
     }
 
     private static CubismModel modelBackedBy(
