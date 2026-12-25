@@ -444,6 +444,46 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
         return failure == null && expected > 0 && matchedDeformerHookSites() == expected;
     }
 
+    /**
+     * Returns expected matched-site count across all glue local epoch hook owners in this artifact.
+     *
+     * @return expected glue local epoch hook site count
+     */
+    public int expectedGlueHookSites() {
+        int sum = 0;
+        for (final Map.Entry<String, List<MethodSpec>> entry : specsByOwner.entrySet()) {
+            if (WarpDeformEditTarget.isGlueEpochHookOwner(entry.getKey())) {
+                sum += entry.getValue().size();
+            }
+        }
+        return sum;
+    }
+
+    /**
+     * Returns observed matched-site count across all glue local epoch hook owners in this artifact.
+     *
+     * @return matched glue local epoch hook site count observed so far
+     */
+    public int matchedGlueHookSites() {
+        int sum = 0;
+        for (final String owner : specsByOwner.keySet()) {
+            if (WarpDeformEditTarget.isGlueEpochHookOwner(owner)) {
+                sum += matchesByOwner.getOrDefault(owner, 0);
+            }
+        }
+        return sum;
+    }
+
+    /**
+     * Returns whether every required glue local epoch hook for this artifact has been woven cleanly.
+     *
+     * @return {@code true} when all glue local epoch hooks matched without refusal
+     */
+    public boolean glueHooksReady() {
+        final int expected = expectedGlueHookSites();
+        return failure == null && expected > 0 && matchedGlueHookSites() == expected;
+    }
+
     @Override
     public byte[] transform(
             final Module module,
@@ -547,7 +587,7 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
             return new EditSubtreeMethodWeavers.LocalDeformerEpochEntryAdapter(out, true);
         }
         if (WarpDeformEditTarget.AC_PARAMETER_CONTROLLABLE_OWNER.equals(owner)) {
-            return new EditSubtreeMethodWeavers.LocalDeformerEpochEntryAdapter(out, false);
+            return new EditSubtreeMethodWeavers.LocalDeformerEpochEntryAdapter(out, false, true);
         }
         if (WarpDeformEditTarget.SIMPLE_GRID_OWNER.equals(owner)) {
             return new Get01ExQuadAdapter(out);
@@ -752,6 +792,20 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
                 || WarpDeformEditTarget.GMESH2_OWNER.equals(owner)) {
             return new EditSubtreeMethodWeavers.LocalMeshEpochEntryAdapter(out, false, false, false);
         }
+        if (WarpDeformEditTarget.GLUE_OWNER.equals(owner)) {
+            final boolean guardFastTransform = WarpDeformEditTarget.SET_INTERPOLATED_FORM_METHOD.equals(methodName);
+            return new EditSubtreeMethodWeavers.LocalGlueEpochEntryAdapter(out, guardFastTransform, false);
+        }
+        if (WarpDeformEditTarget.GLUE_FORM_OWNER.equals(owner)) {
+            return new EditSubtreeMethodWeavers.LocalGlueEpochEntryAdapter(out, true, false);
+        }
+        if (WarpDeformEditTarget.GLUE_SOURCE_OWNER.equals(owner)) {
+            final boolean isTopologyMethod = WarpDeformEditTarget.SET_TARGET_ARTMESH_A_GUID_METHOD.equals(methodName)
+                    || WarpDeformEditTarget.SET_TARGET_ARTMESH_B_GUID_METHOD.equals(methodName)
+                    || WarpDeformEditTarget.REINIT_METHOD.equals(methodName);
+            final boolean guardFastTransform = WarpDeformEditTarget.REINIT_INSTANCE_METHOD.equals(methodName);
+            return new EditSubtreeMethodWeavers.LocalGlueEpochEntryAdapter(out, guardFastTransform, isTopologyMethod);
+        }
         if (WarpDeformEditTarget.isTopologyHookOwner(owner)) {
             return new EditSubtreeMethodWeavers.EpochIncrementEntryAdapter(
                     out, EditSubtreeBridge.TOPOLOGY_MUTATION_EPOCH_PROPERTY, false);
@@ -921,6 +975,41 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
                                 WarpDeformEditTarget.SET_FLOAT_DESCRIPTOR),
                         new MethodSpec(
                                 WarpDeformEditTarget.REINIT_METHOD, WarpDeformEditTarget.KEYFORM_REINIT_DESCRIPTOR));
+            case WarpDeformEditTarget.GLUE_OWNER ->
+                List.of(
+                        new MethodSpec(
+                                WarpDeformEditTarget.SET_INTERPOLATED_FORM_METHOD,
+                                WarpDeformEditTarget.GLUE_FORM_PARAM_DESCRIPTOR),
+                        new MethodSpec(
+                                WarpDeformEditTarget.SET_ANIMATED_FORM_METHOD,
+                                WarpDeformEditTarget.ACFORM_PARAM_DESCRIPTOR),
+                        new MethodSpec(
+                                WarpDeformEditTarget.SET_ANIMATED_FORM_METHOD,
+                                WarpDeformEditTarget.GLUE_FORM_PARAM_DESCRIPTOR),
+                        new MethodSpec(
+                                WarpDeformEditTarget.SET_LOCAL_ANIMATED_FORM_METHOD,
+                                WarpDeformEditTarget.ACFORM_PARAM_DESCRIPTOR),
+                        new MethodSpec(
+                                WarpDeformEditTarget.SET_LOCAL_ANIMATED_FORM_METHOD,
+                                WarpDeformEditTarget.GLUE_FORM_PARAM_DESCRIPTOR),
+                        new MethodSpec(
+                                WarpDeformEditTarget.SET_TARGET_ARTMESH_A_METHOD,
+                                WarpDeformEditTarget.ART_MESH_SOURCE_PARAM_DESCRIPTOR),
+                        new MethodSpec(
+                                WarpDeformEditTarget.SET_TARGET_ARTMESH_B_METHOD,
+                                WarpDeformEditTarget.ART_MESH_SOURCE_PARAM_DESCRIPTOR));
+            case WarpDeformEditTarget.GLUE_FORM_OWNER ->
+                List.of(
+                        new MethodSpec(
+                                WarpDeformEditTarget.SET_INTENSITY_METHOD, WarpDeformEditTarget.SET_FLOAT_DESCRIPTOR),
+                        new MethodSpec(
+                                WarpDeformEditTarget.GLUE_FORM_BLEND_METHOD,
+                                WarpDeformEditTarget.GLUE_FORM_BLEND_DESCRIPTOR),
+                        new MethodSpec(
+                                WarpDeformEditTarget.GLUE_FORM_INTERPOLATE_METHOD,
+                                WarpDeformEditTarget.GLUE_FORM_INTERPOLATE_DESCRIPTOR),
+                        new MethodSpec(
+                                WarpDeformEditTarget.REINIT_METHOD, WarpDeformEditTarget.KEYFORM_REINIT_DESCRIPTOR));
             case WarpDeformEditTarget.GLUE_SOURCE_OWNER ->
                 List.of(
                         new MethodSpec(
@@ -930,7 +1019,28 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
                                 WarpDeformEditTarget.SET_TARGET_ARTMESH_B_GUID_METHOD,
                                 WarpDeformEditTarget.SET_DRAWABLE_GUID_DESCRIPTOR),
                         new MethodSpec(
-                                WarpDeformEditTarget.REINIT_METHOD, WarpDeformEditTarget.KEYFORM_REINIT_DESCRIPTOR));
+                                WarpDeformEditTarget.REINIT_METHOD, WarpDeformEditTarget.KEYFORM_REINIT_DESCRIPTOR),
+                        new MethodSpec(
+                                WarpDeformEditTarget.SET_WEIGHTS_METHOD,
+                                WarpDeformEditTarget.SET_FLOAT_ARRAY_DESCRIPTOR),
+                        new MethodSpec(
+                                WarpDeformEditTarget.SET_BIND_VERTEX_UIDS_METHOD,
+                                WarpDeformEditTarget.SET_LONG_ARRAY_DESCRIPTOR),
+                        new MethodSpec(
+                                WarpDeformEditTarget.SET_KEYFORMS_METHOD, WarpDeformEditTarget.SET_KEYFORMS_DESCRIPTOR),
+                        new MethodSpec(
+                                WarpDeformEditTarget.SET_UPDATED_METHOD, WarpDeformEditTarget.SET_UPDATED_DESCRIPTOR),
+                        new MethodSpec(
+                                WarpDeformEditTarget.ADD_BIND_VERTEX_METHOD,
+                                WarpDeformEditTarget.ADD_BIND_VERTEX_DESCRIPTOR),
+                        new MethodSpec(
+                                WarpDeformEditTarget.REMOVE_BIND_VERTEX_METHOD,
+                                WarpDeformEditTarget.REMOVE_BIND_VERTEX_DESCRIPTOR),
+                        new MethodSpec(
+                                WarpDeformEditTarget.RESET_AFFECTS_METHOD, WarpDeformEditTarget.VOID_NO_ARG_DESCRIPTOR),
+                        new MethodSpec(
+                                WarpDeformEditTarget.REINIT_INSTANCE_METHOD,
+                                WarpDeformEditTarget.CONTROLLABLE_PARAM_DESCRIPTOR));
             case WarpDeformEditTarget.DRAWABLE_SOURCE_SET_OWNER ->
                 List.of(
                         new MethodSpec(
