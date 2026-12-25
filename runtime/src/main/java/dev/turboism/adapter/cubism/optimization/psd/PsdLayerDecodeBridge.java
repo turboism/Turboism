@@ -298,6 +298,10 @@ public final class PsdLayerDecodeBridge {
         PREPARED_ICONS.remove();
     }
 
+    static boolean isWorkerDecodeActive() {
+        return WORKER_CAPTURE.get() != null;
+    }
+
     static boolean hasPreparedLayerIconsForTest() {
         return PREPARED_ICONS.get() != null;
     }

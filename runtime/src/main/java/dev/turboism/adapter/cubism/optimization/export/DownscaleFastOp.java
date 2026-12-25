@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.export;
 
 import java.util.Arrays;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.IntStream;
 
 /**
@@ -18,6 +19,8 @@ public final class DownscaleFastOp {
     private static final int SHIFT_ALPHA = 24;
     private static final int SHIFT_RED = 16;
     private static final int SHIFT_GREEN = 8;
+
+    private static final AtomicLong PARALLEL_DISPATCH_COUNT = new AtomicLong();
 
     private DownscaleFastOp() {}
 
@@ -42,22 +45,57 @@ public final class DownscaleFastOp {
             final int dstWidth,
             final int dstHeight,
             final int padding) {
+        downscaleBox(scale, src, srcWidth, srcHeight, dst, dstWidth, dstHeight, padding, true);
+    }
+
+    /**
+     * Downscales packed {@code TYPE_INT_ARGB} pixels into {@code dst} with explicit control over
+     * inner parallel fan-out.
+     *
+     * @param scale integer downscale factor per axis
+     * @param src source ARGB pixel buffer
+     * @param srcWidth source image width
+     * @param srcHeight source image height
+     * @param dst destination ARGB pixel buffer
+     * @param dstWidth unpadded destination width
+     * @param dstHeight unpadded destination height
+     * @param padding border padding in destination pixels
+     * @param allowInnerParallel {@code true} to allow inner {@code ForkJoinPool.commonPool()} fan-out,
+     *     {@code false} to execute strictly on the calling thread
+     */
+    public static void downscaleBox(
+            final int scale,
+            final int[] src,
+            final int srcWidth,
+            final int srcHeight,
+            final int[] dst,
+            final int dstWidth,
+            final int dstHeight,
+            final int padding,
+            final boolean allowInnerParallel) {
         Arrays.fill(dst, 0);
         if (dstWidth <= 0 || dstHeight <= 0 || scale <= 0) {
             return;
         }
         final int stride = dstWidth + padding * 2;
         final int kernelArea = scale * scale;
-        if ((long) srcWidth * srcHeight < PARALLEL_PIXEL_THRESHOLD || dstHeight < ROW_STRIPE_SIZE) {
+        if (!allowInnerParallel
+                || (long) srcWidth * srcHeight < PARALLEL_PIXEL_THRESHOLD
+                || dstHeight < ROW_STRIPE_SIZE) {
             processBand(0, dstHeight, scale, kernelArea, src, srcWidth, srcHeight, dst, dstWidth, stride, padding);
             return;
         }
         final int bandCount = (dstHeight + ROW_STRIPE_SIZE - 1) / ROW_STRIPE_SIZE;
+        PARALLEL_DISPATCH_COUNT.incrementAndGet();
         IntStream.range(0, bandCount).parallel().forEach(band -> {
             final int yStart = band * ROW_STRIPE_SIZE;
             final int yEnd = Math.min(dstHeight, yStart + ROW_STRIPE_SIZE);
             processBand(yStart, yEnd, scale, kernelArea, src, srcWidth, srcHeight, dst, dstWidth, stride, padding);
         });
+    }
+
+    static long parallelDispatchCount() {
+        return PARALLEL_DISPATCH_COUNT.get();
     }
 
     private static void processBand(

@@ -15,6 +15,7 @@ import java.util.Collections;
 import java.util.Map;
 import java.util.WeakHashMap;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.ThreadFactory;
 
 /**
  * Provides thread-safe image operations, fast convolution filters, and a bounded daemon worker
@@ -58,6 +59,7 @@ public final class PsdImageOps {
             Collections.synchronizedMap(new WeakHashMap<>());
     private static volatile ImageHandles lastHandles;
 
+    private static final ThreadLocal<Boolean> WORKER_POOL_THREAD = ThreadLocal.withInitial(() -> Boolean.FALSE);
     private static final ExecutorService WORKER_POOL = createWorkerPool();
 
     private PsdImageOps() {}
@@ -94,7 +96,8 @@ public final class PsdImageOps {
      */
     public static BufferedImage cleanEdgesThreadSafe(
             final BufferedImage source, final int radius, final boolean greyFill) {
-        final BufferedImage fast = EdgeCleanFastOp.fastCleanEdges(source, radius, greyFill);
+        final boolean allowInnerParallel = !isConcurrentWorkerContext();
+        final BufferedImage fast = EdgeCleanFastOp.fastCleanEdges(source, radius, greyFill, allowInnerParallel);
         if (fast != null) {
             return fast;
         }
@@ -149,7 +152,9 @@ public final class PsdImageOps {
                         final Object dstWritable = handles.newWritableImage.invoke(paddedW, paddedH, handles.argbType);
                         final int[] dstBuf = (int[]) handles.getIntBuffer.invoke(dstWritable);
                         if (dstBuf != null) {
-                            DownscaleFastOp.downscaleBox(scale, srcBuf, srcW, srcH, dstBuf, dstW, dstH, margin);
+                            final boolean allowInnerParallel = !isConcurrentWorkerContext();
+                            DownscaleFastOp.downscaleBox(
+                                    scale, srcBuf, srcW, srcH, dstBuf, dstW, dstH, margin, allowInnerParallel);
                             return dstWritable;
                         }
                     }
@@ -536,11 +541,24 @@ public final class PsdImageOps {
                 && k[8] == 1;
     }
 
+    static boolean isConcurrentWorkerContext() {
+        return Boolean.TRUE.equals(WORKER_POOL_THREAD.get()) || PsdLayerDecodeBridge.isWorkerDecodeActive();
+    }
+
     private static ExecutorService createWorkerPool() {
+        final ThreadFactory base =
+                RuntimeThreads.daemonThreads(WORKER_PREFIX, RuntimeThreads.contextClassLoader(PsdImageOps.class));
         return RuntimeThreads.fixedLane(
                 workerCount(),
                 RuntimeThreads.linkedQueue(MAX_QUEUE_CAPACITY),
-                RuntimeThreads.daemonThreads(WORKER_PREFIX, RuntimeThreads.contextClassLoader(PsdImageOps.class)));
+                runnable -> base.newThread(() -> {
+                    WORKER_POOL_THREAD.set(Boolean.TRUE);
+                    try {
+                        runnable.run();
+                    } finally {
+                        WORKER_POOL_THREAD.remove();
+                    }
+                }));
     }
 
     private static ImageHandles resolveHandles(final ClassLoader loader) {

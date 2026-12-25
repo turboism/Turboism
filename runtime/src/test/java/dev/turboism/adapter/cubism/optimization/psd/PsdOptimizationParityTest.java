@@ -246,6 +246,88 @@ final class PsdOptimizationParityTest {
     }
 
     @Test
+    void workerPoolExecutesEdgeCleanAndDownscaleInSerialContextWithBitIdenticalOutput() throws Exception {
+        assertFalse(
+                PsdImageOps.isConcurrentWorkerContext(),
+                "Caller thread outside WORKER_POOL must not report concurrent worker context");
+
+        final Random rng = new Random(0x50534453L);
+        final int[][] layouts = {{281, 263}, {263, 281}};
+        final boolean[] greyFills = {false, true};
+        for (final int[] layout : layouts) {
+            final int width = layout[0];
+            final int height = layout[1];
+            final BufferedImage source = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+            final int[] srcPixels = ((DataBufferInt) source.getRaster().getDataBuffer()).getData();
+            for (int i = 0; i < srcPixels.length; i++) {
+                final int roll = i % 5;
+                if (roll == 0) {
+                    srcPixels[i] = 0;
+                } else if (roll < 4) {
+                    final int alpha = 1 + rng.nextInt(254);
+                    srcPixels[i] = (alpha << 24) | rng.nextInt(0x1000000);
+                } else {
+                    srcPixels[i] = 0xFF000000 | rng.nextInt(0x1000000);
+                }
+            }
+
+            for (final boolean greyFill : greyFills) {
+                final BufferedImage expectedParallel = EdgeCleanFastOp.fastCleanEdges(source, 3, greyFill, true);
+                final BufferedImage expectedSerial = EdgeCleanFastOp.fastCleanEdges(source, 3, greyFill, false);
+                assertNotNull(expectedParallel);
+                assertNotNull(expectedSerial);
+                final int[] expectedPixels =
+                        ((DataBufferInt) expectedParallel.getRaster().getDataBuffer()).getData();
+                assertArrayEquals(
+                        expectedPixels,
+                        ((DataBufferInt) expectedSerial.getRaster().getDataBuffer()).getData(),
+                        "Serial and parallel EdgeCleanFastOp must be bit-identical for "
+                                + width
+                                + "x"
+                                + height
+                                + " greyFill="
+                                + greyFill);
+
+                final int taskCount = PsdImageOps.workerCount();
+                final List<Callable<int[]>> tasks = new ArrayList<>(taskCount);
+                for (int w = 0; w < taskCount; w++) {
+                    tasks.add(() -> {
+                        assertTrue(
+                                PsdImageOps.isConcurrentWorkerContext(),
+                                "PsdImageOps.WORKER_POOL threads must report concurrent worker context");
+                        final BufferedImage workerOut = PsdImageOps.cleanEdgesThreadSafe(source, 3, greyFill);
+                        assertNotNull(workerOut);
+                        return ((DataBufferInt) workerOut.getRaster().getDataBuffer()).getData();
+                    });
+                }
+                final List<Future<int[]>> futures = PsdImageOps.workerPool().invokeAll(tasks);
+                for (final Future<int[]> future : futures) {
+                    assertArrayEquals(expectedPixels, future.get(15, TimeUnit.SECONDS));
+                }
+            }
+        }
+
+        // Verify DownscaleFastOp serial and parallel modes match bit-for-bit on >262,144 pixel non-square input.
+        final int downW = 577;
+        final int downH = 481;
+        final int[] downSrc = new int[downW * downH];
+        for (int i = 0; i < downSrc.length; i++) {
+            downSrc[i] = rng.nextInt();
+        }
+        final int scale = 2;
+        final int dstW = downW / scale + (downW % scale != 0 ? 1 : 0);
+        final int dstH = downH / scale + (downH % scale != 0 ? 1 : 0);
+        for (final int margin : new int[] {0, 2}) {
+            final int len = (dstW + margin * 2) * (dstH + margin * 2);
+            final int[] parallelDst = new int[len];
+            final int[] serialDst = new int[len];
+            DownscaleFastOp.downscaleBox(scale, downSrc, downW, downH, parallelDst, dstW, dstH, margin, true);
+            DownscaleFastOp.downscaleBox(scale, downSrc, downW, downH, serialDst, dstW, dstH, margin, false);
+            assertArrayEquals(parallelDst, serialDst, "Downscale serial vs parallel mismatch margin=" + margin);
+        }
+    }
+
+    @Test
     void largestFirstLayerOrderingPrioritizesLargestBytePayloadsDeterministically() {
         final int[] offsets = {10, 110, 2110, 2120, 52120};
         final int[] order = PsdLayerDecodeBridge.sortIndicesByPayloadDesc(offsets, 4);
