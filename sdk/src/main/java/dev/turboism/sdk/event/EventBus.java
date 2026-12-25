@@ -2,6 +2,7 @@ package dev.turboism.sdk.event;
 
 import dev.turboism.sdk.plugin.Registration;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.Consumer;
 
 /**
@@ -33,6 +34,59 @@ public interface EventBus {
      * @return the subscribe
      */
     <T extends TurboismEvent> Registration subscribe(Class<T> type, Consumer<T> listener);
+
+    /**
+     * Subscribes {@code listener} to events assignable to {@code type} with an explicit
+     * {@link EventPriority}.
+     *
+     * @param <T> the event type
+     * @param type event class or supertype to subscribe to
+     * @param priority dispatch priority for {@code listener}
+     * @param listener event callback invoked when matching events are published
+     * @return registration handle that unsubscribes {@code listener} when closed
+     */
+    default <T extends TurboismEvent> Registration subscribe(
+            final Class<T> type, final EventPriority priority, final Consumer<T> listener) {
+        Objects.requireNonNull(priority, "priority");
+        return subscribe(type, listener);
+    }
+
+    /**
+     * Subscribes {@code listener} at {@link EventPriority#NORMAL} to events assignable to
+     * {@code type} with an explicit {@link EventThreadAffinity}.
+     *
+     * @param <T> the event type
+     * @param type event class or supertype to subscribe to
+     * @param threadAffinity delivery thread affinity for asynchronous observations
+     * @param listener event callback invoked when matching events are published
+     * @return registration handle that unsubscribes {@code listener} when closed
+     */
+    default <T extends TurboismEvent> Registration subscribe(
+            final Class<T> type, final EventThreadAffinity threadAffinity, final Consumer<T> listener) {
+        return subscribe(type, EventPriority.NORMAL, threadAffinity, listener);
+    }
+
+    /**
+     * Subscribes {@code listener} to events assignable to {@code type} with an explicit
+     * {@link EventPriority} and {@link EventThreadAffinity}.
+     *
+     * @param <T> the event type
+     * @param type event class or supertype to subscribe to
+     * @param priority dispatch priority for {@code listener}
+     * @param threadAffinity delivery thread affinity for asynchronous observations
+     * @param listener event callback invoked when matching events are published
+     * @return registration handle that unsubscribes {@code listener} when closed
+     */
+    default <T extends TurboismEvent> Registration subscribe(
+            final Class<T> type,
+            final EventPriority priority,
+            final EventThreadAffinity threadAffinity,
+            final Consumer<T> listener) {
+        if (Objects.requireNonNull(threadAffinity, "threadAffinity") == EventThreadAffinity.ASYNC) {
+            return subscribe(type, priority, listener);
+        }
+        throw new UnsupportedOperationException("UI thread affinity is not supported by this EventBus");
+    }
 
     /**
      * Publishes {@code event} to every matching subscriber.
@@ -88,6 +142,49 @@ public interface EventBus {
             final EventPriority priority,
             final Consumer<PluginCustomEvent> listener) {
         throw new UnsupportedOperationException("Custom envelope events are not supported by this EventBus");
+    }
+
+    /**
+     * Subscribes {@code listener} at {@link EventPriority#NORMAL} with an explicit
+     * {@link EventThreadAffinity} to contracted custom envelope events exported by
+     * {@code providerId} under {@code eventId}.
+     *
+     * @param providerId reverse-domain plugin identifier of the declaring event provider
+     * @param eventId stable lowercase event identifier declared in {@code eventImports}
+     * @param threadAffinity delivery thread affinity for asynchronous observations
+     * @param listener callback invoked when matching custom events are published
+     * @return registration handle that unsubscribes {@code listener} when closed
+     */
+    default Registration subscribeCustom(
+            final String providerId,
+            final String eventId,
+            final EventThreadAffinity threadAffinity,
+            final Consumer<PluginCustomEvent> listener) {
+        return subscribeCustom(providerId, eventId, EventPriority.NORMAL, threadAffinity, listener);
+    }
+
+    /**
+     * Subscribes {@code listener} with an explicit {@link EventPriority} and
+     * {@link EventThreadAffinity} to contracted custom envelope events exported by
+     * {@code providerId} under {@code eventId}.
+     *
+     * @param providerId reverse-domain plugin identifier of the declaring event provider
+     * @param eventId stable lowercase event identifier declared in {@code eventImports}
+     * @param priority dispatch priority for {@code listener}
+     * @param threadAffinity delivery thread affinity for asynchronous observations
+     * @param listener callback invoked when matching custom events are published
+     * @return registration handle that unsubscribes {@code listener} when closed
+     */
+    default Registration subscribeCustom(
+            final String providerId,
+            final String eventId,
+            final EventPriority priority,
+            final EventThreadAffinity threadAffinity,
+            final Consumer<PluginCustomEvent> listener) {
+        if (Objects.requireNonNull(threadAffinity, "threadAffinity") == EventThreadAffinity.ASYNC) {
+            return subscribeCustom(providerId, eventId, priority, listener);
+        }
+        throw new UnsupportedOperationException("UI thread affinity is not supported by this EventBus");
     }
 
     /**

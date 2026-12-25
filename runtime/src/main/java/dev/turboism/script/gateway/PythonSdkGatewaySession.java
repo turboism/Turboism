@@ -904,9 +904,7 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                 }
                 final EventPriority priority = fromWire(args[1], EventPriority.class);
                 final Consumer listener = fromWire(args[2], Consumer.class);
-                final Registration reg = bus instanceof PluginEventBus pluginBus
-                        ? pluginBus.subscribe((Class) rawEventType, priority, listener)
-                        : bus.subscribe((Class) rawEventType, listener);
+                final Registration reg = bus.subscribe((Class) rawEventType, priority, listener);
                 return toWire(reg);
             });
         }
