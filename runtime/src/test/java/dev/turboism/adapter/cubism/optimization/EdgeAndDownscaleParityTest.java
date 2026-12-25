@@ -7,10 +7,12 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.optimization.export.EdgeExtendFastOp;
+import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.awt.image.DataBufferInt;
 import java.io.IOException;
 import java.io.InputStream;
+import java.lang.management.ManagementFactory;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.nio.file.Files;
@@ -662,6 +664,260 @@ final class EdgeAndDownscaleParityTest {
         } finally {
             EdgeCleanFastOp.clearSemiCompositeScratchForTest();
         }
+    }
+
+    @Test
+    void edgeCleanBandedStreamingMatchesReferenceAcrossNonSquareLargeRadiiAndModes() {
+        final int[][] referenceSizes = {{53, 31}, {31, 53}, {129, 97}, {512, 320}, {2, 70}, {70, 2}};
+        final int[] radii = {1, 3, 5};
+        final boolean[] greyFills = {false, true};
+        final Random random = new Random(TEST_SEED + 21);
+        final int[] syncWarmup = pixelsOf(createStructuredEdgeImage(256, 256, new Random(TEST_SEED + 99)));
+        final int[] syncWarmupOut = new int[syncWarmup.length];
+
+        for (final int[] size : referenceSizes) {
+            final int width = size[0];
+            final int height = size[1];
+            final BufferedImage source = width * height >= 65_536
+                    ? createSparseAtlasImage(width, height, random)
+                    : createStructuredEdgeImage(width, height, random);
+            final int[] srcPixels = pixelsOf(source);
+            for (final int radius : radii) {
+                for (final boolean greyFill : greyFills) {
+                    final int[][] refMedian = new int[4][9];
+                    final int[] serialOut = new int[srcPixels.length];
+                    final int[] parallelOut = new int[srcPixels.length];
+                    // Synchronize rolling median tail slots on both engines via a banded >= 65,536 warmup.
+                    referenceCleanPixels(syncWarmup, 256, 256, radius, greyFill, refMedian);
+                    EdgeCleanFastOp.cleanPixels(syncWarmup, 256, 256, radius, greyFill, syncWarmupOut, false, false);
+
+                    final int[] expected = referenceCleanPixels(srcPixels, width, height, radius, greyFill, refMedian);
+                    EdgeCleanFastOp.cleanPixels(srcPixels, width, height, radius, greyFill, serialOut, false, false);
+
+                    EdgeCleanFastOp.cleanPixels(syncWarmup, 256, 256, radius, greyFill, syncWarmupOut, false, false);
+                    EdgeCleanFastOp.cleanPixels(srcPixels, width, height, radius, greyFill, parallelOut, true, false);
+
+                    final String label = width + "x" + height + " r=" + radius + " greyFill=" + greyFill;
+                    assertArrayEquals(expected, serialOut, "Reference vs serial mismatch at " + label);
+                    assertArrayEquals(expected, parallelOut, "Reference vs parallel mismatch at " + label);
+                }
+            }
+        }
+
+        // Large odd multi-band image (1025x1027) across radii and greyFill modes.
+        final BufferedImage oddLarge = createSparseAtlasImage(1025, 1027, random);
+        final int[] oddSrc = pixelsOf(oddLarge);
+        for (final int radius : radii) {
+            for (final boolean greyFill : greyFills) {
+                final int[] serialOut = new int[oddSrc.length];
+                final int[] parallelOut = new int[oddSrc.length];
+                EdgeCleanFastOp.cleanPixels(oddSrc, 1025, 1027, radius, greyFill, serialOut, false, false);
+                EdgeCleanFastOp.cleanPixels(oddSrc, 1025, 1027, radius, greyFill, parallelOut, true, false);
+                assertArrayEquals(
+                        serialOut,
+                        parallelOut,
+                        "1025x1027 serial vs parallel mismatch r=" + radius + " greyFill=" + greyFill);
+            }
+        }
+    }
+
+    @Test
+    void edgeCleanWhiteModeEliminatesFullFrameTemporaryAllocationsAt2048() {
+        final java.lang.management.ThreadMXBean rawBean = ManagementFactory.getThreadMXBean();
+        Assumptions.assumeTrue(
+                rawBean instanceof com.sun.management.ThreadMXBean,
+                "Thread allocation measurement requires com.sun.management.ThreadMXBean");
+        final com.sun.management.ThreadMXBean threadBean = (com.sun.management.ThreadMXBean) rawBean;
+        Assumptions.assumeTrue(threadBean.isThreadAllocatedMemorySupported(), "Thread allocation unsupported");
+        if (!threadBean.isThreadAllocatedMemoryEnabled()) {
+            threadBean.setThreadAllocatedMemoryEnabled(true);
+        }
+
+        final int side = 2048;
+        final int pixelCount = side * side;
+        final BufferedImage atlas = createSparseAtlasImage(side, side, new Random(TEST_SEED + 22));
+        final int[] src = pixelsOf(atlas);
+        final int[] out = new int[pixelCount];
+
+        // Warm up ThreadLocal scratch buffers and JIT before measuring.
+        EdgeCleanFastOp.cleanPixels(src, side, side, 3, false, out, false, false);
+
+        final long beforeBytes = threadBean.getCurrentThreadAllocatedBytes();
+        EdgeCleanFastOp.cleanPixels(src, side, side, 3, false, out, false, false);
+        final long allocatedBytes = threadBean.getCurrentThreadAllocatedBytes() - beforeBytes;
+
+        // Pre-streaming cleanPixels allocated rowPresence (4 MiB) + mask (4 MiB) + tmp (16 MiB) = 24 MiB.
+        // Band-streaming must allocate strictly less than a single full-frame byte[] (4 MiB).
+        assertTrue(
+                allocatedBytes < pixelCount,
+                "Expected band-streaming cleanPixels at 2048x2048 to allocate < "
+                        + pixelCount
+                        + " bytes (no full-frame byte[]/int[]), but allocated "
+                        + allocatedBytes
+                        + " bytes");
+    }
+
+    private static int[] referenceCleanPixels(
+            final int[] src,
+            final int width,
+            final int height,
+            final int radius,
+            final boolean greyFill,
+            final int[][] refMedian) {
+        final int fillColor = greyFill ? 0x00808080 : 0x00FFFFFF;
+        final BufferedImage srcImg = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+        System.arraycopy(src, 0, pixelsOf(srcImg), 0, src.length);
+        final BufferedImage workImg = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+        final int[] tmp = pixelsOf(workImg);
+        Arrays.fill(tmp, fillColor);
+        final Graphics2D g = workImg.createGraphics();
+        try {
+            int xMin = -radius;
+            int xMax = radius;
+            int yMin = -radius;
+            int yMax = radius;
+            int x = xMin;
+            int y = yMin;
+            yMin++;
+            while (true) {
+                for (; x <= xMax; x++) {
+                    g.drawImage(srcImg, x, y, null);
+                }
+                if (yMin == yMax && xMin == xMax) {
+                    break;
+                }
+                xMax--;
+                for (; y <= yMax; y++) {
+                    g.drawImage(srcImg, x, y, null);
+                }
+                if (yMin == yMax && xMin == xMax) {
+                    break;
+                }
+                yMax--;
+                for (; x >= xMin; x--) {
+                    g.drawImage(srcImg, x, y, null);
+                }
+                if (yMin == yMax && xMin == xMax) {
+                    break;
+                }
+                xMin++;
+                for (; y >= yMin; y--) {
+                    g.drawImage(srcImg, x, y, null);
+                }
+                if (yMin == yMax && xMin == xMax) {
+                    break;
+                }
+                yMin++;
+            }
+        } finally {
+            g.dispose();
+        }
+        // Stock alpha mask preserving host i % width and i / height coordinate mapping.
+        for (int i = 0; i < tmp.length; i++) {
+            final int spx = src[i];
+            final int a = (spx >>> ALPHA_SHIFT) & 0xFF;
+            if (a == 0) {
+                tmp[i] &= 0x00FFFFFF;
+            } else if (a < 5 && referenceMaxEightNeighborAlpha(src, i % width, i / height, width, height) > 50) {
+                tmp[i] &= 0x00FFFFFF;
+            } else {
+                tmp[i] = spx;
+            }
+        }
+        if (greyFill) {
+            applyReferenceColumnMajorGreyRamp(tmp, width, height);
+        }
+        final int[] out = new int[tmp.length];
+        if (width <= 2 || height <= 2) {
+            System.arraycopy(tmp, 0, out, 0, tmp.length);
+            return out;
+        }
+        System.arraycopy(tmp, 0, out, 0, width);
+        System.arraycopy(tmp, (height - 1) * width, out, (height - 1) * width, width);
+        final int[] chA = refMedian[0];
+        final int[] chR = refMedian[1];
+        final int[] chG = refMedian[2];
+        final int[] chB = refMedian[3];
+        final boolean bandedReset = (long) width * height >= 65_536 && height >= 64;
+        for (int y = 1; y < height - 1; y++) {
+            if (bandedReset && ((y - 1) % 64) == 0) {
+                Arrays.fill(chA, 6, 9, 0);
+                Arrays.fill(chR, 6, 9, 0);
+                Arrays.fill(chG, 6, 9, 0);
+                Arrays.fill(chB, 6, 9, 0);
+            }
+            final int rowBase = y * width;
+            out[rowBase] = tmp[rowBase];
+            out[rowBase + width - 1] = tmp[rowBase + width - 1];
+            for (int x = 1; x < width - 1; x++) {
+                int maxA = 0;
+                int minA = 255;
+                int k = 0;
+                for (int ny = y - 1; ny <= y + 1; ny++) {
+                    for (int nx = x - 1; nx < x + 1; nx++) {
+                        final int p = tmp[ny * width + nx];
+                        final int pa = (p >>> ALPHA_SHIFT) & 0xFF;
+                        if (pa < minA) {
+                            minA = pa;
+                        }
+                        if (pa > maxA) {
+                            maxA = pa;
+                        }
+                        chA[k] = pa;
+                        chR[k] = (p >>> 16) & 0xFF;
+                        chG[k] = (p >>> 8) & 0xFF;
+                        chB[k] = p & 0xFF;
+                        k++;
+                    }
+                }
+                final int center = tmp[rowBase + x];
+                final int median;
+                if (maxA == 0 || minA == 255) {
+                    median = center;
+                } else {
+                    Arrays.sort(chA);
+                    Arrays.sort(chR);
+                    Arrays.sort(chG);
+                    Arrays.sort(chB);
+                    median = (chA[4] << ALPHA_SHIFT) | (chR[4] << 16) | (chG[4] << 8) | chB[4];
+                }
+                final int ca = (center >>> ALPHA_SHIFT) & 0xFF;
+                if (ca == 0) {
+                    out[rowBase + x] = median & 0x00FFFFFF;
+                } else if (ca >= 64) {
+                    out[rowBase + x] = center;
+                } else {
+                    final float t = ca / 64.0f;
+                    final float invT = 1.0f - t;
+                    final int r =
+                            ((int) (t * ((center >>> 16) & 0xFF) + invT * ((median >>> 16) & 0xFF) + 0.5f)) & 0xFF;
+                    final int gr = ((int) (t * ((center >>> 8) & 0xFF) + invT * ((median >>> 8) & 0xFF) + 0.5f)) & 0xFF;
+                    final int b = ((int) (t * (center & 0xFF) + invT * (median & 0xFF) + 0.5f)) & 0xFF;
+                    out[rowBase + x] = (ca << ALPHA_SHIFT) | (r << 16) | (gr << 8) | b;
+                }
+            }
+        }
+        return out;
+    }
+
+    private static int referenceMaxEightNeighborAlpha(
+            final int[] src, final int cx, final int cy, final int width, final int height) {
+        int maxAlpha = 0;
+        for (int y = cy - 1; y <= cy + 1; y++) {
+            if (y < 0 || y >= height) {
+                continue;
+            }
+            for (int x = cx - 1; x <= cx + 1; x++) {
+                if (x < 0 || x >= width || (x == cx && y == cy)) {
+                    continue;
+                }
+                final int a = (src[y * width + x] >>> ALPHA_SHIFT) & 0xFF;
+                if (a > maxAlpha) {
+                    maxAlpha = a;
+                }
+            }
+        }
+        return maxAlpha;
     }
 
     private static Path resolveReferenceJar() {

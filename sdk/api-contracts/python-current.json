@@ -12909,6 +12909,11 @@
               "has_default": true,
               "order": 8
             },
+            "line_alignment": {
+              "annotation": "_sdk_cubism_model.ArtPathLineAlignment | None",
+              "has_default": true,
+              "order": 13
+            },
             "multiply_color": {
               "annotation": "_sdk_cubism_model.Color | None",
               "has_default": true,
@@ -16249,7 +16254,7 @@
             "MANAGE_ANIMATION_RESOURCES": {
               "annotation": "CubismOperation",
               "has_default": false,
-              "order": 127
+              "order": 129
             },
             "MANAGE_ANIMATION_SCENES": {
               "annotation": "CubismOperation",
@@ -16431,6 +16436,11 @@
               "has_default": false,
               "order": 77
             },
+            "SET_ART_PATH_DEFAULT_BRUSH_SETTING": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 128
+            },
             "SET_ART_PATH_DRAW_ORDER": {
               "annotation": "CubismOperation",
               "has_default": false,
@@ -16445,6 +16455,11 @@
               "annotation": "CubismOperation",
               "has_default": false,
               "order": 80
+            },
+            "SET_ART_PATH_LINE_ALIGNMENT": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 127
             },
             "SET_ART_PATH_LOCKED": {
               "annotation": "CubismOperation",
@@ -35536,6 +35551,14 @@
                 "return_annotation": "bool"
               }
             ],
+            "line_alignment": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "ArtPathLineAlignment | None"
+              }
+            ],
             "locked": [
               {
                 "is_async": false,
@@ -35768,6 +35791,21 @@
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "inverted"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_line_alignment": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "ArtPathLineAlignment",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "alignment"
                   }
                 ],
                 "return_annotation": "None"
@@ -36212,6 +36250,11 @@
               "has_default": true,
               "order": 1
             },
+            "sprite_data": {
+              "annotation": "ArtPathBrushPreset.SpriteData | None",
+              "has_default": true,
+              "order": 8
+            },
             "texture_input": {
               "annotation": "ArtPathBrushPreset.TextureInput | None",
               "has_default": true,
@@ -36245,6 +36288,35 @@
               "annotation": "float",
               "has_default": true,
               "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ArtPathBrushPreset.SpriteData": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "atlas_size_info": {
+              "annotation": "list[int]",
+              "has_default": true,
+              "order": 1
+            },
+            "atlas_uv_info": {
+              "annotation": "list[float]",
+              "has_default": true,
+              "order": 2
+            },
+            "density": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 0
+            },
+            "use_texture_magnification": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 3
             }
           },
           "is_dataclass": true,
@@ -36363,6 +36435,11 @@
               "has_default": true,
               "order": 0
             },
+            "sprite_data": {
+              "annotation": "ArtPathBrushPreset.SpriteData | None",
+              "has_default": true,
+              "order": 8
+            },
             "texture_input": {
               "annotation": "ArtPathBrushPreset.TextureInput | None",
               "has_default": true,
@@ -36377,6 +36454,35 @@
               "annotation": "float | None",
               "has_default": true,
               "order": 3
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ArtPathDefaultBrushSetting": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "brush_guid": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 3
+            },
+            "color": {
+              "annotation": "Color",
+              "has_default": true,
+              "order": 2
+            },
+            "opacity": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 1
+            },
+            "width": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 0
             }
           },
           "is_dataclass": true,
@@ -36406,6 +36512,11 @@
               "annotation": "str | None",
               "has_default": true,
               "order": 3
+            },
+            "line_alignment": {
+              "annotation": "ArtPathLineAlignment | None",
+              "has_default": true,
+              "order": 4
             }
           },
           "is_dataclass": true,
@@ -36558,6 +36669,97 @@
               "annotation": "Color | None",
               "has_default": true,
               "order": 6
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ArtPathLineAlignment": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "CENTER": {
+              "annotation": "ArtPathLineAlignment",
+              "has_default": false,
+              "order": 0
+            },
+            "LEFT_CCW": {
+              "annotation": "ArtPathLineAlignment",
+              "has_default": false,
+              "order": 1
+            },
+            "RIGHT_CCW": {
+              "annotation": "ArtPathLineAlignment",
+              "has_default": false,
+              "order": 2
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "ArtPathLineInfoPickParam": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "alpha_threshold": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 3
+            },
+            "color_diff_threshold": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 0
+            },
+            "ignore_invisible_point": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 5
+            },
+            "line_step": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 2
+            },
+            "max_line_width": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 1
+            },
+            "search_range": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 4
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "defaults": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "ArtPathLineInfoPickParam"
+              }
+            ]
+          }
+        },
+        "ArtPathLineInfoPickResult": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "line_center": {
+              "annotation": "Point2 | None",
+              "has_default": true,
+              "order": 1
+            },
+            "line_width": {
+              "annotation": "float | None",
+              "has_default": true,
+              "order": 0
             }
           },
           "is_dataclass": true,
@@ -36785,6 +36987,14 @@
                 "return_annotation": "ArtPathBrushPreset"
               }
             ],
+            "default_brush_setting": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "ArtPathDefaultBrushSetting"
+              }
+            ],
             "find": [
               {
                 "is_async": false,
@@ -36798,6 +37008,39 @@
                   }
                 ],
                 "return_annotation": "ArtPath"
+              }
+            ],
+            "pick_line_info": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "_sdk_cubism_id.ArtMeshId",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "art_mesh_id"
+                  },
+                  {
+                    "annotation": "Point2",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "start_point"
+                  },
+                  {
+                    "annotation": "Point2",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "end_point"
+                  },
+                  {
+                    "annotation": "ArtPathLineInfoPickParam",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "param"
+                  }
+                ],
+                "return_annotation": "ArtPathLineInfoPickResult"
               }
             ],
             "provider_version": [
@@ -36849,6 +37092,21 @@
                   }
                 ],
                 "return_annotation": "None"
+              }
+            ],
+            "set_default_brush_setting": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "ArtPathDefaultBrushSetting",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "setting"
+                  }
+                ],
+                "return_annotation": "ArtPathDefaultBrushSetting"
               }
             ],
             "update_brush": [
@@ -52730,6 +52988,9 @@
         "SourceKind": {
           "annotation": null
         },
+        "SpriteData": {
+          "annotation": null
+        },
         "SyncType": {
           "annotation": null
         },
@@ -52804,9 +53065,13 @@
         "ArtPathAuthoringSnapshot",
         "ArtPathBrushPreset",
         "ArtPathBrushSpec",
+        "ArtPathDefaultBrushSetting",
         "ArtPathGeometry",
         "ArtPathKeyform",
         "ArtPathKeyformValues",
+        "ArtPathLineAlignment",
+        "ArtPathLineInfoPickParam",
+        "ArtPathLineInfoPickResult",
         "ArtPathPoint",
         "ArtPathPointBinding",
         "ArtPaths",
@@ -53003,6 +53268,7 @@
         "Snapshot",
         "SourceGeometryRequest",
         "SourceKind",
+        "SpriteData",
         "SyncType",
         "TextAsset",
         "TextureInput",

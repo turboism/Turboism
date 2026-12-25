@@ -273,6 +273,10 @@ public enum CubismOperation {
     DELETE_ART_PATH_BRUSH("cubism.model.art-path.brush.delete"),
     /** Rebinds an ArtMesh's texture-input extension to a model image or texture atlas region. */
     REBIND_ARTMESH_TEXTURE_INPUT("cubism.editor.texture.rebind-art-mesh-input"),
+    /** Changes ArtPath stroke alignment relative to the spline curve. */
+    SET_ART_PATH_LINE_ALIGNMENT("cubism.model.art-path.set-line-alignment"),
+    /** Updates the Editor's ArtPath default brush setting. */
+    SET_ART_PATH_DEFAULT_BRUSH_SETTING("cubism.model.art-path.set-default-brush-setting"),
     /** Renames, relinks, or reorganizes resource entries and groups in an animation document. */
     MANAGE_ANIMATION_RESOURCES("cubism.animation.document.manage-resources");
 
