@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.drag;
 
+import dev.turboism.adapter.cubism.optimization.ExternalMutationVersion;
 import dev.turboism.adapter.cubism.optimization.OptimizationRuntimeSignals;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -24,6 +25,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Properties;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiPredicate;
 import java.util.function.BooleanSupplier;
@@ -133,7 +135,9 @@ public final class EditDragResponsivenessBridge implements AutoCloseable {
     private volatile boolean armed;
     private volatile boolean closed;
     private volatile boolean listenerInstalled;
+    private boolean mutationVersionAcquired;
     private Properties installedProperties;
+    private final AtomicLong deformerPaletteEpoch = new AtomicLong();
 
     private boolean canvasDragging;
     private WeakReference<Object> activeCanvasListener = new WeakReference<>(null);
@@ -272,7 +276,10 @@ public final class EditDragResponsivenessBridge implements AutoCloseable {
                     throw new IllegalStateException(SLOTS_OCCUPIED_MESSAGE + key);
                 }
             }
+            boolean installed = false;
             try {
+                ExternalMutationVersion.acquire(properties);
+                mutationVersionAcquired = true;
                 properties.put(PRESS_PROPERTY, pressCallback);
                 properties.put(DRAG_PROPERTY, dragCallback);
                 properties.put(RELEASE_BEGIN_PROPERTY, releaseBeginCallback);
@@ -290,10 +297,16 @@ public final class EditDragResponsivenessBridge implements AutoCloseable {
                 armed = initialArmed;
                 active.set(true);
                 ACTIVE_BRIDGE.set(this);
-            } catch (final RuntimeException | Error failure) {
-                ACTIVE_BRIDGE.compareAndSet(this, null);
-                removeSlots(properties);
-                throw failure;
+                installed = true;
+            } finally {
+                if (!installed) {
+                    ACTIVE_BRIDGE.compareAndSet(this, null);
+                    removeSlots(properties);
+                    if (mutationVersionAcquired) {
+                        mutationVersionAcquired = false;
+                        ExternalMutationVersion.release(properties);
+                    }
+                }
             }
         }
         ensureAwtListenerInstalled();
@@ -845,7 +858,7 @@ public final class EditDragResponsivenessBridge implements AutoCloseable {
                 return false;
             }
             final DeformerSelectorAccelerator.UpdateOutcome outcome =
-                    selectorAccelerator.tryUpdateWidget(selectorFactory);
+                    selectorAccelerator.tryUpdateWidget(selectorFactory, deformerPaletteEpoch.get());
             if (outcome == DeformerSelectorAccelerator.UpdateOutcome.SKIPPED) {
                 synchronized (stateLock) {
                     deformerSelectorSkipped++;
@@ -878,6 +891,7 @@ public final class EditDragResponsivenessBridge implements AutoCloseable {
         final int bits = flags;
         final boolean syncChildren = (bits & DEFORMER_SYNC_BIT) != 0;
         final boolean skipExpand = (bits & DEFORMER_SKIP_EXPAND_BIT) != 0;
+        deformerPaletteEpoch.incrementAndGet();
         try {
             final boolean dragging = isCanvasDragging();
             synchronized (stateLock) {
@@ -1045,6 +1059,7 @@ public final class EditDragResponsivenessBridge implements AutoCloseable {
                 host.updateDeformerSelector(selectorFactory);
             }
             if (deformerCtrl != null) {
+                deformerPaletteEpoch.incrementAndGet();
                 host.updateDeformerCtrl(deformerCtrl, syncChildren, skipExpand);
             }
         } catch (final Throwable failure) {
@@ -1108,6 +1123,10 @@ public final class EditDragResponsivenessBridge implements AutoCloseable {
         if (properties != null) {
             synchronized (properties) {
                 removeSlots(properties);
+                if (mutationVersionAcquired) {
+                    mutationVersionAcquired = false;
+                    ExternalMutationVersion.release(properties);
+                }
             }
         }
     }

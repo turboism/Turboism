@@ -1608,6 +1608,141 @@ class EditorDocumentReadAccessTest {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"5.2.03", "5.3.05"})
+    void readsAndWritesTrackSoloInternalOffsetAndOriginPointWithUndo(final String version) {
+        final Fixture fixture = new Fixture();
+        Host.document = fixture.document;
+        final var access = new EditorBackedCubismModelAccess(writeResolver(version), "session-a");
+        final var scene = access.active().animationDocuments().get(0).scenes().get(0);
+        final var track = scene.tracks().get(0);
+        final SceneDocument document = sceneDocument(fixture, 0);
+
+        assertFalse(track.soloSwitch());
+        assertTrue(track.soloOrVisible());
+        assertEquals(0, track.internalOffset());
+        assertEquals(new dev.turboism.sdk.cubism.model.Point2(0.0F, 0.0F), track.originPoint());
+
+        track.setVisible(false);
+        assertFalse(track.soloOrVisible());
+        track.setSoloSwitch(true);
+        assertTrue(track.soloSwitch());
+        assertTrue(track.soloOrVisible());
+
+        document.currentEditMode().lastCommitted.undo();
+        assertFalse(track.soloSwitch());
+        assertFalse(track.soloOrVisible());
+        document.currentEditMode().lastCommitted.redo();
+        assertTrue(track.soloSwitch());
+
+        track.setInternalOffset(-12);
+        assertEquals(-12, track.internalOffset());
+        document.currentEditMode().lastCommitted.undo();
+        assertEquals(0, track.internalOffset());
+        document.currentEditMode().lastCommitted.redo();
+        assertEquals(-12, track.internalOffset());
+
+        final var newOrigin = new dev.turboism.sdk.cubism.model.Point2(12.5F, -4.25F);
+        track.setOriginPoint(newOrigin);
+        assertEquals(newOrigin, track.originPoint());
+        document.currentEditMode().lastCommitted.undo();
+        assertEquals(new dev.turboism.sdk.cubism.model.Point2(0.0F, 0.0F), track.originPoint());
+        document.currentEditMode().lastCommitted.redo();
+        assertEquals(newOrigin, track.originPoint());
+
+        assertThrows(NullPointerException.class, () -> track.setOriginPoint(null));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> track.setOriginPoint(new dev.turboism.sdk.cubism.model.Point2(Float.NaN, 0.0F)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"5.2.03", "5.3.05"})
+    void readsAndWritesSceneControlsWithUndoAndGatesLoopMotionEditAssist(final String version) {
+        final Fixture fixture = new Fixture();
+        Host.document = fixture.document;
+        final var access = new EditorBackedCubismModelAccess(writeResolver(version), "session-a");
+        final var scene = access.active().animationDocuments().get(0).scenes().get(0);
+        final SceneDocument document = sceneDocument(fixture, 0);
+
+        assertEquals(dev.turboism.sdk.cubism.model.AnimationCurveType.LINEAR, scene.defaultPartCurveType());
+        assertFalse(scene.lockMarker());
+        assertFalse(scene.freezeMode());
+        assertEquals(0, scene.freezePos());
+        assertFalse(scene.fixAspect());
+        assertTrue(scene.exportMotionFile());
+        assertFalse(scene.loopMotionEditAssist());
+
+        scene.setDefaultPartCurveType(dev.turboism.sdk.cubism.model.AnimationCurveType.BEZIER);
+        assertEquals(dev.turboism.sdk.cubism.model.AnimationCurveType.BEZIER, scene.defaultPartCurveType());
+        document.currentEditMode().lastCommitted.undo();
+        assertEquals(dev.turboism.sdk.cubism.model.AnimationCurveType.LINEAR, scene.defaultPartCurveType());
+        document.currentEditMode().lastCommitted.redo();
+        assertEquals(dev.turboism.sdk.cubism.model.AnimationCurveType.BEZIER, scene.defaultPartCurveType());
+
+        scene.setLockMarker(true);
+        assertTrue(scene.lockMarker());
+        document.currentEditMode().lastCommitted.undo();
+        assertFalse(scene.lockMarker());
+
+        scene.setFreezeMode(true);
+        assertTrue(scene.freezeMode());
+        document.currentEditMode().lastCommitted.undo();
+        assertFalse(scene.freezeMode());
+        document.currentEditMode().lastCommitted.redo();
+        assertTrue(scene.freezeMode());
+
+        scene.setFreezePos(45);
+        assertEquals(45, scene.freezePos());
+        document.currentEditMode().lastCommitted.undo();
+        assertEquals(0, scene.freezePos());
+        document.currentEditMode().lastCommitted.redo();
+        assertEquals(45, scene.freezePos());
+
+        scene.setFixAspect(true);
+        assertTrue(scene.fixAspect());
+        document.currentEditMode().lastCommitted.undo();
+        assertFalse(scene.fixAspect());
+
+        scene.setExportMotionFile(false);
+        assertFalse(scene.exportMotionFile());
+        document.currentEditMode().lastCommitted.undo();
+        assertTrue(scene.exportMotionFile());
+
+        scene.setLoopMotionEditAssist(true);
+        assertTrue(scene.loopMotionEditAssist());
+        document.currentEditMode().lastCommitted.undo();
+        assertFalse(scene.loopMotionEditAssist());
+        document.currentEditMode().lastCommitted.redo();
+        assertTrue(scene.loopMotionEditAssist());
+
+        assertThrows(NullPointerException.class, () -> scene.setDefaultPartCurveType(null));
+
+        // Pre-5.2 host without loop-motion-edit-assist selectors fails closed
+        final List<StaticSelector> pre52Selectors = selectors().stream()
+                .filter(s -> !s.alias().contains("loop-motion-edit-assist"))
+                .toList();
+        final java.util.HashSet<String> capabilities = new java.util.HashSet<>();
+        capabilities.add(EditorAnimationReadSelectorContract.CAPABILITY_ID);
+        capabilities.add(EditorAnimationTimelineReadSelectorContract.CAPABILITY_ID);
+        capabilities.add(EditorAnimationTimelineEditSelectorContract.WRITE_CAPABILITY_ID);
+        capabilities.add(EditorAnimationSceneOperationSelectorContract.PLAYBACK_CAPABILITY_ID);
+        capabilities.add(EditorAnimationSceneOperationSelectorContract.SCENE_EDIT_CAPABILITY_ID);
+        final VerifiedMemberResolver pre52Resolver = TestVerifiedResolvers.create(
+                "5.1.03",
+                EditorPhysicsReadSelectorContract.ADAPTER_SLICE_ID,
+                capabilities,
+                pre52Selectors,
+                Host.class.getClassLoader());
+        final var pre52Access = new EditorBackedCubismModelAccess(pre52Resolver, "session-b");
+        final var pre52Scene =
+                pre52Access.active().animationDocuments().get(0).scenes().get(0);
+        assertThrows(UnsupportedOperationException.class, pre52Scene::loopMotionEditAssist);
+        assertThrows(UnsupportedOperationException.class, () -> pre52Scene.setLoopMotionEditAssist(true));
+        // 5.0+ controls still work on pre-5.2
+        assertEquals(dev.turboism.sdk.cubism.model.AnimationCurveType.BEZIER, pre52Scene.defaultPartCurveType());
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"5.2.03", "5.3.02"})
     void documentReadsFailClosedWithoutExactCapabilityEvidence(final String version) {
         final Fixture fixture = new Fixture();
@@ -2759,6 +2894,69 @@ class EditorDocumentReadAccessTest {
                         + internal(UndoAction.class)
                         + ";Ljava/lang/Object;)V",
                 StaticSelector.ACCESS_PUBLIC));
+        values.add(method("cubism.editor-model.track-source.solo-switch", TrackSource.class, "soloSwitch", "()Z"));
+        values.add(
+                method("cubism.editor-model.track-source.set-solo-switch", TrackSource.class, "setSoloSwitch", "(Z)V"));
+        values.add(method(
+                "cubism.editor-model.track-source.solo-or-visible", TrackSource.class, "isSoloOrVisible", "()Z"));
+        values.add(
+                method("cubism.editor-model.track-source.internal-offset", TrackSource.class, "internalOffset", "()I"));
+        values.add(method(
+                "cubism.editor-model.track-source.set-internal-offset",
+                TrackSource.class,
+                "setInternalOffset",
+                "(I)V"));
+        values.add(StaticSelector.method(
+                "cubism.editor-model.track-source.origin-point",
+                internal(TrackSource.class),
+                "getOriginPoint",
+                "()L" + internal(GVector2.class) + ";",
+                StaticSelector.ACCESS_PROTECTED));
+        values.add(StaticSelector.method(
+                "cubism.editor-model.track-source.set-origin-point",
+                internal(TrackSource.class),
+                "setOriginPoint",
+                "(L" + internal(GVector2.class) + ";)V",
+                StaticSelector.ACCESS_PROTECTED));
+        values.add(method(
+                "cubism.editor-model.scene-source.default-part-curve-type",
+                SceneSource.class,
+                "defaultPartCurveType",
+                "()L" + internal(CurveType.class) + ";"));
+        values.add(method(
+                "cubism.editor-model.scene-source.set-default-part-curve-type",
+                SceneSource.class,
+                "setDefaultPartCurveType",
+                "(L" + internal(CurveType.class) + ";)V"));
+        values.add(method("cubism.editor-model.scene-source.lock-marker", SceneSource.class, "isLockMarker", "()Z"));
+        values.add(
+                method("cubism.editor-model.scene-source.set-lock-marker", SceneSource.class, "setLockMarker", "(Z)V"));
+        values.add(method("cubism.editor-model.scene-source.freeze-mode", SceneSource.class, "isFreezeMode", "()Z"));
+        values.add(
+                method("cubism.editor-model.scene-source.set-freeze-mode", SceneSource.class, "setFreezeMode", "(Z)V"));
+        values.add(method("cubism.editor-model.scene-source.freeze-pos", SceneSource.class, "freezePos", "()I"));
+        values.add(
+                method("cubism.editor-model.scene-source.set-freeze-pos", SceneSource.class, "setFreezePos", "(I)V"));
+        values.add(method("cubism.editor-model.scene-source.fix-aspect", SceneSource.class, "isFixAspect", "()Z"));
+        values.add(
+                method("cubism.editor-model.scene-source.set-fix-aspect", SceneSource.class, "setFixAspect", "(Z)V"));
+        values.add(method(
+                "cubism.editor-model.scene-source.export-motion-file", SceneSource.class, "isExportMotionFile", "()Z"));
+        values.add(method(
+                "cubism.editor-model.scene-source.set-export-motion-file",
+                SceneSource.class,
+                "setExportMotionFile",
+                "(Z)V"));
+        values.add(method(
+                "cubism.editor-model.scene-source.loop-motion-edit-assist",
+                SceneSource.class,
+                "isLoopMotionEditAssist",
+                "()Z"));
+        values.add(method(
+                "cubism.editor-model.scene-source.set-loop-motion-edit-assist",
+                SceneSource.class,
+                "setLoopMotionEditAssist",
+                "(Z)V"));
         return List.copyOf(values);
     }
 }

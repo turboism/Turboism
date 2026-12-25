@@ -32752,6 +32752,14 @@
                 "return_annotation": "AnimationCurveType"
               }
             ],
+            "default_part_curve_type": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "AnimationCurveType"
+              }
+            ],
             "duration_frames": [
               {
                 "is_async": false,
@@ -32760,12 +32768,44 @@
                 "return_annotation": "int"
               }
             ],
+            "export_motion_file": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "fix_aspect": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
             "frames_per_second": [
               {
                 "is_async": false,
                 "kind": "method",
                 "params": [],
                 "return_annotation": "float"
+              }
+            ],
+            "freeze_mode": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "freeze_pos": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "int"
               }
             ],
             "guid": [
@@ -32784,7 +32824,23 @@
                 "return_annotation": "int"
               }
             ],
+            "lock_marker": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
             "loop_motion": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "loop_motion_edit_assist": [
               {
                 "is_async": false,
                 "kind": "method",
@@ -32912,6 +32968,21 @@
                 "return_annotation": "None"
               }
             ],
+            "set_default_part_curve_type": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "AnimationCurveType",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "curve_type"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
             "set_duration_frames": [
               {
                 "is_async": false,
@@ -32922,6 +32993,36 @@
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "duration_frames"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_export_motion_file": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "export_motion_file"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_fix_aspect": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "fix_aspect"
                   }
                 ],
                 "return_annotation": "None"
@@ -32942,6 +33043,36 @@
                 "return_annotation": "None"
               }
             ],
+            "set_freeze_mode": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "freeze_mode"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_freeze_pos": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "freeze_pos"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
             "set_height": [
               {
                 "is_async": false,
@@ -32957,6 +33088,21 @@
                 "return_annotation": "None"
               }
             ],
+            "set_lock_marker": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "lock_marker"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
             "set_loop_motion": [
               {
                 "is_async": false,
@@ -32967,6 +33113,21 @@
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "loop_motion"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_loop_motion_edit_assist": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "loop_motion_edit_assist"
                   }
                 ],
                 "return_annotation": "None"
@@ -33338,6 +33499,14 @@
                 "return_annotation": "str"
               }
             ],
+            "internal_offset": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "int"
+              }
+            ],
             "keyframe_frames": [
               {
                 "is_async": false,
@@ -33413,6 +33582,14 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "str"
+              }
+            ],
+            "origin_point": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "Point2"
               }
             ],
             "remove_child": [
@@ -33513,6 +33690,21 @@
                 "return_annotation": "None"
               }
             ],
+            "set_internal_offset": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "internal_offset"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
             "set_lip_sync_effect": [
               {
                 "is_async": false,
@@ -33558,6 +33750,21 @@
                 "return_annotation": "None"
               }
             ],
+            "set_origin_point": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "Point2",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "origin_point"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
             "set_parameter_keyframes": [
               {
                 "is_async": false,
@@ -33589,6 +33796,21 @@
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "repeat"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_solo_switch": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "solo_switch"
                   }
                 ],
                 "return_annotation": "None"
@@ -33643,6 +33865,22 @@
                   }
                 ],
                 "return_annotation": "None"
+              }
+            ],
+            "solo_or_visible": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "solo_switch": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
               }
             ],
             "start_frame": [

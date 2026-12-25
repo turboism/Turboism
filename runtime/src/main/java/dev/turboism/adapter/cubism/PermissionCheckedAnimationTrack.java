@@ -10,6 +10,7 @@ import dev.turboism.sdk.cubism.model.AnimationLipSyncEffect;
 import dev.turboism.sdk.cubism.model.AnimationTrack;
 import dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding;
 import dev.turboism.sdk.cubism.model.AnimationTrackKind;
+import dev.turboism.sdk.cubism.model.Point2;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -185,6 +186,53 @@ final class PermissionCheckedAnimationTrack implements AnimationTrack {
         facade.requireModelWrite("model.animationTrack.setRepeat");
         facade.runSemanticConfirmed(
                 CubismOperation.UPDATE_ANIMATION_TRACK, delegate.guid(), () -> delegate.setRepeat(repeat));
+    }
+
+    @Override
+    public boolean soloSwitch() {
+        facade.requireModelRead("model.animationTrack.soloSwitch");
+        return delegate.soloSwitch();
+    }
+
+    @Override
+    public void setSoloSwitch(final boolean soloSwitch) {
+        facade.requireModelWrite("model.animationTrack.setSoloSwitch");
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_ANIMATION_TRACK, delegate.guid(), () -> delegate.setSoloSwitch(soloSwitch));
+    }
+
+    @Override
+    public boolean soloOrVisible() {
+        facade.requireModelRead("model.animationTrack.soloOrVisible");
+        return delegate.soloOrVisible();
+    }
+
+    @Override
+    public int internalOffset() {
+        facade.requireModelRead("model.animationTrack.internalOffset");
+        return delegate.internalOffset();
+    }
+
+    @Override
+    public void setInternalOffset(final int internalOffset) {
+        facade.requireModelWrite("model.animationTrack.setInternalOffset");
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_ANIMATION_TRACK,
+                delegate.guid(),
+                () -> delegate.setInternalOffset(internalOffset));
+    }
+
+    @Override
+    public Point2 originPoint() {
+        facade.requireModelRead("model.animationTrack.originPoint");
+        return delegate.originPoint();
+    }
+
+    @Override
+    public void setOriginPoint(final Point2 originPoint) {
+        facade.requireModelWrite("model.animationTrack.setOriginPoint");
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_ANIMATION_TRACK, delegate.guid(), () -> delegate.setOriginPoint(originPoint));
     }
 
     @Override
