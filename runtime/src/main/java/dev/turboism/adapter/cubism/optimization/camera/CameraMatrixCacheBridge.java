@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.camera;
 
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.adapter.cubism.optimization.OptimizationRuntimeSignals;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.MethodHandleCache;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -207,6 +208,7 @@ public final class CameraMatrixCacheBridge implements AutoCloseable {
             properties.put(STATS_PROPERTY, statistics);
             installedProperties = properties;
             clearEntries();
+            OptimizationRuntimeSignals.setCameraMatrixCacheGetter(getCallback);
             active.set(true);
         }
     }
@@ -216,6 +218,7 @@ public final class CameraMatrixCacheBridge implements AutoCloseable {
         if (!active.compareAndSet(true, false)) {
             return;
         }
+        OptimizationRuntimeSignals.clearCameraMatrixCacheGetter(getCallback);
         clearEntries();
         final Properties properties = installedProperties;
         installedProperties = null;
@@ -287,23 +290,40 @@ public final class CameraMatrixCacheBridge implements AutoCloseable {
                 return matrix;
             }
             synchronized (this) {
-                int targetSlot = 0;
+                int targetSlot = -1;
+                int firstAvailableSlot = -1;
                 for (int slot = 0; slot < CACHE_CAPACITY; slot++) {
                     final WeakReference<?> ref = cameraRefs[slot];
-                    if (ref == null || ref.get() == null || ref.get() == camera) {
+                    if (ref != null && ref.get() == camera) {
                         targetSlot = slot;
                         break;
                     }
+                    if (firstAvailableSlot < 0 && (ref == null || ref.refersTo(null))) {
+                        firstAvailableSlot = slot;
+                    }
+                }
+                final boolean reuseRef;
+                if (targetSlot >= 0) {
+                    reuseRef = true;
+                } else {
+                    targetSlot = firstAvailableSlot >= 0 ? firstAvailableSlot : 0;
+                    reuseRef = false;
                 }
                 System.arraycopy(bits, 0, stateBits, targetSlot * STATE_LENGTH, STATE_LENGTH);
                 cachedMatrices[targetSlot] = matrix;
-                cameraRefs[targetSlot] = new WeakReference<>(camera);
+                if (!reuseRef) {
+                    cameraRefs[targetSlot] = new WeakReference<>(camera);
+                }
             }
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             observerFailures++;
         }
         return matrix;
+    }
+
+    synchronized WeakReference<?> cameraRefAt(final int slot) {
+        return cameraRefs[slot];
     }
 
     private boolean matchesBits(final int offset, final int[] candidate) {
