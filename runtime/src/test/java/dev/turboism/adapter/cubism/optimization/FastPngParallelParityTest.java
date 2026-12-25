@@ -716,7 +716,6 @@ final class FastPngParallelParityTest {
 
             assertTrue(enteredStrip.await(10L, TimeUnit.SECONDS), "Strip worker never entered scanline loop");
             assertTrue(future.cancel(true), "Cancelling in-flight parallel strip encode must succeed");
-            allowResume.countDown();
             callerPool.shutdown();
             assertTrue(callerPool.awaitTermination(10L, TimeUnit.SECONDS), "Cancelled caller must terminate promptly");
             assertTrue(

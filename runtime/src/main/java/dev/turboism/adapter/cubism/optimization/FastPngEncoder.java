@@ -796,8 +796,15 @@ public final class FastPngEncoder {
             }
             final int stripIndex = index;
             try {
-                futures[index] = STRIP_LANE.submit(() -> strips[stripIndex] =
-                        compressStripAt(stripIndex, stripCount, height, rowBytes, rowEncoder, stripRows));
+                futures[index] = STRIP_LANE.submit(() -> {
+                    try {
+                        strips[stripIndex] =
+                                compressStripAt(stripIndex, stripCount, height, rowBytes, rowEncoder, stripRows);
+                    } finally {
+                        // Clears any cancellation interrupt flag before returning this pooled worker to STRIP_LANE.
+                        Thread.interrupted();
+                    }
+                });
             } catch (RejectedExecutionException saturated) {
                 final CompressedStrip strip =
                         compressStripAt(stripIndex, stripCount, height, rowBytes, rowEncoder, stripRows);
