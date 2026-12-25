@@ -108,11 +108,39 @@ final class VerifiedCommandSupport {
     }
 
     /**
+     * Opens the canvas-level undo group the host expects around a modeling source mutation, so
+     * every metadata edit is reversible by a single Undo.
+     */
+    Object beginCanvasEdit(final ModelingContext context, final String undoLabel) {
+        return resolver.invoke(Aliases.CANVAS_BEGIN_EDIT, context.editMode(), undoLabel);
+    }
+
+    /** Closes the canvas-level undo group and marks the document modified. */
+    void endCanvasEditAndMarkDirty(final ModelingContext context) {
+        resolver.invokeStatic(Aliases.CANVAS_END_EDIT_DEFAULT, context.editMode(), false, null, 1, null);
+        resolver.invoke(Aliases.CANVAS_MARK_DIRTY, context.document());
+    }
+
+    /**
      * Rolls back an active edit transaction after {@code failure}, merging any rollback failure
      * with {@code failure} while prioritizing fatal JVM errors, then rethrows the resulting failure.
      */
     RuntimeException rollbackOrThrow(final Object editMode, final int undoPosBefore, final Throwable failure) {
         return runCleanupOrThrow(failure, () -> rollbackEdit(editMode, undoPosBefore));
+    }
+
+    /**
+     * Rolls back an active edit transaction after {@code failure}, then verifies {@code readback}
+     * observed the pre-mutation state. Both a failed rollback and an unverified readback fail
+     * closed with {@link VerifiedTypedEditorCommandOperations.RollbackFailed}; the cleanup never
+     * claims a restoration it could not observe.
+     */
+    RuntimeException rollbackOrThrow(
+            final Object editMode, final int undoPosBefore, final Throwable failure, final Runnable readback) {
+        return runCleanupOrThrow(failure, () -> {
+            rollbackEdit(editMode, undoPosBefore);
+            readback.run();
+        });
     }
 
     /**

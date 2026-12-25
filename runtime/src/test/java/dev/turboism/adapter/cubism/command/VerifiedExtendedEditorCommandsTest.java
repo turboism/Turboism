@@ -1,13 +1,22 @@
 package dev.turboism.adapter.cubism.command;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.Aliases;
 import dev.turboism.adapter.cubism.lifecycle.SemanticOperationLifecycleCoordinator;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.RuntimeScheduler;
+import dev.turboism.mapping.verification.EditorCommandExtendedVerificationManifest;
+import dev.turboism.mapping.verification.StaticSelector;
+import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.permissions.CubismPermissionGate;
+import dev.turboism.runtime.json.RuntimeJson;
 import dev.turboism.sdk.cubism.command.EditorBlendShapeRequest;
 import dev.turboism.sdk.cubism.command.EditorCanvasSettingsRequest;
 import dev.turboism.sdk.cubism.command.EditorCommand;
@@ -31,8 +40,13 @@ import dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent;
 import dev.turboism.sdk.cubism.event.CubismOperationOrigin;
 import dev.turboism.test.Stubs;
 import dev.turboism.testkit.RuntimeTestKit;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Clock;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
@@ -146,6 +160,1046 @@ final class VerifiedExtendedEditorCommandsTest {
                     .allMatch(op -> "texture.atlas".equals(op.subjectId().orElse(""))));
         } finally {
             scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void extendedSelectorsRecordPinsTheHostContractsTheFiveCommandsResolve() throws Exception {
+        final Path family = Path.of("../compatibility/cubism/verification-src/editor-command-extended.json");
+        assertTrue(Files.isRegularFile(family), "missing extended family source at " + family.toAbsolutePath());
+        final JsonNode root = RuntimeJson.strict().readTree(Files.readString(family));
+        final Map<String, JsonNode> selectors = new LinkedHashMap<>();
+        for (final JsonNode selector : root.path("selectors")) {
+            selectors.put(selector.path("base").path("alias").asText(), selector.path("base"));
+        }
+        final Map<String, String[]> expected = Map.ofEntries(
+                Map.entry(
+                        Aliases.EXTENDED_ID_GET_ID_STRING,
+                        new String[] {"method", "com/live2d/core/id/Id", "getIdString", "()Ljava/lang/String;"}),
+                Map.entry(Aliases.EXTENDED_MODEL_SOURCE_GET_PARAMETER_GROUP_SET, new String[] {
+                    "method",
+                    "com/live2d/cubism/doc/model/CModelSource",
+                    "getParameterGroupSet",
+                    "()Lcom/live2d/cubism/doc/model/param/group/CParameterGroupSet;"
+                }),
+                Map.entry(Aliases.EXTENDED_PARAMETER_GROUP_SET_GET_GROUPS, new String[] {
+                    "method",
+                    "com/live2d/cubism/doc/model/param/group/CParameterGroupSet",
+                    "getGroups",
+                    "()Ljava/util/List;"
+                }),
+                Map.entry(Aliases.EXTENDED_PARAMETER_GROUP_GET_ID, new String[] {
+                    "method",
+                    "com/live2d/cubism/doc/model/param/group/CParameterGroup",
+                    "getId",
+                    "()Lcom/live2d/cubism/doc/model/id/CParameterGroupId;"
+                }),
+                Map.entry(Aliases.EXTENDED_PARAMETER_GET_ID, new String[] {
+                    "method",
+                    "com/live2d/cubism/doc/model/param/CParameterSource",
+                    "getId",
+                    "()Lcom/live2d/cubism/doc/model/id/CParameterId;"
+                }),
+                Map.entry(Aliases.EXTENDED_PARAMETER_GET_GUID, new String[] {
+                    "method",
+                    "com/live2d/cubism/doc/model/param/CParameterSource",
+                    "getGuid",
+                    "()Lcom/live2d/type/CParameterGuid;"
+                }),
+                Map.entry(
+                        Aliases.EXTENDED_PARAMETER_CONTROLLABLE_SOURCE_CLASS,
+                        new String[] {"class", "com/live2d/cubism/doc/model/ACParameterControllableSource"}),
+                Map.entry(Aliases.EXTENDED_PARAMETER_CONTROLLABLE_GET_MORPH_TARGET_SET, new String[] {
+                    "method",
+                    "com/live2d/cubism/doc/model/ACParameterControllableSource",
+                    "getKeyformMorphTargetSet",
+                    "()Lcom/live2d/cubism/doc/model/morphTarget/KeyFormMorphTargetSet;"
+                }),
+                Map.entry(Aliases.EXTENDED_MORPH_TARGET_SET_GET_CONSTRAINT_SET, new String[] {
+                    "method",
+                    "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTargetSet",
+                    "getBlendWeightConstraintSet",
+                    "()Lcom/live2d/cubism/doc/model/morphTarget/MorphTargetBlendWeightConstraintSet;"
+                }),
+                Map.entry(Aliases.EXTENDED_MORPH_CONSTRAINT_TRY_ADD, new String[] {
+                    "method",
+                    "com/live2d/cubism/doc/model/morphTarget/MorphTargetBlendWeightConstraintSet",
+                    "tryAdd",
+                    "(Lcom/live2d/type/CParameterGuid;Lcom/live2d/type/CParameterGuid;FF)Z"
+                }),
+                Map.entry(Aliases.EXTENDED_MORPH_CONSTRAINT_FIND, new String[] {
+                    "method",
+                    "com/live2d/cubism/doc/model/morphTarget/MorphTargetBlendWeightConstraintSet",
+                    "getConstraintsByMorphTargetAndConstraint",
+                    "(Lcom/live2d/type/CParameterGuid;Lcom/live2d/type/CParameterGuid;)Ljava/util/List;"
+                }),
+                Map.entry(Aliases.EXTENDED_MORPH_CONSTRAINT_REMOVE, new String[] {
+                    "method",
+                    "com/live2d/cubism/doc/model/morphTarget/MorphTargetBlendWeightConstraintSet",
+                    "remove",
+                    "(Ljava/lang/Iterable;)V"
+                }));
+        for (final Map.Entry<String, String[]> entry : expected.entrySet()) {
+            final JsonNode selector = selectors.get(entry.getKey());
+            assertNotNull(selector, "extended family source is missing " + entry.getKey());
+            final String[] contract = entry.getValue();
+            assertEquals(contract[0], selector.path("kind").asText(), "kind drifted for " + entry.getKey());
+            assertEquals(
+                    contract[1], selector.path("ownerInternalName").asText(), "owner drifted for " + entry.getKey());
+            if (contract.length > 2) {
+                assertEquals(contract[2], selector.path("memberName").asText(), "member drifted for " + entry.getKey());
+                assertEquals(
+                        contract[3], selector.path("descriptor").asText(), "descriptor drifted for " + entry.getKey());
+            }
+        }
+        // The ID-conversion singleton is only admissible as a public static host field of the converter.
+        final JsonNode converter = selectors.get(Aliases.EXTENDED_CONVERT_ID_MODEL_INSTANCE);
+        assertNotNull(converter, "extended family source is missing the ID-converter singleton");
+        assertEquals("field", converter.path("kind").asText());
+        assertEquals(
+                "com/live2d/cubism/doc/model/io/IdConverter/CubismIdConverter",
+                converter.path("ownerInternalName").asText());
+        assertEquals("a", converter.path("memberName").asText());
+        assertEquals(
+                "Lcom/live2d/cubism/doc/model/io/IdConverter/CubismIdConverter;",
+                converter.path("descriptor").asText());
+        assertEquals(25, converter.path("requiredAccessFlags").asInt());
+    }
+
+    @Test
+    void parameterSettingTargetsTheRequestedParameterAndRollsBackOnFailure() {
+        final FakeHost host = new FakeHost();
+        final VerifiedParameterSettingsCommandExecutor executor = host.parameterSettingsExecutor();
+
+        final EditorCommandResult applied = execute(
+                executor, new EditorParameterSettingRequest("ParamAngleX", "Angle X", -30.0f, 0.0f, 30.0f, true));
+        assertEquals(EditorCommandResult.Status.EXECUTED, applied.status());
+        assertEquals("Angle X", host.parameters.get(1).name(), "the mutation must hit the requested parameter");
+        assertEquals(-30.0f, host.parameters.get(1).minValue());
+        assertTrue(host.parameters.get(1).repeat());
+        assertEquals("ParamAngleZ", host.parameters.get(0).name(), "index 0 must never be rewritten");
+        assertEquals(1, host.lastModified, "a successful write must mark the document dirty");
+        assertFalse(host.editing, "a successful write must close the edit transaction");
+
+        final EditorCommandResult unknown = execute(
+                executor, new EditorParameterSettingRequest("ParamUnknown", "Angle Y", -10.0f, 0.0f, 10.0f, false));
+        assertEquals(EditorCommandResult.Status.INVALID_STATE, unknown.status());
+        assertEquals("ParamAngleZ", host.parameters.get(0).name(), "an unknown id must not fall back to index 0");
+        assertEquals(-10.0f, host.parameters.get(0).minValue(), "an unknown id must leave index 0 untouched");
+
+        host.failOnParameterNameWrite = true;
+        assertThrows(
+                RuntimeException.class,
+                () -> execute(
+                        executor,
+                        new EditorParameterSettingRequest("ParamAngleX", "Angle X 2", -20.0f, 0.0f, 20.0f, false)),
+                "a refused host write must never be reported as EXECUTED");
+        host.failOnParameterNameWrite = false;
+        assertEquals("Angle X", host.parameters.get(1).name(), "the rollback must restore the overwritten name");
+        assertEquals(-30.0f, host.parameters.get(1).minValue(), "rollback must restore the edited range");
+        assertFalse(host.editing, "rollback must close the edit transaction");
+
+        host.failOnParameterNameWrite = true;
+        host.suppressUndo = true;
+        assertThrows(
+                VerifiedTypedEditorCommandOperations.RollbackFailed.class,
+                () -> execute(
+                        executor,
+                        new EditorParameterSettingRequest("ParamAngleX", "Angle X 3", -25.0f, 0.0f, 25.0f, false)),
+                "an unverified rollback must fail closed instead of claiming restoration");
+        host.suppressUndo = false;
+        host.failOnParameterNameWrite = false;
+    }
+
+    @Test
+    void parameterGroupSettingTargetsTheRequestedGroupAndFailsClosedForUnknownGroup() {
+        final FakeHost host = new FakeHost();
+        final VerifiedParameterSettingsCommandExecutor executor = host.parameterSettingsExecutor();
+
+        final EditorCommandResult applied =
+                execute(executor, new EditorParameterGroupSettingRequest("ParamGroup2", "Brows", "Brow parameters"));
+        assertEquals(EditorCommandResult.Status.EXECUTED, applied.status());
+        assertEquals("Brows", host.groups.get(1).name());
+        assertEquals("Brow parameters", host.groups.get(1).description());
+        assertEquals("Eyes", host.groups.get(0).name(), "index 0 must never be rewritten");
+
+        final EditorCommandResult unknown =
+                execute(executor, new EditorParameterGroupSettingRequest("ParamGroup9", "Ears", ""));
+        assertEquals(EditorCommandResult.Status.INVALID_STATE, unknown.status());
+        assertEquals("Eyes", host.groups.get(0).name());
+        assertEquals("Eye parameters", host.groups.get(0).description());
+
+        host.failOnGroupDescriptionWrite = true;
+        assertThrows(
+                RuntimeException.class,
+                () -> execute(
+                        executor,
+                        new EditorParameterGroupSettingRequest("ParamGroup2", "Brows 2", "Brow parameters 2")),
+                "a refused host write must never be reported as EXECUTED");
+        host.failOnGroupDescriptionWrite = false;
+        assertEquals("Brows", host.groups.get(1).name(), "readback must prove the rollback restored the group");
+        assertEquals("Brow parameters", host.groups.get(1).description());
+    }
+
+    @Test
+    void morphTargetConstraintEditsTargetTheSelectedConstraintSet() {
+        final FakeHost host = new FakeHost();
+        final VerifiedParameterSettingsCommandExecutor executor = host.parameterSettingsExecutor();
+
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                execute(
+                                executor,
+                                new EditorMorphTargetConstraintEditRequest(
+                                        EditorMorphTargetConstraintEditRequest.Action.ADD,
+                                        "ParamMorph",
+                                        "ParamAngleX",
+                                        0.5f,
+                                        0.25f))
+                        .status());
+        assertEquals(1, host.constraints.size(), "ADD must add exactly one constraint to the selected set");
+        assertEquals("ParamMorph", host.constraints.get(0).morphTargetId());
+        assertEquals("ParamAngleX", host.constraints.get(0).constraintId());
+        assertEquals(0.5f, host.constraints.get(0).key());
+
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                execute(
+                                executor,
+                                new EditorMorphTargetConstraintEditRequest(
+                                        EditorMorphTargetConstraintEditRequest.Action.REMOVE,
+                                        "ParamMorph",
+                                        "ParamAngleX",
+                                        0.5f,
+                                        0.25f))
+                        .status());
+        assertTrue(host.constraints.isEmpty(), "REMOVE must drop the matched constraint");
+
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                execute(
+                                executor,
+                                new EditorMorphTargetConstraintEditRequest(
+                                        EditorMorphTargetConstraintEditRequest.Action.REMOVE,
+                                        "ParamMorph",
+                                        "ParamAngleX",
+                                        0.5f,
+                                        0.25f))
+                        .status(),
+                "REMOVE without a matching constraint must fail closed");
+        assertFalse(host.editing, "a refused REMOVE must not leave an open edit transaction");
+
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                execute(
+                                executor,
+                                new EditorMorphTargetConstraintEditRequest(
+                                        EditorMorphTargetConstraintEditRequest.Action.ADD,
+                                        "ParamMorph",
+                                        "ParamUnknown",
+                                        0.5f,
+                                        0.25f))
+                        .status(),
+                "an unresolved constraint parameter must fail closed");
+        assertTrue(host.constraints.isEmpty(), "a refused ADD must not add anything");
+
+        execute(
+                executor,
+                new EditorMorphTargetConstraintEditRequest(
+                        EditorMorphTargetConstraintEditRequest.Action.ADD, "ParamMorph", "ParamAngleX", 0.5f, 0.25f));
+        execute(
+                executor,
+                new EditorMorphTargetConstraintEditRequest(
+                        EditorMorphTargetConstraintEditRequest.Action.ADD, "ParamMorph", "ParamAngleZ", 0.6f, 0.75f));
+        assertEquals(2, host.constraints.size());
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                execute(
+                                executor,
+                                new EditorMorphTargetConstraintEditRequest(
+                                        EditorMorphTargetConstraintEditRequest.Action.CLEAR, null, null, 0.0f, 0.5f))
+                        .status());
+        assertTrue(host.constraints.isEmpty(), "CLEAR must empty the real constraint set");
+
+        host.selected.clear();
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                execute(
+                                executor,
+                                new EditorMorphTargetConstraintEditRequest(
+                                        EditorMorphTargetConstraintEditRequest.Action.CLEAR, null, null, 0.0f, 0.5f))
+                        .status(),
+                "no selected parameter-controllable source must fail closed");
+    }
+
+    @Test
+    void convertIdModelReadsTheSingletonFieldAndInvokesTheInstanceMethod() {
+        final FakeHost host = new FakeHost();
+        final VerifiedValidationAndToolsCommandExecutor executor = host.validationAndToolsExecutor();
+
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                execute(executor, new EditorConvertIdModelRequest()).status());
+        assertEquals(1, host.conversions, "the converter instance method must be invoked once");
+
+        FakeIdConverter.a = null;
+        try {
+            assertEquals(
+                    EditorCommandResult.Status.INVALID_STATE,
+                    execute(executor, new EditorConvertIdModelRequest()).status(),
+                    "a missing host singleton must fail closed instead of invoking a static method");
+        } finally {
+            FakeIdConverter.a = new FakeIdConverter();
+        }
+    }
+
+    @Test
+    void modelingStatisticsFailsClosedWithoutAVerifiedHolderChain() {
+        final FakeHost host = new FakeHost();
+        final VerifiedValidationAndToolsCommandExecutor executor = host.validationAndToolsExecutor();
+
+        assertEquals(
+                EditorCommandResult.Status.UNAVAILABLE,
+                execute(executor, new EditorModelingStatisticsRequest(true)).status(),
+                "no reviewed non-modal holder chain exists for the statistics palette controller");
+        assertEquals(0, host.statisticsWrites, "the modeling document must never reach the palette setter");
+    }
+
+    /**
+     * Mirrors the adapter's sanitised mapping: an executor refusal that happens after a completed
+     * rollback throws {@code InvalidState}, which the adapter surfaces as {@code INVALID_STATE}.
+     */
+    private static EditorCommandResult execute(
+            final VerifiedParameterizedCommandExecutor executor, final EditorParameterizedRequest request) {
+        try {
+            return executor.execute(request, null);
+        } catch (final VerifiedTypedEditorCommandOperations.InvalidState invalidState) {
+            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
+        }
+    }
+
+    private static final int PUBLIC = StaticSelector.ACCESS_PUBLIC;
+    private static final int STATIC = StaticSelector.ACCESS_STATIC;
+    private static final String APP_INSTANCE_ALIAS = "cubism.ui-top-menu.app-controller.instance";
+    private static final String FAKE_VERSION = "5.3.05";
+
+    /**
+     * Fake exact-version host mirroring every selector the five extended commands resolve, wired to
+     * an undo manager that restores a real snapshot so rollback readback is observable.
+     */
+    static final class FakeHost {
+
+        private final List<FakeParameterGroup> groups = new ArrayList<>();
+        private final List<FakeParameter> parameters = new ArrayList<>();
+        private final List<FakeConstraint> constraints = new ArrayList<>();
+        private final List<Object> selected = new ArrayList<>();
+        private final Map<String, String> idByGuid = new LinkedHashMap<>();
+
+        private List<Object[]> parameterSnapshot = List.of();
+        private List<String[]> groupSnapshot = List.of();
+        private List<FakeConstraint> constraintSnapshot = List.of();
+
+        int undoPosition;
+        int lastModified;
+        int conversions;
+        int statisticsWrites;
+        boolean editing;
+        boolean failOnParameterNameWrite;
+        boolean failOnGroupDescriptionWrite;
+        boolean suppressUndo;
+
+        FakeHost() {
+            groups.add(new FakeParameterGroup(new FakeParameterGroupId("ParamGroup1"), "Eyes", "Eye parameters"));
+            groups.add(new FakeParameterGroup(new FakeParameterGroupId("ParamGroup2"), "Brows", "Brow parameters"));
+            parameters.add(new FakeParameter(
+                    new FakeParameterId("ParamAngleZ"),
+                    parameterGuid("guid-angle-z", "ParamAngleZ"),
+                    "ParamAngleZ",
+                    -10.0f,
+                    10.0f,
+                    0.0f,
+                    false));
+            parameters.add(new FakeParameter(
+                    new FakeParameterId("ParamAngleX"),
+                    parameterGuid("guid-angle-x", "ParamAngleX"),
+                    "ParamAngleX",
+                    -30.0f,
+                    30.0f,
+                    0.0f,
+                    false));
+            parameters.add(new FakeParameter(
+                    new FakeParameterId("ParamMorph"),
+                    parameterGuid("guid-morph", "ParamMorph"),
+                    "ParamMorph",
+                    0.0f,
+                    1.0f,
+                    0.0f,
+                    false));
+            selected.add(new FakeParameterControllableSource());
+            FakeIdConverter.a = new FakeIdConverter();
+            current = this;
+        }
+
+        static FakeHost current;
+
+        VerifiedParameterSettingsCommandExecutor parameterSettingsExecutor() {
+            return new VerifiedParameterSettingsCommandExecutor(
+                    new VerifiedCommandSupport(baseResolver(), APP_INSTANCE_ALIAS),
+                    extendedResolver(),
+                    modelingResolver());
+        }
+
+        VerifiedValidationAndToolsCommandExecutor validationAndToolsExecutor() {
+            return new VerifiedValidationAndToolsCommandExecutor(
+                    new VerifiedCommandSupport(baseResolver(), APP_INSTANCE_ALIAS), extendedResolver());
+        }
+
+        String parameterId(final FakeParameterGuid guid) {
+            final String id = idByGuid.get(guid.value());
+            if (id == null) {
+                throw new IllegalArgumentException("unregistered fake parameter guid: " + guid.value());
+            }
+            return id;
+        }
+
+        private FakeParameterGuid parameterGuid(final String guid, final String parameterId) {
+            idByGuid.put(guid, parameterId);
+            return new FakeParameterGuid(guid);
+        }
+
+        void beginEdit() {
+            editing = true;
+            parameterSnapshot = parameters.stream()
+                    .map(parameter -> new Object[] {
+                        parameter.name(),
+                        parameter.minValue(),
+                        parameter.maxValue(),
+                        parameter.defaultValue(),
+                        parameter.repeat()
+                    })
+                    .toList();
+            groupSnapshot = groups.stream()
+                    .map(group -> new String[] {group.name(), group.description()})
+                    .toList();
+            constraintSnapshot = List.copyOf(constraints);
+            undoPosition++;
+        }
+
+        void endEdit() {
+            editing = false;
+        }
+
+        void undo() {
+            if (suppressUndo) {
+                undoPosition = Math.max(0, undoPosition - 1);
+                return;
+            }
+            for (int index = 0; index < parameters.size(); index++) {
+                final Object[] values = parameterSnapshot.get(index);
+                parameters
+                        .get(index)
+                        .restore((String) values[0], (Float) values[1], (Float) values[2], (Float) values[3], (Boolean)
+                                values[4]);
+            }
+            for (int index = 0; index < groups.size(); index++) {
+                final String[] values = groupSnapshot.get(index);
+                groups.get(index).restore(values[0], values[1]);
+            }
+            constraints.clear();
+            constraints.addAll(constraintSnapshot);
+            undoPosition = Math.max(0, undoPosition - 1);
+        }
+
+        private VerifiedMemberResolver baseResolver() {
+            final String app = internal(FakeApp.class);
+            final String view = internal(FakeViewContext.class);
+            final String doc = internal(FakeDocument.class);
+            final String mode = internal(FakeEditMode.class);
+            final String undo = internal(FakeUndoManager.class);
+            final String source = internal(FakeModelSource.class);
+            final String groupUndo = internal(FakeGroupUndo.class);
+            final List<StaticSelector> selectors = List.of(
+                    StaticSelector.staticMethod(
+                            APP_INSTANCE_ALIAS, app, "instance", "()L" + app + ";", PUBLIC | STATIC),
+                    StaticSelector.method(
+                            Aliases.CANVAS_CURRENT_VIEW_CONTEXT, app, "currentViewContext", "()L" + view + ";", PUBLIC),
+                    StaticSelector.classSelector(Aliases.CANVAS_MODELING_VIEW, view),
+                    StaticSelector.method(Aliases.CANVAS_MODELING_DOC, view, "modelingDoc", "()L" + doc + ";", PUBLIC),
+                    StaticSelector.method(Aliases.CANVAS_EDIT_MODE, doc, "editMode", "()L" + mode + ";", PUBLIC),
+                    StaticSelector.classSelector(Aliases.CANVAS_EDIT_MODE_MAIN, mode),
+                    StaticSelector.method(
+                            Aliases.CANVAS_MODEL_SOURCE, doc, "modelSource", "()L" + source + ";", PUBLIC),
+                    StaticSelector.method(Aliases.CANVAS_CANVAS, source, "canvas", "()Ljava/lang/Object;", PUBLIC),
+                    StaticSelector.method(Aliases.CANVAS_MODEL, view, "model", "()Ljava/lang/Object;", PUBLIC),
+                    StaticSelector.method(Aliases.CANVAS_IS_EDITING, mode, "isEditing", "()Z", PUBLIC),
+                    StaticSelector.method(Aliases.CANVAS_UNDO_MANAGER, mode, "undoManager", "()L" + undo + ";", PUBLIC),
+                    StaticSelector.method(Aliases.CANVAS_UNDO_POS, undo, "getCurrentPos", "()I", PUBLIC),
+                    StaticSelector.method(Aliases.CANVAS_UNDO, undo, "undo", "()V", PUBLIC),
+                    StaticSelector.method(
+                            Aliases.CANVAS_BEGIN_EDIT,
+                            mode,
+                            "beginEdit",
+                            "(Ljava/lang/String;)L" + groupUndo + ";",
+                            PUBLIC),
+                    StaticSelector.staticMethod(
+                            Aliases.CANVAS_END_EDIT_DEFAULT,
+                            internal(FakeEditModeStatics.class),
+                            "endEditDefault",
+                            "(L" + mode + ";ZLjava/lang/Object;ILjava/lang/Object;)Z",
+                            PUBLIC | STATIC),
+                    StaticSelector.method(Aliases.CANVAS_MARK_DIRTY, doc, "updateLastModifiedTime", "()V", PUBLIC));
+            return TestVerifiedResolvers.create(
+                    FAKE_VERSION, "adapter.ui.top-menu", Set.of("cubism.ui-top-menu"), selectors, loader());
+        }
+
+        private VerifiedMemberResolver modelingResolver() {
+            final String mode = internal(FakeEditMode.class);
+            final String selector = internal(FakeSelector.class);
+            final List<StaticSelector> selectors = List.of(
+                    StaticSelector.method(Aliases.MODELING_SELECTOR, mode, "selector", "()L" + selector + ";", PUBLIC),
+                    StaticSelector.method(
+                            Aliases.MODELING_SELECTED_OBJECTS, selector, "selected", "()Ljava/util/List;", PUBLIC));
+            return TestVerifiedResolvers.create(
+                    FAKE_VERSION,
+                    "adapter.editor-command.modeling",
+                    Set.of("cubism.editor-command.modeling"),
+                    selectors,
+                    loader());
+        }
+
+        private VerifiedMemberResolver extendedResolver() {
+            final String source = internal(FakeModelSource.class);
+            final String groupSet = internal(FakeParameterGroupSet.class);
+            final String group = internal(FakeParameterGroup.class);
+            final String groupId = internal(FakeParameterGroupId.class);
+            final String id = internal(FakeId.class);
+            final String parameter = internal(FakeParameter.class);
+            final String parameterId = internal(FakeParameterId.class);
+            final String guid = internal(FakeParameterGuid.class);
+            final String controllable = internal(FakeParameterControllableSource.class);
+            final String morphSet = internal(FakeMorphTargetSet.class);
+            final String constraintSet = internal(FakeConstraintSet.class);
+            final String converter = internal(FakeIdConverter.class);
+            final String view = internal(FakeViewContext.class);
+            final String statistics = internal(FakeStatisticsController.class);
+            final List<StaticSelector> selectors = List.of(
+                    StaticSelector.method(
+                            Aliases.EXTENDED_MODEL_SOURCE_GET_PARAMETER_GROUP_SET,
+                            source,
+                            "getParameterGroupSet",
+                            "()L" + groupSet + ";",
+                            PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_PARAMETER_GROUP_SET_GET_GROUPS,
+                            groupSet,
+                            "getGroups",
+                            "()Ljava/util/List;",
+                            PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_PARAMETER_GROUP_GET_ID, group, "getId", "()L" + groupId + ";", PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_ID_GET_ID_STRING, id, "getIdString", "()Ljava/lang/String;", PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_MODEL_SOURCE_GET_ALL_PARAMETERS,
+                            source,
+                            "getAllParameters",
+                            "()Ljava/util/List;",
+                            PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_PARAMETER_GET_ID, parameter, "getId", "()L" + parameterId + ";", PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_PARAMETER_GET_GUID, parameter, "getGuid", "()L" + guid + ";", PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_PARAMETER_GET_NAME, parameter, "getName", "()Ljava/lang/String;", PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_PARAMETER_SET_NAME, parameter, "setName", "(Ljava/lang/String;)V", PUBLIC),
+                    StaticSelector.method(Aliases.EXTENDED_PARAMETER_GET_MIN, parameter, "getMinValue", "()F", PUBLIC),
+                    StaticSelector.method(Aliases.EXTENDED_PARAMETER_SET_MIN, parameter, "setMinValue", "(F)V", PUBLIC),
+                    StaticSelector.method(Aliases.EXTENDED_PARAMETER_GET_MAX, parameter, "getMaxValue", "()F", PUBLIC),
+                    StaticSelector.method(Aliases.EXTENDED_PARAMETER_SET_MAX, parameter, "setMaxValue", "(F)V", PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_PARAMETER_GET_DEFAULT, parameter, "getDefaultValue", "()F", PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_PARAMETER_SET_DEFAULT, parameter, "setDefaultValue", "(F)V", PUBLIC),
+                    StaticSelector.method(Aliases.EXTENDED_PARAMETER_IS_REPEAT, parameter, "isRepeat", "()Z", PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_PARAMETER_SET_REPEAT, parameter, "setRepeat", "(Z)V", PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_PARAMETER_GROUP_GET_NAME,
+                            group,
+                            "getName",
+                            "()Ljava/lang/String;",
+                            PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_PARAMETER_GROUP_SET_NAME,
+                            group,
+                            "setName",
+                            "(Ljava/lang/String;)V",
+                            PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_PARAMETER_GROUP_GET_DESCRIPTION,
+                            group,
+                            "getDescription",
+                            "()Ljava/lang/String;",
+                            PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_PARAMETER_GROUP_SET_DESCRIPTION,
+                            group,
+                            "setDescription",
+                            "(Ljava/lang/String;)V",
+                            PUBLIC),
+                    StaticSelector.classSelector(Aliases.EXTENDED_PARAMETER_CONTROLLABLE_SOURCE_CLASS, controllable),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_PARAMETER_CONTROLLABLE_GET_MORPH_TARGET_SET,
+                            controllable,
+                            "getKeyformMorphTargetSet",
+                            "()L" + morphSet + ";",
+                            PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_MORPH_TARGET_SET_GET_CONSTRAINT_SET,
+                            morphSet,
+                            "getBlendWeightConstraintSet",
+                            "()L" + constraintSet + ";",
+                            PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_MORPH_CONSTRAINT_CLEAR, constraintSet, "clear", "()V", PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_MORPH_CONSTRAINT_TRY_ADD,
+                            constraintSet,
+                            "tryAdd",
+                            "(L" + guid + ";L" + guid + ";FF)Z",
+                            PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_MORPH_CONSTRAINT_FIND,
+                            constraintSet,
+                            "getConstraintsByMorphTargetAndConstraint",
+                            "(L" + guid + ";L" + guid + ";)Ljava/util/List;",
+                            PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_MORPH_CONSTRAINT_REMOVE,
+                            constraintSet,
+                            "remove",
+                            "(Ljava/lang/Iterable;)V",
+                            PUBLIC),
+                    StaticSelector.field(
+                            Aliases.EXTENDED_CONVERT_ID_MODEL_INSTANCE,
+                            converter,
+                            "a",
+                            "L" + converter + ";",
+                            PUBLIC | STATIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_CONVERT_ID_MODEL, converter, "a", "(L" + view + ";)V", PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_MODELING_STATISTICS_SET_AUTO_UPDATE, statistics, "a", "(Z)V", PUBLIC));
+            return TestVerifiedResolvers.create(
+                    FAKE_VERSION,
+                    EditorCommandExtendedVerificationManifest.ADAPTER_SLICE_ID,
+                    Set.of(EditorCommandExtendedVerificationManifest.CAPABILITY_ID),
+                    selectors,
+                    loader());
+        }
+
+        private static ClassLoader loader() {
+            return FakeHost.class.getClassLoader();
+        }
+
+        private static String internal(final Class<?> type) {
+            return type.getName().replace('.', '/');
+        }
+    }
+
+    /** Fake application controller exposing the shared app instance. */
+    static final class FakeApp {
+        static final FakeApp HOST = new FakeApp();
+
+        public static FakeApp instance() {
+            return HOST;
+        }
+
+        public FakeViewContext currentViewContext() {
+            return new FakeViewContext();
+        }
+    }
+
+    /** Fake modeling view context. */
+    static final class FakeViewContext {
+        public FakeDocument modelingDoc() {
+            return new FakeDocument();
+        }
+
+        public Object model() {
+            return this;
+        }
+    }
+
+    /** Fake modeling document exposing the model source, the edit mode, and dirty marking. */
+    static final class FakeDocument {
+        public FakeEditMode editMode() {
+            return new FakeEditMode();
+        }
+
+        public FakeModelSource modelSource() {
+            return new FakeModelSource();
+        }
+
+        public Object canvas() {
+            return this;
+        }
+
+        public void updateLastModifiedTime() {
+            FakeHost.current.lastModified++;
+        }
+    }
+
+    /** Fake modeling edit mode owning the undo transaction. */
+    static final class FakeEditMode {
+        public boolean isEditing() {
+            return FakeHost.current.editing;
+        }
+
+        public FakeUndoManager undoManager() {
+            return new FakeUndoManager();
+        }
+
+        public FakeGroupUndo beginEdit(final String label) {
+            FakeHost.current.beginEdit();
+            return new FakeGroupUndo();
+        }
+
+        public FakeSelector selector() {
+            return new FakeSelector();
+        }
+
+        public void endEdit() {
+            FakeHost.current.endEdit();
+        }
+    }
+
+    /** Static host helper mirroring the {@code IEditMode$b} edit-closing entry point. */
+    static final class FakeEditModeStatics {
+        public static boolean endEditDefault(
+                final FakeEditMode editMode,
+                final boolean commit,
+                final Object selection,
+                final int mode,
+                final Object owner) {
+            editMode.endEdit();
+            return true;
+        }
+    }
+
+    /** Fake undo manager holding the transaction position. */
+    static final class FakeUndoManager {
+        public int getCurrentPos() {
+            return FakeHost.current.undoPosition;
+        }
+
+        public void undo() {
+            FakeHost.current.undo();
+        }
+    }
+
+    /** Fake modeling selection exposing the selected objects. */
+    static final class FakeSelector {
+        public List<Object> selected() {
+            return FakeHost.current.selected;
+        }
+    }
+
+    /** Fake undo group returned by {@code beginEdit}. */
+    static final class FakeGroupUndo {}
+
+    /** Fake model source exposing the parameter and parameter-group sets. */
+    static final class FakeModelSource {
+        public FakeParameterGroupSet getParameterGroupSet() {
+            return new FakeParameterGroupSet();
+        }
+
+        public List<FakeParameter> getAllParameters() {
+            return FakeHost.current.parameters;
+        }
+
+        public Object canvas() {
+            return this;
+        }
+    }
+
+    /** Fake parameter-group set wrapper. */
+    static final class FakeParameterGroupSet {
+        public List<FakeParameterGroup> getGroups() {
+            return FakeHost.current.groups;
+        }
+    }
+
+    /** Fake parameter group carrying its host id, name, and description. */
+    static final class FakeParameterGroup {
+        private final FakeParameterGroupId id;
+        private String name;
+        private String description;
+
+        FakeParameterGroup(final FakeParameterGroupId id, final String name, final String description) {
+            this.id = id;
+            this.name = name;
+            this.description = description;
+        }
+
+        public FakeParameterGroupId getId() {
+            return id;
+        }
+
+        public String getName() {
+            return name;
+        }
+
+        public void setName(final String value) {
+            this.name = value;
+        }
+
+        public String getDescription() {
+            return description;
+        }
+
+        public void setDescription(final String value) {
+            this.description = value;
+            if (FakeHost.current.failOnGroupDescriptionWrite) {
+                throw new IllegalStateException("fake host refused the description write");
+            }
+        }
+
+        String name() {
+            return name;
+        }
+
+        String description() {
+            return description;
+        }
+
+        void restore(final String restoredName, final String restoredDescription) {
+            this.name = restoredName;
+            this.description = restoredDescription;
+        }
+    }
+
+    /** Fake host identifier base type exposing {@code getIdString()}. */
+    static class FakeId {
+        private final String idString;
+
+        FakeId(final String idString) {
+            this.idString = idString;
+        }
+
+        public String getIdString() {
+            return idString;
+        }
+    }
+
+    /** Fake parameter-group identifier. */
+    static final class FakeParameterGroupId extends FakeId {
+        FakeParameterGroupId(final String idString) {
+            super(idString);
+        }
+    }
+
+    /** Fake parameter identifier. */
+    static final class FakeParameterId extends FakeId {
+        FakeParameterId(final String idString) {
+            super(idString);
+        }
+    }
+
+    /** Fake parameter GUID. */
+    static final class FakeParameterGuid {
+        private final String value;
+
+        FakeParameterGuid(final String value) {
+            this.value = value;
+        }
+
+        String value() {
+            return value;
+        }
+    }
+
+    /** Fake modeling parameter exposing the editable metadata. */
+    static final class FakeParameter {
+        private final FakeParameterId id;
+        private final FakeParameterGuid guid;
+        private String name;
+        private float minValue;
+        private float maxValue;
+        private float defaultValue;
+        private boolean repeat;
+
+        FakeParameter(
+                final FakeParameterId id,
+                final FakeParameterGuid guid,
+                final String name,
+                final float minValue,
+                final float maxValue,
+                final float defaultValue,
+                final boolean repeat) {
+            this.id = id;
+            this.guid = guid;
+            this.name = name;
+            this.minValue = minValue;
+            this.maxValue = maxValue;
+            this.defaultValue = defaultValue;
+            this.repeat = repeat;
+        }
+
+        public FakeParameterId getId() {
+            return id;
+        }
+
+        public FakeParameterGuid getGuid() {
+            return guid;
+        }
+
+        public String getName() {
+            return name;
+        }
+
+        public void setName(final String value) {
+            this.name = value;
+            if (FakeHost.current.failOnParameterNameWrite) {
+                throw new IllegalStateException("fake host refused the name write");
+            }
+        }
+
+        public float getMinValue() {
+            return minValue;
+        }
+
+        public void setMinValue(final float value) {
+            this.minValue = value;
+        }
+
+        public float getMaxValue() {
+            return maxValue;
+        }
+
+        public void setMaxValue(final float value) {
+            this.maxValue = value;
+        }
+
+        public float getDefaultValue() {
+            return defaultValue;
+        }
+
+        public void setDefaultValue(final float value) {
+            this.defaultValue = value;
+        }
+
+        public boolean isRepeat() {
+            return repeat;
+        }
+
+        public void setRepeat(final boolean value) {
+            this.repeat = value;
+        }
+
+        String name() {
+            return name;
+        }
+
+        float minValue() {
+            return minValue;
+        }
+
+        float maxValue() {
+            return maxValue;
+        }
+
+        float defaultValue() {
+            return defaultValue;
+        }
+
+        boolean repeat() {
+            return repeat;
+        }
+
+        void restore(
+                final String restoredName,
+                final float restoredMin,
+                final float restoredMax,
+                final float restoredDefault,
+                final boolean restoredRepeat) {
+            this.name = restoredName;
+            this.minValue = restoredMin;
+            this.maxValue = restoredMax;
+            this.defaultValue = restoredDefault;
+            this.repeat = restoredRepeat;
+        }
+    }
+
+    /** Fake selected modeling object exposing the morph-target set. */
+    static final class FakeParameterControllableSource {
+        public FakeMorphTargetSet getKeyformMorphTargetSet() {
+            return new FakeMorphTargetSet();
+        }
+    }
+
+    /** Fake morph-target set exposing the blend-weight constraint set. */
+    static final class FakeMorphTargetSet {
+        public FakeConstraintSet getBlendWeightConstraintSet() {
+            return new FakeConstraintSet();
+        }
+    }
+
+    /** Fake blend-weight constraint set holding the constrained parameter pairs. */
+    static final class FakeConstraintSet {
+        public void clear() {
+            FakeHost.current.constraints.clear();
+        }
+
+        public boolean tryAdd(
+                final FakeParameterGuid morphTargetParameterGuid,
+                final FakeParameterGuid constraintParameterGuid,
+                final float constraintParameterValue,
+                final float blendWeight) {
+            final FakeHost host = FakeHost.current;
+            host.constraints.add(new FakeConstraint(
+                    host.parameterId(morphTargetParameterGuid),
+                    host.parameterId(constraintParameterGuid),
+                    constraintParameterValue,
+                    blendWeight));
+            return true;
+        }
+
+        public List<FakeConstraint> getConstraintsByMorphTargetAndConstraint(
+                final FakeParameterGuid morphTargetParameterGuid, final FakeParameterGuid constraintParameterGuid) {
+            final FakeHost host = FakeHost.current;
+            final String morphTarget = host.parameterId(morphTargetParameterGuid);
+            final String constraint = host.parameterId(constraintParameterGuid);
+            return host.constraints.stream()
+                    .filter(entry -> entry.morphTargetId().equals(morphTarget)
+                            && entry.constraintId().equals(constraint))
+                    .toList();
+        }
+
+        public void remove(final Iterable<?> entries) {
+            for (final Object entry : entries) {
+                FakeHost.current.constraints.remove(entry);
+            }
+        }
+    }
+
+    /** One constrained parameter pair. */
+    record FakeConstraint(String morphTargetId, String constraintId, float key, float blendWeight) {}
+
+    /** Fake host ID converter whose singleton is invoked as an instance method. */
+    static final class FakeIdConverter {
+        public static FakeIdConverter a = new FakeIdConverter();
+
+        public void a(final FakeViewContext viewContext) {
+            FakeHost.current.conversions++;
+        }
+    }
+
+    /** Fake modeling-statistics palette controller that must never receive a modeling document. */
+    static final class FakeStatisticsController {
+        public void a(final boolean autoUpdate) {
+            FakeHost.current.statisticsWrites++;
         }
     }
 }
