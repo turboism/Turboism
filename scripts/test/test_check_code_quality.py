@@ -1510,7 +1510,9 @@ def case_runtime_subdomain_depth_ratchets(root: Path) -> None:
         capture_output=True,
         text=True,
     )
-    assert regressed.returncode == 1, "ui subdomain regression must fail even when runtime total is unchanged"
+    assert regressed.returncode == 1, (
+        "ui subdomain regression must fail even when runtime total is unchanged"
+    )
     assert "new javadoc-constructors finding(s) in runtime/ui" in regressed.stdout
     assert "JAVADOC_RUNTIME_CONSTRUCTOR_BACKLOG_BY_SUBDOMAIN['adapter']" in regressed.stdout
 
