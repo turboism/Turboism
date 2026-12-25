@@ -144,6 +144,22 @@ class VerifiedMethodCallSiteTest {
         assertNull(failure.getCause());
     }
 
+    @Test
+    void opensProtectedMethodOnlyWhenExplicitlyPinnedWithAccessProtected() {
+        final VerifiedMemberResolver resolver = resolver();
+        final VerifiedMethodCallSite pinnedProtected = resolver.bind("fixture.host.protected-method-pinned");
+        final VerifiedMethodCallSite unpinnedProtected = resolver.bind("fixture.host.protected-method-unpinned");
+
+        assertEquals(
+                "protected:session-1", pinnedProtected.invoke(PackagePrivateMethodOnlyHost.create(), "session-1"));
+
+        final var failure = assertThrows(
+                VerifiedAccessException.class,
+                () -> unpinnedProtected.invoke(PackagePrivateMethodOnlyHost.create(), "session-1"));
+        assertEquals(VerifiedAccessException.FailureKind.RESOLUTION, failure.failureKind());
+        assertNull(failure.getCause());
+    }
+
     private static VerifiedMemberResolver resolver() {
         final String owner = FixtureHost.class.getName().replace('.', '/');
         final String packagePrivateOwner =
@@ -199,6 +215,18 @@ class VerifiedMethodCallSiteTest {
                                 "fixture.host.private-method-unpinned",
                                 packagePrivateMethodOwner,
                                 "privateLookup",
+                                "(Ljava/lang/String;)Ljava/lang/String;",
+                                0),
+                        StaticSelector.method(
+                                "fixture.host.protected-method-pinned",
+                                packagePrivateMethodOwner,
+                                "protectedLookup",
+                                "(Ljava/lang/String;)Ljava/lang/String;",
+                                StaticSelector.ACCESS_PROTECTED),
+                        StaticSelector.method(
+                                "fixture.host.protected-method-unpinned",
+                                packagePrivateMethodOwner,
+                                "protectedLookup",
                                 "(Ljava/lang/String;)Ljava/lang/String;",
                                 0),
                         StaticSelector.method(

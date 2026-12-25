@@ -69,6 +69,9 @@ public final class EditorAnimationTimelineEditSelectorContract {
             "cubism.editor-model.track-source.set-editable",
             "cubism.editor-model.track-source.set-mute",
             "cubism.editor-model.track-source.set-repeat",
+            "cubism.editor-model.track-source.set-solo-switch",
+            "cubism.editor-model.track-source.set-internal-offset",
+            "cubism.editor-model.track-source.set-origin-point",
             "cubism.editor-model.track-source.set-user-data",
             "cubism.editor-model.track-source.set-guid",
             "cubism.editor-model.track-source.parent",
@@ -146,6 +149,7 @@ public final class EditorAnimationTimelineEditSelectorContract {
     /** Aliases already carried by earlier Editor-model contracts. */
     private static final Set<String> SHARED_ALIASES = Set.of(
             "cubism.editor-model.simple-undo.create",
+            "cubism.editor-model.lambda-undo.create",
             "cubism.editor-model.undo.add",
             "cubism.editor-model.undo.add-listener",
             "cubism.editor-model.undo.group-undo",

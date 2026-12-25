@@ -460,6 +460,7 @@ public final class EditorDocumentTestFixtures {
 
     public static class EditModeBase {
         GroupUndo current;
+        GroupUndo lastCommitted;
         int began;
         int ended;
         boolean lastCancelled;
@@ -475,6 +476,8 @@ public final class EditorDocumentTestFixtures {
             lastCancelled = cancelled;
             if (cancelled && current != null) {
                 current.undo();
+            } else if (!cancelled) {
+                lastCommitted = current;
             }
             current = null;
             return true;
@@ -508,6 +511,8 @@ public final class EditorDocumentTestFixtures {
         }
 
         public void undo() {}
+
+        public void redo() {}
     }
 
     public static final class GroupUndo extends Undo {
@@ -521,6 +526,13 @@ public final class EditorDocumentTestFixtures {
         public void undo() {
             for (int index = edits.size() - 1; index >= 0; index--) {
                 edits.get(index).undo();
+            }
+        }
+
+        @Override
+        public void redo() {
+            for (Undo edit : edits) {
+                edit.redo();
             }
         }
     }
@@ -560,6 +572,7 @@ public final class EditorDocumentTestFixtures {
     public static final class SimpleUndo extends Undo {
         final Object target;
         final Object snapshot;
+        Object afterSnapshot;
 
         public SimpleUndo(final String label, final Object target, final Object copier) {
             this.target = target;
@@ -581,13 +594,33 @@ public final class EditorDocumentTestFixtures {
         @Override
         public void undo() {
             if (target instanceof Attr attribute) {
+                this.afterSnapshot = attribute.snapshot();
                 attribute.restore(snapshot);
             } else if (target instanceof SceneSource scene) {
+                this.afterSnapshot = scene.snapshotBasic();
                 scene.restoreBasic(snapshot);
             } else if (target instanceof MovieInfo info) {
+                this.afterSnapshot = info.snapshot();
                 info.restore(snapshot);
             } else if (target instanceof TrackSource track) {
+                this.afterSnapshot = track.snapshot();
                 track.restore(snapshot);
+            }
+        }
+
+        @Override
+        public void redo() {
+            if (afterSnapshot == null) {
+                return;
+            }
+            if (target instanceof Attr attribute) {
+                attribute.restore(afterSnapshot);
+            } else if (target instanceof SceneSource scene) {
+                scene.restoreBasic(afterSnapshot);
+            } else if (target instanceof MovieInfo info) {
+                info.restore(afterSnapshot);
+            } else if (target instanceof TrackSource track) {
+                track.restore(afterSnapshot);
             }
         }
     }
@@ -612,6 +645,7 @@ public final class EditorDocumentTestFixtures {
     static final class SceneBasicDataUndo extends Undo {
         final SceneSource scene;
         final Object snapshot;
+        Object afterSnapshot;
 
         SceneBasicDataUndo(final SceneSource scene) {
             this.scene = scene;
@@ -620,7 +654,15 @@ public final class EditorDocumentTestFixtures {
 
         @Override
         public void undo() {
+            this.afterSnapshot = scene.snapshotBasic();
             scene.restoreBasic(snapshot);
+        }
+
+        @Override
+        public void redo() {
+            if (afterSnapshot != null) {
+                scene.restoreBasic(afterSnapshot);
+            }
         }
     }
 
@@ -788,6 +830,13 @@ public final class EditorDocumentTestFixtures {
         final GroupTrack rootTrack;
         final SceneInstance sceneInstance;
         CurveType defaultCurveType = CurveType.LINEAR;
+        CurveType defaultPartCurveType = CurveType.LINEAR;
+        boolean lockMarker;
+        boolean freezeMode;
+        int freezePos;
+        boolean fixAspect;
+        boolean exportMotionFile = true;
+        boolean loopMotionEditAssist;
 
         public SceneSource(final Animation animation, final String sceneName) {
             this(
@@ -855,6 +904,62 @@ public final class EditorDocumentTestFixtures {
             this.defaultCurveType = curveType;
         }
 
+        public CurveType defaultPartCurveType() {
+            return defaultPartCurveType;
+        }
+
+        public void setDefaultPartCurveType(final CurveType curveType) {
+            this.defaultPartCurveType = curveType;
+        }
+
+        public boolean isLockMarker() {
+            return lockMarker;
+        }
+
+        public void setLockMarker(final boolean lockMarker) {
+            this.lockMarker = lockMarker;
+        }
+
+        public boolean isFreezeMode() {
+            return freezeMode;
+        }
+
+        public void setFreezeMode(final boolean freezeMode) {
+            this.freezeMode = freezeMode;
+        }
+
+        public int freezePos() {
+            return freezePos;
+        }
+
+        public void setFreezePos(final int freezePos) {
+            this.freezePos = freezePos;
+        }
+
+        public boolean isFixAspect() {
+            return fixAspect;
+        }
+
+        public void setFixAspect(final boolean fixAspect) {
+            this.fixAspect = fixAspect;
+        }
+
+        public boolean isExportMotionFile() {
+            return exportMotionFile;
+        }
+
+        public void setExportMotionFile(final boolean exportMotionFile) {
+            this.exportMotionFile = exportMotionFile;
+        }
+
+        public boolean isLoopMotionEditAssist() {
+            return loopMotionEditAssist;
+        }
+
+        public void setLoopMotionEditAssist(final boolean loopMotionEditAssist) {
+            this.loopMotionEditAssist = loopMotionEditAssist;
+        }
+
         public String sceneName() {
             return sceneName;
         }
@@ -896,7 +1001,17 @@ public final class EditorDocumentTestFixtures {
         }
 
         Object snapshotBasic() {
-            return new Object[] {sceneName, defaultCurveType, tag, new LinkedHashMap<>(marker)};
+            return new Object[] {
+                sceneName,
+                defaultCurveType,
+                tag,
+                new LinkedHashMap<>(marker),
+                defaultPartCurveType,
+                lockMarker,
+                fixAspect,
+                exportMotionFile,
+                loopMotionEditAssist
+            };
         }
 
         @SuppressWarnings("unchecked")
@@ -906,6 +1021,11 @@ public final class EditorDocumentTestFixtures {
             this.defaultCurveType = (CurveType) arr[1];
             this.tag = (String) arr[2];
             this.marker = new LinkedHashMap<>((Map<Integer, String>) arr[3]);
+            this.defaultPartCurveType = (CurveType) arr[4];
+            this.lockMarker = (Boolean) arr[5];
+            this.fixAspect = (Boolean) arr[6];
+            this.exportMotionFile = (Boolean) arr[7];
+            this.loopMotionEditAssist = (Boolean) arr[8];
         }
     }
 
@@ -1028,6 +1148,9 @@ public final class EditorDocumentTestFixtures {
         boolean visible = true;
         boolean mute = false;
         boolean repeat = false;
+        boolean soloSwitch = false;
+        int internalOffset = 0;
+        GVector2 originPoint = new GVector2(0.0F, 0.0F);
         final int[] keyFrames;
         final EffectManager effectManager;
         HashMap<Integer, String> userData = new LinkedHashMap<>();
@@ -1109,6 +1232,34 @@ public final class EditorDocumentTestFixtures {
             this.repeat = value;
         }
 
+        public boolean soloSwitch() {
+            return soloSwitch;
+        }
+
+        public void setSoloSwitch(final boolean value) {
+            this.soloSwitch = value;
+        }
+
+        public boolean isSoloOrVisible() {
+            return soloSwitch || visible;
+        }
+
+        public int internalOffset() {
+            return internalOffset;
+        }
+
+        public void setInternalOffset(final int value) {
+            this.internalOffset = value;
+        }
+
+        protected final GVector2 getOriginPoint() {
+            return originPoint;
+        }
+
+        protected final void setOriginPoint(final GVector2 value) {
+            this.originPoint = value;
+        }
+
         public int[] keyFrames() {
             return keyFrames;
         }
@@ -1130,7 +1281,10 @@ public final class EditorDocumentTestFixtures {
         }
 
         Object snapshot() {
-            return new Object[] {name, start, duration, editable, visible, mute, repeat, new LinkedHashMap<>(userData)};
+            return new Object[] {
+                name, start, duration, editable, visible, mute, repeat, new LinkedHashMap<>(userData), soloSwitch,
+                internalOffset
+            };
         }
 
         @SuppressWarnings("unchecked")
@@ -1144,6 +1298,8 @@ public final class EditorDocumentTestFixtures {
             this.mute = (Boolean) arr[5];
             this.repeat = (Boolean) arr[6];
             this.userData = new LinkedHashMap<>((Map<Integer, String>) arr[7]);
+            this.soloSwitch = (Boolean) arr[8];
+            this.internalOffset = (Integer) arr[9];
         }
     }
 

@@ -896,6 +896,7 @@ public final class VerifiedMemberResolver {
     private static boolean matchesAccess(final int modifiers, final StaticSelector selector) {
         return (!requires(selector, StaticSelector.ACCESS_PUBLIC) || Modifier.isPublic(modifiers))
                 && (!requires(selector, StaticSelector.ACCESS_PRIVATE) || Modifier.isPrivate(modifiers))
+                && (!requires(selector, StaticSelector.ACCESS_PROTECTED) || Modifier.isProtected(modifiers))
                 && (!requires(selector, StaticSelector.ACCESS_STATIC) || Modifier.isStatic(modifiers))
                 && (!forbids(selector, StaticSelector.ACCESS_STATIC) || !Modifier.isStatic(modifiers));
     }
