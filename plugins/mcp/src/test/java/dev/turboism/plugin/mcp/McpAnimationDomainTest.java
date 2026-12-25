@@ -948,6 +948,55 @@ class McpAnimationDomainTest {
         assertEquals("UNAVAILABLE", pre52Write.get("error"));
     }
 
+    @Test
+    void bookmarkToolsAdvertiseEveryReviewedVersionAndFailClosedWithoutABoundHost() {
+        final var fixture = new Fixture();
+        for (String toolName : List.of(McpAnimationDomain.BOOKMARK_READ, McpAnimationDomain.BOOKMARK_WRITE)) {
+            final var registration = fixture.catalog.registration(toolName);
+            assertEquals(McpExecutionAffinity.UI_THREAD, registration.affinity(), toolName + " affinity");
+            assertEquals(21, registration.versionSupport().supportedVersions().size(), toolName + " versions");
+            assertTrue(registration.versionSupport().supportedVersions().contains("5.0.00"), toolName);
+            assertTrue(registration.versionSupport().supportedVersions().contains("5.1.03"), toolName);
+            assertTrue(registration.versionSupport().supportedVersions().contains("5.2.00"), toolName);
+            assertTrue(registration.versionSupport().supportedVersions().contains("5.3.05"), toolName);
+        }
+        assertEquals(
+                "cubism.editor-model.animation-parameter-bookmark.read",
+                fixture.catalog
+                        .registration(McpAnimationDomain.BOOKMARK_READ)
+                        .versionSupport()
+                        .providerCapabilityId());
+        assertEquals(
+                "cubism.editor-model.animation-parameter-bookmark.write",
+                fixture.catalog
+                        .registration(McpAnimationDomain.BOOKMARK_WRITE)
+                        .versionSupport()
+                        .providerCapabilityId());
+        assertEquals(
+                McpOperationEffect.UNDOABLE_WRITE,
+                fixture.catalog.registration(McpAnimationDomain.BOOKMARK_WRITE).effect());
+
+        final var read = fixture.call(McpAnimationDomain.BOOKMARK_READ, Map.of());
+        assertEquals(Boolean.FALSE, read.get("ok"));
+        assertEquals("UNAVAILABLE", read.get("error"));
+
+        final var write = fixture.call(
+                McpAnimationDomain.BOOKMARK_WRITE,
+                Map.of(
+                        "operationId",
+                        "op-bookmark-1",
+                        "action",
+                        "createLabel",
+                        "trackGuid",
+                        "track-1",
+                        "title",
+                        "Face",
+                        "paramIds",
+                        List.of("ParamAngleX")));
+        assertEquals(Boolean.FALSE, write.get("ok"));
+        assertNotNull(write.get("error"));
+    }
+
     private static final class Fixture {
         final List<String> calls = new ArrayList<>();
         final List<PhysicsSettings.PhysicsBakeRequest> physicsBakeRequests = new ArrayList<>();
