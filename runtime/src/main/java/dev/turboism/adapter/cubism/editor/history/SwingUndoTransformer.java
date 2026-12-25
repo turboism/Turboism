@@ -15,19 +15,21 @@ import java.util.function.BiConsumer;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.FieldVisitor;
 import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
 /**
- * Instruments the verified host Swing {@code UndoManager} subclass to report {@code addEdit},
- * {@code undo}, {@code redo}, {@code undoOrRedo}, and {@code discardAllEdits} invocations to a
- * loader-neutral {@link BiConsumer} slot.
+ * Instruments the verified host Swing {@code UndoManager} subclass on normal return paths to
+ * report {@code addEdit}, {@code undo}, {@code redo}, {@code undoOrRedo}, {@code discardAllEdits},
+ * and group-commit invocations to a loader-neutral {@link BiConsumer} slot.
  *
  * <p>Injected bytecode links only against JDK types and wraps the callback in a
  * {@code try}/{@code catch Throwable} block whose handler discards failures so no instrumentation
- * fault can disturb host undo behaviour. The target owner and method descriptors are supplied
- * exclusively from verified selectors — no obfuscated host symbol is hardcoded here.</p>
+ * fault can disturb host undo behaviour. The target owner, method descriptors, and optional
+ * recording-enabled field guard are supplied exclusively from verified selectors — no obfuscated
+ * host symbol is hardcoded here.</p>
  */
 public final class SwingUndoTransformer implements TargetedClassFileTransformer {
 
@@ -73,10 +75,13 @@ public final class SwingUndoTransformer implements TargetedClassFileTransformer 
     private final Map<String, MethodTarget> targetsByKey;
     private final ClassLoader expectedClassLoader;
     private final String callbackKey;
+    private final String recordingEnabledFieldName;
+    private final String recordingEnabledFieldDescriptor;
     private final AtomicLong successfulTransformations = new AtomicLong();
 
     /**
-     * Creates a transformer for the verified Swing {@code UndoManager} methods.
+     * Creates a transformer for the verified Swing {@code UndoManager} methods without an
+     * additional recording-enabled field guard.
      *
      * @param ownerInternalName JVM internal name of the verified host {@code UndoManager} class
      * @param targets exact method targets to instrument on {@code ownerInternalName}
@@ -88,6 +93,27 @@ public final class SwingUndoTransformer implements TargetedClassFileTransformer 
             final List<MethodTarget> targets,
             final ClassLoader expectedClassLoader,
             final String callbackKey) {
+        this(ownerInternalName, targets, expectedClassLoader, callbackKey, null, null);
+    }
+
+    /**
+     * Creates a transformer for the verified Swing {@code UndoManager} methods with an optional
+     * boolean field guard checked before reporting {@code addEdit} returns.
+     *
+     * @param ownerInternalName JVM internal name of the verified host {@code UndoManager} class
+     * @param targets exact method targets to instrument on {@code ownerInternalName}
+     * @param expectedClassLoader defining loader to match, or {@code null} to match any loader
+     * @param callbackKey system-property key holding the loader-neutral {@link BiConsumer}
+     * @param recordingEnabledFieldName optional verified boolean field name guarding {@code addEdit}
+     * @param recordingEnabledFieldDescriptor optional verified field descriptor ({@code "Z"})
+     */
+    public SwingUndoTransformer(
+            final String ownerInternalName,
+            final List<MethodTarget> targets,
+            final ClassLoader expectedClassLoader,
+            final String callbackKey,
+            final String recordingEnabledFieldName,
+            final String recordingEnabledFieldDescriptor) {
         this.ownerInternalName = Requirements.text(ownerInternalName, "ownerInternalName");
         Objects.requireNonNull(targets, "targets");
         if (targets.isEmpty()) {
@@ -104,6 +130,18 @@ public final class SwingUndoTransformer implements TargetedClassFileTransformer 
         this.targetsByKey = Map.copyOf(map);
         this.expectedClassLoader = expectedClassLoader;
         this.callbackKey = Requirements.text(callbackKey, "callbackKey");
+        if (recordingEnabledFieldName != null || recordingEnabledFieldDescriptor != null) {
+            this.recordingEnabledFieldName = Requirements.text(recordingEnabledFieldName, "recordingEnabledFieldName");
+            this.recordingEnabledFieldDescriptor =
+                    Requirements.text(recordingEnabledFieldDescriptor, "recordingEnabledFieldDescriptor");
+            if (!"Z".equals(this.recordingEnabledFieldDescriptor)) {
+                throw new IllegalArgumentException(
+                        "recordingEnabledFieldDescriptor must be Z: " + this.recordingEnabledFieldDescriptor);
+            }
+        } else {
+            this.recordingEnabledFieldName = null;
+            this.recordingEnabledFieldDescriptor = null;
+        }
     }
 
     @Override
@@ -142,8 +180,58 @@ public final class SwingUndoTransformer implements TargetedClassFileTransformer 
                         patched[0]++;
                         return new MethodVisitor(Opcodes.ASM9, delegate) {
                             @Override
-                            public void visitCode() {
-                                super.visitCode();
+                            public void visitInsn(final int opcode) {
+                                if (target.passesEditArgument() && opcode == Opcodes.IRETURN) {
+                                    emitAddEditReturnHook();
+                                } else if (!target.passesEditArgument() && opcode == Opcodes.RETURN) {
+                                    emitVoidReturnHook();
+                                }
+                                super.visitInsn(opcode);
+                            }
+
+                            private void emitAddEditReturnHook() {
+                                final Label done = new Label();
+                                // Stack on entry: [boolean return value]
+                                visitInsn(Opcodes.DUP);
+                                visitJumpInsn(Opcodes.IFEQ, done);
+                                if (recordingEnabledFieldName != null) {
+                                    visitVarInsn(Opcodes.ALOAD, 0);
+                                    visitFieldInsn(
+                                            Opcodes.GETFIELD,
+                                            ownerInternalName,
+                                            recordingEnabledFieldName,
+                                            recordingEnabledFieldDescriptor);
+                                    visitJumpInsn(Opcodes.IFEQ, done);
+                                }
+                                final Label fallback = new Label();
+                                final Label start = new Label();
+                                final Label end = new Label();
+                                final Label failure = new Label();
+                                visitTryCatchBlock(start, end, failure, "java/lang/Throwable");
+                                visitLabel(start);
+                                SlotBridgeEmitter.emitTypedConsult(mv, callbackKey, BI_CONSUMER_OWNER, fallback);
+                                // arg0 = this (the Swing UndoManager instance), arg1 = edit argument
+                                visitVarInsn(Opcodes.ALOAD, 0);
+                                visitVarInsn(Opcodes.ALOAD, 1);
+                                visitMethodInsn(
+                                        Opcodes.INVOKEINTERFACE,
+                                        BI_CONSUMER_OWNER,
+                                        BI_CONSUMER_ACCEPT,
+                                        BI_CONSUMER_DESCRIPTOR,
+                                        true);
+                                visitJumpInsn(Opcodes.GOTO, end);
+                                visitLabel(fallback);
+                                visitInsn(Opcodes.POP);
+                                visitLabel(end);
+                                visitJumpInsn(Opcodes.GOTO, done);
+                                visitLabel(failure);
+                                // Exception handler clears operand stack; restore the verified true return value.
+                                visitInsn(Opcodes.POP);
+                                visitInsn(Opcodes.ICONST_1);
+                                visitLabel(done);
+                            }
+
+                            private void emitVoidReturnHook() {
                                 final Label fallback = new Label();
                                 final Label done = new Label();
                                 final Label start = new Label();
@@ -152,14 +240,9 @@ public final class SwingUndoTransformer implements TargetedClassFileTransformer 
                                 visitTryCatchBlock(start, end, failure, "java/lang/Throwable");
                                 visitLabel(start);
                                 SlotBridgeEmitter.emitTypedConsult(mv, callbackKey, BI_CONSUMER_OWNER, fallback);
-                                // arg0 = this (the Swing UndoManager instance)
+                                // arg0 = this (the Swing UndoManager instance), arg1 = operation token
                                 visitVarInsn(Opcodes.ALOAD, 0);
-                                // arg1 = edit argument for addEdit, or operation token for undo/redo/discard
-                                if (target.passesEditArgument()) {
-                                    visitVarInsn(Opcodes.ALOAD, 1);
-                                } else {
-                                    visitLdcInsn(target.operationToken());
-                                }
+                                visitLdcInsn(target.operationToken());
                                 visitMethodInsn(
                                         Opcodes.INVOKEINTERFACE,
                                         BI_CONSUMER_OWNER,
@@ -203,9 +286,26 @@ public final class SwingUndoTransformer implements TargetedClassFileTransformer 
         final Map<String, Integer> matches = new LinkedHashMap<>();
         final boolean[] valid = {true};
         final boolean[] alreadyInstrumented = {false};
+        final boolean[] recordingFieldMatched = {recordingEnabledFieldName == null};
         final Map<String, Boolean> hasCode = new LinkedHashMap<>();
         reader.accept(
                 new ClassVisitor(Opcodes.ASM9) {
+                    @Override
+                    public FieldVisitor visitField(
+                            final int access,
+                            final String name,
+                            final String descriptor,
+                            final String signature,
+                            final Object value) {
+                        if (recordingEnabledFieldName != null
+                                && recordingEnabledFieldName.equals(name)
+                                && recordingEnabledFieldDescriptor.equals(descriptor)
+                                && (access & Opcodes.ACC_STATIC) == 0) {
+                            recordingFieldMatched[0] = true;
+                        }
+                        return null;
+                    }
+
                     @Override
                     public MethodVisitor visitMethod(
                             final int access,
@@ -235,7 +335,7 @@ public final class SwingUndoTransformer implements TargetedClassFileTransformer 
                     }
                 },
                 ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
-        if (!valid[0] || alreadyInstrumented[0] || matches.size() != targetsByKey.size()) {
+        if (!valid[0] || !recordingFieldMatched[0] || alreadyInstrumented[0] || matches.size() != targetsByKey.size()) {
             return false;
         }
         for (final String key : targetsByKey.keySet()) {
