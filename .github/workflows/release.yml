@@ -821,6 +821,7 @@ jobs:
     secrets: inherit
     with:
       source_sha: ${{ github.sha }}
+      require_token: true
 
   notify-scheduled-failure:
     needs: [preflight, allocate-build, build, windows-release-verification, host-table-jar-verification, publish-nightly]

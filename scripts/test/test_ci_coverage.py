@@ -758,6 +758,10 @@ def check_host_table_jar_verification_gate(
 
     reusable_on = reusable_workflow.get('on', reusable_workflow.get(True)) or {}
     assert 'workflow_call' in reusable_on, 'host-table-jar-verification.yml must be a workflow_call reusable workflow'
+    reusable_inputs = (reusable_on['workflow_call'] or {}).get('inputs') or {}
+    require_token_input = reusable_inputs.get('require_token') or {}
+    assert require_token_input.get('default') is True, \
+        'host-table-jar-verification.yml must default require_token to true (fail-closed)'
     reusable_job = reusable_workflow['jobs'].get('verify-host-tables')
     assert reusable_job is not None, 'host-table-jar-verification.yml is missing verify-host-tables job'
     reusable_if = str(reusable_job.get('if', ''))
@@ -768,8 +772,8 @@ def check_host_table_jar_verification_gate(
     reusable_runs = job_runs(reusable_job)
     for marker in (':runtime:hostTableArtifactTest', 'checkCubismVersionCoverage', '-PturboismRequireCubismJars=true'):
         assert marker in reusable_runs, f'host-table-jar-verification.yml lost {marker}'
-    assert 'exit 1' in reusable_runs and 'skipping 21-JAR host table verification' not in reusable_runs, \
-        'host-table-jar-verification.yml must fail closed when CUBISM_HOST_ARTIFACTS_TOKEN is missing'
+    assert 'exit 1' in reusable_runs and 'REQUIRE_TOKEN' in reusable_runs, \
+        'host-table-jar-verification.yml must fail closed when require_token is true and token is missing'
     assert any(
         step.get('uses', '').startswith('actions/checkout@')
         and (step.get('with') or {}).get('repository') == 'turboism/cubism-host-artifacts'
@@ -787,6 +791,8 @@ def check_host_table_jar_verification_gate(
     assert ci_job.get('secrets') == 'inherit', f'ci.yml {name} must use secrets: inherit'
     assert (ci_job.get('with') or {}).get('source_sha') == '${{ github.sha }}', \
         f'ci.yml {name} must pass source_sha: ${{{{ github.sha }}}}'
+    assert (ci_job.get('with') or {}).get('require_token') is False, \
+        f'ci.yml {name} must pass require_token: false so PRs without the secret rely on devCheck offline gate'
 
     release_jobs = release_workflow['jobs']
     assert name in release_jobs, f'release.yml is missing {name}'
@@ -804,6 +810,8 @@ def check_host_table_jar_verification_gate(
     assert rel_job.get('secrets') == 'inherit', f'release.yml {name} must use secrets: inherit'
     assert (rel_job.get('with') or {}).get('source_sha') == '${{ github.sha }}', \
         f'release.yml {name} must pass source_sha: ${{{{ github.sha }}}}'
+    assert (rel_job.get('with') or {}).get('require_token') is True, \
+        f'release.yml {name} must pass require_token: true to fail closed on release candidates'
 
 
 def check_channel_topology(document: dict) -> None:

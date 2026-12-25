@@ -112,9 +112,10 @@ jobs:
           TURBOISM_TEST_GIFSICLE: /usr/bin/gifsicle
         run: xvfb-run -a -s '-screen 0 1920x1080x24' ./gradlew --no-daemon :buildSrc:test :buildSrc:spotlessCheck devCheck checkCompletedCommit --console=plain
 
-  # Same-repo pushes and PRs run fail-closed 21-JAR verification via the protected reusable workflow.
-  # Fork pull requests cannot access repository secrets and are gated by the offline sidecar
-  # integrity test inside devCheck.
+  # Same-repo pushes and PRs run 21-JAR verification via the protected reusable workflow whenever
+  # CUBISM_HOST_ARTIFACTS_TOKEN is configured, and skip with a notice otherwise. Fork pull requests
+  # cannot access repository secrets; all PRs are still gated by the offline sidecar integrity test
+  # inside devCheck.
   host-table-jar-verification:
     name: Host table JAR verification
     if: >-
@@ -124,3 +125,4 @@ jobs:
     secrets: inherit
     with:
       source_sha: ${{ github.sha }}
+      require_token: false
