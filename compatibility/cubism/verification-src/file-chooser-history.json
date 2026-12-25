@@ -1,0 +1,341 @@
+{
+  "format": "turboism.verification-family/v1",
+  "family": "file-chooser-history",
+  "base": {
+    "format": "turboism.static.verification.record",
+    "schemaVersion": 1,
+    "adapterSliceId": "adapter.cubism.file-chooser-history",
+    "capabilityIds": [
+      "cubism.file-chooser.history"
+    ],
+    "capabilityConditions": {
+      "cubism.file-chooser.history": [
+        "declaredGeneration"
+      ]
+    },
+    "evidenceType": "JAR_METADATA",
+    "owner": "bootstrap-file-chooser-history-hook",
+    "status": "VERIFIED_STATIC",
+    "verifiedBy": "turboism-file-chooser-static-verifier",
+    "safeMode": "File-chooser history hook stays disabled when the exact artifact, declared reviewed release, or verified selector contract does not match; an unreviewed host fails closed."
+  },
+  "fieldRanges": [],
+  "artifactRanges": [],
+  "selectors": [
+    {
+      "base": {
+        "alias": "cubism.file-chooser.dialog.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/ui/window/n",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.file_chooser_history.class.dialog"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.file-chooser.dialog.save-with-options",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/ui/window/n",
+        "memberName": "c",
+        "descriptor": "(Lcom/live2d/ui/window/Y;)Ljava/io/File;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.0.02",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.0.02",
+          "id": "cubism.mapping.file_chooser_history.method.save_with_options_y"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.file-chooser.dialog.save-with-options",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/ui/window/n",
+        "memberName": "c",
+        "descriptor": "(Lcom/live2d/ui/window/X;)Ljava/io/File;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.03-5.2.03",
+      "mappingId": [
+        {
+          "versions": "5.0.03-5.2.03",
+          "id": "cubism.mapping.file_chooser_history.method.save_with_options_x"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.file-chooser.dialog.save-with-options",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/ui/window/n",
+        "memberName": "c",
+        "descriptor": "(Lcom/live2d/ui/window/V;)Ljava/io/File;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.00-",
+      "mappingId": [
+        {
+          "versions": "5.3.00-",
+          "id": "cubism.mapping.file_chooser_history.method.save_with_options_v"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.file-chooser.dialog.save-generic",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/ui/window/n",
+        "memberName": "a",
+        "descriptor": "(Ljava/awt/Component;Z)Ljava/io/File;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.file_chooser_history.method.save_generic"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.file-chooser.exporter-context.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/model/exporter/b",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.file_chooser_history.class.exporter_context"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.file-chooser.app-export-context.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/appCtrlImpl/al",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.2.02,5.3.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-",
+          "id": "cubism.mapping.file_chooser_history.class.app_export_context_al"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.file-chooser.app-export-context.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/appCtrlImpl/a",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.03",
+      "mappingId": [
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.file_chooser_history.class.app_export_context_a"
+        }
+      ]
+    }
+  ],
+  "selectorOrder": [
+    {
+      "versions": "5.0.00-5.0.02",
+      "value": [ 0, 1, 4, 5, 6 ]
+    },
+    {
+      "versions": "5.0.03-5.2.02",
+      "value": [ 0, 2, 4, 5, 6 ]
+    },
+    {
+      "versions": "5.2.03",
+      "value": [ 0, 2, 4, 5, 7 ]
+    },
+    {
+      "versions": "5.3.00-",
+      "value": [ 0, 3, 4, 5, 6 ]
+    }
+  ],
+  "layouts": [
+    {
+      "versions": "5.0.00-",
+      "value": {
+        "keyOrder": [
+          "format",
+          "schemaVersion",
+          "verificationId",
+          "adapterSliceId",
+          "capabilityIds",
+          "capabilityConditions",
+          "cubismVersion",
+          "profileId",
+          "artifact",
+          "evidenceType",
+          "evidencePath",
+          "owner",
+          "status",
+          "verifiedBy",
+          "verifiedAt",
+          "safeMode",
+          "selectors"
+        ],
+        "artifactKeyOrder": [
+          "name",
+          "size",
+          "sha256"
+        ],
+        "indent": 2,
+        "fieldStyle": {},
+        "duplicateValues": {}
+      }
+    }
+  ],
+  "releases": {
+    "5.0.00": { "verifiedAt": "2026-12-24T00:00:00Z" },
+    "5.0.01": { "verifiedAt": "2026-12-24T00:00:00Z" },
+    "5.0.02": { "verifiedAt": "2026-12-24T00:00:00Z" },
+    "5.0.03": { "verifiedAt": "2026-12-24T00:00:00Z" },
+    "5.0.04": { "verifiedAt": "2026-12-24T00:00:00Z" },
+    "5.0.05": { "verifiedAt": "2026-12-24T00:00:00Z" },
+    "5.0.06": { "verifiedAt": "2026-12-24T00:00:00Z" },
+    "5.1.00": { "verifiedAt": "2026-12-24T00:00:00Z" },
+    "5.1.01": { "verifiedAt": "2026-12-24T00:00:00Z" },
+    "5.1.02": { "verifiedAt": "2026-12-24T00:00:00Z" },
+    "5.1.03": { "verifiedAt": "2026-12-24T00:00:00Z" },
+    "5.2.00": { "verifiedAt": "2026-12-24T00:00:00Z" },
+    "5.2.01": { "verifiedAt": "2026-12-24T00:00:00Z" },
+    "5.2.02": { "verifiedAt": "2026-12-24T00:00:00Z" },
+    "5.2.03": { "verifiedAt": "2026-12-24T00:00:00Z" },
+    "5.3.00": { "verifiedAt": "2026-12-24T00:00:00Z" },
+    "5.3.01": { "verifiedAt": "2026-12-24T00:00:00Z" },
+    "5.3.02": { "verifiedAt": "2026-12-24T00:00:00Z" },
+    "5.3.03": { "verifiedAt": "2026-12-24T00:00:00Z" },
+    "5.3.04": { "verifiedAt": "2026-12-24T00:00:00Z" },
+    "5.3.05": { "verifiedAt": "2026-12-24T00:00:00Z" }
+  }
+}

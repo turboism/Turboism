@@ -8,8 +8,10 @@
     "5.2.00",
     "5.2.01",
     "5.2.02",
+    "5.2.03",
     "5.3.00",
     "5.3.01",
+    "5.3.02",
     "5.3.03",
     "5.3.04",
     "5.3.05"
@@ -26,86 +28,133 @@
     },
     {
       "annotations": {
-        "confidence": "medium",
-        "status": "DRAFT",
-        "verifiedAt": null,
-        "verifiedBy": "none"
+        "status": "DRAFT"
       },
-      "includeDescriptor": false
+      "includeDescriptor": true
     }
   ],
-  "entries": {
-    "cubism.editor-command.external-app.companion": [
-      {
-        "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 0
-      }
-    ],
-    "cubism.editor-command.external-app.connected": [
-      {
-        "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 0
-      }
-    ],
-    "cubism.editor-command.external-app.get-port": [
-      {
-        "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 0
-      }
-    ],
-    "cubism.editor-command.external-app.get-remote": [
-      {
-        "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 0
-      }
-    ],
-    "cubism.editor-command.external-app.instance": [
-      {
-        "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 0
-      }
-    ],
-    "cubism.editor-command.external-app.manager": [
-      {
-        "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 0
-      }
-    ],
-    "cubism.editor-command.external-app.set-port": [
-      {
-        "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 0
-      }
-    ],
-    "cubism.editor-command.external-app.set-remote": [
-      {
-        "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 0
-      }
-    ],
-    "cubism.editor-command.external-app.start": [
-      {
-        "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 0
-      }
-    ],
-    "cubism.editor-command.external-app.stop": [
-      {
-        "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 0
-      }
-    ]
-  },
   "envelopes": [
     {
-      "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
       "value": {
         "cubismVersion": "${version}",
         "format": "turboism.mapping.pack",
         "schemaVersion": 1,
         "source": "derived-from-verified-record",
         "status": "DRAFT"
-      }
+      },
+      "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-"
+    },
+    {
+      "value": {
+        "schemaVersion": 1,
+        "packId": "${profileId}-integration-external-app",
+        "cubismVersion": "${version}",
+        "status": "DRAFT",
+        "description": "Exact Cubism ${version} external-application WebSocket selector evidence for the typed external-app commands."
+      },
+      "versions": "5.2.03,5.3.02"
     }
-  ]
+  ],
+  "entries": {
+    "cubism.editor-command.external-app.companion": [
+      {
+        "template": 0,
+        "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-"
+      },
+      {
+        "template": 1,
+        "versions": "5.2.03,5.3.02"
+      }
+    ],
+    "cubism.editor-command.external-app.connected": [
+      {
+        "template": 0,
+        "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-"
+      },
+      {
+        "template": 1,
+        "versions": "5.2.03,5.3.02"
+      }
+    ],
+    "cubism.editor-command.external-app.get-port": [
+      {
+        "template": 0,
+        "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-"
+      },
+      {
+        "template": 1,
+        "versions": "5.2.03,5.3.02"
+      }
+    ],
+    "cubism.editor-command.external-app.get-remote": [
+      {
+        "template": 0,
+        "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-"
+      },
+      {
+        "template": 1,
+        "versions": "5.2.03,5.3.02"
+      }
+    ],
+    "cubism.editor-command.external-app.instance": [
+      {
+        "template": 0,
+        "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-"
+      },
+      {
+        "template": 1,
+        "versions": "5.2.03,5.3.02"
+      }
+    ],
+    "cubism.editor-command.external-app.manager": [
+      {
+        "template": 0,
+        "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-"
+      },
+      {
+        "template": 1,
+        "versions": "5.2.03,5.3.02"
+      }
+    ],
+    "cubism.editor-command.external-app.set-port": [
+      {
+        "template": 0,
+        "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-"
+      },
+      {
+        "template": 1,
+        "versions": "5.2.03,5.3.02"
+      }
+    ],
+    "cubism.editor-command.external-app.set-remote": [
+      {
+        "template": 0,
+        "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-"
+      },
+      {
+        "template": 1,
+        "versions": "5.2.03,5.3.02"
+      }
+    ],
+    "cubism.editor-command.external-app.start": [
+      {
+        "template": 0,
+        "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-"
+      },
+      {
+        "template": 1,
+        "versions": "5.2.03,5.3.02"
+      }
+    ],
+    "cubism.editor-command.external-app.stop": [
+      {
+        "template": 0,
+        "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-"
+      },
+      {
+        "template": 1,
+        "versions": "5.2.03,5.3.02"
+      }
+    ]
+  }
 }

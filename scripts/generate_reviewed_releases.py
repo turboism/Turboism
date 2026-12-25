@@ -31,16 +31,23 @@ RANGE_OUTPUTS = {
 def render(root: Path) -> dict[Path, str]:
     releases = load_releases(root / SOURCE_RELATIVE)
     dependencies = load_dependencies(root / SOURCE_RELATIVE)
-    jogl = dependencies['CUBISM_5_3_03_JOGL']
-    jogl_size = format(jogl.size, ',').replace(',', '_')
-    dependencies_block = (
-        '    /**\n'
-        '     * Bundled JOGL dependency examined for the opt-in 5.3.03 uniform-location hook.\n'
-        '     * This is not an Editor artifact and is deliberately excluded from {@link #all()}.\n'
-        '     */\n'
-        '    public static final HostArtifactDigest CUBISM_5_3_03_JOGL =\n'
-        f'            new HostArtifactDigest({jogl_size}L, "{jogl.sha256}");'
-    )
+    dependency_blocks = []
+    jogl_symbols = []
+    for key, dep in dependencies.items():
+        dep_size = format(dep.size, ',').replace(',', '_')
+        dependency_blocks.append(
+            f'    /**\n'
+            f'     * Bundled {{@code {dep.version}}} dependency pinned in reviewed-releases.json ({key}).\n'
+            f'     * This is not an Editor artifact and is deliberately excluded from {{@link #all()}}.\n'
+            f'     */\n'
+            f'    public static final HostArtifactDigest {key} =\n'
+            f'            new HostArtifactDigest({dep_size}L, "{dep.sha256}");'
+        )
+        if dep.version == 'jogl-all.jar':
+            jogl_symbols.append(key)
+    if not jogl_symbols:
+        raise ValueError('reviewed-releases.json dependencies must declare at least one jogl-all.jar artifact')
+    dependencies_block = '\n\n'.join(dependency_blocks)
     symbols = ['CUBISM_' + r['version'].replace('.', '_') for r in releases]
     constants = []
     for r, symbol in zip(releases, symbols):
@@ -52,9 +59,15 @@ def render(root: Path) -> dict[Path, str]:
         constants.append(f'    /** Exact reviewed Cubism Editor {r["version"]} application artifact. */\n'
                          f'    public static final HostArtifactDigest {symbol} =\n'
                          f'            new HostArtifactDigest({size}L, "{a["sha256"]}");')
+    jogl_artifact_set = (
+        f'Set.of({", ".join(jogl_symbols)});'
+        if len(jogl_symbols) <= 1
+        else 'Set.of(\n' + ',\n'.join('            ' + s for s in jogl_symbols) + ');'
+    )
     replacements = {
         '@@CONSTANTS@@': '\n\n'.join(constants),
         '@@DEPENDENCIES@@': dependencies_block,
+        '@@JOGL_ARTIFACT_SET@@': jogl_artifact_set,
         '@@VERSIONS@@': ',\n'.join('            ' + s + '_VERSION' for s in symbols),
         '@@ARTIFACTS@@': ',\n'.join('                ' + s for s in symbols),
         '@@LOOKUP@@': '\n'.join(f'        if ({s}.equals(artifact)) {{\n'

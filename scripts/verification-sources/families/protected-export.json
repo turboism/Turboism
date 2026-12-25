@@ -13,5 +13,19 @@
   },
   "vocabulary": {
     "admissionEqualsUse": false
+  },
+  "featureGates": {
+    "cubism.protected-export.model-source.contain-multiply-color": "multiply-color",
+    "cubism.protected-export.model-source.contain-screen-color": "screen-color",
+    "cubism.protected-export.model-source.contain-morph-target": "morph-target",
+    "cubism.protected-export.model-source.contain-morph-target-enhancement": "morph-target-enhancement",
+    "cubism.protected-export.model-source.contain-advanced-blend": "advanced-blend",
+    "cubism.protected-export.model-source.contain-art-path": "art-path",
+    "cubism.protected-export.model-source.contain-alias": "alias",
+    "cubism.protected-export.model-source.contain-invert-clipping": "invert-clipping",
+    "cubism.protected-export.model-source.contain-quad-transform": "quad-transform",
+    "cubism.protected-export.model-source.contain-offscreen-rendering": "offscreen-rendering",
+    "cubism.protected-export.model-source.contain-motion-sync": "motion-sync",
+    "cubism.protected-export.model-source.contain-motion-sync-correction": "motion-sync-correction"
   }
 }

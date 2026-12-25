@@ -198,7 +198,7 @@ final class EditorModelRuntimeScope {
     private EditorModelRuntimeScope() {}
 
     static PinnedVerifiedResolverWorkflow.RuntimeScope runtimeScopeFor(final HostArtifactDigest artifact) {
-        return ReviewedHostArtifacts.CUBISM_5_3_03.equals(artifact) ? cubism5303RuntimeScope() : null;
+        return ValidationLanesVerificationManifest.admitsRuntimeScope(artifact) ? cubism5303RuntimeScope() : null;
     }
 
     static PinnedVerifiedResolverWorkflow.RuntimeScope cubism5303RuntimeScope() {

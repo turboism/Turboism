@@ -1,0 +1,116 @@
+{
+  "family": "startup-suppression",
+  "releases": [
+    "5.0.00",
+    "5.0.01",
+    "5.0.02",
+    "5.0.03",
+    "5.0.04",
+    "5.0.05",
+    "5.0.06",
+    "5.1.00",
+    "5.1.01",
+    "5.1.02",
+    "5.1.03",
+    "5.2.00",
+    "5.2.01",
+    "5.2.02",
+    "5.2.03",
+    "5.3.00",
+    "5.3.01",
+    "5.3.02",
+    "5.3.03",
+    "5.3.04",
+    "5.3.05"
+  ],
+  "templates": [
+    {
+      "annotations": {
+        "confidence": "high",
+        "intermediary": "",
+        "owner": "startup-suppression-hook",
+        "source": "exact-public-classfile-observation",
+        "stability": "experimental",
+        "status": "DRAFT",
+        "verifiedAt": null,
+        "verifiedBy": "none"
+      },
+      "includeDescriptor": false
+    },
+    {
+      "annotations": {
+        "confidence": "high",
+        "intermediary": "",
+        "owner": "startup-suppression-hook",
+        "source": "exact-public-classfile-observation",
+        "stability": "experimental",
+        "status": "DRAFT",
+        "verifiedAt": null,
+        "verifiedBy": "none"
+      },
+      "includeDescriptor": true
+    }
+  ],
+  "envelopes": [
+    {
+      "value": {
+        "format": "turboism.mapping.pack",
+        "schemaVersion": 1,
+        "status": "DRAFT",
+        "source": "jar-metadata-probe",
+        "cubismVersion": "${version}",
+        "metadata": {
+          "validationNotes": "Exact metadata inventory for adapter.cubism.startup-suppression, taken verbatim from the premain transformer contract: the startup entry, the splash factory, and the update-check / information call targets the suppression rewrites. Every selector verified VERIFIED_STATIC against the exact artifact. Pack remains DRAFT; only its hash-anchored record is VERIFIED_STATIC.",
+          "inventoryRef": "${inventoryRef}",
+          "artifactName": "${artifactName}",
+          "artifactSize": "${artifactSize}",
+          "artifactSha256": "${artifactSha256}",
+          "profileId": "${profileId}",
+          "verificationId": "${verificationId}",
+          "selectorCount": "${selectorCount}",
+          "capabilityCount": "${capabilityCount}",
+          "capabilityIds": "${capabilityIds}"
+        }
+      },
+      "versions": "5.0.00-"
+    }
+  ],
+  "entries": {
+    "cubism.startup-suppression.app-controller.class": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.startup-suppression.app-controller.show-information": [
+      {
+        "template": 1,
+        "versions": "5.1.00-"
+      }
+    ],
+    "cubism.startup-suppression.app-controller.update-check": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.startup-suppression.app.class": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.startup-suppression.app.splash-factory": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.startup-suppression.app.startup": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ]
+  }
+}

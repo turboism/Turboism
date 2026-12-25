@@ -1,0 +1,628 @@
+{
+  "family": "core-model-read",
+  "releases": [
+    "5.0.00",
+    "5.0.01",
+    "5.0.02",
+    "5.0.03",
+    "5.0.04",
+    "5.0.05",
+    "5.0.06",
+    "5.1.00",
+    "5.1.01",
+    "5.1.02",
+    "5.1.03",
+    "5.2.00",
+    "5.2.01",
+    "5.2.02",
+    "5.2.03",
+    "5.3.00",
+    "5.3.01",
+    "5.3.02",
+    "5.3.03",
+    "5.3.04",
+    "5.3.05"
+  ],
+  "templates": [
+    {
+      "annotations": {
+        "confidence": "high",
+        "owner": "core-model-read",
+        "source": "exact-public-classfile-observation",
+        "stability": "experimental",
+        "status": "DRAFT",
+        "verifiedAt": null,
+        "verifiedBy": "none"
+      },
+      "includeDescriptor": false
+    },
+    {
+      "annotations": {
+        "confidence": "high",
+        "intermediary": "",
+        "owner": "core-model-read",
+        "source": "exact-public-classfile-observation",
+        "stability": "experimental",
+        "status": "DRAFT",
+        "verifiedAt": null,
+        "verifiedBy": "none"
+      },
+      "includeDescriptor": true
+    }
+  ],
+  "envelopes": [
+    {
+      "value": {
+        "format": "turboism.mapping.pack",
+        "schemaVersion": 1,
+        "status": "DRAFT",
+        "source": "exact-public-classfile-observation",
+        "cubismVersion": "${version}",
+        "metadata": {
+          "inventoryRef": "compatibility/cubism/core-api/observed/cubism-core-${version}.json",
+          "artifactSha256": "${artifactSha256}",
+          "validationNotes": "Exact 62-selector legacy Core observation. Production owned-MOC basic families and lifecycle only; no complete borrowed geometry authorization. Native${version} observed in finalized${version} preflight.",
+          "artifactName": "${artifactName}",
+          "artifactSize": "${artifactSize}",
+          "profileId": "${profileId}",
+          "verificationId": "${verificationId}",
+          "selectorCount": "${selectorCount}",
+          "capabilityCount": "${capabilityCount}",
+          "capabilityIds": [
+            "cubism.core.owned-moc.read"
+          ]
+        }
+      },
+      "versions": "5.0.00-5.1.02"
+    },
+    {
+      "value": {
+        "format": "turboism.mapping.pack",
+        "schemaVersion": 1,
+        "status": "DRAFT",
+        "source": "exact-public-classfile-observation",
+        "cubismVersion": "${version}",
+        "metadata": {
+          "inventoryRef": "compatibility/cubism/core-api/observed/cubism-core-${version}.json",
+          "artifactSha256": "${artifactSha256}",
+          "validationNotes": "Exact 62-selector legacy Core observation. Production owned-MOC basic families and lifecycle only; no complete borrowed geometry authorization. Native5.0.0 observed in finalized${version} preflight.",
+          "artifactName": "${artifactName}",
+          "artifactSize": "${artifactSize}",
+          "profileId": "${profileId}",
+          "verificationId": "${verificationId}",
+          "selectorCount": "${selectorCount}",
+          "capabilityCount": "${capabilityCount}",
+          "capabilityIds": [
+            "cubism.core.owned-moc.read"
+          ]
+        }
+      },
+      "versions": "5.1.03"
+    },
+    {
+      "value": {
+        "format": "turboism.mapping.pack",
+        "schemaVersion": 1,
+        "status": "DRAFT",
+        "source": "exact-public-classfile-observation",
+        "cubismVersion": "${version}",
+        "metadata": {
+          "inventoryRef": "compatibility/cubism/core-api/observed/cubism-core-${version}.json",
+          "artifactSha256": "${artifactSha256}",
+          "validationNotes": "Complete public Core structural read selectors derived from exact class-file observations. DRAFT mapping data; production authorization comes only from separate digest-pinned static records.",
+          "artifactName": "${artifactName}",
+          "artifactSize": "${artifactSize}",
+          "profileId": "${profileId}",
+          "verificationId": "${verificationId}",
+          "selectorCount": "${selectorCount}",
+          "capabilityCount": "${capabilityCount}",
+          "capabilityIds": [
+            "cubism.core.owned-moc.read",
+            "cubism.geometry.read"
+          ]
+        }
+      },
+      "versions": "5.2.00-"
+    }
+  ],
+  "entries": {
+    "cubism.core.canvas-info.class": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.core.canvas-info.origin-in-pixels": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.core.canvas-info.pixels-per-unit": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.core.canvas-info.size-in-pixels": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.core.deformers.class": [
+      {
+        "template": 0,
+        "versions": "5.2.00-"
+      }
+    ],
+    "cubism.core.deformers.count": [
+      {
+        "template": 1,
+        "versions": "5.2.00-"
+      }
+    ],
+    "cubism.core.deformers.ids": [
+      {
+        "template": 1,
+        "versions": "5.2.00-"
+      }
+    ],
+    "cubism.core.deformers.parameter-counts": [
+      {
+        "template": 1,
+        "versions": "5.2.00-"
+      }
+    ],
+    "cubism.core.deformers.parameters": [
+      {
+        "template": 1,
+        "versions": "5.2.00-"
+      }
+    ],
+    "cubism.core.deformers.parent-deformer-indices": [
+      {
+        "template": 1,
+        "versions": "5.2.00-"
+      }
+    ],
+    "cubism.core.drawables.blend-modes": [
+      {
+        "template": 1,
+        "versions": "5.3.00-"
+      }
+    ],
+    "cubism.core.drawables.class": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.core.drawables.constant-flags": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.core.drawables.count": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.core.drawables.draw-orders": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.core.drawables.dynamic-flags": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.core.drawables.ids": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.core.drawables.index-counts": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.core.drawables.indices": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.core.drawables.mask-counts": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.core.drawables.masks": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.core.drawables.multiply-colors": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.core.drawables.opacities": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.core.drawables.parameter-counts": [
+      {
+        "template": 1,
+        "versions": "5.2.00-"
+      }
+    ],
+    "cubism.core.drawables.parameters": [
+      {
+        "template": 1,
+        "versions": "5.2.00-"
+      }
+    ],
+    "cubism.core.drawables.parent-deformer-indices": [
+      {
+        "template": 1,
+        "versions": "5.2.00-"
+      }
+    ],
+    "cubism.core.drawables.parent-part-indices": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.core.drawables.render-orders": [
+      {
+        "template": 1,
+        "versions": "5.0.00-5.2.03"
+      }
+    ],
+    "cubism.core.drawables.screen-colors": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.core.drawables.texture-indices": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.core.drawables.vertex-counts": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.core.drawables.vertex-positions": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.core.drawables.vertex-uvs": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.core.glues.class": [
+      {
+        "template": 0,
+        "versions": "5.2.00-"
+      }
+    ],
+    "cubism.core.glues.count": [
+      {
+        "template": 1,
+        "versions": "5.2.00-"
+      }
+    ],
+    "cubism.core.glues.drawables-a": [
+      {
+        "template": 1,
+        "versions": "5.2.00-"
+      }
+    ],
+    "cubism.core.glues.drawables-b": [
+      {
+        "template": 1,
+        "versions": "5.2.00-"
+      }
+    ],
+    "cubism.core.glues.ids": [
+      {
+        "template": 1,
+        "versions": "5.2.00-"
+      }
+    ],
+    "cubism.core.glues.parameter-counts": [
+      {
+        "template": 1,
+        "versions": "5.2.00-"
+      }
+    ],
+    "cubism.core.glues.parameters": [
+      {
+        "template": 1,
+        "versions": "5.2.00-"
+      }
+    ],
+    "cubism.core.live2d.class": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.core.live2d.get-latest-moc-version": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.core.live2d.get-moc-version": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.core.live2d.get-version": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.core.live2d.has-moc-consistency": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.core.moc.class": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.core.moc.close": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.core.moc.get-native-handle": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.core.moc.instantiate": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.core.moc.instantiate-model": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.core.model.class": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.core.model.close": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.core.model.get-canvas-info": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.core.model.get-deformers": [
+      {
+        "template": 1,
+        "versions": "5.2.00-"
+      }
+    ],
+    "cubism.core.model.get-drawables": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.core.model.get-glues": [
+      {
+        "template": 1,
+        "versions": "5.2.00-"
+      }
+    ],
+    "cubism.core.model.get-native-handle": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.core.model.get-parameters": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.core.model.get-parts": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.core.model.get-render-orders": [
+      {
+        "template": 1,
+        "versions": "5.3.00-"
+      }
+    ],
+    "cubism.core.model.update": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.core.parameter-type.class": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.core.parameter-type.number": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.core.parameters.class": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.core.parameters.count": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.core.parameters.default-values": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.core.parameters.ids": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.core.parameters.key-counts": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.core.parameters.key-values": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.core.parameters.maximum-values": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.core.parameters.minimum-values": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.core.parameters.repeats": [
+      {
+        "template": 1,
+        "versions": "5.3.00-"
+      }
+    ],
+    "cubism.core.parameters.types": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.core.parameters.values": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.core.parts.class": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.core.parts.count": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.core.parts.ids": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.core.parts.opacities": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.core.parts.parent-part-indices": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.core.version.class": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.core.version.major": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.core.version.minor": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.core.version.patch": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ]
+  }
+}

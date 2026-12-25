@@ -41,24 +41,68 @@ class ProtectedExportHostVocabularyTest {
     }
 
     @Test
-    void theLegacyRosterStaysTheCurrentRosterMinusTheFiveThirdOnlyAliases() {
-        final Set<String> legacy = VerifiedProtectedExportHostOperations.CUBISM_5_2_REQUIRED_ALIASES;
-        final Set<String> legacyMethods = VerifiedProtectedExportHostOperations.cubism52MethodAliasesUsed();
-        final Set<String> legacyClasses = VerifiedProtectedExportHostOperations.cubism52ClassAliasesUsed();
-
-        assertTrue(
-                VerifiedProtectedExportHostOperations.REQUIRED_ALIASES.containsAll(legacy),
-                "the reviewed 5.2.03 roster must stay a subset of the current roster");
-        assertTrue(
-                VerifiedProtectedExportHostOperations.methodAliasesUsed().containsAll(legacyMethods),
-                "the reviewed 5.2.03 method aliases must stay a subset of the current method aliases");
-        assertTrue(
-                VerifiedProtectedExportHostOperations.classAliasesUsed().containsAll(legacyClasses),
-                "the reviewed 5.2.03 class aliases must stay a subset of the current class aliases");
+    void everyReviewedVersionRosterIsDisjointSubsetOfFullRosterWithConsistentFeatureGates() {
         assertEquals(
-                legacy,
-                union(legacyMethods, legacyClasses),
-                "the 5.2.03 roster must be exactly the 5.2.03 method plus class aliases");
+                21,
+                dev.turboism.mapping.verification.ProtectedExportCapabilities.reviewedVersions()
+                        .size(),
+                "all 21 reviewed Cubism versions must be declared in ProtectedExportCapabilities");
+
+        for (String version : dev.turboism.mapping.verification.ProtectedExportCapabilities.reviewedVersions()) {
+            final Set<String> required = VerifiedProtectedExportHostOperations.requiredAliasesFor(version);
+            final Set<String> methods = VerifiedProtectedExportHostOperations.methodAliasesUsedFor(version);
+            final Set<String> classes = VerifiedProtectedExportHostOperations.classAliasesUsedFor(version);
+            final var gates = VerifiedProtectedExportHostOperations.featureGatesFor(version);
+
+            assertTrue(
+                    VerifiedProtectedExportHostOperations.REQUIRED_ALIASES.containsAll(required),
+                    version + " roster must stay a subset of the full roster");
+            assertTrue(
+                    VerifiedProtectedExportHostOperations.methodAliasesUsed().containsAll(methods),
+                    version + " method aliases must stay a subset of the full method aliases");
+            assertTrue(
+                    VerifiedProtectedExportHostOperations.classAliasesUsed().containsAll(classes),
+                    version + " class aliases must stay a subset of the full class aliases");
+            assertEquals(
+                    required,
+                    union(methods, classes),
+                    version + " roster must be exactly its method plus class aliases");
+            assertTrue(Collections.disjoint(methods, classes), version + " method and class aliases must be disjoint");
+            assertTrue(
+                    required.containsAll(gates.keySet()),
+                    version + " feature gates must all be present in its required aliases");
+        }
+
+        // Exact profile sizes across the 3 reviewed release lines:
+        assertEquals(
+                205,
+                VerifiedProtectedExportHostOperations.requiredAliasesFor("5.0.00")
+                        .size());
+        assertEquals(
+                8,
+                VerifiedProtectedExportHostOperations.featureGatesFor("5.0.00").size());
+        assertEquals(
+                207,
+                VerifiedProtectedExportHostOperations.requiredAliasesFor("5.2.03")
+                        .size());
+        assertEquals(
+                9,
+                VerifiedProtectedExportHostOperations.featureGatesFor("5.2.03").size());
+        assertEquals(
+                223,
+                VerifiedProtectedExportHostOperations.requiredAliasesFor("5.3.03")
+                        .size());
+        assertEquals(
+                12,
+                VerifiedProtectedExportHostOperations.featureGatesFor("5.3.03").size());
+
+        // Unreviewed versions fail closed with empty rosters and gates:
+        assertTrue(VerifiedProtectedExportHostOperations.requiredAliasesFor("5.9.99")
+                .isEmpty());
+        assertTrue(
+                VerifiedProtectedExportHostOperations.featureGatesFor("5.9.99").isEmpty());
+        assertTrue(
+                VerifiedProtectedExportHostOperations.requiredAliasesFor(null).isEmpty());
     }
 
     @Test

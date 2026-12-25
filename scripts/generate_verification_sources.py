@@ -70,6 +70,12 @@ GENERATED_TARGETS = re.compile(
 ALIAS_VOCABULARY_TARGET = re.compile(
     r"^" + VERIFICATION_PACKAGE + r"/([A-Z][A-Za-z0-9]*Aliases)\.java$"
 )
+PROTECTED_EXPORT_CAPABILITIES_TARGET = (
+    f"{VERIFICATION_PACKAGE}/ProtectedExportCapabilities.java"
+)
+VALIDATION_LANES_MANIFEST_TARGET = (
+    f"{VERIFICATION_PACKAGE}/ValidationLanesVerificationManifest.java"
+)
 # Palantir format wraps long declarations instead of running past the column limit; the generated
 # vocabulary keeps the same shape so a reader cannot tell generated from formatted source.
 MAX_LINE_LENGTH = 120
@@ -612,6 +618,277 @@ def render_alias_vocabularies(families: list[dict], records: dict[str, dict]) ->
     return rendered
 
 
+def _render_string_set(items: list[str], indent: str = "                    ") -> str:
+    if not items:
+        return "Set.of()"
+    lines = ["Set.of("]
+    for idx, item in enumerate(items):
+        suffix = ")" if idx == len(items) - 1 else ","
+        lines.append(f"{indent}{json.dumps(item)}{suffix}")
+    return "\n".join(lines)
+
+
+def _render_feature_gate_map(gates: list[tuple[str, str]]) -> str:
+    if not gates:
+        return "Map.of()"
+    lines = ["orderedMap("]
+    for idx, (alias, token) in enumerate(gates):
+        suffix = ")" if idx == len(gates) - 1 else ","
+        lines.append(
+            f"                    Map.entry({json.dumps(alias)}, {json.dumps(token)}){suffix}"
+        )
+    return "\n".join(lines)
+
+
+def render_protected_export_capabilities(
+    families: list[dict], records: dict[str, dict]
+) -> dict[str, str]:
+    """Renders ``ProtectedExportCapabilities.java`` from the protected-export family and records."""
+    family = next((f for f in families if f.get("family") == "protected-export"), None)
+    if family is None:
+        return {}
+    feature_gates_raw = family.get("featureGates")
+    if not isinstance(feature_gates_raw, dict) or not feature_gates_raw:
+        raise GenerationError(
+            f"{family['path']}: protected-export family must declare non-empty 'featureGates'"
+        )
+    feature_gate_order: list[tuple[str, str]] = [
+        (str(k), str(v)) for k, v in feature_gates_raw.items()
+    ]
+
+    all_class_aliases: set[str] = set()
+    all_method_aliases: set[str] = set()
+    profiles_by_key: dict[tuple[frozenset[str], frozenset[str]], int] = {}
+    profiles: list[tuple[list[str], list[str], list[tuple[str, str]]]] = []
+    version_to_profile: list[tuple[str, int]] = []
+
+    for rec_name in family["records"]:
+        if rec_name not in records:
+            raise GenerationError(
+                f"{family['path']}: protected-export capabilities bind missing record {rec_name}"
+            )
+        doc = records[rec_name]["document"]
+        version = doc.get("cubismVersion")
+        if not isinstance(version, str) or not version:
+            raise GenerationError(f"{rec_name}: missing cubismVersion")
+        selectors = doc.get("selectors") or []
+        cls_set = frozenset(
+            s["alias"] for s in selectors if s.get("kind") == "class" and s.get("alias")
+        )
+        meth_set = frozenset(
+            s["alias"] for s in selectors if s.get("kind") != "class" and s.get("alias")
+        )
+        all_class_aliases |= cls_set
+        all_method_aliases |= meth_set
+        key = (cls_set, meth_set)
+        if key not in profiles_by_key:
+            profile_idx = len(profiles)
+            profiles_by_key[key] = profile_idx
+            required_union = cls_set | meth_set
+            gates = [
+                (alias, token)
+                for alias, token in feature_gate_order
+                if alias in required_union
+            ]
+            profiles.append((sorted(cls_set), sorted(meth_set), gates))
+        version_to_profile.append((version, profiles_by_key[key]))
+
+    all_required = sorted(all_class_aliases | all_method_aliases)
+    missing_gate_aliases = [
+        alias for alias, _ in feature_gate_order if alias not in all_method_aliases
+    ]
+    if missing_gate_aliases:
+        raise GenerationError(
+            f"{family['path']}: featureGates reference aliases absent from records: {missing_gate_aliases}"
+        )
+
+    lines = [
+        "package dev.turboism.mapping.verification;",
+        "",
+        "import java.util.Collections;",
+        "import java.util.LinkedHashMap;",
+        "import java.util.Map;",
+        "import java.util.Set;",
+        "",
+        "/**",
+        " * Declarative protected-export capability sets and feature gates generated from",
+        " * {@code scripts/verification-sources/families/protected-export.json} and the",
+        " * reviewed protected-export verification records.",
+        " */",
+        "public final class ProtectedExportCapabilities {",
+        "",
+        "    private record CapabilityProfile(",
+        "            Set<String> classAliases,",
+        "            Set<String> methodAliases,",
+        "            Set<String> requiredAliases,",
+        "            Map<String, String> featureGates) {}",
+        "",
+        "    private static final Set<String> ALL_CLASS_ALIASES =",
+        f"            {_render_string_set(sorted(all_class_aliases))};",
+        "",
+        "    private static final Set<String> ALL_METHOD_ALIASES =",
+        f"            {_render_string_set(sorted(all_method_aliases))};",
+        "",
+        "    private static final Set<String> ALL_REQUIRED_ALIASES =",
+        f"            {_render_string_set(all_required)};",
+        "",
+        "    private static final Map<String, String> ALL_FEATURE_GATES =",
+        f"            {_render_feature_gate_map(feature_gate_order)};",
+    ]
+
+    for idx, (cls_list, meth_list, gates) in enumerate(profiles):
+        req_list = sorted(set(cls_list) | set(meth_list))
+        lines.extend([
+            "",
+            f"    private static final CapabilityProfile PROFILE_{idx} = new CapabilityProfile(",
+            f"            {_render_string_set(cls_list)},",
+            f"            {_render_string_set(meth_list)},",
+            f"            {_render_string_set(req_list)},",
+            f"            {_render_feature_gate_map(gates)});",
+        ])
+
+    lines.extend([
+        "",
+        "    private static final Map<String, CapabilityProfile> BY_VERSION = Map.ofEntries(",
+    ])
+    for idx, (version, profile_idx) in enumerate(version_to_profile):
+        suffix = ");" if idx == len(version_to_profile) - 1 else ","
+        lines.append(
+            f"            Map.entry({json.dumps(version)}, PROFILE_{profile_idx}){suffix}"
+        )
+
+    lines.extend([
+        "",
+        "    private ProtectedExportCapabilities() {}",
+        "",
+        "    /** Every class alias across all reviewed protected-export records. */",
+        "    public static Set<String> allClassAliases() {",
+        "        return ALL_CLASS_ALIASES;",
+        "    }",
+        "",
+        "    /** Every non-class alias across all reviewed protected-export records. */",
+        "    public static Set<String> allMethodAliases() {",
+        "        return ALL_METHOD_ALIASES;",
+        "    }",
+        "",
+        "    /** Every alias across all reviewed protected-export records. */",
+        "    public static Set<String> allRequiredAliases() {",
+        "        return ALL_REQUIRED_ALIASES;",
+        "    }",
+        "",
+        "    /** Full ordered map of protected-export feature gate aliases to stable feature tokens. */",
+        "    public static Map<String, String> allFeatureGates() {",
+        "        return ALL_FEATURE_GATES;",
+        "    }",
+        "",
+        "    /** Reviewed Cubism versions covered by the protected-export capability manifest. */",
+        "    public static Set<String> reviewedVersions() {",
+        "        return BY_VERSION.keySet();",
+        "    }",
+        "",
+        "    /** Exact class aliases admitted for {@code cubismVersion}, or empty if unreviewed. */",
+        "    public static Set<String> classAliases(final String cubismVersion) {",
+        "        final CapabilityProfile profile = cubismVersion == null ? null : BY_VERSION.get(cubismVersion);",
+        "        return profile == null ? Set.of() : profile.classAliases();",
+        "    }",
+        "",
+        "    /** Exact non-class aliases admitted for {@code cubismVersion}, or empty if unreviewed. */",
+        "    public static Set<String> methodAliases(final String cubismVersion) {",
+        "        final CapabilityProfile profile = cubismVersion == null ? null : BY_VERSION.get(cubismVersion);",
+        "        return profile == null ? Set.of() : profile.methodAliases();",
+        "    }",
+        "",
+        "    /** Exact required aliases admitted for {@code cubismVersion}, or empty if unreviewed. */",
+        "    public static Set<String> requiredAliases(final String cubismVersion) {",
+        "        final CapabilityProfile profile = cubismVersion == null ? null : BY_VERSION.get(cubismVersion);",
+        "        return profile == null ? Set.of() : profile.requiredAliases();",
+        "    }",
+        "",
+        "    /** Ordered feature-gate map admitted for {@code cubismVersion}, or empty if unreviewed. */",
+        "    public static Map<String, String> featureGates(final String cubismVersion) {",
+        "        final CapabilityProfile profile = cubismVersion == null ? null : BY_VERSION.get(cubismVersion);",
+        "        return profile == null ? Map.of() : profile.featureGates();",
+        "    }",
+        "",
+        "    @SafeVarargs",
+        "    private static Map<String, String> orderedMap(final Map.Entry<String, String>... entries) {",
+        "        final Map<String, String> map = new LinkedHashMap<>();",
+        "        for (Map.Entry<String, String> entry : entries) {",
+        "            map.put(entry.getKey(), entry.getValue());",
+        "        }",
+        "        return Collections.unmodifiableMap(map);",
+        "    }",
+        "}",
+        "",
+    ])
+    return {PROTECTED_EXPORT_CAPABILITIES_TARGET: "\n".join(lines)}
+
+
+def render_validation_lanes_manifest(
+    root: Path, families: list[dict]
+) -> dict[str, str]:
+    """Renders ``ValidationLanesVerificationManifest.java`` from validation-lanes.json."""
+    family = next((f for f in families if f.get("family") == "validation-lanes"), None)
+    if family is None:
+        return {}
+    versions = family.get("runtimeScopeVersions")
+    if versions is None:
+        return {}
+    if not isinstance(versions, list) or not all(isinstance(v, str) for v in versions):
+        raise GenerationError(
+            f"{family['path']}: 'runtimeScopeVersions' must be a list of version strings"
+        )
+    releases_path = root / "compatibility/cubism/reviewed-releases.json"
+    if releases_path.is_file():
+        releases_doc = read_json(releases_path)
+        admitted = {r["version"] for r in releases_doc.get("releases", [])}
+        unknown = [v for v in versions if v not in admitted]
+        if unknown:
+            raise GenerationError(
+                f"{family['path']}: runtimeScopeVersions contains unadmitted versions: {unknown}"
+            )
+    version_literals = ", ".join(json.dumps(v) for v in versions)
+    artifact_refs = ", ".join(
+        f"ReviewedHostArtifacts.CUBISM_{v.replace('.', '_')}" for v in versions
+    )
+    content = f"""package dev.turboism.mapping.verification;
+
+import java.util.Set;
+
+/**
+ * Declarative runtime-scope admission manifest generated from
+ * {{@code scripts/verification-sources/families/validation-lanes.json}}.
+ */
+public final class ValidationLanesVerificationManifest {{
+
+    /** Reviewed Cubism host versions admitted to the editor-model runtime validation scope. */
+    public static final Set<String> RUNTIME_SCOPE_VERSIONS = Set.of({version_literals});
+
+    private static final Set<HostArtifactDigest> RUNTIME_SCOPE_ARTIFACTS =
+            Set.of({artifact_refs});
+
+    private ValidationLanesVerificationManifest() {{}}
+
+    /**
+     * Returns whether {{@code artifact}} is admitted to the declarative editor-model runtime
+     * validation scope.
+     */
+    public static boolean admitsRuntimeScope(final HostArtifactDigest artifact) {{
+        return artifact != null && RUNTIME_SCOPE_ARTIFACTS.contains(artifact);
+    }}
+
+    /**
+     * Returns whether {{@code cubismVersion}} is declared in {{@code validation-lanes.json}}
+     * {{@code runtimeScopeVersions}}.
+     */
+    public static boolean admitsRuntimeScopeVersion(final String cubismVersion) {{
+        return cubismVersion != null && RUNTIME_SCOPE_VERSIONS.contains(cubismVersion);
+    }}
+}}
+"""
+    return {VALIDATION_LANES_MANIFEST_TARGET: content}
+
+
 def render_all(root: Path) -> dict[str, str]:
     """Renders and validates every declared target; returns relpath -> text."""
     records = load_records(root)
@@ -635,6 +912,8 @@ def render_all(root: Path) -> dict[str, str]:
         raise GenerationError("; ".join(violations))
     rendered.update(render_alias_vocabularies(families, records))
     rendered.update(render_model_update_targets(root))
+    rendered.update(render_protected_export_capabilities(families, records))
+    rendered.update(render_validation_lanes_manifest(root, families))
     return rendered
 
 
@@ -649,6 +928,7 @@ def checked_in_targets(root: Path) -> set[str]:
             GENERATED_TARGETS.match(relative)
             or ALIAS_VOCABULARY_TARGET.match(relative)
             or relative == MODEL_UPDATE_TARGET
+            or relative == PROTECTED_EXPORT_CAPABILITIES_TARGET
         ):
             found.add(relative)
     return found

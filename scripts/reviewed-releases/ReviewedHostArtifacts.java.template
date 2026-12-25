@@ -19,6 +19,28 @@ public final class ReviewedHostArtifacts {
 
 @@DEPENDENCIES@@
 
+    private static final Set<HostArtifactDigest> REVIEWED_JOGL_ARTIFACT_SET = @@JOGL_ARTIFACT_SET@@
+
+    /**
+     * Returns every reviewed bundled JOGL dependency artifact.
+     *
+     * @return the immutable set of reviewed JOGL artifact digests
+     */
+    public static Set<HostArtifactDigest> reviewedJoglArtifacts() {
+        return REVIEWED_JOGL_ARTIFACT_SET;
+    }
+
+    /**
+     * Returns whether an observed bundled JOGL artifact matches a reviewed JOGL dependency pin.
+     *
+     * @param artifact the observed JOGL artifact identity
+     * @return {@code true} only on an exact size and SHA-256 match against a reviewed JOGL pin
+     * @throws NullPointerException when {@code artifact} is null
+     */
+    public static boolean isReviewedJogl(final HostArtifactDigest artifact) {
+        return REVIEWED_JOGL_ARTIFACT_SET.contains(Objects.requireNonNull(artifact, "artifact"));
+    }
+
     private static final Set<String> REVIEWED_CUBISM_VERSION_SET = Set.of(
 @@VERSIONS@@);
 

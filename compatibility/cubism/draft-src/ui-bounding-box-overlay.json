@@ -15,8 +15,10 @@
     "5.2.00",
     "5.2.01",
     "5.2.02",
+    "5.2.03",
     "5.3.00",
     "5.3.01",
+    "5.3.02",
     "5.3.03",
     "5.3.04",
     "5.3.05"
@@ -30,85 +32,16 @@
         "verifiedBy": "none"
       },
       "includeDescriptor": true
+    },
+    {
+      "annotations": {
+        "status": "DRAFT"
+      },
+      "includeDescriptor": true
     }
   ],
-  "entries": {
-    "cubism.ui-bounding-box-overlay.bounding-box.setup-button": [
-      {
-        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 0
-      }
-    ],
-    "cubism.ui-bounding-box-overlay.bounding-box.update": [
-      {
-        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 0
-      }
-    ],
-    "cubism.ui-bounding-box-overlay.button.create": [
-      {
-        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 0
-      }
-    ],
-    "cubism.ui-bounding-box-overlay.button.set-enabled": [
-      {
-        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 0
-      }
-    ],
-    "cubism.ui-bounding-box-overlay.entities.remove": [
-      {
-        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 0
-      }
-    ],
-    "cubism.ui-bounding-box-overlay.entity.children": [
-      {
-        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 0
-      }
-    ],
-    "cubism.ui-bounding-box-overlay.icon-set.create": [
-      {
-        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 0
-      }
-    ],
-    "cubism.ui-bounding-box-overlay.scene.component-objects": [
-      {
-        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 0
-      }
-    ],
-    "cubism.ui-bounding-box-overlay.scene.remove-volatile": [
-      {
-        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 0
-      }
-    ],
-    "cubism.ui-bounding-box-overlay.vector.plus": [
-      {
-        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 0
-      }
-    ],
-    "cubism.ui-bounding-box-overlay.vector.times": [
-      {
-        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 0
-      }
-    ],
-    "cubism.ui-bounding-box-overlay.writable-image.create": [
-      {
-        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 0
-      }
-    ]
-  },
   "envelopes": [
     {
-      "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
       "value": {
         "cubismVersion": "${version}",
         "format": "turboism.mapping.pack",
@@ -128,7 +61,163 @@
         "schemaVersion": 1,
         "source": "derived-from-verified-record",
         "status": "DRAFT"
-      }
+      },
+      "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.04-"
+    },
+    {
+      "value": {
+        "schemaVersion": 1,
+        "packId": "${profileId}-ui-bounding-box-overlay",
+        "cubismVersion": "${version}",
+        "status": "DRAFT",
+        "description": "Exact Cubism ${version} red-box overlay native setup and cleanup selector evidence."
+      },
+      "versions": "5.2.03,5.3.02"
+    },
+    {
+      "value": {
+        "cubismVersion": "${version}",
+        "format": "turboism.mapping.pack",
+        "metadata": {
+          "artifactName": "${artifactName}",
+          "artifactSha256": "${artifactSha256}",
+          "artifactSize": "${artifactSize}",
+          "capabilityCount": "${capabilityCount}",
+          "capabilityIds": "${capabilityIds}",
+          "confidenceBasis": "Medium-confidence draft projection of matching static selectors; no real-host verification is claimed.",
+          "description": "Exact Cubism ${version} red-box overlay native setup and cleanup selector evidence.",
+          "inventoryRef": "${inventoryRef}",
+          "profileId": "${profileId}",
+          "selectorCount": "${selectorCount}",
+          "verificationId": "${verificationId}"
+        },
+        "schemaVersion": 1,
+        "source": "derived-from-verified-record",
+        "status": "DRAFT"
+      },
+      "versions": "5.3.03"
     }
-  ]
+  ],
+  "entries": {
+    "cubism.ui-bounding-box-overlay.bounding-box.setup-button": [
+      {
+        "template": 0,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-"
+      },
+      {
+        "template": 1,
+        "versions": "5.2.03,5.3.02"
+      }
+    ],
+    "cubism.ui-bounding-box-overlay.bounding-box.update": [
+      {
+        "template": 0,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-"
+      },
+      {
+        "template": 1,
+        "versions": "5.2.03,5.3.02"
+      }
+    ],
+    "cubism.ui-bounding-box-overlay.button.create": [
+      {
+        "template": 0,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-"
+      },
+      {
+        "template": 1,
+        "versions": "5.2.03,5.3.02"
+      }
+    ],
+    "cubism.ui-bounding-box-overlay.button.set-enabled": [
+      {
+        "template": 0,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-"
+      },
+      {
+        "template": 1,
+        "versions": "5.2.03,5.3.02"
+      }
+    ],
+    "cubism.ui-bounding-box-overlay.entities.remove": [
+      {
+        "template": 0,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-"
+      },
+      {
+        "template": 1,
+        "versions": "5.2.03,5.3.02"
+      }
+    ],
+    "cubism.ui-bounding-box-overlay.entity.children": [
+      {
+        "template": 0,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-"
+      },
+      {
+        "template": 1,
+        "versions": "5.2.03,5.3.02"
+      }
+    ],
+    "cubism.ui-bounding-box-overlay.icon-set.create": [
+      {
+        "template": 0,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-"
+      },
+      {
+        "template": 1,
+        "versions": "5.2.03,5.3.02"
+      }
+    ],
+    "cubism.ui-bounding-box-overlay.scene.component-objects": [
+      {
+        "template": 0,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-"
+      },
+      {
+        "template": 1,
+        "versions": "5.2.03,5.3.02"
+      }
+    ],
+    "cubism.ui-bounding-box-overlay.scene.remove-volatile": [
+      {
+        "template": 0,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-"
+      },
+      {
+        "template": 1,
+        "versions": "5.2.03,5.3.02"
+      }
+    ],
+    "cubism.ui-bounding-box-overlay.vector.plus": [
+      {
+        "template": 0,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-"
+      },
+      {
+        "template": 1,
+        "versions": "5.2.03,5.3.02"
+      }
+    ],
+    "cubism.ui-bounding-box-overlay.vector.times": [
+      {
+        "template": 0,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-"
+      },
+      {
+        "template": 1,
+        "versions": "5.2.03,5.3.02"
+      }
+    ],
+    "cubism.ui-bounding-box-overlay.writable-image.create": [
+      {
+        "template": 0,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-"
+      },
+      {
+        "template": 1,
+        "versions": "5.2.03,5.3.02"
+      }
+    ]
+  }
 }

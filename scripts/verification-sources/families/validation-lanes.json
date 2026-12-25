@@ -5,6 +5,7 @@
   "records": [ ],
   "packs": [ ],
   "extraLiterals": [ "5.3.03" ],
+  "runtimeScopeVersions": [ "5.3.03" ],
   "coverageSources": [ ],
   "coverage": false
 }

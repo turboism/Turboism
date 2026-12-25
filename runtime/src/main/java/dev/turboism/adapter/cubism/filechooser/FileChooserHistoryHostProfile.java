@@ -4,6 +4,7 @@ import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol
 
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.internal.Requirements;
+import dev.turboism.mapping.verification.FileChooserHistoryVerificationManifest;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.util.LinkedHashSet;
@@ -15,12 +16,11 @@ import java.util.Set;
 /**
  * Exact reviewed file-chooser selectors for supported Cubism Editor artifacts.
  *
- * <p>The selectors are frozen from the reviewed legacy behavior
- * ({@code FileChooserHistoryHostAdapter}): the save-dialog methods and the
- * export-context classes used for stack-trace detection. The mapping-pack
- * entry {@code stable.cubism.hook.FileChooser} is DRAFT, so the reviewed
- * {@code file-chooser-history} target-class table pins the generation-specific
- * parts until host validation is enabled.
+ * <p>The selectors are backed by the {@code VERIFIED_STATIC}
+ * {@link FileChooserHistoryVerificationManifest} records across all reviewed Cubism
+ * builds ({@code 5.0.00}–{@code 5.3.05}) and parameterized by the reviewed
+ * {@code file-chooser-history} target-class table for save-dialog methods and
+ * export-context classes used in stack-trace detection.</p>
  */
 public record FileChooserHistoryHostProfile(
         String hostVersion, List<SaveDialogMethod> saveDialogMethods, List<String> exportContextClassNames) {
@@ -92,6 +92,9 @@ public record FileChooserHistoryHostProfile(
      */
     public static Optional<FileChooserHistoryHostProfile> forArtifact(final HostArtifactDigest artifact) {
         Objects.requireNonNull(artifact, "artifact");
+        if (!FileChooserHistoryVerificationManifest.isReviewedArtifact(artifact)) {
+            return Optional.empty();
+        }
         return ReviewedHostArtifacts.cubismVersionOf(artifact)
                 .flatMap(FileChooserHistoryHostProfile::forReviewedVersion);
     }
@@ -101,15 +104,16 @@ public record FileChooserHistoryHostProfile(
      * a compatibility host that bound its declared version.
      *
      * <p>The save-dialog family and the export-context class vary by generation, so both come
-     * from the {@code file-chooser-history} target-class table. A version the table does not
-     * declare fails closed instead of falling back to another generation's selectors.</p>
+     * from the {@code file-chooser-history} target-class table after verifying membership in
+     * {@link FileChooserHistoryVerificationManifest#reviewedCubismVersions()}. A version outside
+     * the verified manifest fails closed instead of falling back to another generation's selectors.</p>
      *
      * @param cubismVersion host-declared reviewed version
      * @return the matching profile, or empty for any unreviewed version
      */
     public static Optional<FileChooserHistoryHostProfile> forReviewedVersion(final String cubismVersion) {
         Objects.requireNonNull(cubismVersion, "cubismVersion");
-        if (!ReviewedHostArtifacts.reviewedCubismVersions().contains(cubismVersion)) {
+        if (!FileChooserHistoryVerificationManifest.reviewedCubismVersions().contains(cubismVersion)) {
             return Optional.empty();
         }
         return Optional.of(new FileChooserHistoryHostProfile(

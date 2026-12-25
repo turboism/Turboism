@@ -1,0 +1,197 @@
+{
+  "family": "clipmask",
+  "releases": [
+    "5.0.00",
+    "5.0.01",
+    "5.0.02",
+    "5.0.03",
+    "5.0.04",
+    "5.0.05",
+    "5.0.06",
+    "5.1.00",
+    "5.1.01",
+    "5.1.02",
+    "5.1.03",
+    "5.2.00",
+    "5.2.01",
+    "5.2.02",
+    "5.2.03",
+    "5.3.00",
+    "5.3.01",
+    "5.3.02",
+    "5.3.03",
+    "5.3.04",
+    "5.3.05"
+  ],
+  "templates": [
+    {
+      "annotations": {
+        "confidence": "high",
+        "owner": "clipmask",
+        "source": "jar-metadata-probe",
+        "stability": "experimental",
+        "status": "DRAFT",
+        "verifiedAt": null,
+        "verifiedBy": "none"
+      },
+      "includeDescriptor": false
+    },
+    {
+      "annotations": {
+        "confidence": "high",
+        "intermediary": "",
+        "owner": "clipmask",
+        "source": "jar-metadata-probe",
+        "stability": "experimental",
+        "status": "DRAFT",
+        "verifiedAt": null,
+        "verifiedBy": "none"
+      },
+      "includeDescriptor": true
+    }
+  ],
+  "envelopes": [
+    {
+      "value": {
+        "format": "turboism.mapping.pack",
+        "schemaVersion": 1,
+        "status": "DRAFT",
+        "source": "jar-metadata-probe",
+        "cubismVersion": "${version}",
+        "metadata": {
+          "validationNotes": "Exact Cubism ${version} metadata inventory for adapter.clipmask.readonly. The minimal source chain is CEAppCtrl.getCurrentDoc -> CModelingDocument.getModelSource -> CModelSource.getAllArtMeshes; clip fields are declared by ACDrawableSource. Pack remains DRAFT; only its hash-anchored record is VERIFIED_STATIC.",
+          "inventoryRef": "${inventoryRef}",
+          "artifactName": "${artifactName}",
+          "artifactSize": "${artifactSize}",
+          "artifactSha256": "${artifactSha256}",
+          "profileId": "${profileId}",
+          "verificationId": "${verificationId}",
+          "selectorCount": "${selectorCount}",
+          "capabilityCount": "${capabilityCount}",
+          "capabilityIds": "${capabilityIds}"
+        }
+      },
+      "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.02-"
+    },
+    {
+      "value": {
+        "cubismVersion": "${version}",
+        "format": "turboism.mapping.pack",
+        "metadata": {
+          "validationNotes": "Exact Cubism ${version} metadata inventory for adapter.clipmask.readonly, derived from the reviewed ${version} slice after every selector verified VERIFIED_STATIC against the exact ${version} artifact. Pack remains DRAFT; only its hash-anchored record is VERIFIED_STATIC.",
+          "inventoryRef": "${inventoryRef}",
+          "artifactName": "${artifactName}",
+          "artifactSize": "${artifactSize}",
+          "artifactSha256": "${artifactSha256}",
+          "profileId": "${profileId}",
+          "verificationId": "${verificationId}",
+          "selectorCount": "${selectorCount}",
+          "capabilityCount": "${capabilityCount}",
+          "capabilityIds": "${capabilityIds}"
+        },
+        "schemaVersion": 1,
+        "source": "jar-metadata-probe",
+        "status": "DRAFT"
+      },
+      "versions": "5.2.03"
+    }
+  ],
+  "entries": {
+    "cubism.clipmask.app-controller.class": [
+      {
+        "template": 0,
+        "versions": "5.0.00-5.3.01,5.3.02-"
+      }
+    ],
+    "cubism.clipmask.app-controller.current-document": [
+      {
+        "template": 1,
+        "versions": "5.0.00-5.3.01,5.3.02-"
+      }
+    ],
+    "cubism.clipmask.app-controller.instance": [
+      {
+        "template": 1,
+        "versions": "5.0.00-5.3.01,5.3.02-"
+      }
+    ],
+    "cubism.clipmask.art-mesh-source.class": [
+      {
+        "template": 0,
+        "versions": "5.0.00-5.3.01,5.3.02-"
+      }
+    ],
+    "cubism.clipmask.document.class": [
+      {
+        "template": 0,
+        "versions": "5.0.00-5.3.01,5.3.02-"
+      }
+    ],
+    "cubism.clipmask.drawable-guid.class": [
+      {
+        "template": 0,
+        "versions": "5.0.00-5.3.01,5.3.02-"
+      }
+    ],
+    "cubism.clipmask.drawable-source.class": [
+      {
+        "template": 0,
+        "versions": "5.0.00-5.3.01,5.3.02-"
+      }
+    ],
+    "cubism.clipmask.drawable-source.clip-guid-list": [
+      {
+        "template": 1,
+        "versions": "5.0.00-5.3.01,5.3.02-"
+      }
+    ],
+    "cubism.clipmask.drawable-source.guid": [
+      {
+        "template": 1,
+        "versions": "5.0.00-5.3.01,5.3.02-"
+      }
+    ],
+    "cubism.clipmask.drawable-source.invert-clipping-mask": [
+      {
+        "template": 1,
+        "versions": "5.0.00-5.3.01,5.3.02-"
+      }
+    ],
+    "cubism.clipmask.guid.class": [
+      {
+        "template": 0,
+        "versions": "5.0.00-5.3.01,5.3.02-"
+      }
+    ],
+    "cubism.clipmask.guid.value": [
+      {
+        "template": 1,
+        "versions": "5.0.00-5.3.01,5.3.02-"
+      }
+    ],
+    "cubism.clipmask.model-source.all-art-meshes": [
+      {
+        "template": 1,
+        "versions": "5.0.00-5.3.01,5.3.02-"
+      }
+    ],
+    "cubism.clipmask.model-source.class": [
+      {
+        "template": 0,
+        "versions": "5.0.00-5.3.01,5.3.02-"
+      }
+    ],
+    "cubism.clipmask.modeling-document.class": [
+      {
+        "template": 0,
+        "versions": "5.0.00-5.3.01,5.3.02-"
+      }
+    ],
+    "cubism.clipmask.modeling-document.model-source": [
+      {
+        "template": 1,
+        "versions": "5.0.00-5.3.01,5.3.02-"
+      }
+    ]
+  }
+}

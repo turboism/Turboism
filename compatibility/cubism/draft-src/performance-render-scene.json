@@ -1,0 +1,131 @@
+{
+  "family": "performance-render-scene",
+  "releases": [
+    "5.0.00",
+    "5.0.01",
+    "5.0.02",
+    "5.0.03",
+    "5.0.04",
+    "5.0.05",
+    "5.0.06",
+    "5.1.00",
+    "5.1.01",
+    "5.1.02",
+    "5.1.03",
+    "5.2.00",
+    "5.2.01",
+    "5.2.02",
+    "5.2.03",
+    "5.3.00",
+    "5.3.01",
+    "5.3.02",
+    "5.3.03",
+    "5.3.04",
+    "5.3.05"
+  ],
+  "templates": [
+    {
+      "annotations": {
+        "confidence": "high",
+        "intermediary": "",
+        "owner": "performance-fps-hook",
+        "source": "jar-metadata-probe",
+        "stability": "experimental",
+        "status": "DRAFT",
+        "verifiedAt": null,
+        "verifiedBy": "none"
+      },
+      "includeDescriptor": true
+    }
+  ],
+  "envelopes": [
+    {
+      "value": {
+        "format": "turboism.mapping.pack",
+        "schemaVersion": 1,
+        "status": "DRAFT",
+        "source": "jar-metadata-probe",
+        "cubismVersion": "${version}",
+        "metadata": {
+          "validationNotes": "Exact metadata inventory for adapter.cubism.performance.fps-hook, taken verbatim from the targets the probe transformer binds. Every selector is VERIFIED_STATIC against the exact artifact. Pack remains DRAFT; its hash-anchored record does not admit the ${version} FPS installer.",
+          "inventoryRef": "${inventoryRef}",
+          "artifactName": "${artifactName}",
+          "artifactSize": "${artifactSize}",
+          "artifactSha256": "${artifactSha256}",
+          "profileId": "${profileId}",
+          "verificationId": "${verificationId}",
+          "selectorCount": "${selectorCount}",
+          "capabilityCount": "${capabilityCount}",
+          "capabilityIds": "${capabilityIds}"
+        }
+      },
+      "versions": "5.0.00-5.0.06,5.3.00-5.3.01,5.3.03-"
+    },
+    {
+      "value": {
+        "format": "turboism.mapping.pack",
+        "schemaVersion": 1,
+        "status": "DRAFT",
+        "source": "jar-metadata-probe",
+        "cubismVersion": "${version}",
+        "metadata": {
+          "validationNotes": "Exact metadata inventory for adapter.cubism.performance.fps-hook, taken verbatim from the targets the probe transformer binds. Every selector verified VERIFIED_STATIC against the exact artifact. Pack remains DRAFT; only its hash-anchored record is VERIFIED_STATIC.",
+          "inventoryRef": "${inventoryRef}",
+          "artifactName": "${artifactName}",
+          "artifactSize": "${artifactSize}",
+          "artifactSha256": "${artifactSha256}",
+          "profileId": "${profileId}",
+          "verificationId": "${verificationId}",
+          "selectorCount": "${selectorCount}",
+          "capabilityCount": "${capabilityCount}",
+          "capabilityIds": "${capabilityIds}"
+        }
+      },
+      "versions": "5.1.00-5.2.03,5.3.02"
+    }
+  ],
+  "entries": {
+    "cubism.performance.modeling-pre-render-update": [
+      {
+        "template": 0,
+        "versions": "5.1.00-"
+      }
+    ],
+    "cubism.performance.reinit-model-instance": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.performance.render-scene": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.performance.render-system": [
+      {
+        "template": 0,
+        "versions": "5.3.00-"
+      }
+    ],
+    "cubism.performance.renderer-dispatch": [
+      {
+        "template": 0,
+        "versions": "5.3.00-"
+      }
+    ],
+    "cubism.performance.scene-traversal": [
+      {
+        "template": 0,
+        "versions": "5.3.00-"
+      }
+    ],
+    "cubism.performance.update-model-instances": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ]
+  }
+}

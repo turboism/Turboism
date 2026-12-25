@@ -1,0 +1,548 @@
+{
+  "family": "ui-embedded-panel",
+  "releases": [
+    "5.0.00",
+    "5.0.01",
+    "5.0.02",
+    "5.0.03",
+    "5.0.04",
+    "5.0.05",
+    "5.0.06",
+    "5.1.00",
+    "5.1.01",
+    "5.1.02",
+    "5.1.03",
+    "5.2.00",
+    "5.2.01",
+    "5.2.02",
+    "5.2.03",
+    "5.3.00",
+    "5.3.01",
+    "5.3.02",
+    "5.3.03",
+    "5.3.04",
+    "5.3.05"
+  ],
+  "templates": [
+    {
+      "annotations": {
+        "confidence": "high",
+        "owner": "ui-embedded-panel",
+        "source": "jar-metadata-probe",
+        "stability": "experimental",
+        "status": "DRAFT",
+        "verifiedAt": null,
+        "verifiedBy": "none"
+      },
+      "includeDescriptor": false
+    },
+    {
+      "annotations": {
+        "confidence": "high",
+        "intermediary": "",
+        "owner": "ui-embedded-panel",
+        "source": "jar-metadata-probe",
+        "stability": "experimental",
+        "status": "DRAFT",
+        "verifiedAt": null,
+        "verifiedBy": "none"
+      },
+      "includeDescriptor": true
+    },
+    {
+      "annotations": {
+        "confidence": "high",
+        "intermediary": "",
+        "owner": "ui-embedded-panel",
+        "source": "legacy-windows-validated-path",
+        "stability": "experimental",
+        "status": "DRAFT",
+        "verifiedAt": null,
+        "verifiedBy": "none"
+      },
+      "includeDescriptor": true
+    }
+  ],
+  "envelopes": [
+    {
+      "value": {
+        "format": "turboism.mapping.pack",
+        "schemaVersion": 1,
+        "status": "DRAFT",
+        "source": "jar-metadata-probe",
+        "cubismVersion": "${version}"
+      },
+      "versions": "5.0.00-"
+    }
+  ],
+  "entries": {
+    "cubism.ui-panel.app-controller.class": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.ui-panel.app-controller.instance": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.ui-panel.app-controller.main-frame": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.ui-panel.app-controller.repaint": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.ui-panel.component.palette-count": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.ui-panel.dock-tab-popup.menu-append": [
+      {
+        "template": 2,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.ui-panel.dock-tab-popup.operation": [
+      {
+        "template": 2,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.ui-panel.dock-tab-popup.palette-field": [
+      {
+        "template": 2,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.ui-panel.dock.class": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.ui-panel.dock.main-frame-ctrl": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.ui-panel.dock.palette-manager": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.ui-panel.dock.set-palette-visible": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.ui-panel.dock.update-window-menu": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.ui-panel.floating-tab-close.operation": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.ui-panel.floating-tab-close.palette-field": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.ui-panel.main-frame.class": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.ui-panel.main-frame.dock-manager": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.ui-panel.main-frame.palette-menu-map": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.ui-panel.main-frame.window": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.ui-panel.menu-bar.menus": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.ui-panel.menu-item.check.create": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.ui-panel.menu-item.create": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.ui-panel.menu-item.is-selected": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.ui-panel.menu-item.swing": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.ui-panel.menu.add": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.ui-panel.menu.items": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.ui-panel.menu.swing": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.ui-panel.palette-box.add-tab": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.ui-panel.palette-box.class": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.ui-panel.palette-box.create": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.ui-panel.palette-box.palettes": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.ui-panel.palette-box.remove-tab": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.ui-panel.palette-box.set-selected": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.ui-panel.palette-box.tab-panel": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.ui-panel.palette-frame.create": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.ui-panel.palette-frame.dispose": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.ui-panel.palette-frame.raw-disposed": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.ui-panel.palette-frame.root": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.ui-panel.palette-frame.window": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.ui-panel.palette-id.class": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.ui-panel.palette-id.create": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.ui-panel.palette-manager.add": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.ui-panel.palette-manager.class": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.ui-panel.palette-manager.close": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.ui-panel.palette-manager.current-workspace": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.ui-panel.palette-manager.fire-state": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.ui-panel.palette-manager.get": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.ui-panel.palette-manager.main-frame-window": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.ui-panel.palette-manager.remove-update": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.ui-panel.palette-manager.verify-cleanup": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.ui-panel.palette.class": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.ui-panel.palette.create": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.ui-panel.palette.id": [
+      {
+        "template": 2,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.ui-panel.palette.set-panel": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.ui-panel.root.component": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.ui-panel.root.set-component": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.ui-panel.split.class": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.ui-panel.split.contents": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.ui-panel.split.remove": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.ui-panel.swing-container.class": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.ui-panel.swing-container.create": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.ui-panel.tab-entry.button": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.ui-panel.tab-entry.palette": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.ui-panel.tab-panel.entries": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.ui-panel.widget.jcomponent": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.ui-panel.widget.name": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.ui-panel.widget.repaint": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.ui-panel.widget.revalidate": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.ui-panel.widget.set-name": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.ui-panel.window.menu-bar": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.ui-panel.window.set-visible": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.ui-panel.workspace.activate": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.ui-panel.workspace.add-palette-frame": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.ui-panel.workspace.class": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.ui-panel.workspace.first-palette-box": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.ui-panel.workspace.palette-box-for": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.ui-panel.workspace.remove-palette-frame": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.ui-panel.workspace.root-container": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ]
+  }
+}

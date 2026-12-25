@@ -231,6 +231,76 @@ class RegistryGateTest(unittest.TestCase):
         )
         self.assertEqual(0, result([str(self.root)]))
 
+    def test_cubism_5_constant_guard_rejects_runtime_and_bootstrap_but_exempts_reviewed_host_artifacts(self) -> None:
+        from check_reviewed_releases import r3_check_version_branch_guard
+
+        # Generated ReviewedHostArtifacts.java is exempt.
+        _write(
+            self.root,
+            "runtime/src/main/java/dev/turboism/mapping/verification/ReviewedHostArtifacts.java",
+            "package dev.turboism.mapping.verification;\npublic final class ReviewedHostArtifacts {\n"
+            "    public static final String CUBISM_5_3_03 = \"x\";\n}\n",
+        )
+        self.assertEqual([], r3_check_version_branch_guard(self.root))
+
+        # Comments mentioning CUBISM_5_* are ignored.
+        _write(
+            self.root,
+            "runtime/src/main/java/dev/turboism/demo/CommentOnly.java",
+            "package dev.turboism.demo;\n// Formerly compared CUBISM_5_3_03\nfinal class CommentOnly {}\n",
+        )
+        self.assertEqual([], r3_check_version_branch_guard(self.root))
+
+        # Hand-written runtime and bootstrap references to CUBISM_5_* must fail.
+        _write(
+            self.root,
+            "runtime/src/main/java/dev/turboism/demo/BadRuntime.java",
+            "package dev.turboism.demo;\nfinal class BadRuntime {\n"
+            "    static final boolean X = ReviewedHostArtifacts.CUBISM_5_3_03_JOGL.equals(null);\n}\n",
+        )
+        _write(
+            self.root,
+            "bootstrap/src/main/java/dev/turboism/bootstrap/BadBootstrap.java",
+            "package dev.turboism.bootstrap;\nfinal class BadBootstrap {\n"
+            "    static final String CUBISM_5_2_REQUIRED_ALIASES = \"bad\";\n}\n",
+        )
+        violations = r3_check_version_branch_guard(self.root)
+        self.assertEqual(2, len(violations), violations)
+        self.assertTrue(any("BadRuntime.java" in v and "CUBISM_5_3_03_JOGL" in v for v in violations))
+        self.assertTrue(any("BadBootstrap.java" in v and "CUBISM_5_2_REQUIRED_ALIASES" in v for v in violations))
+
+    def test_host_mapping_inventory_rejects_broken_paths_and_stale_candidates(self) -> None:
+        from check_reviewed_releases import r3_check_host_mapping_inventory
+
+        _write(
+            self.root,
+            "runtime/src/main/java/dev/turboism/adapter/cubism/DemoProfile.java",
+            "package dev.turboism.adapter.cubism;\nfinal class DemoProfile {\n"
+            "    Object t = TargetClassTable.load(\"demo\");\n}\n",
+        )
+        _write(
+            self.root,
+            "compatibility/cubism/host-mapping-inventory.md",
+            "| Owner | Source | Classification |\n"
+            "| --- | --- | --- |\n"
+            "| `bootstrap:MovedProfile` | x | Candidate |\n"
+            "| `adapter/cubism/DemoProfile` | x | Candidate |\n",
+        )
+        violations = r3_check_host_mapping_inventory(self.root)
+        self.assertEqual(2, len(violations), violations)
+        self.assertTrue(any("broken inventory path" in v and "bootstrap:MovedProfile" in v for v in violations))
+        self.assertTrue(any("stale 'Candidate'" in v and "DemoProfile" in v for v in violations))
+
+        # Fixing path and classification makes the guard pass.
+        _write(
+            self.root,
+            "compatibility/cubism/host-mapping-inventory.md",
+            "| Owner | Source | Classification |\n"
+            "| --- | --- | --- |\n"
+            "| `adapter/cubism/DemoProfile` | TargetClassTable | **Migrated (TargetClassTable)** |\n",
+        )
+        self.assertEqual([], r3_check_host_mapping_inventory(self.root))
+
 
 if __name__ == "__main__":
     unittest.main()

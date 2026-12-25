@@ -1,0 +1,596 @@
+{
+  "family": "editor-file-commands",
+  "releases": [
+    "5.0.00",
+    "5.0.01",
+    "5.0.02",
+    "5.0.03",
+    "5.0.04",
+    "5.0.05",
+    "5.0.06",
+    "5.1.00",
+    "5.1.01",
+    "5.1.02",
+    "5.1.03",
+    "5.2.00",
+    "5.2.01",
+    "5.2.02",
+    "5.2.03",
+    "5.3.00",
+    "5.3.01",
+    "5.3.02",
+    "5.3.03",
+    "5.3.04",
+    "5.3.05"
+  ],
+  "templates": [
+    {
+      "annotations": {
+        "confidence": "high",
+        "intermediary": "",
+        "owner": "editor-file-commands-5.3",
+        "source": "jar-metadata-probe",
+        "stability": "experimental",
+        "status": "DRAFT",
+        "verifiedAt": null,
+        "verifiedBy": "none"
+      },
+      "includeDescriptor": true
+    },
+    {
+      "annotations": {
+        "confidence": "high",
+        "owner": "editor-file-commands-5.3",
+        "source": "jar-metadata-probe",
+        "stability": "experimental",
+        "status": "DRAFT",
+        "verifiedAt": null,
+        "verifiedBy": "none"
+      },
+      "includeDescriptor": false
+    },
+    {
+      "annotations": {
+        "confidence": "high",
+        "intermediary": "",
+        "owner": "editor-file-commands-5.3",
+        "source": "jar-metadata-probe",
+        "stability": "experimental",
+        "status": "DRAFT",
+        "verifiedAt": null,
+        "verifiedBy": "none"
+      },
+      "includeDescriptor": false
+    }
+  ],
+  "envelopes": [
+    {
+      "value": {
+        "format": "turboism.mapping.pack",
+        "schemaVersion": 1,
+        "status": "DRAFT",
+        "source": "jar-metadata-probe",
+        "cubismVersion": "${version}"
+      },
+      "versions": "5.0.00-"
+    }
+  ],
+  "entries": {
+    "cubism.editor-command.canvas.current-view-context": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.canvas.model-source": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.canvas.modeling-doc": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.canvas.modeling-view": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.file.animation.current-scene": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.file.animation.resource-manager": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.file.app-controller.instance": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.file.create-scene-from-sounds.execute": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.file.create-scene-from-sounds.instance": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.file.export-template.execute": [
+      {
+        "template": 0,
+        "versions": "5.1.00-"
+      }
+    ],
+    "cubism.editor-command.file.export-template.instance": [
+      {
+        "template": 0,
+        "versions": "5.1.00-"
+      }
+    ],
+    "cubism.editor-command.file.export-template.meta-create": [
+      {
+        "template": 0,
+        "versions": "5.1.00-"
+      }
+    ],
+    "cubism.editor-command.file.import-scene.execute": [
+      {
+        "template": 0,
+        "versions": "5.0.03-"
+      }
+    ],
+    "cubism.editor-command.file.import-scene.instance": [
+      {
+        "template": 0,
+        "versions": "5.0.03-"
+      }
+    ],
+    "cubism.editor-command.file.media.app-ctrl-instance": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.file.media.array-list-create": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.file.media.attr-volume.double-value": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.file.media.canvas-create": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.file.media.export-frame-png": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.file.media.export-gif": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.file.media.frame-time-create": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.file.media.frame-time-set": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.file.media.linked-track.resource-ref": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.file.media.render-ctx-create": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.file.media.render-ctx-dispose": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.file.media.resource-ref.src-file": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.file.media.scene-height": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.file.media.scene-width": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.file.media.sound-effect.attr-volume": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.file.media.sound-track": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.file.media.sound-track.default-volume": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.file.media.sound-track.start-frame": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.file.media.track.duration": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.file.media.track.internal-offset": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.file.media.track.is-repeat": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.file.media.track.is-sound-track": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.file.media.track.mute": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.file.media.track.solo-or-visible": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.file.media.track.sound-effect": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.file.media.track.start": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.file.media.track.visible-in-hierarchy": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.file.model.all-objects": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.file.model.all-parameters": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.file.model.all-parts": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.file.model.update-param-instance": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.file.motion.export-json": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.file.motion.exporter-create": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.file.motion.result-json": [
+      {
+        "template": 0,
+        "versions": "5.3.00-"
+      }
+    ],
+    "cubism.editor-command.file.motion.result-success": [
+      {
+        "template": 2,
+        "versions": "5.3.00-"
+      }
+    ],
+    "cubism.editor-command.file.movie-info.duration": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.file.movie-info.fps": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.file.object.get-id": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.file.object.get-name": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.file.object.set-name": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.file.open-model": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.file.param.get-default": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.file.param.get-description": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.file.param.get-id": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.file.param.get-max": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.file.param.get-min": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.file.param.get-name": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.file.param.is-repeat": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.file.param.set-default": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.file.param.set-description": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.file.param.set-max": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.file.param.set-min": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.file.param.set-name": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.file.param.set-repeat": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.file.physics.export-json": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.file.physics.exporter-create": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.file.physics.settings-set": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.file.physics.verified-set": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.file.resource.file-base": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.file.resource.fire-reload": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.file.resource.linked-model-create": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.file.resource.set-src-file": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.file.save-model": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.file.save-scene": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.file.scene-content": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.file.scene-document": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.file.scene.all-tracks": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.file.scene.animation": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.file.scene.movie-info": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.file.track.live2d-model": [
+      {
+        "template": 1,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.file.track.reset-model": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ],
+    "cubism.editor-command.file.track.resource-ref": [
+      {
+        "template": 0,
+        "versions": "5.0.00-"
+      }
+    ]
+  }
+}

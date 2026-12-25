@@ -1610,14 +1610,27 @@ r3_PREFIX_CHECK = re.compile(r'\.startsWith\(\s*"5\.')
 # so a named constant such as PREFIX = "5.3." would otherwise escape the prefix check.
 r3_VERSION_PREFIX_LITERAL = re.compile(r'"5\.\d+\."')
 r3_RANGE_BRANCH = re.compile(r'\bReviewedVersions\.(?:between|line)\(')
+# Hardcoded Cubism 5.x version constants / ReviewedHostArtifacts.CUBISM_5_* comparisons are
+# forbidden in hand-written runtime/bootstrap sources; only generated ReviewedHostArtifacts.java
+# may declare them.
+r3_CUBISM_VERSION_CONSTANT = re.compile(r'\bCUBISM_5_[0-9A-Z_]+\b')
+r3_CUBISM_VERSION_CONSTANT_EXEMPT = frozenset({
+    "runtime/src/main/java/dev/turboism/mapping/verification/ReviewedHostArtifacts.java",
+})
 # Frozen residual runtime/bootstrap sites that still select by reviewed range or line.
 # Empty on purpose: the last four sites moved into target-classes tables. Keep it empty —
 # a new entry needs a documented reason and its own removal plan.
 r3_FROZEN_RANGE_BRANCH_SITES = frozenset()
+r3_HOST_MAPPING_INVENTORY = Path("compatibility/cubism/host-mapping-inventory.md")
+r3_INVENTORY_BACKTICK = re.compile(r"`([^`]+)`")
+r3_INVENTORY_MIGRATED_SIGNALS = re.compile(
+    r"\b(?:TargetClassTable|CubismVersionAdapter|ModelUpdateTargetTable|VerifiedMemberResolver)\b"
+    r"|\b[A-Z][A-Za-z0-9]*VerificationManifest\b"
+)
 
 
 def r3_check_version_branch_guard(root: Path) -> list[str]:
-    """Blocks new Cubism version prefix checks, prefix literals, and range branches."""
+    """Blocks new Cubism version prefix checks, prefix literals, range branches, and CUBISM_5_* constants."""
     violations: list[str] = []
     shipped_roots = [
         root / "runtime/src/main/java",
@@ -1635,7 +1648,10 @@ def r3_check_version_branch_guard(root: Path) -> list[str]:
     for base in shipped_roots:
         if not base.is_dir():
             continue
-        check_ranges = base in (root / "runtime/src/main/java", root / "bootstrap/src/main/java")
+        is_runtime_or_bootstrap = base in (
+            root / "runtime/src/main/java",
+            root / "bootstrap/src/main/java",
+        )
         for source in sorted(base.rglob("*.java")):
             relative = source.relative_to(root).as_posix()
             code = strip_comments(read_source(source))
@@ -1649,12 +1665,23 @@ def r3_check_version_branch_guard(root: Path) -> list[str]:
                     f"{relative}: Cubism version prefix literal (\"5.<minor>.\") is forbidden; "
                     "move version-varying values into target-classes/*.json or verification records"
                 )
-            if check_ranges and r3_RANGE_BRANCH.search(code):
+            if is_runtime_or_bootstrap and r3_RANGE_BRANCH.search(code):
                 observed_range_sites.add(relative)
                 if relative not in r3_FROZEN_RANGE_BRANCH_SITES:
                     violations.append(
                         f"{relative}: new ReviewedVersions.between/line branch is forbidden in runtime/bootstrap; "
                         "move version-varying mappings into target-classes/*.json or verification records"
+                    )
+            if (
+                is_runtime_or_bootstrap
+                and relative not in r3_CUBISM_VERSION_CONSTANT_EXEMPT
+            ):
+                matches = sorted(set(r3_CUBISM_VERSION_CONSTANT.findall(code)))
+                if matches:
+                    violations.append(
+                        f"{relative}: hardcoded CUBISM_5_* version constant(s) {matches} are forbidden "
+                        "in runtime/bootstrap; move version-varying sets/gates into declarative JSON "
+                        "tables or generated verification manifests"
                     )
 
     for stale in sorted(r3_FROZEN_RANGE_BRANCH_SITES - observed_range_sites):
@@ -1662,6 +1689,51 @@ def r3_check_version_branch_guard(root: Path) -> list[str]:
             violations.append(
                 f"{stale}: stale entry in r3_FROZEN_RANGE_BRANCH_SITES (no longer uses between/line)"
             )
+    return violations
+
+
+def r3_check_host_mapping_inventory(root: Path) -> list[str]:
+    """Verifies host-mapping-inventory.md paths exist and no migrated class remains marked Candidate."""
+    inventory_path = root / r3_HOST_MAPPING_INVENTORY
+    if not inventory_path.is_file():
+        return []
+    violations: list[str] = []
+    for line_no, raw_line in enumerate(
+        inventory_path.read_text(encoding="utf-8").splitlines(), start=1
+    ):
+        line = raw_line.strip()
+        if not line.startswith("|") or line.startswith("| ---"):
+            continue
+        cells = [cell.strip() for cell in line.strip("|").split("|")]
+        if len(cells) < 2:
+            continue
+        owner_cell = cells[0]
+        classification_cell = cells[-1]
+        for token in r3_INVENTORY_BACKTICK.findall(owner_cell):
+            if "*" in token:
+                continue
+            if token.startswith("bootstrap:"):
+                class_rel = token[len("bootstrap:"):].split(".", 1)[0]
+                target = root / "bootstrap/src/main/java/dev/turboism/bootstrap" / f"{class_rel}.java"
+            elif "/" in token:
+                class_rel = token.split(".", 1)[0]
+                target = root / "runtime/src/main/java/dev/turboism" / f"{class_rel}.java"
+            else:
+                continue
+            if not target.is_file():
+                violations.append(
+                    f"{r3_HOST_MAPPING_INVENTORY}:{line_no}: broken inventory path {token!r} "
+                    f"(expected {target.relative_to(root).as_posix()})"
+                )
+                continue
+            if re.search(r"\bcandidate\b", classification_cell, re.IGNORECASE):
+                code = strip_comments(read_source(target))
+                if r3_INVENTORY_MIGRATED_SIGNALS.search(code):
+                    violations.append(
+                        f"{r3_HOST_MAPPING_INVENTORY}:{line_no}: stale 'Candidate' classification for "
+                        f"{token!r}; {target.relative_to(root).as_posix()} already uses declarative "
+                        "tables/manifests"
+                    )
     return violations
 
 
@@ -1673,6 +1745,7 @@ def check(root: Path) -> list[str]:
     failures.extend("R2: " + f.message() for f in live)
     failures.extend("R3: " + p for p in r3_check(root))
     failures.extend("R3: " + p for p in r3_check_version_branch_guard(root))
+    failures.extend("R3: " + p for p in r3_check_host_mapping_inventory(root))
     failures.extend("R4: " + p for p in r4_check(root))
     return failures
 

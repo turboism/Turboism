@@ -1,0 +1,242 @@
+{
+  "family": "workspace-control",
+  "releases": [
+    "5.0.00",
+    "5.0.01",
+    "5.0.02",
+    "5.0.03",
+    "5.0.04",
+    "5.0.05",
+    "5.0.06",
+    "5.1.00",
+    "5.1.01",
+    "5.1.02",
+    "5.1.03",
+    "5.2.00",
+    "5.2.01",
+    "5.2.02",
+    "5.2.03",
+    "5.3.00",
+    "5.3.01",
+    "5.3.02",
+    "5.3.03",
+    "5.3.04",
+    "5.3.05"
+  ],
+  "templates": [
+    {
+      "annotations": {
+        "confidence": "high",
+        "owner": "workspace-control-5.3",
+        "source": "jar-metadata-probe",
+        "stability": "experimental",
+        "status": "DRAFT",
+        "verifiedAt": null,
+        "verifiedBy": "none"
+      },
+      "includeDescriptor": false
+    },
+    {
+      "annotations": {
+        "confidence": "high",
+        "intermediary": "",
+        "owner": "workspace-control-5.3",
+        "source": "jar-metadata-probe",
+        "stability": "experimental",
+        "status": "DRAFT",
+        "verifiedAt": null,
+        "verifiedBy": "none"
+      },
+      "includeDescriptor": true
+    },
+    {
+      "annotations": {
+        "confidence": "high",
+        "owner": "workspace-control-5.2",
+        "source": "jar-metadata-probe",
+        "stability": "experimental",
+        "status": "DRAFT",
+        "verifiedAt": null,
+        "verifiedBy": "none"
+      },
+      "includeDescriptor": false
+    },
+    {
+      "annotations": {
+        "confidence": "high",
+        "intermediary": "",
+        "owner": "workspace-control-5.2",
+        "source": "jar-metadata-probe",
+        "stability": "experimental",
+        "status": "DRAFT",
+        "verifiedAt": null,
+        "verifiedBy": "none"
+      },
+      "includeDescriptor": true
+    }
+  ],
+  "envelopes": [
+    {
+      "value": {
+        "format": "turboism.mapping.pack",
+        "schemaVersion": 1,
+        "status": "DRAFT",
+        "source": "jar-metadata-probe",
+        "cubismVersion": "${version}"
+      },
+      "versions": "5.0.00-"
+    }
+  ],
+  "entries": {
+    "workspace.app.class": [
+      {
+        "template": 0,
+        "versions": "5.0.00-5.2.02,5.3.00-"
+      },
+      {
+        "template": 2,
+        "versions": "5.2.03"
+      }
+    ],
+    "workspace.app.instance": [
+      {
+        "template": 1,
+        "versions": "5.0.00-5.2.02,5.3.00-"
+      },
+      {
+        "template": 3,
+        "versions": "5.2.03"
+      }
+    ],
+    "workspace.app.main-frame": [
+      {
+        "template": 1,
+        "versions": "5.0.00-5.2.02,5.3.00-"
+      },
+      {
+        "template": 3,
+        "versions": "5.2.03"
+      }
+    ],
+    "workspace.dock.change": [
+      {
+        "template": 1,
+        "versions": "5.0.00-5.2.02,5.3.00-"
+      },
+      {
+        "template": 3,
+        "versions": "5.2.03"
+      }
+    ],
+    "workspace.dock.custom": [
+      {
+        "template": 1,
+        "versions": "5.0.00-5.2.02,5.3.00-"
+      },
+      {
+        "template": 3,
+        "versions": "5.2.03"
+      }
+    ],
+    "workspace.dock.palette-manager": [
+      {
+        "template": 1,
+        "versions": "5.0.00-5.2.02,5.3.00-"
+      },
+      {
+        "template": 3,
+        "versions": "5.2.03"
+      }
+    ],
+    "workspace.dock.preset": [
+      {
+        "template": 1,
+        "versions": "5.0.00-5.2.02,5.3.00-"
+      },
+      {
+        "template": 3,
+        "versions": "5.2.03"
+      }
+    ],
+    "workspace.dock.reset-default": [
+      {
+        "template": 1,
+        "versions": "5.0.00-5.2.02,5.3.00-"
+      },
+      {
+        "template": 3,
+        "versions": "5.2.03"
+      }
+    ],
+    "workspace.dock.update-default": [
+      {
+        "template": 1,
+        "versions": "5.0.00-5.2.02,5.3.00-"
+      },
+      {
+        "template": 3,
+        "versions": "5.2.03"
+      }
+    ],
+    "workspace.id.value": [
+      {
+        "template": 1,
+        "versions": "5.0.00-5.2.02,5.3.00-"
+      },
+      {
+        "template": 3,
+        "versions": "5.2.03"
+      }
+    ],
+    "workspace.main-frame.dock": [
+      {
+        "template": 1,
+        "versions": "5.0.00-5.2.02,5.3.00-"
+      },
+      {
+        "template": 3,
+        "versions": "5.2.03"
+      }
+    ],
+    "workspace.palette-manager.current": [
+      {
+        "template": 1,
+        "versions": "5.0.00-5.2.02,5.3.00-"
+      },
+      {
+        "template": 3,
+        "versions": "5.2.03"
+      }
+    ],
+    "workspace.workspace.default-layout": [
+      {
+        "template": 1,
+        "versions": "5.0.00-5.2.02,5.3.00-"
+      },
+      {
+        "template": 3,
+        "versions": "5.2.03"
+      }
+    ],
+    "workspace.workspace.id": [
+      {
+        "template": 1,
+        "versions": "5.0.00-5.2.02,5.3.00-"
+      },
+      {
+        "template": 3,
+        "versions": "5.2.03"
+      }
+    ],
+    "workspace.workspace.name": [
+      {
+        "template": 1,
+        "versions": "5.0.00-5.2.02,5.3.00-"
+      },
+      {
+        "template": 3,
+        "versions": "5.2.03"
+      }
+    ]
+  }
+}

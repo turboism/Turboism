@@ -163,11 +163,33 @@ public final class ReviewedHostArtifacts {
             new HostArtifactDigest(42_216_843L, "8017d699d5fb77c5c6716bbb91c5c1d6945407416ca486ea6cf5f0a07056834b");
 
     /**
-     * Bundled JOGL dependency examined for the opt-in 5.3.03 uniform-location hook.
+     * Bundled {@code jogl-all.jar} dependency pinned in reviewed-releases.json (CUBISM_5_3_03_JOGL).
      * This is not an Editor artifact and is deliberately excluded from {@link #all()}.
      */
     public static final HostArtifactDigest CUBISM_5_3_03_JOGL =
             new HostArtifactDigest(3_616_948L, "7dbedb4ba89d9744aa8f8e3710436ef349547058c78e5b3beb813b27b382b0b9");
+
+    private static final Set<HostArtifactDigest> REVIEWED_JOGL_ARTIFACT_SET = Set.of(CUBISM_5_3_03_JOGL);
+
+    /**
+     * Returns every reviewed bundled JOGL dependency artifact.
+     *
+     * @return the immutable set of reviewed JOGL artifact digests
+     */
+    public static Set<HostArtifactDigest> reviewedJoglArtifacts() {
+        return REVIEWED_JOGL_ARTIFACT_SET;
+    }
+
+    /**
+     * Returns whether an observed bundled JOGL artifact matches a reviewed JOGL dependency pin.
+     *
+     * @param artifact the observed JOGL artifact identity
+     * @return {@code true} only on an exact size and SHA-256 match against a reviewed JOGL pin
+     * @throws NullPointerException when {@code artifact} is null
+     */
+    public static boolean isReviewedJogl(final HostArtifactDigest artifact) {
+        return REVIEWED_JOGL_ARTIFACT_SET.contains(Objects.requireNonNull(artifact, "artifact"));
+    }
 
     private static final Set<String> REVIEWED_CUBISM_VERSION_SET = Set.of(
             CUBISM_5_0_00_VERSION,

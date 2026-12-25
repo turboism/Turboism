@@ -4,6 +4,7 @@ import static dev.turboism.exportsettings.ProtectedExportHostVocabulary.*;
 
 import dev.turboism.adapter.cubism.editor.EditorMocExportAccess;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
+import dev.turboism.mapping.verification.ProtectedExportCapabilities;
 import dev.turboism.mapping.verification.ProtectedExportVerificationManifest;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.ui.host.EdtDispatch;
@@ -13,7 +14,6 @@ import java.awt.GraphicsEnvironment;
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -26,14 +26,15 @@ import javax.swing.filechooser.FileNameExtensionFilter;
 
 /**
  * {@link ProtectedExportHostOperations} backed solely by the pinned record slice of the
- * admitted exact Cubism build (5.2.03, 5.3.02 or 5.3.03).
+ * admitted reviewed Cubism build.
  *
  * <p>Every call resolves through {@link VerifiedMemberResolver}, which re-attests the host
  * classloader and member shape on each access — a stale or tampered host fails closed
  * rather than invoking a mismatched member.</p>
  *
- * <p>This facade owns the session/document/selector surface, the operation aliases and the
- * version-capability gates. The three cooperating package-private halves carry the rest:
+ * <p>This facade owns the session/document/selector surface and delegates capability sets and
+ * feature gates to the generated {@link ProtectedExportCapabilities} manifest. The three
+ * cooperating package-private halves carry the rest:
  * {@link ProtectedExportHostModelReadWriteOps} for the model-object graph,
  * {@link ProtectedExportHostSettingsOps} for physics and motion-sync settings, and
  * {@link ProtectedExportHostExportSurfaceOps} for native export and file-cache release. The
@@ -41,334 +42,42 @@ import javax.swing.filechooser.FileNameExtensionFilter;
  */
 public final class VerifiedProtectedExportHostOperations implements ProtectedExportHostOperations {
 
-    private static final Set<String> METHOD_ALIASES_USED = Set.of(
-            APP_INSTANCE,
-            CURRENT_DOCUMENT,
-            CURRENT_PROJECT,
-            COMMAND_OPEN,
-            COMMAND_CLOSE,
-            MAIN_FRAME_CTRL,
-            MAIN_FRAME,
-            PROJECT_CHILDREN,
-            DOC_MODEL_SOURCE,
-            DOC_FILE_CONTENT,
-            DOC_SELECTOR,
-            DOC_EDIT_MODE_CURRENT,
-            DOC_EDIT_MODE_MAIN,
-            DOC_MARK_SAVED,
-            DOC_FILE,
-            DOC_UNDO,
-            FILE_CONTENT_FILE,
-            FILE_CONTENT_MODIFIED,
-            UNDO_POSITION,
-            UNDO_EDIT_COUNT,
-            UNDO_CAN_UNDO,
-            SELECTOR_CLEAR,
-            SELECTOR_SELECTED,
-            SELECTOR_SELECTED_COUNT,
-            SELECTOR_ADD_SOURCE,
-            SELECTOR_SELECTED_DEFORMERS,
-            EDIT_MODE_APPLY,
-            MS_DOCUMENT,
-            MS_HANDLER,
-            MODEL_HANDLER_BAKE_DEFORMER,
-            MS_INSTANCE,
-            MS_DEFORMERS,
-            MS_OBJECTS,
-            MS_ART_MESHES,
-            MS_PARTS,
-            MS_ROOT_PART,
-            MS_PARAMETERS,
-            MS_PHYSICS,
-            MS_MOTION_SYNC,
-            MS_GUID,
-            MS_SAVE_MODEL,
-            MS_CONTAIN_MULTIPLY,
-            MS_CONTAIN_SCREEN,
-            MS_CONTAIN_MORPH,
-            MS_CONTAIN_MORPH_ENH,
-            MS_CONTAIN_ADVANCED_BLEND,
-            MS_CONTAIN_ART_PATH,
-            MS_CONTAIN_ALIAS,
-            MS_CONTAIN_INVERT_CLIP,
-            MS_CONTAIN_QUAD,
-            MS_CONTAIN_OFFSCREEN,
-            MS_CONTAIN_MOTION_SYNC,
-            MS_CONTAIN_MOTION_SYNC_FIX,
-            SOURCE_MORPH_SET,
-            SOURCE_EXT_MORPH_SET,
-            SOURCE_EXTENSIONS,
-            MORPH_SET_TARGETS,
-            MODEL_PARAMETER_SET,
-            SOURCE_GUID,
-            SOURCE_ID,
-            SOURCE_LOCAL_NAME,
-            SOURCE_SET_LOCAL_NAME,
-            SOURCE_GRID,
-            SOURCE_EXT_GRID,
-            GRID_BINDINGS,
-            BINDING_EXT_TYPE,
-            BINDING_ILLEGAL,
-            BINDING_PARAMETER_ID,
-            BINDING_KEYS,
-            PART_CHILD_GUIDS,
-            GLUE_TARGET_A,
-            GLUE_TARGET_B,
-            SOURCE_TARGET_DEFORMER,
-            DRAWABLE_CLIP_GUIDS,
-            DRAWABLE_INVERT_CLIP,
-            ART_PATH_BRUSH,
-            ALIAS_REFERENCE,
-            ALIAS_CLIP_GUIDS,
-            ALIAS_INVERT_CLIP,
-            ALIAS_USE_OFFSCREEN,
-            ALIAS_COLOR_COMPOSITION,
-            ALIAS_ALPHA_COMPOSITION,
-            ALIAS_CIRCULATED,
-            PART_CLIP_GUIDS,
-            PART_INVERT_CLIP,
-            PART_USE_OFFSCREEN,
-            PART_COLOR_COMPOSITION,
-            PART_ALPHA_COMPOSITION,
-            PHYSICS_SETTINGS_GUID,
-            PHYSICS_SETTINGS_ID,
-            PHYSICS_SETTINGS_NAME,
-            PHYSICS_SETTINGS_SET_NAME,
-            PHYSICS_SETTINGS_SET_ID,
-            PHYSICS_SETTING_ID_CREATE,
-            PHYSICS_SETTINGS_ENABLE,
-            PHYSICS_SETTINGS_INPUTS,
-            PHYSICS_SETTINGS_OUTPUTS,
-            PHYSICS_SETTINGS_VERTICES,
-            PHYSICS_SETTINGS_TOTAL_ANGLE,
-            PHYSICS_SETTINGS_NORM_POS_MIN,
-            PHYSICS_SETTINGS_NORM_POS_DEFAULT,
-            PHYSICS_SETTINGS_NORM_POS_MAX,
-            PHYSICS_SETTINGS_NORM_ANGLE_MIN,
-            PHYSICS_SETTINGS_NORM_ANGLE_DEFAULT,
-            PHYSICS_SETTINGS_NORM_ANGLE_MAX,
-            PHYSICS_INPUT_SOURCE,
-            PHYSICS_INPUT_WEIGHT,
-            PHYSICS_INPUT_TYPE,
-            PHYSICS_INPUT_REVERSE,
-            PHYSICS_INPUT_ANGLE_SCALE,
-            PHYSICS_INPUT_TRANSLATION_SCALE,
-            PHYSICS_OUTPUT_DESTINATION,
-            PHYSICS_OUTPUT_VERTEX_INDEX,
-            PHYSICS_OUTPUT_WEIGHT,
-            PHYSICS_OUTPUT_TYPE,
-            PHYSICS_OUTPUT_REVERSE,
-            PHYSICS_OUTPUT_ANGLE_SCALE,
-            PHYSICS_OUTPUT_TRANSLATION_SCALE,
-            PHYSICS_OUTPUT_BELOW_MINIMUM,
-            PHYSICS_OUTPUT_EXCEEDED_MAXIMUM,
-            PHYSICS_VERTEX_POSITION,
-            PHYSICS_VERTEX_MOBILITY,
-            PHYSICS_VERTEX_DELAY,
-            PHYSICS_VERTEX_ACCELERATION,
-            PHYSICS_VERTEX_RADIUS,
-            VECTOR2_X,
-            VECTOR2_Y,
-            PARAMETER_SOURCE_GUID,
-            MS_PHYSICS_SETTINGS_SET,
-            PHYSICS_SET_GRAVITY,
-            PHYSICS_SET_WIND,
-            PHYSICS_SET_FPS,
-            PHYSICS_SET_SELECTED,
-            MOTION_SYNC_GUID,
-            MOTION_SYNC_ID,
-            MOTION_SYNC_ID_FIELD,
-            MOTION_SYNC_NAME,
-            MOTION_SYNC_SET_NAME,
-            MOTION_SYNC_ID_CREATE,
-            MOTION_SYNC_MAPPING,
-            MOTION_SYNC_POSTPROC,
-            MOTION_SYNC_VERSION,
-            MOTION_SYNC_MAPPING_CHECKSUM,
-            MOTION_SYNC_POSTPROC_CHECKSUM,
-            DEFORMER_GUID,
-            DEFORMER_TARGET,
-            DEFORMER_CHILDREN,
-            DRAWABLE_ID_GET,
-            DRAWABLE_ID_SET,
-            DRAWABLE_ID_CREATE,
-            GUID_UUID,
-            ID_STRING,
-            PARAMETER_SET_PARAMETERS,
-            PARAMETER_INSTANCE_VALUE,
-            PARAMETER_INSTANCE_ID,
-            PARAMETER_INSTANCE_SET_VALUE,
-            MODEL_REINIT_EXE,
-            MODEL_ART_MESHES,
-            ART_MESH_INSTANCE_SOURCE,
-            ART_MESH_INSTANCE_FORM,
-            ART_MESH_FORM_POSITIONS,
-            PARAMETER_SOURCE_ID,
-            PARAMETER_SOURCE_NAME,
-            PARAMETER_SOURCE_MIN,
-            PARAMETER_SOURCE_MAX,
-            PARAMETER_SOURCE_DEFAULT,
-            PARAMETER_SOURCE_REPEAT,
-            DIALOG_MODEL_SOURCE,
-            DRIVER_INSTANCE,
-            DRIVER_EXPORT,
-            FILE_CACHE_INSTANCE,
-            FILE_CACHE_HANDLES,
-            FILE_CACHE_BY_FILE,
-            FILE_CACHE_REMOVE,
-            FILE_HANDLE_FILE,
-            FILE_HANDLE_LOADER,
-            FILE_HANDLE_LISTENERS,
-            FILE_HANDLE_UNLOAD,
-            FILE_HANDLE_RELEASE);
-    private static final Set<String> CLASS_ALIASES_REQUIRED = Set.of(
-            APP_CONTROLLER_CLASS,
-            PROJECT_CLASS,
-            MAIN_FRAME_CTRL_CLASS,
-            DOCUMENT_CLASS,
-            FILE_CONTENT_CLASS,
-            UNDO_CLASS,
-            SELECTOR_INTERFACE,
-            SELECTOR_CLASS,
-            EDIT_MODE_BASE_CLASS,
-            EDIT_MODE_CLASS,
-            MODEL_SOURCE_CLASS,
-            MODEL_HANDLER_CLASS,
-            MODEL_CLASS,
-            DEFORMER_CLASS,
-            WARP_CLASS,
-            ROTATION_CLASS,
-            ART_MESH_CLASS,
-            PART_CLASS,
-            PARAMETER_CLASS,
-            DRAWABLE_CLASS,
-            GLUE_CLASS,
-            CONTROLLABLE_CLASS,
-            ART_PATH_CLASS,
-            ALIAS_CLASS,
-            PHYSICS_SETTINGS_CLASS,
-            PHYSICS_SETTING_ID_CLASS,
-            MOTION_SYNC_CLASS,
-            MOTION_SYNC_ID_CLASS,
-            DRAWABLE_ID_CLASS,
-            PARAMETER_ID_CLASS,
-            GUID_CLASS,
-            ID_CLASS,
-            PARAMETER_SET_CLASS,
-            PARAMETER_INSTANCE_CLASS,
-            ART_MESH_INSTANCE_CLASS,
-            ART_MESH_FORM_CLASS,
-            GRID_CLASS,
-            BINDING_CLASS,
-            EXT_TYPE_CLASS,
-            MORPH_SET_CLASS,
-            DIALOG_CLASS,
-            DRIVER_CLASS,
-            FILE_CACHE_CLASS,
-            FILE_HANDLE_CLASS);
+    /** Full alias roster across all reviewed protected-export records. */
+    public static final Set<String> REQUIRED_ALIASES = ProtectedExportCapabilities.allRequiredAliases();
 
-    /** Aliases independently required by this implementation, not copied from its trust manifest. */
-    public static final Set<String> REQUIRED_ALIASES = requiredAliases();
-
-    /**
-     * Selectors that only exist on Cubism 5.3.x builds: {@code contain*} gates
-     * whose gated features did not ship in 5.2.03, the alias family
-     * ({@code CAliasSource} is absent from the 5.2.03 jar), and the part
-     * detail members (clip/invert/offscreen/composition) that 5.2.03
-     * {@code CPartSource} does not declare. The reviewed 5.2.03 record omits
-     * them; they remain mandatory on every 5.3.x admission.
-     */
-    private static final Set<String> CUBISM_5_3_ONLY_ALIASES = Set.of(
-            MS_CONTAIN_ADVANCED_BLEND,
-            MS_CONTAIN_ALIAS,
-            MS_CONTAIN_OFFSCREEN,
-            ALIAS_CLASS,
-            ALIAS_REFERENCE,
-            ALIAS_CLIP_GUIDS,
-            ALIAS_INVERT_CLIP,
-            ALIAS_USE_OFFSCREEN,
-            ALIAS_COLOR_COMPOSITION,
-            ALIAS_ALPHA_COMPOSITION,
-            ALIAS_CIRCULATED,
-            PART_CLIP_GUIDS,
-            PART_INVERT_CLIP,
-            PART_USE_OFFSCREEN,
-            PART_COLOR_COMPOSITION,
-            PART_ALPHA_COMPOSITION);
-
-    private static final Set<String> CUBISM_5_2_METHOD_ALIASES_USED =
-            without(METHOD_ALIASES_USED, CUBISM_5_3_ONLY_ALIASES);
-
-    /**
-     * MotionSync correction selectors gated to Cubism 5.1.00+ (absent on 5.0.00
-     * and gated uniformly across 5.0.x).
-     */
-    private static final Set<String> CUBISM_5_0_OMITTED_ALIASES =
-            Set.of(MS_CONTAIN_MOTION_SYNC_FIX, MOTION_SYNC_VERSION);
-
-    private static final Set<String> CUBISM_5_0_METHOD_ALIASES_USED =
-            without(CUBISM_5_2_METHOD_ALIASES_USED, CUBISM_5_0_OMITTED_ALIASES);
-
-    /** Exact alias roster this implementation requires on the reviewed 5.0.x builds. */
-    public static final Set<String> CUBISM_5_0_REQUIRED_ALIASES =
-            without(without(REQUIRED_ALIASES, CUBISM_5_3_ONLY_ALIASES), CUBISM_5_0_OMITTED_ALIASES);
-
-    /** Exact alias roster this implementation requires on the reviewed 5.2.03 build. */
-    public static final Set<String> CUBISM_5_2_REQUIRED_ALIASES = without(REQUIRED_ALIASES, CUBISM_5_3_ONLY_ALIASES);
-
-    private static Set<String> requiredAliases() {
-        final java.util.HashSet<String> aliases = new java.util.HashSet<>(METHOD_ALIASES_USED);
-        aliases.addAll(CLASS_ALIASES_REQUIRED);
-        return Set.copyOf(aliases);
-    }
-
-    private static Set<String> without(final Set<String> aliases, final Set<String> excluded) {
-        final java.util.HashSet<String> remaining = new java.util.HashSet<>(aliases);
-        remaining.removeAll(excluded);
-        return Set.copyOf(remaining);
-    }
-
-    /** Exact non-class aliases invoked by this implementation. */
+    /** Exact non-class aliases across all reviewed protected-export records. */
     public static Set<String> methodAliasesUsed() {
-        return METHOD_ALIASES_USED;
+        return ProtectedExportCapabilities.allMethodAliases();
     }
 
-    /** Exact non-class aliases invoked by this implementation on the reviewed 5.2.03 build. */
-    public static Set<String> cubism52MethodAliasesUsed() {
-        return CUBISM_5_2_METHOD_ALIASES_USED;
-    }
-
-    private static final Set<String> CUBISM_5_2_CLASS_ALIASES_USED =
-            without(CLASS_ALIASES_REQUIRED, CUBISM_5_3_ONLY_ALIASES);
-
-    /** Exact class aliases used for runtime type validation by this implementation. */
+    /** Exact class aliases used for runtime type validation across all reviewed protected-export records. */
     public static Set<String> classAliasesUsed() {
-        return CLASS_ALIASES_REQUIRED;
+        return ProtectedExportCapabilities.allClassAliases();
     }
 
-    /** Exact class aliases used on the reviewed 5.2.03 build (no {@code CAliasSource}). */
-    public static Set<String> cubism52ClassAliasesUsed() {
-        return CUBISM_5_2_CLASS_ALIASES_USED;
+    /** Exact required aliases admitted for {@code cubismVersion}, or empty if unreviewed. */
+    public static Set<String> requiredAliasesFor(final String cubismVersion) {
+        return ProtectedExportCapabilities.requiredAliases(cubismVersion);
+    }
+
+    /** Exact non-class aliases admitted for {@code cubismVersion}, or empty if unreviewed. */
+    public static Set<String> methodAliasesUsedFor(final String cubismVersion) {
+        return ProtectedExportCapabilities.methodAliases(cubismVersion);
+    }
+
+    /** Exact class aliases admitted for {@code cubismVersion}, or empty if unreviewed. */
+    public static Set<String> classAliasesUsedFor(final String cubismVersion) {
+        return ProtectedExportCapabilities.classAliases(cubismVersion);
+    }
+
+    /** Ordered feature-gate map admitted for {@code cubismVersion}, or empty if unreviewed. */
+    public static Map<String, String> featureGatesFor(final String cubismVersion) {
+        return ProtectedExportCapabilities.featureGates(cubismVersion);
     }
 
     /**
-     * The model source's own {@code contain*} gates — the host's semantic answer
-     * to feature content the object census cannot see. Each predicate maps to a
-     * stable family token. Detected families are pass-through content: the flag
-     * set is pinned in the census, never a rejection reason by itself.
-     */
-    private static final Map<String, String> FEATURE_GATES = featureGates();
-
-    private static final Map<String, String> CUBISM_5_2_FEATURE_GATES =
-            withoutGates(FEATURE_GATES, CUBISM_5_3_ONLY_ALIASES);
-
-    private static final Map<String, String> CUBISM_5_0_FEATURE_GATES =
-            withoutGates(CUBISM_5_2_FEATURE_GATES, CUBISM_5_0_OMITTED_ALIASES);
-
-    /**
-     * Table flag stating the reviewed record carries the legacy protected-export surface — the
-     * {@code cubism52} selector roster without the 5.3-only alias family, matching
-     * {@code ProtectedExportVerificationManifest#cubism52Aliases()}.
+     * Table flag stating the reviewed record carries the legacy protected-export surface
+     * (without the alias family and part detail members).
      *
      * <p>The {@code protected-export} table states the admission per version, so a newly reviewed
      * release declares its own row instead of inheriting an inlined range.</p>
@@ -376,7 +85,7 @@ public final class VerifiedProtectedExportHostOperations implements ProtectedExp
     private static final String LEGACY_SURFACE_FLAG = "legacySurface";
 
     /**
-     * Table flag stating the reviewed record carries the 5.1.00+ MotionSync correction selectors
+     * Table flag stating the reviewed record carries the MotionSync correction selectors
      * ({@code containMotionSyncSettingNeedCorrection} and {@code getMotionSyncVersion}).
      */
     private static final String MOTION_SYNC_CORRECTION_FLAG = "motionSyncCorrection";
@@ -406,29 +115,6 @@ public final class VerifiedProtectedExportHostOperations implements ProtectedExp
                 || TargetClassTable.flag(TABLE, cubismVersion, MOTION_SYNC_CORRECTION_FLAG);
     }
 
-    private static Map<String, String> featureGates() {
-        final Map<String, String> gates = new LinkedHashMap<>();
-        gates.put(MS_CONTAIN_MULTIPLY, "multiply-color");
-        gates.put(MS_CONTAIN_SCREEN, "screen-color");
-        gates.put(MS_CONTAIN_MORPH, "morph-target");
-        gates.put(MS_CONTAIN_MORPH_ENH, "morph-target-enhancement");
-        gates.put(MS_CONTAIN_ADVANCED_BLEND, "advanced-blend");
-        gates.put(MS_CONTAIN_ART_PATH, "art-path");
-        gates.put(MS_CONTAIN_ALIAS, "alias");
-        gates.put(MS_CONTAIN_INVERT_CLIP, "invert-clipping");
-        gates.put(MS_CONTAIN_QUAD, "quad-transform");
-        gates.put(MS_CONTAIN_OFFSCREEN, "offscreen-rendering");
-        gates.put(MS_CONTAIN_MOTION_SYNC, "motion-sync");
-        gates.put(MS_CONTAIN_MOTION_SYNC_FIX, "motion-sync-correction");
-        return java.util.Collections.unmodifiableMap(gates);
-    }
-
-    private static Map<String, String> withoutGates(final Map<String, String> gates, final Set<String> excluded) {
-        final Map<String, String> remaining = new LinkedHashMap<>(gates);
-        excluded.forEach(remaining::remove);
-        return java.util.Collections.unmodifiableMap(remaining);
-    }
-
     private final VerifiedMemberResolver resolver;
     private final ProtectedExportHostModelReadWriteOps modelOps;
     private final ProtectedExportHostSettingsOps settingsOps;
@@ -441,32 +127,28 @@ public final class VerifiedProtectedExportHostOperations implements ProtectedExp
     public VerifiedProtectedExportHostOperations(
             final VerifiedMemberResolver resolver, final EditorMocExportAccess mocExportAccess) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
-        // Only an exact binding admits the legacy roster: a compatibility-bound plan keeps the
-        // full alias family even when its contract generation is flagged.
-        final boolean cubism52 = !resolver.isCompatibilityBinding() && legacySurface(resolver.cubismVersion());
-        final boolean hasMotionSyncCorrection =
-                resolver.isCompatibilityBinding() || motionSyncCorrection(resolver.cubismVersion());
-        final Set<String> requiredAliases;
-        final Map<String, String> admittedFeatureGates;
-        if (cubism52 && !hasMotionSyncCorrection) {
-            requiredAliases = CUBISM_5_0_REQUIRED_ALIASES;
-            admittedFeatureGates = CUBISM_5_0_FEATURE_GATES;
-        } else if (cubism52) {
-            requiredAliases = CUBISM_5_2_REQUIRED_ALIASES;
-            admittedFeatureGates = CUBISM_5_2_FEATURE_GATES;
-        } else {
-            requiredAliases = REQUIRED_ALIASES;
-            admittedFeatureGates = FEATURE_GATES;
-        }
-        if (!resolver.authorizes(
-                ProtectedExportVerificationManifest.ADAPTER_SLICE_ID,
-                ProtectedExportVerificationManifest.CAPABILITY_IDS,
-                requiredAliases)) {
+        final boolean compatibilityBinding = resolver.isCompatibilityBinding();
+        final String cubismVersion = resolver.cubismVersion();
+        // Only an exact binding admits a narrowed reviewed roster: a compatibility-bound plan
+        // keeps the full alias family and feature gates.
+        final boolean legacySurface = !compatibilityBinding && legacySurface(cubismVersion);
+        final boolean hasMotionSyncCorrection = compatibilityBinding || motionSyncCorrection(cubismVersion);
+        final Set<String> requiredAliases = compatibilityBinding
+                ? ProtectedExportCapabilities.allRequiredAliases()
+                : ProtectedExportCapabilities.requiredAliases(cubismVersion);
+        final Map<String, String> admittedFeatureGates = compatibilityBinding
+                ? ProtectedExportCapabilities.allFeatureGates()
+                : ProtectedExportCapabilities.featureGates(cubismVersion);
+        if (requiredAliases.isEmpty()
+                || !resolver.authorizes(
+                        ProtectedExportVerificationManifest.ADAPTER_SLICE_ID,
+                        ProtectedExportVerificationManifest.CAPABILITY_IDS,
+                        requiredAliases)) {
             throw new IllegalArgumentException("verified access plan does not authorize the protected-export slice");
         }
         // The halves are built only after the plan is authorized, so a rejected plan can never
         // expose a partially wired host surface.
-        this.modelOps = new ProtectedExportHostModelReadWriteOps(resolver, cubism52, admittedFeatureGates);
+        this.modelOps = new ProtectedExportHostModelReadWriteOps(resolver, legacySurface, admittedFeatureGates);
         this.settingsOps = new ProtectedExportHostSettingsOps(resolver, modelOps, hasMotionSyncCorrection);
         this.exportSurfaceOps = new ProtectedExportHostExportSurfaceOps(resolver, mocExportAccess);
     }

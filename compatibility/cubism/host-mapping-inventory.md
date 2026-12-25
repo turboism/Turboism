@@ -1,6 +1,7 @@
 # Runtime/bootstrap host mapping inventory
 
-Scope: reviewed source at `3559dccdfabd73c51b0daa1431ad165bba2e46d4`.
+Scope: reviewed runtime/bootstrap host-mapping surfaces (continuously checked by
+`scripts/check_reviewed_releases.py`).
 This is a maintenance inventory, not a report of incorrect mappings or new host
 verification. Owners below are code-owning surfaces, not individual maintainers.
 Searches of runtime/bootstrap Java for version branches, reviewed-version helpers,
@@ -8,46 +9,47 @@ Target/HostProfile classes and host owner strings were followed by inspection of
 consumers and verification authoring. Search hit counts are not defect counts.
 Plugins are outside this inventory.
 
-## Version-dependent declaration candidates
+## Version-dependent declaration inventory
 
 Paths in this table are relative to `runtime/src/main/java/dev/turboism/` unless
 prefixed with `bootstrap:` (relative to `bootstrap/src/main/java/dev/turboism/bootstrap/`).
-“Candidate” means future migration work; none is silently included in this batch.
+Every row is verified by `check_reviewed_releases.py` (`r3_check_host_mapping_inventory`)
+to point to an existing source file and not carry a stale `Candidate` classification.
 
-| Owner / declaration location | Authoritative source before this batch | Consumer | Existing verification | Classification |
+| Owner / declaration location | Declarative source | Consumer | Existing verification | Classification |
 | --- | --- | --- | --- | --- |
-| `adapter/cubism/optimization/modelupdate/ModelUpdateSkipTarget` | Java per-artifact owner, descriptor, context, settings and flags | skip bridge/transformer; bootstrap VerifiedModelUpdateSkipInstaller | Target/Bridge/Transformer/Artifact tests; installer tests; independent class pins | **Migrated this batch** |
-| `adapter/cubism/optimization/modelupdate/incremental/IncrementalUpdateTarget` | Java per-artifact updater/context/contextParam | incremental bridge/transformer; bootstrap VerifiedIncrementalUpdateInstaller | Bridge/Transformer/Artifact tests; installer tests; independent class pins | **Migrated this batch** |
-| `bootstrap:ParameterPointContextMenuHostProfile` | reviewed guard then Q/ab/ac owner switch | ObjectContextMenuHookContributor / parameter-point context menu transformer | parameter-point context-menu profile/transformer and installer tests; parameter-points records | Candidate: bootstrap selector declaration |
-| `bootstrap:ObjectContextMenuHostProfile` | reviewed switch for parameter/parts/workspace tuples | VerifiedObjectContextMenuHookInstaller | installer/profile/transformer tests; object-context-menu records | Candidate: bootstrap selector declaration |
-| `adapter/cubism/filechooser/FileChooserHistoryHostProfile` | Java dialog and export-context version branches | file chooser hook/service | FileChooserHistory profile/service tests; file-chooser mapping pack is DRAFT (not equivalent VERIFIED evidence) | Candidate |
-| `exportsettings/ExportSettingsHostProfile` | per-version Java profile + window panel selector | export-settings hook / operations | export-settings records; profile/installer tests | Candidate; records already describe selectors, reconcile before moving |
-| `adapter/cubism/mesh/MeshMirrorHostProfile` | Java profiles for four reviewed lines | mesh mirror admission and bridge | mesh-mirror records, ClassPinTable, hook/profile/installer tests | Candidate; version list is derived, symbol tuples still authored |
-| `adapter/cubism/warpalt/WarpAltMirrorHostProfile` | Java line profiles | warp-alt admission and bridge | warp-alt-mirror records, ClassPinTable, profile/transformer tests | Candidate; do not merge with mesh-mirror admission |
-| `adapter/cubism/performance/PerformanceProbeTargets` | Java named generation methods and metric tuples | VerifiedPerformanceProbeInstaller / FPS installer | performance records, PerformanceProbeMethodTransformerTest and bootstrap profile tests | Candidate; shared methods do not imply equal capability coverage |
-| `adapter/cubism/optimization/atlas/image/AtlasTileBboxTarget` | four Java class-name/digest groups | AtlasTileBboxPatcher/Transformer | patcher/transformer tests and exact class-byte checks | Candidate; grouped digest facts remain local here (not all digests are hand-written elsewhere) |
-| `adapter/cubism/optimization/atlas/cache/AtlasCacheReuseTarget` | three Java entry-method shapes | AtlasCacheReusePatcher/Transformer | patcher/transformer/delegate tests | Candidate; stable owner with varying descriptors |
-| `adapter/cubism/optimization/glerror/GlGetErrorElisionTarget` | Java shader w/y/A owner choice | GL error bridge/transformer | target/transformer/admission tests; ClassPinTable | Candidate; reviewed artifact set already derived |
-| `adapter/cubism/optimization/uploadelision/SkippedFrameUploadElisionTarget` | Java shader w/y/A choice | upload-elision transformer/installer | transformer/admission tests; ClassPinTable | Candidate; relates to GL error owner but policy stays independent |
-| `adapter/cubism/optimization/uniform/UniformLocationLifecycleTransformer.Role` | Java version-specific lifecycle owners | uniform location installer | call-site/lifecycle transformer and installer tests; pins | Candidate; role-specific evidence |
-| `adapter/cubism/optimization/startup/StartupSuppressionProfile` | Java range-to-splash/shape mapping | startup suppression installer/transformer | startup-suppression records, class pins, profile/transformer tests | Candidate |
-| `adapter/ui/OffCanvasBackgroundHostAccess` | APPEARANCE_CLASSES map; version-dependent setColor signature | off-canvas background service | OffCanvasBackgroundHostAccessTest; exact artifact and reflective shape checks | Candidate; appearance owner overlaps model-update settings, remains out of scope |
-| `ui/filter/DeformerNodeSourceProfile` | Java version-to-accessor (e.g. i) choice | deformer tree filter | ui-control-appearance records and filter/accessor tests | Candidate; prefer existing selectors in a future slice |
+| `adapter/cubism/optimization/modelupdate/ModelUpdateSkipTarget` | `model-update-targets.json` → `ModelUpdateTargetTable` + `target-classes/model-update-skip.json` | skip bridge/transformer; bootstrap VerifiedModelUpdateSkipInstaller | Target/Bridge/Transformer/Artifact tests; installer tests; independent class pins | **Migrated** |
+| `adapter/cubism/optimization/modelupdate/incremental/IncrementalUpdateTarget` | `model-update-targets.json` → `ModelUpdateTargetTable` + `target-classes/incremental-update.json` | incremental bridge/transformer; bootstrap VerifiedIncrementalUpdateInstaller | Bridge/Transformer/Artifact tests; installer tests; independent class pins | **Migrated** |
+| `adapter/cubism/profile/ParameterPointContextMenuHostProfile` | `target-classes/parameter-point-context-menu.json` (`TargetClassTable`) | ObjectContextMenuHookContributor / parameter-point context menu transformer | parameter-point context-menu profile/transformer and installer tests; parameter-points records | **Migrated (TargetClassTable)** |
+| `adapter/cubism/profile/ObjectContextMenuHostProfile` | `target-classes/object-context-menu.json` (`TargetClassTable`) | VerifiedObjectContextMenuHookInstaller | installer/profile/transformer tests; object-context-menu records | **Migrated (TargetClassTable)** |
+| `adapter/cubism/filechooser/FileChooserHistoryHostProfile` | `verification-src/file-chooser-history.json` → `FileChooserHistoryVerificationManifest` + `target-classes/file-chooser-history.json` | file chooser hook/service | `VERIFIED_STATIC` records across all 21 Cubism JARs (`5.0.00`–`5.3.05`); FileChooserHistory profile/service tests | **Migrated (VERIFIED_STATIC + TargetClassTable)** |
+| `exportsettings/ExportSettingsHostProfile` | `target-classes/export-settings.json` (`TargetClassTable`) | export-settings hook / operations | export-settings records; profile/installer tests | **Migrated (TargetClassTable)** |
+| `adapter/cubism/mesh/MeshMirrorHostProfile` | `target-classes/mesh-mirror.json` (`TargetClassTable`) | mesh mirror admission and bridge | mesh-mirror records, ClassPinTable, hook/profile/installer tests | **Migrated (TargetClassTable)** |
+| `adapter/cubism/warpalt/WarpAltMirrorHostProfile` | `target-classes/warp-alt-mirror.json` (`TargetClassTable`) | warp-alt admission and bridge | warp-alt-mirror records, ClassPinTable, profile/transformer tests | **Migrated (TargetClassTable)** |
+| `adapter/cubism/performance/PerformanceProbeTargets` | `target-classes/performance-probe.json` (`TargetClassTable`) | VerifiedPerformanceProbeInstaller / FPS installer | performance records, PerformanceProbeMethodTransformerTest and bootstrap profile tests | **Migrated (TargetClassTable)** |
+| `adapter/cubism/optimization/atlas/image/AtlasTileBboxTarget` | `target-classes/atlas-tile-bbox.json` (`TargetClassTable`) | AtlasTileBboxPatcher/Transformer | patcher/transformer tests and exact class-byte checks | **Migrated (TargetClassTable)** |
+| `adapter/cubism/optimization/atlas/cache/AtlasCacheReuseTarget` | single stable `CTextureAtlas` constant shared across all reviewed builds | AtlasCacheReusePatcher/Transformer | patcher/transformer/delegate tests | **Stable constant** |
+| `adapter/cubism/optimization/glerror/GlGetErrorElisionTarget` | `target-classes/gl-get-error-elision.json` (`TargetClassTable`) | GL error bridge/transformer | target/transformer/admission tests; ClassPinTable | **Migrated (TargetClassTable)** |
+| `adapter/cubism/optimization/uploadelision/SkippedFrameUploadElisionTarget` | `target-classes/skipped-frame-upload-elision.json` (`TargetClassTable`) | upload-elision transformer/installer | transformer/admission tests; ClassPinTable | **Migrated (TargetClassTable)** |
+| `adapter/cubism/optimization/uniform/UniformLocationLifecycleTransformer.Role` | `target-classes/uniform-location-lifecycle.json` (`TargetClassTable`) | uniform location installer | call-site/lifecycle transformer and installer tests; pins | **Migrated (TargetClassTable)** |
+| `adapter/cubism/optimization/startup/StartupSuppressionProfile` | `target-classes/startup-suppression.json` (`TargetClassTable`) + `StartupSuppressionVerificationManifest` | startup suppression installer/transformer | startup-suppression records, class pins, profile/transformer tests | **Migrated (TargetClassTable)** |
+| `adapter/ui/OffCanvasBackgroundHostAccess` | `CubismVersionAdapter` (`VersionFacts` JSON tables) | off-canvas background service | OffCanvasBackgroundHostAccessTest; exact artifact and reflective shape checks | **Migrated (CubismVersionAdapter)** |
+| `ui/filter/DeformerNodeSourceProfile` | `VerifiedMemberResolver` (`cubism.ui-control-appearance.part.node-source`) | deformer tree filter | ui-control-appearance records and filter/accessor tests | **Migrated (VerifiedMemberResolver)** |
 
 ## Generated and stable counterexamples
 
 | Owner / surface | Authority and consumers | Verification / classification |
 | --- | --- | --- |
-| ReviewedHostArtifacts, ReviewedReleaseTable, ReviewedVersions helpers | `reviewed-releases.json` → generate_reviewed_releases.py; runtime/bootstrap admission and version queries | **Already generated**; checkReviewedReleases. No new version registry in this batch |
-| `mapping/verification/*VerificationManifest`, `selector/*Contract` | verification-src → materialized records + verification-source families/templates; VerifiedMemberResolver and adapter consumers | **Already generated**; checkVerificationSources, record hash/alias/capability validation |
-| ClassPinTable users (including both model-update Targets) | existing `adapter/cubism/class-pins/*.json`; generate_class_pins.py consumes reviewed JARs | **Resource-backed** class summaries; not Java symbol tables. Existing generators reused unchanged |
+| ReviewedHostArtifacts, ReviewedReleaseTable, ReviewedVersions helpers | `reviewed-releases.json` → `generate_reviewed_releases.py` (including `isReviewedJogl` / `reviewedJoglArtifacts`); runtime/bootstrap admission and version queries | **Already generated**; `checkReviewedReleases`. Set-based JOGL admission replaces hardcoded JOGL constant checks |
+| `mapping/verification/*VerificationManifest`, `selector/*Contract`, `ProtectedExportCapabilities`, `ValidationLanesVerificationManifest` | `verification-src` → materialized records + `verification-sources/families/*.json`; `VerifiedMemberResolver`, `VerifiedProtectedExportHostOperations`, `EditorModelRuntimeScope`, and adapter consumers | **Already generated**; `checkVerificationSources`, record hash/alias/capability validation |
+| ClassPinTable users (including both model-update Targets) | existing `adapter/cubism/class-pins/*.json`; `generate_class_pins.py` consumes reviewed JARs | **Resource-backed** class summaries; not Java symbol tables. Existing generators reused unchanged |
 | Core public API catalog / selector contract | core-api observed inventories and policies; CorePublicApiProviderFactory | **Already generated**; core API policy/inventory/member and selector checks |
 | ModelingToolHostProfile / MeshToolSessionHostProfile | generated selector contracts and verified resolver selectors | **Already record-backed**, not hand-written per-version host maps |
 | ProjectLifecycleHostProfile / PhysicsEditorHostProfile / SceneTableHostProfile | Java common selectors with reviewed guard | **Stable selector constants**; lifecycle/physics/scene-table profile and installer tests. No per-version owner table found |
 | InputPathElisionTarget / CanvasCompositeElisionTarget / DeferredGlErrorCheckTarget | stable Java symbol tuples; reviewed artifact enumeration derived | **Stable constants**; transformer/admission tests and existing pins. Do not migrate just because strings mention host classes |
-| RedundantStateElisionTarget | fixed JOGL contracts and JOGL-specific admission | **Stable constants / separate artifact domain**; state-elision tests, not a Cubism owner-per-version table |
+| RedundantStateElisionTarget, AsyncReadbackTarget, TextureUploadPreparationTarget | fixed JOGL contracts and `ReviewedHostArtifacts.isReviewedJogl(...)` set-based admission | **Stable constants / generated JOGL set**; state-elision, readback, and texture-upload tests |
 | NativeLabelColorTarget | palette + object identity | **Not a host symbol mapping** |
-| EditorModelStatisticsAccess, VerifiedProtectedExportHostOperations | capability/version feature decisions using verified aliases | **Behavior / capability gates**, not extra owner maps; editor/protected-export records remain authoritative |
+| EditorModelStatisticsAccess, VerifiedProtectedExportHostOperations | capability/feature gates backed by `ProtectedExportCapabilities` and verified aliases | **Declarative capability gates**, generated from `protected-export.json` and reviewed records |
 | CoreRuntimeMetadata / OwnedMocRuntime / CubismEditorReleaseDetector | Core/runtime identity and version parsing or admission policy | **Identity / policy**, not an obfuscated hook mapping candidate |
 
 Other stable host strings in bridge implementations and generated contracts do

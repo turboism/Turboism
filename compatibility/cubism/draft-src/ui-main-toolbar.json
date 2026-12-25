@@ -15,8 +15,10 @@
     "5.2.00",
     "5.2.01",
     "5.2.02",
+    "5.2.03",
     "5.3.00",
     "5.3.01",
+    "5.3.02",
     "5.3.03",
     "5.3.04",
     "5.3.05"
@@ -24,6 +26,26 @@
   "templates": [
     {
       "annotations": {
+        "confidence": "high",
+        "source": "exact-5.3.03-classfile-observation-and-semantic-remap",
+        "status": "DRAFT",
+        "verifiedAt": null,
+        "verifiedBy": "none"
+      },
+      "includeDescriptor": false
+    },
+    {
+      "annotations": {
+        "confidence": "high",
+        "source": "exact-5.3.03-classfile-observation-and-semantic-remap",
+        "status": "DRAFT",
+        "verifiedAt": null,
+        "verifiedBy": "none"
+      },
+      "includeDescriptor": true
+    },
+    {
+      "annotations": {
         "confidence": "medium",
         "status": "DRAFT",
         "verifiedAt": null,
@@ -43,7 +65,17 @@
     {
       "annotations": {
         "confidence": "high",
-        "source": "exact-5.3.03-classfile-observation-and-semantic-remap",
+        "source": "exact-5.2.03-classfile-observation-and-semantic-remap",
+        "status": "DRAFT",
+        "verifiedAt": null,
+        "verifiedBy": "none"
+      },
+      "includeDescriptor": false
+    },
+    {
+      "annotations": {
+        "confidence": "high",
+        "source": "exact-5.2.03-classfile-observation-and-semantic-remap",
         "status": "DRAFT",
         "verifiedAt": null,
         "verifiedBy": "none"
@@ -53,326 +85,664 @@
     {
       "annotations": {
         "confidence": "high",
-        "source": "exact-5.3.03-classfile-observation-and-semantic-remap",
+        "status": "DRAFT"
+      },
+      "includeDescriptor": false
+    },
+    {
+      "annotations": {
+        "confidence": "high",
+        "status": "DRAFT"
+      },
+      "includeDescriptor": true
+    },
+    {
+      "annotations": {
+        "confidence": "high",
+        "source": "exact-public-classfile-observation",
+        "status": "DRAFT",
+        "verifiedAt": null,
+        "verifiedBy": "none"
+      },
+      "includeDescriptor": true
+    },
+    {
+      "annotations": {
+        "confidence": "high",
+        "source": "exact-5.3.02-classfile-observation-and-semantic-remap",
         "status": "DRAFT",
         "verifiedAt": null,
         "verifiedBy": "none"
       },
       "includeDescriptor": false
+    },
+    {
+      "annotations": {
+        "confidence": "high",
+        "source": "exact-5.3.02-classfile-observation-and-semantic-remap",
+        "status": "DRAFT",
+        "verifiedAt": null,
+        "verifiedBy": "none"
+      },
+      "includeDescriptor": true
     }
   ],
-  "entries": {
-    "cubism.ui-main-toolbar.abstract-button.class": [
-      {
-        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 3
-      }
-    ],
-    "cubism.ui-main-toolbar.abstract-button.get-jabstract-button": [
-      {
-        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 2
-      }
-    ],
-    "cubism.ui-main-toolbar.abstract-button.set-disabled-icon": [
-      {
-        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 2
-      }
-    ],
-    "cubism.ui-main-toolbar.abstract-button.set-disabled-selected-icon": [
-      {
-        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 2
-      }
-    ],
-    "cubism.ui-main-toolbar.abstract-button.set-icon": [
-      {
-        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 2
-      }
-    ],
-    "cubism.ui-main-toolbar.abstract-button.set-pressed-icon": [
-      {
-        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 2
-      }
-    ],
-    "cubism.ui-main-toolbar.abstract-button.set-selected": [
-      {
-        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 2
-      }
-    ],
-    "cubism.ui-main-toolbar.abstract-button.set-selected-icon": [
-      {
-        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 2
-      }
-    ],
-    "cubism.ui-main-toolbar.app-controller.class": [
-      {
-        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 0
-      }
-    ],
-    "cubism.ui-main-toolbar.app-controller.instance": [
-      {
-        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 1
-      }
-    ],
-    "cubism.ui-main-toolbar.app-controller.main-frame": [
-      {
-        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 1
-      }
-    ],
-    "cubism.ui-main-toolbar.container.add": [
-      {
-        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 1
-      }
-    ],
-    "cubism.ui-main-toolbar.container.children": [
-      {
-        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 1
-      }
-    ],
-    "cubism.ui-main-toolbar.container.class": [
-      {
-        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 0
-      }
-    ],
-    "cubism.ui-main-toolbar.container.remove": [
-      {
-        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 1
-      }
-    ],
-    "cubism.ui-main-toolbar.icon-button.class": [
-      {
-        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 0
-      }
-    ],
-    "cubism.ui-main-toolbar.icon-button.create": [
-      {
-        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 1
-      }
-    ],
-    "cubism.ui-main-toolbar.icon-button.set-rollover-icon": [
-      {
-        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 1
-      }
-    ],
-    "cubism.ui-main-toolbar.icon.class": [
-      {
-        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 0
-      }
-    ],
-    "cubism.ui-main-toolbar.icon.create": [
-      {
-        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 1
-      }
-    ],
-    "cubism.ui-main-toolbar.label.create": [
-      {
-        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 1
-      }
-    ],
-    "cubism.ui-main-toolbar.main-frame-view.class": [
-      {
-        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 0
-      }
-    ],
-    "cubism.ui-main-toolbar.main-frame-view.home-button": [
-      {
-        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 1
-      }
-    ],
-    "cubism.ui-main-toolbar.main-frame-view.main-container": [
-      {
-        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 1
-      }
-    ],
-    "cubism.ui-main-toolbar.main-frame.class": [
-      {
-        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 0
-      }
-    ],
-    "cubism.ui-main-toolbar.main-frame.view": [
-      {
-        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 1
-      }
-    ],
-    "cubism.ui-main-toolbar.mesh-tool-mode.instance": [
-      {
-        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 2
-      }
-    ],
-    "cubism.ui-main-toolbar.mesh-tool-mode.tool-panel": [
-      {
-        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 2
-      }
-    ],
-    "cubism.ui-main-toolbar.mesh-tool-panel.arrow-button": [
-      {
-        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 2
-      }
-    ],
-    "cubism.ui-main-toolbar.mesh-tool-panel.panel": [
-      {
-        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 2
-      }
-    ],
-    "cubism.ui-main-toolbar.slider.class": [
-      {
-        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 3
-      }
-    ],
-    "cubism.ui-main-toolbar.slider.create": [
-      {
-        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 2
-      }
-    ],
-    "cubism.ui-main-toolbar.slider.max": [
-      {
-        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 2
-      }
-    ],
-    "cubism.ui-main-toolbar.slider.min": [
-      {
-        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 2
-      }
-    ],
-    "cubism.ui-main-toolbar.slider.set-max": [
-      {
-        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 2
-      }
-    ],
-    "cubism.ui-main-toolbar.slider.set-min": [
-      {
-        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 2
-      }
-    ],
-    "cubism.ui-main-toolbar.slider.set-on-changed": [
-      {
-        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 2
-      }
-    ],
-    "cubism.ui-main-toolbar.slider.set-value": [
-      {
-        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 2
-      }
-    ],
-    "cubism.ui-main-toolbar.slider.value": [
-      {
-        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 2
-      }
-    ],
-    "cubism.ui-main-toolbar.vbox.create": [
-      {
-        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 1
-      }
-    ],
-    "cubism.ui-main-toolbar.widget.class": [
-      {
-        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 0
-      }
-    ],
-    "cubism.ui-main-toolbar.widget.jcomponent": [
-      {
-        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 1
-      }
-    ],
-    "cubism.ui-main-toolbar.widget.name": [
-      {
-        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 1
-      }
-    ],
-    "cubism.ui-main-toolbar.widget.parent": [
-      {
-        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 1
-      }
-    ],
-    "cubism.ui-main-toolbar.widget.repaint": [
-      {
-        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 1
-      }
-    ],
-    "cubism.ui-main-toolbar.widget.revalidate": [
-      {
-        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 1
-      }
-    ],
-    "cubism.ui-main-toolbar.widget.set-name": [
-      {
-        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 1
-      }
-    ],
-    "cubism.ui-main-toolbar.widget.set-pref-height": [
-      {
-        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 1
-      }
-    ],
-    "cubism.ui-main-toolbar.widget.set-pref-width": [
-      {
-        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 1
-      }
-    ],
-    "cubism.ui-main-toolbar.widget.set-tooltip": [
-      {
-        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 1
-      }
-    ]
-  },
   "envelopes": [
     {
-      "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
       "value": {
         "cubismVersion": "${version}",
         "format": "turboism.mapping.pack",
         "schemaVersion": 1,
         "source": "derived-from-verified-record",
         "status": "DRAFT"
-      }
+      },
+      "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-"
+    },
+    {
+      "value": {
+        "schemaVersion": 1,
+        "packId": "${profileId}-ui-main-toolbar",
+        "cubismVersion": "${version}",
+        "status": "DRAFT",
+        "description": "Exact Cubism 5.2 native main-toolbar selector evidence."
+      },
+      "versions": "5.2.03"
+    },
+    {
+      "value": {
+        "schemaVersion": 1,
+        "packId": "${profileId}-ui-main-toolbar",
+        "cubismVersion": "${version}",
+        "status": "DRAFT",
+        "description": "Exact Cubism ${version} native main-toolbar selector evidence."
+      },
+      "versions": "5.3.02"
     }
-  ]
+  ],
+  "entries": {
+    "cubism.ui-main-toolbar.abstract-button.class": [
+      {
+        "template": 0,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-"
+      },
+      {
+        "template": 4,
+        "versions": "5.2.03"
+      },
+      {
+        "template": 9,
+        "versions": "5.3.02"
+      }
+    ],
+    "cubism.ui-main-toolbar.abstract-button.get-jabstract-button": [
+      {
+        "template": 1,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-"
+      },
+      {
+        "template": 5,
+        "versions": "5.2.03"
+      },
+      {
+        "template": 10,
+        "versions": "5.3.02"
+      }
+    ],
+    "cubism.ui-main-toolbar.abstract-button.set-disabled-icon": [
+      {
+        "template": 1,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-"
+      },
+      {
+        "template": 5,
+        "versions": "5.2.03"
+      },
+      {
+        "template": 10,
+        "versions": "5.3.02"
+      }
+    ],
+    "cubism.ui-main-toolbar.abstract-button.set-disabled-selected-icon": [
+      {
+        "template": 1,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-"
+      },
+      {
+        "template": 5,
+        "versions": "5.2.03"
+      },
+      {
+        "template": 10,
+        "versions": "5.3.02"
+      }
+    ],
+    "cubism.ui-main-toolbar.abstract-button.set-icon": [
+      {
+        "template": 1,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-"
+      },
+      {
+        "template": 5,
+        "versions": "5.2.03"
+      },
+      {
+        "template": 10,
+        "versions": "5.3.02"
+      }
+    ],
+    "cubism.ui-main-toolbar.abstract-button.set-pressed-icon": [
+      {
+        "template": 1,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-"
+      },
+      {
+        "template": 5,
+        "versions": "5.2.03"
+      },
+      {
+        "template": 10,
+        "versions": "5.3.02"
+      }
+    ],
+    "cubism.ui-main-toolbar.abstract-button.set-selected": [
+      {
+        "template": 1,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-"
+      },
+      {
+        "template": 5,
+        "versions": "5.2.03"
+      },
+      {
+        "template": 10,
+        "versions": "5.3.02"
+      }
+    ],
+    "cubism.ui-main-toolbar.abstract-button.set-selected-icon": [
+      {
+        "template": 1,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-"
+      },
+      {
+        "template": 5,
+        "versions": "5.2.03"
+      },
+      {
+        "template": 10,
+        "versions": "5.3.02"
+      }
+    ],
+    "cubism.ui-main-toolbar.app-controller.class": [
+      {
+        "template": 2,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-"
+      },
+      {
+        "template": 6,
+        "versions": "5.2.03,5.3.02"
+      }
+    ],
+    "cubism.ui-main-toolbar.app-controller.instance": [
+      {
+        "template": 3,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-"
+      },
+      {
+        "template": 7,
+        "versions": "5.2.03,5.3.02"
+      }
+    ],
+    "cubism.ui-main-toolbar.app-controller.main-frame": [
+      {
+        "template": 3,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-"
+      },
+      {
+        "template": 7,
+        "versions": "5.2.03,5.3.02"
+      }
+    ],
+    "cubism.ui-main-toolbar.container.add": [
+      {
+        "template": 3,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-"
+      },
+      {
+        "template": 7,
+        "versions": "5.2.03,5.3.02"
+      }
+    ],
+    "cubism.ui-main-toolbar.container.children": [
+      {
+        "template": 3,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-"
+      },
+      {
+        "template": 7,
+        "versions": "5.2.03,5.3.02"
+      }
+    ],
+    "cubism.ui-main-toolbar.container.class": [
+      {
+        "template": 2,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-"
+      },
+      {
+        "template": 6,
+        "versions": "5.2.03,5.3.02"
+      }
+    ],
+    "cubism.ui-main-toolbar.container.remove": [
+      {
+        "template": 3,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-"
+      },
+      {
+        "template": 7,
+        "versions": "5.2.03,5.3.02"
+      }
+    ],
+    "cubism.ui-main-toolbar.icon-button.class": [
+      {
+        "template": 2,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-"
+      },
+      {
+        "template": 6,
+        "versions": "5.2.03,5.3.02"
+      }
+    ],
+    "cubism.ui-main-toolbar.icon-button.create": [
+      {
+        "template": 3,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-"
+      },
+      {
+        "template": 7,
+        "versions": "5.2.03,5.3.02"
+      }
+    ],
+    "cubism.ui-main-toolbar.icon-button.set-rollover-icon": [
+      {
+        "template": 3,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-"
+      },
+      {
+        "template": 7,
+        "versions": "5.2.03,5.3.02"
+      }
+    ],
+    "cubism.ui-main-toolbar.icon.class": [
+      {
+        "template": 2,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-"
+      },
+      {
+        "template": 6,
+        "versions": "5.2.03,5.3.02"
+      }
+    ],
+    "cubism.ui-main-toolbar.icon.create": [
+      {
+        "template": 3,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-"
+      },
+      {
+        "template": 7,
+        "versions": "5.2.03,5.3.02"
+      }
+    ],
+    "cubism.ui-main-toolbar.label.create": [
+      {
+        "template": 3,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-"
+      },
+      {
+        "template": 8,
+        "versions": "5.2.03,5.3.02"
+      }
+    ],
+    "cubism.ui-main-toolbar.main-frame-view.class": [
+      {
+        "template": 2,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-"
+      },
+      {
+        "template": 6,
+        "versions": "5.2.03,5.3.02"
+      }
+    ],
+    "cubism.ui-main-toolbar.main-frame-view.home-button": [
+      {
+        "template": 3,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-"
+      },
+      {
+        "template": 7,
+        "versions": "5.2.03,5.3.02"
+      }
+    ],
+    "cubism.ui-main-toolbar.main-frame-view.main-container": [
+      {
+        "template": 3,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-"
+      },
+      {
+        "template": 7,
+        "versions": "5.2.03,5.3.02"
+      }
+    ],
+    "cubism.ui-main-toolbar.main-frame.class": [
+      {
+        "template": 2,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-"
+      },
+      {
+        "template": 6,
+        "versions": "5.2.03,5.3.02"
+      }
+    ],
+    "cubism.ui-main-toolbar.main-frame.view": [
+      {
+        "template": 3,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-"
+      },
+      {
+        "template": 7,
+        "versions": "5.2.03,5.3.02"
+      }
+    ],
+    "cubism.ui-main-toolbar.mesh-tool-mode.instance": [
+      {
+        "template": 1,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-"
+      },
+      {
+        "template": 5,
+        "versions": "5.2.03"
+      },
+      {
+        "template": 10,
+        "versions": "5.3.02"
+      }
+    ],
+    "cubism.ui-main-toolbar.mesh-tool-mode.tool-panel": [
+      {
+        "template": 1,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-"
+      },
+      {
+        "template": 5,
+        "versions": "5.2.03"
+      },
+      {
+        "template": 10,
+        "versions": "5.3.02"
+      }
+    ],
+    "cubism.ui-main-toolbar.mesh-tool-panel.arrow-button": [
+      {
+        "template": 1,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-"
+      },
+      {
+        "template": 5,
+        "versions": "5.2.03"
+      },
+      {
+        "template": 10,
+        "versions": "5.3.02"
+      }
+    ],
+    "cubism.ui-main-toolbar.mesh-tool-panel.panel": [
+      {
+        "template": 1,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-"
+      },
+      {
+        "template": 5,
+        "versions": "5.2.03"
+      },
+      {
+        "template": 10,
+        "versions": "5.3.02"
+      }
+    ],
+    "cubism.ui-main-toolbar.slider.class": [
+      {
+        "template": 0,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-"
+      },
+      {
+        "template": 4,
+        "versions": "5.2.03"
+      },
+      {
+        "template": 9,
+        "versions": "5.3.02"
+      }
+    ],
+    "cubism.ui-main-toolbar.slider.create": [
+      {
+        "template": 1,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-"
+      },
+      {
+        "template": 5,
+        "versions": "5.2.03"
+      },
+      {
+        "template": 10,
+        "versions": "5.3.02"
+      }
+    ],
+    "cubism.ui-main-toolbar.slider.max": [
+      {
+        "template": 1,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-"
+      },
+      {
+        "template": 5,
+        "versions": "5.2.03"
+      },
+      {
+        "template": 10,
+        "versions": "5.3.02"
+      }
+    ],
+    "cubism.ui-main-toolbar.slider.min": [
+      {
+        "template": 1,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-"
+      },
+      {
+        "template": 5,
+        "versions": "5.2.03"
+      },
+      {
+        "template": 10,
+        "versions": "5.3.02"
+      }
+    ],
+    "cubism.ui-main-toolbar.slider.set-max": [
+      {
+        "template": 1,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-"
+      },
+      {
+        "template": 5,
+        "versions": "5.2.03"
+      },
+      {
+        "template": 10,
+        "versions": "5.3.02"
+      }
+    ],
+    "cubism.ui-main-toolbar.slider.set-min": [
+      {
+        "template": 1,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-"
+      },
+      {
+        "template": 5,
+        "versions": "5.2.03"
+      },
+      {
+        "template": 10,
+        "versions": "5.3.02"
+      }
+    ],
+    "cubism.ui-main-toolbar.slider.set-on-changed": [
+      {
+        "template": 1,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-"
+      },
+      {
+        "template": 5,
+        "versions": "5.2.03"
+      },
+      {
+        "template": 10,
+        "versions": "5.3.02"
+      }
+    ],
+    "cubism.ui-main-toolbar.slider.set-value": [
+      {
+        "template": 1,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-"
+      },
+      {
+        "template": 5,
+        "versions": "5.2.03"
+      },
+      {
+        "template": 10,
+        "versions": "5.3.02"
+      }
+    ],
+    "cubism.ui-main-toolbar.slider.value": [
+      {
+        "template": 1,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-"
+      },
+      {
+        "template": 5,
+        "versions": "5.2.03"
+      },
+      {
+        "template": 10,
+        "versions": "5.3.02"
+      }
+    ],
+    "cubism.ui-main-toolbar.vbox.create": [
+      {
+        "template": 3,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-"
+      },
+      {
+        "template": 7,
+        "versions": "5.2.03,5.3.02"
+      }
+    ],
+    "cubism.ui-main-toolbar.widget.class": [
+      {
+        "template": 2,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-"
+      },
+      {
+        "template": 6,
+        "versions": "5.2.03,5.3.02"
+      }
+    ],
+    "cubism.ui-main-toolbar.widget.jcomponent": [
+      {
+        "template": 3,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-"
+      },
+      {
+        "template": 7,
+        "versions": "5.2.03,5.3.02"
+      }
+    ],
+    "cubism.ui-main-toolbar.widget.name": [
+      {
+        "template": 3,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-"
+      },
+      {
+        "template": 7,
+        "versions": "5.2.03,5.3.02"
+      }
+    ],
+    "cubism.ui-main-toolbar.widget.parent": [
+      {
+        "template": 3,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-"
+      },
+      {
+        "template": 7,
+        "versions": "5.2.03,5.3.02"
+      }
+    ],
+    "cubism.ui-main-toolbar.widget.repaint": [
+      {
+        "template": 3,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-"
+      },
+      {
+        "template": 7,
+        "versions": "5.2.03,5.3.02"
+      }
+    ],
+    "cubism.ui-main-toolbar.widget.revalidate": [
+      {
+        "template": 3,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-"
+      },
+      {
+        "template": 7,
+        "versions": "5.2.03,5.3.02"
+      }
+    ],
+    "cubism.ui-main-toolbar.widget.set-name": [
+      {
+        "template": 3,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-"
+      },
+      {
+        "template": 7,
+        "versions": "5.2.03,5.3.02"
+      }
+    ],
+    "cubism.ui-main-toolbar.widget.set-pref-height": [
+      {
+        "template": 3,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-"
+      },
+      {
+        "template": 7,
+        "versions": "5.2.03,5.3.02"
+      }
+    ],
+    "cubism.ui-main-toolbar.widget.set-pref-width": [
+      {
+        "template": 3,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-"
+      },
+      {
+        "template": 7,
+        "versions": "5.2.03,5.3.02"
+      }
+    ],
+    "cubism.ui-main-toolbar.widget.set-tooltip": [
+      {
+        "template": 3,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-"
+      },
+      {
+        "template": 7,
+        "versions": "5.2.03,5.3.02"
+      }
+    ]
+  }
 }

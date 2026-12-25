@@ -1,0 +1,364 @@
+{
+  "family": "project-workspace",
+  "releases": [
+    "5.0.00",
+    "5.0.01",
+    "5.0.02",
+    "5.0.03",
+    "5.0.04",
+    "5.0.05",
+    "5.0.06",
+    "5.1.00",
+    "5.1.01",
+    "5.1.02",
+    "5.1.03",
+    "5.2.00",
+    "5.2.01",
+    "5.2.02",
+    "5.2.03",
+    "5.3.00",
+    "5.3.01",
+    "5.3.02",
+    "5.3.03",
+    "5.3.04",
+    "5.3.05"
+  ],
+  "templates": [
+    {
+      "annotations": {
+        "confidence": "high",
+        "owner": "project-workspace",
+        "source": "jar-metadata-probe",
+        "stability": "experimental",
+        "status": "DRAFT",
+        "verifiedAt": null,
+        "verifiedBy": "none"
+      },
+      "includeDescriptor": false
+    },
+    {
+      "annotations": {
+        "confidence": "high",
+        "intermediary": "",
+        "owner": "project-workspace",
+        "source": "jar-metadata-probe",
+        "stability": "experimental",
+        "status": "DRAFT",
+        "verifiedAt": null,
+        "verifiedBy": "none"
+      },
+      "includeDescriptor": true
+    },
+    {
+      "annotations": {
+        "confidence": "high",
+        "owner": "m14-project-workspace",
+        "source": "jar-metadata-probe",
+        "stability": "experimental",
+        "status": "DRAFT",
+        "verifiedAt": null,
+        "verifiedBy": "none"
+      },
+      "includeDescriptor": false
+    },
+    {
+      "annotations": {
+        "confidence": "high",
+        "intermediary": "",
+        "owner": "m14-project-workspace",
+        "source": "jar-metadata-probe",
+        "stability": "experimental",
+        "status": "DRAFT",
+        "verifiedAt": null,
+        "verifiedBy": "none"
+      },
+      "includeDescriptor": true
+    }
+  ],
+  "envelopes": [
+    {
+      "value": {
+        "format": "turboism.mapping.pack",
+        "schemaVersion": 1,
+        "status": "DRAFT",
+        "source": "jar-metadata-probe",
+        "cubismVersion": "${version}",
+        "metadata": {
+          "validationNotes": "Probe-derived exact dependencies for adapter.project-workspace.readonly. DRAFT until hash-anchored static verification and later host smoke.",
+          "inventoryRef": "${inventoryRef}",
+          "artifactName": "${artifactName}",
+          "artifactSize": "${artifactSize}",
+          "artifactSha256": "${artifactSha256}",
+          "profileId": "${profileId}",
+          "verificationId": "${verificationId}",
+          "selectorCount": "${selectorCount}",
+          "capabilityCount": "${capabilityCount}",
+          "capabilityIds": "${capabilityIds}"
+        }
+      },
+      "versions": "5.0.00-5.3.01,5.3.02-"
+    }
+  ],
+  "entries": {
+    "cubism.app-controller.class": [
+      {
+        "template": 0,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.02-"
+      },
+      {
+        "template": 2,
+        "versions": "5.2.03"
+      }
+    ],
+    "cubism.app-controller.current-document": [
+      {
+        "template": 1,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.02-"
+      },
+      {
+        "template": 3,
+        "versions": "5.2.03"
+      }
+    ],
+    "cubism.app-controller.current-project": [
+      {
+        "template": 1,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.02-"
+      },
+      {
+        "template": 3,
+        "versions": "5.2.03"
+      }
+    ],
+    "cubism.app-controller.instance": [
+      {
+        "template": 1,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.02-"
+      },
+      {
+        "template": 3,
+        "versions": "5.2.03"
+      }
+    ],
+    "cubism.app-controller.main-frame": [
+      {
+        "template": 1,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.02-"
+      },
+      {
+        "template": 3,
+        "versions": "5.2.03"
+      }
+    ],
+    "cubism.app-controller.view-context-history": [
+      {
+        "template": 1,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.02-"
+      },
+      {
+        "template": 3,
+        "versions": "5.2.03"
+      }
+    ],
+    "cubism.dock-wrapper.class": [
+      {
+        "template": 0,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.02-"
+      },
+      {
+        "template": 2,
+        "versions": "5.2.03"
+      }
+    ],
+    "cubism.dock-wrapper.last-workspace": [
+      {
+        "template": 1,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.02-"
+      },
+      {
+        "template": 3,
+        "versions": "5.2.03"
+      }
+    ],
+    "cubism.document.class": [
+      {
+        "template": 0,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.02-"
+      },
+      {
+        "template": 2,
+        "versions": "5.2.03"
+      }
+    ],
+    "cubism.document.file-content": [
+      {
+        "template": 1,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.02-"
+      },
+      {
+        "template": 3,
+        "versions": "5.2.03"
+      }
+    ],
+    "cubism.file-content.class": [
+      {
+        "template": 0,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.02-"
+      },
+      {
+        "template": 2,
+        "versions": "5.2.03"
+      }
+    ],
+    "cubism.file-content.file": [
+      {
+        "template": 1,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.02-"
+      },
+      {
+        "template": 3,
+        "versions": "5.2.03"
+      }
+    ],
+    "cubism.guid.class": [
+      {
+        "template": 0,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.02-"
+      },
+      {
+        "template": 2,
+        "versions": "5.2.03"
+      }
+    ],
+    "cubism.guid.value": [
+      {
+        "template": 1,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.02-"
+      },
+      {
+        "template": 3,
+        "versions": "5.2.03"
+      }
+    ],
+    "cubism.id.class": [
+      {
+        "template": 0,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.02-"
+      },
+      {
+        "template": 2,
+        "versions": "5.2.03"
+      }
+    ],
+    "cubism.id.value": [
+      {
+        "template": 1,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.02-"
+      },
+      {
+        "template": 3,
+        "versions": "5.2.03"
+      }
+    ],
+    "cubism.main-frame.class": [
+      {
+        "template": 0,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.02-"
+      },
+      {
+        "template": 2,
+        "versions": "5.2.03"
+      }
+    ],
+    "cubism.main-frame.dock-manager": [
+      {
+        "template": 1,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.02-"
+      },
+      {
+        "template": 3,
+        "versions": "5.2.03"
+      }
+    ],
+    "cubism.project.class": [
+      {
+        "template": 0,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.02-"
+      },
+      {
+        "template": 2,
+        "versions": "5.2.03"
+      }
+    ],
+    "cubism.project.documents": [
+      {
+        "template": 1,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.02-"
+      },
+      {
+        "template": 3,
+        "versions": "5.2.03"
+      }
+    ],
+    "cubism.view-context.class": [
+      {
+        "template": 0,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.02-"
+      },
+      {
+        "template": 2,
+        "versions": "5.2.03"
+      }
+    ],
+    "cubism.view-context.document": [
+      {
+        "template": 1,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.02-"
+      },
+      {
+        "template": 3,
+        "versions": "5.2.03"
+      }
+    ],
+    "cubism.workspace.class": [
+      {
+        "template": 0,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.02-"
+      },
+      {
+        "template": 2,
+        "versions": "5.2.03"
+      }
+    ],
+    "cubism.workspace.guid": [
+      {
+        "template": 1,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.02-"
+      },
+      {
+        "template": 3,
+        "versions": "5.2.03"
+      }
+    ],
+    "cubism.workspace.id": [
+      {
+        "template": 1,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.02-"
+      },
+      {
+        "template": 3,
+        "versions": "5.2.03"
+      }
+    ],
+    "cubism.workspace.name": [
+      {
+        "template": 1,
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.02-"
+      },
+      {
+        "template": 3,
+        "versions": "5.2.03"
+      }
+    ]
+  }
+}
