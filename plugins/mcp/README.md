@@ -22,7 +22,7 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 |---|---|
 | Version | `0.68.30` |
 | Plugin ID | `dev.turboism.plugin.mcp` |
-| Public catalog | 136 tools · 23 resources · 2 templates · 11 prompts |
+| Public catalog | 141 tools · 23 resources · 2 templates · 11 prompts |
 | Requires Cubism | Yes |
 | Interface | `swing` |
 
@@ -202,6 +202,11 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.history.undo` | Performs guarded Undo with generation, revision, and optional entry identities. |
 | `turboism.history.redo` | Performs guarded Redo with generation, revision, and optional entry identities. |
 | `turboism.transaction.execute` | Groups eligible reads and Undo-aware writes into one authoring transaction. |
+| `turboism.draft.create` | Opens a session-owned staging draft pinned to the current document/model/history revision without mutating the model. |
+| `turboism.draft.stage` | Validates and stages ordered transaction-eligible steps onto an open draft, incrementing its monotonic `draftSequence`. |
+| `turboism.draft.preview` | Computes non-mutating candidate diffs (parameter, model-object, snapshot, and target summaries) and staleness status for a staged draft. |
+| `turboism.draft.publish` | Re-verifies pinned document/model/history state and atomically commits all staged steps in a single Undo-wrapped authoring transaction (rejecting stale drafts with `STALE_STATE`). |
+| `turboism.draft.cancel` | Discards an open draft and releases its session-local staging state without touching Cubism Undo history. |
 | `turboism.authoring.meshes.read` | Read paged immutable ArtMesh source geometry, GUID axes/cells/forms and morph identities. |
 | `turboism.authoring.meshes.evaluated.read` | Observe native last-calculated positions and GUID parameter consumption without asserting freshness. |
 | `turboism.authoring.warps.read` | Read stored Warp grids, complete GUID axes/cells/forms and control points. |
