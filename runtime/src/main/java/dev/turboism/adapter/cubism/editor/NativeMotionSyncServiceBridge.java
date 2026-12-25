@@ -267,19 +267,21 @@ public final class NativeMotionSyncServiceBridge {
     }
 
     byte[] exportPresetsXml() {
-        return EditorHostThread.dispatch(OP_EXPORT_PRESETS_XML, () -> {
-            final Object manager = requirePresetManager();
-            Path tempFile = null;
-            try {
-                tempFile = Files.createTempFile("turboism-motionsync-presets-", ".xml");
-                invoke(manager, profile.presetManagerExportToXmlMethod(), tempFile.toFile());
-                return Files.readAllBytes(tempFile);
-            } catch (IOException io) {
-                throw new IllegalStateException("Failed to export MotionSync presets XML.", io);
-            } finally {
-                deleteQuietly(tempFile);
-            }
-        });
+        Path tempFile = null;
+        try {
+            tempFile = Files.createTempFile("turboism-motionsync-presets-", ".xml");
+            final File targetFile = tempFile.toFile();
+            EditorHostThread.dispatch(OP_EXPORT_PRESETS_XML, () -> {
+                final Object manager = requirePresetManager();
+                invoke(manager, profile.presetManagerExportToXmlMethod(), targetFile);
+                return null;
+            });
+            return Files.readAllBytes(tempFile);
+        } catch (IOException io) {
+            throw new IllegalStateException("Failed to export MotionSync presets XML.", io);
+        } finally {
+            deleteQuietly(tempFile);
+        }
     }
 
     MotionSyncService.MotionSyncJsonExportResult exportPresetsJson(final List<MotionSyncSettings.Setting> settings) {
@@ -287,27 +289,29 @@ public final class NativeMotionSyncServiceBridge {
         if (settings.isEmpty()) {
             return new MotionSyncService.MotionSyncJsonExportResult(true, 0, "");
         }
-        return EditorHostThread.dispatch(OP_EXPORT_PRESETS_JSON, () -> {
-            final Object manager = requirePresetManager();
-            final List<?> nativeSources = toNativeSources.apply(settings);
-            Path tempFile = null;
-            try {
-                tempFile = Files.createTempFile("turboism-motionsync-presets-", ".motionsync3.json");
+        Path tempFile = null;
+        try {
+            tempFile = Files.createTempFile("turboism-motionsync-presets-", ".motionsync3.json");
+            final File targetFile = tempFile.toFile();
+            EditorHostThread.dispatch(OP_EXPORT_PRESETS_JSON, () -> {
+                final Object manager = requirePresetManager();
+                final List<?> nativeSources = toNativeSources.apply(settings);
                 invokeWithSignature(
                         manager,
                         profile.presetManagerExportToJsonMethod(),
                         new Class<?>[] {File.class, List.class},
-                        new Object[] {tempFile.toFile(), nativeSources});
-                final String json = Files.readString(tempFile, StandardCharsets.UTF_8);
-                final Optional<String> validated = NativeMotionSyncJsonAccess.validateFormattedMotionSyncJson(json);
-                return new MotionSyncService.MotionSyncJsonExportResult(
-                        validated.isPresent(), settings.size(), validated.orElse(""));
-            } catch (IOException io) {
-                throw new IllegalStateException("Failed to export MotionSync presets JSON.", io);
-            } finally {
-                deleteQuietly(tempFile);
-            }
-        });
+                        new Object[] {targetFile, nativeSources});
+                return null;
+            });
+            final String json = Files.readString(tempFile, StandardCharsets.UTF_8);
+            final Optional<String> validated = NativeMotionSyncJsonAccess.validateFormattedMotionSyncJson(json);
+            return new MotionSyncService.MotionSyncJsonExportResult(
+                    validated.isPresent(), settings.size(), validated.orElse(""));
+        } catch (IOException io) {
+            throw new IllegalStateException("Failed to export MotionSync presets JSON.", io);
+        } finally {
+            deleteQuietly(tempFile);
+        }
     }
 
     void savePresets() {
@@ -358,11 +362,17 @@ public final class NativeMotionSyncServiceBridge {
     MotionSyncService.MotionSyncJsonImportResult importMotionSyncJson(final byte[] jsonBytes) {
         Objects.requireNonNull(jsonBytes, "jsonBytes");
         final CubismModel model = requireActiveModel();
-        final List<MotionSyncSettings.Setting> parsedSettings = EditorHostThread.dispatch(OP_IMPORT_JSON, () -> {
-            final ClassLoader loader = requireHostLoader();
-            final List<?> nativeSources = NativeMotionSyncJsonAccess.parseJsonBytes(profile, loader, jsonBytes);
-            return fromNativeSources.apply(nativeSources);
-        });
+        final Path tempFile = NativeMotionSyncJsonAccess.stageJsonBytesToTempFile(jsonBytes);
+        final List<MotionSyncSettings.Setting> parsedSettings;
+        try {
+            parsedSettings = EditorHostThread.dispatch(OP_IMPORT_JSON, () -> {
+                final ClassLoader loader = requireHostLoader();
+                final List<?> nativeSources = NativeMotionSyncJsonAccess.parseJsonFile(profile, loader, tempFile);
+                return fromNativeSources.apply(nativeSources);
+            });
+        } finally {
+            deleteQuietly(tempFile);
+        }
         final MotionSyncSettings applied =
                 model.replaceMotionSyncSettings(new MotionSyncSettings.DocumentSpec(parsedSettings));
         return new MotionSyncService.MotionSyncJsonImportResult(true, parsedSettings.size(), applied);
@@ -370,6 +380,9 @@ public final class NativeMotionSyncServiceBridge {
 
     MotionSyncService.MotionSyncJsonImportResult importMotionSyncJson(final Path inputPath) {
         Objects.requireNonNull(inputPath, "inputPath");
+        if (!Files.isRegularFile(inputPath)) {
+            throw new IllegalArgumentException("MotionSync JSON file does not exist: " + inputPath);
+        }
         final CubismModel model = requireActiveModel();
         final List<MotionSyncSettings.Setting> parsedSettings = EditorHostThread.dispatch(OP_IMPORT_JSON, () -> {
             final ClassLoader loader = requireHostLoader();

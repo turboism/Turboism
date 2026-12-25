@@ -152,10 +152,9 @@ final class McpMotionSyncDomain {
         final List<String> analyzedVersions =
                 ReviewedVersions.since("5.2.00").stream().sorted().toList();
         return McpToolCatalog.of(List.of(
-                McpRegisteredTool.typed(
+                McpRegisteredTool.typedUiSnapshot(
                         readDefinition(),
                         McpOperationEffect.READ,
-                        McpExecutionAffinity.UI_THREAD,
                         true,
                         McpVersionSupport.exact(
                                 "cubism.editor-model.motion-sync.read",
@@ -169,39 +168,42 @@ final class McpMotionSyncDomain {
                                                 versions,
                                                 "Reads active model MotionSync settings on Cubism 5.1.00+ with a fresh state token."))),
                         execution,
-                        this::read),
+                        this::prepareRead,
+                        this::snapshotRead,
+                        this::computeRead),
                 McpRegisteredTool.typed(
-                        applyDefinition(),
-                        McpOperationEffect.UNDOABLE_WRITE,
-                        McpExecutionAffinity.UI_THREAD,
-                        true,
-                        McpVersionSupport.exact(
-                                "cubism.editor-model.motion-sync.write",
-                                versions,
-                                List.of(
-                                        McpVersionSupport.OperationSupport.available(
-                                                OP_REPLACE,
-                                                McpOperationEffect.UNDOABLE_WRITE,
-                                                true,
-                                                McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
-                                                versions,
-                                                "Replaces active model MotionSync settings and joins active authoring transactions."),
-                                        McpVersionSupport.OperationSupport.available(
-                                                OP_BAKE,
-                                                McpOperationEffect.UNDOABLE_WRITE,
-                                                false,
-                                                McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
-                                                versions,
-                                                "Analyzes an authorized WAV audio grant with Cubism's MotionSync engine and "
-                                                        + "optionally bakes curves into an animation scene without opening UI dialogs. "
-                                                        + "Standalone animation-timeline Undo write (not modeling-transaction eligible: "
-                                                        + "targets the animation scene ACEditMode rather than the modeling EditMode)."))),
-                        execution,
-                        this::apply),
+                                applyDefinition(),
+                                McpOperationEffect.UNDOABLE_WRITE,
+                                McpExecutionAffinity.UI_THREAD,
+                                true,
+                                McpVersionSupport.exact(
+                                        "cubism.editor-model.motion-sync.write",
+                                        versions,
+                                        List.of(
+                                                McpVersionSupport.OperationSupport.available(
+                                                        OP_REPLACE,
+                                                        McpOperationEffect.UNDOABLE_WRITE,
+                                                        true,
+                                                        McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
+                                                        versions,
+                                                        "Replaces active model MotionSync settings and joins active authoring transactions."),
+                                                McpVersionSupport.OperationSupport.available(
+                                                        OP_BAKE,
+                                                        McpOperationEffect.UNDOABLE_WRITE,
+                                                        false,
+                                                        McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
+                                                        versions,
+                                                        "Analyzes an authorized WAV audio grant with Cubism's MotionSync engine and "
+                                                                + "optionally bakes curves into an animation scene without opening UI dialogs. "
+                                                                + "Standalone animation-timeline Undo write (not modeling-transaction eligible: "
+                                                                + "targets the animation scene ACEditMode rather than the modeling EditMode)."))),
+                                execution,
+                                this::applyInProcess)
+                        .withHandlers(this::applyStandalone, this::applyInProcess),
                 McpRegisteredTool.typed(
                         presetsDefinition(),
                         McpOperationEffect.EXTERNAL_SIDE_EFFECT,
-                        McpExecutionAffinity.UI_THREAD,
+                        McpExecutionAffinity.DIRECT,
                         false,
                         McpVersionSupport.exact(
                                 "cubism.motionsync.presets",
@@ -273,34 +275,35 @@ final class McpMotionSyncDomain {
                         execution,
                         this::presets),
                 McpRegisteredTool.typed(
-                        ioDefinition(),
-                        McpOperationEffect.UNDOABLE_WRITE,
-                        McpExecutionAffinity.UI_THREAD,
-                        true,
-                        McpVersionSupport.exact(
-                                "cubism.motionsync.io",
-                                allVersions,
-                                List.of(
-                                        McpVersionSupport.OperationSupport.available(
-                                                OP_IO_EXPORT_JSON,
-                                                McpOperationEffect.READ,
-                                                false,
-                                                McpVersionSupport.UndoVerification.NOT_APPLICABLE,
-                                                allVersions,
-                                                "Exports active model MotionSync settings as standalone .motionsync3.json without MOC3 export."),
-                                        McpVersionSupport.OperationSupport.available(
-                                                OP_IO_IMPORT_JSON,
-                                                McpOperationEffect.UNDOABLE_WRITE,
-                                                true,
-                                                McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
-                                                allVersions,
-                                                "Imports standalone .motionsync3.json into the active model inside a modeling Undo transaction."))),
-                        execution,
-                        this::io),
+                                ioDefinition(),
+                                McpOperationEffect.UNDOABLE_WRITE,
+                                McpExecutionAffinity.UI_THREAD,
+                                true,
+                                McpVersionSupport.exact(
+                                        "cubism.motionsync.io",
+                                        allVersions,
+                                        List.of(
+                                                McpVersionSupport.OperationSupport.available(
+                                                        OP_IO_EXPORT_JSON,
+                                                        McpOperationEffect.READ,
+                                                        false,
+                                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                                        allVersions,
+                                                        "Exports active model MotionSync settings as standalone .motionsync3.json without MOC3 export."),
+                                                McpVersionSupport.OperationSupport.available(
+                                                        OP_IO_IMPORT_JSON,
+                                                        McpOperationEffect.UNDOABLE_WRITE,
+                                                        true,
+                                                        McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
+                                                        allVersions,
+                                                        "Imports standalone .motionsync3.json into the active model inside a modeling Undo transaction."))),
+                                execution,
+                                this::ioInProcess)
+                        .withHandlers(this::ioStandalone, this::ioInProcess),
                 McpRegisteredTool.typed(
                         owPreviewDefinition(),
                         McpOperationEffect.EXTERNAL_SIDE_EFFECT,
-                        McpExecutionAffinity.UI_THREAD,
+                        McpExecutionAffinity.DIRECT,
                         false,
                         McpVersionSupport.exact(
                                 "cubism.motionsync.ow_preview",
@@ -338,25 +341,107 @@ final class McpMotionSyncDomain {
                         this::owPreview)));
     }
 
-    private Map<String, Object> read(final Map<String, Object> args) {
+    private McpRegisteredTool.PrepareResult<Boolean> prepareRead(final Map<String, Object> args) {
+        if (!READ_KEYS.containsAll(args.keySet())) {
+            return new McpRegisteredTool.PrepareResult.Complete<>(
+                    unsupportedError(new IllegalArgumentException("Unknown argument in motion_sync.read")));
+        }
+        return new McpRegisteredTool.PrepareResult.Ready<>(Boolean.TRUE);
+    }
+
+    private ReadSnapshot snapshotRead(final Boolean unused) {
         try {
-            if (!READ_KEYS.containsAll(args.keySet())) {
-                throw new IllegalArgumentException("Unknown argument in motion_sync.read");
-            }
             final McpStoredAuthoringDomain.Context active = contextSupplier.get();
             final MotionSyncSettings settings = active.model().motionSyncSettings();
+            return new ReadSnapshot(active.binding(), settings, null);
+        } catch (RuntimeException failure) {
+            return new ReadSnapshot(null, null, failure);
+        }
+    }
+
+    private Map<String, Object> computeRead(final ReadSnapshot snapshot) {
+        if (snapshot.failure() != null) {
+            return unsupportedError(snapshot.failure());
+        }
+        try {
             final Map<String, Object> output = new LinkedHashMap<>();
             output.put("ok", true);
-            output.put("state", active.binding());
-            output.put("settingCount", settings.settings().size());
-            output.put("settings", projectSettings(settings.settings()));
+            output.put("state", snapshot.binding());
+            output.put("settingCount", snapshot.settings().settings().size());
+            output.put("settings", projectSettings(snapshot.settings().settings()));
             return envelope(Collections.unmodifiableMap(output));
         } catch (RuntimeException failure) {
             return unsupportedError(failure);
         }
     }
 
-    private Map<String, Object> apply(final Map<String, Object> args) {
+    private Map<String, Object> applyStandalone(final Map<String, Object> args) {
+        try {
+            McpRequestRegistry.throwIfCancelled();
+            if (!APPLY_KEYS.containsAll(args.keySet())) {
+                throw new IllegalArgumentException("Unknown argument in motion_sync.apply");
+            }
+            final Map<String, Object> expectedState = parseOptionalBindingWave1State(args.get("expectedState"));
+            final String operation = requiredText(args, "operation");
+            if (!OPERATIONS.contains(operation)) {
+                throw new IllegalArgumentException("operation must be one of " + String.join(", ", OPERATIONS));
+            }
+            if (OP_REPLACE.equals(operation)) {
+                final List<MotionSyncSettings.Setting> parsed = parseSettings(args.get("settings"));
+                final ReplaceSnapshot snapshot = execution.ui(() -> {
+                    final McpStoredAuthoringDomain.Context active = contextSupplier.get();
+                    if (!matchesOptionalBindingWave1State(expectedState, active.binding())) {
+                        return ReplaceSnapshot.staleState();
+                    }
+                    final MotionSyncSettings updated =
+                            active.model().replaceMotionSyncSettings(new MotionSyncSettings.DocumentSpec(parsed));
+                    return readbackReplace(updated);
+                });
+                McpRequestRegistry.throwIfCancelled();
+                if (snapshot.stale()) {
+                    return staleStateError();
+                }
+                return projectReplaceOutput(snapshot.updated(), snapshot.state(), snapshot.readbackUnavailable());
+            }
+            // OP_BAKE: stage authorized WAV payload and temp file off-EDT; hop to EDT only for host bake.
+            final BakeInputs inputs = parseBakeInputs(args);
+            final byte[] wavBytes = readAuthorizedBytes(inputs.audioGrantId(), "wav", MAX_AUDIO_BYTES);
+            Path tempAudio = null;
+            try {
+                tempAudio = Files.createTempFile("turboism-motionsync-", ".wav");
+                Files.write(tempAudio, wavBytes);
+                final Path stagedAudio = tempAudio;
+                final BakeSnapshot snapshot = execution.ui(() -> {
+                    final McpStoredAuthoringDomain.Context active = contextSupplier.get();
+                    if (!matchesOptionalBindingWave1State(expectedState, active.binding())) {
+                        return BakeSnapshot.staleState();
+                    }
+                    final MotionSyncSettings.BakeRequest request = new MotionSyncSettings.BakeRequest(
+                            inputs.settingId(),
+                            stagedAudio,
+                            inputs.framesPerSecond(),
+                            inputs.startFrame(),
+                            inputs.options(),
+                            inputs.target());
+                    final MotionSyncSettings.BakeResult result = active.model().bakeMotionSync(request);
+                    return readbackBake(result);
+                });
+                McpRequestRegistry.throwIfCancelled();
+                if (snapshot.stale()) {
+                    return staleStateError();
+                }
+                return projectBakeOutput(snapshot.result(), snapshot.state(), snapshot.readbackUnavailable());
+            } catch (IOException io) {
+                throw new IllegalStateException("Failed to stage authorized WAV audio for MotionSync baking", io);
+            } finally {
+                deleteQuietly(tempAudio);
+            }
+        } catch (RuntimeException failure) {
+            return unsupportedError(failure);
+        }
+    }
+
+    private Map<String, Object> applyInProcess(final Map<String, Object> args) {
         try {
             if (!APPLY_KEYS.containsAll(args.keySet())) {
                 throw new IllegalArgumentException("Unknown argument in motion_sync.apply");
@@ -369,40 +454,75 @@ final class McpMotionSyncDomain {
 
             final McpStoredAuthoringDomain.Context active = contextSupplier.get();
             if (!matchesOptionalBindingWave1State(expectedState, active.binding())) {
-                return unsupportedError(
-                        "STALE_STATE",
-                        "Document, model, or history state changed since expectedState was captured; "
-                                + "re-read motion_sync.read.");
+                return staleStateError();
             }
 
             final CubismModel model = active.model();
             if (OP_REPLACE.equals(operation)) {
-                return applyReplace(model, args);
+                return applyReplaceInProcess(model, args);
             }
-            return applyBake(model, args);
+            return applyBakeInProcess(model, args);
         } catch (RuntimeException failure) {
             return unsupportedError(failure);
         }
     }
 
-    private Map<String, Object> applyReplace(final CubismModel model, final Map<String, Object> args) {
+    private Map<String, Object> applyReplaceInProcess(final CubismModel model, final Map<String, Object> args) {
         final List<MotionSyncSettings.Setting> parsed = parseSettings(args.get("settings"));
         final MotionSyncSettings updated = model.replaceMotionSyncSettings(new MotionSyncSettings.DocumentSpec(parsed));
-        final Map<String, Object> output = new LinkedHashMap<>();
-        output.put("ok", true);
-        output.put("operation", OP_REPLACE);
-        output.put("undoEnvelope", "STANDALONE_NATIVE_UNDO");
-        output.put("settingCount", updated.settings().size());
-        output.put("settings", projectSettings(updated.settings()));
-        try {
-            output.put("state", contextSupplier.get().binding());
-        } catch (RuntimeException readbackFailure) {
-            output.put("readbackUnavailable", true);
-        }
-        return envelope(Collections.unmodifiableMap(output));
+        final ReplaceSnapshot snapshot = readbackReplace(updated);
+        return projectReplaceOutput(snapshot.updated(), snapshot.state(), snapshot.readbackUnavailable());
     }
 
-    private Map<String, Object> applyBake(final CubismModel model, final Map<String, Object> args) {
+    private Map<String, Object> applyBakeInProcess(final CubismModel model, final Map<String, Object> args) {
+        final BakeInputs inputs = parseBakeInputs(args);
+        final byte[] wavBytes = readAuthorizedBytes(inputs.audioGrantId(), "wav", MAX_AUDIO_BYTES);
+
+        Path tempAudio = null;
+        try {
+            tempAudio = Files.createTempFile("turboism-motionsync-", ".wav");
+            Files.write(tempAudio, wavBytes);
+            final MotionSyncSettings.BakeRequest request = new MotionSyncSettings.BakeRequest(
+                    inputs.settingId(),
+                    tempAudio,
+                    inputs.framesPerSecond(),
+                    inputs.startFrame(),
+                    inputs.options(),
+                    inputs.target());
+            final MotionSyncSettings.BakeResult result = model.bakeMotionSync(request);
+            final BakeSnapshot snapshot = readbackBake(result);
+            return projectBakeOutput(snapshot.result(), snapshot.state(), snapshot.readbackUnavailable());
+        } catch (IOException io) {
+            throw new IllegalStateException("Failed to stage authorized WAV audio for MotionSync baking", io);
+        } finally {
+            deleteQuietly(tempAudio);
+        }
+    }
+
+    private ReplaceSnapshot readbackReplace(final MotionSyncSettings updated) {
+        try {
+            return new ReplaceSnapshot(false, updated, contextSupplier.get().binding(), false);
+        } catch (RuntimeException readbackFailure) {
+            return new ReplaceSnapshot(false, updated, null, true);
+        }
+    }
+
+    private BakeSnapshot readbackBake(final MotionSyncSettings.BakeResult result) {
+        try {
+            return new BakeSnapshot(false, result, contextSupplier.get().binding(), false);
+        } catch (RuntimeException readbackFailure) {
+            return new BakeSnapshot(false, result, null, true);
+        }
+    }
+
+    private static Map<String, Object> staleStateError() {
+        return unsupportedError(
+                "STALE_STATE",
+                "Document, model, or history state changed since expectedState was captured; "
+                        + "re-read motion_sync.read.");
+    }
+
+    private static BakeInputs parseBakeInputs(final Map<String, Object> args) {
         final String settingId = requiredText(args, "settingId");
         final String audioGrantId = requiredText(args, "audioGrantId");
         final double framesPerSecond =
@@ -410,70 +530,63 @@ final class McpMotionSyncDomain {
         final int startFrame = args.containsKey("startFrame") ? requiredInt(args, "startFrame") : 0;
         final MotionSyncSettings.BakeOptions options = parseBakeOptions(args.get("options"));
         final Optional<MotionSyncSettings.BakeTarget> target = parseBakeTarget(args.get("target"));
+        return new BakeInputs(settingId, audioGrantId, framesPerSecond, startFrame, options, target);
+    }
 
-        final String session = McpRequestRegistry.currentSessionId();
-        final byte[] wavBytes;
-        try (McpFileGrantDomain.Lease lease = grants.consume(session, audioGrantId, UserFileMode.READ, "wav")) {
-            final UserFileReadResult<byte[]> read =
-                    execution.stage(() -> userFiles.readBytesBounded(lease.handle(), MAX_AUDIO_BYTES));
-            if (read == null || read.value().isEmpty() || read.truncated()) {
-                throw new IllegalArgumentException("Failed to read authorized wav audio payload");
-            }
-            wavBytes = read.value().get();
+    private static Map<String, Object> projectReplaceOutput(
+            final MotionSyncSettings updated, final Map<String, Object> state, final boolean readbackUnavailable) {
+        final Map<String, Object> output = new LinkedHashMap<>();
+        output.put("ok", true);
+        output.put("operation", OP_REPLACE);
+        output.put("undoEnvelope", "STANDALONE_NATIVE_UNDO");
+        output.put("settingCount", updated.settings().size());
+        output.put("settings", projectSettings(updated.settings()));
+        if (readbackUnavailable) {
+            output.put("readbackUnavailable", true);
+        } else {
+            output.put("state", state);
         }
+        return envelope(Collections.unmodifiableMap(output));
+    }
 
-        Path tempAudio = null;
-        try {
-            tempAudio = Files.createTempFile("turboism-motionsync-", ".wav");
-            Files.write(tempAudio, wavBytes);
-            final MotionSyncSettings.BakeRequest request = new MotionSyncSettings.BakeRequest(
-                    settingId, tempAudio, framesPerSecond, startFrame, options, target);
-            final MotionSyncSettings.BakeResult result = model.bakeMotionSync(request);
-            final Map<String, Object> output = new LinkedHashMap<>();
-            output.put("ok", true);
-            output.put("operation", OP_BAKE);
-            output.put("undoEnvelope", result.keyframesWritten() > 0 ? "STANDALONE_NATIVE_UNDO" : "READ_ONLY_ANALYSIS");
-            output.put("settingId", result.settingId());
-            output.put("framesPerSecond", result.framesPerSecond());
-            output.put("startFrame", result.startFrame());
-            output.put("frameCount", result.frameCount());
-            output.put("keyframesWritten", result.keyframesWritten());
-            output.put(
-                    "bakedParameterIds",
-                    result.parameterKeyframes().keySet().stream()
-                            .map(ParameterId::value)
-                            .toList());
-            final List<Map<String, Object>> curves =
-                    new ArrayList<>(result.parameterKeyframes().size());
-            for (final Map.Entry<ParameterId, List<MotionSyncSettings.BakedKeyframe>> entry :
-                    result.parameterKeyframes().entrySet()) {
-                final List<Map<String, Object>> keyframes =
-                        new ArrayList<>(entry.getValue().size());
-                for (final MotionSyncSettings.BakedKeyframe kf : entry.getValue()) {
-                    keyframes.add(linked(entry("frame", kf.frame()), entry("value", kf.value())));
-                }
-                curves.add(linked(
-                        entry("parameterId", entry.getKey().value()),
-                        entry("keyframes", Collections.unmodifiableList(keyframes))));
+    private static Map<String, Object> projectBakeOutput(
+            final MotionSyncSettings.BakeResult result,
+            final Map<String, Object> state,
+            final boolean readbackUnavailable) {
+        final Map<String, Object> output = new LinkedHashMap<>();
+        output.put("ok", true);
+        output.put("operation", OP_BAKE);
+        output.put("undoEnvelope", result.keyframesWritten() > 0 ? "STANDALONE_NATIVE_UNDO" : "READ_ONLY_ANALYSIS");
+        output.put("settingId", result.settingId());
+        output.put("framesPerSecond", result.framesPerSecond());
+        output.put("startFrame", result.startFrame());
+        output.put("frameCount", result.frameCount());
+        output.put("keyframesWritten", result.keyframesWritten());
+        output.put(
+                "bakedParameterIds",
+                result.parameterKeyframes().keySet().stream()
+                        .map(ParameterId::value)
+                        .toList());
+        final List<Map<String, Object>> curves =
+                new ArrayList<>(result.parameterKeyframes().size());
+        for (final Map.Entry<ParameterId, List<MotionSyncSettings.BakedKeyframe>> entry :
+                result.parameterKeyframes().entrySet()) {
+            final List<Map<String, Object>> keyframes =
+                    new ArrayList<>(entry.getValue().size());
+            for (final MotionSyncSettings.BakedKeyframe kf : entry.getValue()) {
+                keyframes.add(linked(entry("frame", kf.frame()), entry("value", kf.value())));
             }
-            output.put("parameterKeyframes", Collections.unmodifiableList(curves));
-            try {
-                output.put("state", contextSupplier.get().binding());
-            } catch (RuntimeException readbackFailure) {
-                output.put("readbackUnavailable", true);
-            }
-            return envelope(Collections.unmodifiableMap(output));
-        } catch (IOException io) {
-            throw new IllegalStateException("Failed to stage authorized WAV audio for MotionSync baking", io);
-        } finally {
-            if (tempAudio != null) {
-                try {
-                    Files.deleteIfExists(tempAudio);
-                } catch (IOException ignored) {
-                    // Best-effort cleanup of temp staging file.
-                }
-            }
+            curves.add(linked(
+                    entry("parameterId", entry.getKey().value()),
+                    entry("keyframes", Collections.unmodifiableList(keyframes))));
         }
+        output.put("parameterKeyframes", Collections.unmodifiableList(curves));
+        if (readbackUnavailable) {
+            output.put("readbackUnavailable", true);
+        } else {
+            output.put("state", state);
+        }
+        return envelope(Collections.unmodifiableMap(output));
     }
 
     private static List<Map<String, Object>> projectSettings(final List<MotionSyncSettings.Setting> settings) {
@@ -919,7 +1032,7 @@ final class McpMotionSyncDomain {
             final MotionSyncService service = motionSyncSupplier.get();
             return switch (operation) {
                 case OP_PRESETS_LIST -> {
-                    final MotionSyncService.PresetCatalog catalog = service.listPresets();
+                    final MotionSyncService.PresetCatalog catalog = execution.ui(service::listPresets);
                     yield envelope(linked(
                             entry("ok", true),
                             entry("operation", operation),
@@ -930,7 +1043,7 @@ final class McpMotionSyncDomain {
                 }
                 case OP_PRESETS_GET -> {
                     final String idOrName = requiredText(args, "idOrName");
-                    final Optional<MotionSyncService.PresetEntry> found = service.preset(idOrName);
+                    final Optional<MotionSyncService.PresetEntry> found = execution.ui(() -> service.preset(idOrName));
                     final Map<String, Object> output = new LinkedHashMap<>();
                     output.put("ok", true);
                     output.put("operation", operation);
@@ -944,8 +1057,9 @@ final class McpMotionSyncDomain {
                     final Optional<MotionSyncSettings.Mapping> mapping = args.get("mapping") == null
                             ? Optional.empty()
                             : Optional.of(parseMapping(args.get("mapping")));
-                    final MotionSyncService.PresetEntry created =
-                            service.createPreset(new MotionSyncService.CreatePresetRequest(id, name, mapping));
+                    final MotionSyncService.CreatePresetRequest request =
+                            new MotionSyncService.CreatePresetRequest(id, name, mapping);
+                    final MotionSyncService.PresetEntry created = execution.ui(() -> service.createPreset(request));
                     yield envelope(linked(
                             entry("ok", true),
                             entry("operation", operation),
@@ -955,7 +1069,8 @@ final class McpMotionSyncDomain {
                 case OP_PRESETS_RENAME -> {
                     final String presetId = requiredText(args, "presetId");
                     final String newName = requiredText(args, "newName");
-                    final MotionSyncService.PresetEntry updated = service.renamePreset(presetId, newName);
+                    final MotionSyncService.PresetEntry updated =
+                            execution.ui(() -> service.renamePreset(presetId, newName));
                     yield envelope(linked(
                             entry("ok", true),
                             entry("operation", operation),
@@ -964,7 +1079,7 @@ final class McpMotionSyncDomain {
                 }
                 case OP_PRESETS_DELETE -> {
                     final List<String> ids = parseStringList(args.get("presetIds"), "presetIds");
-                    final MotionSyncService.DeletePresetsResult result = service.deletePresets(ids);
+                    final MotionSyncService.DeletePresetsResult result = execution.ui(() -> service.deletePresets(ids));
                     yield envelope(linked(
                             entry("ok", true),
                             entry("operation", operation),
@@ -973,8 +1088,10 @@ final class McpMotionSyncDomain {
                             entry("skippedDefaultIds", result.skippedDefaultIds())));
                 }
                 case OP_PRESETS_EXPORT_XML -> {
-                    final byte[] xmlBytes = service.exportPresetsXml();
                     final String outputGrantId = optionalText(args, "outputGrantId", "");
+                    // NativeMotionSyncServiceBridge stages/reads/deletes its temp XML file on the
+                    // calling worker thread and dispatches only the host export call to EDT.
+                    final byte[] xmlBytes = service.exportPresetsXml();
                     final Map<String, Object> output = new LinkedHashMap<>();
                     output.put("ok", true);
                     output.put("operation", operation);
@@ -990,8 +1107,10 @@ final class McpMotionSyncDomain {
                 }
                 case OP_PRESETS_EXPORT_JSON -> {
                     final List<MotionSyncSettings.Setting> settings = parseSettings(args.get("settings"));
-                    final MotionSyncService.MotionSyncJsonExportResult result = service.exportPresetsJson(settings);
                     final String outputGrantId = optionalText(args, "outputGrantId", "");
+                    // NativeMotionSyncServiceBridge stages/reads/validates/deletes its temp JSON
+                    // file on the calling worker thread and dispatches only the host export to EDT.
+                    final MotionSyncService.MotionSyncJsonExportResult result = service.exportPresetsJson(settings);
                     final Map<String, Object> output = new LinkedHashMap<>();
                     output.put("ok", true);
                     output.put("operation", operation);
@@ -1007,14 +1126,17 @@ final class McpMotionSyncDomain {
                     yield envelope(Collections.unmodifiableMap(output));
                 }
                 case OP_PRESETS_SAVE -> {
-                    service.savePresets();
+                    execution.ui(() -> {
+                        service.savePresets();
+                        return null;
+                    });
                     yield envelope(linked(
                             entry("ok", true),
                             entry("operation", operation),
                             entry("undoEnvelope", "EXTERNAL_PRESET_STORE")));
                 }
                 case OP_PRESETS_RESET -> {
-                    final MotionSyncService.PresetCatalog catalog = service.resetPresets();
+                    final MotionSyncService.PresetCatalog catalog = execution.ui(service::resetPresets);
                     yield envelope(linked(
                             entry("ok", true),
                             entry("operation", operation),
@@ -1035,7 +1157,61 @@ final class McpMotionSyncDomain {
     // Standalone .motionsync3.json I/O tool (turboism.motion_sync.io)
     // -------------------------------------------------------------------------
 
-    private Map<String, Object> io(final Map<String, Object> args) {
+    private Map<String, Object> ioStandalone(final Map<String, Object> args) {
+        try {
+            McpRequestRegistry.throwIfCancelled();
+            if (!IO_KEYS.containsAll(args.keySet())) {
+                throw new IllegalArgumentException("Unknown argument in motion_sync.io");
+            }
+            final String operation = requiredText(args, "operation");
+            if (!IO_OPERATIONS.contains(operation)) {
+                throw new IllegalArgumentException("operation must be one of " + String.join(", ", IO_OPERATIONS));
+            }
+            final MotionSyncService service = motionSyncSupplier.get();
+            if (OP_IO_EXPORT_JSON.equals(operation)) {
+                final String outputGrantId = optionalText(args, "outputGrantId", "");
+                final MotionSyncService.MotionSyncJsonExportResult result = execution.ui(service::exportMotionSyncJson);
+                McpRequestRegistry.throwIfCancelled();
+                if (!outputGrantId.isBlank()) {
+                    writeAuthorizedBytes(outputGrantId, "json", result.utf8Bytes(), MAX_JSON_BYTES);
+                    return projectIoExportOutput(operation, result, true);
+                }
+                return projectIoExportOutput(operation, result, false);
+            }
+            // OP_IO_IMPORT_JSON: read authorized grant / inline bytes and stage temp file off-EDT.
+            final Map<String, Object> expectedState = parseOptionalBindingWave1State(args.get("expectedState"));
+            final byte[] jsonBytes = readIoImportBytes(args);
+            Path tempJson = null;
+            try {
+                tempJson = Files.createTempFile("turboism-motionsync-import-", ".motionsync3.json");
+                Files.write(tempJson, jsonBytes);
+                final Path stagedJson = tempJson;
+                final IoImportSnapshot snapshot = execution.ui(() -> {
+                    final McpStoredAuthoringDomain.Context active = contextSupplier.get();
+                    if (!matchesOptionalBindingWave1State(expectedState, active.binding())) {
+                        return IoImportSnapshot.staleState();
+                    }
+                    final MotionSyncService.MotionSyncJsonImportResult imported =
+                            service.importMotionSyncJson(stagedJson);
+                    return readbackIoImport(imported);
+                });
+                McpRequestRegistry.throwIfCancelled();
+                if (snapshot.stale()) {
+                    return staleStateError();
+                }
+                return projectIoImportOutput(
+                        operation, snapshot.imported(), snapshot.state(), snapshot.readbackUnavailable());
+            } catch (IOException io) {
+                throw new IllegalStateException("Failed to stage standalone .motionsync3.json for import", io);
+            } finally {
+                deleteQuietly(tempJson);
+            }
+        } catch (RuntimeException failure) {
+            return unsupportedError(failure);
+        }
+    }
+
+    private Map<String, Object> ioInProcess(final Map<String, Object> args) {
         try {
             if (!IO_KEYS.containsAll(args.keySet())) {
                 throw new IllegalArgumentException("Unknown argument in motion_sync.io");
@@ -1048,60 +1224,96 @@ final class McpMotionSyncDomain {
             if (OP_IO_EXPORT_JSON.equals(operation)) {
                 final MotionSyncService.MotionSyncJsonExportResult result = service.exportMotionSyncJson();
                 final String outputGrantId = optionalText(args, "outputGrantId", "");
-                final Map<String, Object> output = new LinkedHashMap<>();
-                output.put("ok", true);
-                output.put("operation", operation);
-                output.put("available", result.available());
-                output.put("settingCount", result.settingCount());
                 if (!outputGrantId.isBlank()) {
                     writeAuthorizedBytes(outputGrantId, "json", result.utf8Bytes(), MAX_JSON_BYTES);
-                    output.put("undoEnvelope", "EXTERNAL_FILE_WRITE");
-                    output.put("writtenToGrant", true);
-                } else {
-                    output.put("json", result.json());
+                    return projectIoExportOutput(operation, result, true);
                 }
-                return envelope(Collections.unmodifiableMap(output));
+                return projectIoExportOutput(operation, result, false);
             }
             // OP_IO_IMPORT_JSON
             final Map<String, Object> expectedState = parseOptionalBindingWave1State(args.get("expectedState"));
             final McpStoredAuthoringDomain.Context active = contextSupplier.get();
             if (!matchesOptionalBindingWave1State(expectedState, active.binding())) {
-                return unsupportedError(
-                        "STALE_STATE",
-                        "Document, model, or history state changed since expectedState was captured; "
-                                + "re-read motion_sync.read.");
+                return staleStateError();
             }
-            final String inputGrantId = optionalText(args, "inputGrantId", "");
-            final byte[] jsonBytes;
-            if (!inputGrantId.isBlank()) {
-                jsonBytes = readAuthorizedBytes(inputGrantId, "json", MAX_JSON_BYTES);
-            } else if (args.get("json") instanceof String inlineJson && !inlineJson.isBlank()) {
-                jsonBytes = inlineJson.getBytes(StandardCharsets.UTF_8);
-            } else {
-                throw new IllegalArgumentException(
-                        "import_json requires either inputGrantId or a non-blank json payload.");
-            }
+            final byte[] jsonBytes = readIoImportBytes(args);
             final MotionSyncService.MotionSyncJsonImportResult imported = service.importMotionSyncJson(jsonBytes);
-            final Map<String, Object> output = new LinkedHashMap<>();
-            output.put("ok", true);
-            output.put("operation", operation);
-            output.put("available", imported.available());
-            output.put("undoEnvelope", "STANDALONE_NATIVE_UNDO");
-            output.put("importedSettingCount", imported.importedSettingCount());
-            output.put(
-                    "settings",
-                    imported.settings() == null
-                            ? List.of()
-                            : projectSettings(imported.settings().settings()));
-            try {
-                output.put("state", contextSupplier.get().binding());
-            } catch (RuntimeException readbackFailure) {
-                output.put("readbackUnavailable", true);
-            }
-            return envelope(Collections.unmodifiableMap(output));
+            final IoImportSnapshot snapshot = readbackIoImport(imported);
+            return projectIoImportOutput(
+                    operation, snapshot.imported(), snapshot.state(), snapshot.readbackUnavailable());
         } catch (RuntimeException failure) {
             return unsupportedError(failure);
         }
+    }
+
+    private byte[] readIoImportBytes(final Map<String, Object> args) {
+        final String inputGrantId = optionalText(args, "inputGrantId", "");
+        final byte[] jsonBytes;
+        if (!inputGrantId.isBlank()) {
+            jsonBytes = readAuthorizedBytes(inputGrantId, "json", MAX_JSON_BYTES);
+        } else if (args.get("json") instanceof String inlineJson && !inlineJson.isBlank()) {
+            jsonBytes = inlineJson.getBytes(StandardCharsets.UTF_8);
+        } else {
+            throw new IllegalArgumentException("import_json requires either inputGrantId or a non-blank json payload.");
+        }
+        if (jsonBytes.length == 0) {
+            throw new IllegalArgumentException("MotionSync JSON payload must not be empty.");
+        }
+        if (jsonBytes.length > MAX_JSON_BYTES) {
+            throw new IllegalArgumentException(
+                    "MotionSync JSON payload exceeds maximum size of " + MAX_JSON_BYTES + " bytes.");
+        }
+        return jsonBytes;
+    }
+
+    private IoImportSnapshot readbackIoImport(final MotionSyncService.MotionSyncJsonImportResult imported) {
+        try {
+            return new IoImportSnapshot(false, imported, contextSupplier.get().binding(), false);
+        } catch (RuntimeException readbackFailure) {
+            return new IoImportSnapshot(false, imported, null, true);
+        }
+    }
+
+    private static Map<String, Object> projectIoExportOutput(
+            final String operation,
+            final MotionSyncService.MotionSyncJsonExportResult result,
+            final boolean writtenToGrant) {
+        final Map<String, Object> output = new LinkedHashMap<>();
+        output.put("ok", true);
+        output.put("operation", operation);
+        output.put("available", result.available());
+        output.put("settingCount", result.settingCount());
+        if (writtenToGrant) {
+            output.put("undoEnvelope", "EXTERNAL_FILE_WRITE");
+            output.put("writtenToGrant", true);
+        } else {
+            output.put("json", result.json());
+        }
+        return envelope(Collections.unmodifiableMap(output));
+    }
+
+    private static Map<String, Object> projectIoImportOutput(
+            final String operation,
+            final MotionSyncService.MotionSyncJsonImportResult imported,
+            final Map<String, Object> state,
+            final boolean readbackUnavailable) {
+        final Map<String, Object> output = new LinkedHashMap<>();
+        output.put("ok", true);
+        output.put("operation", operation);
+        output.put("available", imported.available());
+        output.put("undoEnvelope", "STANDALONE_NATIVE_UNDO");
+        output.put("importedSettingCount", imported.importedSettingCount());
+        output.put(
+                "settings",
+                imported.settings() == null
+                        ? List.of()
+                        : projectSettings(imported.settings().settings()));
+        if (readbackUnavailable) {
+            output.put("readbackUnavailable", true);
+        } else {
+            output.put("state", state);
+        }
+        return envelope(Collections.unmodifiableMap(output));
     }
 
     // -------------------------------------------------------------------------
@@ -1120,7 +1332,7 @@ final class McpMotionSyncDomain {
             final MotionSyncService service = motionSyncSupplier.get();
             return switch (operation) {
                 case OP_OW_STATE -> {
-                    final MotionSyncService.OwAudioPreviewState state = service.owAudioState();
+                    final MotionSyncService.OwAudioPreviewState state = execution.ui(service::owAudioState);
                     yield envelope(projectOwState(operation, null, state));
                 }
                 case OP_OW_LOAD_AUDIO -> {
@@ -1130,19 +1342,15 @@ final class McpMotionSyncDomain {
                     try {
                         tempAudio = Files.createTempFile("turboism-ow-motionsync-", ".wav");
                         Files.write(tempAudio, wavBytes);
-                        final MotionSyncService.OwAudioPreviewState updated = service.loadOwAudio(tempAudio);
+                        final Path stagedAudio = tempAudio;
+                        final MotionSyncService.OwAudioPreviewState updated =
+                                execution.ui(() -> service.loadOwAudio(stagedAudio));
                         yield envelope(projectOwState(operation, "LIVE_PREVIEW_SESSION", updated));
                     } catch (IOException io) {
                         throw new IllegalStateException(
                                 "Failed to stage authorized WAV audio for OWViewer preview", io);
                     } finally {
-                        if (tempAudio != null) {
-                            try {
-                                Files.deleteIfExists(tempAudio);
-                            } catch (IOException ignored) {
-                                // Best-effort cleanup of temp staging file.
-                            }
-                        }
+                        deleteQuietly(tempAudio);
                     }
                 }
                 case OP_OW_CONTROL -> {
@@ -1157,13 +1365,18 @@ final class McpMotionSyncDomain {
                     final String selectedSettingId = optionalText(args, "selectedSettingId", "");
                     final MotionSyncService.OwAudioControlRequest request = new MotionSyncService.OwAudioControlRequest(
                             action, repeat, selectedSettingId.isBlank() ? null : selectedSettingId);
-                    final MotionSyncService.OwAudioPreviewState updated = service.controlOwAudio(request);
+                    final MotionSyncService.OwAudioPreviewState updated =
+                            execution.ui(() -> service.controlOwAudio(request));
                     yield envelope(projectOwState(operation, "LIVE_PREVIEW_SESSION", updated));
                 }
                 case OP_OW_ANALYZED_RESULT -> {
-                    final MotionSyncService.OwAudioPreviewState state = service.owAudioState();
-                    final Optional<MotionSyncService.OwAnalyzedResult> analyzed =
-                            state.analyzedResultSupported() ? service.owAnalyzedResult() : Optional.empty();
+                    final OwAnalyzedSnapshot snapshot = execution.ui(() -> {
+                        final MotionSyncService.OwAudioPreviewState state = service.owAudioState();
+                        final Optional<MotionSyncService.OwAnalyzedResult> analyzed =
+                                state.analyzedResultSupported() ? service.owAnalyzedResult() : Optional.empty();
+                        return new OwAnalyzedSnapshot(state, analyzed);
+                    });
+                    final MotionSyncService.OwAudioPreviewState state = snapshot.state();
                     final Map<String, Object> output = new LinkedHashMap<>();
                     output.put("ok", true);
                     output.put("operation", operation);
@@ -1171,7 +1384,7 @@ final class McpMotionSyncDomain {
                     output.put("viewerOpen", state.viewerOpen());
                     output.put("analyzedResultSupported", state.analyzedResultSupported());
                     output.put("capabilityNote", state.capabilityNote());
-                    analyzed.ifPresent(res -> output.put("analyzedResult", projectAnalyzedResult(res)));
+                    snapshot.analyzed().ifPresent(res -> output.put("analyzedResult", projectAnalyzedResult(res)));
                     yield envelope(Collections.unmodifiableMap(output));
                 }
                 default -> throw new IllegalArgumentException("Unsupported ow_preview operation: " + operation);
@@ -1180,6 +1393,56 @@ final class McpMotionSyncDomain {
             return unsupportedError(failure);
         }
     }
+
+    private static void deleteQuietly(final Path path) {
+        if (path != null) {
+            try {
+                Files.deleteIfExists(path);
+            } catch (IOException ignored) {
+                // Best-effort cleanup of temp staging file.
+            }
+        }
+    }
+
+    private record ReadSnapshot(Map<String, Object> binding, MotionSyncSettings settings, RuntimeException failure) {}
+
+    private record BakeInputs(
+            String settingId,
+            String audioGrantId,
+            double framesPerSecond,
+            int startFrame,
+            MotionSyncSettings.BakeOptions options,
+            Optional<MotionSyncSettings.BakeTarget> target) {}
+
+    private record ReplaceSnapshot(
+            boolean stale, MotionSyncSettings updated, Map<String, Object> state, boolean readbackUnavailable) {
+        static ReplaceSnapshot staleState() {
+            return new ReplaceSnapshot(true, null, null, false);
+        }
+    }
+
+    private record BakeSnapshot(
+            boolean stale,
+            MotionSyncSettings.BakeResult result,
+            Map<String, Object> state,
+            boolean readbackUnavailable) {
+        static BakeSnapshot staleState() {
+            return new BakeSnapshot(true, null, null, false);
+        }
+    }
+
+    private record IoImportSnapshot(
+            boolean stale,
+            MotionSyncService.MotionSyncJsonImportResult imported,
+            Map<String, Object> state,
+            boolean readbackUnavailable) {
+        static IoImportSnapshot staleState() {
+            return new IoImportSnapshot(true, null, null, false);
+        }
+    }
+
+    private record OwAnalyzedSnapshot(
+            MotionSyncService.OwAudioPreviewState state, Optional<MotionSyncService.OwAnalyzedResult> analyzed) {}
 
     private byte[] readAuthorizedBytes(final String grantId, final String extension, final int maxBytes) {
         final String session = McpRequestRegistry.currentSessionId();
