@@ -513,4 +513,156 @@ class NativeHistoryDecoderRegistryTest {
             throw new AssertionError("unknown native value toString must not be called");
         }
     }
+
+    public static final class IsolatedSelectionEntry {
+        public List<String> preSelection() {
+            return List.of("a");
+        }
+
+        public List<String> postSelection() {
+            return List.of("a", "b");
+        }
+    }
+
+    @Test
+    void indexedExactDispatchAvoidsLoadingUnmatchedDecodersAndRespectsClassLoaderAndCapabilityToggles()
+            throws Exception {
+        final String selectionName = IsolatedSelectionEntry.class.getName();
+        final byte[] selectionBytes;
+        try (var stream = IsolatedSelectionEntry.class
+                .getClassLoader()
+                .getResourceAsStream(selectionName.replace('.', '/') + ".class")) {
+            assertTrue(stream != null, "Expected class bytes for " + selectionName);
+            selectionBytes = stream.readAllBytes();
+        }
+
+        final Set<String> requestedLoads = java.util.concurrent.ConcurrentHashMap.newKeySet();
+        final ClassLoader trackingLoader = new ClassLoader(NativeHistoryDecoderRegistryTest.class.getClassLoader()) {
+            private Class<?> defined;
+
+            @Override
+            protected synchronized Class<?> loadClass(final String name, final boolean resolve)
+                    throws ClassNotFoundException {
+                requestedLoads.add(name);
+                if (selectionName.equals(name)) {
+                    if (defined == null) {
+                        defined = defineClass(name, selectionBytes, 0, selectionBytes.length);
+                    }
+                    if (resolve) {
+                        resolveClass(defined);
+                    }
+                    return defined;
+                }
+                return super.loadClass(name, resolve);
+            }
+        };
+
+        final String unloadedProperty = "dev/turboism/synthetic/NeverLoadedPropertyEdit";
+        final String unloadedGroup = "dev/turboism/synthetic/NeverLoadedGroupEdit";
+        final String unloadedDomain = "dev/turboism/synthetic/NeverLoadedDomainEdit";
+        final String unloadedBlendShape = "dev/turboism/synthetic/NeverLoadedBlendShapeEdit";
+
+        final List<StaticSelector> selectors = List.of(
+                StaticSelector.classSelector(
+                        "cubism.editor-history.semantic.selection.class", selectionName.replace('.', '/')),
+                StaticSelector.method(
+                        "cubism.editor-history.semantic.entry.pre-selection",
+                        selectionName.replace('.', '/'),
+                        "preSelection",
+                        "()Ljava/util/List;",
+                        StaticSelector.ACCESS_PUBLIC),
+                StaticSelector.method(
+                        "cubism.editor-history.semantic.entry.post-selection",
+                        selectionName.replace('.', '/'),
+                        "postSelection",
+                        "()Ljava/util/List;",
+                        StaticSelector.ACCESS_PUBLIC),
+                StaticSelector.classSelector("cubism.editor-history.semantic.property.class", unloadedProperty),
+                StaticSelector.method(
+                        "cubism.editor-history.semantic.property.name",
+                        unloadedProperty,
+                        "name",
+                        "()Ljava/lang/String;",
+                        StaticSelector.ACCESS_PUBLIC),
+                StaticSelector.method(
+                        "cubism.editor-history.semantic.property.object",
+                        unloadedProperty,
+                        "object",
+                        "()Ljava/lang/Object;",
+                        StaticSelector.ACCESS_PUBLIC),
+                StaticSelector.method(
+                        "cubism.editor-history.semantic.property.previous",
+                        unloadedProperty,
+                        "previous",
+                        "()Ljava/lang/Object;",
+                        StaticSelector.ACCESS_PUBLIC),
+                StaticSelector.method(
+                        "cubism.editor-history.semantic.property.post",
+                        unloadedProperty,
+                        "post",
+                        "()Ljava/lang/Object;",
+                        StaticSelector.ACCESS_PUBLIC),
+                StaticSelector.classSelector("cubism.editor-history.semantic.group.class", unloadedGroup),
+                StaticSelector.method(
+                        "cubism.editor-history.semantic.group.edits",
+                        unloadedGroup,
+                        "edits",
+                        "()Ljava/util/List;",
+                        StaticSelector.ACCESS_PUBLIC),
+                StaticSelector.method(
+                        "cubism.editor-history.semantic.group.count",
+                        unloadedGroup,
+                        "count",
+                        "()I",
+                        StaticSelector.ACCESS_PUBLIC),
+                StaticSelector.classSelector("cubism.editor-history.semantic.artmesh-undo.class", unloadedDomain),
+                StaticSelector.classSelector(
+                        "cubism.editor-history.semantic.blendshape-undo.class", unloadedBlendShape));
+
+        final VerifiedMemberResolver resolver = TestVerifiedResolvers.create(
+                "5.3.02",
+                "adapter.editor-model.readwrite",
+                Set.of("cubism.editor-history.semantic-read"),
+                java.util.Map.of("cubism.editor-history.semantic-read", List.of("hook:history-hook")),
+                selectors,
+                trackingLoader);
+
+        final Object hostEntry =
+                trackingLoader.loadClass(selectionName).getDeclaredConstructor().newInstance();
+        requestedLoads.clear();
+
+        final NativeHistoryDecoderRegistry registry = new NativeHistoryDecoderRegistry();
+        final NativeHistoryDecodeResult decoded = registry.decode(resolver, hostEntry, "Select");
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, decoded.outcome());
+        for (final String unloaded : List.of(
+                unloadedProperty.replace('/', '.'),
+                unloadedGroup.replace('/', '.'),
+                unloadedDomain.replace('/', '.'),
+                unloadedBlendShape.replace('/', '.'))) {
+            assertTrue(
+                    !requestedLoads.contains(unloaded),
+                    "Unmatched candidate decoder class must not be loaded: " + unloaded);
+        }
+
+        // Same-named class loaded by a non-host ClassLoader must be rejected.
+        final NativeHistoryDecodeResult foreignResult =
+                registry.decode(resolver, new IsolatedSelectionEntry(), "Select");
+        assertEquals(NativeHistoryDecodeResult.Outcome.UNSUPPORTED, foreignResult.outcome());
+
+        // Live dynamic capability toggles must take effect immediately against the cached dispatch table.
+        resolver.deferCapabilitiesRequiringHook("history-hook");
+        assertEquals(
+                NativeHistoryDecodeResult.Outcome.UNSUPPORTED,
+                registry.decode(resolver, hostEntry, "Select").outcome());
+
+        resolver.completeHookBinding("history-hook");
+        assertEquals(
+                NativeHistoryDecodeResult.Outcome.DECODED,
+                registry.decode(resolver, hostEntry, "Select").outcome());
+
+        resolver.disableCapabilitiesRequiringHook("history-hook");
+        assertEquals(
+                NativeHistoryDecodeResult.Outcome.UNSUPPORTED,
+                registry.decode(resolver, hostEntry, "Select").outcome());
+    }
 }

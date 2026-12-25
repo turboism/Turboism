@@ -22,6 +22,7 @@ import java.util.Properties;
 import java.util.WeakHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.atomic.LongAdder;
 import java.util.function.BiPredicate;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -108,9 +109,10 @@ public final class AtlasInteractiveRenderBridge implements AutoCloseable {
     private final AtlasInteractiveRenderHostAccess host;
     private final AtlasInteractiveRenderSpriteCache spriteCache = new AtlasInteractiveRenderSpriteCache();
     private final AtomicBoolean active = new AtomicBoolean();
-    private final Object statsLock = new Object();
     private final Object cameraLock = new Object();
     private final ThreadLocal<Deque<DragFrame>> dragStack = ThreadLocal.withInitial(ArrayDeque::new);
+    private final ThreadLocal<PaintPassEnableCache> paintPassEnable =
+            ThreadLocal.withInitial(PaintPassEnableCache::new);
     private final Map<Object, PendingCameraSync> pendingCameras = new WeakHashMap<>();
 
     private final Predicate<Object[]> overlayRenderCallback = this::renderOverlay;
@@ -135,21 +137,21 @@ public final class AtlasInteractiveRenderBridge implements AutoCloseable {
     private Properties installedProperties;
     private volatile long lastDragTextUpdateNanos;
 
-    private long overlayCalls;
-    private long overlayFallbacks;
-    private long trailingRepaintsElided;
-    private long backgroundDrawsClipped;
-    private long backgroundDrawsSkipped;
-    private long dragTableSyncsSkipped;
-    private long dragTransformsSkipped;
-    private long dragIconsSkipped;
-    private long dragTextUpdatesElided;
-    private long robotWarpsElided;
-    private long linkedZoomsDeferred;
-    private long linkedPansDeferred;
-    private long linkedFlushes;
-    private long viewportRepaintsTargeted;
-    private long failures;
+    private final LongAdder overlayCalls = new LongAdder();
+    private final LongAdder overlayFallbacks = new LongAdder();
+    private final LongAdder trailingRepaintsElided = new LongAdder();
+    private final LongAdder backgroundDrawsClipped = new LongAdder();
+    private final LongAdder backgroundDrawsSkipped = new LongAdder();
+    private final LongAdder dragTableSyncsSkipped = new LongAdder();
+    private final LongAdder dragTransformsSkipped = new LongAdder();
+    private final LongAdder dragIconsSkipped = new LongAdder();
+    private final LongAdder dragTextUpdatesElided = new LongAdder();
+    private final LongAdder robotWarpsElided = new LongAdder();
+    private final LongAdder linkedZoomsDeferred = new LongAdder();
+    private final LongAdder linkedPansDeferred = new LongAdder();
+    private final LongAdder linkedFlushes = new LongAdder();
+    private final LongAdder viewportRepaintsTargeted = new LongAdder();
+    private final LongAdder failures = new LongAdder();
 
     /**
      * Resolves required host handles for the admitted Cubism build.
@@ -231,6 +233,7 @@ public final class AtlasInteractiveRenderBridge implements AutoCloseable {
         }
         spriteCache.clear();
         dragStack.remove();
+        paintPassEnable.remove();
     }
 
     /**
@@ -254,49 +257,77 @@ public final class AtlasInteractiveRenderBridge implements AutoCloseable {
 
     /** Returns an immutable snapshot of bridge telemetry counters. */
     public Map<String, Long> snapshot() {
-        synchronized (statsLock) {
-            final Map<String, Long> map = new LinkedHashMap<>();
-            map.put("overlayCalls", overlayCalls);
-            map.put("overlaySpriteHits", spriteMetrics.spriteHits);
-            map.put("overlaySpriteBuilds", spriteMetrics.spriteBuilds);
-            map.put("overlayDirectDrawn", spriteMetrics.directDrawn);
-            map.put("overlayFrustumCulled", spriteMetrics.frustumCulled);
-            map.put("overlayFingerprintSkips", spriteMetrics.fingerprintSkips);
-            map.put("overlayDirtyRevalidations", spriteMetrics.dirtyRevalidations);
-            map.put("overlayFallbacks", overlayFallbacks);
-            map.put("trailingRepaintsElided", trailingRepaintsElided);
-            map.put("backgroundDrawsClipped", backgroundDrawsClipped);
-            map.put("backgroundDrawsSkipped", backgroundDrawsSkipped);
-            map.put("dragTableSyncsSkipped", dragTableSyncsSkipped);
-            map.put("dragTransformsSkipped", dragTransformsSkipped);
-            map.put("dragIconsSkipped", dragIconsSkipped);
-            map.put("dragTextUpdatesElided", dragTextUpdatesElided);
-            map.put("robotWarpsElided", robotWarpsElided);
-            map.put("linkedZoomsDeferred", linkedZoomsDeferred);
-            map.put("linkedPansDeferred", linkedPansDeferred);
-            map.put("linkedFlushes", linkedFlushes);
-            map.put("viewportRepaintsTargeted", viewportRepaintsTargeted);
-            map.put("failures", failures);
-            return Collections.unmodifiableMap(map);
-        }
+        final Map<String, Long> map = new LinkedHashMap<>();
+        map.put("overlayCalls", overlayCalls.sum());
+        map.put("overlaySpriteHits", spriteMetrics.spriteHits);
+        map.put("overlaySpriteBuilds", spriteMetrics.spriteBuilds);
+        map.put("overlayDirectDrawn", spriteMetrics.directDrawn);
+        map.put("overlayFrustumCulled", spriteMetrics.frustumCulled);
+        map.put("overlayFingerprintSkips", spriteMetrics.fingerprintSkips);
+        map.put("overlayDirtyRevalidations", spriteMetrics.dirtyRevalidations);
+        map.put("overlayFallbacks", overlayFallbacks.sum());
+        map.put("trailingRepaintsElided", trailingRepaintsElided.sum());
+        map.put("backgroundDrawsClipped", backgroundDrawsClipped.sum());
+        map.put("backgroundDrawsSkipped", backgroundDrawsSkipped.sum());
+        map.put("dragTableSyncsSkipped", dragTableSyncsSkipped.sum());
+        map.put("dragTransformsSkipped", dragTransformsSkipped.sum());
+        map.put("dragIconsSkipped", dragIconsSkipped.sum());
+        map.put("dragTextUpdatesElided", dragTextUpdatesElided.sum());
+        map.put("robotWarpsElided", robotWarpsElided.sum());
+        map.put("linkedZoomsDeferred", linkedZoomsDeferred.sum());
+        map.put("linkedPansDeferred", linkedPansDeferred.sum());
+        map.put("linkedFlushes", linkedFlushes.sum());
+        map.put("viewportRepaintsTargeted", viewportRepaintsTargeted.sum());
+        map.put("failures", failures.sum());
+        return Collections.unmodifiableMap(map);
     }
 
     private boolean isEnabled() {
         if (!active.get()) {
             return false;
         }
+        final DragFrame frame = dragStack.get().peek();
+        if (frame != null) {
+            return frame.enabled;
+        }
+        return isEnabledPropertyTrue();
+    }
+
+    private boolean isEnabledForGraphics(final Graphics2D g2d) {
+        if (!active.get()) {
+            return false;
+        }
+        final DragFrame frame = dragStack.get().peek();
+        if (frame != null) {
+            return frame.enabled;
+        }
+        final PaintPassEnableCache pass = paintPassEnable.get();
+        if (pass.matches(g2d)) {
+            return pass.enabled;
+        }
+        return isEnabledPropertyTrue();
+    }
+
+    private boolean isEnabledUncached() {
+        return active.get() && isEnabledPropertyTrue();
+    }
+
+    private static boolean isEnabledPropertyTrue() {
         final String override = System.getProperty(ENABLE_PROPERTY);
         return override == null || Boolean.parseBoolean(override);
     }
 
     private boolean renderOverlay(final Object[] args) {
-        if (!isEnabled() || args == null || args.length != OVERLAY_ARG_COUNT) {
+        if (args == null || args.length != OVERLAY_ARG_COUNT) {
             return false;
         }
         if (!(args[0] != null
                 && args[1] instanceof Graphics2D g2d
                 && args[2] instanceof AffineTransform savedTx
                 && args[3] instanceof Boolean isIconPass)) {
+            return false;
+        }
+        if (!isEnabledForGraphics(g2d)) {
             return false;
         }
         try {
@@ -306,44 +337,49 @@ public final class AtlasInteractiveRenderBridge implements AutoCloseable {
             }
             final Color fill = host.fillColor(args[0]);
             final Color stroke = host.strokeColor(args[0]);
-            synchronized (statsLock) {
-                overlayCalls++;
-            }
+            overlayCalls.increment();
             final boolean handled =
                     spriteCache.renderOverlay(g2d, shapes, savedTx, fill, stroke, isIconPass, spriteMetrics, true);
             if (!handled) {
-                synchronized (statsLock) {
-                    overlayFallbacks++;
-                }
+                overlayFallbacks.increment();
             }
             return handled;
         } catch (final Throwable t) {
             FatalErrors.rethrowIfFatal(t);
             spriteCache.markGeometryDirty();
-            synchronized (statsLock) {
-                failures++;
-            }
+            failures.increment();
             return false;
         }
     }
 
-    private boolean markGeometryDirty(final Object ignored) {
+    private boolean markGeometryDirty(final Object layer) {
+        if (layer != null && host.isEditLayer(layer)) {
+            final ArrayList<?> shapes = host.drawDataShapes(layer);
+            if (shapes != null) {
+                spriteCache.markLayerDirty(shapes);
+            }
+            return true;
+        }
         spriteCache.markGeometryDirty();
         return true;
     }
 
     private boolean shouldElideTrailingRepaint(final Object canvas) {
+        paintPassEnable.get().clear();
         if (!isEnabled()) {
             return false;
         }
-        synchronized (statsLock) {
-            trailingRepaintsElided++;
-        }
+        trailingRepaintsElided.increment();
         return true;
     }
 
     private boolean clipBackgroundDraw(final Object graphicsObj, final Object imageObj) {
-        if (!isEnabled() || !(graphicsObj instanceof Graphics2D g2d) || !(imageObj instanceof BufferedImage img)) {
+        if (!(graphicsObj instanceof Graphics2D g2d)) {
+            return false;
+        }
+        final boolean enabled = isEnabledUncached();
+        paintPassEnable.get().record(g2d, enabled);
+        if (!enabled || !(imageObj instanceof BufferedImage img)) {
             return false;
         }
         try {
@@ -362,32 +398,28 @@ public final class AtlasInteractiveRenderBridge implements AutoCloseable {
             final int sx2 = Math.min(imgW, clip.x + clip.width + 1);
             final int sy2 = Math.min(imgH, clip.y + clip.height + 1);
             if (sx2 <= sx1 || sy2 <= sy1) {
-                synchronized (statsLock) {
-                    backgroundDrawsSkipped++;
-                }
+                backgroundDrawsSkipped.increment();
                 return true;
             }
             if (sx1 == 0 && sy1 == 0 && sx2 == imgW && sy2 == imgH) {
                 return false;
             }
             g2d.drawImage(img, sx1, sy1, sx2, sy2, sx1, sy1, sx2, sy2, null);
-            synchronized (statsLock) {
-                backgroundDrawsClipped++;
-            }
+            backgroundDrawsClipped.increment();
             return true;
         } catch (final Throwable t) {
             FatalErrors.rethrowIfFatal(t);
-            synchronized (statsLock) {
-                failures++;
-            }
+            failures.increment();
             return false;
         }
     }
 
     private boolean enterDragSync(final Object layerUpdateEvent) {
-        spriteCache.markGeometryDirty();
-        final boolean enabled = isEnabled();
+        final boolean enabled = isEnabledUncached();
         final boolean dragging = enabled && layerUpdateEvent != null && host.isEventDragging(layerUpdateEvent);
+        if (!dragging) {
+            spriteCache.markGeometryDirty();
+        }
         boolean allowTextThisPass = true;
         if (dragging) {
             final long now = System.nanoTime();
@@ -400,7 +432,7 @@ public final class AtlasInteractiveRenderBridge implements AutoCloseable {
         } else {
             lastDragTextUpdateNanos = 0L;
         }
-        dragStack.get().push(new DragFrame(dragging, allowTextThisPass));
+        dragStack.get().push(new DragFrame(enabled, dragging, allowTextThisPass));
         return dragging;
     }
 
@@ -418,9 +450,7 @@ public final class AtlasInteractiveRenderBridge implements AutoCloseable {
         }
         final DragFrame frame = dragStack.get().peek();
         if (frame != null && frame.dragging) {
-            synchronized (statsLock) {
-                dragTransformsSkipped++;
-            }
+            dragTransformsSkipped.increment();
             return true;
         }
         return false;
@@ -432,9 +462,7 @@ public final class AtlasInteractiveRenderBridge implements AutoCloseable {
         }
         final DragFrame frame = dragStack.get().peek();
         if (frame != null && frame.dragging) {
-            synchronized (statsLock) {
-                dragIconsSkipped++;
-            }
+            dragIconsSkipped.increment();
             return true;
         }
         return false;
@@ -446,9 +474,7 @@ public final class AtlasInteractiveRenderBridge implements AutoCloseable {
         }
         final DragFrame frame = dragStack.get().peek();
         if (frame != null && frame.dragging) {
-            synchronized (statsLock) {
-                dragTableSyncsSkipped++;
-            }
+            dragTableSyncsSkipped.increment();
             return true;
         }
         return false;
@@ -460,15 +486,11 @@ public final class AtlasInteractiveRenderBridge implements AutoCloseable {
         }
         final DragFrame frame = dragStack.get().peek();
         if (frame != null && frame.dragging && !frame.allowTextThisPass) {
-            synchronized (statsLock) {
-                dragTextUpdatesElided++;
-            }
+            dragTextUpdatesElided.increment();
             return true;
         }
         if (newText.equals(field.getText())) {
-            synchronized (statsLock) {
-                dragTextUpdatesElided++;
-            }
+            dragTextUpdatesElided.increment();
             return true;
         }
         return false;
@@ -489,9 +511,7 @@ public final class AtlasInteractiveRenderBridge implements AutoCloseable {
         final int moveDx = (int) ((dx * ratio) / ZOOM_HALF_DIVISOR);
         final int moveDy = (int) ((dy * ratio) / ZOOM_HALF_DIVISOR);
         if ((dx == 0 && dy == 0) || (moveDx == 0 && moveDy == 0)) {
-            synchronized (statsLock) {
-                robotWarpsElided++;
-            }
+            robotWarpsElided.increment();
             return true;
         }
         return false;
@@ -519,9 +539,7 @@ public final class AtlasInteractiveRenderBridge implements AutoCloseable {
             pending.zoomLevel = zoom >= MIN_ZOOM_SCALE ? zoom : pending.zoomLevel;
             pending.hasPan = false;
         }
-        synchronized (statsLock) {
-            linkedZoomsDeferred++;
-        }
+        linkedZoomsDeferred.increment();
         return true;
     }
 
@@ -534,9 +552,7 @@ public final class AtlasInteractiveRenderBridge implements AutoCloseable {
             return false;
         }
         canvas.repaint();
-        synchronized (statsLock) {
-            viewportRepaintsTargeted++;
-        }
+        viewportRepaintsTargeted.increment();
         return true;
     }
 
@@ -560,9 +576,7 @@ public final class AtlasInteractiveRenderBridge implements AutoCloseable {
             pending.hasPan = true;
             pending.panPosition = new Point(viewPos);
         }
-        synchronized (statsLock) {
-            linkedPansDeferred++;
-        }
+        linkedPansDeferred.increment();
         return true;
     }
 
@@ -683,14 +697,10 @@ public final class AtlasInteractiveRenderBridge implements AutoCloseable {
                 }
                 scrollPane.repaint();
             }
-            synchronized (statsLock) {
-                linkedFlushes++;
-            }
+            linkedFlushes.increment();
         } catch (final Throwable t) {
             FatalErrors.rethrowIfFatal(t);
-            synchronized (statsLock) {
-                failures++;
-            }
+            failures.increment();
         } finally {
             detachPendingCameraSync(linkedCamera, scrollPane, pending);
         }
@@ -720,7 +730,28 @@ public final class AtlasInteractiveRenderBridge implements AutoCloseable {
         }
     }
 
-    private record DragFrame(boolean dragging, boolean allowTextThisPass) {}
+    private record DragFrame(boolean enabled, boolean dragging, boolean allowTextThisPass) {}
+
+    private static final class PaintPassEnableCache {
+        private WeakReference<Graphics2D> graphicsRef;
+        private boolean enabled;
+
+        private void record(final Graphics2D g2d, final boolean enabled) {
+            if (graphicsRef == null || graphicsRef.get() != g2d) {
+                graphicsRef = new WeakReference<>(g2d);
+            }
+            this.enabled = enabled;
+        }
+
+        private boolean matches(final Graphics2D g2d) {
+            return graphicsRef != null && graphicsRef.get() == g2d;
+        }
+
+        private void clear() {
+            graphicsRef = null;
+            enabled = false;
+        }
+    }
 
     private static final class PendingCameraSync {
         boolean hasZoom;

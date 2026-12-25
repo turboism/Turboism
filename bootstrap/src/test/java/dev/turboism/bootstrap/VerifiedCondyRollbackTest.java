@@ -52,6 +52,8 @@ final class VerifiedCondyRollbackTest {
         properties.remove(MatrixScratchBridge.CALLBACK_PROPERTY);
         properties.remove(MatrixScratchBridge.RENDER_CALLBACK_PROPERTY);
         properties.remove(MatrixScratchBridge.SORTING_CALLBACK_PROPERTY);
+        properties.remove(MatrixScratchBridge.SORT_BATCH_BEGIN_PROPERTY);
+        properties.remove(MatrixScratchBridge.SORT_BATCH_END_PROPERTY);
         properties.remove(MatrixScratchBridge.STATS_PROPERTY);
         properties.remove(RenderPassTraversalBridge.PRE_DRAW_LABELS_PROPERTY);
         properties.remove(RenderPassTraversalBridge.POST_DRAW_LABELS_PROPERTY);
@@ -132,6 +134,9 @@ final class VerifiedCondyRollbackTest {
                     assertNotNull(
                             recorder.observedAtFirstRetransform.get(MatrixScratchBridge.SORTING_CALLBACK_PROPERTY));
                     assertNotNull(
+                            recorder.observedAtFirstRetransform.get(MatrixScratchBridge.SORT_BATCH_BEGIN_PROPERTY));
+                    assertNotNull(recorder.observedAtFirstRetransform.get(MatrixScratchBridge.SORT_BATCH_END_PROPERTY));
+                    assertNotNull(
                             recorder.observedAtFirstRetransform.get(RenderPassTraversalBridge.UNIFORM_PAIR_PROPERTY));
 
                     renderPass.close();
@@ -156,6 +161,8 @@ final class VerifiedCondyRollbackTest {
                 assertNull(System.getProperties().get(MatrixScratchTransformer.ADMISSION_PROPERTY));
                 assertNull(System.getProperties().get(MatrixScratchBridge.RENDER_CALLBACK_PROPERTY));
                 assertNull(System.getProperties().get(MatrixScratchBridge.SORTING_CALLBACK_PROPERTY));
+                assertNull(System.getProperties().get(MatrixScratchBridge.SORT_BATCH_BEGIN_PROPERTY));
+                assertNull(System.getProperties().get(MatrixScratchBridge.SORT_BATCH_END_PROPERTY));
                 assertNull(System.getProperties().get(RenderPassTraversalBridge.UNIFORM_PAIR_PROPERTY));
             }
         }
@@ -203,6 +210,8 @@ final class VerifiedCondyRollbackTest {
             captureSlotSnapshot(MatrixScratchTransformer.ADMISSION_PROPERTY);
             captureSlotSnapshot(MatrixScratchBridge.RENDER_CALLBACK_PROPERTY);
             captureSlotSnapshot(MatrixScratchBridge.SORTING_CALLBACK_PROPERTY);
+            captureSlotSnapshot(MatrixScratchBridge.SORT_BATCH_BEGIN_PROPERTY);
+            captureSlotSnapshot(MatrixScratchBridge.SORT_BATCH_END_PROPERTY);
             captureSlotSnapshot(RenderPassTraversalBridge.UNIFORM_PAIR_PROPERTY);
 
             byte[] bytes;

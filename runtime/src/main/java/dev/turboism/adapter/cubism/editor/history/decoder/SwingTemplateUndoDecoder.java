@@ -48,12 +48,24 @@ final class SwingTemplateUndoDecoder {
         return Set.of("history.swing.template.transform-partial");
     }
 
+    void registerExactRoutes(final SwingUndoDecoderRegistry.Tier2RouteRegistrar registrar) {
+        registrar.register(
+                EditorSwingHistorySliceLoader.TEMPLATE_TRANSFORM_EDIT_CLASS_ALIAS,
+                REQUIRED_ALIASES,
+                this::decodeMatched);
+    }
+
     Optional<HistoryEntryDetail> decode(final VerifiedMemberResolver resolver, final Object edit, final String label) {
         if (!authorized(resolver, REQUIRED_ALIASES)
                 || !isExactInstance(
                         resolver, EditorSwingHistorySliceLoader.TEMPLATE_TRANSFORM_EDIT_CLASS_ALIAS, edit)) {
             return Optional.empty();
         }
+        return decodeMatched(resolver, edit, label);
+    }
+
+    private Optional<HistoryEntryDetail> decodeMatched(
+            final VerifiedMemberResolver resolver, final Object edit, final String label) {
         final Optional<String> before = readField(
                         resolver, EditorSwingHistorySliceLoader.TEMPLATE_TRANSFORM_EDIT_BEFORE_ALIAS, edit)
                 .flatMap(affine -> formatAffine(resolver, affine));
