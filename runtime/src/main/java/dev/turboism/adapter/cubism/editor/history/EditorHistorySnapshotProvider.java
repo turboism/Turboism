@@ -47,7 +47,7 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
             new BindingIdentityTracker("native-sub-history-scope-");
     private final BindingIdentityTracker standaloneNativeManagerIdentities =
             new BindingIdentityTracker("native-sub-history-manager-");
-    private final SwingUndoDecoderRegistry swingDecoders = new SwingUndoDecoderRegistry();
+    private final SwingUndoDecoderRegistry swingDecoders;
     private final SwingManagerTracker swingManagers = new SwingManagerTracker();
     private final SwingManagerTracker standaloneNativeManagers = new SwingManagerTracker();
     private final DecodedDetailMemo decodedDetails = new DecodedDetailMemo();
@@ -103,6 +103,7 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
         this.swingResolver = Objects.requireNonNull(swingResolver, "swingResolver");
         this.documentIdentities = Objects.requireNonNull(documentIdentities, "documentIdentities");
         this.managerIdentities = Objects.requireNonNull(managerIdentities, "managerIdentities");
+        this.swingDecoders = new SwingUndoDecoderRegistry(this.nativeDecoders, this.resolver);
     }
 
     private static final Set<String> STANDALONE_NATIVE_MANAGER_READ_ALIASES = Set.of(
@@ -538,10 +539,19 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
         if (group.isEmpty()) {
             return true;
         }
-        if (!swingResolver.hasAlias(EditorSwingHistorySliceLoader.COMPOUND_EDIT_EDITS_FIELD_ALIAS)) {
-            return true;
-        }
         try {
+            if (swingResolver.hasAlias(EditorSwingHistorySliceLoader.MANAGER_CLASS_ALIAS)
+                    && swingResolver.isExactInstance(EditorSwingHistorySliceLoader.MANAGER_CLASS_ALIAS, edit)
+                    && swingResolver.hasAlias(EditorSwingHistorySliceLoader.MANAGER_EDITS_ALIAS)) {
+                final Object rawList = swingResolver.invoke(EditorSwingHistorySliceLoader.MANAGER_EDITS_ALIAS, edit);
+                if (rawList instanceof List<?> childEdits) {
+                    return childEdits.size() <= group.orElseThrow().observedChildCount();
+                }
+                return true;
+            }
+            if (!swingResolver.hasAlias(EditorSwingHistorySliceLoader.COMPOUND_EDIT_EDITS_FIELD_ALIAS)) {
+                return true;
+            }
             final Object rawList =
                     swingResolver.readField(EditorSwingHistorySliceLoader.COMPOUND_EDIT_EDITS_FIELD_ALIAS, edit);
             if (!(rawList instanceof List<?> childEdits)) {

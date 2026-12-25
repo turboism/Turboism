@@ -542,9 +542,9 @@ final class HostConnectionBinding {
             return;
         }
         try {
+            final VerifiedMemberResolver nativeResolver = connection.editorModelResolver();
             final Optional<VerifiedMemberResolver> resolved =
-                    dev.turboism.mapping.verification.EditorSwingHistorySliceLoader.resolveFor(
-                            connection.editorModelResolver());
+                    dev.turboism.mapping.verification.EditorSwingHistorySliceLoader.resolveFor(nativeResolver);
             if (resolved.isEmpty()) {
                 return;
             }
@@ -554,7 +554,9 @@ final class HostConnectionBinding {
                             swingResolver,
                             provider,
                             coordinators.editorObjectLifecycle().semantic()::publishObserved,
-                            javax.swing.SwingUtilities::invokeLater);
+                            javax.swing.SwingUtilities::invokeLater,
+                            new dev.turboism.adapter.cubism.editor.history.decoder.NativeHistoryDecoderRegistry(),
+                            () -> Optional.of(nativeResolver));
             ingress.attach();
             synchronized (monitor) {
                 activeSwingHistoryResolver = swingResolver;
