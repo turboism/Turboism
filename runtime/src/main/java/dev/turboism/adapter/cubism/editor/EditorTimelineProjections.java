@@ -25,6 +25,7 @@ import dev.turboism.sdk.cubism.model.AnimationTrack;
 import dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding;
 import dev.turboism.sdk.cubism.model.AnimationTrackKind;
 import dev.turboism.sdk.cubism.model.PartId;
+import dev.turboism.sdk.cubism.model.Point2;
 import java.io.File;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -317,6 +318,212 @@ final class EditorTimelineProjections {
                             "cubism.editor-model.scene-source.set-default-curve-type", sceneSource, curveConstant),
                     () -> core.resolver.invoke("cubism.editor-model.scene-source.default-curve-type", sceneSource)
                             == curveConstant);
+        }
+
+        @Override
+        public AnimationCurveType defaultPartCurveType() {
+            return EditorHostThread.dispatch("Cubism animation scene read", () -> {
+                core.requireSceneEditAuthorization();
+                core.requireCurrent();
+                return core.curveType(
+                        core.resolver.invoke("cubism.editor-model.scene-source.default-part-curve-type", sceneSource));
+            });
+        }
+
+        @Override
+        public void setDefaultPartCurveType(final AnimationCurveType curveType) {
+            Objects.requireNonNull(curveType, "curveType");
+            editSceneBasicData(
+                    "Turboism: Set Default Part Curve Type",
+                    () -> core.resolver.invoke(
+                            "cubism.editor-model.scene-source.set-default-part-curve-type",
+                            sceneSource,
+                            core.curveTypeConstant(curveType)),
+                    () -> core.resolver.invoke("cubism.editor-model.scene-source.default-part-curve-type", sceneSource)
+                            == core.curveTypeConstant(curveType));
+        }
+
+        @Override
+        public boolean lockMarker() {
+            return EditorHostThread.dispatch("Cubism animation scene read", () -> {
+                core.requireSceneEditAuthorization();
+                core.requireCurrent();
+                return core.flag(
+                        core.resolver.invoke("cubism.editor-model.scene-source.lock-marker", sceneSource),
+                        "Editor animation scene marker lock");
+            });
+        }
+
+        @Override
+        public void setLockMarker(final boolean lockMarker) {
+            editSceneBasicData(
+                    "Turboism: Set Scene Marker Lock",
+                    () -> core.resolver.invoke(
+                            "cubism.editor-model.scene-source.set-lock-marker", sceneSource, lockMarker),
+                    () -> core.flag(
+                                    core.resolver.invoke("cubism.editor-model.scene-source.lock-marker", sceneSource),
+                                    "Editor animation scene marker lock")
+                            == lockMarker);
+        }
+
+        @Override
+        public boolean freezeMode() {
+            return EditorHostThread.dispatch("Cubism animation scene read", () -> {
+                core.requireSceneEditAuthorization();
+                core.requireCurrent();
+                return core.flag(
+                        core.resolver.invoke("cubism.editor-model.scene-source.freeze-mode", sceneSource),
+                        "Editor animation scene freeze mode");
+            });
+        }
+
+        @Override
+        public void setFreezeMode(final boolean freezeMode) {
+            EditorHostThread.dispatch("Cubism animation scene write", () -> {
+                core.requireSceneEditAuthorization();
+                core.requireCurrent();
+                final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
+                final boolean previous = core.flag(
+                        core.resolver.invoke("cubism.editor-model.scene-source.freeze-mode", sceneSource),
+                        "Editor animation scene freeze mode");
+                core.writeWithLambdaUndo(
+                        sceneDocument,
+                        sceneSource,
+                        "Turboism: Set Scene Freeze Mode",
+                        () -> core.resolver.invoke(
+                                "cubism.editor-model.scene-source.set-freeze-mode", sceneSource, previous),
+                        () -> core.resolver.invoke(
+                                "cubism.editor-model.scene-source.set-freeze-mode", sceneSource, freezeMode),
+                        () -> core.resolver.invoke(
+                                "cubism.editor-model.scene-source.set-freeze-mode", sceneSource, freezeMode),
+                        () -> core.flag(
+                                        core.resolver.invoke(
+                                                "cubism.editor-model.scene-source.freeze-mode", sceneSource),
+                                        "Editor animation scene freeze mode")
+                                == freezeMode);
+                return null;
+            });
+        }
+
+        @Override
+        public int freezePos() {
+            return EditorHostThread.dispatch("Cubism animation scene read", () -> {
+                core.requireSceneEditAuthorization();
+                core.requireCurrent();
+                return core.intValue(
+                        core.resolver.invoke("cubism.editor-model.scene-source.freeze-pos", sceneSource),
+                        "Editor animation scene freeze position");
+            });
+        }
+
+        @Override
+        public void setFreezePos(final int freezePos) {
+            EditorHostThread.dispatch("Cubism animation scene write", () -> {
+                core.requireSceneEditAuthorization();
+                core.requireCurrent();
+                final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
+                final int previous = core.intValue(
+                        core.resolver.invoke("cubism.editor-model.scene-source.freeze-pos", sceneSource),
+                        "Editor animation scene freeze position");
+                core.writeWithLambdaUndo(
+                        sceneDocument,
+                        sceneSource,
+                        "Turboism: Set Scene Freeze Position",
+                        () -> core.resolver.invoke(
+                                "cubism.editor-model.scene-source.set-freeze-pos", sceneSource, previous),
+                        () -> core.resolver.invoke(
+                                "cubism.editor-model.scene-source.set-freeze-pos", sceneSource, freezePos),
+                        () -> core.resolver.invoke(
+                                "cubism.editor-model.scene-source.set-freeze-pos", sceneSource, freezePos),
+                        () -> core.intValue(
+                                        core.resolver.invoke(
+                                                "cubism.editor-model.scene-source.freeze-pos", sceneSource),
+                                        "Editor animation scene freeze position")
+                                == freezePos);
+                return null;
+            });
+        }
+
+        @Override
+        public boolean fixAspect() {
+            return EditorHostThread.dispatch("Cubism animation scene read", () -> {
+                core.requireSceneEditAuthorization();
+                core.requireCurrent();
+                return core.flag(
+                        core.resolver.invoke("cubism.editor-model.scene-source.fix-aspect", sceneSource),
+                        "Editor animation scene fix aspect");
+            });
+        }
+
+        @Override
+        public void setFixAspect(final boolean fixAspect) {
+            editSceneBasicData(
+                    "Turboism: Set Scene Fix Aspect",
+                    () -> core.resolver.invoke(
+                            "cubism.editor-model.scene-source.set-fix-aspect", sceneSource, fixAspect),
+                    () -> core.flag(
+                                    core.resolver.invoke("cubism.editor-model.scene-source.fix-aspect", sceneSource),
+                                    "Editor animation scene fix aspect")
+                            == fixAspect);
+        }
+
+        @Override
+        public boolean exportMotionFile() {
+            return EditorHostThread.dispatch("Cubism animation scene read", () -> {
+                core.requireSceneEditAuthorization();
+                core.requireCurrent();
+                return core.flag(
+                        core.resolver.invoke("cubism.editor-model.scene-source.export-motion-file", sceneSource),
+                        "Editor animation scene export motion file");
+            });
+        }
+
+        @Override
+        public void setExportMotionFile(final boolean exportMotionFile) {
+            editSceneBasicData(
+                    "Turboism: Set Scene Export Motion File",
+                    () -> core.resolver.invoke(
+                            "cubism.editor-model.scene-source.set-export-motion-file", sceneSource, exportMotionFile),
+                    () -> core.flag(
+                                    core.resolver.invoke(
+                                            "cubism.editor-model.scene-source.export-motion-file", sceneSource),
+                                    "Editor animation scene export motion file")
+                            == exportMotionFile);
+        }
+
+        @Override
+        public boolean loopMotionEditAssist() {
+            return EditorHostThread.dispatch("Cubism animation scene read", () -> {
+                core.requireLoopMotionEditAssistAuthorization();
+                core.requireCurrent();
+                return core.flag(
+                        core.resolver.invoke("cubism.editor-model.scene-source.loop-motion-edit-assist", sceneSource),
+                        "Editor animation scene loop motion edit assist");
+            });
+        }
+
+        @Override
+        public void setLoopMotionEditAssist(final boolean loopMotionEditAssist) {
+            EditorHostThread.dispatch("Cubism animation scene write", () -> {
+                core.requireLoopMotionEditAssistAuthorization();
+                core.requireCurrent();
+                final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
+                core.writeWithSceneBasicDataUndo(
+                        sceneDocument,
+                        sceneSource,
+                        "Turboism: Set Scene Loop Motion Edit Assist",
+                        () -> core.resolver.invoke(
+                                "cubism.editor-model.scene-source.set-loop-motion-edit-assist",
+                                sceneSource,
+                                loopMotionEditAssist),
+                        () -> core.flag(
+                                        core.resolver.invoke(
+                                                "cubism.editor-model.scene-source.loop-motion-edit-assist",
+                                                sceneSource),
+                                        "Editor animation scene loop motion edit assist")
+                                == loopMotionEditAssist);
+                return null;
+            });
         }
 
         @Override
@@ -1320,6 +1527,104 @@ final class EditorTimelineProjections {
                                     core.resolver.invoke("cubism.editor-model.track-source.repeat", trackSource),
                                     "Editor animation track repeat")
                             == newRepeat);
+        }
+
+        @Override
+        public boolean soloSwitch() {
+            return EditorHostThread.dispatch("Cubism animation track read", () -> {
+                core.requireCurrent();
+                return core.flag(
+                        core.resolver.invoke("cubism.editor-model.track-source.solo-switch", trackSource),
+                        "Editor animation track solo switch");
+            });
+        }
+
+        @Override
+        public void setSoloSwitch(final boolean soloSwitch) {
+            editTrack(
+                    "Turboism: Set Track Solo Switch",
+                    () -> core.resolver.invoke(
+                            "cubism.editor-model.track-source.set-solo-switch", trackSource, soloSwitch),
+                    () -> core.flag(
+                                    core.resolver.invoke("cubism.editor-model.track-source.solo-switch", trackSource),
+                                    "Editor animation track solo switch")
+                            == soloSwitch);
+        }
+
+        @Override
+        public boolean soloOrVisible() {
+            return EditorHostThread.dispatch("Cubism animation track read", () -> {
+                core.requireCurrent();
+                return core.flag(
+                        core.resolver.invoke("cubism.editor-model.track-source.solo-or-visible", trackSource),
+                        "Editor animation track solo or visible");
+            });
+        }
+
+        @Override
+        public int internalOffset() {
+            return EditorHostThread.dispatch("Cubism animation track read", () -> {
+                core.requireCurrent();
+                return core.intValue(
+                        core.resolver.invoke("cubism.editor-model.track-source.internal-offset", trackSource),
+                        "Editor animation track internal offset");
+            });
+        }
+
+        @Override
+        public void setInternalOffset(final int internalOffset) {
+            editTrack(
+                    "Turboism: Set Track Internal Offset",
+                    () -> core.resolver.invoke(
+                            "cubism.editor-model.track-source.set-internal-offset", trackSource, internalOffset),
+                    () -> core.intValue(
+                                    core.resolver.invoke(
+                                            "cubism.editor-model.track-source.internal-offset", trackSource),
+                                    "Editor animation track internal offset")
+                            == internalOffset);
+        }
+
+        @Override
+        public Point2 originPoint() {
+            return EditorHostThread.dispatch("Cubism animation track read", () -> {
+                core.requireCurrent();
+                return core.point2Value(
+                        core.resolver.invoke("cubism.editor-model.track-source.origin-point", trackSource),
+                        "Editor animation track origin point");
+            });
+        }
+
+        @Override
+        public void setOriginPoint(final Point2 originPoint) {
+            Objects.requireNonNull(originPoint, "originPoint");
+            EditorHostThread.dispatch("Cubism animation track write", () -> {
+                core.requireWriteAuthorization();
+                core.requireCurrent();
+                final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
+                final Point2 previous = core.point2Value(
+                        core.resolver.invoke("cubism.editor-model.track-source.origin-point", trackSource),
+                        "Editor animation track origin point");
+                core.writeWithLambdaUndo(
+                        sceneDocument,
+                        trackSource,
+                        "Turboism: Set Track Origin Point",
+                        () -> core.resolver.invoke(
+                                "cubism.editor-model.track-source.set-origin-point",
+                                trackSource,
+                                core.vector2(previous)),
+                        () -> core.resolver.invoke(
+                                "cubism.editor-model.track-source.set-origin-point",
+                                trackSource,
+                                core.vector2(originPoint)),
+                        () -> core.resolver.invoke(
+                                "cubism.editor-model.track-source.set-origin-point",
+                                trackSource,
+                                core.vector2(originPoint)),
+                        () -> originPoint.equals(core.point2Value(
+                                core.resolver.invoke("cubism.editor-model.track-source.origin-point", trackSource),
+                                "Editor animation track origin point")));
+                return null;
+            });
         }
 
         @Override

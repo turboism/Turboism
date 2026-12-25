@@ -7,7 +7,11 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.sdk.action.ActionRegistry;
+import dev.turboism.sdk.config.ConfigKey;
+import dev.turboism.sdk.config.ConfigReadResult;
 import dev.turboism.sdk.config.ConfigSchema;
+import dev.turboism.sdk.config.ConfigValue;
+import dev.turboism.sdk.config.ConfigValueSource;
 import dev.turboism.sdk.config.PluginConfigRegistry;
 import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.DocumentSnapshot;
@@ -28,10 +32,45 @@ import dev.turboism.sdk.cubism.model.Parameters;
 import dev.turboism.sdk.cubism.model.Parts;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.menu.MenuRegistry;
+import dev.turboism.sdk.plugin.CancellationToken;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.plugin.Registration;
+import dev.turboism.sdk.plugin.TaskCanceledException;
+import dev.turboism.sdk.storage.PluginStorage;
+import dev.turboism.sdk.storage.StorageError;
+import dev.turboism.sdk.storage.StorageErrorCode;
+import dev.turboism.sdk.storage.StoragePath;
+import dev.turboism.sdk.storage.StorageReadResult;
+import dev.turboism.sdk.task.FixedDelayTaskRequest;
+import dev.turboism.sdk.task.PluginTaskKind;
+import dev.turboism.sdk.task.PluginTaskPriority;
+import dev.turboism.sdk.task.PluginTaskRequest;
+import dev.turboism.sdk.task.PluginTaskScheduler;
+import dev.turboism.sdk.task.TaskFailure;
+import dev.turboism.sdk.task.TaskHandle;
+import dev.turboism.sdk.task.TaskId;
+import dev.turboism.sdk.task.TaskOutcome;
+import dev.turboism.sdk.task.TaskOutcomeStatus;
+import dev.turboism.sdk.task.TaskProgress;
+import dev.turboism.sdk.task.TaskRejectionReason;
+import dev.turboism.sdk.task.TaskRunOutcome;
+import dev.turboism.sdk.task.TaskRunOutcomeStatus;
+import dev.turboism.sdk.task.TaskSubmission;
+import dev.turboism.sdk.task.TaskSubmissionStatus;
+import dev.turboism.sdk.ui.DialogRequest;
 import dev.turboism.sdk.ui.UiHostCapabilityService;
+import dev.turboism.sdk.ui.UiScheduler;
+import dev.turboism.sdk.ui.UserFileAccessService;
+import dev.turboism.sdk.ui.UserFileError;
+import dev.turboism.sdk.ui.UserFileErrorCode;
+import dev.turboism.sdk.ui.UserFileHandle;
+import dev.turboism.sdk.ui.UserFileHandleState;
+import dev.turboism.sdk.ui.UserFileLifetime;
+import dev.turboism.sdk.ui.UserFileMode;
+import dev.turboism.sdk.ui.UserFileReadResult;
+import dev.turboism.sdk.ui.UserFileRequestResult;
+import dev.turboism.sdk.ui.UserFileRequestStatus;
 import dev.turboism.sdk.ui.settings.SettingsContribution;
 import dev.turboism.sdk.ui.settings.SettingsControl;
 import dev.turboism.test.Stubs;
@@ -39,13 +78,22 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Proxy;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 import javax.imageio.ImageIO;
@@ -679,6 +727,551 @@ class ProtectedExportPluginTest {
         assertEquals(0, cubism.activeDocumentReads);
         assertEquals(0, cubism.modelAccessReads);
         assertEquals(0, model.partsReads);
+    }
+
+    @Test
+    void asyncPngWatermarkInspectionCompletesWithoutDeadlockOnSingleThreadCompletionPool() throws Exception {
+        final String payload = "buyer:alice";
+        final String secret = "secret-42";
+        final byte[] markedPng = createWatermarkedPng(payload, secret);
+
+        try (AsyncInspectionHarness harness = new AsyncInspectionHarness()) {
+            harness.fileBytes = markedPng;
+            harness.configValues.put(ProtectedExportSettings.WATERMARK_PAYLOAD.name(), payload);
+            harness.configValues.put(ProtectedExportSettings.WATERMARK_SECRET.name(), secret);
+
+            final long startNanos = System.nanoTime();
+            harness.triggerInspectAction();
+            final DialogRequest matchedDialog = harness.awaitDialog(0, 1_200L);
+            final long elapsedMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos);
+
+            assertNotNull(matchedDialog, "PNG watermark inspection should complete without single-thread deadlock");
+            assertTrue(elapsedMillis < 1_200L, "expected fast async completion (<1200ms), got " + elapsedMillis + "ms");
+            assertTrue(matchedDialog.body().contains("inspect.watermark.detected"));
+            assertTrue(matchedDialog.body().contains("inspect.watermark.payload-match"));
+            assertEquals(1, harness.submittedRequests.size());
+            assertEquals(
+                    PluginTaskKind.LONG_RUNNING,
+                    harness.submittedRequests.get(0).kind());
+            assertEquals(
+                    PluginTaskPriority.NORMAL, harness.submittedRequests.get(0).priority());
+            assertEquals(1, harness.workerThreads.size());
+            assertTrue(harness.workerThreads.get(0).startsWith("test-task-worker"));
+            assertEquals(1, harness.dialogThreads.size());
+            assertTrue(harness.dialogThreads.get(0).startsWith("test-ui-thread"));
+
+            // Re-run with wrong secret to verify payload-mismatch and monotonically unique TaskId.
+            harness.configValues.put(ProtectedExportSettings.WATERMARK_SECRET.name(), "wrong-secret");
+            harness.triggerInspectAction();
+            final DialogRequest mismatchDialog = harness.awaitDialog(1, 1_200L);
+
+            assertNotNull(mismatchDialog);
+            assertTrue(mismatchDialog.body().contains("inspect.watermark.payload-mismatch"));
+            assertEquals(2, harness.submittedRequests.size());
+            assertFalse(harness.submittedRequests
+                    .get(0)
+                    .id()
+                    .equals(harness.submittedRequests.get(1).id()));
+        }
+    }
+
+    @Test
+    void asyncZipWatermarkInspectionResolvesLocalLedgerOnSingleThreadCompletionPool() throws Exception {
+        final String payload = "buyer:bob";
+        final String secret = "key-1";
+        final String expectedTag = ProtectedExportWatermarkInspector.computeTagHex(payload, secret);
+        final byte[] markedPng = createWatermarkedPng(payload, secret);
+        final byte[] zipBytes = createZipWithTexture(markedPng);
+        final String ledgerJsonl =
+                "{\"tag\":\"" + expectedTag + "\",\"flags\":2,\"exportedAt\":\"2026-12-09T04:15:30Z\","
+                        + "\"modelName\":\"Hero\",\"modelGuid\":\"guid-1\",\"author\":\"Studio A\","
+                        + "\"recipient\":\"Order#77\",\"note\":\"release\",\"template\":\"%author%-%time%\","
+                        + "\"resolvedPayload\":\"Studio A-2026-12-09T04:15:30Z\"}\n";
+
+        try (AsyncInspectionHarness harness = new AsyncInspectionHarness()) {
+            harness.fileBytes = zipBytes;
+            harness.ledgerContent = ledgerJsonl;
+
+            final long startNanos = System.nanoTime();
+            harness.triggerInspectAction();
+            final DialogRequest dialog = harness.awaitDialog(0, 1_200L);
+            final long elapsedMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos);
+
+            assertNotNull(dialog, "ZIP watermark inspection should complete without single-thread deadlock");
+            assertTrue(elapsedMillis < 1_200L, "expected fast async completion (<1200ms), got " + elapsedMillis + "ms");
+            assertTrue(dialog.body().contains("inspect.watermark.ledger-matched"));
+            assertTrue(dialog.body().contains("recipient=Order#77"));
+            assertTrue(dialog.body().contains("Model/Model.1024/texture_00.png"));
+            assertEquals(1, harness.ledgerReads.get());
+            assertEquals(1, harness.workerThreads.size());
+            assertTrue(harness.workerThreads.get(0).startsWith("test-task-worker"));
+            assertTrue(harness.dialogThreads.get(0).startsWith("test-ui-thread"));
+        }
+    }
+
+    @Test
+    void asyncWatermarkInspectionSkipsLedgerReadWhenNoWatermarkDetected() throws Exception {
+        final byte[] cleanPng = createCleanPng();
+
+        try (AsyncInspectionHarness harness = new AsyncInspectionHarness()) {
+            harness.fileBytes = cleanPng;
+
+            harness.triggerInspectAction();
+            final DialogRequest dialog = harness.awaitDialog(0, 1_200L);
+
+            assertNotNull(dialog);
+            assertTrue(dialog.body().contains("inspect.watermark.not-found"));
+            assertEquals(0, harness.ledgerReads.get(), "ledger storage must not be read when no watermark is detected");
+        }
+    }
+
+    @Test
+    void asyncWatermarkInspectionHandlesReadFailureAndTaskRejectionsSafely() throws Exception {
+        try (AsyncInspectionHarness harness = new AsyncInspectionHarness()) {
+            harness.failFileRead = true;
+            harness.triggerInspectAction();
+            final DialogRequest readFailDialog = harness.awaitDialog(0, 1_200L);
+
+            assertNotNull(readFailDialog);
+            assertEquals("inspect.watermark.read-failed", readFailDialog.body());
+            assertTrue(harness.dialogThreads.get(0).startsWith("test-ui-thread"));
+
+            harness.failFileRead = false;
+            harness.fileBytes = createCleanPng();
+            harness.taskRejection = TaskRejectionReason.BACKPRESSURE;
+            harness.triggerInspectAction();
+            final DialogRequest backpressureDialog = harness.awaitDialog(1, 1_200L);
+
+            assertNotNull(backpressureDialog);
+            assertEquals("inspect.watermark.read-failed", backpressureDialog.body());
+            assertTrue(harness.logger.warnings.stream().anyMatch(msg -> msg.contains("BACKPRESSURE")));
+
+            final int warningsBeforeInactive = harness.logger.warnings.size();
+            harness.taskRejection = TaskRejectionReason.PLUGIN_INACTIVE;
+            harness.triggerInspectAction();
+            Thread.sleep(100L);
+
+            assertEquals(2, harness.dialogs.size(), "PLUGIN_INACTIVE rejection must exit silently without a dialog");
+            assertEquals(warningsBeforeInactive, harness.logger.warnings.size());
+        }
+    }
+
+    @Test
+    void asyncWatermarkInspectionSuppressesStaleDialogAfterDisable() throws Exception {
+        final byte[] markedPng = createWatermarkedPng("buyer:eve", "secret-99");
+        final CountDownLatch workerStarted = new CountDownLatch(1);
+        final CountDownLatch releaseWorker = new CountDownLatch(1);
+
+        try (AsyncInspectionHarness harness = new AsyncInspectionHarness()) {
+            harness.fileBytes = markedPng;
+            harness.beforeWorkerRun = () -> {
+                workerStarted.countDown();
+                try {
+                    releaseWorker.await(2L, TimeUnit.SECONDS);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+            };
+
+            harness.triggerInspectAction();
+            assertTrue(workerStarted.await(1_200L, TimeUnit.MILLISECONDS));
+            harness.plugin.disable();
+            releaseWorker.countDown();
+            Thread.sleep(150L);
+
+            assertTrue(harness.dialogs.isEmpty(), "stale inspection result after disable() must not open a dialog");
+        }
+    }
+
+    private static byte[] createCleanPng() throws Exception {
+        final int size = 64;
+        final BufferedImage clean = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
+        for (int y = 0; y < size; y++) {
+            for (int x = 0; x < size; x++) {
+                clean.setRGB(x, y, 0xFF204060);
+            }
+        }
+        final ByteArrayOutputStream out = new ByteArrayOutputStream();
+        ImageIO.write(clean, "png", out);
+        return out.toByteArray();
+    }
+
+    private static byte[] createWatermarkedPng(final String payload, final String secret) throws Exception {
+        final int size = 64;
+        final String expectedTag = ProtectedExportWatermarkInspector.computeTagHex(payload, secret);
+        final byte[] frame = new byte[12];
+        frame[0] = 0x54;
+        frame[1] = 0x57;
+        frame[2] = (byte) ProtectedExportWatermarkInspector.FLAG_RECIPIENT;
+        for (int i = 0; i < 6; i++) {
+            frame[3 + i] = (byte) Integer.parseInt(expectedTag.substring(i * 2, i * 2 + 2), 16);
+        }
+        int crc = 0xB704CE;
+        for (int i = 0; i < 9; i++) {
+            crc ^= (frame[i] & 0xFF) << 16;
+            for (int b = 0; b < 8; b++) {
+                crc <<= 1;
+                if ((crc & 0x1000000) != 0) {
+                    crc ^= 0x1864CFB;
+                }
+            }
+        }
+        crc &= 0xFFFFFF;
+        frame[9] = (byte) ((crc >>> 16) & 0xFF);
+        frame[10] = (byte) ((crc >>> 8) & 0xFF);
+        frame[11] = (byte) (crc & 0xFF);
+
+        final BufferedImage marked = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
+        for (int y = 0; y < size; y++) {
+            for (int x = 0; x < size; x++) {
+                final int slot = (((y % 16) * 16 + (x % 16)) * 37 + 11) % 96;
+                final int bit = (frame[slot >>> 3] >>> (7 - (slot & 7))) & 1;
+                marked.setRGB(x, y, (0xFF204060 & ~1) | bit);
+            }
+        }
+        final ByteArrayOutputStream markedOut = new ByteArrayOutputStream();
+        ImageIO.write(marked, "png", markedOut);
+        return markedOut.toByteArray();
+    }
+
+    private static byte[] createZipWithTexture(final byte[] texturePng) throws Exception {
+        final ByteArrayOutputStream zipBytes = new ByteArrayOutputStream();
+        try (ZipOutputStream zos = new ZipOutputStream(zipBytes)) {
+            zos.putNextEntry(new ZipEntry("Model/Model.moc3"));
+            zos.write(new byte[] {'M', 'O', 'C', '3', 4, 0, 0, 0});
+            zos.closeEntry();
+            zos.putNextEntry(new ZipEntry("Model/Model.1024/texture_00.png"));
+            zos.write(texturePng);
+            zos.closeEntry();
+        }
+        return zipBytes.toByteArray();
+    }
+
+    private static final class AsyncInspectionHarness implements AutoCloseable {
+        private final ExecutorService completionPool =
+                Executors.newSingleThreadExecutor(runnable -> new Thread(runnable, "test-completion-pool"));
+        private final ExecutorService workerPool =
+                Executors.newSingleThreadExecutor(runnable -> new Thread(runnable, "test-task-worker"));
+        private final ExecutorService uiPool =
+                Executors.newSingleThreadExecutor(runnable -> new Thread(runnable, "test-ui-thread"));
+        private final RecordingLogger logger = new RecordingLogger();
+        private final Map<String, Object> configValues = new java.util.concurrent.ConcurrentHashMap<>();
+        private final List<DialogRequest> dialogs = new CopyOnWriteArrayList<>();
+        private final List<String> dialogThreads = new CopyOnWriteArrayList<>();
+        private final List<String> workerThreads = new CopyOnWriteArrayList<>();
+        private final List<PluginTaskRequest> submittedRequests = new CopyOnWriteArrayList<>();
+        private final AtomicInteger ledgerReads = new AtomicInteger();
+        private final AtomicReference<ActionRegistry.Action> inspectAction = new AtomicReference<>();
+        private final ProtectedExportPlugin plugin = new ProtectedExportPlugin();
+
+        private volatile byte[] fileBytes = new byte[0];
+        private volatile boolean failFileRead;
+        private volatile String ledgerContent;
+        private volatile TaskRejectionReason taskRejection;
+        private volatile Runnable beforeWorkerRun;
+
+        private AsyncInspectionHarness() {
+            final RecordingService exportService = new RecordingService();
+            final RecordingCubism cubism = RecordingCubism.withDocument(
+                    RecordingModel.empty(MODEL_ID), document(DOCUMENT_ID, MODEL_ID.value()));
+
+            final PluginConfigRegistry config = proxy(PluginConfigRegistry.class, (p, m, args) -> switch (m.getName()) {
+                case "isAvailable" -> true;
+                case "registerSchema" -> CompletableFuture.completedFuture(null);
+                case "read" -> {
+                    @SuppressWarnings("unchecked")
+                    final ConfigKey<Object> key = (ConfigKey<Object>) args[0];
+                    yield CompletableFuture.supplyAsync(
+                            () -> {
+                                final Object value = configValues.getOrDefault(key.name(), key.defaultValue());
+                                return new ConfigReadResult<>(
+                                        new ConfigValue<>(value, ConfigValueSource.STORED, 1L), Optional.empty());
+                            },
+                            completionPool);
+                }
+                default -> defaultValue(m.getReturnType());
+            });
+
+            final PluginStorage storage = proxy(PluginStorage.class, (p, m, args) -> switch (m.getName()) {
+                case "isAvailable" -> true;
+                case "readUtf8" -> {
+                    ledgerReads.incrementAndGet();
+                    yield CompletableFuture.supplyAsync(
+                            () -> {
+                                final String text = ledgerContent;
+                                if (text == null) {
+                                    return new StorageReadResult<String>(
+                                            Optional.empty(),
+                                            Optional.of(new StorageError(
+                                                    StorageErrorCode.NOT_FOUND, "missing", (StoragePath) args[0])),
+                                            false);
+                                }
+                                return new StorageReadResult<>(Optional.of(text), Optional.empty(), false);
+                            },
+                            completionPool);
+                }
+                default -> defaultValue(m.getReturnType());
+            });
+
+            final UserFileHandle fileHandle = new UserFileHandle() {
+                @Override
+                public String id() {
+                    return "handle-1";
+                }
+
+                @Override
+                public String displayName() {
+                    return "sample";
+                }
+
+                @Override
+                public UserFileMode mode() {
+                    return UserFileMode.READ;
+                }
+
+                @Override
+                public UserFileLifetime lifetime() {
+                    return UserFileLifetime.ONE_OPERATION;
+                }
+
+                @Override
+                public UserFileHandleState state() {
+                    return UserFileHandleState.ACTIVE;
+                }
+
+                @Override
+                public void revoke() {}
+
+                @Override
+                public void close() {}
+            };
+
+            final UserFileAccessService userFiles =
+                    proxy(UserFileAccessService.class, (p, m, args) -> switch (m.getName()) {
+                        case "isAvailable" -> true;
+                        case "request" ->
+                            CompletableFuture.supplyAsync(
+                                    () -> new UserFileRequestResult(
+                                            UserFileRequestStatus.GRANTED, Optional.of(fileHandle), Optional.empty()),
+                                    completionPool);
+                        case "readBytesBounded" ->
+                            CompletableFuture.supplyAsync(
+                                    () -> {
+                                        if (failFileRead) {
+                                            return new UserFileReadResult<byte[]>(
+                                                    Optional.empty(),
+                                                    Optional.of(
+                                                            new UserFileError(UserFileErrorCode.IO_FAILURE, "boom")),
+                                                    false);
+                                        }
+                                        return new UserFileReadResult<>(
+                                                Optional.of(fileBytes), Optional.empty(), false);
+                                    },
+                                    completionPool);
+                        default -> defaultValue(m.getReturnType());
+                    });
+
+            final PluginTaskScheduler tasks = new PluginTaskScheduler() {
+                @Override
+                public TaskSubmission submit(final PluginTaskRequest request) {
+                    submittedRequests.add(request);
+                    final TaskRejectionReason rejection = taskRejection;
+                    if (rejection != null) {
+                        final TaskOutcome rejectedOutcome = new TaskOutcome(
+                                request.id(),
+                                TaskOutcomeStatus.REJECTED,
+                                0,
+                                Optional.empty(),
+                                Optional.of(new TaskFailure("REJECTED", rejection.name())));
+                        return new TaskSubmission(
+                                TaskSubmissionStatus.REJECTED,
+                                new TestTaskHandle(request.id(), CompletableFuture.completedFuture(rejectedOutcome)),
+                                Optional.of(rejection));
+                    }
+                    final CompletableFuture<TaskOutcome> completion = new CompletableFuture<>();
+                    final AtomicBoolean canceled = new AtomicBoolean();
+                    final CancellationToken token = new CancellationToken() {
+                        @Override
+                        public boolean isCancellationRequested() {
+                            return canceled.get();
+                        }
+
+                        @Override
+                        public void checkCanceled() {
+                            if (canceled.get()) {
+                                throw new TaskCanceledException("canceled");
+                            }
+                        }
+                    };
+                    workerPool.execute(() -> {
+                        workerThreads.add(Thread.currentThread().getName());
+                        final Runnable hook = beforeWorkerRun;
+                        if (hook != null) {
+                            hook.run();
+                        }
+                        try {
+                            request.action().run(token);
+                            final TaskOutcome outcome = new TaskOutcome(
+                                    request.id(),
+                                    TaskOutcomeStatus.SUCCEEDED,
+                                    1,
+                                    Optional.of(
+                                            new TaskRunOutcome(1, TaskRunOutcomeStatus.SUCCEEDED, Optional.empty())),
+                                    Optional.empty());
+                            completionPool.execute(() -> completion.complete(outcome));
+                        } catch (TaskCanceledException canceledException) {
+                            final TaskOutcome outcome = new TaskOutcome(
+                                    request.id(), TaskOutcomeStatus.CANCELED, 0, Optional.empty(), Optional.empty());
+                            completionPool.execute(() -> completion.complete(outcome));
+                        } catch (Exception failure) {
+                            final TaskOutcome outcome = new TaskOutcome(
+                                    request.id(),
+                                    TaskOutcomeStatus.FAILED,
+                                    1,
+                                    Optional.of(new TaskRunOutcome(
+                                            1,
+                                            TaskRunOutcomeStatus.FAILED,
+                                            Optional.of(new TaskFailure("FAILED", String.valueOf(failure))))),
+                                    Optional.of(new TaskFailure("FAILED", String.valueOf(failure))));
+                            completionPool.execute(() -> completion.complete(outcome));
+                        }
+                    });
+                    return new TaskSubmission(
+                            TaskSubmissionStatus.ACCEPTED,
+                            new TestTaskHandle(request.id(), completion, canceled),
+                            Optional.empty());
+                }
+
+                @Override
+                public TaskSubmission scheduleWithFixedDelay(final FixedDelayTaskRequest request) {
+                    throw new UnsupportedOperationException();
+                }
+            };
+
+            final UiScheduler uiScheduler = new UiScheduler() {
+                @Override
+                public Registration runOnUiThread(final Runnable work) {
+                    uiPool.execute(work);
+                    return () -> {};
+                }
+
+                @Override
+                public Registration runOnUiThreadLater(final Runnable work, final Duration delay) {
+                    uiPool.execute(work);
+                    return () -> {};
+                }
+            };
+
+            final UiHostCapabilityService uiHost =
+                    proxy(UiHostCapabilityService.class, (p, m, args) -> switch (m.getName()) {
+                        case "contributeSettings" -> (Registration) () -> {};
+                        case "openDialog" -> {
+                            dialogThreads.add(Thread.currentThread().getName());
+                            dialogs.add((DialogRequest) args[0]);
+                            yield null;
+                        }
+                        default -> defaultValue(m.getReturnType());
+                    });
+
+            final ActionRegistry actions = proxy(ActionRegistry.class, (p, m, args) -> switch (m.getName()) {
+                case "register" -> {
+                    inspectAction.set((ActionRegistry.Action) args[1]);
+                    yield (Registration) () -> {};
+                }
+                default -> defaultValue(m.getReturnType());
+            });
+
+            final PluginLocalization i18n = proxy(PluginLocalization.class, (p, m, args) -> switch (m.getName()) {
+                case "text" -> String.valueOf(args[0]);
+                default -> defaultValue(m.getReturnType());
+            });
+
+            final PluginContext base = pluginContext(exportService, cubism, logger);
+            final PluginContext ctx = proxy(PluginContext.class, (p, m, args) -> switch (m.getName()) {
+                case "config" -> config;
+                case "storage" -> storage;
+                case "userFiles" -> userFiles;
+                case "tasks" -> tasks;
+                case "uiScheduler" -> uiScheduler;
+                case "actions" -> actions;
+                case "localization" -> i18n;
+                case "services" ->
+                    dev.turboism.sdk.plugin.PluginServices.builder()
+                            .install(ExportSettingsContributionService.class, exportService)
+                            .install(UiHostCapabilityService.class, uiHost)
+                            .fallback(dev.turboism.sdk.plugin.PluginServices.of((PluginContext) p))
+                            .build();
+                default -> m.invoke(base, args);
+            });
+
+            plugin.init(ctx);
+            plugin.enable();
+        }
+
+        void triggerInspectAction() {
+            final ActionRegistry.Action action = inspectAction.get();
+            assertNotNull(action, "inspect watermark action should be registered");
+            action.handler().accept(new ActionRegistry.ActionContext() {});
+        }
+
+        DialogRequest awaitDialog(final int index, final long timeoutMillis) throws InterruptedException {
+            final long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMillis);
+            while (System.nanoTime() < deadline) {
+                if (dialogs.size() > index) {
+                    return dialogs.get(index);
+                }
+                Thread.sleep(10L);
+            }
+            return dialogs.size() > index ? dialogs.get(index) : null;
+        }
+
+        @Override
+        public void close() {
+            plugin.shutdown();
+            completionPool.shutdownNow();
+            workerPool.shutdownNow();
+            uiPool.shutdownNow();
+        }
+    }
+
+    private static final class TestTaskHandle implements TaskHandle {
+        private final TaskId id;
+        private final CompletionStage<TaskOutcome> completion;
+        private final AtomicBoolean canceled;
+
+        private TestTaskHandle(final TaskId id, final CompletionStage<TaskOutcome> completion) {
+            this(id, completion, new AtomicBoolean());
+        }
+
+        private TestTaskHandle(
+                final TaskId id, final CompletionStage<TaskOutcome> completion, final AtomicBoolean canceled) {
+            this.id = id;
+            this.completion = completion;
+            this.canceled = canceled;
+        }
+
+        @Override
+        public TaskId id() {
+            return id;
+        }
+
+        @Override
+        public TaskProgress progress() {
+            return new TaskProgress(0, Optional.empty());
+        }
+
+        @Override
+        public boolean cancel() {
+            return canceled.compareAndSet(false, true);
+        }
+
+        @Override
+        public CompletionStage<TaskOutcome> completion() {
+            return completion;
+        }
+
+        @Override
+        public void close() {}
     }
 
     private static ProtectedExportPlugin initialized(

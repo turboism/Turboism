@@ -1276,6 +1276,8 @@ _READ_ONLY_OVERRIDES = frozenset(
     {
         ("dev/turboism/sdk/cubism/CubismFacade", "edit"),
         ("dev/turboism/sdk/cubism/model/AnimationScene", "captureTemplate"),
+        ("dev/turboism/sdk/cubism/model/AnimationScene", "exportMotionFile"),
+        ("dev/turboism/sdk/cubism/model/AnimationScene", "lockMarker"),
         ("dev/turboism/sdk/cubism/model/AnimationScene", "startFrame"),
         ("dev/turboism/sdk/cubism/model/AnimationTrack", "startFrame"),
         ("dev/turboism/sdk/cubism/model/AutoYureConfig", "syncLeftRight"),

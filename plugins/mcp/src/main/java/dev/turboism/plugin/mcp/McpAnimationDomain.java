@@ -25,6 +25,7 @@ import dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding;
 import dev.turboism.sdk.cubism.model.AnimationTrackKind;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.PhysicsSettings;
+import dev.turboism.sdk.cubism.model.Point2;
 import dev.turboism.sdk.permission.CubismPermissionException;
 import dev.turboism.sdk.ui.UserFileMode;
 import java.util.ArrayList;
@@ -337,6 +338,28 @@ final class McpAnimationDomain {
                 case "setDefaultCurveType" ->
                     resolveScene(document, optionalText(args.get("sceneGuid")))
                             .setDefaultCurveType(parseCurveType(args.get("curveType")));
+                case "setDefaultPartCurveType" ->
+                    resolveScene(document, optionalText(args.get("sceneGuid")))
+                            .setDefaultPartCurveType(parseCurveType(args.get("curveType")));
+                case "setLockMarker" ->
+                    resolveScene(document, optionalText(args.get("sceneGuid")))
+                            .setLockMarker(requireBool(args.get("lockMarker"), "lockMarker"));
+                case "setFreezeMode" ->
+                    resolveScene(document, optionalText(args.get("sceneGuid")))
+                            .setFreezeMode(requireBool(args.get("freezeMode"), "freezeMode"));
+                case "setFreezePos" ->
+                    resolveScene(document, optionalText(args.get("sceneGuid")))
+                            .setFreezePos(requireInt(args.get("freezePos"), "freezePos"));
+                case "setFixAspect" ->
+                    resolveScene(document, optionalText(args.get("sceneGuid")))
+                            .setFixAspect(requireBool(args.get("fixAspect"), "fixAspect"));
+                case "setExportMotionFile" ->
+                    resolveScene(document, optionalText(args.get("sceneGuid")))
+                            .setExportMotionFile(requireBool(args.get("exportMotionFile"), "exportMotionFile"));
+                case "setLoopMotionEditAssist" ->
+                    resolveScene(document, optionalText(args.get("sceneGuid")))
+                            .setLoopMotionEditAssist(
+                                    requireBool(args.get("loopMotionEditAssist"), "loopMotionEditAssist"));
                 case "create" -> {
                     final AnimationScene created = document.createScene(requireText(args.get("name"), "name"));
                     if (args.get("startFrame") != null) {
@@ -469,6 +492,18 @@ final class McpAnimationDomain {
                     }
                     if (args.get("repeat") != null) {
                         track.setRepeat(requireBool(args.get("repeat"), "repeat"));
+                        updated = true;
+                    }
+                    if (args.get("soloSwitch") != null) {
+                        track.setSoloSwitch(requireBool(args.get("soloSwitch"), "soloSwitch"));
+                        updated = true;
+                    }
+                    if (args.get("internalOffset") != null) {
+                        track.setInternalOffset(requireInt(args.get("internalOffset"), "internalOffset"));
+                        updated = true;
+                    }
+                    if (args.get("originPoint") != null) {
+                        track.setOriginPoint(parseOriginPoint(args.get("originPoint")));
                         updated = true;
                     }
                     if (!updated) {
@@ -1177,6 +1212,19 @@ final class McpAnimationDomain {
         out.put("workspaceEndFrame", scene.workspaceEndFrame());
         out.put("playheadFrame", scene.playheadFrame());
         out.put("defaultCurveType", scene.defaultCurveType().name());
+        out.put("defaultPartCurveType", scene.defaultPartCurveType().name());
+        out.put("lockMarker", scene.lockMarker());
+        out.put("freezeMode", scene.freezeMode());
+        out.put("freezePos", scene.freezePos());
+        out.put("fixAspect", scene.fixAspect());
+        out.put("exportMotionFile", scene.exportMotionFile());
+        Boolean loopMotionEditAssist;
+        try {
+            loopMotionEditAssist = scene.loopMotionEditAssist();
+        } catch (final UnsupportedOperationException unavailable) {
+            loopMotionEditAssist = null;
+        }
+        out.put("loopMotionEditAssist", loopMotionEditAssist);
         out.put(
                 "tracks",
                 scene.tracks().stream()
@@ -1198,6 +1246,18 @@ final class McpAnimationDomain {
         out.put("editable", track.editable());
         out.put("muted", track.muted());
         out.put("repeat", track.repeat());
+        out.put("soloSwitch", track.soloSwitch());
+        out.put("soloOrVisible", track.soloOrVisible());
+        out.put("internalOffset", track.internalOffset());
+        final Point2 originPoint = track.originPoint();
+        if (originPoint != null) {
+            final Map<String, Object> originMap = new LinkedHashMap<>();
+            originMap.put("x", originPoint.x());
+            originMap.put("y", originPoint.y());
+            out.put("originPoint", originMap);
+        } else {
+            out.put("originPoint", null);
+        }
         out.put("linkedModelGuid", track.linkedModelGuid().orElse(null));
         out.put("linkedSceneGuid", track.linkedSceneGuid().orElse(null));
         out.put("textContent", track.textContent().orElse(null));
@@ -1573,6 +1633,18 @@ final class McpAnimationDomain {
             rows.add(new AnimationTemplateRow(attrId, keyframes, rangeMin, rangeMax, orderNumber));
         }
         return new AnimationTemplate(startFrame, endFrame, rows);
+    }
+
+    private static Point2 parseOriginPoint(final Object raw) {
+        if (!(raw instanceof Map<?, ?> map)) {
+            throw new IllegalArgumentException("originPoint must be an object with numeric x and y");
+        }
+        final float x = (float) requireDouble(map.get("x"), "originPoint.x");
+        final float y = (float) requireDouble(map.get("y"), "originPoint.y");
+        if (!Float.isFinite(x) || !Float.isFinite(y)) {
+            throw new IllegalArgumentException("originPoint coordinates must be finite floats");
+        }
+        return new Point2(x, y);
     }
 
     private static List<ParameterId> parseParameterIds(final Object raw) {

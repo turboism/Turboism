@@ -100,6 +100,10 @@ final class EditDragResponsivenessArtifactTest {
                 try (EditDragResponsivenessBridge bridge = new EditDragResponsivenessBridge(loader)) {
                     assertNotNull(bridge.snapshot(), contract.version());
                 }
+                assertTrue(
+                        DeformerSelectorAccelerator.canBindEditStateHandles(loader),
+                        contract.version()
+                                + " edit-state handles (CModelingDocument/ACEditMode/CUndoManager/GroupUndo) must bind cleanly");
 
                 // Verify clean composition when InputPathElisionTransformer runs ahead of drag responsiveness.
                 final byte[] rawWidget = references.get(InputPathElisionTarget.OWNER);
@@ -108,8 +112,12 @@ final class EditDragResponsivenessArtifactTest {
                 final byte[] inputPatched =
                         inputPath.transform(null, loader, InputPathElisionTarget.OWNER, null, domain, rawWidget);
                 assertNull(inputPath.failure(), contract.version() + " inputPath");
-                final EditDragResponsivenessTransformer composed =
-                        new EditDragResponsivenessTransformer(loader, jarPath, references, contract);
+                final EditDragResponsivenessTransformer composed = new EditDragResponsivenessTransformer(
+                        loader,
+                        jarPath,
+                        references,
+                        contract,
+                        InputPathElisionTransformer.composedCursorShape(rawWidget));
                 final byte[] doublePatched =
                         composed.transform(null, loader, InputPathElisionTarget.OWNER, null, domain, inputPatched);
                 assertNull(composed.failure(), contract.version() + " composed failure");
@@ -160,6 +168,9 @@ final class EditDragResponsivenessArtifactTest {
                 DeformerSelectorAccelerator accelerator = DeformerSelectorAccelerator.tryCreate(fullLoader)) {
             assertNotNull(accelerator);
             assertTrue(accelerator.isBound(), "5.3.05 DeformerSelectorAccelerator handles must bind cleanly");
+            assertTrue(
+                    accelerator.hasEditStateHandles(),
+                    "5.3.05 DeformerSelectorAccelerator edit-state handles must bind cleanly");
         }
     }
 

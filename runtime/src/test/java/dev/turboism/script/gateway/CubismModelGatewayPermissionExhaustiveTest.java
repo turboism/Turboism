@@ -297,6 +297,8 @@ final class CubismModelGatewayPermissionExhaustiveTest {
         assertReadOnlyAllowed(Part.class, "editColor");
         assertReadOnlyAllowed(Part.class, "enableDrawOrderGroup");
         assertReadOnlyAllowed(ModelTextures.class, "exportRawImagePsd", dev.turboism.sdk.cubism.id.RawImageId.class);
+        assertReadOnlyAllowed(AnimationScene.class, "exportMotionFile");
+        assertReadOnlyAllowed(AnimationScene.class, "lockMarker");
         assertReadOnlyAllowed(AnimationScene.class, "startFrame");
         assertReadOnlyAllowed(AnimationTrack.class, "startFrame");
         assertReadOnlyAllowed(AutoYureConfig.class, "syncLeftRight");

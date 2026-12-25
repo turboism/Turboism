@@ -12190,25 +12190,25 @@
     "cubism.editor-model.scene-source.default-part-curve-type": [
       {
         "versions": "5.0.00-5.3.05",
-        "template": 6
+        "template": 10
       }
     ],
     "cubism.editor-model.scene-source.export-motion-file": [
       {
         "versions": "5.0.00-5.3.05",
-        "template": 6
+        "template": 10
       }
     ],
     "cubism.editor-model.scene-source.fix-aspect": [
       {
         "versions": "5.0.00-5.3.05",
-        "template": 6
+        "template": 10
       }
     ],
     "cubism.editor-model.scene-source.lock-marker": [
       {
         "versions": "5.0.00-5.3.05",
-        "template": 6
+        "template": 10
       }
     ],
     "cubism.editor-model.scene-source.lock-onion-skin-marker": [
@@ -12298,7 +12298,7 @@
     "cubism.editor-model.track-source.internal-offset": [
       {
         "versions": "5.0.00-5.3.05",
-        "template": 6
+        "template": 19
       }
     ],
     "cubism.editor-model.param-ctrl-group-set.point-list": [
@@ -13103,6 +13103,102 @@
       {
         "versions": "5.0.00-5.3.05",
         "template": 14
+      }
+    ],
+    "cubism.editor-model.track-source.solo-switch": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.track-source.set-solo-switch": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.track-source.solo-or-visible": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.track-source.set-internal-offset": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.track-source.origin-point": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.track-source.set-origin-point": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.scene-source.set-default-part-curve-type": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 10
+      }
+    ],
+    "cubism.editor-model.scene-source.set-lock-marker": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 10
+      }
+    ],
+    "cubism.editor-model.scene-source.freeze-mode": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 10
+      }
+    ],
+    "cubism.editor-model.scene-source.set-freeze-mode": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 10
+      }
+    ],
+    "cubism.editor-model.scene-source.freeze-pos": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 10
+      }
+    ],
+    "cubism.editor-model.scene-source.set-freeze-pos": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 10
+      }
+    ],
+    "cubism.editor-model.scene-source.set-fix-aspect": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 10
+      }
+    ],
+    "cubism.editor-model.scene-source.set-export-motion-file": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 10
+      }
+    ],
+    "cubism.editor-model.scene-source.loop-motion-edit-assist": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 10
+      }
+    ],
+    "cubism.editor-model.scene-source.set-loop-motion-edit-assist": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 10
       }
     ]
   },
