@@ -31,6 +31,7 @@ import dev.turboism.sdk.cubism.event.PartNameEvent;
 import dev.turboism.sdk.cubism.event.PartOpacityEvent;
 import dev.turboism.sdk.cubism.event.RotationDeformerBaseAngleEvent;
 import dev.turboism.sdk.cubism.event.RotationDeformerFormEvent;
+import dev.turboism.sdk.cubism.event.SelectionChangedEvent;
 import dev.turboism.sdk.cubism.event.WarpDeformerGridEvent;
 import dev.turboism.sdk.cubism.hook.AnimationFileHooks;
 import dev.turboism.sdk.cubism.hook.DeformerHooks;
@@ -40,7 +41,19 @@ import dev.turboism.sdk.cubism.hook.ModelFileHooks;
 import dev.turboism.sdk.cubism.hook.ParameterHooks;
 import dev.turboism.sdk.cubism.hook.PartHooks;
 import dev.turboism.sdk.cubism.hook.SemanticOperationHooks;
+import dev.turboism.sdk.cubism.model.ArtMeshGeometry;
+import dev.turboism.sdk.cubism.model.Deformer;
+import dev.turboism.sdk.cubism.model.Drawable;
+import dev.turboism.sdk.cubism.model.Parameter;
+import dev.turboism.sdk.cubism.model.Part;
+import dev.turboism.sdk.cubism.model.Point2;
+import dev.turboism.sdk.cubism.model.RotationDeformer;
+import dev.turboism.sdk.cubism.model.RotationDeformerForm;
+import dev.turboism.sdk.cubism.model.WarpDeformer;
+import dev.turboism.sdk.cubism.model.WarpGrid;
+import dev.turboism.sdk.cubism.service.query.SelectionSummary;
 import dev.turboism.sdk.event.EventBus;
+import dev.turboism.sdk.event.PluginCustomEvent;
 import dev.turboism.sdk.plugin.DisposableScope;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.runtime.PluginLifecycleEvent;
@@ -254,11 +267,221 @@ final class PythonSdkSyncContractDispatchTest {
         }
     }
 
+    @Test
+    void eventSubscriberCallbackDispatchesReadOnlyBeforeEventsAsynchronouslyWithTelemetryAndAllowsNestedEdtDispatch()
+            throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        final DisposableScope scope = new DisposableScope();
+        try {
+            final RuntimeEventBroker broker =
+                    new RuntimeEventBroker(scheduler, 64, ignored -> {}, ignored -> {}, Duration.ofMillis(75));
+            final var owner = broker.admit("test.subscribe.async.before");
+            owner.activate();
+            final PluginEventBus eventBus = new PluginEventBus(broker, owner.key(), PermissionChecker.allowAll());
+
+            final List<AsyncCall> asyncCalls = new CopyOnWriteArrayList<>();
+            final AtomicInteger syncCalls = new AtomicInteger();
+            final AtomicReference<Runnable> onAsyncSend = new AtomicReference<>();
+            final PythonSdkGatewaySession session = createSession(scope, eventBus, asyncCalls, syncCalls, onAsyncSend);
+
+            final CubismOperationEvent op = new CubismOperationEvent(
+                    1L, CubismOperation.UNDO, CubismOperationOrigin.UNDO, Optional.empty(), Optional.empty());
+            final CubismOperationEvent updateOp = new CubismOperationEvent(
+                    2L,
+                    CubismOperation.UPDATE_MODEL,
+                    CubismOperationOrigin.UNKNOWN,
+                    Optional.empty(),
+                    Optional.empty());
+            final List<EventBus.TurboismEvent> immutableBeforeEvents = List.of(
+                    new CubismOperationLifecycleEvent.Before(op),
+                    new ModelUpdateEvent.Before(updateOp),
+                    new PluginLifecycleEvent.Before("test.plugin", 1L, PluginLifecycleEvent.Phase.ENABLE),
+                    new BackupLifecycleEvent.Before("manual"),
+                    new HistoryLifecycleEvent.Before(HistoryLifecycleEvent.Kind.UNDO, Optional.empty()),
+                    new ActionInvocationEvent.Before(
+                            new ActionInvocationEvent("action.id", "ctx", Optional.empty(), true, false)));
+
+            for (int i = 0; i < immutableBeforeEvents.size(); i++) {
+                session.invokeEventSubscriberCallback(900 + i, "plugin#on_before_" + i, immutableBeforeEvents.get(i));
+            }
+
+            assertEquals(0, syncCalls.get(), "Read-only Before events must never invoke sync dispatch");
+            assertEquals(immutableBeforeEvents.size(), asyncCalls.size());
+            for (int i = 0; i < immutableBeforeEvents.size(); i++) {
+                final AsyncCall call = asyncCalls.get(i);
+                assertEquals(900 + i, call.callbackId());
+                assertEquals("accept", call.methodName());
+                assertEquals(immutableBeforeEvents.get(i).getClass().getName(), call.eventTypeName());
+                assertEquals(Duration.ofMillis(75).toNanos(), call.slowThresholdNanos());
+            }
+
+            // Single and nested read-only Before dispatch on Swing EDT must succeed without throwing or blocking.
+            final AtomicReference<Throwable> edtError = new AtomicReference<>();
+            final HistoryLifecycleEvent.Before nestedBefore =
+                    new HistoryLifecycleEvent.Before(HistoryLifecycleEvent.Kind.UNDO, Optional.empty());
+            SwingUtilities.invokeAndWait(() -> {
+                try {
+                    onAsyncSend.set(() -> {
+                        onAsyncSend.set(null);
+                        try {
+                            session.invokeEventSubscriberCallback(951, "plugin#on_nested_edt", nestedBefore);
+                        } catch (Exception nestedFailure) {
+                            throw new RuntimeException(nestedFailure);
+                        }
+                    });
+                    session.invokeEventSubscriberCallback(
+                            950, "plugin#on_outer_edt", new CubismOperationLifecycleEvent.Before(op));
+                    session.invokeEventSubscriberCallback(
+                            952, "plugin#on_second_edt", new ModelUpdateEvent.Before(updateOp));
+                } catch (Throwable failure) {
+                    edtError.set(failure);
+                } finally {
+                    onAsyncSend.set(null);
+                }
+            });
+            assertNull(edtError.get(), "Nested and sequential read-only Before events on EDT must not throw");
+            assertEquals(0, syncCalls.get());
+            assertEquals(immutableBeforeEvents.size() + 3, asyncCalls.size());
+        } finally {
+            scope.close();
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void eventSubscriberCallbackDispatchesHighFrequencyAfterAndCustomEventsAsynchronously() throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        final DisposableScope scope = new DisposableScope();
+        try {
+            final RuntimeEventBroker broker =
+                    new RuntimeEventBroker(scheduler, 64, ignored -> {}, ignored -> {}, Duration.ofMillis(60));
+            final var owner = broker.admit("test.subscribe.async.highfreq");
+            owner.activate();
+            final PluginEventBus eventBus = new PluginEventBus(broker, owner.key(), PermissionChecker.allowAll());
+
+            final List<AsyncCall> asyncCalls = new CopyOnWriteArrayList<>();
+            final AtomicInteger syncCalls = new AtomicInteger();
+            final PythonSdkGatewaySession session = createSession(scope, eventBus, asyncCalls, syncCalls);
+
+            final Parameter parameter = stubProxy(Parameter.class);
+            final Drawable drawable = stubProxy(Drawable.class);
+            final ArtMeshGeometry geometry = new ArtMeshGeometry(List.of(), List.of(), List.of());
+            final List<EventBus.TurboismEvent> asyncEvents = List.of(
+                    new ParameterValueEvent.After(parameter, 0.75f),
+                    new DrawableGeometryEvent.After(drawable, geometry),
+                    new SelectionChangedEvent(SelectionSummary.empty(), SelectionSummary.empty()),
+                    new PluginCustomEvent("dev.example.provider", "demo.tick", "1.0.0", Map.of("seq", 1)));
+
+            for (int i = 0; i < asyncEvents.size(); i++) {
+                session.invokeEventSubscriberCallback(1000 + i, "plugin#on_async_" + i, asyncEvents.get(i));
+            }
+
+            assertEquals(0, syncCalls.get(), "High-frequency After/selection/custom events must not dispatch sync");
+            assertEquals(asyncEvents.size(), asyncCalls.size());
+            for (int i = 0; i < asyncEvents.size(); i++) {
+                final AsyncCall call = asyncCalls.get(i);
+                assertEquals(1000 + i, call.callbackId());
+                assertEquals("accept", call.methodName());
+                assertEquals(asyncEvents.get(i).getClass().getName(), call.eventTypeName());
+                assertEquals(Duration.ofMillis(60).toNanos(), call.slowThresholdNanos());
+            }
+
+            // Without a backing PluginEventBus, async dispatch still succeeds without telemetry metadata.
+            final List<AsyncCall> noBusAsyncCalls = new CopyOnWriteArrayList<>();
+            final AtomicInteger noBusSyncCalls = new AtomicInteger();
+            final PythonSdkGatewaySession noBusSession = createSession(scope, null, noBusAsyncCalls, noBusSyncCalls);
+            noBusSession.invokeEventSubscriberCallback(
+                    1099, "", new SelectionChangedEvent(SelectionSummary.empty(), SelectionSummary.empty()));
+            assertEquals(0, noBusSyncCalls.get());
+            assertEquals(1, noBusAsyncCalls.size());
+            assertEquals("accept", noBusAsyncCalls.get(0).methodName());
+            assertNull(noBusAsyncCalls.get(0).eventTypeName());
+            assertEquals(0L, noBusAsyncCalls.get(0).slowThresholdNanos());
+        } finally {
+            scope.close();
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void eventSubscriberCallbackDispatchesAllThirteenTransformBeforeEventsAndCancellableEventSynchronously()
+            throws Exception {
+        final DisposableScope scope = new DisposableScope();
+        try {
+            final List<AsyncCall> asyncCalls = new CopyOnWriteArrayList<>();
+            final AtomicInteger syncCalls = new AtomicInteger();
+            final PythonSdkGatewaySession session = createSession(scope, null, asyncCalls, syncCalls);
+
+            final Parameter parameter = stubProxy(Parameter.class);
+            final Part part = stubProxy(Part.class);
+            final Drawable drawable = stubProxy(Drawable.class);
+            final Deformer deformer = stubProxy(Deformer.class);
+            final WarpDeformer warpDeformer = stubProxy(WarpDeformer.class);
+            final RotationDeformer rotationDeformer = stubProxy(RotationDeformer.class);
+            final ArtMeshGeometry geometry = new ArtMeshGeometry(List.of(), List.of(), List.of());
+            final WarpGrid warpGrid = new WarpGrid(
+                    1,
+                    1,
+                    false,
+                    List.of(new Point2(0f, 0f), new Point2(1f, 0f), new Point2(0f, 1f), new Point2(1f, 1f)));
+            final RotationDeformerForm form = new RotationDeformerForm(0f, 0f, 0f, 1f, false, false);
+
+            final List<EventBus.TurboismEvent> transformBeforeEvents = List.of(
+                    new ParameterValueEvent.Before(parameter, 0.25f, 0.5f),
+                    new PartOpacityEvent.Before(part, 0.5f, 0.8f),
+                    new PartNameEvent.Before(part, "Old", "New"),
+                    new DrawableOpacityEvent.Before(drawable, 0.5f, 0.9f),
+                    new DrawableVisibilityEvent.Before(drawable, true, false),
+                    new DrawableLockEvent.Before(drawable, false, true),
+                    new DrawableGeometryEvent.Before(drawable, geometry, geometry),
+                    new DeformerOpacityEvent.Before(deformer, 0.5f, 0.7f),
+                    new DeformerVisibilityEvent.Before(deformer, true, false),
+                    new DeformerLockEvent.Before(deformer, false, true),
+                    new WarpDeformerGridEvent.Before(warpDeformer, warpGrid, warpGrid),
+                    new RotationDeformerBaseAngleEvent.Before(rotationDeformer, 10f, 20f),
+                    new RotationDeformerFormEvent.Before(rotationDeformer, form, form));
+
+            final Set<Class<? extends EventBus.TurboismEvent>> testedTransformTypes = transformBeforeEvents.stream()
+                    .map(EventBus.TurboismEvent::getClass)
+                    .collect(java.util.stream.Collectors.toUnmodifiableSet());
+            assertEquals(RuntimeEventContractCatalog.synchronousTransformBeforeTypes(), testedTransformTypes);
+
+            for (int i = 0; i < transformBeforeEvents.size(); i++) {
+                session.invokeEventSubscriberCallback(
+                        1100 + i, "plugin#on_transform_" + i, transformBeforeEvents.get(i));
+            }
+            session.invokeEventSubscriberCallback(
+                    1199,
+                    "plugin#on_config_before",
+                    new PluginConfigChangedEvent.Before("test.plugin", "config.json", Optional.empty()));
+
+            assertEquals(transformBeforeEvents.size() + 1, syncCalls.get());
+            assertEquals(0, asyncCalls.size(), "Synchronous contract events must never dispatch asynchronously");
+        } finally {
+            scope.close();
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T> T stubProxy(final Class<T> iface) {
+        return (T)
+                Proxy.newProxyInstance(iface.getClassLoader(), new Class<?>[] {iface}, (proxy, method, args) -> null);
+    }
+
     private static PythonSdkGatewaySession createSession(
             final DisposableScope scope,
             final PluginEventBus eventBus,
             final List<AsyncCall> asyncCalls,
             final AtomicInteger syncCalls) {
+        return createSession(scope, eventBus, asyncCalls, syncCalls, null);
+    }
+
+    private static PythonSdkGatewaySession createSession(
+            final DisposableScope scope,
+            final PluginEventBus eventBus,
+            final List<AsyncCall> asyncCalls,
+            final AtomicInteger syncCalls,
+            final AtomicReference<Runnable> onAsyncSend) {
         final ObjectHandleRegistry handles = new ObjectHandleRegistry();
         handles.openBucket("owner-sync-contract", scope);
         final PythonSdkGatewaySession.CallbackSender sender = new PythonSdkGatewaySession.CallbackSender() {
@@ -266,6 +489,7 @@ final class PythonSdkSyncContractDispatchTest {
             public void sendAsyncCallback(
                     final int callbackId, final long rootContextHandleId, final List<Object> wireArgs) {
                 asyncCalls.add(new AsyncCall(callbackId, null, null, 0L));
+                triggerHook();
             }
 
             @Override
@@ -275,6 +499,7 @@ final class PythonSdkSyncContractDispatchTest {
                     final long rootContextHandleId,
                     final List<Object> wireArgs) {
                 asyncCalls.add(new AsyncCall(callbackId, methodName, null, 0L));
+                triggerHook();
             }
 
             @Override
@@ -286,6 +511,16 @@ final class PythonSdkSyncContractDispatchTest {
                     final String eventTypeName,
                     final long slowThresholdNanos) {
                 asyncCalls.add(new AsyncCall(callbackId, methodName, eventTypeName, slowThresholdNanos));
+                triggerHook();
+            }
+
+            private void triggerHook() {
+                if (onAsyncSend != null) {
+                    final Runnable hook = onAsyncSend.get();
+                    if (hook != null) {
+                        hook.run();
+                    }
+                }
             }
 
             @Override
