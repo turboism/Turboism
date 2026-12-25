@@ -279,6 +279,20 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
         this.loadFailureCodes = Objects.requireNonNull(supplier, "supplier");
     }
 
+    /**
+     * Returns the latest startup or runtime failure detail recorded for {@code pluginId}, if any.
+     *
+     * @param pluginId unique plugin identifier
+     * @return optional human-readable diagnostic summary (including worker stderr summary when available)
+     */
+    public Optional<String> failureDetail(final String pluginId) {
+        if (pluginId == null || pluginId.isBlank()) {
+            return Optional.empty();
+        }
+        final String detail = safeMap(loadFailures).get(pluginId);
+        return detail == null || detail.isBlank() ? Optional.empty() : Optional.of(detail);
+    }
+
     /** Binds the background official-plugin auto-updater owned by this management service. */
     public void bindAutoUpdater(final PluginAutoUpdateControl autoUpdater) {
         this.autoUpdater = Objects.requireNonNull(autoUpdater, "autoUpdater");
@@ -628,12 +642,14 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
                             if (PythonPluginZipInstaller.isPythonPluginDirectory(installedPath)) {
                                 if (PythonPluginZipInstaller.uninstallById(pluginsDirectory, pluginId)
                                         && !Files.exists(installedPath, LinkOption.NOFOLLOW_LINKS)) {
+                                    hotReloadCoordinator.clearCrashFault(pluginId);
                                     installedSummaryCache.clear();
                                     return OperationResult.accepted(
                                             "PLUGIN_HOT_APPLIED", "Plugin was uninstalled and applied immediately.");
                                 }
                             } else {
                                 Files.deleteIfExists(installedPath);
+                                hotReloadCoordinator.clearCrashFault(pluginId);
                                 installedSummaryCache.remove(installedPath);
                                 return OperationResult.accepted(
                                         "PLUGIN_HOT_APPLIED", "Plugin was uninstalled and applied immediately.");
@@ -651,6 +667,59 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
                 return result.code().equals("PLUGIN_PENDING_RECOVERY_REQUIRED")
                         ? pendingRecoveryRequired()
                         : OperationResult.rejected(result.code(), "Plugin uninstall could not be staged.");
+            }
+        }
+    }
+
+    @Override
+    public OperationResult disableAll() {
+        synchronized (mutationLock) {
+            if (pending.recoveryRequired()) return pendingRecoveryRequired();
+            final java.util.LinkedHashSet<String> targetIds = new java.util.LinkedHashSet<>();
+            for (final PluginInfo plugin : installed()) {
+                if (!CORE_PLUGIN_ID.equals(plugin.id())) {
+                    targetIds.add(plugin.id());
+                }
+            }
+            for (final PluginInfo plugin : runtimePlugins.get()) {
+                if (!CORE_PLUGIN_ID.equals(plugin.id())) {
+                    targetIds.add(plugin.id());
+                }
+            }
+            if (targetIds.isEmpty()) {
+                return OperationResult.accepted("PLUGIN_DISABLE_ALL_NONE", "No third-party plugins are installed.");
+            }
+            final Set<String> alreadyDisabled = config.disabledPlugins();
+            final List<String> toDisable = targetIds.stream()
+                    .filter(id -> !alreadyDisabled.contains(id)
+                            || (hotReloadCoordinator != null && hotReloadCoordinator.isLoaded(id)))
+                    .toList();
+            if (toDisable.isEmpty()) {
+                return OperationResult.accepted(
+                        "PLUGIN_DISABLE_ALL_NONE", "All third-party plugins are already disabled.");
+            }
+            try {
+                config.disablePlugins(toDisable);
+                boolean pendingRestart = false;
+                if (hotReloadCoordinator != null) {
+                    for (final String pluginId : toDisable) {
+                        if (hotReloadCoordinator.isLoaded(pluginId)) {
+                            final var unloadResult = hotReloadCoordinator.hotUnload(pluginId);
+                            if (!unloadResult.succeeded()) {
+                                pendingRestart = true;
+                            }
+                        }
+                    }
+                }
+                if (!pendingRestart) {
+                    return OperationResult.accepted(
+                            "PLUGIN_DISABLE_ALL_APPLIED", "All third-party plugins were disabled.");
+                }
+                return OperationResult.accepted(
+                        "PLUGIN_DISABLE_ALL_PENDING",
+                        "All third-party plugins were disabled; restart Cubism to apply remaining changes.");
+            } catch (RuntimeException failure) {
+                return OperationResult.rejected("PLUGIN_CONFIG_REJECTED", "Plugin state was not changed.");
             }
         }
     }

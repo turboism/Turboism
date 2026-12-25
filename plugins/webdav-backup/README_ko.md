@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.webdav
-version: 0.68.10
+version: 0.68.11
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Cubism のバックアップ成果物を、ユーザーが設定した WebDAV �
 
 | 詳細 | 値 |
 |---|---|
-| 버전 | `0.68.10` |
+| 버전 | `0.68.11` |
 | 플러그인 ID | `dev.turboism.plugin.webdav` |
 | 카테고리 | `workflow` |
 | 태그 | backup, webdav, automation |
@@ -75,8 +75,10 @@ Cubism のバックアップ成果物を、ユーザーが設定した WebDAV �
 | `turboism.action.register` | `application` | 保存済みエンドポイントを確認する backup.webdav.test-connection コマンドを登録します。 |
 | `turboism.ui.settings.contribute` | `application` | WebDAV エンドポイントの設定項目を共有のプラグイン設定ウィンドウに提供します。 |
 | `turboism.ui.dialog.contribute` | `application` | 接続テストの結果をランタイムが描画するダイアログで通知します。 |
+| `turboism.ui.status.notify` | `application` | WebDAV 백업 또는 업로드 실패 시 호스트 상태 표시줄로 사용자에게 알립니다. |
 | `turboism.cubism.model.observe` | `application` | 保存トリガー型バックアップを開始するため、モデルとアニメーションの保存ライフサイクルを監視します。 |
-| `turboism.network.fetch` | `application` | JDK HttpClient（MKCOL/PROPFIND/PUT/DELETE）でバックアップ成果物をユーザー設定の WebDAV エンドポイントへアップロードします。リダイレクトは一切追随しません。 |
+| `turboism.network.fetch` | `application` | JDK HttpClient(MKCOL/PROPFIND/PUT/GET/DELETE)로 사용자 설정 WebDAV 엔드포인트에 백업 아티팩트를 업로드, 목록 조회, 다운로드합니다. 리다이렉트는 따라가지 않습니다. |
+| `turboism.file.write` | `application` | 다운로드한 원격 백업 복사본을 임시 파일을 거쳐 플러그인 데이터 저장소에 비파괴적으로 기록하여 기존 로컬 파일을 덮어쓰지 않도록 합니다. |
 
 ## 개인정보 및 데이터
 

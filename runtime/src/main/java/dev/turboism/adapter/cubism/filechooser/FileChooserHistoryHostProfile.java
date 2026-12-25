@@ -4,8 +4,8 @@ import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol
 
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.internal.Requirements;
+import dev.turboism.mapping.verification.FileChooserHistoryVerificationManifest;
 import dev.turboism.mapping.verification.HostArtifactDigest;
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
@@ -15,12 +15,10 @@ import java.util.Set;
 /**
  * Exact reviewed file-chooser selectors for supported Cubism Editor artifacts.
  *
- * <p>The selectors are frozen from the reviewed legacy behavior
- * ({@code FileChooserHistoryHostAdapter}): the save-dialog methods and the
- * export-context classes used for stack-trace detection. The mapping-pack
- * entry {@code stable.cubism.hook.FileChooser} is DRAFT, so the reviewed
- * {@code file-chooser-history} target-class table pins the generation-specific
- * parts until host validation is enabled.
+ * <p>The selectors are backed by {@link FileChooserHistoryVerificationManifest} (promoted from
+ * the legacy {@code stable.cubism.hook.FileChooser} DRAFT entry to {@code VERIFIED_STATIC} across
+ * all reviewed Cubism Editor releases) together with the reviewed {@code file-chooser-history}
+ * target-class table.</p>
  */
 public record FileChooserHistoryHostProfile(
         String hostVersion, List<SaveDialogMethod> saveDialogMethods, List<String> exportContextClassNames) {
@@ -92,7 +90,7 @@ public record FileChooserHistoryHostProfile(
      */
     public static Optional<FileChooserHistoryHostProfile> forArtifact(final HostArtifactDigest artifact) {
         Objects.requireNonNull(artifact, "artifact");
-        return ReviewedHostArtifacts.cubismVersionOf(artifact)
+        return FileChooserHistoryVerificationManifest.versionForArtifact(artifact)
                 .flatMap(FileChooserHistoryHostProfile::forReviewedVersion);
     }
 
@@ -109,7 +107,7 @@ public record FileChooserHistoryHostProfile(
      */
     public static Optional<FileChooserHistoryHostProfile> forReviewedVersion(final String cubismVersion) {
         Objects.requireNonNull(cubismVersion, "cubismVersion");
-        if (!ReviewedHostArtifacts.reviewedCubismVersions().contains(cubismVersion)) {
+        if (!FileChooserHistoryVerificationManifest.reviewedCubismVersions().contains(cubismVersion)) {
             return Optional.empty();
         }
         return Optional.of(new FileChooserHistoryHostProfile(

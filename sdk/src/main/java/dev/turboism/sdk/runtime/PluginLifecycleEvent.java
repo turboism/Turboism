@@ -84,7 +84,10 @@ public record PluginLifecycleEvent(String pluginId, long generation, Phase phase
         FAILED,
         /** The phase exceeded its bounded deadline; the fenced generation may be
          *  retained until its in-flight work actually settles. */
-        TIMED_OUT
+        TIMED_OUT,
+        /** The plugin's runtime worker terminated unexpectedly (or a required dependency
+         *  crashed) and the runtime unloaded the affected generation. */
+        CRASHED
     }
 
     /**

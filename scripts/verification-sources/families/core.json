@@ -2,9 +2,9 @@
   "format": "turboism.verification-source-family/v1",
   "family": "core",
   "records": [ "cubism-5.0.00-core-model-read.json", "cubism-5.0.01-core-model-read.json", "cubism-5.0.02-core-model-read.json", "cubism-5.0.03-core-model-read.json", "cubism-5.0.04-core-model-read.json", "cubism-5.0.05-core-model-read.json", "cubism-5.0.06-core-model-read.json", "cubism-5.1.00-core-model-read.json", "cubism-5.1.01-core-model-read.json", "cubism-5.1.02-core-model-read.json", "cubism-5.1.03-core-model-read.json", "cubism-5.2.00-core-model-read.json", "cubism-5.2.01-core-model-read.json", "cubism-5.2.02-core-model-read.json", "cubism-5.2.03-core-model-read.json", "cubism-5.3.00-core-model-read.json", "cubism-5.3.01-core-model-read.json", "cubism-5.3.02-core-model-read.json", "cubism-5.3.03-core-model-read.json", "cubism-5.3.04-core-model-read.json", "cubism-5.3.05-core-model-read.json" ],
-  "packs": [ "cubism-5.2.03-core-moc-info-read.json", "cubism-5.3.02-core-moc-info-read.json", "cubism-5.2.03-core-owned-moc.json", "cubism-5.3.02-core-owned-moc.json" ],
+  "packs": [ ],
   "files": [ "dev/turboism/mapping/verification/CorePublicApiVerificationManifest.java", "dev/turboism/mapping/verification/selector/CoreMocInfoSelectorContract.java", "dev/turboism/mapping/verification/selector/OwnedMocSelectorContract.java" ],
-  "extraLiterals": [ "adapter.core-model.readonly", "cubism.core.moc-info.read", "cubism.core.owned-moc.read" ],
+  "extraLiterals": [ "adapter.core-model.readonly", "cubism.core.moc-info.read", "cubism.core.owned-moc.read", "cubism.core.model.get-moc", "cubism.core.moc.get-moc-version" ],
   "coverageSources": [ ],
   "coverage": false,
   "aliases": {

@@ -414,5 +414,82 @@ class CheckHostValidationVersionsTest(unittest.TestCase):
         )
 
 
+class JoglSetAndDriftGateTest(unittest.TestCase):
+    def test_generated_reviewed_host_artifacts_exposes_jogl_set_helpers(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            path = root / SOURCE_RELATIVE
+            path.parent.mkdir(parents=True)
+            data = json.loads(table(['5.3.03', '5.3.04']))
+            path.write_text(json.dumps(data), encoding='utf-8')
+            for relative in (TEMPLATE, ENV):
+                dest = root / relative
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_bytes((ROOT / relative).read_bytes())
+            outputs = render(root)
+            host_java = outputs[HOST]
+            self.assertIn('REVIEWED_JOGL_ARTIFACTS = Set.of(\n            CUBISM_5_3_03_JOGL);', host_java)
+            self.assertIn('public static Set<HostArtifactDigest> reviewedJoglArtifacts()', host_java)
+            self.assertIn('public static boolean isReviewedJogl(final HostArtifactDigest joglDigest)', host_java)
+
+    def test_live_inventory_and_version_constant_gates_pass(self):
+        self.assertEqual([], gate.inventory_check(ROOT))
+        self.assertEqual([], gate.r3_check_version_constant_gates(ROOT))
+
+    def test_inventory_check_rejects_missing_path_and_stale_candidate(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            migrated = root / "runtime/src/main/java/dev/turboism/adapter/ExampleProfile.java"
+            migrated.parent.mkdir(parents=True)
+            migrated.write_text(
+                "package dev.turboism.adapter;\n"
+                "final class ExampleProfile { void f() { TargetClassTable.load(\"x\"); } }\n",
+                encoding="utf-8",
+            )
+            inv = root / gate.INVENTORY_PATH
+            inv.parent.mkdir(parents=True)
+            inv.write_text(
+                "# Inventory\n\n"
+                "## Version-dependent host mapping surfaces\n\n"
+                "| Owner | Source | Consumer | Verification | Classification |\n"
+                "| --- | --- | --- | --- | --- |\n"
+                "| `bootstrap:MissingProfile` | old | c | v | Candidate |\n"
+                "| `adapter/ExampleProfile` | old | c | v | Candidate |\n",
+                encoding="utf-8",
+            )
+            violations = gate.inventory_check(root)
+            self.assertEqual(2, len(violations))
+            self.assertIn("missing file", violations[0])
+            self.assertIn("still marked Candidate", violations[1])
+
+    def test_version_constant_gate_rejects_hardcoded_cubism_constant_in_runtime_and_bootstrap(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            runtime_file = root / "runtime/src/main/java/dev/turboism/ExampleGate.java"
+            runtime_file.parent.mkdir(parents=True)
+            runtime_file.write_text(
+                "package dev.turboism;\n"
+                "final class ExampleGate {\n"
+                "    // CUBISM_5_3_03 in a comment is allowed\n"
+                "    boolean bad(Object a) { return ReviewedHostArtifacts.CUBISM_5_3_03.equals(a); }\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            bootstrap_file = root / "bootstrap/src/main/java/dev/turboism/bootstrap/BootGate.java"
+            bootstrap_file.parent.mkdir(parents=True)
+            bootstrap_file.write_text(
+                "package dev.turboism.bootstrap;\n"
+                "final class BootGate {\n"
+                "    static final String V = \"5.3.03\";\n"
+                "    boolean bad(Object a) { return ReviewedHostArtifacts.CUBISM_5_3_03_JOGL.equals(a); }\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            violations = gate.r3_check_version_constant_gates(root)
+            self.assertEqual(2, len(violations))
+            self.assertIn("CUBISM_5_3_03", violations[0])
+            self.assertIn("CUBISM_5_3_03_JOGL", violations[1])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -4,6 +4,7 @@ import dev.turboism.sdk.ui.*;
 import java.time.*;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.function.Consumer;
 
 /** Session capabilities, never paths or serialized native handles. Chooser completion is asynchronous. */
 final class McpFileGrantDomain implements AutoCloseable {
@@ -15,19 +16,30 @@ final class McpFileGrantDomain implements AutoCloseable {
     private final UserFileAccessService files;
     private final McpExecutionBridge execution;
     private final Clock clock;
+    private final Consumer<McpJobEvent> jobObserver;
     private final Map<Key, Entry> requests = new LinkedHashMap<>();
     // A revoked/expired chooser still counts until native completion: no dialog-spam via cancellation.
     private Entry pendingChooser;
     private boolean closed;
 
     McpFileGrantDomain(UserFileAccessService files, McpExecutionBridge execution) {
-        this(files, execution, Clock.systemUTC());
+        this(files, execution, Clock.systemUTC(), event -> {});
     }
 
     McpFileGrantDomain(UserFileAccessService files, McpExecutionBridge execution, Clock clock) {
+        this(files, execution, clock, event -> {});
+    }
+
+    McpFileGrantDomain(UserFileAccessService files, McpExecutionBridge execution, Consumer<McpJobEvent> jobObserver) {
+        this(files, execution, Clock.systemUTC(), jobObserver);
+    }
+
+    McpFileGrantDomain(
+            UserFileAccessService files, McpExecutionBridge execution, Clock clock, Consumer<McpJobEvent> jobObserver) {
         this.files = Objects.requireNonNull(files);
         this.execution = Objects.requireNonNull(execution);
         this.clock = Objects.requireNonNull(clock);
+        this.jobObserver = Objects.requireNonNull(jobObserver);
     }
 
     McpToolCatalog tools() {
@@ -49,14 +61,31 @@ final class McpFileGrantDomain implements AutoCloseable {
             if (session.isBlank()) return error("SESSION_REQUIRED");
             String operation = text(args.get("operationId"), 128);
             if (name.equals(REQUEST)) return request(new Key(session, operation), args);
+            final int awaitTimeoutMs = name.equals(STATUS) ? McpJobAwait.parseTimeoutMs(args) : 0;
+            final Key key = new Key(session, operation);
+            Entry entry;
             synchronized (this) {
                 expire();
                 if (closed) return error("UNAVAILABLE");
-                Entry entry = requests.get(new Key(session, operation));
+                entry = requests.get(key);
                 if (entry == null) return error("NOT_FOUND");
-                if (name.equals(REVOKE)) retire(entry, "REVOKED");
-                return output(entry);
+                if (name.equals(REVOKE)) {
+                    retire(entry, "REVOKED");
+                    return output(entry);
+                }
+                if (awaitTimeoutMs <= 0 || entry.completed.isDone()) {
+                    return output(entry);
+                }
             }
+            McpJobAwait.await(entry.completed, awaitTimeoutMs);
+            synchronized (this) {
+                expire();
+                if (closed) return error("UNAVAILABLE");
+                final Entry current = requests.get(key);
+                return current == null ? error("NOT_FOUND") : output(current);
+            }
+        } catch (CancellationException cancelled) {
+            throw cancelled;
         } catch (IllegalArgumentException failure) {
             return error("INVALID_ARGUMENT");
         } catch (RuntimeException failure) {
@@ -220,36 +249,54 @@ final class McpFileGrantDomain implements AutoCloseable {
         }
     }
 
-    private synchronized void complete(Entry entry, UserFileRequestResult result, Throwable failure) {
-        if (pendingChooser == entry) pendingChooser = null;
-        UserFileHandle handle = result == null ? null : result.handle().orElse(null);
-        expire();
-        if (closed || !"PENDING".equals(entry.state) || requests.get(entry.key) != entry) {
-            release(handle);
-            return;
-        }
-        if (failure != null || result == null) {
-            release(handle);
-            entry.state = "FAILED";
-        } else if (result.status() != UserFileRequestStatus.GRANTED) {
-            entry.state = result.status().name();
-        } else {
-            try {
-                if (handle.mode() != entry.mode
-                        || handle.isBundleGrant() != entry.bundleScoped
-                        || handle.lifetime() != UserFileLifetime.UNTIL_DISABLE
-                        || handle.state() != UserFileHandleState.ACTIVE) {
-                    release(handle);
-                    entry.state = "FAILED";
-                } else {
-                    entry.handle = handle;
-                    entry.grantId = UUID.randomUUID().toString();
-                    entry.state = "GRANTED";
-                }
-            } catch (RuntimeException unavailable) {
+    private void complete(Entry entry, UserFileRequestResult result, Throwable failure) {
+        McpJobEvent event = null;
+        synchronized (this) {
+            if (pendingChooser == entry) pendingChooser = null;
+            UserFileHandle handle = result == null ? null : result.handle().orElse(null);
+            expire();
+            if (closed || !"PENDING".equals(entry.state) || requests.get(entry.key) != entry) {
+                release(handle);
+                entry.completed.complete(null);
+                return;
+            }
+            if (failure != null || result == null) {
                 release(handle);
                 entry.state = "FAILED";
+            } else if (result.status() != UserFileRequestStatus.GRANTED) {
+                entry.state = result.status().name();
+            } else {
+                try {
+                    if (handle.mode() != entry.mode
+                            || handle.isBundleGrant() != entry.bundleScoped
+                            || handle.lifetime() != UserFileLifetime.UNTIL_DISABLE
+                            || handle.state() != UserFileHandleState.ACTIVE) {
+                        release(handle);
+                        entry.state = "FAILED";
+                    } else {
+                        entry.handle = handle;
+                        entry.grantId = UUID.randomUUID().toString();
+                        entry.state = "GRANTED";
+                    }
+                } catch (RuntimeException unavailable) {
+                    release(handle);
+                    entry.state = "FAILED";
+                }
             }
+            entry.completed.complete(null);
+            final boolean ok = "GRANTED".equals(entry.state);
+            event = new McpJobEvent(
+                    entry.key.session, "files.grant", entry.key.operation, entry.state, ok ? "" : entry.state, ok);
+        }
+        emitJobEvent(event);
+    }
+
+    private void emitJobEvent(McpJobEvent event) {
+        if (event == null) return;
+        try {
+            jobObserver.accept(event);
+        } catch (RuntimeException ignored) {
+            // Never let notification listeners disrupt file grant completion.
         }
     }
 
@@ -279,6 +326,7 @@ final class McpFileGrantDomain implements AutoCloseable {
     private void retire(Entry entry, String state) {
         if (!Set.of("PENDING", "GRANTED").contains(entry.state)) return;
         entry.state = state;
+        entry.completed.complete(null);
         var handle = entry.handle;
         entry.handle = null;
         release(handle);
@@ -342,6 +390,7 @@ final class McpFileGrantDomain implements AutoCloseable {
         final boolean bundleScoped;
         final Instant expiresAt;
         final Set<String> extensions;
+        final CompletableFuture<Void> completed = new CompletableFuture<>();
         String state = "PENDING";
         String grantId;
         UserFileHandle handle;

@@ -40,6 +40,7 @@ final class McpAtlasDomain implements AutoCloseable {
     private final Supplier<McpStoredAuthoringDomain.Context> context;
     private final LongSupplier clock;
     private final ExecutorService worker;
+    private final Consumer<McpJobEvent> jobObserver;
     private final Map<String, Snapshot> snapshots = new LinkedHashMap<>();
     private final Map<Key, Job> jobs = new HashMap<>();
     private Job active;
@@ -47,11 +48,25 @@ final class McpAtlasDomain implements AutoCloseable {
 
     McpAtlasDomain(
             CubismFacade cubism, McpExecutionBridge execution, Supplier<McpStoredAuthoringDomain.Context> context) {
-        this(cubism, execution, context, System::nanoTime, Executors.newSingleThreadExecutor(task -> {
-            var thread = new Thread(task, "turboism-mcp-atlas-apply");
-            thread.setDaemon(true);
-            return thread;
-        }));
+        this(cubism, execution, context, event -> {});
+    }
+
+    McpAtlasDomain(
+            CubismFacade cubism,
+            McpExecutionBridge execution,
+            Supplier<McpStoredAuthoringDomain.Context> context,
+            Consumer<McpJobEvent> jobObserver) {
+        this(
+                cubism,
+                execution,
+                context,
+                System::nanoTime,
+                Executors.newSingleThreadExecutor(task -> {
+                    var thread = new Thread(task, "turboism-mcp-atlas-apply");
+                    thread.setDaemon(true);
+                    return thread;
+                }),
+                jobObserver);
     }
 
     McpAtlasDomain(
@@ -60,11 +75,22 @@ final class McpAtlasDomain implements AutoCloseable {
             Supplier<McpStoredAuthoringDomain.Context> context,
             LongSupplier clock,
             ExecutorService worker) {
+        this(cubism, execution, context, clock, worker, event -> {});
+    }
+
+    McpAtlasDomain(
+            CubismFacade cubism,
+            McpExecutionBridge execution,
+            Supplier<McpStoredAuthoringDomain.Context> context,
+            LongSupplier clock,
+            ExecutorService worker,
+            Consumer<McpJobEvent> jobObserver) {
         this.cubism = Objects.requireNonNull(cubism);
         this.execution = Objects.requireNonNull(execution);
         this.context = Objects.requireNonNull(context);
         this.clock = Objects.requireNonNull(clock);
         this.worker = Objects.requireNonNull(worker);
+        this.jobObserver = Objects.requireNonNull(jobObserver);
     }
 
     McpToolCatalog tools() {
@@ -807,24 +833,60 @@ final class McpAtlasDomain implements AutoCloseable {
         return closed || job.cancelRequested || jobs.get(job.key) != job;
     }
 
-    private synchronized void finish(Job job, String outcome, String code) {
-        if (job.completedAt != null) return;
-        if (!job.hostAdmitted && stopped(job)) {
-            outcome = "CANCELLED";
-            code = "CANCELLED_BEFORE_HOST";
+    private void finish(Job job, String outcome, String code) {
+        final McpJobEvent event;
+        synchronized (this) {
+            if (job.completedAt != null) return;
+            if (!job.hostAdmitted && stopped(job)) {
+                outcome = "CANCELLED";
+                code = "CANCELLED_BEFORE_HOST";
+            }
+            job.outcome = outcome;
+            job.code = code;
+            job.phase = "TERMINAL";
+            job.completedAt = Instant.now().toString();
+            job.request = null;
+            if (active == job) active = null;
+            job.completed.complete(null);
+            final boolean ok = Set.of("APPLIED", "NO_CHANGE", "APPLIED_WITH_READBACK_WARNING")
+                    .contains(job.outcome);
+            event = new McpJobEvent(job.key.session, "atlas.apply", job.key.id, job.outcome, job.code, ok);
         }
-        job.outcome = outcome;
-        job.code = code;
-        job.phase = "TERMINAL";
-        job.completedAt = Instant.now().toString();
-        job.request = null;
-        if (active == job) active = null;
+        emitJobEvent(event);
     }
 
-    private synchronized Map<String, Object> result(Map<String, Object> args) {
-        if (closed) return error("UNAVAILABLE");
-        var job = jobs.get(new Key(McpRequestRegistry.currentSessionId(), (String) args.get("operationId")));
-        return job == null ? error("NOT_FOUND") : output(job);
+    private void emitJobEvent(McpJobEvent event) {
+        if (event == null || event.sessionId().isBlank()) return;
+        try {
+            jobObserver.accept(event);
+        } catch (RuntimeException ignored) {
+            // Never let notification listeners disrupt atlas completion.
+        }
+    }
+
+    private Map<String, Object> result(Map<String, Object> args) {
+        final int awaitTimeoutMs;
+        try {
+            awaitTimeoutMs = McpJobAwait.parseTimeoutMs(args);
+        } catch (IllegalArgumentException invalid) {
+            return error("INVALID_ARGUMENT");
+        }
+        final Key key = new Key(McpRequestRegistry.currentSessionId(), (String) args.get("operationId"));
+        final Job job;
+        synchronized (this) {
+            if (closed) return error("UNAVAILABLE");
+            job = jobs.get(key);
+            if (job == null) return error("NOT_FOUND");
+            if (awaitTimeoutMs <= 0 || job.completed.isDone()) {
+                return output(job);
+            }
+        }
+        McpJobAwait.await(job.completed, awaitTimeoutMs);
+        synchronized (this) {
+            if (closed) return error("UNAVAILABLE");
+            final Job current = jobs.get(key);
+            return current == null ? error("NOT_FOUND") : output(current);
+        }
     }
 
     private synchronized Map<String, Object> cancel(Map<String, Object> args) {
@@ -840,6 +902,7 @@ final class McpAtlasDomain implements AutoCloseable {
         jobs.entrySet().removeIf(e -> {
             if (!e.getKey().session.equals(session)) return false;
             e.getValue().cancelRequested = true;
+            e.getValue().completed.complete(null);
             return true;
         });
     }
@@ -849,7 +912,10 @@ final class McpAtlasDomain implements AutoCloseable {
         if (closed) return;
         closed = true;
         snapshots.clear();
-        jobs.values().forEach(j -> j.cancelRequested = true);
+        jobs.values().forEach(j -> {
+            j.cancelRequested = true;
+            j.completed.complete(null);
+        });
         worker.shutdown();
     }
 
@@ -910,6 +976,7 @@ final class McpAtlasDomain implements AutoCloseable {
         final Key key;
         final String fingerprint;
         final String startedAt = Instant.now().toString();
+        final CompletableFuture<Void> completed = new CompletableFuture<>();
         Map<String, Object> request, historyAfter;
         String phase = "QUEUED",
                 outcome = "RUNNING",

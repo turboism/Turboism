@@ -609,7 +609,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   sign-framework-update:
-    needs: [preflight, allocate-build, build, build-fast-stable, windows-release-verification]
+    needs: [preflight, allocate-build, build, build-fast-stable, windows-release-verification, host-table-jar-verification]
     # Off by default: without the repository variable the candidate build is byte-identical to today.
     # Only Stable and Beta are signed; Nightly keeps the full-package path because the feed admission
     # only accepts workflow_dispatch/release events from release-github-only.yml.
@@ -619,6 +619,7 @@ jobs:
       needs.allocate-build.result == 'success' &&
       needs.preflight.outputs.should_build == 'true' &&
       (needs.build.result == 'success' || needs.build-fast-stable.result == 'success') &&
+      (needs.host-table-jar-verification.result == 'success' || needs.build-fast-stable.result == 'success') &&
       needs.preflight.outputs.channel != 'nightly' &&
       vars.FRAMEWORK_UPDATE_SIGNING_ENABLED == 'true'
     permissions:
@@ -633,7 +634,7 @@ jobs:
       payload_artifact: turboism-release-payload-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
 
   verify-release-candidate:
-    needs: [preflight, allocate-build, build, build-fast-stable, sign-framework-update, windows-release-verification]
+    needs: [preflight, allocate-build, build, build-fast-stable, sign-framework-update, windows-release-verification, host-table-jar-verification]
     if: >-
       !failure() && !cancelled() &&
       needs.preflight.result == 'success' &&
@@ -641,6 +642,7 @@ jobs:
       needs.preflight.outputs.should_build == 'true' &&
       needs.preflight.outputs.channel != 'nightly' &&
       (needs.build.result == 'success' || needs.build-fast-stable.result == 'success') &&
+      (needs.host-table-jar-verification.result == 'success' || needs.build-fast-stable.result == 'success') &&
       (needs.sign-framework-update.result == 'success' || needs.sign-framework-update.result == 'skipped')
     runs-on: windows-2022
     timeout-minutes: 25
@@ -726,11 +728,12 @@ jobs:
             -WorkRoot (Join-Path $env:RUNNER_TEMP 'release-gate-work')
 
   publish-nightly:
-    needs: [preflight, allocate-build, build, windows-release-verification]
+    needs: [preflight, allocate-build, build, windows-release-verification, host-table-jar-verification]
     if: >-
       needs.preflight.outputs.channel == 'nightly' &&
       needs.build.result == 'success' &&
-      needs.windows-release-verification.result == 'success'
+      needs.windows-release-verification.result == 'success' &&
+      needs.host-table-jar-verification.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     permissions:
@@ -809,8 +812,19 @@ jobs:
           --tests dev.turboism.update.FrameworkUpdateApplierTest
           --tests dev.turboism.update.FrameworkUpdateNextLaunchTest
 
+  host-table-jar-verification:
+    needs: preflight
+    if: needs.preflight.outputs.should_build == 'true' && needs.preflight.outputs.build_mode == 'full'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/host-table-jar-verification.yml
+    secrets: inherit
+    with:
+      source_sha: ${{ github.sha }}
+      require_token: ${{ vars.HOST_TABLE_JAR_VERIFICATION_REQUIRED == 'true' }}
+
   notify-scheduled-failure:
-    needs: [preflight, allocate-build, build, windows-release-verification, publish-nightly]
+    needs: [preflight, allocate-build, build, windows-release-verification, host-table-jar-verification, publish-nightly]
     if: >-
       github.event_name == 'schedule' &&
       github.repository == 'turboism/Turboism' &&
@@ -833,6 +847,7 @@ jobs:
           RESULT_ALLOCATE_BUILD: ${{ needs.allocate-build.result }}
           RESULT_BUILD: ${{ needs.build.result }}
           RESULT_WINDOWS_VERIFICATION: ${{ needs.windows-release-verification.result }}
+          RESULT_HOST_TABLE_VERIFICATION: ${{ needs.host-table-jar-verification.result }}
           RESULT_PUBLISH_NIGHTLY: ${{ needs.publish-nightly.result }}
           ALERT_RECIPIENT: ${{ vars.RELEASE_MONITOR_RECIPIENT }}
         run: |
@@ -854,6 +869,7 @@ jobs:
               ("allocate-build", os.environ["RESULT_ALLOCATE_BUILD"]),
               ("build", os.environ["RESULT_BUILD"]),
               ("windows-release-verification", os.environ["RESULT_WINDOWS_VERIFICATION"]),
+              ("host-table-jar-verification", os.environ["RESULT_HOST_TABLE_VERIFICATION"]),
               ("publish-nightly", os.environ["RESULT_PUBLISH_NIGHTLY"]),
           ]
           failed_jobs = [name for name, status in results if status == "failure"]

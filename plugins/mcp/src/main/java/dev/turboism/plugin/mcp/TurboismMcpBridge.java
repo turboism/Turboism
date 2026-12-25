@@ -2,6 +2,7 @@ package dev.turboism.plugin.mcp;
 
 import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.io.PrintWriter;
@@ -25,6 +26,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
@@ -59,7 +61,10 @@ public final class TurboismMcpBridge {
     private static final int DISPATCH_QUEUE_CAPACITY = 64;
     private static final int MAX_ATTEMPTS = 2;
     private static final int HTTP_OK = 200;
+    private static final int HTTP_ACCEPTED = 202;
     private static final int HTTP_UNAUTHORIZED = 401;
+    private static final String SSE_PROPERTY = "turboism.mcp.bridge.sse";
+    private static final String ACCEPT_SSE = "text/event-stream";
     private static final int HTTP_FORBIDDEN = 403;
     private static final String READ_ONLY_MESSAGE = "ACP project access is read-only. Ask the user to enable Write.";
     private static final int HTTP_NOT_FOUND = 404;
@@ -87,12 +92,17 @@ public final class TurboismMcpBridge {
     private final Path stateDir;
     private final HttpClient client;
     private final ExecutorService dispatch;
+    private final boolean sseEnabled = !"false".equalsIgnoreCase(System.getProperty(SSE_PROPERTY));
+    private final AtomicBoolean shuttingDown = new AtomicBoolean();
     private final Object stdoutLock = new Object();
+    private final Object sseLock = new Object();
     private volatile PrintWriter stdout;
     private volatile String endpoint;
     private volatile String token;
     private volatile String sessionId;
     private volatile String protocolVersion;
+    private volatile Thread sseThread;
+    private volatile InputStream sseStream;
 
     /**
      * Entry point launched by the MCP client. Relays stdin JSON-RPC frames to the loopback
@@ -157,6 +167,8 @@ public final class TurboismMcpBridge {
             submit(line);
         }
         drain();
+        shuttingDown.set(true);
+        stopSseReader();
         closeSession();
     }
 
@@ -218,7 +230,15 @@ public final class TurboismMcpBridge {
                     return id == null ? null : error(id, AUTH_FAILURE_CODE, AUTH_FAILURE_MESSAGE);
                 }
                 captureSession(response, line, status, body);
+                if (status == HTTP_ACCEPTED && !batch && METHOD_INITIALIZED.equals(jsonString(line, "method"))) {
+                    final String currentSession = sessionId;
+                    final String currentProtocol = protocolVersion;
+                    if (sseEnabled && currentSession != null && currentProtocol != null) {
+                        startSseReader(currentSession, currentProtocol);
+                    }
+                }
                 if (status == HTTP_NOT_FOUND) {
+                    stopSseReader();
                     sessionId = null;
                     protocolVersion = null;
                 }
@@ -297,6 +317,7 @@ public final class TurboismMcpBridge {
     }
 
     private void closeSession() {
+        stopSseReader();
         final String current = sessionId;
         if (current == null) return;
         try {
@@ -311,6 +332,102 @@ public final class TurboismMcpBridge {
             Thread.currentThread().interrupt();
         } catch (IOException | IllegalArgumentException ignored) {
             // Best effort: the editor may already be shutting down.
+        }
+    }
+
+    private void startSseReader(final String currentSession, final String currentProtocol) {
+        synchronized (sseLock) {
+            if (shuttingDown.get()) return;
+            stopSseReaderLocked();
+            final Thread reader =
+                    new Thread(() -> readSseStream(currentSession, currentProtocol), "turboism-mcp-bridge-sse");
+            reader.setDaemon(true);
+            sseThread = reader;
+            reader.start();
+        }
+    }
+
+    private void stopSseReader() {
+        synchronized (sseLock) {
+            stopSseReaderLocked();
+        }
+    }
+
+    private void stopSseReaderLocked() {
+        final InputStream stream = sseStream;
+        sseStream = null;
+        if (stream != null) {
+            try {
+                stream.close();
+            } catch (IOException ignored) {
+                // Best-effort stream close during shutdown or session reset.
+            }
+        }
+        final Thread thread = sseThread;
+        sseThread = null;
+        if (thread != null && thread != Thread.currentThread()) {
+            thread.interrupt();
+        }
+    }
+
+    private void readSseStream(final String currentSession, final String currentProtocol) {
+        try {
+            final HttpRequest request = HttpRequest.newBuilder(URI.create(endpoint))
+                    .header("Accept", ACCEPT_SSE)
+                    .header(AUTHORIZATION_HEADER, BEARER_PREFIX + token)
+                    .header(SESSION_HEADER, currentSession)
+                    .header(PROTOCOL_HEADER, currentProtocol)
+                    .GET()
+                    .build();
+            final HttpResponse<InputStream> response = client.send(request, HttpResponse.BodyHandlers.ofInputStream());
+            if (response.statusCode() != HTTP_OK) {
+                try (InputStream ignored = response.body()) {
+                    // Server declined SSE stream; stdio POST relay remains active.
+                }
+                return;
+            }
+            final InputStream body = response.body();
+            synchronized (sseLock) {
+                if (shuttingDown.get() || !currentSession.equals(sessionId)) {
+                    body.close();
+                    return;
+                }
+                sseStream = body;
+            }
+            try (BufferedReader reader = new BufferedReader(new InputStreamReader(body, StandardCharsets.UTF_8))) {
+                final StringBuilder data = new StringBuilder();
+                for (String line = reader.readLine(); line != null; line = reader.readLine()) {
+                    if (shuttingDown.get() || !currentSession.equals(sessionId)) break;
+                    if (line.isEmpty()) {
+                        if (data.length() > 0) {
+                            publish(data.toString());
+                            data.setLength(0);
+                        }
+                        continue;
+                    }
+                    if (line.startsWith(":")) continue;
+                    if (line.startsWith("data:")) {
+                        final String value =
+                                line.length() > 5 && line.charAt(5) == ' ' ? line.substring(6) : line.substring(5);
+                        if (data.length() > 0) data.append('\n');
+                        data.append(value);
+                    }
+                }
+                if (data.length() > 0 && !shuttingDown.get() && currentSession.equals(sessionId)) {
+                    publish(data.toString());
+                }
+            }
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        } catch (IOException | IllegalArgumentException ignored) {
+            // Stream closed by server, session termination, or bridge shutdown.
+        } finally {
+            synchronized (sseLock) {
+                if (sseThread == Thread.currentThread()) {
+                    sseThread = null;
+                    sseStream = null;
+                }
+            }
         }
     }
 

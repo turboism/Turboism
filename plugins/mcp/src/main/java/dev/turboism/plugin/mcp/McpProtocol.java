@@ -56,17 +56,19 @@ final class McpProtocol {
     private final McpResourceCatalog resources;
     private final McpPromptCatalog prompts;
     private final McpRequestRegistry requests;
+    private final McpEventBroker events;
 
     McpProtocol(final McpTools legacyTools) {
         this(
                 new McpToolCatalog(legacyTools.definitions(), legacyTools::call),
                 McpResourceCatalog.empty(),
                 McpPromptCatalog.defaults(),
-                new McpRequestRegistry());
+                new McpRequestRegistry(),
+                new McpEventBroker());
     }
 
     McpProtocol(final McpToolCatalog tools, final McpResourceCatalog resources, final McpPromptCatalog prompts) {
-        this(tools, resources, prompts, new McpRequestRegistry());
+        this(tools, resources, prompts, new McpRequestRegistry(), new McpEventBroker());
     }
 
     McpProtocol(
@@ -74,6 +76,15 @@ final class McpProtocol {
             final McpResourceCatalog resources,
             final McpPromptCatalog prompts,
             final McpRequestRegistry requests) {
+        this(tools, resources, prompts, requests, new McpEventBroker());
+    }
+
+    McpProtocol(
+            final McpToolCatalog tools,
+            final McpResourceCatalog resources,
+            final McpPromptCatalog prompts,
+            final McpRequestRegistry requests,
+            final McpEventBroker events) {
         this.tools = Objects.requireNonNull(tools, "tools");
         final Map<String, String> aliases = new LinkedHashMap<>();
         for (final var definition : tools.definitions()) {
@@ -86,6 +97,7 @@ final class McpProtocol {
         this.resources = Objects.requireNonNull(resources, "resources");
         this.prompts = Objects.requireNonNull(prompts, "prompts");
         this.requests = Objects.requireNonNull(requests, "requests");
+        this.events = Objects.requireNonNull(events, "events");
     }
 
     static McpProtocol forCatalogs(
@@ -99,6 +111,15 @@ final class McpProtocol {
             final McpPromptCatalog prompts,
             final McpRequestRegistry requests) {
         return new McpProtocol(tools, resources, prompts, requests);
+    }
+
+    static McpProtocol forCatalogs(
+            final McpToolCatalog tools,
+            final McpResourceCatalog resources,
+            final McpPromptCatalog prompts,
+            final McpRequestRegistry requests,
+            final McpEventBroker events) {
+        return new McpProtocol(tools, resources, prompts, requests, events);
     }
 
     Outcome handle(final Object message) {
@@ -166,6 +187,8 @@ final class McpProtocol {
                         case "resources/list" -> listResources(params, cursorScope);
                         case "resources/templates/list" -> listResourceTemplates(params, cursorScope);
                         case "resources/read" -> readResource(params);
+                        case "resources/subscribe" -> subscribeResource(params, cursorScope);
+                        case "resources/unsubscribe" -> unsubscribeResource(params, cursorScope);
                         case "prompts/list" -> listPrompts(params, cursorScope);
                         case "prompts/get" -> getPrompt(params);
                         default -> throw new MethodNotFound(method);
@@ -266,7 +289,7 @@ final class McpProtocol {
                         "capabilities",
                         linked(
                                 entry("tools", linked(entry("listChanged", false))),
-                                entry("resources", linked(entry("listChanged", false))),
+                                entry("resources", linked(entry("subscribe", true), entry("listChanged", true))),
                                 entry("prompts", linked(entry("listChanged", false))))),
                 entry(
                         "serverInfo",
@@ -339,6 +362,26 @@ final class McpProtocol {
         only(params, "uri", "_meta");
         final String uri = requiredString(params, "uri");
         return linked(entry("contents", resources.read(uri)));
+    }
+
+    private Map<String, Object> subscribeResource(final Map<String, Object> params, final String sessionId) {
+        only(params, "uri", "_meta");
+        final String uri = requiredString(params, "uri");
+        if (!resources.supportsUri(uri)) {
+            throw new McpResourceCatalog.ResourceNotFound(uri);
+        }
+        events.subscribe(sessionId, uri);
+        return Map.of();
+    }
+
+    private Map<String, Object> unsubscribeResource(final Map<String, Object> params, final String sessionId) {
+        only(params, "uri", "_meta");
+        final String uri = requiredString(params, "uri");
+        if (!resources.supportsUri(uri)) {
+            throw new McpResourceCatalog.ResourceNotFound(uri);
+        }
+        events.unsubscribe(sessionId, uri);
+        return Map.of();
     }
 
     private Map<String, Object> listPrompts(final Map<String, Object> params, final String sessionId) {

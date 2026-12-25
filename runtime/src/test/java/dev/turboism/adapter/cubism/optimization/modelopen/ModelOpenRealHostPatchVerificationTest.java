@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.OptimizationTransformers;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.psd.PsdOptimizationTransformer;
@@ -104,7 +105,8 @@ final class ModelOpenRealHostPatchVerificationTest {
                 jars.size() == EXPECTED_TOTAL_JARS,
                 "All 21 Cubism JARs (5.0.00-5.3.05) must exist locally; found " + jars.size());
 
-        final ModelOpenAccelerationTransformer transformer = new ModelOpenAccelerationTransformer();
+        final ModelOpenAccelerationTransformer transformer =
+                OptimizationTransformers.createModelOpenAccelerationTransformer();
         final Path manifestList = tempDir.resolve("patched-targets.txt");
         final List<String> manifestLines = new ArrayList<>();
 
@@ -209,7 +211,8 @@ final class ModelOpenRealHostPatchVerificationTest {
         Assumptions.assumeTrue(!jars.isEmpty(), "Host Cubism JAR absent");
         final Path jarPath = jars.get(jars.size() - 1);
 
-        final ModelOpenAccelerationTransformer transformer = new ModelOpenAccelerationTransformer();
+        final ModelOpenAccelerationTransformer transformer =
+                OptimizationTransformers.createModelOpenAccelerationTransformer();
         try (JarFile jar = new JarFile(jarPath.toFile(), false)) {
             for (final String internalName : List.of(
                     ImageDecodePatcher.IMAGE_RESOURCE,

@@ -16,6 +16,8 @@ final class McpFileGrantSchemas {
             fields.put("allowedExtensions", Map.of("type", "array", "minItems", 1, "maxItems", 8, "items", text(32)));
             fields.put("bundleScoped", booleanSchema());
             required.addAll(List.of("mode", "purpose", "allowedExtensions"));
+        } else if (name.equals(McpFileGrantDomain.STATUS)) {
+            fields.put(McpJobAwait.PARAM, McpJobAwait.schemaProperty());
         }
         return Map.of(
                 "name",

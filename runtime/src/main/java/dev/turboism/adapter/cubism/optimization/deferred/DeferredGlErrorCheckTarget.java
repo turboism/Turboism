@@ -1,8 +1,8 @@
 package dev.turboism.adapter.cubism.optimization.deferred;
 
+import dev.turboism.adapter.cubism.optimization.GlFrameLifecycleOwners;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
-import dev.turboism.adapter.cubism.optimization.uniform.UniformLocationLifecycleTransformer;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.util.List;
@@ -60,7 +60,7 @@ public record DeferredGlErrorCheckTarget(
      * unsupported. Admission follows the uniform-location lifecycle seam: the
      * deferred checkpoint composes with that hook's rewrites, so every reviewed
      * generation whose lifecycle owners are pinned (
-     * {@link UniformLocationLifecycleTransformer#supportedEditorVersion}) is
+     * {@link GlFrameLifecycleOwners#supportedEditorVersion}) is
      * admitted and no other reviewed generation is. The per-artifact
      * {@code ReviewedMethodShape} gates still verify both bodies — plus the
      * probe-derived composed shape when the upstream transform is installed —
@@ -69,12 +69,12 @@ public record DeferredGlErrorCheckTarget(
     public static Optional<DeferredGlErrorCheckTarget> of(final HostArtifactDigest digest) {
         Objects.requireNonNull(digest, "digest");
         return ReviewedHostArtifacts.cubismVersionOf(digest)
-                .filter(UniformLocationLifecycleTransformer::supportedEditorVersion)
+                .filter(GlFrameLifecycleOwners::supportedEditorVersion)
                 .map(version -> new DeferredGlErrorCheckTarget(
                         digest,
                         version,
-                        UniformLocationLifecycleTransformer.Role.ERROR.ownerForVersion(version),
-                        UniformLocationLifecycleTransformer.Role.FRAME.ownerForVersion(version)));
+                        GlFrameLifecycleOwners.errorOwnerForVersion(version),
+                        GlFrameLifecycleOwners.frameOwnerForVersion(version)));
     }
 
     /**

@@ -223,7 +223,7 @@ final class McpHttpServerIntegrationTest {
             assertEquals(200, tools.statusCode());
             final List<Object> toolDefinitions =
                     new ArrayList<>(array(result(tools).get("tools")));
-            assertEquals(167, toolDefinitions.size());
+            assertEquals(169, toolDefinitions.size());
             Object toolCursor = result(tools).get("nextCursor");
             assertNull(toolCursor, "the full catalog must fit one tools/list page");
             while (toolCursor != null) {
@@ -246,7 +246,7 @@ final class McpHttpServerIntegrationTest {
                 toolDefinitions.addAll(array(result(page).get("tools")));
                 toolCursor = result(page).get("nextCursor");
             }
-            assertEquals(167, toolDefinitions.size());
+            assertEquals(169, toolDefinitions.size());
             assertEquals(
                     McpProductionDomainCatalog.READ,
                     object(toolDefinitions.get(0)).get("name"));
@@ -686,8 +686,17 @@ final class McpHttpServerIntegrationTest {
                                     .GET()
                                     .build(),
                             HttpResponse.BodyHandlers.ofByteArray());
-            assertEquals(405, get.statusCode());
-            assertTrue(get.headers().firstValue("Allow").orElse("").contains("POST"));
+            assertEquals(404, get.statusCode());
+
+            final HttpResponse<byte[]> put = HttpClient.newHttpClient()
+                    .send(
+                            HttpRequest.newBuilder(server.endpoint())
+                                    .PUT(HttpRequest.BodyPublishers.noBody())
+                                    .build(),
+                            HttpResponse.BodyHandlers.ofByteArray());
+            assertEquals(405, put.statusCode());
+            final String allow = put.headers().firstValue("Allow").orElse("");
+            assertTrue(allow.contains("GET") && allow.contains("POST") && allow.contains("DELETE"));
 
             final HttpResponse<byte[]> initialize = request(
                     server.endpoint(),
@@ -2840,7 +2849,7 @@ final class McpHttpServerIntegrationTest {
                                 .fallback(dev.turboism.sdk.plugin.PluginServices.of((PluginContext) proxy))
                                 .build();
                     case "cubism" -> reads.cubism;
-                    case "eventBus" -> McpHttpServer.Dependencies.noOpEventBus();
+                    case "eventBus" -> McpHttpServer.Dependencies.noopEventBus();
                     case "diagnostics" -> McpHttpServer.Dependencies.emptyDiagnostics();
                     case "userFiles" -> dev.turboism.sdk.ui.UserFileAccessService.unavailable();
                     case "uiScheduler" -> immediateUi();

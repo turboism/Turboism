@@ -16,7 +16,9 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -123,6 +125,14 @@ public final class RuntimeConfigRepository {
     }
 
     /**
+     * @return whether {@code safeMode} is persisted as {@code true} in {@code config.json}
+     * @throws IllegalStateException under the same conditions as {@link #read()}
+     */
+    public boolean safeMode() {
+        return read().path(RuntimeConfigKeys.SAFE_MODE).asBoolean(false);
+    }
+
+    /**
      * Adds or removes a plugin ID from the persisted disable list, rewriting the list in sorted
      * order so the file stays stable across edits. Enabling a plugin that was never disabled and
      * disabling one already disabled are both no-op writes rather than errors.
@@ -139,6 +149,35 @@ public final class RuntimeConfigRepository {
             root.path(RuntimeConfigKeys.DISABLED_PLUGINS).forEach(value -> ids.add(value.textValue()));
             if (enabled) ids.remove(pluginId);
             else ids.add(pluginId);
+            final ArrayNode values = root.putArray(RuntimeConfigKeys.DISABLED_PLUGINS);
+            ids.stream().sorted().forEach(values::add);
+            return root;
+        });
+    }
+
+    /**
+     * Adds all specified plugin IDs to the persisted disable list in a single atomic config update,
+     * preserving sorted order and rejecting any invalid ID before writing.
+     *
+     * @param pluginIds dotted lowercase plugin IDs to disable
+     * @throws NullPointerException if {@code pluginIds} is null
+     * @throws IllegalArgumentException if any plugin ID is null or malformed
+     * @throws IllegalStateException if the resulting document fails validation or cannot be written
+     */
+    public void disablePlugins(final Collection<String> pluginIds) {
+        Objects.requireNonNull(pluginIds, "pluginIds");
+        final Set<String> validated = new LinkedHashSet<>();
+        for (final String pluginId : pluginIds) {
+            requirePluginId(pluginId);
+            validated.add(pluginId);
+        }
+        if (validated.isEmpty()) {
+            return;
+        }
+        update(root -> {
+            final Set<String> ids = new HashSet<>();
+            root.path(RuntimeConfigKeys.DISABLED_PLUGINS).forEach(value -> ids.add(value.textValue()));
+            ids.addAll(validated);
             final ArrayNode values = root.putArray(RuntimeConfigKeys.DISABLED_PLUGINS);
             ids.stream().sorted().forEach(values::add);
             return root;

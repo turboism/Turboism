@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.drag;
 
+import dev.turboism.adapter.cubism.optimization.OptimizationRuntimeSignals;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.awt.AWTEvent;
@@ -217,6 +218,10 @@ public final class EditDragResponsivenessBridge implements AutoCloseable {
         this.eventQueueSupplier = Objects.requireNonNull(eventQueueSupplier, "eventQueueSupplier");
         this.clockNanos = Objects.requireNonNull(clockNanos, "clockNanos");
         this.dispatchThreadCheck = Objects.requireNonNull(dispatchThreadCheck, "dispatchThreadCheck");
+    }
+
+    static {
+        OptimizationRuntimeSignals.registerCanvasDraggingSupplier(EditDragResponsivenessBridge::isAnyCanvasDragging);
     }
 
     /** Returns whether any active bridge currently tracks an open canvas drag session. */
