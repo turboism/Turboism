@@ -2,6 +2,7 @@ package dev.turboism.keybinding;
 
 import dev.turboism.core.io.DurableFile;
 import dev.turboism.core.io.WriteOptions;
+import dev.turboism.internal.core.KeybindingService;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -26,7 +27,7 @@ import java.util.TreeMap;
  */
 final class KeybindingStore {
 
-    static final long MAX_BYTES = 256L * 1024L;
+    static final long MAX_BYTES = KeybindingService.MAX_PROFILE_BYTES;
     private static final String VERSION_KEY = "version";
     private static final String PLUGIN_BIND = "bind.plugin.";
     private static final String NATIVE_BIND = "bind.native.";
@@ -193,15 +194,20 @@ final class KeybindingStore {
         return value.trim();
     }
 
-    private static String decodePluginKey(final String encoded) {
+    static String decodePluginKey(final String encoded) {
         final int split = encoded.indexOf('/');
         if (split < 0) {
             throw new IllegalArgumentException("malformed plugin binding key: " + encoded);
         }
-        return decodeSegment(encoded.substring(0, split)) + '\0' + decodeSegment(encoded.substring(split + 1));
+        final String pluginId = decodeSegment(encoded.substring(0, split));
+        final String actionId = decodeSegment(encoded.substring(split + 1));
+        if (pluginId.isBlank() || actionId.isBlank()) {
+            throw new IllegalArgumentException("malformed plugin binding key: " + encoded);
+        }
+        return pluginId + '\0' + actionId;
     }
 
-    private static String encodePluginKey(final String key) {
+    static String encodePluginKey(final String key) {
         final int split = key.indexOf('\0');
         if (split < 0) {
             throw new IllegalArgumentException("malformed plugin row key: " + key);
