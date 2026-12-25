@@ -1179,6 +1179,250 @@ class CommitMessageRuleTest(unittest.TestCase):
         self.assertEqual(out.returncode, 1, out.stdout + out.stderr)
         self.assertIn(tip + ": " + crh.ASSISTANT_COAUTHOR_RULE, out.stdout)
 
+    def test_commit_headers_reject_ai_author_committer_and_vendor_domains(self):
+        # AI Author only
+        header_author = (
+            "tree " + "1" * 40 + "\n"
+            "author Mistral Vibe <vibe@mistral.ai> 1735000000 +0000\n"
+            "committer Jane Doe <jane@example.com> 1735000000 +0000\n"
+        )
+        self.assertEqual(crh.scan_commit_headers(header_author), [crh.ASSISTANT_AUTHOR_RULE])
+
+        # AI Committer only
+        header_committer = (
+            "tree " + "1" * 40 + "\n"
+            "author Jane Doe <jane@example.com> 1735000000 +0000\n"
+            "committer Mistral Vibe <vibe@mistral.ai> 1735000000 +0000\n"
+        )
+        self.assertEqual(crh.scan_commit_headers(header_committer), [crh.ASSISTANT_COMMITTER_RULE])
+
+        # Both AI Author and AI Committer
+        header_both = (
+            "tree " + "1" * 40 + "\n"
+            "author Mistral Vibe <vibe@mistral.ai> 1735000000 +0000\n"
+            "committer Claude <noreply@anthropic.com> 1735000000 +0000\n"
+        )
+        self.assertEqual(
+            crh.scan_commit_headers(header_both),
+            [crh.ASSISTANT_AUTHOR_RULE, crh.ASSISTANT_COMMITTER_RULE],
+        )
+
+        # Email-only vendor domain match (neutral name, vendor domain & subdomain)
+        for domain in crh.ASSISTANT_COAUTHOR_DOMAINS:
+            for email in (f"noreply@{domain}", f"bot@sub.{domain}"):
+                header_domain = (
+                    "tree " + "1" * 40 + "\n"
+                    f"author Anonymous Contributor <{email}> 1735000000 +0000\n"
+                    "committer Jane Doe <jane@example.com> 1735000000 +0000\n"
+                )
+                self.assertEqual(
+                    crh.scan_commit_headers(header_domain),
+                    [crh.ASSISTANT_AUTHOR_RULE],
+                    email,
+                )
+
+    def test_commit_headers_allow_humans_and_all_five_accepted_bots(self):
+        allowed = (
+            ("RainTrap341", "raintrap341@gmail.com"),
+            ("雨困", "raintrap341@gmail.com"),
+            ("Jane Campbell", "jcampbell@example.com"),
+            ("Alex Champion", "achampion@example.com"),
+            ("Sam Vibes", "svibes@example.com"),
+            (
+                "google-labs-stitch[bot]",
+                "315546542+google-labs-stitch[bot]@users.noreply.github.com",
+            ),
+            ("github-actions[bot]", "41898282+github-actions[bot]@users.noreply.github.com"),
+            (
+                "turboism-plugin-directory[bot]",
+                "356926499+turboism-plugin-directory[bot]@users.noreply.github.com",
+            ),
+            ("turboism[bot]", "123456+turboism[bot]@users.noreply.github.com"),
+            ("turboism-agent", "agent@turboism.dev"),
+            ("Turboism Agent", "agent@turboism.dev"),
+        )
+        for name, email in allowed:
+            header = (
+                "tree " + "1" * 40 + "\n"
+                f"author {name} <{email}> 1735000000 +0000\n"
+                f"committer {name} <{email}> 1735000000 +0000\n"
+            )
+            self.assertEqual(crh.scan_commit_headers(header), [], f"{name} <{email}>")
+
+    def test_outgoing_and_all_reject_ai_author_and_committer_without_trailer(self):
+        repo = fresh_repo(tempfile.mkdtemp(prefix="crh-ai-ident-"))
+        (Path(repo) / "ok.txt").write_text("fine\n", encoding="utf-8")
+        base = commit_all(repo, "chore: clean base")
+
+        # Commit 1: Mistral Vibe as both Author and Committer, no Co-authored-by trailer.
+        (Path(repo) / "vibe.txt").write_text("vibe\n", encoding="utf-8")
+        run_git(repo, "add", "vibe.txt")
+        vibe_env = dict(
+            os.environ,
+            GIT_AUTHOR_NAME="Mistral Vibe",
+            GIT_AUTHOR_EMAIL="vibe@mistral.ai",
+            GIT_COMMITTER_NAME="Mistral Vibe",
+            GIT_COMMITTER_EMAIL="vibe@mistral.ai",
+        )
+        subprocess.run(
+            GIT + ["commit", "-q", "-m", "fix: clean subject without trailer"],
+            cwd=repo,
+            env=vibe_env,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        vibe_sha = run_git(repo, "rev-parse", "HEAD").stdout.strip()
+
+        # Commit 2: Human author, AI committer (vendor domain only).
+        (Path(repo) / "committer.txt").write_text("c\n", encoding="utf-8")
+        run_git(repo, "add", "committer.txt")
+        committer_env = dict(
+            os.environ,
+            GIT_AUTHOR_NAME="Jane Doe",
+            GIT_AUTHOR_EMAIL="jane@example.com",
+            GIT_COMMITTER_NAME="Anonymous",
+            GIT_COMMITTER_EMAIL="noreply@anthropic.com",
+        )
+        subprocess.run(
+            GIT + ["commit", "-q", "-m", "fix: human author with AI committer"],
+            cwd=repo,
+            env=committer_env,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        committer_sha = run_git(repo, "rev-parse", "HEAD").stdout.strip()
+
+        for mode_args in (["--outgoing", base + ".." + committer_sha], ["--all"]):
+            out = run_checker(repo, *mode_args)
+            self.assertEqual(out.returncode, 1, f"{mode_args}: {out.stdout}{out.stderr}")
+            self.assertIn(f"{vibe_sha}: {crh.ASSISTANT_AUTHOR_RULE}", out.stdout)
+            self.assertIn(f"{vibe_sha}: {crh.ASSISTANT_COMMITTER_RULE}", out.stdout)
+            self.assertIn(f"{committer_sha}: {crh.ASSISTANT_COMMITTER_RULE}", out.stdout)
+            self.assertNotIn(f"{committer_sha}: {crh.ASSISTANT_AUTHOR_RULE}", out.stdout)
+            # Never leak names, emails, or commit message bodies.
+            combined = out.stdout + out.stderr
+            self.assertNotIn("Mistral Vibe", combined)
+            self.assertNotIn("vibe@mistral.ai", combined)
+            self.assertNotIn("noreply@anthropic.com", combined)
+            self.assertNotIn("clean subject without trailer", combined)
+
+    def test_commit_msg_mode_blocks_ai_author_committer_even_with_strip_coauthor(self):
+        repo = fresh_repo(tempfile.mkdtemp(prefix="crh-cm-ident-"))
+        msg_file = Path(repo) / "COMMIT_EDITMSG"
+        msg_file.write_text(
+            "fix: clean subject\n\nCo-authored-by: Claude <noreply@anthropic.com>\n",
+            encoding="utf-8",
+        )
+        ai_env = dict(
+            os.environ,
+            GIT_AUTHOR_NAME="Mistral Vibe",
+            GIT_AUTHOR_EMAIL="vibe@mistral.ai",
+            GIT_COMMITTER_NAME="Jane Doe",
+            GIT_COMMITTER_EMAIL="jane@example.com",
+        )
+        out = subprocess.run(
+            CHECKER + ["-C", repo, "--commit-msg", str(msg_file), "--strip-coauthor"],
+            cwd=repo,
+            env=ai_env,
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(out.returncode, 1, out.stdout + out.stderr)
+        self.assertIn(crh.ASSISTANT_AUTHOR_RULE, out.stdout)
+        self.assertNotIn(crh.ASSISTANT_COMMITTER_RULE, out.stdout)
+        self.assertNotIn(crh.ASSISTANT_COAUTHOR_RULE, out.stdout)
+        self.assertNotIn("Mistral Vibe", out.stdout + out.stderr)
+        self.assertNotIn("vibe@mistral.ai", out.stdout + out.stderr)
+        self.assertIn("user.name", out.stderr)
+
+        # AI Committer only, no trailer.
+        msg_file.write_text("fix: clean subject\n", encoding="utf-8")
+        committer_env = dict(
+            os.environ,
+            GIT_AUTHOR_NAME="Jane Doe",
+            GIT_AUTHOR_EMAIL="jane@example.com",
+            GIT_COMMITTER_NAME="Mistral Vibe",
+            GIT_COMMITTER_EMAIL="vibe@mistral.ai",
+        )
+        out_c = subprocess.run(
+            CHECKER + ["-C", repo, "--commit-msg", str(msg_file)],
+            cwd=repo,
+            env=committer_env,
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(out_c.returncode, 1, out_c.stdout + out_c.stderr)
+        self.assertIn(crh.ASSISTANT_COMMITTER_RULE, out_c.stdout)
+        self.assertNotIn(crh.ASSISTANT_AUTHOR_RULE, out_c.stdout)
+
+        # All 5 accepted bots pass as both Author and Committer.
+        for name, email in (
+            (
+                "google-labs-stitch[bot]",
+                "315546542+google-labs-stitch[bot]@users.noreply.github.com",
+            ),
+            ("github-actions[bot]", "41898282+github-actions[bot]@users.noreply.github.com"),
+            (
+                "turboism-plugin-directory[bot]",
+                "356926499+turboism-plugin-directory[bot]@users.noreply.github.com",
+            ),
+            ("turboism[bot]", "123456+turboism[bot]@users.noreply.github.com"),
+            ("turboism-agent", "agent@turboism.dev"),
+        ):
+            bot_env = dict(
+                os.environ,
+                GIT_AUTHOR_NAME=name,
+                GIT_AUTHOR_EMAIL=email,
+                GIT_COMMITTER_NAME=name,
+                GIT_COMMITTER_EMAIL=email,
+            )
+            out_bot = subprocess.run(
+                CHECKER + ["-C", repo, "--commit-msg", str(msg_file)],
+                cwd=repo,
+                env=bot_env,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(out_bot.returncode, 0, f"{name}: {out_bot.stdout}{out_bot.stderr}")
+
+    def test_installed_commit_msg_hook_blocks_ai_author_even_when_stripping(self):
+        repo = fresh_repo(tempfile.mkdtemp(prefix="crh-e2e-ai-author-"))
+        scripts_dir = Path(repo) / "scripts"
+        scripts_dir.mkdir(parents=True)
+        os.symlink(crh.__file__, scripts_dir / "check_remote_hygiene.py")
+        packaging_dir = Path(repo) / "packaging"
+        packaging_dir.mkdir(parents=True)
+        os.symlink(
+            str(crh.FORBIDDEN_CUBISM_JAR_LIST),
+            packaging_dir / "forbidden-cubism-jars.txt",
+        )
+        out = run_checker(repo, "--install-hooks")
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+
+        (Path(repo) / "x.txt").write_text("hello\n", encoding="utf-8")
+        run_git(repo, "add", "x.txt")
+
+        vibe_strip_env = dict(
+            os.environ,
+            TURBOISM_STRIP_COAUTHOR="1",
+            GIT_AUTHOR_NAME="Mistral Vibe",
+            GIT_AUTHOR_EMAIL="vibe@mistral.ai",
+            GIT_COMMITTER_NAME="Mistral Vibe",
+            GIT_COMMITTER_EMAIL="vibe@mistral.ai",
+        )
+        blocked = subprocess.run(
+            GIT + ["commit", "-q", "-m", "feat: clean message with AI author"],
+            cwd=repo,
+            env=vibe_strip_env,
+            capture_output=True,
+            text=True,
+        )
+        self.assertNotEqual(blocked.returncode, 0)
+        self.assertIn(crh.ASSISTANT_AUTHOR_RULE, blocked.stdout + blocked.stderr)
+        self.assertIn(crh.ASSISTANT_COMMITTER_RULE, blocked.stdout + blocked.stderr)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
