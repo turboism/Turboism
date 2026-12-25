@@ -26,11 +26,12 @@ import org.junit.jupiter.api.Test;
 class HostClassCatalogSnapshotTest {
 
     /**
-     * Exact SHA-256 of the sorted JSON serialization of all 56 target-classes tables across
-     * all reviewed Cubism versions captured prior to symbolic catalog migration.
+     * Exact SHA-256 of the sorted JSON serialization of all 58 snapshot-covered target-classes
+     * tables (57 pre-migration tables + {@code motionsync-presets-ow}) across all reviewed Cubism
+     * versions.
      */
     private static final String PRE_MIGRATION_SNAPSHOT_SHA256 =
-            "3a4f4e398341da70362240bb780e4b3d5e99de11a2108ec24c5066b4c7942408";
+            "b4d8e3ddb6dbc71962f92f1595e02ac07e39895b4ea6f066390e3d353251675d";
 
     private static final Path TARGET_CLASSES_DIR =
             Path.of("src/main/resources/dev/turboism/adapter/cubism/target-classes");
@@ -57,7 +58,7 @@ class HostClassCatalogSnapshotTest {
             final Map<String, List<String>> loaded = ReviewedResourceTable.load(name);
             assertSame(loaded, ReviewedResourceTable.load(name), "Table must be cached: " + name);
             assertThrows(UnsupportedOperationException.class, () -> loaded.put("x", List.of()));
-            if (!"host-conflict-polygons".equals(name) && !"motionsync-presets-ow".equals(name)) {
+            if (!"host-conflict-polygons".equals(name)) {
                 final Map<String, List<String>> sortedVersions = new TreeMap<>(loaded);
                 resolved.put(name, sortedVersions);
             }

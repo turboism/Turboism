@@ -36,9 +36,15 @@ final class WorkspaceReflectionEngine {
             WorkspaceControlAliases.DEFAULT_LAYOUT);
 
     private final VerifiedMemberResolver resolver;
+    private final Runnable onFailure;
 
     WorkspaceReflectionEngine(final VerifiedMemberResolver resolver) {
+        this(resolver, () -> {});
+    }
+
+    WorkspaceReflectionEngine(final VerifiedMemberResolver resolver, final Runnable onFailure) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
+        this.onFailure = Objects.requireNonNull(onFailure, "onFailure");
     }
 
     WorkspaceStatus readStatus() {
@@ -52,6 +58,7 @@ final class WorkspaceReflectionEngine {
                     state.available.stream().map(value -> value.info).toList(),
                     Optional.empty());
         } catch (RuntimeException ignored) {
+            onFailure.run();
             return unavailable("workspace.mapping.failed");
         }
     }
@@ -75,6 +82,7 @@ final class WorkspaceReflectionEngine {
                     ? WorkspaceOperationResult.Outcome.CHANGED
                     : WorkspaceOperationResult.Outcome.FAILED;
         } catch (RuntimeException ignored) {
+            onFailure.run();
             return WorkspaceOperationResult.Outcome.FAILED;
         }
     }
@@ -117,6 +125,7 @@ final class WorkspaceReflectionEngine {
                     ? WorkspaceOperationResult.Outcome.CHANGED
                     : WorkspaceOperationResult.Outcome.FAILED;
         } catch (RuntimeException ignored) {
+            onFailure.run();
             return WorkspaceOperationResult.Outcome.FAILED;
         }
     }
