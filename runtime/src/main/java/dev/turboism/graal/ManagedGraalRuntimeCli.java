@@ -8,13 +8,16 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.Objects;
-import java.util.concurrent.TimeUnit;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.ExecutionException;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.Supplier;
 
 /** Installer bridge for the pinned Turboism-managed GraalVM runtime. */
 public final class ManagedGraalRuntimeCli {
 
     private static final String INSTALL = "install";
-    private static final long POLL_MILLIS = 250L;
 
     private ManagedGraalRuntimeCli() {}
 
@@ -62,19 +65,7 @@ public final class ManagedGraalRuntimeCli {
             final ManagedGraalRuntimeService.Operation operation = service.install();
             final Thread cancelReader = cancelReader(input, operation);
             cancelReader.start();
-            ManagedGraalRuntimeService.Status last = null;
-            while (!operation.completion().toCompletableFuture().isDone()) {
-                final ManagedGraalRuntimeService.Status current = operation.status();
-                if (!sameProgress(last, current)) {
-                    output.println(progress(current));
-                    last = current;
-                }
-                // ast-grep-ignore: no-sleep-polling-loop (CLI subprocess progress output wait)
-                TimeUnit.MILLISECONDS.sleep(POLL_MILLIS);
-            }
-            final ManagedGraalRuntimeService.Status terminal =
-                    operation.completion().toCompletableFuture().get();
-            if (!sameProgress(last, terminal)) output.println(progress(terminal));
+            final ManagedGraalRuntimeService.Status terminal = await(operation, output);
             if (terminalExitCode(terminal) == 0) {
                 output.println("GRAAL_RUNTIME_READY "
                         + terminal.javaExecutable()
@@ -95,6 +86,52 @@ public final class ManagedGraalRuntimeCli {
                     + bounded(Objects.toString(
                             failure.getMessage(), failure.getClass().getSimpleName())));
             return 1;
+        }
+    }
+
+    static ManagedGraalRuntimeService.Status await(
+            final ManagedGraalRuntimeService.Operation operation, final PrintStream output)
+            throws InterruptedException, ExecutionException {
+        Objects.requireNonNull(operation, "operation");
+        return await(operation::status, operation::onStatus, operation.completion(), output);
+    }
+
+    static ManagedGraalRuntimeService.Status await(
+            final Supplier<ManagedGraalRuntimeService.Status> currentStatus,
+            final Function<Consumer<ManagedGraalRuntimeService.Status>, Runnable> onStatus,
+            final CompletionStage<ManagedGraalRuntimeService.Status> completion,
+            final PrintStream output)
+            throws InterruptedException, ExecutionException {
+        Objects.requireNonNull(currentStatus, "currentStatus");
+        Objects.requireNonNull(onStatus, "onStatus");
+        Objects.requireNonNull(completion, "completion");
+        Objects.requireNonNull(output, "output");
+        final Object progressLock = new Object();
+        final ManagedGraalRuntimeService.Status[] last = new ManagedGraalRuntimeService.Status[1];
+        final Consumer<ManagedGraalRuntimeService.Status> emit = status -> {
+            if (status == null) {
+                return;
+            }
+            synchronized (progressLock) {
+                if (!sameProgress(last[0], status)) {
+                    output.println(progress(status));
+                    last[0] = status;
+                }
+            }
+        };
+        final Runnable detach = onStatus.apply(emit);
+        try {
+            synchronized (progressLock) {
+                if (last[0] == null) {
+                    emit.accept(currentStatus.get());
+                }
+            }
+            final ManagedGraalRuntimeService.Status terminal =
+                    completion.toCompletableFuture().get();
+            emit.accept(terminal);
+            return terminal;
+        } finally {
+            detach.run();
         }
     }
 

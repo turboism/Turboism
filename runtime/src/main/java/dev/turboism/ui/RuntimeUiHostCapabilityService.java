@@ -3,6 +3,7 @@ package dev.turboism.ui;
 import dev.turboism.diagnostics.AdapterResult;
 import dev.turboism.diagnostics.SafeModeDiagnostic;
 import dev.turboism.internal.Requirements;
+import dev.turboism.mapping.verification.ReviewedResourceTable;
 import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.permission.PermissionIds;
@@ -44,10 +45,19 @@ import dev.turboism.ui.panel.RuntimeEmbeddedPanelActivationCoordinator;
 import dev.turboism.ui.surface.BoundedKeyedStore;
 import dev.turboism.ui.surface.StatusToolbarAdapter;
 import dev.turboism.ui.surface.UiSurfaceAdapter;
+import java.awt.AWTEvent;
+import java.awt.Component;
+import java.awt.EventQueue;
+import java.awt.GraphicsEnvironment;
+import java.awt.Toolkit;
+import java.awt.event.AWTEventListener;
+import java.awt.event.ContainerEvent;
+import java.awt.event.WindowEvent;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Runtime implementation of SDK UI host services.
@@ -85,6 +95,15 @@ public final class RuntimeUiHostCapabilityService implements UiHostCapabilitySer
     private final String pluginId;
     private final UiHostStateSource stateSource;
     private final DisposableScope disposableScope;
+    private static final String UI_HOST_READINESS_TABLE = "ui-host-readiness";
+    private static final String OPENGL_VIEWPORT_CLASS =
+            ReviewedResourceTable.baselineValue(UI_HOST_READINESS_TABLE, "openGlViewportClass");
+    private static final String GL_WRAPPER_CLASS =
+            ReviewedResourceTable.baselineValue(UI_HOST_READINESS_TABLE, "glWrapperClass");
+    private static final String MENU_BAR_CLASS =
+            ReviewedResourceTable.baselineValue(UI_HOST_READINESS_TABLE, "menuBarClass");
+    private static final String MAIN_FRAME_CLASS =
+            ReviewedResourceTable.baselineValue(UI_HOST_READINESS_TABLE, "mainFrameClass");
     private static final int MAX_TRANSIENT_ENTRIES = 64;
     private static final PluginLogger NOOP_LOGGER = new PluginLogger() {
         @Override
@@ -798,6 +817,93 @@ public final class RuntimeUiHostCapabilityService implements UiHostCapabilitySer
         final PaletteFilterRegistry.PaletteFilterContribution resolved = resolvePaletteFilterPlaceholder(contribution);
         return authoritativeRegistration(
                 EditorUiFamily.PALETTE_FILTER, resolved.contributionId(), resolved.order(), resolved, paletteFilters);
+    }
+
+    @Override
+    public Registration onUiHostReady(final Runnable listener) {
+        Objects.requireNonNull(listener, "listener");
+        final AtomicBoolean closed = new AtomicBoolean();
+        final AtomicBoolean awtNotifyQueued = new AtomicBoolean();
+        final Runnable notifyReady = () -> {
+            if (closed.get() || disposableScope.isSealed()) {
+                return;
+            }
+            callbackDispatcher.dispatch("ui.host.ready", () -> {
+                if (!closed.get() && !disposableScope.isSealed()) {
+                    listener.run();
+                }
+            });
+        };
+        final AWTEventListener awtListener;
+        if (!GraphicsEnvironment.isHeadless()) {
+            awtListener = event -> {
+                if (closed.get() || disposableScope.isSealed()) {
+                    return;
+                }
+                if (isHostReadinessSurfaceEvent(event) && awtNotifyQueued.compareAndSet(false, true)) {
+                    EventQueue.invokeLater(() -> {
+                        awtNotifyQueued.set(false);
+                        notifyReady.run();
+                    });
+                }
+            };
+            Toolkit.getDefaultToolkit()
+                    .addAWTEventListener(awtListener, AWTEvent.CONTAINER_EVENT_MASK | AWTEvent.WINDOW_EVENT_MASK);
+        } else {
+            awtListener = null;
+        }
+        final Registration lifecycleRegistration;
+        try {
+            lifecycleRegistration = contributionAuthority.subscribeHostLifecycle(snapshot -> {
+                if (snapshot.isReady(EditorUiFamily.PANEL) && snapshot.isReady(EditorUiFamily.MENU)) {
+                    notifyReady.run();
+                }
+            });
+        } catch (RuntimeException | Error failure) {
+            if (awtListener != null) {
+                Toolkit.getDefaultToolkit().removeAWTEventListener(awtListener);
+            }
+            throw failure;
+        }
+        final Registration registration = () -> {
+            if (!closed.compareAndSet(false, true)) {
+                return;
+            }
+            if (awtListener != null) {
+                Toolkit.getDefaultToolkit().removeAWTEventListener(awtListener);
+            }
+            lifecycleRegistration.close();
+        };
+        disposableScope.register(registration);
+        return registration;
+    }
+
+    private static boolean isHostReadinessSurfaceEvent(final AWTEvent event) {
+        if (event instanceof ContainerEvent containerEvent
+                && containerEvent.getID() == ContainerEvent.COMPONENT_ADDED) {
+            final Component child = containerEvent.getChild();
+            return isReadinessComponent(child);
+        }
+        if (event instanceof WindowEvent windowEvent && windowEvent.getID() == WindowEvent.WINDOW_OPENED) {
+            return isReadinessComponent(windowEvent.getWindow());
+        }
+        return false;
+    }
+
+    private static boolean isReadinessComponent(final Component component) {
+        if (component == null) {
+            return false;
+        }
+        for (Class<?> type = component.getClass(); type != null; type = type.getSuperclass()) {
+            final String name = type.getName();
+            if (OPENGL_VIEWPORT_CLASS.equals(name)
+                    || GL_WRAPPER_CLASS.equals(name)
+                    || MENU_BAR_CLASS.equals(name)
+                    || MAIN_FRAME_CLASS.equals(name)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

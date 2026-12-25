@@ -4,7 +4,6 @@ import dev.turboism.adapter.cubism.edit.EditSessionDialogPrimitives.InvisibleMod
 import dev.turboism.adapter.cubism.edit.EditSessionDialogPrimitives.StatusDialog;
 import dev.turboism.adapter.cubism.edit.EditSessionDialogPrimitives.TimerHandle;
 import java.util.Objects;
-import java.util.function.LongSupplier;
 
 /**
  * The {@link EditSessionUiLock} that ports the official editing UI lock
@@ -17,10 +16,9 @@ import java.util.function.LongSupplier;
  *   ({@code a.d.a(CECompletePack,true)}),</li>
  *   <li><b>silent sessions only:</b> an invisible {@code APPLICATION_MODAL} dialog (the official
  *   {@code 300x200} "Invisible Modal Dialog", opacity 0) is shown immediately as a startup input
- *   pulse — {@code a.e$a.a(Window,int)} arms a repeating {@code Timer(100ms)} before
- *   {@code setVisible(true)} and hides the dialog once {@code elapsed >= timeoutMs} or the
- *   session flag {@code e.f()} clears. Only after the pulse ends does the visible status dialog
- *   appear ({@code if (e.f()) e.a(V)}),</li>
+ *   pulse — a single {@link #SILENT_PULSE_TIMEOUT_MS} deadline callback hides and disposes the
+ *   invisible modal once the timeout elapses while the session is still active, then reveals the
+ *   visible status dialog; {@link #disengage} cancels the deadline immediately,</li>
  *   <li><b>non-silent sessions:</b> no invisible modal is created; the status dialog shows
  *   immediately ({@code e.a(V)}),</li>
  *   <li>the status dialog carries the log area, progress bar, and cancel control; the silent
@@ -28,17 +26,10 @@ import java.util.function.LongSupplier;
  * </ul>
  *
  * <p>All behavior runs through {@link EditSessionDialogPrimitives}, so tests exercise this
- * orchestration with fake primitives instead of real Swing dialogs. Timer callbacks are guarded:
+ * orchestration with fake primitives instead of real Swing dialogs. Deadline callbacks are guarded:
  * a late firing after {@link #disengage} must never resurrect a disposed dialog.</p>
  */
 public final class EditSessionDialogLock implements EditSessionUiLock {
-
-    /**
-     * Official poll period of the invisible-modal pulse: {@code new Timer(100, tick)} inside
-     * {@code a.e$a.a(Window,int)} checks every 100ms whether the silent timeout elapsed or the
-     * session flag cleared.
-     */
-    public static final int MODAL_PULSE_POLL_MS = 100;
 
     /**
      * Official silent timeout passed to {@code a.e$a.a(Window,int)}: the invisible modal holds
@@ -48,25 +39,15 @@ public final class EditSessionDialogLock implements EditSessionUiLock {
 
     private final EditSessionDialogPrimitives primitives;
     private final EditSessionUiLockContext context;
-    private final LongSupplier millis;
 
     private boolean engaged;
     private InvisibleModal modal;
     private StatusDialog status;
-    private TimerHandle pulseTimer;
-    private long modalShownAtMs;
+    private TimerHandle pulseDeadline;
 
     public EditSessionDialogLock(final EditSessionDialogPrimitives primitives, final EditSessionUiLockContext context) {
-        this(primitives, context, System::currentTimeMillis);
-    }
-
-    EditSessionDialogLock(
-            final EditSessionDialogPrimitives primitives,
-            final EditSessionUiLockContext context,
-            final LongSupplier millis) {
         this.primitives = Objects.requireNonNull(primitives, "primitives");
         this.context = Objects.requireNonNull(context, "context");
-        this.millis = Objects.requireNonNull(millis, "millis");
     }
 
     @Override
@@ -83,10 +64,16 @@ public final class EditSessionDialogLock implements EditSessionUiLock {
         }
         // Silent session — official a.e$a.a(window, 10000): the invisible modal is shown at
         // once and holds the input block for up to the 10s pulse timeout; the status dialog
-        // is only revealed when the pulse ends while the session is still active.
+        // is only revealed when the single deadline fires while the session is still active.
         modal = primitives.createInvisibleModal(context);
-        modalShownAtMs = millis.getAsLong();
-        armPulse();
+        pulseDeadline = primitives.timer(SILENT_PULSE_TIMEOUT_MS, () -> {
+            synchronized (this) {
+                if (!engaged || modal == null) {
+                    return;
+                }
+                endPulse();
+            }
+        });
         modal.show();
     }
 
@@ -110,9 +97,9 @@ public final class EditSessionDialogLock implements EditSessionUiLock {
             return;
         }
         engaged = false;
-        if (pulseTimer != null) {
-            pulseTimer.cancel();
-            pulseTimer = null;
+        if (pulseDeadline != null) {
+            pulseDeadline.cancel();
+            pulseDeadline = null;
         }
         if (status != null) {
             status.dispose();
@@ -125,30 +112,14 @@ public final class EditSessionDialogLock implements EditSessionUiLock {
         context.mainWindow().ifPresent(window -> primitives.setWindowEnabled(window, true));
     }
 
-    /** Re-arms the official 100ms pulse check until the silent timeout has elapsed. */
-    private void armPulse() {
-        pulseTimer = primitives.timer(MODAL_PULSE_POLL_MS, () -> {
-            synchronized (this) {
-                if (!engaged || modal == null) {
-                    return;
-                }
-                if (millis.getAsLong() - modalShownAtMs < SILENT_PULSE_TIMEOUT_MS) {
-                    armPulse();
-                    return;
-                }
-                endPulse();
-            }
-        });
-    }
-
     /**
-     * Ends the silent input pulse — the official {@code elapsed >= timeoutMs} tick: hides and
-     * disposes the invisible modal, then reveals the status dialog while the session is active.
+     * Ends the silent input pulse once the 10s deadline fires: hides and disposes the invisible
+     * modal, then reveals the status dialog while the session is active.
      */
     private void endPulse() {
         final InvisibleModal pulse = modal;
         modal = null;
-        pulseTimer = null;
+        pulseDeadline = null;
         pulse.hide();
         pulse.dispose();
         if (engaged && status != null) {

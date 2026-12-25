@@ -187,6 +187,19 @@ public final class EditorUiContributionAuthority implements AutoCloseable {
         }
     }
 
+    /**
+     * Subscribes to the underlying {@link EditorUiHostLifecycle} so UI capability services can
+     * notify plugins when required host UI families (such as {@link EditorUiFamily#PANEL} and
+     * {@link EditorUiFamily#MENU}) become ready.
+     *
+     * @param listener consumer receiving the current snapshot and subsequent transitions
+     * @return a registration whose {@code close()} unsubscribes the listener
+     */
+    public Registration subscribeHostLifecycle(final java.util.function.Consumer<EditorUiHostSnapshot> listener) {
+        Objects.requireNonNull(listener, "listener");
+        return hostLifecycle.subscribe(listener);
+    }
+
     @Override
     public void close() {
         final List<Registration> registrations;

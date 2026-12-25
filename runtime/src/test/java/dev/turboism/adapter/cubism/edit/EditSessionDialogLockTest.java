@@ -12,22 +12,20 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.Test;
 
 /**
  * Drives {@link EditSessionDialogLock} through fake {@link EditSessionDialogPrimitives} — no real
- * Swing dialog or timer is ever created, and the pulse clock is injected so the official
- * 100ms-poll / 10000ms-timeout cadence is exercised deterministically.
+ * Swing dialog or timer is ever created, so the single 10000ms silent-pulse deadline and
+ * disengagement cancellation are exercised deterministically.
  */
 final class EditSessionDialogLockTest {
 
     @Test
     void nonSilentEngageShowsTheStatusDialogImmediatelyWithoutAModal() {
         final Primitives primitives = new Primitives();
-        final AtomicLong now = new AtomicLong();
         final EditSessionDialogLock lock = new EditSessionDialogLock(
-                primitives, new EditSessionUiLockContext(Optional.of(new Object()), () -> {}), now::get);
+                primitives, new EditSessionUiLockContext(Optional.of(new Object()), () -> {}));
 
         lock.engage(false);
 
@@ -40,40 +38,32 @@ final class EditSessionDialogLockTest {
     }
 
     @Test
-    void silentEngageShowsTheInvisibleModalAtOnceAndPollsThePulseTimeout() {
+    void silentEngageShowsTheInvisibleModalAtOnceAndArmsSingleTenSecondDeadline() {
         final Primitives primitives = new Primitives();
-        final AtomicLong now = new AtomicLong();
         final EditSessionDialogLock lock = new EditSessionDialogLock(
-                primitives, new EditSessionUiLockContext(Optional.of(new Object()), () -> {}), now::get);
+                primitives, new EditSessionUiLockContext(Optional.of(new Object()), () -> {}));
 
         lock.engage(true);
 
         assertEquals(List.of(false), primitives.windowEnabled);
         assertTrue(primitives.modal.shown);
         assertFalse(primitives.status.shown);
-        assertEquals(List.of(EditSessionDialogLock.MODAL_PULSE_POLL_MS), primitives.armedDelays);
+        assertEquals(List.of(EditSessionDialogLock.SILENT_PULSE_TIMEOUT_MS), primitives.armedDelays);
 
-        // A poll tick before the timeout re-arms; the modal keeps holding the input block.
-        now.addAndGet(500);
-        primitives.fire(EditSessionDialogLock.MODAL_PULSE_POLL_MS);
-        assertFalse(primitives.modal.hidden);
-        assertFalse(primitives.status.shown);
-
-        // Once the official 10000ms timeout elapses, the pulse releases the modal and reveals
-        // the status dialog.
-        now.addAndGet(EditSessionDialogLock.SILENT_PULSE_TIMEOUT_MS);
-        primitives.fire(EditSessionDialogLock.MODAL_PULSE_POLL_MS);
+        // Once the single 10000ms deadline fires, the pulse releases the modal and reveals
+        // the status dialog without re-arming any additional timer.
+        primitives.fire(EditSessionDialogLock.SILENT_PULSE_TIMEOUT_MS);
         assertTrue(primitives.modal.hidden);
         assertTrue(primitives.modal.disposed);
         assertTrue(primitives.status.shown);
+        assertEquals(1, primitives.armedDelays.size(), "deadline must not re-arm");
     }
 
     @Test
     void disengageDuringThePulseReleasesTheModalWithoutRevealingStatus() {
         final Primitives primitives = new Primitives();
-        final AtomicLong now = new AtomicLong();
         final EditSessionDialogLock lock = new EditSessionDialogLock(
-                primitives, new EditSessionUiLockContext(Optional.of(new Object()), () -> {}), now::get);
+                primitives, new EditSessionUiLockContext(Optional.of(new Object()), () -> {}));
         lock.engage(true);
 
         lock.disengage();
@@ -83,7 +73,7 @@ final class EditSessionDialogLockTest {
         assertFalse(primitives.status.shown);
         assertTrue(primitives.timers.stream().allMatch(FakeTimer::cancelled));
 
-        // A late-firing poll must not resurrect a disposed dialog.
+        // A late-firing deadline must not resurrect a disposed dialog.
         primitives.fireAll();
         assertEquals(1, primitives.modal.showCount);
         assertFalse(primitives.status.shown);
@@ -92,9 +82,8 @@ final class EditSessionDialogLockTest {
     @Test
     void engageIsIdempotentAndDisengageIsSafeWithoutEngage() {
         final Primitives primitives = new Primitives();
-        final AtomicLong now = new AtomicLong();
-        final EditSessionDialogLock lock = new EditSessionDialogLock(
-                primitives, new EditSessionUiLockContext(Optional.empty(), () -> {}), now::get);
+        final EditSessionDialogLock lock =
+                new EditSessionDialogLock(primitives, new EditSessionUiLockContext(Optional.empty(), () -> {}));
 
         lock.disengage();
         lock.engage(true);
@@ -111,7 +100,7 @@ final class EditSessionDialogLockTest {
         final Primitives primitives = new Primitives();
         final AtomicBoolean cancelRequested = new AtomicBoolean();
         final EditSessionDialogLock lock = new EditSessionDialogLock(
-                primitives, new EditSessionUiLockContext(Optional.empty(), () -> cancelRequested.set(true)), () -> 0L);
+                primitives, new EditSessionUiLockContext(Optional.empty(), () -> cancelRequested.set(true)));
         lock.engage(false);
 
         primitives.context.cancelRequest().run();
@@ -122,8 +111,8 @@ final class EditSessionDialogLockTest {
     @Test
     void logAndProgressReachTheStatusDialogWhileEngaged() {
         final Primitives primitives = new Primitives();
-        final EditSessionDialogLock lock = new EditSessionDialogLock(
-                primitives, new EditSessionUiLockContext(Optional.empty(), () -> {}), () -> 0L);
+        final EditSessionDialogLock lock =
+                new EditSessionDialogLock(primitives, new EditSessionUiLockContext(Optional.empty(), () -> {}));
 
         lock.log("dropped");
         lock.engage(false);

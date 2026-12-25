@@ -7,6 +7,8 @@ import java.awt.GraphicsDevice;
 import java.awt.GraphicsEnvironment;
 import java.awt.Window;
 import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import javax.swing.JButton;
 import javax.swing.JDialog;
@@ -14,7 +16,6 @@ import javax.swing.JProgressBar;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
 import javax.swing.SwingUtilities;
-import javax.swing.Timer;
 
 /**
  * Swing implementation of the session-UI primitives, used by the production {@link
@@ -136,10 +137,24 @@ public final class SwingEditSessionDialogPrimitives implements EditSessionDialog
 
     @Override
     public TimerHandle timer(final int delayMs, final Runnable action) {
-        final Timer timer = new Timer(delayMs, event -> action.run());
-        timer.setRepeats(false);
-        timer.start();
-        return timer::stop;
+        Objects.requireNonNull(action, "action");
+        final AtomicBoolean cancelled = new AtomicBoolean();
+        final CompletableFuture<Void> deadline = CompletableFuture.runAsync(
+                () -> {
+                    if (cancelled.get()) {
+                        return;
+                    }
+                    SwingUtilities.invokeLater(() -> {
+                        if (!cancelled.get()) {
+                            action.run();
+                        }
+                    });
+                },
+                CompletableFuture.delayedExecutor(Math.max(0, delayMs), TimeUnit.MILLISECONDS));
+        return () -> {
+            cancelled.set(true);
+            deadline.cancel(false);
+        };
     }
 
     @Override

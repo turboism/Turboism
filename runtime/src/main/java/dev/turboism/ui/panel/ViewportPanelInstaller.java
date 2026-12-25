@@ -2,6 +2,7 @@ package dev.turboism.ui.panel;
 
 import dev.turboism.core.reflect.MethodHandleCache;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.ReviewedResourceTable;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.ui.host.EdtDispatch;
@@ -44,7 +45,9 @@ import javax.swing.UIManager;
 final class ViewportPanelInstaller {
 
     private static final String APP_INSTANCE = "cubism.ui-panel.app-controller.instance";
-    private static final String OPENGL_VIEWPORT_CLASS = "com.jogamp.opengl.awt.GLJPanel";
+    private static final String UI_HOST_READINESS_TABLE = "ui-host-readiness";
+    private static final String OPENGL_VIEWPORT_CLASS =
+            ReviewedResourceTable.baselineValue(UI_HOST_READINESS_TABLE, "openGlViewportClass");
     private static final int BOARD_VERTICAL_INSET = 16;
     private static final int BOARD_HORIZONTAL_INSET = 16;
     private static final Color FALLBACK_BACKGROUND = new Color(0x2b2b2b);

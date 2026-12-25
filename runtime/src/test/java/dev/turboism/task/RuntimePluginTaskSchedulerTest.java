@@ -1480,6 +1480,36 @@ class RuntimePluginTaskSchedulerTest {
         assertEquals(Optional.of(TaskRejectionReason.PLUGIN_INACTIVE), rejected.rejectionReason());
     }
 
+    @Test
+    @SuppressWarnings("deprecation")
+    void deprecatedScheduleWithFixedDelayRemainsFunctionalAndLogsDiagnostic() throws Exception {
+        createScheduler(1, 8);
+        final java.util.List<String> diagnostics = new java.util.concurrent.CopyOnWriteArrayList<>();
+        dev.turboism.runtime.log.RuntimeDiagnostics.install((level, component, message, failure) -> {
+            if ("task-scheduler".equals(component)) {
+                diagnostics.add(level + ":" + message);
+            }
+        });
+        try {
+            final CountDownLatch ran = new CountDownLatch(1);
+            final TaskSubmission submission = scheduler.scheduleWithFixedDelay(new FixedDelayTaskRequest(
+                    new TaskId("deprecated-compat"),
+                    PluginTaskKind.LOW_FREQUENCY_REFRESH,
+                    PluginTaskPriority.LOW,
+                    Duration.ZERO,
+                    Duration.ofHours(1),
+                    token -> ran.countDown()));
+            assertTrue(submission.accepted(), "deprecated scheduleWithFixedDelay must remain functional");
+            assertTrue(ran.await(2, TimeUnit.SECONDS), "deprecated fixed-delay task must still execute");
+            assertTrue(
+                    diagnostics.stream().anyMatch(entry -> entry.contains("DEPRECATED_FIXED_DELAY_TASK")),
+                    "deprecated scheduleWithFixedDelay must emit deprecation diagnostic: " + diagnostics);
+            submission.handle().cancel();
+        } finally {
+            dev.turboism.runtime.log.RuntimeDiagnostics.clear();
+        }
+    }
+
     private void createScheduler(final int workers, final int queueCapacity) {
         createScheduler(workers, queueCapacity, ignored -> WorkBudget.LIGHTWEIGHT);
     }
