@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.webdav
-version: 0.68.10
+version: 0.68.11
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: none
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.10` |
+| 版本 | `0.68.11` |
 | 插件 ID | `dev.turboism.plugin.webdav` |
 | 类别 | `workflow` |
 | 标签 | backup, webdav, automation |
@@ -73,8 +73,10 @@ interface: none
 | `turboism.action.register` | `application` | 注册用于探测已保存端点的 backup.webdav.test-connection 命令。 |
 | `turboism.ui.settings.contribute` | `application` | 将 WebDAV 端点控件贡献到共享的插件设置窗口。 |
 | `turboism.ui.dialog.contribute` | `application` | 通过运行时渲染的对话框报告连接测试结果。 |
+| `turboism.ui.status.notify` | `application` | 当 WebDAV 备份或上传失败时，在主机状态栏中通知用户。 |
 | `turboism.cubism.model.observe` | `application` | 观察模型和动画的保存生命周期，以触发由保存触发的备份。 |
-| `turboism.network.fetch` | `application` | 通过 JDK HttpClient（MKCOL/PROPFIND/PUT/DELETE）将备份构件上传到用户配置的 WebDAV 端点；绝不跟随重定向。 |
+| `turboism.network.fetch` | `application` | 通过 JDK HttpClient（MKCOL/PROPFIND/PUT/GET/DELETE）在用户配置的 WebDAV 端点上传、列出和下载备份构件；绝不跟随重定向。 |
+| `turboism.file.write` | `application` | 通过临时文件将下载的远程备份副本非破坏性地写入插件数据存储，避免覆盖现有本地文件。 |
 
 ## 隐私与数据
 

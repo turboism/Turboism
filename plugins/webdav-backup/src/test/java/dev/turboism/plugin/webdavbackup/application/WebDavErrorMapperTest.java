@@ -80,4 +80,19 @@ final class WebDavErrorMapperTest {
         assertTrue(server.startsWith("error.server"));
         assertTrue(server.contains("503"));
     }
+
+    @Test
+    void mapsInvalidXmlIncompleteRestoreAndInvalidFileName() {
+        assertEquals(
+                "error.invalid-xml",
+                WebDavErrorMapper.toUserMessage(I18N, new IllegalStateException("webdav propfind invalid xml")));
+        assertEquals(
+                "error.restore-incomplete",
+                WebDavErrorMapper.toUserMessage(
+                        I18N, new IllegalStateException("webdav get incomplete: expected=100 actual=42")));
+        assertEquals(
+                "error.invalid-filename",
+                WebDavErrorMapper.toUserMessage(
+                        I18N, new IllegalArgumentException("remote file name is invalid: ../bad.cmo3")));
+    }
 }
