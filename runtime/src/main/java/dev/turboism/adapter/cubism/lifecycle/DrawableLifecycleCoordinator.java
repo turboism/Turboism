@@ -17,7 +17,6 @@ import java.util.Objects;
 import java.util.function.Consumer;
 
 /** Runtime-owned lifecycle coordinator for ArtMesh authoring writes. */
-@SuppressWarnings("deprecation") // Bridges deprecated DrawableHooks for plugin compatibility
 public final class DrawableLifecycleCoordinator implements AutoCloseable {
     public static final String OPACITY_OPERATION_ID = "cubism.model.art-mesh.set-opacity";
     public static final String VISIBILITY_OPERATION_ID = "cubism.model.art-mesh.set-visible";
@@ -92,6 +91,7 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
      * @throws IllegalArgumentException when the effective opacity is not finite
      * @throws IllegalStateException when invoked from within another Drawable lifecycle operation
      */
+    @SuppressWarnings("deprecation") // Dispatches legacy DrawableHooks in standalone mode
     public void setOpacity(final Drawable drawable, final float requested, final Consumer<Float> nativeOperation) {
         runGuarded(OPACITY_OPERATION_ID, () -> {
             float effective = requested;
@@ -167,6 +167,7 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
      * @param nativeOperation performs the actual Editor-side write with the effective value
      * @throws IllegalStateException when invoked from within another Drawable lifecycle operation
      */
+    @SuppressWarnings("deprecation") // Dispatches legacy DrawableHooks in standalone mode
     public void setVisible(final Drawable drawable, final boolean requested, final Consumer<Boolean> nativeOperation) {
         runGuarded(VISIBILITY_OPERATION_ID, () -> {
             boolean effective = requested;
@@ -237,6 +238,7 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
      * @param nativeOperation performs the actual Editor-side write with the effective value
      * @throws IllegalStateException when invoked from within another Drawable lifecycle operation
      */
+    @SuppressWarnings("deprecation") // Dispatches legacy DrawableHooks in standalone mode
     public void setLocked(final Drawable drawable, final boolean requested, final Consumer<Boolean> nativeOperation) {
         runGuarded(LOCK_OPERATION_ID, () -> {
             boolean effective = requested;
@@ -308,6 +310,7 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
      * @throws NullPointerException when {@code requested} is null
      * @throws IllegalStateException when invoked from within another Drawable lifecycle operation
      */
+    @SuppressWarnings("deprecation") // Dispatches legacy DrawableHooks in standalone mode
     public void replaceGeometry(
             final Drawable drawable, final ArtMeshGeometry requested, final Consumer<ArtMeshGeometry> nativeOperation) {
         runGuarded(GEOMETRY_OPERATION_ID, () -> {
@@ -384,6 +387,7 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
         }
     }
 
+    @SuppressWarnings("deprecation") // Dispatches legacy DrawableHooks in standalone mode
     private void publish(final String operationId, final HookInvocation invocation) {
         for (LifecycleRegistrationSupport.Registration<PluginHooks> registration : registrations.registrations()) {
             final PluginHooks plugin = registration.plugin();
@@ -402,6 +406,7 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
         }
     }
 
+    @SuppressWarnings("deprecation") // Dispatches legacy DrawableHooks in standalone mode
     void publishObservedOpacity(final Drawable detached, final float oldValue, final float newValue) {
         if (!Float.isFinite(oldValue) || !Float.isFinite(newValue)) return;
         final RuntimeEventBroker broker = registrations.eventBroker();
@@ -418,6 +423,7 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
         });
     }
 
+    @SuppressWarnings("deprecation") // Dispatches legacy DrawableHooks in standalone mode
     void publishObservedVisible(final Drawable detached, final boolean oldValue, final boolean newValue) {
         final RuntimeEventBroker broker = registrations.eventBroker();
         if (broker != null) {
@@ -433,6 +439,7 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
         });
     }
 
+    @SuppressWarnings("deprecation") // Dispatches legacy DrawableHooks in standalone mode
     void publishObservedLocked(final Drawable detached, final boolean oldValue, final boolean newValue) {
         final RuntimeEventBroker broker = registrations.eventBroker();
         if (broker != null) {
@@ -468,6 +475,7 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
 
     @FunctionalInterface
     private interface HookCall {
+        @SuppressWarnings("deprecation") // Invokes legacy DrawableHooks callback in standalone mode
         void invoke(DrawableHooks hook);
     }
 
@@ -482,6 +490,7 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
      */
     public record PluginHooks(
             PluginDescriptor descriptor,
+            @SuppressWarnings("deprecation") // Retains legacy DrawableHooks entrypoints for standalone compatibility
             List<? extends DrawableHooks> entrypoints,
             PluginLogger logger,
             boolean interceptAllowed,
@@ -493,6 +502,7 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
          * @param entrypoints the plugin's ArtMesh hook implementations
          * @param logger sink for hook failures raised by this plugin
          */
+        @SuppressWarnings("deprecation") // Retains legacy DrawableHooks constructor for standalone compatibility
         public PluginHooks(
                 final PluginDescriptor descriptor,
                 final List<? extends DrawableHooks> entrypoints,

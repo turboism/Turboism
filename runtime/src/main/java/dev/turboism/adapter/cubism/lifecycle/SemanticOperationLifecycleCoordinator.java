@@ -24,7 +24,6 @@ import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 /** Runtime-owned lifecycle coordinator shared by typed model and Editor operations. */
-@SuppressWarnings("deprecation") // Bridges deprecated SemanticOperationHooks for plugin compatibility
 public final class SemanticOperationLifecycleCoordinator implements AutoCloseable {
 
     private static final ThreadLocal<Map<CubismOperation, Integer>> ACTIVE_ON_THREAD =
@@ -458,6 +457,7 @@ public final class SemanticOperationLifecycleCoordinator implements AutoCloseabl
         }
     }
 
+    @SuppressWarnings("deprecation") // Dispatches legacy SemanticOperationHooks in standalone mode
     private void invokeBefore(final CubismOperationEvent event) {
         for (LifecycleRegistrationSupport.Registration<PluginHooks> registration : registrations.registrations()) {
             final PluginHooks plugin = registration.plugin();
@@ -473,6 +473,7 @@ public final class SemanticOperationLifecycleCoordinator implements AutoCloseabl
         }
     }
 
+    @SuppressWarnings("deprecation") // Dispatches legacy SemanticOperationHooks in standalone mode
     private void publishCompletion(final CubismOperationEvent event, final boolean confirmed) {
         for (LifecycleRegistrationSupport.Registration<PluginHooks> registration : registrations.registrations()) {
             final PluginHooks plugin = registration.plugin();
@@ -513,11 +514,15 @@ public final class SemanticOperationLifecycleCoordinator implements AutoCloseabl
     /** Ordered hook entrypoints and their permission-derived execution rights. */
     public record PluginHooks(
             PluginDescriptor descriptor,
+            @SuppressWarnings(
+                    "deprecation") // Retains legacy SemanticOperationHooks entrypoints for standalone compatibility
             List<? extends SemanticOperationHooks> entrypoints,
             PluginLogger logger,
             boolean interceptAllowed,
             boolean observeAllowed) {
         /** Creates a fully enabled hook set for internal tests and trusted wiring. */
+        @SuppressWarnings(
+                "deprecation") // Retains legacy SemanticOperationHooks constructor for standalone compatibility
         public PluginHooks(
                 final PluginDescriptor descriptor,
                 final List<? extends SemanticOperationHooks> entrypoints,

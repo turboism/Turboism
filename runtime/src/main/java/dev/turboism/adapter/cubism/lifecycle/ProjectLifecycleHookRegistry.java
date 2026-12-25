@@ -19,16 +19,17 @@ import java.util.List;
 import java.util.Objects;
 
 /** Discovers project-file and editor lifecycle overrides from plugin entrypoints. */
-@SuppressWarnings("deprecation") // Adapts deprecated project/editor *Hooks to EventBus for plugin compatibility
 public final class ProjectLifecycleHookRegistry {
 
     public static final String OBSERVE_PERMISSION = ParameterHookRegistry.OBSERVE_PERMISSION;
 
     /** Declaring classes whose project-file callback counts as the inherited no-op. */
+    @SuppressWarnings("deprecation") // Retains legacy file *Hooks bases for override detection
     private static final java.util.Set<Class<?>> PROJECT_FILE_HOOK_BASES =
             java.util.Set.of(ModelFileHooks.class, AnimationFileHooks.class, TurboismPlugin.class);
 
     /** Declaring classes whose editor-lifecycle callback counts as the inherited no-op. */
+    @SuppressWarnings("deprecation") // Retains legacy EditorLifecycleHooks base for override detection
     private static final java.util.Set<Class<?>> EDITOR_LIFECYCLE_HOOK_BASES =
             java.util.Set.of(EditorLifecycleHooks.class, TurboismPlugin.class);
 
@@ -74,6 +75,7 @@ public final class ProjectLifecycleHookRegistry {
      * @param scope plugin scope whose disposal unregisters this generation, or null for session scope
      * @throws NullPointerException when {@code descriptor}, {@code entrypoints} or {@code logger} is null
      */
+    @SuppressWarnings("deprecation") // Registers legacy project/editor *Hooks for standalone compatibility
     public void register(
             final PluginDescriptor descriptor,
             final List<? extends TurboismPlugin> entrypoints,
@@ -139,6 +141,7 @@ public final class ProjectLifecycleHookRegistry {
     }
 
     /** Registers file-hook overrides as exact-generation broker adapters in Preview. */
+    @SuppressWarnings("deprecation") // Adapts legacy project/editor *Hooks overrides onto RuntimeEventBroker
     public void register(
             final PluginDescriptor descriptor,
             final List<? extends TurboismPlugin> entrypoints,
@@ -211,6 +214,7 @@ public final class ProjectLifecycleHookRegistry {
         }
     }
 
+    @SuppressWarnings("deprecation") // Adapts legacy EditorLifecycleHooks onto RuntimeEventBroker
     private static void adaptEditor(
             final RuntimeEventBroker broker,
             final PluginEventOwnerKey owner,
@@ -321,6 +325,7 @@ public final class ProjectLifecycleHookRegistry {
         }
     }
 
+    @SuppressWarnings("deprecation") // Adapts legacy ModelFileHooks onto RuntimeEventBroker
     private static void adaptModel(
             final RuntimeEventBroker broker,
             final PluginEventOwnerKey owner,
@@ -333,6 +338,7 @@ public final class ProjectLifecycleHookRegistry {
                 broker, owner, entrypointOrdinal, entrypoint, ProjectContentKind.MODEL, hooks, null, logger, installed);
     }
 
+    @SuppressWarnings("deprecation") // Adapts legacy AnimationFileHooks onto RuntimeEventBroker
     private static void adaptAnimation(
             final RuntimeEventBroker broker,
             final PluginEventOwnerKey owner,
@@ -353,6 +359,7 @@ public final class ProjectLifecycleHookRegistry {
                 installed);
     }
 
+    @SuppressWarnings("deprecation") // Adapts legacy ModelFileHooks/AnimationFileHooks onto RuntimeEventBroker
     private static void adaptFile(
             final RuntimeEventBroker broker,
             final PluginEventOwnerKey owner,
@@ -397,6 +404,7 @@ public final class ProjectLifecycleHookRegistry {
         }
     }
 
+    @SuppressWarnings("deprecation") // Invokes legacy ModelFileHooks/AnimationFileHooks before callbacks
     private static void invokeBefore(
             final ModelFileHooks model,
             final AnimationFileHooks animation,
@@ -418,6 +426,7 @@ public final class ProjectLifecycleHookRegistry {
         }
     }
 
+    @SuppressWarnings("deprecation") // Invokes legacy ModelFileHooks/AnimationFileHooks on callbacks
     private static void invokeOn(
             final ModelFileHooks model, final AnimationFileHooks animation, final ProjectFileLifecycleEvent.On event) {
         if (model != null) {
@@ -437,6 +446,7 @@ public final class ProjectLifecycleHookRegistry {
         }
     }
 
+    @SuppressWarnings("deprecation") // Invokes legacy ModelFileHooks/AnimationFileHooks after callbacks
     private static void invokeAfter(
             final ModelFileHooks model,
             final AnimationFileHooks animation,
@@ -566,6 +576,7 @@ public final class ProjectLifecycleHookRegistry {
      * callbacks is silently filtered out. Naming the suppressed overrides turns that silent
      * drop into an actionable warning.
      */
+    @SuppressWarnings("deprecation") // Inspects legacy file/editor *Hooks overrides for missing-permission warnings
     private static void warnSuppressedLifecycleCallbacks(
             final PluginDescriptor plugin,
             final List<? extends TurboismPlugin> entrypoints,

@@ -22,7 +22,6 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 
 /** Runtime-owned before/on/after coordinator for model and animation file content. */
-@SuppressWarnings("deprecation") // Bridges deprecated ModelFileHooks/AnimationFileHooks for plugin compatibility
 public final class ProjectFileLifecycleCoordinator implements ProjectFileCompletionSource, AutoCloseable {
 
     public static final String OPERATION_PREFIX = "cubism.project-content.";
@@ -181,6 +180,7 @@ public final class ProjectFileLifecycleCoordinator implements ProjectFileComplet
     }
 
     /** Executes the synchronous before phase and returns a correlation object for completion. */
+    @SuppressWarnings("deprecation") // Dispatches legacy ModelFileHooks/AnimationFileHooks in standalone mode
     public Invocation begin(final ProjectFileOperation operation) {
         final ProjectFileOperation request = Objects.requireNonNull(operation, "operation");
         final RuntimeEventBroker broker = registrations.eventBroker();
@@ -214,6 +214,7 @@ public final class ProjectFileLifecycleCoordinator implements ProjectFileComplet
     }
 
     /** Publishes a successful on phase when applicable, followed by after in all cases. */
+    @SuppressWarnings("deprecation") // Dispatches legacy ModelFileHooks/AnimationFileHooks in standalone mode
     public void complete(
             final Invocation invocation,
             final ProjectContentSnapshot content,
@@ -327,6 +328,7 @@ public final class ProjectFileLifecycleCoordinator implements ProjectFileComplet
 
     private record ListenerBinding<T>(Consumer<T> listener, Registration registration) {}
 
+    @SuppressWarnings("deprecation") // Invokes legacy ModelFileHooks in standalone mode
     private void invokeBeforeModel(
             final PluginHooks plugin, final ModelFileHooks hook, final ProjectFileOperation operation) {
         try {
@@ -342,6 +344,7 @@ public final class ProjectFileLifecycleCoordinator implements ProjectFileComplet
         }
     }
 
+    @SuppressWarnings("deprecation") // Invokes legacy AnimationFileHooks in standalone mode
     private void invokeBeforeAnimation(
             final PluginHooks plugin, final AnimationFileHooks hook, final ProjectFileOperation operation) {
         try {
@@ -357,6 +360,7 @@ public final class ProjectFileLifecycleCoordinator implements ProjectFileComplet
         }
     }
 
+    @SuppressWarnings("deprecation") // Invokes legacy ModelFileHooks in standalone mode
     private void invokeOnModel(
             final PluginHooks plugin,
             final ModelFileHooks hook,
@@ -375,6 +379,7 @@ public final class ProjectFileLifecycleCoordinator implements ProjectFileComplet
         }
     }
 
+    @SuppressWarnings("deprecation") // Invokes legacy AnimationFileHooks in standalone mode
     private void invokeOnAnimation(
             final PluginHooks plugin,
             final AnimationFileHooks hook,
@@ -393,6 +398,7 @@ public final class ProjectFileLifecycleCoordinator implements ProjectFileComplet
         }
     }
 
+    @SuppressWarnings("deprecation") // Invokes legacy ModelFileHooks in standalone mode
     private void invokeAfterModel(
             final PluginHooks plugin,
             final ModelFileHooks hook,
@@ -411,6 +417,7 @@ public final class ProjectFileLifecycleCoordinator implements ProjectFileComplet
         }
     }
 
+    @SuppressWarnings("deprecation") // Invokes legacy AnimationFileHooks in standalone mode
     private void invokeAfterAnimation(
             final PluginHooks plugin,
             final AnimationFileHooks hook,
@@ -467,7 +474,10 @@ public final class ProjectFileLifecycleCoordinator implements ProjectFileComplet
      */
     public record PluginHooks(
             PluginDescriptor descriptor,
+            @SuppressWarnings("deprecation") // Retains legacy ModelFileHooks entrypoints for standalone compatibility
             List<? extends ModelFileHooks> modelHooks,
+            @SuppressWarnings(
+                    "deprecation") // Retains legacy AnimationFileHooks entrypoints for standalone compatibility
             List<? extends AnimationFileHooks> animationHooks,
             PluginLogger logger,
             boolean observeAllowed) {

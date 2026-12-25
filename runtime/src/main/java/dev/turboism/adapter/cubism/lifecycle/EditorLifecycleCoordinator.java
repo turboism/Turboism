@@ -20,7 +20,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
 /** Runtime-owned coordinator for editor startup and pre-shutdown lifecycle callbacks. */
-@SuppressWarnings("deprecation") // Bridges deprecated EditorLifecycleHooks for plugin compatibility
 public final class EditorLifecycleCoordinator implements AutoCloseable {
 
     public static final String OPERATION_ID = "cubism.editor.lifecycle";
@@ -122,6 +121,7 @@ public final class EditorLifecycleCoordinator implements AutoCloseable {
     }
 
     /** Synchronous before phase invoked at the beginning of Cubism's exit command. */
+    @SuppressWarnings("deprecation") // Dispatches legacy EditorLifecycleHooks in standalone mode
     public ExitInvocation beginExit(final String hostVersion) {
         final EditorLifecycleSnapshot editor =
                 Optional.ofNullable(current).orElseGet(() -> new EditorLifecycleSnapshot(hostVersion, Instant.now()));
@@ -153,6 +153,7 @@ public final class EditorLifecycleCoordinator implements AutoCloseable {
      * {@code command_exit()} returns, so queued callbacks would not be guaranteed to run before
      * process shutdown. Plugin failures remain isolated and cannot cancel the host exit.</p>
      */
+    @SuppressWarnings("deprecation") // Dispatches legacy EditorLifecycleHooks in standalone mode
     public void completeExit(final ExitInvocation invocation, final boolean accepted, final Throwable failure) {
         final ExitInvocation currentExit = Objects.requireNonNull(invocation, "invocation");
         final EditorExitResult result = new EditorExitResult(
@@ -221,6 +222,7 @@ public final class EditorLifecycleCoordinator implements AutoCloseable {
         }
     }
 
+    @SuppressWarnings("deprecation") // Dispatches legacy EditorLifecycleHooks in standalone mode
     private void publishStartupTo(
             final LifecycleRegistrationSupport.Registration<PluginHooks> registration,
             final EditorLifecycleSnapshot editor) {
@@ -273,6 +275,8 @@ public final class EditorLifecycleCoordinator implements AutoCloseable {
      */
     public record PluginHooks(
             PluginDescriptor descriptor,
+            @SuppressWarnings(
+                    "deprecation") // Retains legacy EditorLifecycleHooks entrypoints for standalone compatibility
             List<? extends EditorLifecycleHooks> entrypoints,
             PluginLogger logger,
             boolean observeAllowed) {

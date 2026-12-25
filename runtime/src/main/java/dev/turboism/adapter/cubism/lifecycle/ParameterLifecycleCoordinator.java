@@ -13,7 +13,6 @@ import java.util.Objects;
 import java.util.function.Consumer;
 
 /** Runtime-owned lifecycle coordinator for the semantic parameter set-value operation. */
-@SuppressWarnings("deprecation") // Bridges deprecated ParameterHooks for plugin compatibility
 public final class ParameterLifecycleCoordinator implements AutoCloseable {
 
     public static final String OPERATION_ID = "cubism.model.parameter.set-value";
@@ -163,6 +162,7 @@ public final class ParameterLifecycleCoordinator implements AutoCloseable {
         publishCompletion(parameter, oldValue, finalValue);
     }
 
+    @SuppressWarnings("deprecation") // Dispatches legacy ParameterHooks in standalone mode
     private float transformBefore(final Parameter parameter, final float requestedValue) {
         final RuntimeEventBroker broker = registrations.eventBroker();
         if (broker != null) {
@@ -270,6 +270,7 @@ public final class ParameterLifecycleCoordinator implements AutoCloseable {
         publishLegacyCompletion(parameter, oldValue, finalValue, changed);
     }
 
+    @SuppressWarnings("deprecation") // Dispatches legacy ParameterHooks in standalone mode
     private void publishLegacyCompletion(
             final Parameter parameter, final float oldValue, final float finalValue, final boolean changed) {
         for (LifecycleRegistrationSupport.Registration<PluginHooks> registration : registrations.registrations()) {
@@ -320,6 +321,7 @@ public final class ParameterLifecycleCoordinator implements AutoCloseable {
      */
     public record PluginHooks(
             PluginDescriptor descriptor,
+            @SuppressWarnings("deprecation") // Retains legacy ParameterHooks entrypoints for standalone compatibility
             List<? extends ParameterHooks> entrypoints,
             PluginLogger logger,
             boolean interceptAllowed,
@@ -331,6 +333,7 @@ public final class ParameterLifecycleCoordinator implements AutoCloseable {
          * @param entrypoints the plugin's parameter hooks
          * @param logger sink for hook failures raised by this plugin
          */
+        @SuppressWarnings("deprecation") // Retains legacy ParameterHooks constructor for standalone compatibility
         public PluginHooks(
                 final PluginDescriptor descriptor,
                 final List<? extends ParameterHooks> entrypoints,

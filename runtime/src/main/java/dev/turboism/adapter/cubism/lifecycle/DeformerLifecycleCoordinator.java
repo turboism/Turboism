@@ -22,7 +22,6 @@ import java.util.Objects;
 import java.util.function.Consumer;
 
 /** Runtime-owned lifecycle coordinator for Warp and Rotation Deformer authoring writes. */
-@SuppressWarnings("deprecation") // Bridges deprecated DeformerHooks for plugin compatibility
 public final class DeformerLifecycleCoordinator implements AutoCloseable {
     public static final String OPACITY_OPERATION_ID = "cubism.model.deformer.set-opacity";
     public static final String VISIBILITY_OPERATION_ID = "cubism.model.deformer.set-visible";
@@ -100,6 +99,7 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
      * @throws IllegalArgumentException when the effective opacity is not finite
      * @throws IllegalStateException when invoked from within another Deformer lifecycle operation
      */
+    @SuppressWarnings("deprecation") // Dispatches legacy DeformerHooks in standalone mode
     public void setOpacity(final Deformer deformer, final float requested, final Consumer<Float> nativeOperation) {
         runGuarded(OPACITY_OPERATION_ID, () -> {
             float effective = requested;
@@ -174,6 +174,7 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
      * @param nativeOperation performs the actual Editor-side write with the effective value
      * @throws IllegalStateException when invoked from within another Deformer lifecycle operation
      */
+    @SuppressWarnings("deprecation") // Dispatches legacy DeformerHooks in standalone mode
     public void setVisible(final Deformer deformer, final boolean requested, final Consumer<Boolean> nativeOperation) {
         runGuarded(VISIBILITY_OPERATION_ID, () -> {
             boolean effective = requested;
@@ -243,6 +244,7 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
      * @param nativeOperation performs the actual Editor-side write with the effective value
      * @throws IllegalStateException when invoked from within another Deformer lifecycle operation
      */
+    @SuppressWarnings("deprecation") // Dispatches legacy DeformerHooks in standalone mode
     public void setLocked(final Deformer deformer, final boolean requested, final Consumer<Boolean> nativeOperation) {
         runGuarded(LOCK_OPERATION_ID, () -> {
             boolean effective = requested;
@@ -313,6 +315,7 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
      * @throws NullPointerException when {@code requested} is null
      * @throws IllegalStateException when invoked from within another Deformer lifecycle operation
      */
+    @SuppressWarnings("deprecation") // Dispatches legacy DeformerHooks in standalone mode
     public void replaceGrid(
             final WarpDeformer deformer, final WarpGrid requested, final Consumer<WarpGrid> nativeOperation) {
         runGuarded(WARP_GRID_OPERATION_ID, () -> {
@@ -386,6 +389,7 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
      * @throws IllegalArgumentException when the effective base angle is not finite
      * @throws IllegalStateException when invoked from within another Deformer lifecycle operation
      */
+    @SuppressWarnings("deprecation") // Dispatches legacy DeformerHooks in standalone mode
     public void setBaseAngle(
             final RotationDeformer deformer, final float requested, final Consumer<Float> nativeOperation) {
         runGuarded(ROTATION_ANGLE_OPERATION_ID, () -> {
@@ -466,6 +470,7 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
      * @throws NullPointerException when {@code requested} is null
      * @throws IllegalStateException when invoked from within another Deformer lifecycle operation
      */
+    @SuppressWarnings("deprecation") // Dispatches legacy DeformerHooks in standalone mode
     public void replaceForm(
             final RotationDeformer deformer,
             final RotationDeformerForm requested,
@@ -544,6 +549,7 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
         }
     }
 
+    @SuppressWarnings("deprecation") // Dispatches legacy DeformerHooks in standalone mode
     private void publish(final String operationId, final HookCall call) {
         for (LifecycleRegistrationSupport.Registration<PluginHooks> registration : registrations.registrations()) {
             final PluginHooks plugin = registration.plugin();
@@ -562,6 +568,7 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
         }
     }
 
+    @SuppressWarnings("deprecation") // Dispatches legacy DeformerHooks in standalone mode
     void publishObservedOpacity(final Deformer detached, final float oldValue, final float newValue) {
         if (!Float.isFinite(oldValue) || !Float.isFinite(newValue)) return;
         final RuntimeEventBroker broker = registrations.eventBroker();
@@ -578,6 +585,7 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
         });
     }
 
+    @SuppressWarnings("deprecation") // Dispatches legacy DeformerHooks in standalone mode
     void publishObservedVisible(final Deformer detached, final boolean oldValue, final boolean newValue) {
         final RuntimeEventBroker broker = registrations.eventBroker();
         if (broker != null) {
@@ -593,6 +601,7 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
         });
     }
 
+    @SuppressWarnings("deprecation") // Dispatches legacy DeformerHooks in standalone mode
     void publishObservedLocked(final Deformer detached, final boolean oldValue, final boolean newValue) {
         final RuntimeEventBroker broker = registrations.eventBroker();
         if (broker != null) {
@@ -608,6 +617,7 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
         });
     }
 
+    @SuppressWarnings("deprecation") // Dispatches legacy DeformerHooks in standalone mode
     void publishObservedBaseAngle(final RotationDeformer detached, final float oldValue, final float newValue) {
         if (!Float.isFinite(oldValue) || !Float.isFinite(newValue)) return;
         final RuntimeEventBroker broker = registrations.eventBroker();
@@ -641,6 +651,7 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
 
     @FunctionalInterface
     private interface HookCall {
+        @SuppressWarnings("deprecation") // Invokes legacy DeformerHooks callback in standalone mode
         void invoke(DeformerHooks hook);
     }
 
@@ -655,6 +666,7 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
      */
     public record PluginHooks(
             PluginDescriptor descriptor,
+            @SuppressWarnings("deprecation") // Retains legacy DeformerHooks entrypoints for standalone compatibility
             List<? extends DeformerHooks> entrypoints,
             PluginLogger logger,
             boolean interceptAllowed,
@@ -666,6 +678,7 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
          * @param entrypoints the plugin's Deformer hook implementations
          * @param logger sink for hook failures raised by this plugin
          */
+        @SuppressWarnings("deprecation") // Retains legacy DeformerHooks constructor for standalone compatibility
         public PluginHooks(
                 final PluginDescriptor descriptor,
                 final List<? extends DeformerHooks> entrypoints,

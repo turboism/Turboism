@@ -29,12 +29,12 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Discovers ArtMesh, Deformer, and shared semantic hooks from ordered plugin entrypoints. */
-@SuppressWarnings("deprecation") // Adapts deprecated editor object *Hooks to EventBus for plugin compatibility
 public final class EditorObjectHookRegistry {
     public static final String OBSERVE_PERMISSION = ParameterHookRegistry.OBSERVE_PERMISSION;
     public static final String INTERCEPT_PERMISSION = ParameterHookRegistry.INTERCEPT_PERMISSION;
 
     /** Declaring classes whose callback counts as the inherited no-op, not an override. */
+    @SuppressWarnings("deprecation") // Retains legacy editor-object *Hooks bases for override detection
     private static final java.util.Set<Class<?>> EDITOR_OBJECT_HOOK_BASES = java.util.Set.of(
             DrawableHooks.class, DeformerHooks.class, SemanticOperationHooks.class, TurboismPlugin.class);
 
@@ -89,6 +89,7 @@ public final class EditorObjectHookRegistry {
     }
 
     /** Registers migrated editor-object overrides as exact-generation broker adapters. */
+    @SuppressWarnings("deprecation") // Adapts legacy editor-object *Hooks overrides onto RuntimeEventBroker
     public void register(
             final PluginDescriptor descriptor,
             final List<? extends TurboismPlugin> entrypoints,
@@ -542,6 +543,7 @@ public final class EditorObjectHookRegistry {
         }
     }
 
+    @SuppressWarnings("deprecation") // Registers legacy editor-object *Hooks for standalone compatibility
     private void registerHooks(
             final Object token,
             final PluginDescriptor descriptor,
