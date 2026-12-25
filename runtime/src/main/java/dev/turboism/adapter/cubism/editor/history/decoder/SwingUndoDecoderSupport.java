@@ -2,12 +2,25 @@ package dev.turboism.adapter.cubism.editor.history.decoder;
 
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.EditorSwingHistorySliceLoader;
+import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.history.HistoryEditContext;
+import java.awt.image.BufferedImage;
+import java.io.File;
+import java.lang.reflect.Array;
+import java.util.ArrayDeque;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Queue;
 import java.util.Set;
+import java.util.WeakHashMap;
 
 /** Shared read-only helpers for Tier-1 and Tier-2 Swing undo decoders. */
 final class SwingUndoDecoderSupport {
@@ -16,6 +29,11 @@ final class SwingUndoDecoderSupport {
     static final int MAX_ID_LENGTH = 256;
     static final int MAX_PROPERTY_LENGTH = 128;
     static final int MAX_VALUE_LENGTH = 256;
+
+    private static final String SUMMARY_ALIAS_PREFIX = EditorSwingHistorySliceLoader.SUMMARY_ALIAS_PREFIX;
+    private static final Map<VerifiedMemberResolver, Map<String, SummaryGroup>> SUMMARY_CACHE = new WeakHashMap<>();
+
+    private record SummaryGroup(String typeSlug, Map<String, StaticSelector> members, Set<String> requiredAliases) {}
 
     static final HistoryEditContext OBJECT_CONTEXT =
             new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of());
@@ -125,6 +143,264 @@ final class SwingUndoDecoderSupport {
         if (value instanceof Boolean || value instanceof Enum<?>) {
             return Optional.of(value.toString());
         }
-        return optionalText(value, MAX_VALUE_LENGTH);
+        if (value instanceof CharSequence) {
+            return optionalText(value, MAX_VALUE_LENGTH);
+        }
+        return Optional.empty();
+    }
+
+    static Optional<String> formatValue(final VerifiedMemberResolver resolver, final Object value) {
+        return formatValue(resolver, value, 0);
+    }
+
+    private static Optional<String> formatValue(
+            final VerifiedMemberResolver resolver, final Object value, final int depth) {
+        if (value == null) {
+            return Optional.empty();
+        }
+        if (value instanceof CharSequence) {
+            return optionalText(value, MAX_VALUE_LENGTH);
+        }
+        final Optional<String> scalar = formatScalar(value);
+        if (scalar.isPresent()) {
+            return scalar;
+        }
+        if (value instanceof BufferedImage image) {
+            return Optional.of("image[" + image.getWidth() + "x" + image.getHeight() + "]");
+        }
+        if (value instanceof File file) {
+            return optionalText(file.getName(), MAX_VALUE_LENGTH);
+        }
+        if (value.getClass().isArray()) {
+            return Optional.of("items[" + Array.getLength(value) + "]");
+        }
+        if (value instanceof Collection<?> collection) {
+            return Optional.of("items[" + collection.size() + "]");
+        }
+        if (value instanceof Map<?, ?> map) {
+            return Optional.of("entries[" + map.size() + "]");
+        }
+        if (resolver != null && depth < 2) {
+            return formatHostObjectSummary(resolver, value, depth);
+        }
+        return Optional.empty();
+    }
+
+    private static Optional<String> formatHostObjectSummary(
+            final VerifiedMemberResolver resolver, final Object value, final int depth) {
+        final Map<String, SummaryGroup> index = summaryIndex(resolver);
+        if (index.isEmpty()) {
+            return Optional.empty();
+        }
+        final SummaryGroup group = findSummaryGroup(value.getClass(), index);
+        if (group == null || !authorized(resolver, group.requiredAliases())) {
+            return Optional.empty();
+        }
+        return switch (group.typeSlug()) {
+            case "ld-color" -> formatLdColor(resolver, group, value);
+            case "id" -> readSummaryText(resolver, group, "value", value);
+            case "parts-data" ->
+                readSummaryText(resolver, group, "local-name", value)
+                        .or(() -> readSummaryText(resolver, group, "short-name", value));
+            case "model" -> readSummaryText(resolver, group, "name", value);
+            case "texture-image" -> formatTextureImage(resolver, group, value);
+            case "ld-image" -> formatDimensions(resolver, group, value);
+            case "draw-data-creator", "base-data-creator" -> readSummaryText(resolver, group, "local-name", value);
+            case "parts-object" ->
+                readSummaryMember(resolver, group, "data-id", value)
+                        .flatMap(id -> formatValue(resolver, id, depth + 1));
+            case "source-image" -> readSummaryText(resolver, group, "combo-box-text", value);
+            case "texture-manager" ->
+                readSummaryMember(resolver, group, "count", value)
+                        .filter(Number.class::isInstance)
+                        .map(Number.class::cast)
+                        .map(count -> "textures[" + count.intValue() + "]");
+            default -> {
+                for (final StaticSelector selector : group.members().values()) {
+                    final Optional<String> formatted =
+                            readSummaryMember(resolver, selector, value).flatMap(SwingUndoDecoderSupport::formatScalar);
+                    if (formatted.isPresent()) {
+                        yield formatted;
+                    }
+                }
+                yield Optional.empty();
+            }
+        };
+    }
+
+    private static Optional<String> formatLdColor(
+            final VerifiedMemberResolver resolver, final SummaryGroup group, final Object value) {
+        final Optional<Object> red = readSummaryMember(resolver, group, "red", value);
+        final Optional<Object> green = readSummaryMember(resolver, group, "green", value);
+        final Optional<Object> blue = readSummaryMember(resolver, group, "blue", value);
+        final Optional<Object> alpha = readSummaryMember(resolver, group, "alpha", value);
+        if (red.isPresent()
+                && green.isPresent()
+                && blue.isPresent()
+                && alpha.isPresent()
+                && red.orElseThrow() instanceof Number r
+                && green.orElseThrow() instanceof Number g
+                && blue.orElseThrow() instanceof Number b
+                && alpha.orElseThrow() instanceof Number a) {
+            return Optional.of("rgba("
+                    + formatNumber(r)
+                    + ","
+                    + formatNumber(g)
+                    + ","
+                    + formatNumber(b)
+                    + ","
+                    + formatNumber(a)
+                    + ")");
+        }
+        return Optional.empty();
+    }
+
+    private static Optional<String> formatTextureImage(
+            final VerifiedMemberResolver resolver, final SummaryGroup group, final Object value) {
+        final Optional<String> name = readSummaryText(resolver, group, "name", value);
+        final Optional<Object> width = readSummaryMember(resolver, group, "width", value);
+        final Optional<Object> height = readSummaryMember(resolver, group, "height", value);
+        final boolean hasDimensions = width.isPresent()
+                && height.isPresent()
+                && width.orElseThrow() instanceof Number
+                && height.orElseThrow() instanceof Number;
+        if (name.isPresent() && hasDimensions) {
+            final int w = ((Number) width.orElseThrow()).intValue();
+            final int h = ((Number) height.orElseThrow()).intValue();
+            return Optional.of(sanitize(name.orElseThrow() + " (" + w + "x" + h + ")", MAX_VALUE_LENGTH));
+        }
+        if (name.isPresent()) {
+            return name;
+        }
+        if (hasDimensions) {
+            final int w = ((Number) width.orElseThrow()).intValue();
+            final int h = ((Number) height.orElseThrow()).intValue();
+            return Optional.of("image[" + w + "x" + h + "]");
+        }
+        return Optional.empty();
+    }
+
+    private static Optional<String> formatDimensions(
+            final VerifiedMemberResolver resolver, final SummaryGroup group, final Object value) {
+        final Optional<Object> width = readSummaryMember(resolver, group, "width", value);
+        final Optional<Object> height = readSummaryMember(resolver, group, "height", value);
+        if (width.isPresent()
+                && height.isPresent()
+                && width.orElseThrow() instanceof Number w
+                && height.orElseThrow() instanceof Number h) {
+            return Optional.of("image[" + w.intValue() + "x" + h.intValue() + "]");
+        }
+        return Optional.empty();
+    }
+
+    private static Optional<String> readSummaryText(
+            final VerifiedMemberResolver resolver,
+            final SummaryGroup group,
+            final String memberSlug,
+            final Object value) {
+        return readSummaryMember(resolver, group, memberSlug, value).flatMap(SwingUndoDecoderSupport::formatScalar);
+    }
+
+    private static Optional<Object> readSummaryMember(
+            final VerifiedMemberResolver resolver,
+            final SummaryGroup group,
+            final String memberSlug,
+            final Object value) {
+        final StaticSelector selector = group.members().get(memberSlug);
+        return selector == null ? Optional.empty() : readSummaryMember(resolver, selector, value);
+    }
+
+    private static Optional<Object> readSummaryMember(
+            final VerifiedMemberResolver resolver, final StaticSelector selector, final Object value) {
+        return switch (selector.kind()) {
+            case FIELD -> readField(resolver, selector.alias(), value);
+            case METHOD -> invoke(resolver, selector.alias(), value);
+            default -> Optional.empty();
+        };
+    }
+
+    private static SummaryGroup findSummaryGroup(final Class<?> startClass, final Map<String, SummaryGroup> index) {
+        final Queue<Class<?>> queue = new ArrayDeque<>();
+        final Set<Class<?>> visited = new HashSet<>();
+        queue.add(startClass);
+        visited.add(startClass);
+        while (!queue.isEmpty()) {
+            final Class<?> current = queue.poll();
+            final SummaryGroup match = index.get(current.getName().replace('.', '/'));
+            if (match != null) {
+                return match;
+            }
+            final Class<?> superClass = current.getSuperclass();
+            if (superClass != null && superClass != Object.class && visited.add(superClass)) {
+                queue.add(superClass);
+            }
+            for (final Class<?> iface : current.getInterfaces()) {
+                if (visited.add(iface)) {
+                    queue.add(iface);
+                }
+            }
+        }
+        return null;
+    }
+
+    private static Map<String, SummaryGroup> summaryIndex(final VerifiedMemberResolver resolver) {
+        synchronized (SUMMARY_CACHE) {
+            final Map<String, SummaryGroup> cached = SUMMARY_CACHE.get(resolver);
+            if (cached != null) {
+                return cached;
+            }
+        }
+        final Map<String, SummaryGroup> built = buildSummaryIndex(resolver);
+        synchronized (SUMMARY_CACHE) {
+            final Map<String, SummaryGroup> existing = SUMMARY_CACHE.get(resolver);
+            if (existing != null) {
+                return existing;
+            }
+            SUMMARY_CACHE.put(resolver, built);
+            return built;
+        }
+    }
+
+    private static Map<String, SummaryGroup> buildSummaryIndex(final VerifiedMemberResolver resolver) {
+        final Map<String, String> ownerToSlug = new HashMap<>();
+        final Map<String, Map<String, StaticSelector>> ownerToMembers = new HashMap<>();
+        final Map<String, Set<String>> ownerToAliases = new HashMap<>();
+
+        for (final StaticSelector selector : resolver.verifiedSelectors()) {
+            if (selector.kind() != StaticSelector.Kind.METHOD && selector.kind() != StaticSelector.Kind.FIELD) {
+                continue;
+            }
+            final String alias = selector.alias();
+            if (!alias.startsWith(SUMMARY_ALIAS_PREFIX)) {
+                continue;
+            }
+            final String rest = alias.substring(SUMMARY_ALIAS_PREFIX.length());
+            final int dot = rest.indexOf('.');
+            if (dot <= 0 || dot >= rest.length() - 1) {
+                continue;
+            }
+            final String typeSlug = rest.substring(0, dot);
+            final String memberSlug = rest.substring(dot + 1);
+            final String owner = selector.ownerInternalName();
+            ownerToSlug.putIfAbsent(owner, typeSlug);
+            ownerToMembers
+                    .computeIfAbsent(owner, ignored -> new LinkedHashMap<>())
+                    .putIfAbsent(memberSlug, selector);
+            ownerToAliases
+                    .computeIfAbsent(owner, ignored -> new LinkedHashSet<>())
+                    .add(alias);
+        }
+
+        final Map<String, SummaryGroup> groups = new HashMap<>();
+        for (final Map.Entry<String, String> entry : ownerToSlug.entrySet()) {
+            final String owner = entry.getKey();
+            groups.put(
+                    owner,
+                    new SummaryGroup(
+                            entry.getValue(),
+                            Map.copyOf(ownerToMembers.getOrDefault(owner, Map.of())),
+                            Set.copyOf(ownerToAliases.getOrDefault(owner, Set.of()))));
+        }
+        return Map.copyOf(groups);
     }
 }
