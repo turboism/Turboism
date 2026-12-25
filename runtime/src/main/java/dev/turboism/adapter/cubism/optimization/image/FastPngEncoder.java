@@ -1092,7 +1092,11 @@ public final class FastPngEncoder {
         return scratch != null ? scratch.rowBuffer.length : -1;
     }
 
-    /** Returns the cumulative number of strip tasks submitted to {@link #STRIP_LANE}. */
+    /**
+     * Returns the cumulative number of strip tasks submitted to {@link #STRIP_LANE}.
+     *
+     * @return cumulative number of strip tasks submitted to the parallel strip lane
+     */
     public static long stripLaneTaskCount() {
         return STRIP_LANE.getTaskCount();
     }
