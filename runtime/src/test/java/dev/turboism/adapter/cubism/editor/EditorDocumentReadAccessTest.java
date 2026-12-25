@@ -2895,14 +2895,17 @@ class EditorDocumentReadAccessTest {
                         + ";Ljava/lang/Object;)V",
                 StaticSelector.ACCESS_PUBLIC));
         values.add(method("cubism.editor-model.track-source.solo-switch", TrackSource.class, "soloSwitch", "()Z"));
-        values.add(method(
-                "cubism.editor-model.track-source.set-solo-switch", TrackSource.class, "setSoloSwitch", "(Z)V"));
+        values.add(
+                method("cubism.editor-model.track-source.set-solo-switch", TrackSource.class, "setSoloSwitch", "(Z)V"));
         values.add(method(
                 "cubism.editor-model.track-source.solo-or-visible", TrackSource.class, "isSoloOrVisible", "()Z"));
+        values.add(
+                method("cubism.editor-model.track-source.internal-offset", TrackSource.class, "internalOffset", "()I"));
         values.add(method(
-                "cubism.editor-model.track-source.internal-offset", TrackSource.class, "internalOffset", "()I"));
-        values.add(method(
-                "cubism.editor-model.track-source.set-internal-offset", TrackSource.class, "setInternalOffset", "(I)V"));
+                "cubism.editor-model.track-source.set-internal-offset",
+                TrackSource.class,
+                "setInternalOffset",
+                "(I)V"));
         values.add(StaticSelector.method(
                 "cubism.editor-model.track-source.origin-point",
                 internal(TrackSource.class),
@@ -2926,20 +2929,19 @@ class EditorDocumentReadAccessTest {
                 "setDefaultPartCurveType",
                 "(L" + internal(CurveType.class) + ";)V"));
         values.add(method("cubism.editor-model.scene-source.lock-marker", SceneSource.class, "isLockMarker", "()Z"));
-        values.add(method(
-                "cubism.editor-model.scene-source.set-lock-marker", SceneSource.class, "setLockMarker", "(Z)V"));
+        values.add(
+                method("cubism.editor-model.scene-source.set-lock-marker", SceneSource.class, "setLockMarker", "(Z)V"));
         values.add(method("cubism.editor-model.scene-source.freeze-mode", SceneSource.class, "isFreezeMode", "()Z"));
-        values.add(method(
-                "cubism.editor-model.scene-source.set-freeze-mode", SceneSource.class, "setFreezeMode", "(Z)V"));
+        values.add(
+                method("cubism.editor-model.scene-source.set-freeze-mode", SceneSource.class, "setFreezeMode", "(Z)V"));
         values.add(method("cubism.editor-model.scene-source.freeze-pos", SceneSource.class, "freezePos", "()I"));
-        values.add(method("cubism.editor-model.scene-source.set-freeze-pos", SceneSource.class, "setFreezePos", "(I)V"));
+        values.add(
+                method("cubism.editor-model.scene-source.set-freeze-pos", SceneSource.class, "setFreezePos", "(I)V"));
         values.add(method("cubism.editor-model.scene-source.fix-aspect", SceneSource.class, "isFixAspect", "()Z"));
-        values.add(method("cubism.editor-model.scene-source.set-fix-aspect", SceneSource.class, "setFixAspect", "(Z)V"));
+        values.add(
+                method("cubism.editor-model.scene-source.set-fix-aspect", SceneSource.class, "setFixAspect", "(Z)V"));
         values.add(method(
-                "cubism.editor-model.scene-source.export-motion-file",
-                SceneSource.class,
-                "isExportMotionFile",
-                "()Z"));
+                "cubism.editor-model.scene-source.export-motion-file", SceneSource.class, "isExportMotionFile", "()Z"));
         values.add(method(
                 "cubism.editor-model.scene-source.set-export-motion-file",
                 SceneSource.class,

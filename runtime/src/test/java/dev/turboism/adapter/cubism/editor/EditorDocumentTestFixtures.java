@@ -1282,7 +1282,15 @@ public final class EditorDocumentTestFixtures {
 
         Object snapshot() {
             return new Object[] {
-                name, start, duration, editable, visible, mute, repeat, new LinkedHashMap<>(userData), soloSwitch,
+                name,
+                start,
+                duration,
+                editable,
+                visible,
+                mute,
+                repeat,
+                new LinkedHashMap<>(userData),
+                soloSwitch,
                 internalOffset
             };
         }

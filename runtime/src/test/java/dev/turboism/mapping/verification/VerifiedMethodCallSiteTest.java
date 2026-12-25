@@ -150,8 +150,7 @@ class VerifiedMethodCallSiteTest {
         final VerifiedMethodCallSite pinnedProtected = resolver.bind("fixture.host.protected-method-pinned");
         final VerifiedMethodCallSite unpinnedProtected = resolver.bind("fixture.host.protected-method-unpinned");
 
-        assertEquals(
-                "protected:session-1", pinnedProtected.invoke(PackagePrivateMethodOnlyHost.create(), "session-1"));
+        assertEquals("protected:session-1", pinnedProtected.invoke(PackagePrivateMethodOnlyHost.create(), "session-1"));
 
         final var failure = assertThrows(
                 VerifiedAccessException.class,

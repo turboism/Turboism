@@ -325,8 +325,8 @@ final class EditorTimelineProjections {
             return EditorHostThread.dispatch("Cubism animation scene read", () -> {
                 core.requireSceneEditAuthorization();
                 core.requireCurrent();
-                return core.curveType(core.resolver.invoke(
-                        "cubism.editor-model.scene-source.default-part-curve-type", sceneSource));
+                return core.curveType(
+                        core.resolver.invoke("cubism.editor-model.scene-source.default-part-curve-type", sceneSource));
             });
         }
 
@@ -358,7 +358,8 @@ final class EditorTimelineProjections {
         public void setLockMarker(final boolean lockMarker) {
             editSceneBasicData(
                     "Turboism: Set Scene Marker Lock",
-                    () -> core.resolver.invoke("cubism.editor-model.scene-source.set-lock-marker", sceneSource, lockMarker),
+                    () -> core.resolver.invoke(
+                            "cubism.editor-model.scene-source.set-lock-marker", sceneSource, lockMarker),
                     () -> core.flag(
                                     core.resolver.invoke("cubism.editor-model.scene-source.lock-marker", sceneSource),
                                     "Editor animation scene marker lock")
@@ -458,7 +459,8 @@ final class EditorTimelineProjections {
         public void setFixAspect(final boolean fixAspect) {
             editSceneBasicData(
                     "Turboism: Set Scene Fix Aspect",
-                    () -> core.resolver.invoke("cubism.editor-model.scene-source.set-fix-aspect", sceneSource, fixAspect),
+                    () -> core.resolver.invoke(
+                            "cubism.editor-model.scene-source.set-fix-aspect", sceneSource, fixAspect),
                     () -> core.flag(
                                     core.resolver.invoke("cubism.editor-model.scene-source.fix-aspect", sceneSource),
                                     "Editor animation scene fix aspect")
