@@ -10,7 +10,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BiPredicate;
+import java.util.function.Consumer;
 import javax.tools.ToolProvider;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -24,7 +26,9 @@ class SkippedFrameUploadElisionBridgeTest {
         final URLClassLoader loader;
         final Object gl, context, wrapper;
         final SkippedFrameUploadElisionBridge bridge;
+        final AtomicBoolean skipped;
         final Object oldSkipped;
+        final Object oldEpoch;
 
         Host() throws Exception {
             this(true);
@@ -35,43 +39,71 @@ class SkippedFrameUploadElisionBridgeTest {
                     "com/jogamp/opengl/GL.java", """
                         package com.jogamp.opengl;
                         public class GL {
+                            public static int getContextCalls;
                             public GLContext context = new GLContext();
-                            public GLContext getContext() { return context; }
+                            public GLContext getContext() {
+                                getContextCalls++;
+                                return context;
+                            }
                         }
                         """,
                     "com/jogamp/opengl/GLContext.java", """
                         package com.jogamp.opengl;
                         public class GLContext {
                             public static GLContext current;
+                            public static int getCurrentCalls, isCreatedCalls, getHandleCalls;
                             public boolean created = true, shared;
                             public int sharedChecks;
                             public long handle = 1;
-                            public static GLContext getCurrent() { return current; }
-                            public boolean isCreated() { return created; }
+                            public static GLContext getCurrent() {
+                                getCurrentCalls++;
+                                return current;
+                            }
+                            public boolean isCreated() {
+                                isCreatedCalls++;
+                                return created;
+                            }
                             public boolean isShared() {
                                 sharedChecks++;
                                 return shared;
                             }
-                            public long getHandle() { return handle; }
+                            public long getHandle() {
+                                getHandleCalls++;
+                                return handle;
+                            }
                         }
                         """,
                     "com/live2d/graphics3d/mesh/a/a.java", """
                         package com.live2d.graphics3d.mesh.a;
                         public class a {
-                            public java.nio.IntBuffer i() { return java.nio.IntBuffer.wrap(new int[] {7}); }
+                            public static int nameCalls;
+                            public java.nio.IntBuffer i() {
+                                nameCalls++;
+                                return java.nio.IntBuffer.wrap(new int[] {7});
+                            }
                         }
                         """,
                     "com/live2d/graphics3d/mesh/a/b.java", """
                         package com.live2d.graphics3d.mesh.a;
                         public class b extends a {
-                            public java.nio.FloatBuffer b() { return java.nio.FloatBuffer.wrap(new float[] {1, 2}); }
+                            public static int bufferCalls;
+                            public java.nio.FloatBuffer b() {
+                                bufferCalls++;
+                                return java.nio.FloatBuffer.wrap(new float[] {1, 2});
+                            }
                         }
                         """,
                     "com/live2d/graphics3d/mesh/a/c.java", """
                         package com.live2d.graphics3d.mesh.a;
                         public class c extends a {
-                            public java.nio.IntBuffer i() { return java.nio.IntBuffer.wrap(new int[] {8}); }
-                            public java.nio.IntBuffer b() { return java.nio.IntBuffer.wrap(new int[] {3, 4}); }
+                            public java.nio.IntBuffer i() {
+                                nameCalls++;
+                                return java.nio.IntBuffer.wrap(new int[] {8});
+                            }
+                            public java.nio.IntBuffer b() {
+                                b.bufferCalls++;
+                                return java.nio.IntBuffer.wrap(new int[] {3, 4});
+                            }
                         }
                         """,
                     "com/live2d/graphics3d/mesh/a/UnknownWrapper.java", """
@@ -84,7 +116,11 @@ class SkippedFrameUploadElisionBridgeTest {
                         package com.live2d.graphics3d.shader;
                         public class A {
                             public static final A a = new A();
-                            public long a(java.nio.Buffer buffer) { return buffer.remaining() * 4L; }
+                            public static int sizeCalls;
+                            public long a(java.nio.Buffer buffer) {
+                                sizeCalls++;
+                                return buffer.remaining() * 4L;
+                            }
                         }
                         """);
             var arguments = new java.util.ArrayList<String>();
@@ -105,11 +141,67 @@ class SkippedFrameUploadElisionBridgeTest {
             wrapper = loader.loadClass("com.live2d.graphics3d.mesh.a.b")
                     .getConstructor()
                     .newInstance();
+            skipped = new AtomicBoolean(true);
+            oldEpoch = System.getProperties().remove(ModelUpdateSkipBridge.SKIPPED_FRAME_EPOCH_PROPERTY);
             oldSkipped = publishSkippedFrame
-                    ? System.getProperties().put(ModelUpdateSkipBridge.SKIPPED_FRAME_PROPERTY, new AtomicBoolean(true))
-                    : System.getProperties().get(ModelUpdateSkipBridge.SKIPPED_FRAME_PROPERTY);
+                    ? System.getProperties().put(ModelUpdateSkipBridge.SKIPPED_FRAME_PROPERTY, skipped)
+                    : System.getProperties().remove(ModelUpdateSkipBridge.SKIPPED_FRAME_PROPERTY);
             bridge = new SkippedFrameUploadElisionBridge(loader, true, "com/live2d/graphics3d/shader/A");
             bridge.install();
+        }
+
+        AtomicLong publishEpoch(final long initialValue) {
+            final AtomicLong epoch = new AtomicLong(initialValue);
+            System.getProperties().put(ModelUpdateSkipBridge.SKIPPED_FRAME_EPOCH_PROPERTY, epoch);
+            return epoch;
+        }
+
+        int contextQueryCount() throws Exception {
+            final Class<?> glType = loader.loadClass("com.jogamp.opengl.GL");
+            final Class<?> ctxType = loader.loadClass("com.jogamp.opengl.GLContext");
+            return glType.getField("getContextCalls").getInt(null)
+                    + ctxType.getField("getCurrentCalls").getInt(null)
+                    + ctxType.getField("isCreatedCalls").getInt(null)
+                    + ctxType.getField("getHandleCalls").getInt(null);
+        }
+
+        int wrapperHandleCount() throws Exception {
+            return loader.loadClass("com.live2d.graphics3d.mesh.a.a")
+                            .getField("nameCalls")
+                            .getInt(null)
+                    + loader.loadClass("com.live2d.graphics3d.mesh.a.b")
+                            .getField("bufferCalls")
+                            .getInt(null)
+                    + loader.loadClass("com.live2d.graphics3d.shader.A")
+                            .getField("sizeCalls")
+                            .getInt(null);
+        }
+
+        void resetCallCounts() throws Exception {
+            loader.loadClass("com.jogamp.opengl.GL").getField("getContextCalls").setInt(null, 0);
+            final Class<?> ctxType = loader.loadClass("com.jogamp.opengl.GLContext");
+            ctxType.getField("getCurrentCalls").setInt(null, 0);
+            ctxType.getField("isCreatedCalls").setInt(null, 0);
+            ctxType.getField("getHandleCalls").setInt(null, 0);
+            loader.loadClass("com.live2d.graphics3d.mesh.a.a")
+                    .getField("nameCalls")
+                    .setInt(null, 0);
+            loader.loadClass("com.live2d.graphics3d.mesh.a.b")
+                    .getField("bufferCalls")
+                    .setInt(null, 0);
+            loader.loadClass("com.live2d.graphics3d.shader.A")
+                    .getField("sizeCalls")
+                    .setInt(null, 0);
+        }
+
+        @SuppressWarnings("unchecked")
+        void setArmed(final boolean value) {
+            ((Consumer<Boolean>) System.getProperties().get(SkippedFrameUploadElisionBridge.GATE_PROPERTY))
+                    .accept(value);
+        }
+
+        void failUpload() {
+            ((Runnable) System.getProperties().get(SkippedFrameUploadElisionBridge.FAILURE_PROPERTY)).run();
         }
 
         @SuppressWarnings("unchecked")
@@ -144,6 +236,8 @@ class SkippedFrameUploadElisionBridgeTest {
             loader.close();
             if (oldSkipped == null) System.getProperties().remove(ModelUpdateSkipBridge.SKIPPED_FRAME_PROPERTY);
             else System.getProperties().put(ModelUpdateSkipBridge.SKIPPED_FRAME_PROPERTY, oldSkipped);
+            if (oldEpoch == null) System.getProperties().remove(ModelUpdateSkipBridge.SKIPPED_FRAME_EPOCH_PROPERTY);
+            else System.getProperties().put(ModelUpdateSkipBridge.SKIPPED_FRAME_EPOCH_PROPERTY, oldEpoch);
         }
     }
 
@@ -182,9 +276,138 @@ class SkippedFrameUploadElisionBridgeTest {
             host.returned();
             SkippedFrameUploadElisionBridge.observeError(host.gl, 0);
             System.getProperties().put(ModelUpdateSkipBridge.SKIPPED_FRAME_PROPERTY, new AtomicBoolean(true));
-            assertTrue(host.consult(), "a late publisher must be observed");
+            assertFalse(host.consult(), "first skipped consult after late publisher establishes baseline");
+            host.returned();
+            SkippedFrameUploadElisionBridge.observeError(host.gl, 0);
+            assertTrue(host.consult(), "a late publisher must be observed and elide on the next skipped frame");
             System.getProperties().remove(ModelUpdateSkipBridge.SKIPPED_FRAME_PROPERTY);
             assertTrue(host.consult(), "the resolved slot object is reused instead of re-read per upload");
+        }
+    }
+
+    @Test
+    void activeAndDisarmedFramesShortCircuitWithoutContextOrWrapperHandleCalls() throws Exception {
+        try (var host = new Host()) {
+            host.skipped.set(false);
+            host.resetCallCounts();
+
+            for (int i = 0; i < 16; i++) {
+                assertFalse(host.consult());
+                host.returned();
+                SkippedFrameUploadElisionBridge.observeError(host.gl, 0);
+            }
+
+            assertEquals(0, host.contextQueryCount(), "active frames must not invoke GLContext MethodHandles");
+            assertEquals(0, host.wrapperHandleCount(), "active frames must not invoke wrapper MethodHandles");
+            final Map<String, Long> activeStats = host.bridge.snapshot();
+            assertEquals(16L, activeStats.get("calls"));
+            assertEquals(16L, activeStats.get("passed"));
+            assertEquals(16L, activeStats.get("passGate"));
+            assertEquals(0L, activeStats.get("elided"));
+            assertEquals(0L, activeStats.get("entries"));
+            assertEquals(0L, activeStats.get("snapshotBytes"));
+            assertEquals(0L, activeStats.get("snapshotBytesPeak"));
+            assertEquals(0L, activeStats.get("nonSkippedClears"));
+
+            // Transition to skipped frames: establish baseline, confirm, and elide.
+            host.skipped.set(true);
+            host.establish();
+            assertEquals(1L, host.bridge.snapshot().get("entries"));
+
+            // Transition back to active frames: clears once, then zero handle calls on subsequent frames.
+            host.skipped.set(false);
+            host.resetCallCounts();
+            assertFalse(host.consult());
+            host.returned();
+            assertFalse(host.consult());
+            host.returned();
+            assertEquals(0, host.contextQueryCount(), "skipped->active transition must not invoke GLContext handles");
+            assertEquals(0, host.wrapperHandleCount(), "skipped->active transition must not invoke wrapper handles");
+            final Map<String, Long> afterReturn = host.bridge.snapshot();
+            assertEquals(1L, afterReturn.get("nonSkippedClears"), "clear happens once per skipped->active transition");
+            assertEquals(0L, afterReturn.get("entries"));
+            assertEquals(0L, afterReturn.get("snapshotBytes"));
+
+            // Disarmed gate while skipped also short-circuits with zero handle calls.
+            host.skipped.set(true);
+            host.setArmed(false);
+            host.resetCallCounts();
+            for (int i = 0; i < 4; i++) {
+                assertFalse(host.consult());
+                host.returned();
+            }
+            assertEquals(0, host.contextQueryCount(), "disarmed gate must not invoke GLContext MethodHandles");
+            assertEquals(0, host.wrapperHandleCount(), "disarmed gate must not invoke wrapper MethodHandles");
+        }
+    }
+
+    @Test
+    void perFrameEpochCachesContextValidationAndRevalidatesOnInvalidationOrChanges() throws Exception {
+        try (var host = new Host()) {
+            final AtomicLong epoch = host.publishEpoch(1L);
+            final Object indexWrapper = host.loader
+                    .loadClass("com.live2d.graphics3d.mesh.a.c")
+                    .getConstructor()
+                    .newInstance();
+            host.resetCallCounts();
+
+            // First skipped frame (epoch 1): 1st upload runs 4 GLContext MethodHandles (getContext, getCurrent,
+            // isCreated, getHandle); uploadReturned and subsequent uploads in epoch 1 reuse the cached validation.
+            assertFalse(host.consult(host.wrapper, host.gl));
+            assertEquals(4, host.contextQueryCount(), "first upload in a new epoch runs 4 GLContext queries");
+            host.returned();
+            assertFalse(host.consult(indexWrapper, host.gl));
+            host.returned();
+            assertEquals(
+                    4,
+                    host.contextQueryCount(),
+                    "uploadReturned and subsequent uploads in the same epoch reuse cached GLContext validation");
+
+            // Confirm baselines via real GL error check, then advance to epoch 2.
+            SkippedFrameUploadElisionBridge.observeError(host.gl, 0);
+            host.resetCallCounts();
+            epoch.incrementAndGet();
+
+            assertTrue(host.consult(host.wrapper, host.gl), "confirmed FLOAT baseline elides on epoch 2");
+            assertEquals(4, host.contextQueryCount(), "new epoch revalidates GLContext once");
+            host.returned();
+            assertTrue(host.consult(indexWrapper, host.gl), "confirmed INDEX baseline elides on epoch 2");
+            host.returned();
+            assertTrue(host.consult(host.wrapper, host.gl));
+            assertEquals(4, host.contextQueryCount(), "subsequent elided uploads in epoch 2 reuse cached validation");
+
+            // lifecycleNotify invalidates cached epoch and forces revalidation even within the same epoch.
+            SkippedFrameUploadElisionBridge.invalidateUploads();
+            host.resetCallCounts();
+            assertFalse(host.consult(host.wrapper, host.gl), "lifecycle clear drops baselines and revalidates");
+            assertEquals(4, host.contextQueryCount(), "lifecycleNotify must force GLContext revalidation");
+            host.returned();
+            assertEquals(4, host.contextQueryCount(), "post-revalidation uploadReturned reuses cached epoch");
+
+            // exceptionNotify invalidates cached epoch and forces revalidation.
+            host.failUpload();
+            host.resetCallCounts();
+            assertFalse(host.consult(host.wrapper, host.gl));
+            assertEquals(4, host.contextQueryCount(), "exceptionNotify must force GLContext revalidation");
+            host.returned();
+
+            // Non-zero GL error invalidates cached epoch and forces revalidation.
+            SkippedFrameUploadElisionBridge.observeError(host.gl, 1282);
+            host.resetCallCounts();
+            assertFalse(host.consult(host.wrapper, host.gl));
+            assertEquals(4, host.contextQueryCount(), "non-zero GL error must force GLContext revalidation");
+            host.returned();
+
+            // Different GL instance within the same epoch forces revalidation and caches for the new GL.
+            final Object otherGl = host.gl.getClass().getConstructor().newInstance();
+            otherGl.getClass().getField("context").set(otherGl, host.context);
+            host.resetCallCounts();
+            assertFalse(host.consult(host.wrapper, otherGl));
+            assertEquals(4, host.contextQueryCount(), "different GL instance must force GLContext revalidation");
+            host.returned();
+            assertFalse(host.consult(indexWrapper, otherGl));
+            host.returned();
+            assertEquals(4, host.contextQueryCount(), "same new GL in the same epoch reuses cached validation");
         }
     }
 
