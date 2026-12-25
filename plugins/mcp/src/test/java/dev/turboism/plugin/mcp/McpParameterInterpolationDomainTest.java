@@ -117,6 +117,43 @@ class McpParameterInterpolationDomainTest {
     }
 
     @Test
+    void noActiveModelMapsToNoActiveModelErrorOnReadAndApply() {
+        final CubismFacade facade = proxy(CubismFacade.class, (name, args) -> {
+            throw new AssertionError("Unexpected facade call: " + name);
+        });
+        final McpToolCatalog tools = new McpParameterInterpolationDomain(
+                        facade, new McpExecutionBridge(new FakeDirectUiScheduler()), () -> {
+                            throw new McpStoredAuthoringDomain.NoModel();
+                        })
+                .tools();
+
+        @SuppressWarnings("unchecked")
+        final Map<String, Object> readResult = (Map<String, Object>)
+                tools.call(McpParameterInterpolationDomain.READ, Map.of("kind", "art_mesh", "objectId", "mesh-1"))
+                        .get("structuredContent");
+        assertEquals(false, readResult.get("ok"));
+        assertEquals("NO_ACTIVE_MODEL", readResult.get("error"));
+
+        @SuppressWarnings("unchecked")
+        final Map<String, Object> applyResult = (Map<String, Object>) tools.call(
+                        McpParameterInterpolationDomain.APPLY,
+                        Map.of(
+                                "operations",
+                                List.of(Map.of(
+                                        "kind",
+                                        "art_mesh",
+                                        "objectId",
+                                        "mesh-1",
+                                        "parameterId",
+                                        "ParamAngleX",
+                                        "method",
+                                        "ELLIPSE"))))
+                .get("structuredContent");
+        assertEquals(false, applyResult.get("ok"));
+        assertEquals("NO_ACTIVE_MODEL", applyResult.get("error"));
+    }
+
+    @Test
     void multiTargetReadAndMixedTargetBatchApplyUseSingleTransaction() {
         final var f = new Fixture();
         final var ops = List.of(
