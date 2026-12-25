@@ -54,6 +54,7 @@ public final class PluginMarketService implements AutoCloseable {
     private static final int METRICS_WORKERS = 2;
     private static final int METRICS_QUEUE_CAPACITY = 16;
     private static final String METRICS_THREAD_PREFIX = "Turboism-PluginMetrics";
+    private static final int REMOTE_README_CACHE_CAPACITY = 128;
 
     private static final String JAR_SUFFIX = ".jar";
 
@@ -73,12 +74,44 @@ public final class PluginMarketService implements AutoCloseable {
      * @param installedVersion currently installed version string when present
      * @param targetRelease target release offered for installation or update
      * @param reason human-readable explanation when the plugin is incompatible or failed to load
+     * @param compatibleReleases all compatible active catalog releases sorted from newest to oldest
      */
     public record PluginMarketStatus(
             StatusType type,
             Optional<String> installedVersion,
             Optional<CatalogRelease> targetRelease,
-            Optional<String> reason) {}
+            Optional<String> reason,
+            List<CatalogRelease> compatibleReleases) {
+
+        /**
+         * Canonical compact constructor normalizing {@code compatibleReleases} to an immutable list.
+         *
+         * @param type status category
+         * @param installedVersion currently installed version string when present
+         * @param targetRelease target release offered for installation or update
+         * @param reason human-readable explanation when the plugin is incompatible or failed to load
+         * @param compatibleReleases all compatible active catalog releases sorted from newest to oldest
+         */
+        public PluginMarketStatus {
+            compatibleReleases = compatibleReleases == null ? List.of() : List.copyOf(compatibleReleases);
+        }
+
+        /**
+         * Creates a market status without an explicit compatible release history list.
+         *
+         * @param type status category
+         * @param installedVersion currently installed version string when present
+         * @param targetRelease target release offered for installation or update
+         * @param reason human-readable explanation when the plugin is incompatible or failed to load
+         */
+        public PluginMarketStatus(
+                final StatusType type,
+                final Optional<String> installedVersion,
+                final Optional<CatalogRelease> targetRelease,
+                final Optional<String> reason) {
+            this(type, installedVersion, targetRelease, reason, List.of());
+        }
+    }
 
     /** A single local installation read shared by all rows of a market refresh. */
     public record MarketSnapshot(
@@ -141,6 +174,13 @@ public final class PluginMarketService implements AutoCloseable {
     private final Object lifecycleLock = new Object();
     private boolean closed = false;
     private MarketTask<?> runningTask = null;
+    private final Map<String, Optional<String>> remoteReadmeCache =
+            java.util.Collections.synchronizedMap(new LinkedHashMap<>(32, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(final Map.Entry<String, Optional<String>> eldest) {
+                    return size() > REMOTE_README_CACHE_CAPACITY;
+                }
+            });
 
     private volatile PluginHotReloadCoordinator hotReloadCoordinator;
     private volatile PluginCatalog currentCatalog;
@@ -371,10 +411,95 @@ public final class PluginMarketService implements AutoCloseable {
         return new MarketSnapshot(catalog, installed, statuses);
     }
 
-    /** Reads bundled documentation off the UI thread, only when a plugin is selected. */
+    /** Reads bundled or remote documentation off the UI thread, only when a plugin is selected. */
     public CompletionStage<Optional<String>> loadReadme(final String pluginId) {
+        return loadReadme(pluginId, null, Locale.getDefault(Locale.Category.DISPLAY));
+    }
+
+    /**
+     * Reads documentation off the UI thread for the given plugin and optional target version.
+     *
+     * <p>Uses the locally installed plugin's bundled README when {@code version} is absent or matches
+     * the installed version, and otherwise fetches and caches the remote versioned Markdown README
+     * from the Plugin Directory over HTTPS.
+     *
+     * @param pluginId dotted plugin identifier
+     * @param version optional target catalog release version
+     * @param locale preferred display locale
+     * @return completion stage yielding Markdown text when available
+     */
+    public CompletionStage<Optional<String>> loadReadme(
+            final String pluginId, final String version, final Locale locale) {
+        final PluginCatalog catalog = currentCatalog;
+        return loadReadme(catalog != null ? catalog.catalogVersion() : 0L, pluginId, version, locale);
+    }
+
+    /**
+     * Reads documentation off the UI thread using an explicit catalog generation version for remote lookup.
+     *
+     * @param catalogVersion verified catalog generation number ({@code >= 1} for remote fetch)
+     * @param pluginId dotted plugin identifier
+     * @param version optional target catalog release version
+     * @param locale preferred display locale
+     * @return completion stage yielding Markdown text when available
+     */
+    public CompletionStage<Optional<String>> loadReadme(
+            final long catalogVersion, final String pluginId, final String version, final Locale locale) {
         Objects.requireNonNull(pluginId, "pluginId");
-        return submitTask(() -> managementService.details(pluginId).flatMap(PluginDetails::readme), null);
+        final Locale effectiveLocale = locale != null ? locale : Locale.ENGLISH;
+        return submitTask(() -> executeLoadReadme(catalogVersion, pluginId, version, effectiveLocale), null);
+    }
+
+    private Optional<String> executeLoadReadme(
+            final long catalogVersion, final String pluginId, final String version, final Locale locale) {
+        final Optional<PluginDetails> localDetails = managementService.details(pluginId);
+        final boolean matchesInstalled = localDetails.isPresent()
+                && (version == null
+                        || version.isBlank()
+                        || version.equals(localDetails.get().plugin().version()));
+        if (matchesInstalled) {
+            final Optional<String> bundled = localDetails.flatMap(PluginDetails::readme);
+            if (bundled.isPresent()) {
+                return bundled;
+            }
+        }
+        String resolvedVersion = version;
+        long effectiveCatalogVersion = catalogVersion;
+        if ((resolvedVersion == null || resolvedVersion.isBlank() || effectiveCatalogVersion < 1L)
+                && currentCatalog != null) {
+            if (effectiveCatalogVersion < 1L) {
+                effectiveCatalogVersion = currentCatalog.catalogVersion();
+            }
+            if (resolvedVersion == null || resolvedVersion.isBlank()) {
+                resolvedVersion = currentCatalog
+                        .findPlugin(pluginId)
+                        .flatMap(p -> p.releases().stream()
+                                .filter(CatalogRelease::isActive)
+                                .max(Comparator.comparing(r -> PluginVersion.parse(r.version())))
+                                .map(CatalogRelease::version))
+                        .orElse(null);
+            }
+        }
+        if (effectiveCatalogVersion >= 1L && resolvedVersion != null && !resolvedVersion.isBlank()) {
+            final String lang = locale.getLanguage();
+            final String cacheKey = effectiveCatalogVersion + "::" + pluginId + "::" + resolvedVersion + "::" + lang;
+            final Optional<String> cached = remoteReadmeCache.get(cacheKey);
+            if (cached != null) {
+                return cached.isPresent() ? cached : localDetails.flatMap(PluginDetails::readme);
+            }
+            try {
+                final Optional<String> fetched =
+                        client.fetchCatalogReadme(effectiveCatalogVersion, pluginId, resolvedVersion, locale);
+                remoteReadmeCache.put(cacheKey, fetched);
+                if (fetched.isPresent()) {
+                    return fetched;
+                }
+            } catch (IOException failure) {
+                logSink.accept("Remote README fetch failed for " + pluginId + "@" + resolvedVersion + ": "
+                        + failure.getMessage());
+            }
+        }
+        return localDetails.flatMap(PluginDetails::readme);
     }
 
     /**
@@ -561,7 +686,8 @@ public final class PluginMarketService implements AutoCloseable {
                 StatusType.LOAD_FAILED,
                 status.installedVersion(),
                 status.targetRelease(),
-                Optional.of(failure.isBlank() ? StatusType.LOAD_FAILED.name() : failure));
+                Optional.of(failure.isBlank() ? StatusType.LOAD_FAILED.name() : failure),
+                status.compatibleReleases());
     }
 
     private PluginMarketStatus computeStatus(
@@ -611,14 +737,23 @@ public final class PluginMarketService implements AutoCloseable {
                         StatusType.UPDATE_AVAILABLE,
                         Optional.of(installed.version()),
                         Optional.of(bestRelease),
-                        Optional.empty());
+                        Optional.empty(),
+                        compatibleReleases);
             }
             return new PluginMarketStatus(
-                    StatusType.INSTALLED, Optional.of(installed.version()), Optional.of(bestRelease), Optional.empty());
+                    StatusType.INSTALLED,
+                    Optional.of(installed.version()),
+                    Optional.of(bestRelease),
+                    Optional.empty(),
+                    compatibleReleases);
         }
 
         return new PluginMarketStatus(
-                StatusType.NOT_INSTALLED, Optional.empty(), Optional.of(bestRelease), Optional.empty());
+                StatusType.NOT_INSTALLED,
+                Optional.empty(),
+                Optional.of(bestRelease),
+                Optional.empty(),
+                compatibleReleases);
     }
 
     private boolean isCompatible(
@@ -704,11 +839,65 @@ public final class PluginMarketService implements AutoCloseable {
     }
 
     /**
+     * Checks enabled installed plugins off the UI thread for any required dependency range that
+     * would be broken by changing {@code pluginId} to {@code targetVersion}.
+     *
+     * @param pluginId target plugin identifier
+     * @param targetVersion proposed version string
+     * @return completion stage yielding human-readable descriptions of affected dependent plugins
+     */
+    public CompletionStage<List<String>> checkRollbackDependents(final String pluginId, final String targetVersion) {
+        Objects.requireNonNull(pluginId, "pluginId");
+        Objects.requireNonNull(targetVersion, "targetVersion");
+        return submitTask(() -> findBrokenDependentsForVersion(pluginId, targetVersion), null);
+    }
+
+    /**
+     * Returns descriptions of currently enabled plugins whose required dependency range on
+     * {@code pluginId} would not be satisfied by {@code targetVersion}.
+     *
+     * @param pluginId target plugin identifier
+     * @param targetVersion proposed version string
+     * @return immutable list of affected dependent plugin descriptions
+     */
+    public List<String> findBrokenDependentsForVersion(final String pluginId, final String targetVersion) {
+        Objects.requireNonNull(pluginId, "pluginId");
+        Objects.requireNonNull(targetVersion, "targetVersion");
+        final PluginVersion target = PluginVersion.parse(targetVersion);
+        final List<String> broken = new ArrayList<>();
+        for (PluginInfo info : managementService.plugins()) {
+            if (info.id().equals(pluginId) || "DISABLED".equalsIgnoreCase(info.desiredState())) {
+                continue;
+            }
+            final Optional<PluginDetails> details = managementService.details(info.id());
+            if (details.isEmpty()) {
+                continue;
+            }
+            for (var dep : details.get().dependencies()) {
+                if (!"required".equalsIgnoreCase(dep.type()) || !pluginId.equals(dep.id())) {
+                    continue;
+                }
+                if (dep.version() == null || dep.version().isBlank()) {
+                    continue;
+                }
+                try {
+                    if (!VersionRange.parse(dep.version()).contains(target)) {
+                        broken.add(info.name() + " (" + info.id() + ") requires " + dep.version());
+                    }
+                } catch (IllegalArgumentException ignored) {
+                    // Ignore unparsable third-party version range in advisory check.
+                }
+            }
+        }
+        return List.copyOf(broken);
+    }
+
+    /**
      * Downloads, strictly verifies, and installs or updates a catalog release.
      * Uses hot-load/hot-reload where safe, and falls back to staging otherwise.
      */
     public CompletionStage<OperationResult> installOrUpdate(final CatalogPlugin plugin, final CatalogRelease release) {
-        return installOrUpdate(plugin, release, new DownloadControl(), ignored -> {});
+        return installOrUpdate(plugin, release, new DownloadControl(), ignored -> {}, false);
     }
 
     /** Installs with download progress and cancellation admitted until the file/journal commit begins. */
@@ -717,24 +906,64 @@ public final class PluginMarketService implements AutoCloseable {
             final CatalogRelease release,
             final DownloadControl control,
             final Consumer<DownloadProgress> progress) {
+        return installOrUpdate(plugin, release, control, progress, false);
+    }
+
+    /**
+     * Installs, updates, or (when {@code allowDowngrade} is {@code true}) rolls back a catalog release
+     * with download progress and cancellation admitted until the file/journal commit begins.
+     *
+     * @param plugin verified catalog plugin entry
+     * @param release target compatible release from the verified catalog
+     * @param control download cancellation control
+     * @param progress byte-level progress observer
+     * @param allowDowngrade {@code true} only for an explicitly user-confirmed rollback
+     * @return completion stage yielding the installation result
+     */
+    public CompletionStage<OperationResult> installOrUpdate(
+            final CatalogPlugin plugin,
+            final CatalogRelease release,
+            final DownloadControl control,
+            final Consumer<DownloadProgress> progress,
+            final boolean allowDowngrade) {
         Objects.requireNonNull(plugin, "plugin");
         Objects.requireNonNull(release, "release");
         Objects.requireNonNull(control, "control");
         Objects.requireNonNull(progress, "progress");
 
-        return submitTask(() -> executeInstallOrUpdate(plugin, release, control, progress), control);
+        return submitTask(() -> executeInstallOrUpdate(plugin, release, control, progress, allowDowngrade), control);
     }
 
     private OperationResult executeInstallOrUpdate(
             final CatalogPlugin plugin,
             final CatalogRelease release,
             final DownloadControl control,
-            final Consumer<DownloadProgress> progress) {
+            final Consumer<DownloadProgress> progress,
+            final boolean allowDowngrade) {
         if (control.isCancelled()) {
             return cancelledInstall();
         }
         final Optional<String> activeCubism = cubismVersionSupplier.get();
         final List<PluginInfo> installed = managementService.plugins();
+        final PluginInfo existingPlugin = installed.stream()
+                .filter(info -> info.id().equals(plugin.id())
+                        && !StatusType.NOT_INSTALLED.name().equalsIgnoreCase(info.effectiveState()))
+                .findFirst()
+                .orElse(null);
+        if (existingPlugin != null && !allowDowngrade) {
+            try {
+                final PluginVersion currentVer = PluginVersion.parse(existingPlugin.version());
+                final PluginVersion targetVer = PluginVersion.parse(release.version());
+                if (targetVer.compareTo(currentVer) < 0) {
+                    return OperationResult.rejected(
+                            "PLUGIN_DOWNGRADE_NOT_ALLOWED",
+                            "Cannot downgrade plugin '" + plugin.id() + "' from " + currentVer + " to " + targetVer
+                                    + " without explicit confirmation.");
+                }
+            } catch (IllegalArgumentException ignored) {
+                // Non-semver local version cannot be ordered; continue with compatibility checks.
+            }
+        }
         final Map<String, PluginVersion> targets =
                 currentCatalog == null ? Map.of() : catalogTargets(currentCatalog, activeCubism);
         if (!isCompatible(plugin, release, installed, targets, activeCubism)) {

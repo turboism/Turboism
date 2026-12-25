@@ -8,13 +8,19 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.sun.management.OperatingSystemMXBean;
 import dev.turboism.adapter.cubism.performance.PerformanceFpsHook;
 import dev.turboism.adapter.cubism.performance.PerformanceFpsHookRegistry;
+import dev.turboism.core.event.RuntimeEventBroker;
+import dev.turboism.core.runtime.DefaultWorkBudgetPolicy;
+import dev.turboism.core.runtime.RuntimeScheduler;
+import dev.turboism.core.runtime.work.PluginWorkExecutorRegistry;
 import dev.turboism.permissions.PermissionChecker;
+import dev.turboism.sdk.performance.PerformanceSampleEvent;
 import dev.turboism.sdk.performance.PerformanceSnapshot;
 import dev.turboism.sdk.permission.CubismPermissionException;
 import dev.turboism.sdk.permission.PluginPermission;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.test.concurrent.Await;
 import dev.turboism.ui.panel.ChartDataRegistry;
+import java.lang.reflect.Field;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -22,6 +28,8 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.LockSupport;
@@ -541,6 +549,118 @@ class RuntimePerformanceProbeServiceTest {
         } finally {
             secondRegistration.close();
         }
+    }
+
+    @Test
+    void zeroSubscriberPublisherLeavesHookUnmountedAndDoesNotStartSamplerThread() {
+        final RuntimeScheduler scheduler = testScheduler();
+        final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+        final String uniquePluginId = "runtime.performance.zero-demand";
+        final RuntimePerformanceProbeService service =
+                new RuntimePerformanceProbeService(uniquePluginId, granted(), Clock.systemUTC());
+        try (RuntimePerformanceEventPublisher ignored =
+                new RuntimePerformanceEventPublisher(service, broker, scheduler)) {
+            assertFalse(hookInstalled.get(), "FPS hook must remain unmounted with zero subscribers");
+            assertFalse(
+                    hasThreadNamed("turboism-perf-stats-" + uniquePluginId),
+                    "background sampler thread must not exist with zero subscribers");
+        } finally {
+            service.close();
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void publisherMountsAndUnmountsHookAcrossSubscribeUnsubscribeAndOwnerClose() throws Exception {
+        final RuntimeScheduler scheduler = testScheduler();
+        final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+        final RuntimePerformanceProbeService service = service(granted());
+        try (RuntimePerformanceEventPublisher ignored = new RuntimePerformanceEventPublisher(
+                service, broker, scheduler, Duration.ofMillis(30), Duration.ofMillis(30))) {
+            assertFalse(hookInstalled.get());
+
+            final RuntimeEventBroker.Owner first = broker.admit("plugin.perf-subscriber-a");
+            first.activate();
+            final CountDownLatch delivered = new CountDownLatch(1);
+            final Registration reg =
+                    broker.subscribe(first.key(), PerformanceSampleEvent.class, event -> delivered.countDown());
+            assertTrue(hookInstalled.get(), "first subscriber must mount FPS hook");
+            assertTrue(delivered.await(3, TimeUnit.SECONDS), "subscriber must receive PerformanceSampleEvent");
+
+            reg.close();
+            assertFalse(hookInstalled.get(), "closing last registration must unmount FPS hook");
+            assertTrue(hookClosed.get());
+
+            hookClosed.set(false);
+            final RuntimeEventBroker.Owner second = broker.admit("plugin.perf-subscriber-b");
+            second.activate();
+            broker.subscribe(second.key(), PerformanceSampleEvent.class, event -> {});
+            assertTrue(hookInstalled.get(), "new subscriber must remount FPS hook");
+
+            second.beginClosing();
+            assertFalse(hookInstalled.get(), "owner beginClosing must unmount FPS hook");
+            assertTrue(hookClosed.get());
+        } finally {
+            service.close();
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void publisherAndOneSecondConsumerKeepUnderlyingSamplingPeriodAtOneSecond() throws Exception {
+        final RuntimeScheduler scheduler = testScheduler();
+        final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+        final RuntimePerformanceProbeService service = service(granted());
+        final Field periodField = RuntimePerformanceProbeService.class.getDeclaredField("samplingPeriodNanos");
+        periodField.setAccessible(true);
+        try (RuntimePerformanceEventPublisher ignored =
+                new RuntimePerformanceEventPublisher(service, broker, scheduler)) {
+            // Only PerfStatsPlugin-style 1s consumer active -> 1s cadence.
+            final Registration perfStats = service.sample(Duration.ofSeconds(1), snapshot -> {});
+            try {
+                assertEquals(
+                        Duration.ofSeconds(1).toNanos(),
+                        periodField.getLong(service),
+                        "1s consumer alone must sample at 1s");
+
+                // Adding a PerformanceSampleEvent subscriber keeps cadence at 1s (not 250ms).
+                final RuntimeEventBroker.Owner observer = broker.admit("plugin.perf-event-observer");
+                observer.activate();
+                final Registration eventReg =
+                        broker.subscribe(observer.key(), PerformanceSampleEvent.class, event -> {});
+                try {
+                    assertEquals(
+                            Duration.ofSeconds(1).toNanos(),
+                            periodField.getLong(service),
+                            "publisher default cadence must stay at 1s alongside 1s consumer");
+                } finally {
+                    eventReg.close();
+                }
+            } finally {
+                perfStats.close();
+            }
+            assertFalse(hookInstalled.get(), "hook must unmount once both consumers close");
+        } finally {
+            service.close();
+            scheduler.shutdown();
+        }
+    }
+
+    private static RuntimeScheduler testScheduler() {
+        final Clock clock = Clock.fixed(Instant.parse("2026-08-23T00:00:00Z"), ZoneOffset.UTC);
+        return new RuntimeScheduler(
+                new DefaultWorkBudgetPolicy(),
+                new PluginWorkExecutorRegistry(1, 4, ignored -> {}, clock),
+                ignored -> {});
+    }
+
+    private static boolean hasThreadNamed(final String threadName) {
+        for (Thread thread : Thread.getAllStackTraces().keySet()) {
+            if (threadName.equals(thread.getName()) && thread.isAlive()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static void forceGc() throws InterruptedException {

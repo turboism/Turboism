@@ -1,5 +1,9 @@
 package dev.turboism.adapter.cubism.editor;
 
+import dev.turboism.adapter.cubism.editor.EditorKeyformSelectionSupport.AxisView;
+import dev.turboism.adapter.cubism.editor.EditorKeyformSelectionSupport.CellView;
+import dev.turboism.adapter.cubism.editor.EditorKeyformSelectionSupport.CoordinateView;
+import dev.turboism.adapter.cubism.editor.EditorKeyformSelectionSupport.Selection;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
@@ -31,7 +35,6 @@ import dev.turboism.sdk.cubism.model.ParameterBindingTarget;
 import dev.turboism.sdk.cubism.model.Part;
 import dev.turboism.sdk.cubism.model.PartId;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -53,6 +56,10 @@ import javax.swing.SwingUtilities;
 final class EditorAliasAccess {
 
     private static final String OPERATION_ID = "cubism.alias.write";
+    private static final String ALIAS_KEYFORMS_ALIAS = "cubism.editor-model.alias-source.keyforms";
+    private static final String ALIAS_NULL_COLOR_MESSAGE = "Alias form color object is unavailable.";
+    private static final String ALIAS_DEFAULT_EDIT_DENIED =
+            "default ordinary Alias keyform cannot be modified directly";
     private static final int MAX_BATCH_TARGETS = 4096;
 
     private final VerifiedMemberResolver resolver;
@@ -113,10 +120,12 @@ final class EditorAliasAccess {
     }
 
     private void requireWriteAuthorized() {
-        if (!writeAuthorized()) {
-            throw new UnsupportedOperationException(
-                    "Cubism Model Alias writing requires Cubism 5.3.00 or later with verified host evidence.");
-        }
+        EditorKeyformSelectionSupport.requireWriteAuthorized(
+                resolver,
+                EditorAliasSelectorContract.ADAPTER_SLICE_ID,
+                EditorAliasSelectorContract.CAPABILITY_ID,
+                EditorAliasSelectorContract.REQUIRED_ALIASES,
+                "Cubism Model Alias writing requires Cubism 5.3.00 or later with verified host evidence.");
     }
 
     List<AliasBinding> bindings(final Object source, final Object model) {
@@ -1029,8 +1038,14 @@ final class EditorAliasAccess {
             return EditorHostThread.dispatch("Alias ordinary keyform lookup", () -> {
                 final AliasBinding cur = current();
                 final AliasAuthoringSnapshot snap = readSnapshot(cur.id(), cur.source());
-                final AliasSelection sel = select(snap, input);
-                final Object nativeForm = nativeForm(cur.source(), sel.formGuid());
+                final Selection sel = EditorKeyformSelectionSupport.select(
+                        toAxisViews(snap.axes()),
+                        toCellViews(snap.cells()),
+                        snap.morphKeys().stream().map(MorphKey::formGuid).collect(Collectors.toSet()),
+                        toCoordinateViews(input),
+                        "Alias",
+                        true);
+                final Object nativeForm = formByGuid(cur.source(), sel.formGuid());
                 return new EditorAliasKeyform(this, cur.source(), nativeForm, snap, sel);
             });
         }
@@ -1053,23 +1068,27 @@ final class EditorAliasAccess {
                 if (input.isEmpty()) {
                     return null;
                 }
-                final var defaultGuid = optionalDefaultFormGuid(before);
+                final var defaultGuid = EditorKeyformSelectionSupport.optionalDefaultFormGuid(
+                        toAxisViews(before.axes()), toCellViews(before.cells()), true);
+                final Set<String> morphFormGuids =
+                        before.morphKeys().stream().map(MorphKey::formGuid).collect(Collectors.toSet());
+                final List<AxisView> axisViews = toAxisViews(before.axes());
+                final List<CellView> cellViews = toCellViews(before.cells());
                 final var seen = new HashSet<String>();
                 final var planned = new ArrayList<PlannedAliasEdit>(input.size());
                 final var nextByGuid = new HashMap<String, Form>();
                 for (final AliasKeyformValues edit : input) {
-                    final AliasSelection sel = select(before, edit.coordinates());
+                    final Selection sel = EditorKeyformSelectionSupport.select(
+                            axisViews, cellViews, morphFormGuids, toCoordinateViews(edit.coordinates()), "Alias", true);
                     if (!sel.formGuid().equals(edit.formGuid())) {
                         throw new IllegalArgumentException("edit formGuid does not match grid cell form");
                     }
                     if (!seen.add(sel.formGuid())) {
                         throw new IllegalArgumentException("duplicate keyform target in batch: " + sel.formGuid());
                     }
-                    if (defaultGuid.isPresent() && defaultGuid.orElseThrow().equals(sel.formGuid())) {
-                        throw new UnsupportedOperationException(
-                                "default ordinary Alias keyform cannot be modified directly");
-                    }
-                    final Object nativeForm = nativeForm(cur.source(), sel.formGuid());
+                    EditorKeyformSelectionSupport.requireNotDefaultForm(
+                            defaultGuid, sel.formGuid(), ALIAS_DEFAULT_EDIT_DENIED);
+                    final Object nativeForm = formByGuid(cur.source(), sel.formGuid());
                     final Form oldForm = findForm(before, sel.formGuid());
                     final Form nextForm = new Form(
                             sel.formGuid(),
@@ -1116,12 +1135,12 @@ final class EditorAliasAccess {
                                                 Integer.valueOf(v)));
                                 item.edit()
                                         .multiplyColor()
-                                        .ifPresent(c -> applyFloatColor(
-                                                item.nativeForm(), "cubism.editor-model.alias-form.multiply-color", c));
+                                        .ifPresent(c -> applyColor(
+                                                "cubism.editor-model.alias-form.multiply-color", item.nativeForm(), c));
                                 item.edit()
                                         .screenColor()
-                                        .ifPresent(c -> applyFloatColor(
-                                                item.nativeForm(), "cubism.editor-model.alias-form.screen-color", c));
+                                        .ifPresent(c -> applyColor(
+                                                "cubism.editor-model.alias-form.screen-color", item.nativeForm(), c));
                             }
                         },
                         () -> readSnapshot(cur.id(), cur.source()).equals(nextSnap),
@@ -1139,12 +1158,12 @@ final class EditorAliasAccess {
                                                 Integer.valueOf(v)));
                                 item.before()
                                         .multiplyColor()
-                                        .ifPresent(c -> applyFloatColor(
-                                                item.nativeForm(), "cubism.editor-model.alias-form.multiply-color", c));
+                                        .ifPresent(c -> applyColor(
+                                                "cubism.editor-model.alias-form.multiply-color", item.nativeForm(), c));
                                 item.before()
                                         .screenColor()
-                                        .ifPresent(c -> applyFloatColor(
-                                                item.nativeForm(), "cubism.editor-model.alias-form.screen-color", c));
+                                        .ifPresent(c -> applyColor(
+                                                "cubism.editor-model.alias-form.screen-color", item.nativeForm(), c));
                             }
                         },
                         () -> readSnapshot(cur.id(), cur.source()).equals(before));
@@ -1187,9 +1206,9 @@ final class EditorAliasAccess {
                         source,
                         cur,
                         actionName,
-                        () -> applyFloatColor(form, getterAlias, checked),
+                        () -> applyColor(getterAlias, form, checked),
                         () -> readFormColor(form, getterAlias).equals(checked),
-                        () -> applyFloatColor(form, getterAlias, before),
+                        () -> applyColor(getterAlias, form, before),
                         () -> readFormColor(form, getterAlias).equals(before));
                 return null;
             });
@@ -1201,14 +1220,14 @@ final class EditorAliasAccess {
         private final Object aliasSource;
         private final Object form;
         private final AliasAuthoringSnapshot layout;
-        private final AliasSelection selection;
+        private final Selection selection;
 
         private EditorAliasKeyform(
                 final EditorAlias owner,
                 final Object aliasSource,
                 final Object form,
                 final AliasAuthoringSnapshot layout,
-                final AliasSelection selection) {
+                final Selection selection) {
             this.owner = owner;
             this.aliasSource = aliasSource;
             this.form = form;
@@ -1225,7 +1244,7 @@ final class EditorAliasAccess {
             if (!current.sourceGuid().equals(layout.sourceGuid())
                     || !current.axes().equals(layout.axes())
                     || !current.cells().equals(layout.cells())
-                    || nativeForm(aliasSource, selection.formGuid()) != form) {
+                    || formByGuid(aliasSource, selection.formGuid()) != form) {
                 throw new IllegalStateException("Alias keyform handle is stale.");
             }
             return current;
@@ -1235,7 +1254,7 @@ final class EditorAliasAccess {
         public List<Coordinate> coordinates() {
             return EditorHostThread.dispatch("Alias keyform coordinates", () -> {
                 checked();
-                return selection.coordinates();
+                return toCoordinates(selection.coordinates());
             });
         }
 
@@ -1248,8 +1267,7 @@ final class EditorAliasAccess {
         public boolean defaultKeyform() {
             return EditorHostThread.dispatch("Alias keyform default check", () -> {
                 checked();
-                return selection.defaultFormGuid().isPresent()
-                        && selection.defaultFormGuid().orElseThrow().equals(selection.formGuid());
+                return EditorKeyformSelectionSupport.isDefaultForm(selection.defaultFormGuid(), selection.formGuid());
             });
         }
 
@@ -1261,7 +1279,7 @@ final class EditorAliasAccess {
             owner.setOrdinaryKeyformValues(
                     owner.authoringSnapshot(),
                     List.of(new AliasKeyformValues(
-                            selection.coordinates(),
+                            toCoordinates(selection.coordinates()),
                             selection.formGuid(),
                             Optional.of(opacity),
                             Optional.empty(),
@@ -1277,7 +1295,7 @@ final class EditorAliasAccess {
             owner.setOrdinaryKeyformValues(
                     owner.authoringSnapshot(),
                     List.of(new AliasKeyformValues(
-                            selection.coordinates(),
+                            toCoordinates(selection.coordinates()),
                             selection.formGuid(),
                             Optional.empty(),
                             Optional.of(drawOrder),
@@ -1290,7 +1308,7 @@ final class EditorAliasAccess {
             owner.setOrdinaryKeyformValues(
                     owner.authoringSnapshot(),
                     List.of(new AliasKeyformValues(
-                            selection.coordinates(),
+                            toCoordinates(selection.coordinates()),
                             selection.formGuid(),
                             Optional.empty(),
                             Optional.empty(),
@@ -1303,7 +1321,7 @@ final class EditorAliasAccess {
             owner.setOrdinaryKeyformValues(
                     owner.authoringSnapshot(),
                     List.of(new AliasKeyformValues(
-                            selection.coordinates(),
+                            toCoordinates(selection.coordinates()),
                             selection.formGuid(),
                             Optional.empty(),
                             Optional.empty(),
@@ -1561,14 +1579,6 @@ final class EditorAliasAccess {
                 number(invoke("cubism.editor-model.float-color.alpha", floatColor)));
     }
 
-    private void applyFloatColor(final Object form, final String getterAlias, final Color color) {
-        final Object floatColor = invoke(getterAlias, form);
-        resolver.invoke("cubism.editor-model.float-color.set-red", floatColor, Float.valueOf(color.red()));
-        resolver.invoke("cubism.editor-model.float-color.set-green", floatColor, Float.valueOf(color.green()));
-        resolver.invoke("cubism.editor-model.float-color.set-blue", floatColor, Float.valueOf(color.blue()));
-        resolver.invoke("cubism.editor-model.float-color.set-alpha", floatColor, Float.valueOf(color.alpha()));
-    }
-
     private Optional<Color> optionalColor(final Object floatColor) {
         if (floatColor == null) {
             return Optional.empty();
@@ -1580,15 +1590,17 @@ final class EditorAliasAccess {
                 number(invoke("cubism.editor-model.float-color.alpha", floatColor))));
     }
 
-    private Object nativeForm(final Object aliasSource, final String formGuid) {
-        for (final Object candidate :
-                list(invoke("cubism.editor-model.alias-source.keyforms", aliasSource), "Alias keyforms")) {
-            final Object nativeGuid = invoke("cubism.editor-history.semantic.form.guid", candidate);
-            if (formGuid.equals(formGuid(nativeGuid))) {
-                return candidate;
-            }
-        }
-        throw new IllegalStateException("Alias keyform is stale: " + formGuid);
+    private void applyColor(final String colorAlias, final Object form, final Color color) {
+        EditorKeyformSelectionSupport.setNativeColor(resolver, colorAlias, form, color, ALIAS_NULL_COLOR_MESSAGE);
+    }
+
+    private Object formByGuid(final Object aliasSource, final String formGuid) {
+        return EditorKeyformSelectionSupport.nativeForm(
+                resolver,
+                aliasSource,
+                ALIAS_KEYFORMS_ALIAS,
+                formGuid,
+                () -> new IllegalStateException("Alias keyform is stale: " + formGuid));
     }
 
     private static Form findForm(final AliasAuthoringSnapshot snapshot, final String formGuid) {
@@ -1598,69 +1610,28 @@ final class EditorAliasAccess {
                 .orElseThrow(() -> new IllegalStateException("Alias keyform is stale: " + formGuid));
     }
 
-    private static AliasSelection select(final AliasAuthoringSnapshot snapshot, final List<Coordinate> requested) {
-        if (snapshot.axes().isEmpty()) {
-            throw new IllegalArgumentException("Alias has no ordinary parameter bindings");
-        }
-        final Map<String, Float> byGuid = new HashMap<>();
-        for (final Coordinate c : requested) {
-            if (byGuid.put(c.parameterGuid(), c.value()) != null) {
-                throw new IllegalArgumentException("duplicate coordinate parameter GUID: " + c.parameterGuid());
-            }
-        }
-        if (byGuid.size() != snapshot.axes().size()) {
-            throw new IllegalArgumentException("coordinates must specify every bound ordinary parameter");
-        }
-        for (final var axis : snapshot.axes()) {
-            final Float val = byGuid.get(axis.parameterGuid());
-            if (val == null || !axis.keys().contains(val)) {
-                throw new IllegalArgumentException("coordinate is not a declared key for " + axis.parameterGuid());
-            }
-        }
-        final List<Coordinate> normalized = snapshot.axes().stream()
-                .map(a -> new Coordinate(a.parameterGuid(), byGuid.get(a.parameterGuid())))
-                .sorted(Comparator.comparing(Coordinate::parameterGuid))
+    private static List<AxisView> toAxisViews(final List<Axis> axes) {
+        return axes.stream()
+                .map(a -> new AxisView(a.parameterGuid(), a.defaultValue(), a.keys()))
                 .toList();
-        final List<Cell> matches = snapshot.cells().stream()
-                .filter(cell -> canonical(cell.coordinates()).equals(normalized))
-                .toList();
-        if (matches.isEmpty()) {
-            throw new NoSuchElementException("ordinary Alias keyform does not exist for coordinates");
-        }
-        if (matches.size() > 1) {
-            throw new IllegalArgumentException("ambiguous ordinary Alias keyform cell");
-        }
-        final String formGuid = matches.get(0).formGuid();
-        final long refs = snapshot.cells().stream()
-                        .filter(c -> c.formGuid().equals(formGuid))
-                        .count()
-                + snapshot.morphKeys().stream()
-                        .filter(m -> m.formGuid().equals(formGuid))
-                        .count();
-        if (refs > 1) {
-            throw new IllegalArgumentException("ordinary Alias keyform is shared across multiple cells or morph keys");
-        }
-        return new AliasSelection(formGuid, normalized, optionalDefaultFormGuid(snapshot));
     }
 
-    private static Optional<String> optionalDefaultFormGuid(final AliasAuthoringSnapshot snapshot) {
-        if (snapshot.axes().isEmpty()) {
-            return Optional.empty();
-        }
-        final List<Coordinate> defaults = snapshot.axes().stream()
-                .map(a -> new Coordinate(a.parameterGuid(), a.defaultValue()))
-                .sorted(Comparator.comparing(Coordinate::parameterGuid))
+    private static List<CellView> toCellViews(final List<Cell> cells) {
+        return cells.stream()
+                .map(c -> new CellView(c.formGuid(), toCoordinateViews(c.coordinates())))
                 .toList();
-        return snapshot.cells().stream()
-                .filter(cell -> canonical(cell.coordinates()).equals(defaults))
-                .map(Cell::formGuid)
-                .findFirst();
     }
 
-    private static List<Coordinate> canonical(final List<Coordinate> coords) {
-        return coords.stream()
-                .sorted(Comparator.comparing(Coordinate::parameterGuid))
-                .collect(Collectors.toList());
+    private static List<CoordinateView> toCoordinateViews(final List<Coordinate> coordinates) {
+        return coordinates.stream()
+                .map(c -> new CoordinateView(c.parameterGuid(), c.value()))
+                .toList();
+    }
+
+    private static List<Coordinate> toCoordinates(final List<CoordinateView> coordinates) {
+        return coordinates.stream()
+                .map(c -> new Coordinate(c.parameterGuid(), c.value()))
+                .toList();
     }
 
     private Object invoke(final String alias, final Object target, final Object... arguments) {
@@ -1697,8 +1668,6 @@ final class EditorAliasAccess {
     }
 
     record AliasBinding(AliasId id, int index, Object source, Object instance) {}
-
-    private record AliasSelection(String formGuid, List<Coordinate> coordinates, Optional<String> defaultFormGuid) {}
 
     private record PlannedAliasEdit(Object nativeForm, Form before, AliasKeyformValues edit) {}
 }

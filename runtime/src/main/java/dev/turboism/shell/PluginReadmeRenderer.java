@@ -1,15 +1,31 @@
 package dev.turboism.shell;
 
 import dev.turboism.internal.TurboismEndpoints;
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /** Safe Markdown-subset renderer for plugin README content shown in Swing HTML. */
 final class PluginReadmeRenderer {
-    private static final Pattern LINK = Pattern.compile(
-            "\\[([^]\\r\\n]+)]\\((https?://[^)\\s]+|\\.\\./\\.\\./compatibility/cubism/plugins(?:_zh|_ja|_ko)?\\.md)\\)");
+    /** Approved HTTPS hosts allowed for inline preview images in rendered plugin READMEs. */
+    private static final Set<String> ALLOWED_IMAGE_HOSTS = Set.of(
+            "plugin.turboism.dev",
+            "turboism.dev",
+            "www.turboism.dev",
+            "docs.turboism.dev",
+            "dl.turboism.dev",
+            "raw.githubusercontent.com",
+            "user-images.githubusercontent.com",
+            "private-user-images.githubusercontent.com",
+            "github.com");
+
+    private static final Pattern IMAGE_OR_LINK = Pattern.compile("(!)?\\[([^]\\r\\n]*)]\\(([^)\\s]+)\\)");
+    private static final Pattern ALLOWED_LINK_DESTINATION =
+            Pattern.compile("https?://[^)\\s]+|\\.\\./\\.\\./compatibility/cubism/plugins(?:_zh|_ja|_ko)?\\.md");
     private static final Pattern CODE = Pattern.compile("`([^`\\r\\n]+)`");
     private static final Pattern STRONG = Pattern.compile("\\*\\*([^*\\r\\n]+)\\*\\*");
     private static final Pattern EMPHASIS = Pattern.compile("(?<!\\*)\\*([^*\\r\\n]+)\\*(?!\\*)");
@@ -47,6 +63,7 @@ final class PluginReadmeRenderer {
                 .append(
                         "table{border-collapse:collapse;margin:8px 0;}th,td{border:1px solid #d0d5dd;padding:4px 7px;text-align:left;}")
                 .append("th{background:#f3f4f6;}blockquote{color:#5f6368;margin-left:12px;}a{color:#155dfc;}")
+                .append("img{max-width:100%;margin:6px 0;}")
                 .append("</style></head><body>");
         final List<String> paragraph = new ArrayList<>();
         final List<String> table = new ArrayList<>();
@@ -243,20 +260,65 @@ final class PluginReadmeRenderer {
     }
 
     private static String inline(final String value) {
-        final Matcher links = LINK.matcher(value);
+        final Matcher matcher = IMAGE_OR_LINK.matcher(value);
         final StringBuilder result = new StringBuilder();
         int offset = 0;
-        while (links.find()) {
-            result.append(formatInlineText(value.substring(offset, links.start())));
-            result.append("<a href=\"")
-                    .append(escapeAttribute(linkDestination(links.group(2))))
-                    .append("\">")
-                    .append(formatInlineText(links.group(1)))
-                    .append("</a>");
-            offset = links.end();
+        while (matcher.find()) {
+            final boolean isImage = matcher.group(1) != null;
+            final String label = matcher.group(2);
+            final String destination = matcher.group(3);
+            if (isImage) {
+                result.append(formatInlineText(value.substring(offset, matcher.start())));
+                if (isApprovedImageUrl(destination)) {
+                    result.append("<img src=\"")
+                            .append(escapeAttribute(destination))
+                            .append("\" alt=\"")
+                            .append(escapeAttribute(label))
+                            .append("\" style=\"max-width:100%;\">");
+                } else {
+                    result.append(formatInlineText(label.isBlank() ? matcher.group(0) : label));
+                }
+                offset = matcher.end();
+                continue;
+            }
+            if (!label.isEmpty()
+                    && ALLOWED_LINK_DESTINATION.matcher(destination).matches()) {
+                result.append(formatInlineText(value.substring(offset, matcher.start())));
+                result.append("<a href=\"")
+                        .append(escapeAttribute(linkDestination(destination)))
+                        .append("\">")
+                        .append(formatInlineText(label))
+                        .append("</a>");
+                offset = matcher.end();
+            }
         }
         result.append(formatInlineText(value.substring(offset)));
         return result.toString();
+    }
+
+    static boolean isApprovedImageUrl(final String destination) {
+        if (destination == null || destination.isBlank()) {
+            return false;
+        }
+        if (destination.indexOf('"') >= 0
+                || destination.indexOf('\'') >= 0
+                || destination.indexOf('<') >= 0
+                || destination.indexOf('>') >= 0) {
+            return false;
+        }
+        try {
+            final URI uri = URI.create(destination);
+            if (!"https".equalsIgnoreCase(uri.getScheme())
+                    || uri.getHost() == null
+                    || uri.getHost().isBlank()
+                    || (uri.getPort() != -1 && uri.getPort() != 443)
+                    || uri.getUserInfo() != null) {
+                return false;
+            }
+            return ALLOWED_IMAGE_HOSTS.contains(uri.getHost().toLowerCase(Locale.ROOT));
+        } catch (IllegalArgumentException invalid) {
+            return false;
+        }
     }
 
     private static String linkDestination(final String destination) {

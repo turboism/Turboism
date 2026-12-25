@@ -809,6 +809,7 @@ class AdmittedMember:
     param_names: list[str]
     return_type: JvmType
     requires_ui_thread: bool
+    forbids_ui_thread: bool = False
     is_field_getter: bool = False
     is_read_only: bool = False
     param_type_descriptors: list[ResolvedTypeDescriptor] = field(default_factory=list)
@@ -1039,8 +1040,24 @@ def descriptor_allowed(desc: str, by_name: dict[str, ClassInfo]) -> bool:
     return True
 
 
+_FORBIDS_UI_THREAD_METHODS: frozenset[tuple[str, str]] = frozenset(
+    {
+        ("dev/turboism/sdk/cubism/model/CubismModel", "bakeMotionSync"),
+        ("dev/turboism/sdk/cubism/model/CubismModel", "bakePhysics"),
+    }
+)
+
+
+def method_forbids_ui_thread(owner_internal: str, method_name: str, is_static: bool, is_ctor: bool) -> bool:
+    if is_ctor or is_static:
+        return False
+    return (owner_internal, method_name) in _FORBIDS_UI_THREAD_METHODS
+
+
 def method_requires_ui_thread(owner_internal: str, method_name: str, is_static: bool, is_ctor: bool) -> bool:
     if is_ctor:
+        return False
+    if method_forbids_ui_thread(owner_internal, method_name, is_static, is_ctor):
         return False
     if is_static and method_name in (
         "unavailable",
@@ -1424,7 +1441,10 @@ def collect_sdk_model(
             p_names = sanitize_param_names(m, len(params), fallback_names=fallback_param_names)
             snake = "__init__" if is_ctor else to_snake_case(m.name)
             owner_is_value = cls.is_record or bool(cls.access & ACC_ENUM)
-            ui_thread = False if owner_is_value else method_requires_ui_thread(
+            forbids_ui_thread = False if owner_is_value else method_forbids_ui_thread(
+                cls.name, m.name, is_static, is_ctor
+            )
+            ui_thread = False if (owner_is_value or forbids_ui_thread) else method_requires_ui_thread(
                 cls.name, m.name, is_static, is_ctor
             )
             read_only = method_is_read_only(cls.name, m.name, is_static, is_ctor, ret, owner_is_value)
@@ -1445,6 +1465,7 @@ def collect_sdk_model(
                     param_names=p_names,
                     return_type=ret,
                     requires_ui_thread=ui_thread,
+                    forbids_ui_thread=forbids_ui_thread,
                     is_read_only=read_only,
                     param_type_descriptors=param_type_descriptors,
                     generic_params=method_sig.params if method_sig is not None else None,
@@ -1756,6 +1777,26 @@ def render_java_dispatcher(
     lines.append("            return false;")
     lines.append("        }")
     lines.append("        return (UI_THREAD_BITS[methodId >>> 6] & (1L << (methodId & 63))) != 0L;")
+    lines.append("    }")
+    lines.append("")
+
+    # forbidsUiThread bitset
+    forbid_words = [0] * ((len(members) + 63) // 64 or 1)
+    for m in members:
+        if m.forbids_ui_thread:
+            forbid_words[m.method_id // 64] |= 1 << (m.method_id % 64)
+    forbid_word_literals = ", ".join(
+        f"0x{w & 0xFFFFFFFFFFFFFFFF:016X}L" if w < (1 << 63) else f"0x{(w - (1 << 64)) & 0xFFFFFFFFFFFFFFFF:016X}L"
+        for w in forbid_words
+    )
+    lines.append(f"    private static final long[] FORBIDS_UI_THREAD_BITS = new long[] {{{forbid_word_literals}}};")
+    lines.append("")
+    lines.append("    @Override")
+    lines.append("    public boolean forbidsUiThread(final int methodId) {")
+    lines.append("        if (methodId < 0 || methodId >= MEMBER_COUNT) {")
+    lines.append("            return false;")
+    lines.append("        }")
+    lines.append("        return (FORBIDS_UI_THREAD_BITS[methodId >>> 6] & (1L << (methodId & 63))) != 0L;")
     lines.append("    }")
     lines.append("")
 
