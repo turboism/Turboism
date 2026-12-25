@@ -110,6 +110,7 @@ jobs:
         if: github.event_name == 'push'
         env:
           TURBOISM_TEST_GIFSICLE: /usr/bin/gifsicle
+          TURBOISM_SDK_API_BASE_REF: ${{ github.event.before != '0000000000000000000000000000000000000000' && github.event.before || '' }}
         run: xvfb-run -a -s '-screen 0 1920x1080x24' ./gradlew --no-daemon :buildSrc:test :buildSrc:spotlessCheck devCheck checkCompletedCommit --console=plain
 
   # Same-repo pushes and PRs run 21-JAR verification via the protected reusable workflow whenever
