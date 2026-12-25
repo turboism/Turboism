@@ -13285,6 +13285,150 @@
         "template": 14
       }
     ],
+    "cubism.editor-history.semantic.auto-yure-manager.parameter": [
+      {
+        "versions": "5.1.00,5.2.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.auto-yure-manager.redo-status": [
+      {
+        "versions": "5.1.00,5.2.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.auto-yure-manager.undo-status": [
+      {
+        "versions": "5.1.00,5.2.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.auto-yure-status-config.enabled": [
+      {
+        "versions": "5.1.01-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.auto-yure-status-config.entries": [
+      {
+        "versions": "5.1.01-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.auto-yure-status-config.flip": [
+      {
+        "versions": "5.1.01-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.auto-yure-status-config.root-direction": [
+      {
+        "versions": "5.1.01-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.auto-yure-status-config.sync-left-right": [
+      {
+        "versions": "5.1.01-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.auto-yure-status.redo-config": [
+      {
+        "versions": "5.1.01-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.auto-yure-status.target-extensions": [
+      {
+        "versions": "5.1.01-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.auto-yure-status.undo-config": [
+      {
+        "versions": "5.1.01-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.deformer-original-shape.backup-auto-refresh": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.deformer-original-shape.backup-available": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.deformer-original-shape.backup-creation-method": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.deformer-original-shape.backup-positions": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.deformer-original-shape.redo-backup": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.deformer-original-shape.undo-backup": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.form-animation-all.post-frames": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.form-animation-all.post-local-frames": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.form-animation-all.prev-frames": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.form-animation-all.prev-local-frames": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.form-animation.post-frames": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.form-animation.prev-frames": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.form-animation.selected-guids": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
     "cubism.editor-model.animation.resource-manager": [
       {
         "versions": "5.0.00-5.3.05",

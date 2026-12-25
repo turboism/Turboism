@@ -174,6 +174,8 @@ final class McpKeyformWriteDomain {
                     switch (kind) {
                         case "art_mesh" -> "mesh:";
                         case "glue" -> "glue:";
+                        case "part" -> "part:";
+                        case "alias" -> "alias:";
                         default -> "deformer:";
                     };
             if (!seen.add(namespace + objectId)) throw new IllegalArgumentException("Duplicate object target");
@@ -199,6 +201,10 @@ final class McpKeyformWriteDomain {
                 edits += Math.max(r.values().size(), r.edits().size());
             else if (plan instanceof McpKeyformWritePlan.Glue g)
                 edits += g.values().size();
+            else if (plan instanceof McpKeyformWritePlan.Part p)
+                edits += p.values().size();
+            else if (plan instanceof McpKeyformWritePlan.Alias a)
+                edits += a.values().size();
             if (edits > McpKeyformWritePlan.MAX_EDITS || points > McpKeyformWritePlan.MAX_POINTS)
                 throw new IllegalArgumentException("Aggregate write budget");
             plans.add(new Target(snapshot, plan));
@@ -235,6 +241,16 @@ final class McpKeyformWriteDomain {
                 var object = now.model().glues().find(g.before().glueId());
                 actual = object.authoringSnapshot();
                 parentPart = Optional.empty();
+                parentDeformer = Optional.empty();
+            } else if (target.plan() instanceof McpKeyformWritePlan.Part p) {
+                var object = now.model().parts().find(p.before().partId());
+                actual = object.authoringSnapshot();
+                parentPart = object.parentId().map(PartId::value);
+                parentDeformer = Optional.empty();
+            } else if (target.plan() instanceof McpKeyformWritePlan.Alias a) {
+                var object = now.model().aliases().find(a.before().aliasId());
+                actual = object.authoringSnapshot();
+                parentPart = object.parentPartId().map(PartId::value);
                 parentDeformer = Optional.empty();
             } else {
                 var object = now.model().deformers().find(new DeformerId(snapshot.objectId()));
@@ -277,6 +293,12 @@ final class McpKeyformWriteDomain {
         } else if (plan instanceof McpKeyformWritePlan.Glue g) {
             var glue = model.glues().find(g.before().glueId());
             glue.setOrdinaryKeyformValues(g.before(), g.values());
+        } else if (plan instanceof McpKeyformWritePlan.Part p) {
+            var part = model.parts().find(p.before().partId());
+            part.setOrdinaryKeyformValues(p.before(), p.values());
+        } else if (plan instanceof McpKeyformWritePlan.Alias a) {
+            var alias = model.aliases().find(a.before().aliasId());
+            alias.setOrdinaryKeyformValues(a.before(), a.values());
         }
     }
 
@@ -349,6 +371,26 @@ final class McpKeyformWriteDomain {
                     g.sourceGuid(),
                     "rows",
                     McpAuthoringProjection.glue(g)));
+        if (value instanceof PartAuthoringSnapshot p)
+            return McpDigests.canonicalJsonSha256Hex(Map.of(
+                    "kind",
+                    "part",
+                    "objectId",
+                    p.partId().value(),
+                    "sourceGuid",
+                    p.sourceGuid(),
+                    "rows",
+                    McpAuthoringProjection.part(p)));
+        if (value instanceof AliasAuthoringSnapshot a)
+            return McpDigests.canonicalJsonSha256Hex(Map.of(
+                    "kind",
+                    "alias",
+                    "objectId",
+                    a.aliasId().value(),
+                    "sourceGuid",
+                    a.sourceGuid(),
+                    "rows",
+                    McpAuthoringProjection.alias(a)));
         throw new IllegalArgumentException("Unsupported snapshot");
     }
 
@@ -469,6 +511,8 @@ final class McpKeyformWriteDomain {
                                 case "adjust_art_path" -> executeArtPathAdjustBatch(model, objectKind, objectId, run);
                                 case "adjust_rotation" -> executeRotationAdjustBatch(model, objectKind, objectId, run);
                                 case "adjust_glue" -> executeGlueAdjustBatch(model, objectKind, objectId, run);
+                                case "adjust_part" -> executePartAdjustBatch(model, objectKind, objectId, run);
+                                case "adjust_alias" -> executeAliasAdjustBatch(model, objectKind, objectId, run);
                                 default -> throw new IllegalArgumentException("Unsupported manage action: " + action);
                             }
                             applied[0] += run.size();
@@ -507,7 +551,9 @@ final class McpKeyformWriteDomain {
                 || "adjust_mesh".equals(action)
                 || "adjust_art_path".equals(action)
                 || "adjust_rotation".equals(action)
-                || "adjust_glue".equals(action);
+                || "adjust_glue".equals(action)
+                || "adjust_part".equals(action)
+                || "adjust_alias".equals(action);
     }
 
     /** Executes consecutive Warp adjustments on one deformer in a single SDK batch write. */
@@ -1168,6 +1214,227 @@ final class McpKeyformWriteDomain {
             if (match) return cell;
         }
         throw new NoSuchElementException("No Glue keyform at coordinates: " + coords);
+    }
+
+    /** Executes consecutive Part adjustments on one Part in a single SDK batch write. */
+    private static void executePartAdjustBatch(
+            final CubismModel model,
+            final String objectKind,
+            final String objectId,
+            final List<Map<String, Object>> run) {
+        if (!"part".equals(objectKind)) {
+            throw new IllegalArgumentException("adjust_part requires objectKind=part");
+        }
+        final Part part = model.parts().find(new PartId(objectId));
+        final PartAuthoringSnapshot snap = part.authoringSnapshot();
+        final String defaultGuid = defaultPartFormGuid(snap);
+        final Map<String, PartKeyformValues> valuesByGuid = new LinkedHashMap<>();
+
+        for (final Map<String, Object> op : run) {
+            final Map<String, Float> coordMap = resolvePartCoordinates(snap, op.get("coordinates"));
+            final PartAuthoringSnapshot.Cell cell = findPartCell(snap, coordMap);
+            if (cell.formGuid().equals(defaultGuid)) {
+                throw new UnsupportedOperationException(
+                        "Default Part keyform cannot be edited via adjust_part; edit non-default keyforms");
+            }
+            final Optional<Float> nextOpacity =
+                    op.containsKey("opacity") ? Optional.of(finiteFloat(op.get("opacity"))) : Optional.empty();
+            final Optional<Integer> nextOrder =
+                    op.containsKey("drawOrder") ? Optional.of(parseDrawOrder(op.get("drawOrder"))) : Optional.empty();
+            final Optional<Color> nextMultiply = op.containsKey("multiplyColor")
+                    ? Optional.of(parseColor(op.get("multiplyColor")))
+                    : Optional.empty();
+            final Optional<Color> nextScreen =
+                    op.containsKey("screenColor") ? Optional.of(parseColor(op.get("screenColor"))) : Optional.empty();
+            if (nextOpacity.isEmpty() && nextOrder.isEmpty() && nextMultiply.isEmpty() && nextScreen.isEmpty()) {
+                throw new IllegalArgumentException(
+                        "adjust_part requires opacity, drawOrder, multiplyColor, or screenColor");
+            }
+            final PartKeyformValues prev = valuesByGuid.get(cell.formGuid());
+            if (prev == null) {
+                valuesByGuid.put(
+                        cell.formGuid(),
+                        new PartKeyformValues(
+                                cell.coordinates(), cell.formGuid(), nextOpacity, nextOrder, nextMultiply, nextScreen));
+            } else {
+                valuesByGuid.put(
+                        cell.formGuid(),
+                        new PartKeyformValues(
+                                cell.coordinates(),
+                                cell.formGuid(),
+                                nextOpacity.isPresent() ? nextOpacity : prev.opacity(),
+                                nextOrder.isPresent() ? nextOrder : prev.drawOrder(),
+                                nextMultiply.isPresent() ? nextMultiply : prev.multiplyColor(),
+                                nextScreen.isPresent() ? nextScreen : prev.screenColor()));
+            }
+        }
+        if (!valuesByGuid.isEmpty()) {
+            part.setOrdinaryKeyformValues(snap, List.copyOf(valuesByGuid.values()));
+        }
+    }
+
+    private static String defaultPartFormGuid(final PartAuthoringSnapshot snap) {
+        final Map<String, Float> defaults = new LinkedHashMap<>();
+        snap.axes().forEach(a -> defaults.put(a.parameterGuid(), a.defaultValue()));
+        for (final PartAuthoringSnapshot.Cell cell : snap.cells()) {
+            if (cell.coordinates().size() != defaults.size()) continue;
+            boolean match = true;
+            for (final PartAuthoringSnapshot.Coordinate c : cell.coordinates()) {
+                final Float def = defaults.get(c.parameterGuid());
+                if (def == null || Math.abs(c.value() - def) > COORD_EPSILON) {
+                    match = false;
+                    break;
+                }
+            }
+            if (match) return cell.formGuid();
+        }
+        return null;
+    }
+
+    private static Map<String, Float> resolvePartCoordinates(final PartAuthoringSnapshot snap, final Object raw) {
+        final Map<String, String> idToGuid = new LinkedHashMap<>();
+        final Map<String, Float> defaults = new LinkedHashMap<>();
+        for (final PartAuthoringSnapshot.Axis axis : snap.axes()) {
+            idToGuid.put(axis.parameterId().value(), axis.parameterGuid());
+            idToGuid.put(axis.parameterGuid(), axis.parameterGuid());
+            defaults.put(axis.parameterGuid(), axis.defaultValue());
+        }
+        return resolveCoordinates(raw, idToGuid, defaults);
+    }
+
+    private static PartAuthoringSnapshot.Cell findPartCell(
+            final PartAuthoringSnapshot snap, final Map<String, Float> coords) {
+        for (final PartAuthoringSnapshot.Cell cell : snap.cells()) {
+            if (cell.coordinates().size() != coords.size()) continue;
+            boolean match = true;
+            for (final PartAuthoringSnapshot.Coordinate c : cell.coordinates()) {
+                final Float target = coords.get(c.parameterGuid());
+                if (target == null || Math.abs(c.value() - target) > COORD_EPSILON) {
+                    match = false;
+                    break;
+                }
+            }
+            if (match) return cell;
+        }
+        throw new NoSuchElementException("No Part keyform at coordinates: " + coords);
+    }
+
+    /** Executes consecutive Alias adjustments on one Model Alias in a single SDK batch write. */
+    private static void executeAliasAdjustBatch(
+            final CubismModel model,
+            final String objectKind,
+            final String objectId,
+            final List<Map<String, Object>> run) {
+        if (!"alias".equals(objectKind)) {
+            throw new IllegalArgumentException("adjust_alias requires objectKind=alias");
+        }
+        final Alias alias = model.aliases().find(new AliasId(objectId));
+        final AliasAuthoringSnapshot snap = alias.authoringSnapshot();
+        final String defaultGuid = defaultAliasFormGuid(snap);
+        final Map<String, AliasKeyformValues> valuesByGuid = new LinkedHashMap<>();
+
+        for (final Map<String, Object> op : run) {
+            final Map<String, Float> coordMap = resolveAliasCoordinates(snap, op.get("coordinates"));
+            final AliasAuthoringSnapshot.Cell cell = findAliasCell(snap, coordMap);
+            if (cell.formGuid().equals(defaultGuid)) {
+                throw new UnsupportedOperationException(
+                        "Default Alias keyform cannot be edited via adjust_alias; edit non-default keyforms");
+            }
+            final Optional<Float> nextOpacity =
+                    op.containsKey("opacity") ? Optional.of(finiteFloat(op.get("opacity"))) : Optional.empty();
+            final Optional<Integer> nextOrder =
+                    op.containsKey("drawOrder") ? Optional.of(parseDrawOrder(op.get("drawOrder"))) : Optional.empty();
+            final Optional<Color> nextMultiply = op.containsKey("multiplyColor")
+                    ? Optional.of(parseColor(op.get("multiplyColor")))
+                    : Optional.empty();
+            final Optional<Color> nextScreen =
+                    op.containsKey("screenColor") ? Optional.of(parseColor(op.get("screenColor"))) : Optional.empty();
+            if (nextOpacity.isEmpty() && nextOrder.isEmpty() && nextMultiply.isEmpty() && nextScreen.isEmpty()) {
+                throw new IllegalArgumentException(
+                        "adjust_alias requires opacity, drawOrder, multiplyColor, or screenColor");
+            }
+            final AliasKeyformValues prev = valuesByGuid.get(cell.formGuid());
+            if (prev == null) {
+                valuesByGuid.put(
+                        cell.formGuid(),
+                        new AliasKeyformValues(
+                                cell.coordinates(), cell.formGuid(), nextOpacity, nextOrder, nextMultiply, nextScreen));
+            } else {
+                valuesByGuid.put(
+                        cell.formGuid(),
+                        new AliasKeyformValues(
+                                cell.coordinates(),
+                                cell.formGuid(),
+                                nextOpacity.isPresent() ? nextOpacity : prev.opacity(),
+                                nextOrder.isPresent() ? nextOrder : prev.drawOrder(),
+                                nextMultiply.isPresent() ? nextMultiply : prev.multiplyColor(),
+                                nextScreen.isPresent() ? nextScreen : prev.screenColor()));
+            }
+        }
+        if (!valuesByGuid.isEmpty()) {
+            alias.setOrdinaryKeyformValues(snap, List.copyOf(valuesByGuid.values()));
+        }
+    }
+
+    private static String defaultAliasFormGuid(final AliasAuthoringSnapshot snap) {
+        final Map<String, Float> defaults = new LinkedHashMap<>();
+        snap.axes().forEach(a -> defaults.put(a.parameterGuid(), a.defaultValue()));
+        for (final AliasAuthoringSnapshot.Cell cell : snap.cells()) {
+            if (cell.coordinates().size() != defaults.size()) continue;
+            boolean match = true;
+            for (final AliasAuthoringSnapshot.Coordinate c : cell.coordinates()) {
+                final Float def = defaults.get(c.parameterGuid());
+                if (def == null || Math.abs(c.value() - def) > COORD_EPSILON) {
+                    match = false;
+                    break;
+                }
+            }
+            if (match) return cell.formGuid();
+        }
+        return null;
+    }
+
+    private static Map<String, Float> resolveAliasCoordinates(final AliasAuthoringSnapshot snap, final Object raw) {
+        final Map<String, String> idToGuid = new LinkedHashMap<>();
+        final Map<String, Float> defaults = new LinkedHashMap<>();
+        for (final AliasAuthoringSnapshot.Axis axis : snap.axes()) {
+            idToGuid.put(axis.parameterId().value(), axis.parameterGuid());
+            idToGuid.put(axis.parameterGuid(), axis.parameterGuid());
+            defaults.put(axis.parameterGuid(), axis.defaultValue());
+        }
+        return resolveCoordinates(raw, idToGuid, defaults);
+    }
+
+    private static AliasAuthoringSnapshot.Cell findAliasCell(
+            final AliasAuthoringSnapshot snap, final Map<String, Float> coords) {
+        for (final AliasAuthoringSnapshot.Cell cell : snap.cells()) {
+            if (cell.coordinates().size() != coords.size()) continue;
+            boolean match = true;
+            for (final AliasAuthoringSnapshot.Coordinate c : cell.coordinates()) {
+                final Float target = coords.get(c.parameterGuid());
+                if (target == null || Math.abs(c.value() - target) > COORD_EPSILON) {
+                    match = false;
+                    break;
+                }
+            }
+            if (match) return cell;
+        }
+        throw new NoSuchElementException("No Alias keyform at coordinates: " + coords);
+    }
+
+    private static int parseDrawOrder(final Object raw) {
+        if (!(raw instanceof Number number)) {
+            throw new IllegalArgumentException("drawOrder must be an integer");
+        }
+        try {
+            final int value = new java.math.BigDecimal(number.toString()).intValueExact();
+            if (value < 0 || value > 1000) {
+                throw new IllegalArgumentException("drawOrder outside 0..1000");
+            }
+            return value;
+        } catch (ArithmeticException | NumberFormatException failure) {
+            throw new IllegalArgumentException("drawOrder must be an integer", failure);
+        }
     }
 
     private void executeManageOperation(final CubismModel model, final Map<String, Object> op) {
