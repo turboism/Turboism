@@ -26,7 +26,9 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.zip.Adler32;
 import java.util.zip.CRC32;
 import java.util.zip.Deflater;
@@ -467,6 +469,106 @@ final class FastPngParallelParityTest {
     }
 
     @Test
+    void interruptibleParallelEntryUsesStripLaneMatchesOutputAndAbortsOnInterrupt() throws Exception {
+        final Random rng = new Random(TEST_SEED + 15);
+        final int[] pixels = createPatternPixels(PARALLEL_WIDTH, PARALLEL_HEIGHT, rng);
+        final BufferedImage image =
+                createIntImage(PARALLEL_WIDTH, PARALLEL_HEIGHT, BufferedImage.TYPE_INT_ARGB, pixels);
+
+        final long stripTasksBefore = FastPngEncoder.stripLaneTaskCount();
+        final byte[] encoded = FastPngEncoder.encodeLosslessInterruptibleIfSupported(image);
+        assertNotNull(encoded, "Interruptible parallel entry must encode supported ARGB image");
+        assertChunkChecksumsMatchSinglePass(encoded);
+        final BufferedImage decoded = ImageIO.read(new ByteArrayInputStream(encoded));
+        assertNotNull(decoded);
+        assertArrayEquals(
+                pixels,
+                decoded.getRGB(0, 0, PARALLEL_WIDTH, PARALLEL_HEIGHT, null, 0, PARALLEL_WIDTH),
+                "Interruptible parallel decoded pixels must match source");
+        if (Runtime.getRuntime().availableProcessors() > 1) {
+            assertTrue(
+                    FastPngEncoder.stripLaneTaskCount() > stripTasksBefore,
+                    "Interruptible parallel entry must dispatch strips to STRIP_LANE");
+        }
+
+        final ExecutorService workerPool = Executors.newSingleThreadExecutor();
+        try {
+            workerPool
+                    .submit(() -> {
+                        Thread.currentThread().interrupt();
+                        final byte[] aborted = FastPngEncoder.encodeLosslessInterruptibleIfSupported(image);
+                        assertNull(aborted, "Interrupted parallel encode must abort and return null");
+                        assertTrue(
+                                Thread.currentThread().isInterrupted(),
+                                "Cooperative interrupt check must preserve thread interrupt flag");
+
+                        assertTrue(Thread.interrupted());
+                        final byte[] recovered = FastPngEncoder.encodeLosslessInterruptibleIfSupported(image);
+                        assertNotNull(recovered);
+                        final BufferedImage recoveredDecoded = ImageIO.read(new ByteArrayInputStream(recovered));
+                        assertNotNull(recoveredDecoded);
+                        assertArrayEquals(
+                                pixels,
+                                recoveredDecoded.getRGB(
+                                        0, 0, PARALLEL_WIDTH, PARALLEL_HEIGHT, null, 0, PARALLEL_WIDTH));
+                        return null;
+                    })
+                    .get();
+        } finally {
+            workerPool.shutdownNow();
+        }
+    }
+
+    @Test
+    void interruptibleParallelStripEncodeCancelsInFlightStripsWhenCallerInterrupted() throws Exception {
+        final CountDownLatch firstStripStarted = new CountDownLatch(1);
+        final CountDownLatch releaseStrips = new CountDownLatch(1);
+        final CountDownLatch stripInterrupted = new CountDownLatch(1);
+        final AtomicReference<byte[]> result = new AtomicReference<>(new byte[] {1});
+        final AtomicBoolean callerInterruptRestored = new AtomicBoolean();
+        final AtomicReference<Throwable> callerFailure = new AtomicReference<>();
+
+        final Thread caller = new Thread(
+                () -> {
+                    try {
+                        result.set(FastPngEncoder.encodeParallelForTest(
+                                PARALLEL_WIDTH,
+                                PARALLEL_HEIGHT,
+                                (y, row) -> {
+                                    firstStripStarted.countDown();
+                                    try {
+                                        releaseStrips.await(10, TimeUnit.SECONDS);
+                                    } catch (final InterruptedException interrupted) {
+                                        stripInterrupted.countDown();
+                                        Thread.currentThread().interrupt();
+                                    }
+                                },
+                                128,
+                                true));
+                        callerInterruptRestored.set(Thread.currentThread().isInterrupted());
+                    } catch (final Throwable failure) {
+                        callerFailure.set(failure);
+                    }
+                },
+                "test-fastpng-parallel-interrupt-caller");
+        try {
+            caller.start();
+            assertTrue(firstStripStarted.await(10, TimeUnit.SECONDS), "At least one strip worker must start");
+            caller.interrupt();
+            caller.join(10_000L);
+            assertFalse(caller.isAlive(), "Caller thread should abort promptly after interrupt");
+            assertNull(callerFailure.get(), "Interrupted parallel strip encode must not throw");
+            assertNull(result.get(), "Interrupted parallel strip encode must return null");
+            assertTrue(callerInterruptRestored.get(), "Caller interrupt flag must be restored");
+            assertTrue(
+                    stripInterrupted.await(10, TimeUnit.SECONDS),
+                    "In-flight strip worker must be interrupted on caller interrupt");
+        } finally {
+            releaseStrips.countDown();
+        }
+    }
+
+    @Test
     void sequentialLosslessEntryAbortsWhenInterruptedAndReleasesDeflaterAndScratch() throws Exception {
         final Random rng = new Random(TEST_SEED + 11);
         final int[] pixels = createPatternPixels(PARALLEL_WIDTH, PARALLEL_HEIGHT, rng);
@@ -614,7 +716,6 @@ final class FastPngParallelParityTest {
 
             assertTrue(enteredStrip.await(10L, TimeUnit.SECONDS), "Strip worker never entered scanline loop");
             assertTrue(future.cancel(true), "Cancelling in-flight parallel strip encode must succeed");
-            allowResume.countDown();
             callerPool.shutdown();
             assertTrue(callerPool.awaitTermination(10L, TimeUnit.SECONDS), "Cancelled caller must terminate promptly");
             assertTrue(

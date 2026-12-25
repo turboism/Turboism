@@ -12,10 +12,12 @@ import dev.turboism.sdk.cubism.DocumentSnapshot;
 import dev.turboism.sdk.cubism.ModelSnapshot;
 import dev.turboism.sdk.cubism.history.CubismHistory;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
+import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.ModelId;
 import dev.turboism.sdk.cubism.id.ModelImageId;
 import dev.turboism.sdk.cubism.id.RawImageId;
 import dev.turboism.sdk.cubism.id.TextureAtlasId;
+import dev.turboism.sdk.cubism.model.ArtMeshTextureInputs;
 import dev.turboism.sdk.cubism.model.AtlasTexture;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.CubismModelAccess;
@@ -23,6 +25,7 @@ import dev.turboism.sdk.cubism.model.ModelImageEntry;
 import dev.turboism.sdk.cubism.model.ModelImageGroup;
 import dev.turboism.sdk.cubism.model.ModelTextures;
 import dev.turboism.sdk.cubism.model.RawTexture;
+import dev.turboism.sdk.cubism.model.TextureInputBinding;
 import dev.turboism.sdk.json.Json;
 import dev.turboism.test.ui.FakeDirectUiScheduler;
 import java.lang.reflect.Proxy;
@@ -30,7 +33,9 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
@@ -93,7 +98,8 @@ final class McpTextureDomainTest {
                         "append_texture_atlas_pages",
                         "resize_texture_atlas",
                         "remove_texture_atlas",
-                        "remove_raw_image"),
+                        "remove_raw_image",
+                        "rebind_artmesh_texture_input"),
                 writes.operations().stream()
                         .map(McpVersionSupport.OperationSupport::operation)
                         .collect(java.util.stream.Collectors.toSet()));
@@ -101,6 +107,110 @@ final class McpTextureDomainTest {
             assertTrue(operation.transactionEligible());
             assertEquals(McpGlueDomain.SUPPORTED_VERSIONS, operation.supportedVersions());
         }
+    }
+
+    @Test
+    void rebindArtMeshTextureInputSupportsModelImageAndAtlasTargetsAndValidation() {
+        final TextureHarness harness = TextureHarness.create();
+
+        // Model image target with defaults (syncSourceUvs=true, removePreviousInputs=false)
+        final Map<String, Object> modelImageOut = invokeWrite(
+                harness,
+                Map.of(
+                        "operation",
+                        "rebind_artmesh_texture_input",
+                        "expectedState",
+                        harness.state(),
+                        "artMeshId",
+                        "ArtMesh0",
+                        "targetKind",
+                        "model_image",
+                        "modelImageId",
+                        "model-image-1"));
+        assertEquals("APPLIED", modelImageOut.get("outcome"));
+        assertEquals("rebind_artmesh_texture_input", modelImageOut.get("operation"));
+        assertEquals("ArtMesh0", modelImageOut.get("artMeshId"));
+        assertNotNull(modelImageOut.get("stateToken"));
+        final Map<String, Object> modelInputs = object(modelImageOut.get("textureInputs"));
+        assertEquals("ArtMesh0", modelInputs.get("artMeshId"));
+        assertEquals(0, ((Number) modelInputs.get("currentInputIndex")).intValue());
+        assertEquals(
+                "rebind:model_image:ArtMesh0:model-image-1:true:false",
+                ((ModelStub) harness.activeModel.get()).lastRebindCall);
+
+        // Texture atlas region target with explicit flags (syncSourceUvs=false, removePreviousInputs=true)
+        final Map<String, Object> atlasOut = invokeWrite(
+                harness,
+                Map.of(
+                        "operation",
+                        "rebind_artmesh_texture_input",
+                        "expectedState",
+                        harness.state(),
+                        "artMeshId",
+                        "ArtMesh0",
+                        "targetKind",
+                        "texture_atlas_region",
+                        "textureAtlasId",
+                        "atlas-1",
+                        "syncSourceUvs",
+                        false,
+                        "removePreviousInputs",
+                        true));
+        assertEquals("APPLIED", atlasOut.get("outcome"));
+        assertEquals(
+                "rebind:texture_atlas_region:ArtMesh0:atlas-1:false:true",
+                ((ModelStub) harness.activeModel.get()).lastRebindCall);
+        final Map<String, Object> atlasInputs = object(atlasOut.get("textureInputs"));
+        assertEquals("ArtMesh0", atlasInputs.get("artMeshId"));
+        assertEquals(0, ((Number) atlasInputs.get("currentInputIndex")).intValue());
+
+        // Missing modelImageId for model_image target
+        final Map<String, Object> missingModelImage = invokeWriteExpectingFailure(
+                harness,
+                Map.of(
+                        "operation",
+                        "rebind_artmesh_texture_input",
+                        "expectedState",
+                        harness.state(),
+                        "artMeshId",
+                        "ArtMesh0",
+                        "targetKind",
+                        "model_image"));
+        assertEquals("INVALID_ARGUMENT", codeOf(missingModelImage));
+
+        // Unknown target returns UNKNOWN_TARGET
+        final Map<String, Object> unknownTarget = invokeWriteExpectingFailure(
+                harness,
+                Map.of(
+                        "operation",
+                        "rebind_artmesh_texture_input",
+                        "expectedState",
+                        harness.state(),
+                        "artMeshId",
+                        "MissingMesh",
+                        "targetKind",
+                        "model_image",
+                        "modelImageId",
+                        "model-image-1"));
+        assertEquals("UNKNOWN_TARGET", codeOf(unknownTarget));
+
+        // Stale expectedState fails closed
+        final Map<String, Object> staleExpectedState = new LinkedHashMap<>(harness.state());
+        staleExpectedState.put("historyRevision", 999);
+        final Map<String, Object> staleState = invokeWriteExpectingFailure(
+                harness,
+                Map.of(
+                        "operation",
+                        "rebind_artmesh_texture_input",
+                        "expectedState",
+                        staleExpectedState,
+                        "artMeshId",
+                        "ArtMesh0",
+                        "targetKind",
+                        "model_image",
+                        "modelImageId",
+                        "model-image-1"));
+        assertEquals("STALE_STATE", codeOf(staleState));
     }
 
     @Test
@@ -1329,6 +1439,7 @@ final class McpTextureDomainTest {
         private int rejectResizeBelow;
         private final AtomicInteger resizeTextureAtlasCalls = new AtomicInteger();
         private dev.turboism.sdk.cubism.model.AtlasPageAppendPlan lastAppendPlan;
+        private String lastRebindCall;
         private final String modelId;
         private final String name;
         private final AtomicReference<List<RawTexture>> rawImages;
@@ -1499,6 +1610,52 @@ final class McpTextureDomainTest {
                 created.add(new TextureAtlasId(id));
             }
             return List.copyOf(created);
+        }
+
+        @Override
+        public ArtMeshTextureInputs rebindModelImage(
+                final ArtMeshId artMeshId,
+                final ModelImageId modelImageId,
+                final boolean syncSourceUvs,
+                final boolean removePreviousInputs) {
+            if ("MissingMesh".equals(artMeshId.value())) {
+                throw new NoSuchElementException("absent mesh");
+            }
+            this.lastRebindCall = "rebind:model_image:"
+                    + artMeshId.value()
+                    + ":"
+                    + modelImageId.value()
+                    + ":"
+                    + syncSourceUvs
+                    + ":"
+                    + removePreviousInputs;
+            return new ArtMeshTextureInputs(
+                    artMeshId,
+                    List.of(TextureInputBinding.modelImage(modelImageId, TextureInputBinding.ResolutionState.RESOLVED)),
+                    OptionalInt.of(0));
+        }
+
+        @Override
+        public ArtMeshTextureInputs rebindTextureAtlasRegion(
+                final ArtMeshId artMeshId,
+                final TextureAtlasId textureAtlasId,
+                final boolean syncSourceUvs,
+                final boolean removePreviousInputs) {
+            if ("MissingMesh".equals(artMeshId.value())) {
+                throw new NoSuchElementException("absent mesh");
+            }
+            this.lastRebindCall = "rebind:texture_atlas_region:"
+                    + artMeshId.value()
+                    + ":"
+                    + textureAtlasId.value()
+                    + ":"
+                    + syncSourceUvs
+                    + ":"
+                    + removePreviousInputs;
+            return new ArtMeshTextureInputs(
+                    artMeshId,
+                    List.of(TextureInputBinding.atlas(textureAtlasId, TextureInputBinding.ResolutionState.RESOLVED)),
+                    OptionalInt.of(0));
         }
     }
 

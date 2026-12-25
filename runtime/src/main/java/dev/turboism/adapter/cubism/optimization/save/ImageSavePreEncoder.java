@@ -18,6 +18,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.locks.ReentrantLock;
 
 /**
  * Concurrently pre-encodes dirty {@code CImageResource} buffers before {@code UUSerialize}
@@ -42,11 +44,14 @@ public final class ImageSavePreEncoder {
     private static final int MIN_POOL_THREADS = 2;
     private static final int MAX_POOL_THREADS = 6;
     private static final int MAX_QUEUE_CAPACITY = 4096;
-    private static final long MAX_IN_FLIGHT_PIXELS = 64_000_000L;
+    static final long LARGE_ATLAS_PIXEL_THRESHOLD = 16_777_216L;
+    private static final long MAX_REGULAR_IN_FLIGHT_PIXELS = 64_000_000L;
     private static final String WORKER_THREAD_PREFIX = "save-png-encode";
 
-    private static final Object BUDGET_LOCK = new Object();
-    private static long inFlightPixels;
+    private static final Object REGULAR_BUDGET_LOCK = new Object();
+    private static long regularInFlightPixels;
+    private static final ReentrantLock LARGE_ATLAS_SLOT = new ReentrantLock();
+    private static final AtomicLong IN_FLIGHT_PIXELS = new AtomicLong();
     private static volatile SaveHandles cachedHandles;
     private static volatile ExecutorService encodePool;
 
@@ -75,33 +80,59 @@ public final class ImageSavePreEncoder {
         if (candidates.size() < MIN_PARALLEL_RESOURCES) {
             return;
         }
-        final ExecutorService pool = overridePool != null ? overridePool : getOrCreatePool(handles.loader);
-        final List<Future<byte[]>> futures = new ArrayList<>(candidates.size());
+        final List<PendingEncode> regularCandidates = new ArrayList<>(candidates.size());
+        final List<PendingEncode> largeAtlasCandidates = new ArrayList<>();
+        for (final PendingEncode candidate : candidates) {
+            if (candidate.pixels >= LARGE_ATLAS_PIXEL_THRESHOLD) {
+                largeAtlasCandidates.add(candidate);
+            } else {
+                regularCandidates.add(candidate);
+            }
+        }
+        final List<Future<byte[]>> regularFutures = new ArrayList<>(regularCandidates.size());
         final AtomicBoolean cancelled = new AtomicBoolean(false);
         long addedByteCount = 0L;
         try {
-            for (final PendingEncode task : candidates) {
-                if (isCancelledOrInterrupted(cancelled)) {
-                    cancelled.set(true);
-                    break;
-                }
-                try {
-                    futures.add(pool.submit(() -> encodeCandidate(task, handles, cancelled)));
-                } catch (final RejectedExecutionException saturated) {
+            if (!regularCandidates.isEmpty()) {
+                final ExecutorService pool = overridePool != null ? overridePool : getOrCreatePool(handles.loader);
+                for (final PendingEncode task : regularCandidates) {
                     if (isCancelledOrInterrupted(cancelled)) {
                         cancelled.set(true);
                         break;
                     }
-                    futures.add(CompletableFuture.completedFuture(encodeCandidate(task, handles, cancelled)));
+                    try {
+                        regularFutures.add(pool.submit(() -> encodeRegularCandidate(task, handles, cancelled)));
+                    } catch (final RejectedExecutionException saturated) {
+                        if (isCancelledOrInterrupted(cancelled)) {
+                            cancelled.set(true);
+                            break;
+                        }
+                        regularFutures.add(
+                                CompletableFuture.completedFuture(encodeRegularCandidate(task, handles, cancelled)));
+                    }
                 }
             }
-            for (int i = 0; i < futures.size(); i++) {
+            for (final PendingEncode largeTask : largeAtlasCandidates) {
+                if (isCancelledOrInterrupted(cancelled)) {
+                    cancelled.set(true);
+                    break;
+                }
+                final byte[] encoded = encodeLargeAtlasCandidate(largeTask, handles, cancelled);
+                if (Thread.currentThread().isInterrupted()) {
+                    cancelled.set(true);
+                    break;
+                }
+                if (encoded != null && !cancelled.get()) {
+                    addedByteCount += writeBackEncoded(largeTask.resource, encoded, handles);
+                }
+            }
+            for (int i = 0; i < regularFutures.size(); i++) {
                 if (cancelled.get()) {
                     break;
                 }
                 final byte[] encoded;
                 try {
-                    encoded = futures.get(i).get();
+                    encoded = regularFutures.get(i).get();
                 } catch (final InterruptedException interrupted) {
                     Thread.currentThread().interrupt();
                     cancelled.set(true);
@@ -117,22 +148,11 @@ public final class ImageSavePreEncoder {
                 if (encoded == null) {
                     continue;
                 }
-                final Object resource = candidates.get(i).resource;
-                synchronized (resource) {
-                    try {
-                        if (!(boolean) handles.isDisposed.invoke(resource)
-                                && (byte[]) handles.getImageFileBuf.invoke(resource) == null) {
-                            handles.setImageFileBuf.invoke(resource, encoded);
-                            addedByteCount += encoded.length;
-                        }
-                    } catch (final Throwable failure) {
-                        FatalErrors.rethrowIfFatal(failure);
-                    }
-                }
+                addedByteCount += writeBackEncoded(regularCandidates.get(i).resource, encoded, handles);
             }
         } finally {
             cancelled.set(true);
-            cancelPendingFutures(futures);
+            cancelPendingFutures(regularFutures);
         }
         if (addedByteCount > 0L && handles.getByteDataBytes != null && handles.setByteDataBytes != null) {
             try {
@@ -144,6 +164,21 @@ public final class ImageSavePreEncoder {
         }
     }
 
+    private static long writeBackEncoded(final Object resource, final byte[] encoded, final SaveHandles handles) {
+        synchronized (resource) {
+            try {
+                if (!(boolean) handles.isDisposed.invoke(resource)
+                        && (byte[]) handles.getImageFileBuf.invoke(resource) == null) {
+                    handles.setImageFileBuf.invoke(resource, encoded);
+                    return encoded.length;
+                }
+            } catch (final Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+            }
+        }
+        return 0L;
+    }
+
     private static void cancelPendingFutures(final List<Future<byte[]>> futures) {
         boolean cancelledAny = false;
         for (final Future<byte[]> future : futures) {
@@ -153,8 +188,8 @@ public final class ImageSavePreEncoder {
             }
         }
         if (cancelledAny) {
-            synchronized (BUDGET_LOCK) {
-                BUDGET_LOCK.notifyAll();
+            synchronized (REGULAR_BUDGET_LOCK) {
+                REGULAR_BUDGET_LOCK.notifyAll();
             }
         }
     }
@@ -163,15 +198,16 @@ public final class ImageSavePreEncoder {
         return cancelled.get() || Thread.currentThread().isInterrupted();
     }
 
-    private static byte[] encodeCandidate(
+    private static byte[] encodeRegularCandidate(
             final PendingEncode candidate, final SaveHandles handles, final AtomicBoolean cancelled) {
         if (isCancelledOrInterrupted(cancelled)) {
             return null;
         }
-        final long pixels = (long) candidate.bufferedImage.getWidth() * candidate.bufferedImage.getHeight();
-        if (!acquirePixelBudget(pixels, cancelled)) {
+        final long pixels = candidate.pixels;
+        if (!acquireRegularPixelBudget(pixels, cancelled)) {
             return null;
         }
+        IN_FLIGHT_PIXELS.addAndGet(pixels);
         try {
             if (isCancelledOrInterrupted(cancelled)) {
                 return null;
@@ -188,7 +224,49 @@ public final class ImageSavePreEncoder {
             FatalErrors.rethrowIfFatal(failure);
             return null;
         } finally {
-            releasePixelBudget(pixels);
+            IN_FLIGHT_PIXELS.addAndGet(-pixels);
+            releaseRegularPixelBudget(pixels);
+        }
+    }
+
+    private static byte[] encodeLargeAtlasCandidate(
+            final PendingEncode candidate, final SaveHandles handles, final AtomicBoolean cancelled) {
+        if (isCancelledOrInterrupted(cancelled)) {
+            return null;
+        }
+        try {
+            LARGE_ATLAS_SLOT.lockInterruptibly();
+        } catch (final InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            cancelled.set(true);
+            return null;
+        }
+        try {
+            if (isCancelledOrInterrupted(cancelled)) {
+                return null;
+            }
+            final long pixels = candidate.pixels;
+            IN_FLIGHT_PIXELS.addAndGet(pixels);
+            try {
+                if (isCancelledOrInterrupted(cancelled)) {
+                    return null;
+                }
+                final byte[] fast = ImageSaveFastPngSupport.encodePngInterruptibleIfSupported(candidate.bufferedImage);
+                if (fast != null) {
+                    return fast;
+                }
+                if (isCancelledOrInterrupted(cancelled)) {
+                    return null;
+                }
+                return (byte[]) handles.getPngBytes.invoke(candidate.writableImage);
+            } catch (final Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                return null;
+            } finally {
+                IN_FLIGHT_PIXELS.addAndGet(-pixels);
+            }
+        } finally {
+            LARGE_ATLAS_SLOT.unlock();
         }
     }
 
@@ -267,7 +345,7 @@ public final class ImageSavePreEncoder {
                     if (bi == null || bi.getWidth() <= 0 || bi.getHeight() <= 0) {
                         continue;
                     }
-                    dirty.add(new PendingEncode(resource, writable, bi));
+                    dirty.add(new PendingEncode(resource, writable, bi, (long) bi.getWidth() * bi.getHeight()));
                 } catch (final Throwable failure) {
                     FatalErrors.rethrowIfFatal(failure);
                 }
@@ -313,13 +391,13 @@ public final class ImageSavePreEncoder {
         }
     }
 
-    private static boolean acquirePixelBudget(final long pixels, final AtomicBoolean cancelled) {
-        synchronized (BUDGET_LOCK) {
+    private static boolean acquireRegularPixelBudget(final long pixels, final AtomicBoolean cancelled) {
+        synchronized (REGULAR_BUDGET_LOCK) {
             while (!isCancelledOrInterrupted(cancelled)
-                    && inFlightPixels > 0L
-                    && inFlightPixels + pixels > MAX_IN_FLIGHT_PIXELS) {
+                    && regularInFlightPixels > 0L
+                    && regularInFlightPixels + pixels > MAX_REGULAR_IN_FLIGHT_PIXELS) {
                 try {
-                    BUDGET_LOCK.wait();
+                    REGULAR_BUDGET_LOCK.wait();
                 } catch (final InterruptedException interrupted) {
                     Thread.currentThread().interrupt();
                     return false;
@@ -328,22 +406,20 @@ public final class ImageSavePreEncoder {
             if (isCancelledOrInterrupted(cancelled)) {
                 return false;
             }
-            inFlightPixels += pixels;
+            regularInFlightPixels += pixels;
             return true;
         }
     }
 
-    private static void releasePixelBudget(final long pixels) {
-        synchronized (BUDGET_LOCK) {
-            inFlightPixels = Math.max(0L, inFlightPixels - pixels);
-            BUDGET_LOCK.notifyAll();
+    private static void releaseRegularPixelBudget(final long pixels) {
+        synchronized (REGULAR_BUDGET_LOCK) {
+            regularInFlightPixels = Math.max(0L, regularInFlightPixels - pixels);
+            REGULAR_BUDGET_LOCK.notifyAll();
         }
     }
 
     static long currentInFlightPixels() {
-        synchronized (BUDGET_LOCK) {
-            return inFlightPixels;
-        }
+        return IN_FLIGHT_PIXELS.get();
     }
 
     private static ExecutorService getOrCreatePool(final ClassLoader loader) {
@@ -462,7 +538,7 @@ public final class ImageSavePreEncoder {
         }
     }
 
-    private record PendingEncode(Object resource, Object writableImage, BufferedImage bufferedImage) {}
+    private record PendingEncode(Object resource, Object writableImage, BufferedImage bufferedImage, long pixels) {}
 
     private record SaveHandles(
             ClassLoader loader,
