@@ -100,6 +100,9 @@ final class PluginManagementWindows {
     private static final String PLUGINS_INSTALL_KEY = "plugins.install";
     private static final String PLUGINS_ENABLE_KEY = "plugins.enable";
     private static final String PLUGINS_DISABLE_KEY = "plugins.disable";
+    private static final String PLUGINS_DISABLE_ALL_KEY = "plugins.disable-all";
+    private static final String PLUGINS_DISABLE_ALL_CONFIRM_KEY = "plugins.disable-all.confirm";
+    private static final String PLUGINS_SAFE_MODE_BANNER_KEY = "plugins.safe-mode.banner";
     private static final String PLUGINS_UNINSTALL_KEY = "plugins.uninstall";
     private static final String PLUGINS_UNINSTALL_CONFIRM_KEY = "plugins.uninstall.confirm";
     private static final String PLUGINS_SETTINGS_KEY = "plugins.settings";
@@ -140,6 +143,7 @@ final class PluginManagementWindows {
     private final PluginLocalization i18n;
     private final CorePluginManagement plugins;
     private final SettingsContributionStore settingsStore;
+    private final boolean sessionSafeMode;
     private final ShellWindowHost.DialogSlot pluginsSlot;
     private final ShellWindowHost.DialogSlot pluginDetailsSlot;
     private final PluginSettingsWindow pluginSettingsWindow;
@@ -161,6 +165,7 @@ final class PluginManagementWindows {
     private JButton installButton;
     private JButton enableButton;
     private JButton disableButton;
+    private JButton disableAllButton;
     private JButton uninstallButton;
     private JButton settingsButton;
     private JButton detailsButton;
@@ -179,13 +184,24 @@ final class PluginManagementWindows {
             final SettingsContributionSource settingsContributions,
             final CorePluginManagement plugins,
             final PluginSettingsWindow.ControlRenderer controlRenderer) {
+        this(windowHost, i18n, settingsContributions, plugins, controlRenderer, marketServiceOf(plugins), false);
+    }
+
+    PluginManagementWindows(
+            final ShellWindowHost windowHost,
+            final PluginLocalization i18n,
+            final SettingsContributionSource settingsContributions,
+            final CorePluginManagement plugins,
+            final PluginSettingsWindow.ControlRenderer controlRenderer,
+            final boolean sessionSafeMode) {
         this(
                 windowHost,
                 i18n,
                 settingsContributions,
                 plugins,
                 controlRenderer,
-                plugins instanceof RuntimePluginManagementService rpms ? rpms.marketService() : null);
+                marketServiceOf(plugins),
+                sessionSafeMode);
     }
 
     PluginManagementWindows(
@@ -195,12 +211,24 @@ final class PluginManagementWindows {
             final CorePluginManagement plugins,
             final PluginSettingsWindow.ControlRenderer controlRenderer,
             final PluginMarketService marketService) {
+        this(windowHost, i18n, settingsContributions, plugins, controlRenderer, marketService, false);
+    }
+
+    PluginManagementWindows(
+            final ShellWindowHost windowHost,
+            final PluginLocalization i18n,
+            final SettingsContributionSource settingsContributions,
+            final CorePluginManagement plugins,
+            final PluginSettingsWindow.ControlRenderer controlRenderer,
+            final PluginMarketService marketService,
+            final boolean sessionSafeMode) {
         this.windowHost = Objects.requireNonNull(windowHost, "windowHost");
         this.i18n = Objects.requireNonNull(i18n, "i18n");
         this.plugins = Objects.requireNonNull(plugins, "plugins");
         Objects.requireNonNull(settingsContributions, "settingsContributions");
         Objects.requireNonNull(controlRenderer, "controlRenderer");
         this.settingsStore = settingsContributions instanceof SettingsContributionStore store ? store : null;
+        this.sessionSafeMode = sessionSafeMode;
         this.pluginsSlot = windowHost.dialogSlot();
         this.pluginDetailsSlot = windowHost.dialogSlot();
         this.pluginSettingsWindow = new PluginSettingsWindow(
@@ -236,6 +264,10 @@ final class PluginManagementWindows {
                 pluginMarketWindow.close();
             }
         });
+    }
+
+    private static PluginMarketService marketServiceOf(final CorePluginManagement plugins) {
+        return plugins instanceof RuntimePluginManagementService rpms ? rpms.marketService() : null;
     }
 
     void setBulkPermissionConfirmer(final Predicate<List<PluginMarketReasonView.BulkPermissionItem>> confirmer) {
@@ -358,7 +390,20 @@ final class PluginManagementWindows {
         final JPanel headerRight = new JPanel(new FlowLayout(FlowLayout.RIGHT, BUTTON_GAP, 0));
         header.add(pluginCount, BorderLayout.WEST);
         header.add(headerRight, BorderLayout.EAST);
-        dialog.add(header, BorderLayout.NORTH);
+        final JPanel northPanel = new JPanel(new BorderLayout(0, BORDER_SMALL));
+        if (sessionSafeMode) {
+            final JLabel safeModeBanner = new JLabel(text(PLUGINS_SAFE_MODE_BANNER_KEY));
+            safeModeBanner.setName(PLUGINS_SAFE_MODE_BANNER_KEY);
+            safeModeBanner.setOpaque(true);
+            safeModeBanner.setBackground(new java.awt.Color(0x5A, 0x3E, 0x1B));
+            safeModeBanner.setForeground(java.awt.Color.WHITE);
+            safeModeBanner.setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createMatteBorder(0, 0, 1, 0, new java.awt.Color(0x8C, 0x62, 0x29)),
+                    BorderFactory.createEmptyBorder(BORDER_MEDIUM, BORDER_MEDIUM, BORDER_MEDIUM, BORDER_MEDIUM)));
+            northPanel.add(safeModeBanner, BorderLayout.NORTH);
+        }
+        northPanel.add(header, BorderLayout.SOUTH);
+        dialog.add(northPanel, BorderLayout.NORTH);
         pluginTable = new JTable(pluginTableModel);
         pluginTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         pluginTable.getTableHeader().setReorderingAllowed(false);
@@ -455,6 +500,10 @@ final class PluginManagementWindows {
         final JButton disable = new JButton(text(PLUGINS_DISABLE_KEY));
         disableButton = disable;
         disable.addActionListener(ignored -> setSelectedEnabled(false));
+        final JButton disableAll = new JButton(text(PLUGINS_DISABLE_ALL_KEY));
+        disableAllButton = disableAll;
+        disableAll.setName(PLUGINS_DISABLE_ALL_KEY);
+        disableAll.addActionListener(ignored -> disableAllPlugins());
         final JButton uninstall = new JButton(text(PLUGINS_UNINSTALL_KEY));
         uninstallButton = uninstall;
         uninstall.addActionListener(ignored -> uninstallSelected());
@@ -476,6 +525,7 @@ final class PluginManagementWindows {
         headerRight.add(filtering);
         // Split acquisition and per-selection actions onto separate right-aligned rows to prevent label clipping.
         final JPanel acquire = new JPanel(new FlowLayout(FlowLayout.RIGHT, BUTTON_GAP, 0));
+        acquire.add(disableAll);
         acquire.add(checkUpdates);
         acquire.add(updateAll);
         acquire.add(openMarket);
@@ -1119,6 +1169,42 @@ final class PluginManagementWindows {
         }
     }
 
+    private void disableAllPlugins() {
+        if (windowHost.isClosed() || busyOperationCount > 0 || !hasEnabledThirdPartyPlugin()) {
+            return;
+        }
+        if (CoreDialogs.confirm(
+                pluginsSlot.current(), text(PLUGINS_DISABLE_ALL_KEY), text(PLUGINS_DISABLE_ALL_CONFIRM_KEY))) {
+            executeDisableAll();
+        }
+    }
+
+    void executeDisableAll() {
+        if (windowHost.isClosed() || busyOperationCount > 0) {
+            return;
+        }
+        setOperationBusy(true, text(PLUGINS_DISABLE_ALL_KEY) + "...");
+        try {
+            pluginDetailsExecutor.execute(() -> {
+                CorePluginManagement.OperationResult result;
+                try {
+                    result = plugins.disableAll();
+                } catch (RuntimeException failure) {
+                    result = CorePluginManagement.OperationResult.rejected(
+                            "PLUGIN_OPERATION_FAILED", text(PLUGINS_OPERATION_FAILED_KEY));
+                }
+                final CorePluginManagement.OperationResult finalResult = result;
+                CoreDialogs.onEdt(() -> operationCompleted(finalResult));
+            });
+        } catch (RejectedExecutionException rejected) {
+            setOperationBusy(false, text(PLUGINS_OPERATION_FAILED_KEY));
+        }
+    }
+
+    private boolean hasEnabledThirdPartyPlugin() {
+        return pluginTableModel != null && pluginTableModel.hasEnabledThirdPartyPlugin();
+    }
+
     private void uninstallSelected() {
         final CorePluginManagement.PluginInfo plugin = selectedPlugin();
         if (plugin == null || plugin.core()) {
@@ -1184,6 +1270,7 @@ final class PluginManagementWindows {
         if (detailsButton != null) detailsButton.setEnabled(!busy && hasSelection);
         if (enableButton != null) enableButton.setEnabled(!busy && mutablePlugin && !desiredEnabled);
         if (disableButton != null) disableButton.setEnabled(!busy && mutablePlugin && !desiredDisabled);
+        if (disableAllButton != null) disableAllButton.setEnabled(!busy && hasEnabledThirdPartyPlugin());
         if (uninstallButton != null) uninstallButton.setEnabled(!busy && mutablePlugin);
     }
 
@@ -1409,6 +1496,12 @@ final class PluginManagementWindows {
 
         long installedPluginCount() {
             return rows.stream().filter(plugin -> !plugin.core()).count();
+        }
+
+        boolean hasEnabledThirdPartyPlugin() {
+            return rows.stream()
+                    .anyMatch(plugin -> !plugin.core()
+                            && ("ENABLED".equals(plugin.desiredState()) || "ENABLED".equals(plugin.effectiveState())));
         }
 
         CorePluginManagement.PluginInfo plugin(final int row) {

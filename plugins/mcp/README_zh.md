@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.33
+version: 0.68.35
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.33` |
+| 版本 | `0.68.35` |
 | 插件 ID | `dev.turboism.plugin.mcp` |
 | 公开目录 | 136 个工具 · 23 个资源 · 2 个模板 · 11 个提示词 |
 | 需要 Cubism | 是 |
@@ -377,13 +377,20 @@ url = "http://127.0.0.1:43123/mcp"
 
 ## 更新日志
 
+### 0.68.35
+
+- 将 `turboism.render.pose_grid` 与 `turboism.render.interpolation` 中基于 UI 线程的实时参数修改与编辑事务替换为独立的只读软件姿态求值器（`software.pose_evaluator`），将两个工具重新归类为只读（兼容 `X-Turboism-Read-Only`），不产生撤销记录或实时滑块副作用。
+
+### 0.68.34
+
+- 新增只读全模型软件诊断检查工具（`turboism.render.inspect`），支持显式 ROI / 目标自动取景、精确可逆 `modelToPixelTransform` 以及可切换的线框、形变应变热力图、变形器层级、包围框、目标隔离与背景压暗叠加层，并新增只读 CPU 命中拾取工具（`turboism.render.pick`）。
+
 ### 0.68.33
 
 - 新增基于独立有界执行器的事件驱动 MCP Streamable HTTP SSE 流（`GET /mcp`）、由 Turboism SDK `EventBus` 直接驱动的 `resources/subscribe` 与 `resources/unsubscribe` 资源订阅、支持 `Last-Event-ID` 重放与确定性 `EVENT_GAP`（`409 Conflict`）检测的有界会话重放游标、覆盖全部七个异步作业域的 `notifications/turboism/job_completed` 通知与有界 `awaitTimeoutMs` 等待，以及 `TurboismMcpBridge` 自动伴随 SSE 读取器。
 
 ### 0.68.32
 
-- 将 `turboism.render.pose_grid` 与 `turboism.render.interpolation` 中基于 UI 线程的实时参数修改与编辑事务替换为独立的只读软件姿态求值器（`software.pose_evaluator`），将两个工具重新归类为只读（兼容 `X-Turboism-Read-Only`），不产生撤销记录或实时滑块副作用。
 - 在 `McpAutoFaceDomain` 中恢复显式 `AutoFace` 类型绑定，使 SDK 插件消费者守卫能够识别 MCP 对 `AutoFace` 的第一方调用。
 
 ### 0.68.31

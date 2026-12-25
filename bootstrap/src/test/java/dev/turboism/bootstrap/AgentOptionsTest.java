@@ -56,4 +56,19 @@ class AgentOptionsTest {
                 IllegalArgumentException.class,
                 () -> AgentOptions.parse("launchToken=" + "ab".repeat(31), temporaryDirectory));
     }
+
+    @Test
+    void parsesSafeModeOptionAndDefaultsToFalse() {
+        assertEquals(false, AgentOptions.parse(null, temporaryDirectory).safeMode());
+        assertEquals(
+                true, AgentOptions.parse("safeMode=true", temporaryDirectory).safeMode());
+        assertEquals(
+                false, AgentOptions.parse("safeMode=false", temporaryDirectory).safeMode());
+        final String token = "cd".repeat(32);
+        final AgentOptions combined =
+                AgentOptions.parse("timeoutSeconds=120;launchToken=" + token + ";safeMode=true", temporaryDirectory);
+        assertEquals(120L, combined.detectionTimeout().toSeconds());
+        assertEquals(token, combined.launchToken());
+        assertEquals(true, combined.safeMode());
+    }
 }

@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.33
+version: 0.68.35
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 詳細 | 値 |
 |---|---|
-| バージョン | `0.68.33` |
+| バージョン | `0.68.35` |
 | プラグイン ID | `dev.turboism.plugin.mcp` |
 | 公開カタログ | 136 ツール · 23 リソース · 2 テンプレート · 11 プロンプト |
 | Cubism が必要 | はい |
@@ -366,13 +366,20 @@ url = "http://127.0.0.1:43123/mcp"
 
 ## 変更履歴
 
+### 0.68.35
+
+- `turboism.render.pose_grid` と `turboism.render.interpolation` の UI スレッド上でのライブパラメーター変更およびオーサリングトランザクションを、分離された読み取り専用ソフトウェアポーズ評価器（`software.pose_evaluator`）へ置き換え、Undo 履歴やライブスライダーへの副作用なしに `X-Turboism-Read-Only` クライアントから利用可能な読み取り専用ツールとして再分類しました。
+
+### 0.68.34
+
+- 明示的な ROI／ターゲット自動フレーミング、正確な可逆 `modelToPixelTransform`、およびワイヤーフレーム・変形ひずみヒートマップ・デフォーマ階層・バウンディングボックス・分離・背景減光オーバーレイを切り替えて出力する読み取り専用のフルモデルソフトウェア診断検査ツール（`turboism.render.inspect`）と、読み取り専用の CPU ヒットピッキングツール（`turboism.render.pick`）を追加しました。
+
 ### 0.68.33
 
 - 専用の有界エグゼキューター上で動作するイベント駆動の MCP Streamable HTTP SSE ストリーム（`GET /mcp`）、Turboism SDK `EventBus` に直接接続された `resources/subscribe` / `resources/unsubscribe`、`Last-Event-ID` リプレイと決定的な `EVENT_GAP`（`409 Conflict`）検出を備えた有界セッションリプレイカーソル、全 7 つの非同期ジョブドメインにおける `notifications/turboism/job_completed` 通知と有界 `awaitTimeoutMs` 待機、および `TurboismMcpBridge` の自動コンパニオン SSE リーダーを追加しました。
 
 ### 0.68.32
 
-- `turboism.render.pose_grid` と `turboism.render.interpolation` の UI スレッド上でのライブパラメーター変更およびオーサリングトランザクションを、分離された読み取り専用ソフトウェアポーズ評価器（`software.pose_evaluator`）へ置き換え、Undo 履歴やライブスライダーへの副作用なしに `X-Turboism-Read-Only` クライアントから利用可能な読み取り専用ツールとして再分類しました。
 - SDK プラグイン利用者ガードが MCP の `AutoFace` 利用を認識できるよう、`McpAutoFaceDomain` で `AutoFace` 型バインディングを明示しました。
 
 ### 0.68.31

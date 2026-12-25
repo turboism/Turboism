@@ -1774,6 +1774,41 @@ def check_uninstall_postcondition():
           and 'RMDir /r "$INSTDIR\\plugins"' not in generated)
 
 
+def check_safe_mode_and_crash_recovery_contract():
+    """Verify launcher Safe Mode, crash-recovery marker, and NSIS Start Menu shortcut contract."""
+    common = (INSTALLER_NSI.parent / "cubism-launch-common.ps1").read_text(encoding="utf-8")
+    launcher = (INSTALLER_NSI.parent / "launch-cubism-turboism.ps1").read_text(encoding="utf-8")
+    nsis = INSTALLER_NSI.read_text(encoding="utf-8-sig")
+    check("SM1 launcher exposes -SafeMode switch",
+          "[switch]$SafeMode" in launcher)
+    check("SM2 launcher localizes SafeModeOption and CrashRecoveryNotice across en/zh/ja/ko",
+          launcher.count("SafeModeOption = ") == 4
+          and launcher.count("CrashRecoveryNotice = ") == 4)
+    check("SM3 common helper appends safeMode=true option token when -SafeMode is set",
+          "$script:CubismAgentSafeModeOption = ';safeMode=true'" in common
+          and "$agentOptions += $script:CubismAgentSafeModeOption" in common
+          and "-SafeMode:$SafeMode" in common)
+    check("SM4 startup crash marker helpers target state\\runtime\\startup-in-progress.json",
+          "$script:CubismStartupMarkerRelativePath = 'state\\runtime\\startup-in-progress.json'" in common
+          and "function Test-TurboismStartupMarker" in common
+          and "function Write-TurboismStartupMarker" in common
+          and "function Clear-TurboismStartupMarker" in common)
+    check("SM5 launcher detects crash marker, forces dialog open, writes before launch, and clears on exit 0",
+          "Test-TurboismStartupMarker -TurboismHome $turboismHome" in launcher
+          and "$forceShowUi = [bool]$ShowLauncher -or $script:PreviousStartupIncomplete" in launcher
+          and "-CrashRecovery:$script:PreviousStartupIncomplete" in launcher
+          and "Write-TurboismStartupMarker -TurboismHome $turboismHome -SafeMode:$script:EffectiveSafeMode" in launcher
+          and "if (-not $ProbeOnly -and $exitCode -eq 0)" in launcher
+          and "Clear-TurboismStartupMarker -TurboismHome $turboismHome" in launcher)
+    check("SM6 NSIS defines localized StartMenuSafeModeName across all 4 languages without spaces",
+          all(('LangString StartMenuSafeModeName ${LANG_%s}' % lang) in nsis
+              for lang in ("ENGLISH", "SIMPCHINESE", "JAPANESE", "KOREAN")))
+    check("SM7 NSIS creates Safe Mode Start Menu shortcut with -Gui -SafeMode and deletes on opt-out and uninstall",
+          'CreateShortCut "$SMPROGRAMS\\Turboism\\$(StartMenuSafeModeName).lnk"' in nsis
+          and '-File $\\"$INSTDIR\\launch-cubism-turboism.ps1$\\" -Gui -SafeMode' in nsis
+          and nsis.count('Delete "$SMPROGRAMS\\Turboism\\$(StartMenuSafeModeName).lnk"') == 2)
+
+
 def main():
     a, b, c = BUNDLED_IDS
 
@@ -2163,6 +2198,7 @@ def main():
     check_graal_fallback_contract()
     check_uninstall_config_option()
     check_uninstall_postcondition()
+    check_safe_mode_and_crash_recovery_contract()
     print("config merge + payload simulation + uninstall postcondition verified: all cases ok")
 
 

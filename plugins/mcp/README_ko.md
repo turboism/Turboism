@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.33
+version: 0.68.35
 kind: feature
 status: preview
 delivery: store-candidate
@@ -19,7 +19,7 @@ interface: swing
 
 | 詳細 | 値 |
 |---|---|
-| 버전 | `0.68.33` |
+| 버전 | `0.68.35` |
 | 플러그인 ID | `dev.turboism.plugin.mcp` |
 | 공개 카탈로그 | 136 도구 · 23 리소스 · 2 템플릿 · 11 프롬프트 |
 | Cubism 필요 여부 | 예 |
@@ -296,13 +296,20 @@ url = "http://127.0.0.1:43123/mcp"
 
 ## 변경 이력
 
+### 0.68.35
+
+- `turboism.render.pose_grid` 및 `turboism.render.interpolation`의 UI 스레드 실시간 파라미터 변경과 저작 트랜잭션을 분리된 읽기 전용 소프트웨어 포즈 평가기(`software.pose_evaluator`)로 대체하여, Undo 항목이나 라이브 슬라이더 부작용 없이 `X-Turboism-Read-Only` 클라이언트에서도 실행 가능한 읽기 전용 도구로 재분류했습니다.
+
+### 0.68.34
+
+- 명시적 ROI 및 대상 자동 프레이밍, 정확한 가역 `modelToPixelTransform`, 그리고 와이어프레임·변형 변형률 히트맵·디포머 계층·바운딩 박스·격리·배경 어둡게 하기 오버레이 전환을 지원하는 읽기 전용 전체 모델 소프트웨어 진단 검사 도구(`turboism.render.inspect`)와 읽기 전용 CPU 히트 피킹 도구(`turboism.render.pick`)를 추가했습니다.
+
 ### 0.68.33
 
 - 전용 유계 실행기에서 동작하는 이벤트 기반 MCP Streamable HTTP SSE 스트림(`GET /mcp`), Turboism SDK `EventBus`에 직접 연결된 `resources/subscribe` / `resources/unsubscribe`, `Last-Event-ID` 재생과 결정적 `EVENT_GAP`(`409 Conflict`) 감지를 지원하는 유계 세션 재생 커서, 7개 비동기 작업 도메인 전체의 `notifications/turboism/job_completed` 알림 및 유계 `awaitTimeoutMs` 대기, 그리고 `TurboismMcpBridge`의 자동 동반 SSE 리더를 추가했습니다.
 
 ### 0.68.32
 
-- `turboism.render.pose_grid` 및 `turboism.render.interpolation`의 UI 스레드 실시간 파라미터 변경과 저작 트랜잭션을 분리된 읽기 전용 소프트웨어 포즈 평가기(`software.pose_evaluator`)로 대체하여, Undo 항목이나 라이브 슬라이더 부작용 없이 `X-Turboism-Read-Only` 클라이언트에서도 실행 가능한 읽기 전용 도구로 재분류했습니다.
 - SDK 플러그인 소비자 가드가 MCP의 `AutoFace` 사용을 인식하도록 `McpAutoFaceDomain`에 명시적 `AutoFace` 타입 바인딩을 복원했습니다.
 
 ### 0.68.31

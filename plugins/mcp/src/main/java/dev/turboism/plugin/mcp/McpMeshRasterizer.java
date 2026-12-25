@@ -8,10 +8,15 @@ import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
+import java.awt.geom.Ellipse2D;
+import java.awt.geom.Line2D;
+import java.awt.geom.Path2D;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -46,6 +51,16 @@ final class McpMeshRasterizer {
     private static final int[] OVERLAY_PALETTE = {
         0xE53935, 0x1E88E5, 0x43A047, 0xFB8C00, 0x8E24AA, 0x00ACC1, 0xD81B60, 0xF4511E
     };
+    private static final double STRAIN_LOG_SCALE = Math.log(2.0);
+    private static final double HIGH_STRAIN_THRESHOLD = 0.5;
+    private static final double MIN_REST_EDGE_EPSILON = 1.0e-5;
+    private static final float WIREFRAME_TARGET_STROKE = 1.15F;
+    private static final float WIREFRAME_CONTEXT_STROKE = 0.75F;
+    private static final float DEFORMER_GRID_STROKE = 1.25F;
+    private static final float DEFORMER_AXIS_STROKE = 2.0F;
+    private static final double DEFORMER_PIVOT_RADIUS_PX = 5.0;
+    private static final double DEFORMER_AXIS_BASE_PX = 24.0;
+    private static final double DEFORMER_CONTROL_DOT_RADIUS_PX = 2.5;
 
     private McpMeshRasterizer() {}
 
@@ -102,6 +117,252 @@ final class McpMeshRasterizer {
     /** Result of a software-rasterized ArtMesh or Deformer composite image. */
     record CompositeResult(
             BufferedImage image, Map<String, Object> modelToPixelTransform, List<RenderedMeshInfo> meshes) {}
+
+    /** Model-space rectangular region of interest. */
+    record ModelRoi(double minX, double minY, double maxX, double maxY) {
+        double width() {
+            return maxX - minX;
+        }
+
+        double height() {
+            return maxY - minY;
+        }
+
+        ModelRoi padded(final double paddingModel) {
+            if (paddingModel <= 0.0) {
+                return this;
+            }
+            return new ModelRoi(minX - paddingModel, minY - paddingModel, maxX + paddingModel, maxY + paddingModel);
+        }
+
+        Map<String, Object> toMap() {
+            final Map<String, Object> out = new LinkedHashMap<>();
+            out.put("minX", minX);
+            out.put("minY", minY);
+            out.put("maxX", maxX);
+            out.put("maxY", maxY);
+            return Map.copyOf(out);
+        }
+    }
+
+    /** Exact reversible affine view mapping between model coordinates and top-left pixel coordinates. */
+    record ViewTransform(
+            double scale,
+            double offsetX,
+            double offsetY,
+            double minModelX,
+            double maxModelX,
+            double minModelY,
+            double maxModelY,
+            ModelRoi visibleRoi,
+            int imageWidth,
+            int imageHeight) {
+        double modelToPixelX(final double modelX) {
+            return offsetX + (modelX - minModelX) * scale;
+        }
+
+        double modelToPixelY(final double modelY) {
+            return offsetY + (modelY - minModelY) * scale;
+        }
+
+        double pixelToModelX(final double px) {
+            return minModelX + (px - offsetX) / scale;
+        }
+
+        double pixelToModelY(final double py) {
+            return minModelY + (py - offsetY) / scale;
+        }
+
+        Map<String, Object> toMap() {
+            final Map<String, Object> transform = new LinkedHashMap<>();
+            transform.put("scale", scale);
+            transform.put("offsetX", offsetX);
+            transform.put("offsetY", offsetY);
+            transform.put("minModelX", minModelX);
+            transform.put("maxModelX", maxModelX);
+            transform.put("minModelY", minModelY);
+            transform.put("maxModelY", maxModelY);
+            transform.put("visibleRoi", visibleRoi.toMap());
+            transform.put("imageWidth", imageWidth);
+            transform.put("imageHeight", imageHeight);
+            transform.put(
+                    "formula",
+                    "px = offsetX + (modelX - minModelX) * scale; py = offsetY + (modelY - minModelY) * scale");
+            transform.put(
+                    "inverseFormula",
+                    "modelX = minModelX + (px - offsetX) / scale; modelY = minModelY + (py - offsetY) / scale");
+            return Map.copyOf(transform);
+        }
+    }
+
+    /** Toggleable diagnostic overlay configuration for full-model software inspection. */
+    record InspectOverlays(
+            boolean wireframe,
+            boolean strain,
+            boolean deformers,
+            boolean bounds,
+            boolean isolate,
+            boolean dimBackground,
+            double backgroundDimOpacity,
+            boolean targetOnly) {
+        Map<String, Object> toMap() {
+            final Map<String, Object> out = new LinkedHashMap<>();
+            out.put("wireframe", wireframe);
+            out.put("strain", strain);
+            out.put("deformers", deformers);
+            out.put("bounds", bounds);
+            out.put("isolate", isolate);
+            out.put("dimBackground", dimBackground);
+            out.put("backgroundDimOpacity", backgroundDimOpacity);
+            out.put("targetOnly", targetOnly);
+            return Map.copyOf(out);
+        }
+    }
+
+    /** Snapshot of a WarpDeformer or RotationDeformer for off-EDT diagnostic overlay rendering. */
+    record DeformerOverlayNode(
+            String id,
+            String name,
+            String kind,
+            String parentDeformerId,
+            String chainRootId,
+            int rows,
+            int columns,
+            float[] controlPoints,
+            Double originX,
+            Double originY,
+            Double angle,
+            Double scale,
+            boolean isTarget) {}
+
+    /** Evaluated ArtMesh input for full-model diagnostic inspection. */
+    record InspectMesh(RenderMesh renderMesh, String parentPartId, float[] restPositions, boolean isTarget) {}
+
+    /** Aggregated deformation strain statistics across evaluated triangles. */
+    record StrainSummary(
+            double maxStrain,
+            double meanStrain,
+            int evaluatedTriangleCount,
+            int highStrainTriangleCount,
+            int invertedTriangleCount) {
+        Map<String, Object> toMap() {
+            final Map<String, Object> out = new LinkedHashMap<>();
+            out.put("maxStrain", maxStrain);
+            out.put("meanStrain", meanStrain);
+            out.put("evaluatedTriangleCount", evaluatedTriangleCount);
+            out.put("highStrainTriangleCount", highStrainTriangleCount);
+            out.put("invertedTriangleCount", invertedTriangleCount);
+            return Map.copyOf(out);
+        }
+    }
+
+    /** Result of a full-model software diagnostic inspection render. */
+    record InspectResult(
+            BufferedImage image,
+            ViewTransform transform,
+            List<RenderedMeshInfo> meshes,
+            StrainSummary strainSummary,
+            int renderedDeformerCount) {}
+
+    /** Evaluated ArtMesh snapshot for CPU triangle hit-picking. */
+    record PickMesh(
+            String id,
+            String name,
+            String parentDeformerId,
+            String parentPartId,
+            int drawOrder,
+            int stableOrder,
+            float opacity,
+            boolean visibleInHierarchy,
+            float[] positions,
+            float[] uvs,
+            int[] indices,
+            TexturePixels pixels) {}
+
+    /** Deformer or Part hierarchy entry returned in hit-picking chains. */
+    record ChainNode(String id, String name, String kind) {
+        Map<String, Object> toMap() {
+            final Map<String, Object> out = new LinkedHashMap<>();
+            out.put("id", id);
+            out.put("name", name);
+            if (kind != null) {
+                out.put("kind", kind);
+            }
+            return Map.copyOf(out);
+        }
+    }
+
+    /** Query point in either pixel or model coordinates. */
+    record PickQueryPoint(double x, double y) {
+        Map<String, Object> toMap() {
+            return Map.of("x", x, "y", y);
+        }
+    }
+
+    /** Single ArtMesh triangle intersection returned by CPU hit-picking. */
+    record PickHit(
+            String artMeshId,
+            String name,
+            int drawOrder,
+            int stableOrder,
+            float opacity,
+            boolean visibleInHierarchy,
+            int triangleIndex,
+            int v0,
+            int v1,
+            int v2,
+            double w0,
+            double w1,
+            double w2,
+            double hitModelX,
+            double hitModelY,
+            double distanceModel,
+            Double distancePx,
+            double u,
+            double v,
+            Double sampledAlpha,
+            double effectiveAlpha,
+            String parentDeformerId,
+            List<ChainNode> deformerChain,
+            String parentPartId,
+            List<ChainNode> partChain) {
+        Map<String, Object> toMap() {
+            final Map<String, Object> out = new LinkedHashMap<>();
+            out.put("artMeshId", artMeshId);
+            out.put("name", name);
+            out.put("drawOrder", drawOrder);
+            out.put("opacity", (double) opacity);
+            out.put("visibleInHierarchy", visibleInHierarchy);
+            out.put("triangleIndex", triangleIndex);
+            out.put("vertexIndices", List.of(v0, v1, v2));
+            out.put("barycentric", List.of(w0, w1, w2));
+            out.put("hitModelPoint", Map.of("x", hitModelX, "y", hitModelY));
+            out.put("distanceModel", distanceModel);
+            out.put("distancePx", distancePx);
+            out.put("uv", Map.of("u", u, "v", v));
+            out.put("sampledAlpha", sampledAlpha);
+            out.put("effectiveAlpha", effectiveAlpha);
+            out.put("parentDeformerId", parentDeformerId);
+            out.put(
+                    "deformerChain",
+                    deformerChain.stream().map(ChainNode::toMap).toList());
+            out.put("parentPartId", parentPartId);
+            out.put("partChain", partChain.stream().map(ChainNode::toMap).toList());
+            return java.util.Collections.unmodifiableMap(out);
+        }
+    }
+
+    /** All ordered hits resolved for one pick query point. */
+    record PickPointResult(PickQueryPoint queryPoint, PickQueryPoint modelPoint, List<PickHit> hits) {
+        Map<String, Object> toMap() {
+            final Map<String, Object> out = new LinkedHashMap<>();
+            out.put("queryPoint", queryPoint.toMap());
+            out.put("modelPoint", modelPoint.toMap());
+            out.put("hitCount", hits.size());
+            out.put("hits", hits.stream().map(PickHit::toMap).toList());
+            return Map.copyOf(out);
+        }
+    }
 
     /** Computes the clamped pixel bounding box of a mesh's UVs inside its texture raster. */
     static PixelBounds uvPixelBounds(final TexturePixels pixels, final float[] uvs) {
@@ -441,6 +702,886 @@ final class McpMeshRasterizer {
         final BufferedImage out = new BufferedImage(outWidth, outHeight, BufferedImage.TYPE_INT_ARGB);
         out.setRGB(0, 0, outWidth, outHeight, canvas, 0, outWidth);
         return out;
+    }
+
+
+    /**
+     * Composites a full-model software diagnostic view framed by an explicit ROI or target meshes,
+     * with toggleable wireframe, deformation strain, chain-colored deformer hierarchy, bounding-box,
+     * and isolation/dimming overlays.
+     */
+    static InspectResult rasterizeFullModelInspect(
+            final List<InspectMesh> meshes,
+            final List<DeformerOverlayNode> deformers,
+            final ModelRoi explicitRoi,
+            final double paddingModel,
+            final Integer explicitWidth,
+            final Integer explicitHeight,
+            final int maxDimension,
+            final int paddingPx,
+            final InspectOverlays overlays) {
+        final boolean hasTargets = meshes.stream().anyMatch(InspectMesh::isTarget)
+                || deformers.stream().anyMatch(DeformerOverlayNode::isTarget);
+        final ModelRoi baseRoi;
+        if (explicitRoi != null) {
+            baseRoi = explicitRoi;
+        } else {
+            ModelRoi computed = hasTargets ? computeMeshBounds(meshes, true) : null;
+            if (computed == null && hasTargets) {
+                computed = computeDeformerBounds(deformers, true);
+            }
+            if (computed == null) {
+                computed = computeMeshBounds(meshes, false);
+            }
+            if (computed == null) {
+                computed = computeDeformerBounds(deformers, false);
+            }
+            if (computed == null) {
+                throw new IllegalStateException("No finite evaluated vertex positions are available for rendering");
+            }
+            baseRoi = computed;
+        }
+        final ModelRoi framedRoi = baseRoi.padded(paddingModel);
+        final ViewTransform transform =
+                computeViewTransform(framedRoi, explicitWidth, explicitHeight, maxDimension, paddingPx);
+        final int outWidth = transform.imageWidth();
+        final int outHeight = transform.imageHeight();
+        final int[] canvas = new int[outWidth * outHeight];
+        final List<RenderedMeshInfo> renderedInfos = new ArrayList<>(meshes.size());
+
+        final List<ProjectedInspectMesh> projectedMeshes = new ArrayList<>(meshes.size());
+        int overlayCounter = 0;
+        for (InspectMesh inspectMesh : meshes) {
+            final RenderMesh mesh = inspectMesh.renderMesh();
+            final boolean isBackground = hasTargets && !inspectMesh.isTarget();
+            if (overlays.isolate() && isBackground) {
+                continue;
+            }
+            final float effectiveOpacity = (overlays.dimBackground() && isBackground)
+                    ? (float) clamp01(mesh.opacity() * overlays.backgroundDimOpacity())
+                    : mesh.opacity();
+            final float[] pos = mesh.positions();
+            final float[] uvs = mesh.uvs();
+            final int[] indices = mesh.indices();
+            final int vertexCount = pos.length / 2;
+            final int uvVertexCount = uvs.length / 2;
+            final double[] sx = new double[vertexCount];
+            final double[] sy = new double[vertexCount];
+            double meshMinX = Double.POSITIVE_INFINITY;
+            double meshMinY = Double.POSITIVE_INFINITY;
+            double meshMaxX = Double.NEGATIVE_INFINITY;
+            double meshMaxY = Double.NEGATIVE_INFINITY;
+            for (int v = 0; v < vertexCount; v++) {
+                final double px = transform.modelToPixelX(pos[v * 2]);
+                final double py = transform.modelToPixelY(pos[v * 2 + 1]);
+                sx[v] = px;
+                sy[v] = py;
+                if (Double.isFinite(px) && Double.isFinite(py)) {
+                    meshMinX = Math.min(meshMinX, px);
+                    meshMinY = Math.min(meshMinY, py);
+                    meshMaxX = Math.max(meshMaxX, px);
+                    meshMaxY = Math.max(meshMaxY, py);
+                }
+            }
+            final boolean intersectsView = Double.isFinite(meshMinX)
+                    && Double.isFinite(meshMinY)
+                    && meshMaxX >= 0.0
+                    && meshMinX <= outWidth
+                    && meshMaxY >= 0.0
+                    && meshMinY <= outHeight;
+            if (intersectsView && mesh.pixels() != null && effectiveOpacity > 0.0F && indices.length >= 3) {
+                final int texturedVerts = Math.min(vertexCount, uvVertexCount);
+                for (int t = 0; t + 2 < indices.length; t += 3) {
+                    final int i0 = indices[t];
+                    final int i1 = indices[t + 1];
+                    final int i2 = indices[t + 2];
+                    if (i0 < 0
+                            || i1 < 0
+                            || i2 < 0
+                            || i0 >= texturedVerts
+                            || i1 >= texturedVerts
+                            || i2 >= texturedVerts) {
+                        continue;
+                    }
+                    rasterizeTriangle(
+                            canvas,
+                            outWidth,
+                            outHeight,
+                            sx[i0],
+                            sy[i0],
+                            uvs[i0 * 2],
+                            uvs[i0 * 2 + 1],
+                            sx[i1],
+                            sy[i1],
+                            uvs[i1 * 2],
+                            uvs[i1 * 2 + 1],
+                            sx[i2],
+                            sy[i2],
+                            uvs[i2 * 2],
+                            uvs[i2 * 2 + 1],
+                            mesh.pixels(),
+                            effectiveOpacity,
+                            mesh.blendMode(),
+                            mesh.multiplyColor(),
+                            mesh.screenColor());
+                }
+            }
+            PixelBounds meshBounds = null;
+            if (intersectsView) {
+                final int bx0 = clampInt((int) Math.floor(meshMinX), 0, outWidth - 1);
+                final int by0 = clampInt((int) Math.floor(meshMinY), 0, outHeight - 1);
+                final int bx1 = clampInt((int) Math.ceil(meshMaxX), bx0 + 1, outWidth);
+                final int by1 = clampInt((int) Math.ceil(meshMaxY), by0 + 1, outHeight);
+                meshBounds = new PixelBounds(bx0, by0, Math.max(1, bx1 - bx0), Math.max(1, by1 - by0));
+            }
+            final Integer overlayIdx = overlays.bounds() && meshBounds != null ? ++overlayCounter : null;
+            renderedInfos.add(new RenderedMeshInfo(
+                    mesh.id(),
+                    mesh.name(),
+                    mesh.parentDeformerId(),
+                    mesh.drawOrder(),
+                    effectiveOpacity,
+                    mesh.visibleInHierarchy(),
+                    meshBounds,
+                    overlayIdx));
+            if (intersectsView) {
+                projectedMeshes.add(new ProjectedInspectMesh(inspectMesh, sx, sy, vertexCount));
+            }
+        }
+
+        final BufferedImage out = new BufferedImage(outWidth, outHeight, BufferedImage.TYPE_INT_ARGB);
+        out.setRGB(0, 0, outWidth, outHeight, canvas, 0, outWidth);
+
+        StrainSummary strainSummary = null;
+        if (overlays.strain()) {
+            strainSummary = drawStrainOverlay(out, projectedMeshes, hasTargets && overlays.targetOnly());
+        }
+        if (overlays.wireframe()) {
+            drawWireframeOverlay(out, projectedMeshes, hasTargets, overlays.targetOnly());
+        }
+        int renderedDeformerCount = 0;
+        if (overlays.deformers() && !deformers.isEmpty()) {
+            renderedDeformerCount = drawDeformerOverlay(out, deformers, transform, hasTargets && overlays.targetOnly());
+        }
+        if (overlays.bounds()) {
+            drawBoundsOverlay(out, renderedInfos);
+        }
+        return new InspectResult(out, transform, List.copyOf(renderedInfos), strainSummary, renderedDeformerCount);
+    }
+
+    /**
+     * Resolves CPU triangle hit-picking for one or more query points against evaluated ArtMesh
+     * geometry, returning ordered top-to-bottom ArtMesh hits with barycentric coordinates, sampled
+     * alpha, and parent Deformer/Part chains.
+     */
+    static List<PickPointResult> pickPoints(
+            final List<PickMesh> meshes,
+            final Map<String, ChainNode> deformerNodes,
+            final Map<String, String> deformerParents,
+            final Map<String, ChainNode> partNodes,
+            final Map<String, String> partParents,
+            final List<PickQueryPoint> queryPoints,
+            final ViewTransform transform,
+            final double radiusModel,
+            final boolean includeTransparent,
+            final int maxHitsPerPoint) {
+        final List<PickMesh> topToBottom = new ArrayList<>(meshes);
+        topToBottom.sort(Comparator.comparingInt(PickMesh::drawOrder)
+                .reversed()
+                .thenComparing(Comparator.comparingInt(PickMesh::stableOrder).reversed()));
+
+        final double[][] meshAabbs = new double[topToBottom.size()][];
+        for (int i = 0; i < topToBottom.size(); i++) {
+            meshAabbs[i] = computePositionAabb(topToBottom.get(i).positions());
+        }
+
+        final Map<String, List<ChainNode>> deformerChainCache = new HashMap<>();
+        final Map<String, List<ChainNode>> partChainCache = new HashMap<>();
+        final List<PickPointResult> results = new ArrayList<>(queryPoints.size());
+        final double[] texCoord = new double[2];
+
+        for (PickQueryPoint query : queryPoints) {
+            final double mx = transform != null ? transform.pixelToModelX(query.x()) : query.x();
+            final double my = transform != null ? transform.pixelToModelY(query.y()) : query.y();
+            final PickQueryPoint modelPoint = new PickQueryPoint(mx, my);
+            final List<PickHit> hits = new ArrayList<>();
+
+            for (int mIdx = 0; mIdx < topToBottom.size(); mIdx++) {
+                final double[] aabb = meshAabbs[mIdx];
+                if (aabb == null
+                        || mx < aabb[0] - radiusModel
+                        || mx > aabb[2] + radiusModel
+                        || my < aabb[1] - radiusModel
+                        || my > aabb[3] + radiusModel) {
+                    continue;
+                }
+                final PickMesh mesh = topToBottom.get(mIdx);
+                final float[] pos = mesh.positions();
+                final float[] uvs = mesh.uvs();
+                final int[] indices = mesh.indices();
+                final int vertexCount = pos.length / 2;
+                final int uvCount = uvs.length / 2;
+                if (vertexCount < 3 || indices.length < 3) {
+                    continue;
+                }
+
+                PickHit bestMeshHit = null;
+                for (int t = 0; t + 2 < indices.length; t += 3) {
+                    final int i0 = indices[t];
+                    final int i1 = indices[t + 1];
+                    final int i2 = indices[t + 2];
+                    if (i0 < 0 || i1 < 0 || i2 < 0 || i0 >= vertexCount || i1 >= vertexCount || i2 >= vertexCount) {
+                        continue;
+                    }
+                    final double x0 = pos[i0 * 2];
+                    final double y0 = pos[i0 * 2 + 1];
+                    final double x1 = pos[i1 * 2];
+                    final double y1 = pos[i1 * 2 + 1];
+                    final double x2 = pos[i2 * 2];
+                    final double y2 = pos[i2 * 2 + 1];
+                    final double area = edgeFunction(x0, y0, x1, y1, x2, y2);
+                    if (!Double.isFinite(area) || Math.abs(area) < MIN_AREA_EPSILON) {
+                        continue;
+                    }
+                    final double invArea = 1.0 / area;
+                    double w0 = edgeFunction(x1, y1, x2, y2, mx, my) * invArea;
+                    double w1 = edgeFunction(x2, y2, x0, y0, mx, my) * invArea;
+                    double w2 = 1.0 - w0 - w1;
+                    final double dist;
+                    final double hitX;
+                    final double hitY;
+                    if (w0 >= -MIN_AREA_EPSILON && w1 >= -MIN_AREA_EPSILON && w2 >= -MIN_AREA_EPSILON) {
+                        w0 = clamp01(w0);
+                        w1 = clamp01(w1);
+                        w2 = clamp01(1.0 - w0 - w1);
+                        dist = 0.0;
+                        hitX = mx;
+                        hitY = my;
+                    } else if (radiusModel > 0.0) {
+                        final ClosestTrianglePoint closest = closestPointOnTriangle(mx, my, x0, y0, x1, y1, x2, y2);
+                        if (closest.distance() > radiusModel) {
+                            continue;
+                        }
+                        dist = closest.distance();
+                        hitX = closest.x();
+                        hitY = closest.y();
+                        w0 = closest.w0();
+                        w1 = closest.w1();
+                        w2 = closest.w2();
+                    } else {
+                        continue;
+                    }
+
+                    final double u;
+                    final double v;
+                    if (i0 < uvCount && i1 < uvCount && i2 < uvCount) {
+                        u = w0 * uvs[i0 * 2] + w1 * uvs[i1 * 2] + w2 * uvs[i2 * 2];
+                        v = w0 * uvs[i0 * 2 + 1] + w1 * uvs[i1 * 2 + 1] + w2 * uvs[i2 * 2 + 1];
+                    } else {
+                        u = 0.0;
+                        v = 0.0;
+                    }
+                    final Double sampledAlpha;
+                    final double effectiveAlpha;
+                    if (mesh.pixels() != null && i0 < uvCount && i1 < uvCount && i2 < uvCount) {
+                        mesh.pixels().uvToPixel(u, v, texCoord);
+                        final int sampled = sampleBilinear(mesh.pixels(), texCoord[0], texCoord[1]);
+                        final double alpha = ((sampled >>> ALPHA_SHIFT) & CHANNEL_MASK) / CHANNEL_SCALE;
+                        sampledAlpha = alpha;
+                        effectiveAlpha = alpha * mesh.opacity();
+                    } else {
+                        sampledAlpha = null;
+                        effectiveAlpha = mesh.opacity();
+                    }
+                    if (!includeTransparent && effectiveAlpha <= MIN_EXTENT_EPSILON) {
+                        continue;
+                    }
+                    if (bestMeshHit == null
+                            || dist < bestMeshHit.distanceModel() - MIN_EXTENT_EPSILON
+                            || (Math.abs(dist - bestMeshHit.distanceModel()) <= MIN_EXTENT_EPSILON
+                                    && effectiveAlpha > bestMeshHit.effectiveAlpha())) {
+                        final Double distPx = transform != null ? dist * transform.scale() : null;
+                        final List<ChainNode> deformerChain = resolveChain(
+                                mesh.parentDeformerId(), deformerNodes, deformerParents, deformerChainCache);
+                        final List<ChainNode> partChain =
+                                resolveChain(mesh.parentPartId(), partNodes, partParents, partChainCache);
+                        bestMeshHit = new PickHit(
+                                mesh.id(),
+                                mesh.name(),
+                                mesh.drawOrder(),
+                                mesh.stableOrder(),
+                                mesh.opacity(),
+                                mesh.visibleInHierarchy(),
+                                t / 3,
+                                i0,
+                                i1,
+                                i2,
+                                w0,
+                                w1,
+                                w2,
+                                hitX,
+                                hitY,
+                                dist,
+                                distPx,
+                                u,
+                                v,
+                                sampledAlpha,
+                                effectiveAlpha,
+                                mesh.parentDeformerId(),
+                                deformerChain,
+                                mesh.parentPartId(),
+                                partChain);
+                    }
+                }
+                if (bestMeshHit != null) {
+                    hits.add(bestMeshHit);
+                }
+            }
+
+            hits.sort((a, b) -> {
+                final boolean aExact = a.distanceModel() <= MIN_EXTENT_EPSILON;
+                final boolean bExact = b.distanceModel() <= MIN_EXTENT_EPSILON;
+                if (aExact != bExact) {
+                    return aExact ? -1 : 1;
+                }
+                if (!aExact) {
+                    final int byDist = Double.compare(a.distanceModel(), b.distanceModel());
+                    if (byDist != 0) {
+                        return byDist;
+                    }
+                }
+                final int byDraw = Integer.compare(b.drawOrder(), a.drawOrder());
+                if (byDraw != 0) {
+                    return byDraw;
+                }
+                return Integer.compare(b.stableOrder(), a.stableOrder());
+            });
+            final List<PickHit> bounded =
+                    hits.size() > maxHitsPerPoint ? List.copyOf(hits.subList(0, maxHitsPerPoint)) : List.copyOf(hits);
+            results.add(new PickPointResult(query, modelPoint, bounded));
+        }
+        return List.copyOf(results);
+    }
+
+    private record ProjectedInspectMesh(InspectMesh mesh, double[] sx, double[] sy, int vertexCount) {}
+
+    private record ClosestTrianglePoint(double x, double y, double w0, double w1, double w2, double distance) {}
+
+    private static ViewTransform computeViewTransform(
+            final ModelRoi roi,
+            final Integer explicitWidth,
+            final Integer explicitHeight,
+            final int maxDimension,
+            final int paddingPx) {
+        final double modelWidth = Math.max(MIN_EXTENT_EPSILON, roi.width());
+        final double modelHeight = Math.max(MIN_EXTENT_EPSILON, roi.height());
+        final int outWidth;
+        final int outHeight;
+        final double scale;
+        if (explicitWidth != null && explicitHeight != null) {
+            outWidth = explicitWidth;
+            outHeight = explicitHeight;
+            final int innerW = Math.max(1, outWidth - paddingPx * 2);
+            final int innerH = Math.max(1, outHeight - paddingPx * 2);
+            scale = Math.min(innerW / modelWidth, innerH / modelHeight);
+        } else {
+            final int innerBudget = Math.max(1, maxDimension - paddingPx * 2);
+            scale = innerBudget / Math.max(modelWidth, modelHeight);
+            final int contentWidth = Math.max(1, (int) Math.round(modelWidth * scale));
+            final int contentHeight = Math.max(1, (int) Math.round(modelHeight * scale));
+            outWidth = Math.min(maxDimension, contentWidth + paddingPx * 2);
+            outHeight = Math.min(maxDimension, contentHeight + paddingPx * 2);
+        }
+        final double offsetX = (outWidth - modelWidth * scale) * 0.5;
+        final double offsetY = (outHeight - modelHeight * scale) * 0.5;
+        final double visMinX = roi.minX() - offsetX / scale;
+        final double visMaxX = roi.minX() + (outWidth - offsetX) / scale;
+        final double visMinY = roi.minY() - offsetY / scale;
+        final double visMaxY = roi.minY() + (outHeight - offsetY) / scale;
+        return new ViewTransform(
+                scale,
+                offsetX,
+                offsetY,
+                roi.minX(),
+                roi.maxX(),
+                roi.minY(),
+                roi.maxY(),
+                new ModelRoi(visMinX, visMinY, visMaxX, visMaxY),
+                outWidth,
+                outHeight);
+    }
+
+    private static ModelRoi computeMeshBounds(final List<InspectMesh> meshes, final boolean targetsOnly) {
+        double minX = Double.POSITIVE_INFINITY;
+        double maxX = Double.NEGATIVE_INFINITY;
+        double minY = Double.POSITIVE_INFINITY;
+        double maxY = Double.NEGATIVE_INFINITY;
+        for (InspectMesh inspectMesh : meshes) {
+            if (targetsOnly && !inspectMesh.isTarget()) {
+                continue;
+            }
+            final float[] pos = inspectMesh.renderMesh().positions();
+            for (int i = 0; i + 1 < pos.length; i += 2) {
+                final double x = pos[i];
+                final double y = pos[i + 1];
+                if (!Double.isFinite(x) || !Double.isFinite(y)) {
+                    continue;
+                }
+                minX = Math.min(minX, x);
+                maxX = Math.max(maxX, x);
+                minY = Math.min(minY, y);
+                maxY = Math.max(maxY, y);
+            }
+        }
+        return Double.isFinite(minX) && Double.isFinite(minY) ? new ModelRoi(minX, minY, maxX, maxY) : null;
+    }
+
+    private static ModelRoi computeDeformerBounds(
+            final List<DeformerOverlayNode> deformers, final boolean targetsOnly) {
+        double minX = Double.POSITIVE_INFINITY;
+        double maxX = Double.NEGATIVE_INFINITY;
+        double minY = Double.POSITIVE_INFINITY;
+        double maxY = Double.NEGATIVE_INFINITY;
+        for (DeformerOverlayNode node : deformers) {
+            if (targetsOnly && !node.isTarget()) {
+                continue;
+            }
+            if (node.controlPoints() != null) {
+                for (int i = 0; i + 1 < node.controlPoints().length; i += 2) {
+                    final double x = node.controlPoints()[i];
+                    final double y = node.controlPoints()[i + 1];
+                    if (Double.isFinite(x) && Double.isFinite(y)) {
+                        minX = Math.min(minX, x);
+                        maxX = Math.max(maxX, x);
+                        minY = Math.min(minY, y);
+                        maxY = Math.max(maxY, y);
+                    }
+                }
+            }
+            if (node.originX() != null && node.originY() != null) {
+                minX = Math.min(minX, node.originX());
+                maxX = Math.max(maxX, node.originX());
+                minY = Math.min(minY, node.originY());
+                maxY = Math.max(maxY, node.originY());
+            }
+        }
+        return Double.isFinite(minX) && Double.isFinite(minY) ? new ModelRoi(minX, minY, maxX, maxY) : null;
+    }
+
+    private static StrainSummary drawStrainOverlay(
+            final BufferedImage image, final List<ProjectedInspectMesh> meshes, final boolean targetOnly) {
+        double maxStrain = 0.0;
+        double strainSum = 0.0;
+        int evaluatedCount = 0;
+        int highStrainCount = 0;
+        int invertedCount = 0;
+        final Graphics2D g = image.createGraphics();
+        try {
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            for (ProjectedInspectMesh pm : meshes) {
+                if (targetOnly && !pm.mesh().isTarget()) {
+                    continue;
+                }
+                final float[] evalPos = pm.mesh().renderMesh().positions();
+                final float[] restPos = pm.mesh().restPositions();
+                final int[] indices = pm.mesh().renderMesh().indices();
+                if (restPos == null || restPos.length != evalPos.length || indices.length < 3) {
+                    continue;
+                }
+                for (int t = 0; t + 2 < indices.length; t += 3) {
+                    final int i0 = indices[t];
+                    final int i1 = indices[t + 1];
+                    final int i2 = indices[t + 2];
+                    if (i0 < 0
+                            || i1 < 0
+                            || i2 < 0
+                            || i0 >= pm.vertexCount()
+                            || i1 >= pm.vertexCount()
+                            || i2 >= pm.vertexCount()) {
+                        continue;
+                    }
+                    final double rx0 = restPos[i0 * 2];
+                    final double ry0 = restPos[i0 * 2 + 1];
+                    final double rx1 = restPos[i1 * 2];
+                    final double ry1 = restPos[i1 * 2 + 1];
+                    final double rx2 = restPos[i2 * 2];
+                    final double ry2 = restPos[i2 * 2 + 1];
+                    final double ex0 = evalPos[i0 * 2];
+                    final double ey0 = evalPos[i0 * 2 + 1];
+                    final double ex1 = evalPos[i1 * 2];
+                    final double ey1 = evalPos[i1 * 2 + 1];
+                    final double ex2 = evalPos[i2 * 2];
+                    final double ey2 = evalPos[i2 * 2 + 1];
+
+                    final double restArea = edgeFunction(rx0, ry0, rx1, ry1, rx2, ry2);
+                    final double evalArea = edgeFunction(ex0, ey0, ex1, ey1, ex2, ey2);
+                    if (!Double.isFinite(restArea) || !Double.isFinite(evalArea)) {
+                        continue;
+                    }
+                    final boolean inverted = Math.abs(restArea) > MIN_AREA_EPSILON
+                            && ((restArea > 0.0 && evalArea < -MIN_AREA_EPSILON)
+                                    || (restArea < 0.0 && evalArea > MIN_AREA_EPSILON));
+                    final double strain;
+                    if (inverted) {
+                        strain = 1.0;
+                        invertedCount++;
+                    } else {
+                        final double s01 = edgeLogStretch(rx0, ry0, rx1, ry1, ex0, ey0, ex1, ey1);
+                        final double s12 = edgeLogStretch(rx1, ry1, rx2, ry2, ex1, ey1, ex2, ey2);
+                        final double s20 = edgeLogStretch(rx2, ry2, rx0, ry0, ex2, ey2, ex0, ey0);
+                        strain = clamp01(Math.max(s01, Math.max(s12, s20)) / STRAIN_LOG_SCALE);
+                    }
+                    evaluatedCount++;
+                    strainSum += strain;
+                    if (strain > maxStrain) {
+                        maxStrain = strain;
+                    }
+                    if (strain >= HIGH_STRAIN_THRESHOLD) {
+                        highStrainCount++;
+                    }
+                    final Path2D.Double tri = new Path2D.Double();
+                    tri.moveTo(pm.sx()[i0], pm.sy()[i0]);
+                    tri.lineTo(pm.sx()[i1], pm.sy()[i1]);
+                    tri.lineTo(pm.sx()[i2], pm.sy()[i2]);
+                    tri.closePath();
+                    g.setColor(strainHeatmapColor(strain, inverted));
+                    g.fill(tri);
+                }
+            }
+        } finally {
+            g.dispose();
+        }
+        final double meanStrain = evaluatedCount > 0 ? strainSum / evaluatedCount : 0.0;
+        return new StrainSummary(maxStrain, meanStrain, evaluatedCount, highStrainCount, invertedCount);
+    }
+
+    private static double edgeLogStretch(
+            final double rx0,
+            final double ry0,
+            final double rx1,
+            final double ry1,
+            final double ex0,
+            final double ey0,
+            final double ex1,
+            final double ey1) {
+        final double restLen = Math.hypot(rx1 - rx0, ry1 - ry0);
+        if (restLen < MIN_REST_EDGE_EPSILON) {
+            return 0.0;
+        }
+        final double evalLen = Math.hypot(ex1 - ex0, ey1 - ey0);
+        final double ratio = Math.max(1.0e-4, evalLen / restLen);
+        return Math.abs(Math.log(ratio));
+    }
+
+    private static java.awt.Color strainHeatmapColor(final double strain, final boolean inverted) {
+        if (inverted) {
+            return new java.awt.Color(235, 20, 140, 165);
+        }
+        // Smooth ramp: 0.0 -> cool blue (low alpha), 0.35 -> green, 0.7 -> yellow/orange, 1.0 -> red.
+        final int r;
+        final int g;
+        final int b;
+        if (strain < 0.35) {
+            final double t = strain / 0.35;
+            r = (int) Math.round(30 * (1.0 - t) + 46 * t);
+            g = (int) Math.round(136 * (1.0 - t) + 204 * t);
+            b = (int) Math.round(229 * (1.0 - t) + 113 * t);
+        } else if (strain < 0.7) {
+            final double t = (strain - 0.35) / 0.35;
+            r = (int) Math.round(46 * (1.0 - t) + 255 * t);
+            g = (int) Math.round(204 * (1.0 - t) + 193 * t);
+            b = (int) Math.round(113 * (1.0 - t) + 7 * t);
+        } else {
+            final double t = (strain - 0.7) / 0.3;
+            r = (int) Math.round(255 * (1.0 - t) + 229 * t);
+            g = (int) Math.round(193 * (1.0 - t) + 35 * t);
+            b = (int) Math.round(7 * (1.0 - t) + 35 * t);
+        }
+        final int alpha = clampInt((int) Math.round(55 + strain * 115), 40, 175);
+        return new java.awt.Color(clampByte(r), clampByte(g), clampByte(b), alpha);
+    }
+
+    private static void drawWireframeOverlay(
+            final BufferedImage image,
+            final List<ProjectedInspectMesh> meshes,
+            final boolean hasTargets,
+            final boolean targetOnly) {
+        final Graphics2D g = image.createGraphics();
+        try {
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            for (ProjectedInspectMesh pm : meshes) {
+                if (hasTargets && targetOnly && !pm.mesh().isTarget()) {
+                    continue;
+                }
+                final int[] indices = pm.mesh().renderMesh().indices();
+                if (indices.length < 3) {
+                    continue;
+                }
+                final boolean emphasized = !hasTargets || pm.mesh().isTarget();
+                g.setStroke(new BasicStroke(emphasized ? WIREFRAME_TARGET_STROKE : WIREFRAME_CONTEXT_STROKE));
+                g.setColor(emphasized ? new java.awt.Color(0, 229, 255, 200) : new java.awt.Color(240, 244, 248, 95));
+                for (int t = 0; t + 2 < indices.length; t += 3) {
+                    final int i0 = indices[t];
+                    final int i1 = indices[t + 1];
+                    final int i2 = indices[t + 2];
+                    if (i0 < 0
+                            || i1 < 0
+                            || i2 < 0
+                            || i0 >= pm.vertexCount()
+                            || i1 >= pm.vertexCount()
+                            || i2 >= pm.vertexCount()) {
+                        continue;
+                    }
+                    g.draw(new Line2D.Double(pm.sx()[i0], pm.sy()[i0], pm.sx()[i1], pm.sy()[i1]));
+                    g.draw(new Line2D.Double(pm.sx()[i1], pm.sy()[i1], pm.sx()[i2], pm.sy()[i2]));
+                    g.draw(new Line2D.Double(pm.sx()[i2], pm.sy()[i2], pm.sx()[i0], pm.sy()[i0]));
+                }
+            }
+        } finally {
+            g.dispose();
+        }
+    }
+
+    private static int drawDeformerOverlay(
+            final BufferedImage image,
+            final List<DeformerOverlayNode> deformers,
+            final ViewTransform transform,
+            final boolean targetOnly) {
+        final Map<String, Integer> chainColors = new HashMap<>();
+        final Map<String, double[]> anchorById = new HashMap<>();
+        for (DeformerOverlayNode node : deformers) {
+            chainColors.computeIfAbsent(
+                    node.chainRootId() == null ? node.id() : node.chainRootId(),
+                    ignored -> OVERLAY_PALETTE[chainColors.size() % OVERLAY_PALETTE.length]);
+            final double[] anchor = deformerAnchorPx(node, transform);
+            if (anchor != null) {
+                anchorById.put(node.id(), anchor);
+            }
+        }
+
+        int rendered = 0;
+        final Graphics2D g = image.createGraphics();
+        try {
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            for (DeformerOverlayNode node : deformers) {
+                if (targetOnly && !node.isTarget()) {
+                    continue;
+                }
+                final int rgb = chainColors.getOrDefault(
+                        node.chainRootId() == null ? node.id() : node.chainRootId(), OVERLAY_PALETTE[0]);
+                final int r = (rgb >> RED_SHIFT) & CHANNEL_MASK;
+                final int gr = (rgb >> GREEN_SHIFT) & CHANNEL_MASK;
+                final int b = rgb & CHANNEL_MASK;
+
+                if ("warp_deformer".equals(node.kind())
+                        && node.controlPoints() != null
+                        && node.rows() >= 1
+                        && node.columns() >= 1) {
+                    final int colsPlus = node.columns() + 1;
+                    final int rowsPlus = node.rows() + 1;
+                    final float[] pts = node.controlPoints();
+                    if (pts.length >= rowsPlus * colsPlus * 2) {
+                        g.setStroke(new BasicStroke(DEFORMER_GRID_STROKE));
+                        g.setColor(new java.awt.Color(r, gr, b, 200));
+                        for (int row = 0; row < rowsPlus; row++) {
+                            for (int col = 0; col < colsPlus; col++) {
+                                final int idx = (row * colsPlus + col) * 2;
+                                final double x = transform.modelToPixelX(pts[idx]);
+                                final double y = transform.modelToPixelY(pts[idx + 1]);
+                                if (col + 1 < colsPlus) {
+                                    final int right = (row * colsPlus + (col + 1)) * 2;
+                                    g.draw(new Line2D.Double(
+                                            x,
+                                            y,
+                                            transform.modelToPixelX(pts[right]),
+                                            transform.modelToPixelY(pts[right + 1])));
+                                }
+                                if (row + 1 < rowsPlus) {
+                                    final int down = ((row + 1) * colsPlus + col) * 2;
+                                    g.draw(new Line2D.Double(
+                                            x,
+                                            y,
+                                            transform.modelToPixelX(pts[down]),
+                                            transform.modelToPixelY(pts[down + 1])));
+                                }
+                            }
+                        }
+                        g.setColor(new java.awt.Color(r, gr, b, 235));
+                        for (int i = 0; i + 1 < rowsPlus * colsPlus * 2; i += 2) {
+                            final double x = transform.modelToPixelX(pts[i]);
+                            final double y = transform.modelToPixelY(pts[i + 1]);
+                            g.fill(new Ellipse2D.Double(
+                                    x - DEFORMER_CONTROL_DOT_RADIUS_PX,
+                                    y - DEFORMER_CONTROL_DOT_RADIUS_PX,
+                                    DEFORMER_CONTROL_DOT_RADIUS_PX * 2.0,
+                                    DEFORMER_CONTROL_DOT_RADIUS_PX * 2.0));
+                        }
+                        rendered++;
+                    }
+                } else if ("rotation_deformer".equals(node.kind())
+                        && node.originX() != null
+                        && node.originY() != null) {
+                    final double px = transform.modelToPixelX(node.originX());
+                    final double py = transform.modelToPixelY(node.originY());
+                    if (node.parentDeformerId() != null) {
+                        final double[] parentAnchor = anchorById.get(node.parentDeformerId());
+                        if (parentAnchor != null) {
+                            g.setStroke(new BasicStroke(
+                                    1.2F,
+                                    BasicStroke.CAP_ROUND,
+                                    BasicStroke.JOIN_ROUND,
+                                    1.0F,
+                                    new float[] {4.0F, 3.0F},
+                                    0.0F));
+                            g.setColor(new java.awt.Color(r, gr, b, 175));
+                            g.draw(new Line2D.Double(parentAnchor[0], parentAnchor[1], px, py));
+                        }
+                    }
+                    final double angleRad = Math.toRadians(node.angle() == null ? 0.0 : node.angle());
+                    final double axisLen = DEFORMER_AXIS_BASE_PX
+                            * Math.max(0.4, Math.min(2.0, node.scale() == null ? 1.0 : node.scale()));
+                    final double ax = px + Math.sin(angleRad) * axisLen;
+                    final double ay = py - Math.cos(angleRad) * axisLen;
+                    g.setStroke(new BasicStroke(DEFORMER_AXIS_STROKE));
+                    g.setColor(new java.awt.Color(r, gr, b, 235));
+                    g.draw(new Line2D.Double(px, py, ax, ay));
+                    g.fill(new Ellipse2D.Double(
+                            px - DEFORMER_PIVOT_RADIUS_PX,
+                            py - DEFORMER_PIVOT_RADIUS_PX,
+                            DEFORMER_PIVOT_RADIUS_PX * 2.0,
+                            DEFORMER_PIVOT_RADIUS_PX * 2.0));
+                    g.setColor(java.awt.Color.WHITE);
+                    g.setStroke(new BasicStroke(1.0F));
+                    g.draw(new Ellipse2D.Double(
+                            px - DEFORMER_PIVOT_RADIUS_PX,
+                            py - DEFORMER_PIVOT_RADIUS_PX,
+                            DEFORMER_PIVOT_RADIUS_PX * 2.0,
+                            DEFORMER_PIVOT_RADIUS_PX * 2.0));
+                    rendered++;
+                }
+            }
+        } finally {
+            g.dispose();
+        }
+        return rendered;
+    }
+
+    private static double[] deformerAnchorPx(final DeformerOverlayNode node, final ViewTransform transform) {
+        if ("rotation_deformer".equals(node.kind()) && node.originX() != null && node.originY() != null) {
+            return new double[] {transform.modelToPixelX(node.originX()), transform.modelToPixelY(node.originY())};
+        }
+        if ("warp_deformer".equals(node.kind()) && node.controlPoints() != null && node.controlPoints().length >= 2) {
+            double sumX = 0.0;
+            double sumY = 0.0;
+            int count = 0;
+            for (int i = 0; i + 1 < node.controlPoints().length; i += 2) {
+                sumX += node.controlPoints()[i];
+                sumY += node.controlPoints()[i + 1];
+                count++;
+            }
+            if (count > 0) {
+                return new double[] {transform.modelToPixelX(sumX / count), transform.modelToPixelY(sumY / count)};
+            }
+        }
+        return null;
+    }
+
+    private static double[] computePositionAabb(final float[] positions) {
+        if (positions == null || positions.length < 2) {
+            return null;
+        }
+        double minX = Double.POSITIVE_INFINITY;
+        double minY = Double.POSITIVE_INFINITY;
+        double maxX = Double.NEGATIVE_INFINITY;
+        double maxY = Double.NEGATIVE_INFINITY;
+        for (int i = 0; i + 1 < positions.length; i += 2) {
+            final double x = positions[i];
+            final double y = positions[i + 1];
+            if (!Double.isFinite(x) || !Double.isFinite(y)) {
+                continue;
+            }
+            minX = Math.min(minX, x);
+            minY = Math.min(minY, y);
+            maxX = Math.max(maxX, x);
+            maxY = Math.max(maxY, y);
+        }
+        return Double.isFinite(minX) ? new double[] {minX, minY, maxX, maxY} : null;
+    }
+
+    private static List<ChainNode> resolveChain(
+            final String startId,
+            final Map<String, ChainNode> nodes,
+            final Map<String, String> parents,
+            final Map<String, List<ChainNode>> cache) {
+        if (startId == null) {
+            return List.of();
+        }
+        final List<ChainNode> cached = cache.get(startId);
+        if (cached != null) {
+            return cached;
+        }
+        final List<ChainNode> chain = new ArrayList<>();
+        final java.util.Set<String> visited = new java.util.HashSet<>();
+        String current = startId;
+        while (current != null && visited.add(current)) {
+            final ChainNode node = nodes.get(current);
+            if (node != null) {
+                chain.add(node);
+            } else {
+                chain.add(new ChainNode(current, current, null));
+            }
+            current = parents.get(current);
+        }
+        final List<ChainNode> immutable = List.copyOf(chain);
+        cache.put(startId, immutable);
+        return immutable;
+    }
+
+    private static ClosestTrianglePoint closestPointOnTriangle(
+            final double px,
+            final double py,
+            final double ax,
+            final double ay,
+            final double bx,
+            final double by,
+            final double cx,
+            final double cy) {
+        final ClosestTrianglePoint e0 = closestOnSegment(px, py, ax, ay, bx, by, 1, 0);
+        final ClosestTrianglePoint e1 = closestOnSegment(px, py, bx, by, cx, cy, 0, 1);
+        final ClosestTrianglePoint e2 = closestOnSegment(px, py, cx, cy, ax, ay, 2, 2);
+        ClosestTrianglePoint best = e0;
+        if (e1.distance() < best.distance()) {
+            best = e1;
+        }
+        if (e2.distance() < best.distance()) {
+            best = e2;
+        }
+        return best;
+    }
+
+    private static ClosestTrianglePoint closestOnSegment(
+            final double px,
+            final double py,
+            final double x0,
+            final double y0,
+            final double x1,
+            final double y1,
+            final int edgeModeA,
+            final int edgeModeB) {
+        final double dx = x1 - x0;
+        final double dy = y1 - y0;
+        final double lenSq = dx * dx + dy * dy;
+        final double t = lenSq <= MIN_AREA_EPSILON ? 0.0 : clamp01(((px - x0) * dx + (py - y0) * dy) / lenSq);
+        final double cx = x0 + t * dx;
+        final double cy = y0 + t * dy;
+        final double dist = Math.hypot(px - cx, py - cy);
+        if (edgeModeA == 1 && edgeModeB == 0) {
+            return new ClosestTrianglePoint(cx, cy, 1.0 - t, t, 0.0, dist);
+        }
+        if (edgeModeA == 0 && edgeModeB == 1) {
+            return new ClosestTrianglePoint(cx, cy, 0.0, 1.0 - t, t, dist);
+        }
+        return new ClosestTrianglePoint(cx, cy, t, 0.0, 1.0 - t, dist);
     }
 
     /** Scales an ARGB raster to fit within {@code maxDimension} while preserving aspect ratio. */

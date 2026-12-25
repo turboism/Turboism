@@ -399,6 +399,11 @@ LangString StartMenuLaunchName ${LANG_SIMPCHINESE} "Turboism_Launch_Cubism"
 LangString StartMenuLaunchName ${LANG_JAPANESE} "Turboism_Launch_Cubism"
 LangString StartMenuLaunchName ${LANG_KOREAN} "Turboism_Launch_Cubism"
 
+LangString StartMenuSafeModeName ${LANG_ENGLISH} "Turboism_Launch_Cubism_Safe_Mode"
+LangString StartMenuSafeModeName ${LANG_SIMPCHINESE} "Turboism_Launch_Cubism_Safe_Mode"
+LangString StartMenuSafeModeName ${LANG_JAPANESE} "Turboism_Launch_Cubism_Safe_Mode"
+LangString StartMenuSafeModeName ${LANG_KOREAN} "Turboism_Launch_Cubism_Safe_Mode"
+
 LangString ConfigMigrationError ${LANG_ENGLISH} "config.json could not be validated or updated safely. No Turboism payload was changed."
 LangString ConfigMigrationError ${LANG_SIMPCHINESE} "无法安全校验或更新 config.json；Turboism 载荷未发生变化。"
 LangString ConfigMigrationError ${LANG_JAPANESE} "config.json を安全に検証または更新できませんでした。Turboism ペイロードは変更されていません。"
@@ -1401,10 +1406,12 @@ Section "-StartMenuAndRegistry" SecStartMenuReg
     CreateShortCut "$SMPROGRAMS\Turboism\$(StartMenuConfigName).lnk" "$WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" "-NoProfile -ExecutionPolicy Bypass -File $\"$INSTDIR\configure_turboism.ps1$\"" "$INSTDIR\turboism.ico" 0
     CreateShortCut "$SMPROGRAMS\Turboism\$(StartMenuUninstallName).lnk" "$INSTDIR\uninstall.exe" "" "$INSTDIR\turboism.ico" 0
     CreateShortCut "$SMPROGRAMS\Turboism\$(StartMenuLaunchName).lnk" "$WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" "-WindowStyle Hidden -NoProfile -ExecutionPolicy Bypass -File $\"$INSTDIR\launch-cubism-turboism.ps1$\" -Gui" "$INSTDIR\turboism.ico" 0 SW_SHOWMINIMIZED "" "$INSTDIR"
+    CreateShortCut "$SMPROGRAMS\Turboism\$(StartMenuSafeModeName).lnk" "$WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" "-WindowStyle Hidden -NoProfile -ExecutionPolicy Bypass -File $\"$INSTDIR\launch-cubism-turboism.ps1$\" -Gui -SafeMode" "$INSTDIR\turboism.ico" 0 SW_SHOWMINIMIZED "" "$INSTDIR"
   ${Else}
     Delete "$SMPROGRAMS\Turboism\$(StartMenuConfigName).lnk"
     Delete "$SMPROGRAMS\Turboism\$(StartMenuUninstallName).lnk"
     Delete "$SMPROGRAMS\Turboism\$(StartMenuLaunchName).lnk"
+    Delete "$SMPROGRAMS\Turboism\$(StartMenuSafeModeName).lnk"
     RMDir "$SMPROGRAMS\Turboism"
   ${EndIf}
   Delete "$DESKTOP\Turboism_Launch_Cubism.lnk"
@@ -1462,6 +1469,7 @@ Section "Uninstall"
   Delete "$SMPROGRAMS\Turboism\$(StartMenuConfigName).lnk"
   Delete "$SMPROGRAMS\Turboism\$(StartMenuUninstallName).lnk"
   Delete "$SMPROGRAMS\Turboism\$(StartMenuLaunchName).lnk"
+  Delete "$SMPROGRAMS\Turboism\$(StartMenuSafeModeName).lnk"
   Delete "$DESKTOP\Turboism_Launch_Cubism.lnk"
   !insertmacro RemoveLegacyStartMenuShortcuts
   RMDir "$SMPROGRAMS\Turboism"
