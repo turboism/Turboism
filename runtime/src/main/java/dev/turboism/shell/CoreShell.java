@@ -101,7 +101,11 @@ public final class CoreShell implements ShellHandle {
         final PluginLocalization i18n = localization(context);
         this.windowHost = new ShellWindowHost();
         this.infoWindows = new InfoWindows(windowHost, i18n, services.logs());
-        this.updateWindows = new UpdateWindows(windowHost, i18n, plugins);
+        this.updateWindows = new UpdateWindows(windowHost, i18n, plugins, () -> {
+            if (pluginWindows != null) {
+                pluginWindows.showPlugins();
+            }
+        });
         this.settingsWindows = new SettingsWindows(
                 windowHost,
                 i18n,

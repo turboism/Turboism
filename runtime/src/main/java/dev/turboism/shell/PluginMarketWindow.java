@@ -110,6 +110,7 @@ final class PluginMarketWindow {
     private final Locale currentLocale;
     private final Predicate<String> hasPluginSettings;
     private final BiConsumer<Window, String> openPluginSettings;
+    private final Runnable openPluginManagement;
     private JDialog dialog;
     private MarketTableModel tableModel;
     private JTable table;
@@ -168,12 +169,24 @@ final class PluginMarketWindow {
             final Locale currentLocale,
             final Predicate<String> hasPluginSettings,
             final BiConsumer<Window, String> openPluginSettings) {
+        this(i18n, marketService, plugins, currentLocale, hasPluginSettings, openPluginSettings, null);
+    }
+
+    PluginMarketWindow(
+            final PluginLocalization i18n,
+            final PluginMarketService marketService,
+            final CorePluginManagement plugins,
+            final Locale currentLocale,
+            final Predicate<String> hasPluginSettings,
+            final BiConsumer<Window, String> openPluginSettings,
+            final Runnable openPluginManagement) {
         this.i18n = Objects.requireNonNull(i18n, "i18n");
         this.marketService = Objects.requireNonNull(marketService, "marketService");
         Objects.requireNonNull(plugins, "plugins");
         this.currentLocale = currentLocale != null ? currentLocale : Locale.getDefault();
         this.hasPluginSettings = hasPluginSettings != null ? hasPluginSettings : pluginId -> false;
         this.openPluginSettings = openPluginSettings != null ? openPluginSettings : (owner, pluginId) -> {};
+        this.openPluginManagement = openPluginManagement;
         this.permissionConfirmer = this::confirmPermissions;
     }
 
@@ -673,12 +686,19 @@ final class PluginMarketWindow {
             batch.completed++;
             if (failure != null) {
                 batch.failed++;
+                if (UpdateFailureFormatter.isPendingReviewOrRecovery(failure)) {
+                    batch.pendingRecoveryBlocked = true;
+                }
             } else if (result != null && "PLUGIN_DOWNLOAD_CANCELLED".equals(result.code())) {
                 batch.cancelled++;
             } else if (result != null && result.accepted()) {
                 batch.succeeded++;
             } else {
                 batch.failed++;
+                if (result != null
+                        && UpdateFailureFormatter.isPendingReviewOrRecovery(result.code(), result.message())) {
+                    batch.pendingRecoveryBlocked = true;
+                }
             }
             if (!operationQueue.isEmpty()) {
                 drainNextOperation();
@@ -690,6 +710,12 @@ final class PluginMarketWindow {
             if (actionFeedback != null) {
                 if (allSucceeded) {
                     actionFeedback.showSuccess(summary);
+                } else if (batch.pendingRecoveryBlocked && openPluginManagement != null) {
+                    actionFeedback.showError(
+                            summary + " " + i18n.text("updates.error.pending_recovery_required"),
+                            null,
+                            i18n.text("updates.plugins.open-management"),
+                            openPluginManagement);
                 } else {
                     actionFeedback.showError(summary, null);
                 }
@@ -715,7 +741,16 @@ final class PluginMarketWindow {
         }
         if (failure != null) {
             if (actionFeedback != null) {
-                actionFeedback.showFailure("market.status.install-failed", failure, completed.onRetry());
+                if (UpdateFailureFormatter.isPendingReviewOrRecovery(failure) && openPluginManagement != null) {
+                    final String reason = UpdateFailureFormatter.format(i18n, failure);
+                    actionFeedback.showError(
+                            i18n.format("market.status.install-failed", reason),
+                            null,
+                            i18n.text("updates.plugins.open-management"),
+                            openPluginManagement);
+                } else {
+                    actionFeedback.showFailure("market.status.install-failed", failure, completed.onRetry());
+                }
             }
             updateUpdateAllButton();
             updateDetailPane(selectedPlugin);
@@ -1660,7 +1695,17 @@ final class PluginMarketWindow {
             return;
         }
         if (!result.accepted()) {
-            actionFeedback.showFailureMessage("market.status.install-failed", result.message(), onRetry);
+            final String reason = UpdateFailureFormatter.formatCode(i18n, result.code(), result.message());
+            if (UpdateFailureFormatter.isPendingReviewOrRecovery(result.code(), result.message())
+                    && openPluginManagement != null) {
+                actionFeedback.showError(
+                        i18n.format("market.status.install-failed", reason),
+                        null,
+                        i18n.text("updates.plugins.open-management"),
+                        openPluginManagement);
+            } else {
+                actionFeedback.showFailureMessage("market.status.install-failed", reason, onRetry);
+            }
             return;
         }
         final String feedback = "PLUGIN_HOT_APPLIED".equals(result.code())
@@ -1796,6 +1841,7 @@ final class PluginMarketWindow {
         int succeeded;
         int failed;
         int cancelled;
+        boolean pendingRecoveryBlocked;
 
         BulkBatchState(final int total) {
             this.total = total;
