@@ -3,11 +3,17 @@ package dev.turboism.mapping.schema;
 import com.fasterxml.jackson.databind.JsonNode;
 import dev.turboism.core.schema.AbstractJsonValidator;
 import dev.turboism.core.schema.SchemaValidationError;
+import dev.turboism.runtime.json.RuntimeJson;
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.Iterator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Pattern;
 
@@ -37,10 +43,61 @@ public final class BytecodeContractValidator extends AbstractJsonValidator {
     private static final Set<String> ALLOWED_SCRATCH_FIELDS = Set.of("budget", "safetyMargin", "names", "slotGroups");
     private static final Pattern CONTRACT_ID_PATTERN = Pattern.compile("[a-z0-9][a-z0-9._-]*");
     private static final Pattern VERSION_PATTERN = Pattern.compile("\\d+\\.\\d+\\.\\d+");
+    private static final Pattern CATALOG_ALIAS_PATTERN = Pattern.compile("[A-Za-z0-9_.$][A-Za-z0-9_.$-]*");
+    private static final Pattern TARGET_TABLE_KEY_PATTERN = Pattern.compile("[A-Za-z0-9_.$][A-Za-z0-9_.$-]*");
     private static final String RANGE_SEPARATOR = "..";
+    private static final String TARGET_TABLE_REF_PREFIX = "@targetTable:";
+    private static final String BASELINE_RESOURCE = "META-INF/turboism/bytecode-contract-coverage-baseline.json";
+
+    private static volatile Set<String> bundledAllowedWildcardKeys;
+
+    private final Set<String> allowedAllWildcardKeys;
 
     public BytecodeContractValidator() {
+        this(loadBundledAllowedWildcardKeys());
+    }
+
+    /**
+     * Creates a validator with an explicit set of permitted legacy all-wildcard entry keys.
+     *
+     * @param allowedAllWildcardKeys allowed {@code <contractId>#<methodKey>} keys
+     */
+    public BytecodeContractValidator(final Set<String> allowedAllWildcardKeys) {
         super("turboism.bytecode.contract", "BYTECODE_CONTRACT", 1, ALLOWED_FIELDS);
+        this.allowedAllWildcardKeys =
+                Set.copyOf(Objects.requireNonNull(allowedAllWildcardKeys, "allowedAllWildcardKeys"));
+    }
+
+    private static Set<String> loadBundledAllowedWildcardKeys() {
+        final Set<String> cached = bundledAllowedWildcardKeys;
+        if (cached != null) {
+            return cached;
+        }
+        final ClassLoader loader = BytecodeContractValidator.class.getClassLoader();
+        try (InputStream input = loader != null
+                ? loader.getResourceAsStream(BASELINE_RESOURCE)
+                : ClassLoader.getSystemResourceAsStream(BASELINE_RESOURCE)) {
+            if (input == null) {
+                bundledAllowedWildcardKeys = Set.of();
+                return Set.of();
+            }
+            final JsonNode root = RuntimeJson.strict().readTree(input);
+            final Set<String> keys = new LinkedHashSet<>();
+            final JsonNode wildcardOwners = root.get("wildcardOwnerEntries");
+            if (wildcardOwners != null && wildcardOwners.isArray()) {
+                for (final JsonNode item : wildcardOwners) {
+                    if (item.isTextual() && !item.asText().isBlank()) {
+                        keys.add(item.asText());
+                    }
+                }
+            }
+            final Set<String> immutable = Collections.unmodifiableSet(keys);
+            bundledAllowedWildcardKeys = immutable;
+            return immutable;
+        } catch (final IOException ignored) {
+            bundledAllowedWildcardKeys = Set.of();
+            return Set.of();
+        }
     }
 
     @Override
@@ -99,6 +156,7 @@ public final class BytecodeContractValidator extends AbstractJsonValidator {
                         "methods",
                         source));
             }
+            final String contractId = optionalText(node, "contractId").orElse("");
             boolean hasNonVacuousMethod = false;
             final Iterator<Map.Entry<String, JsonNode>> entries = methods.fields();
             while (entries.hasNext()) {
@@ -107,18 +165,56 @@ public final class BytecodeContractValidator extends AbstractJsonValidator {
                 if (!isVacuousMethod(entry.getValue())) {
                     hasNonVacuousMethod = true;
                 }
+                if ("VERIFIED".equals(status)
+                        && hasNoConcreteTargetSignature(entry.getValue())
+                        && !isVacuousMethod(entry.getValue())
+                        && !allowedAllWildcardKeys.contains(contractId + "#" + entry.getKey())) {
+                    errors.add(error(
+                            "BYTECODE_CONTRACT_WILDCARD_UNREGISTERED",
+                            "VERIFIED method entry '" + entry.getKey()
+                                    + "' uses all-wildcard owner/method/descriptor without transition baseline registration; "
+                                    + "bind concrete host targets or @<catalogAlias> / @targetTable:<tableId>#<key> references",
+                            "methods." + entry.getKey(),
+                            source));
+                }
             }
             if ("VERIFIED".equals(status) && !methods.isEmpty() && !hasNonVacuousMethod) {
                 errors.add(error(
                         "BYTECODE_CONTRACT_VACUOUS",
-                        "VERIFIED contract must declare at least one concrete target signature, hostSlots, "
-                                + "scratchSlots.budget > 0, or expectedShape",
+                        "VERIFIED contract must declare at least one concrete target signature",
                         "methods",
                         source));
             }
         }
 
         return errors;
+    }
+
+    private static boolean hasNoConcreteTargetSignature(final JsonNode node) {
+        if (node == null || !node.isObject()) {
+            return true;
+        }
+        if (hasConcreteSignatureFields(node)) {
+            return false;
+        }
+        if (node.has("overrides") && node.get("overrides").isObject()) {
+            final Iterator<JsonNode> overrides = node.get("overrides").elements();
+            while (overrides.hasNext()) {
+                if (hasConcreteSignatureFields(overrides.next())) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    private static boolean hasConcreteSignatureFields(final JsonNode node) {
+        if (node == null || !node.isObject()) {
+            return false;
+        }
+        return !isWildcardOrAbsent(node.get("owner"))
+                || !isWildcardOrAbsent(node.get("method"))
+                || !isWildcardOrAbsent(node.get("descriptor"));
     }
 
     private static boolean isVacuousMethod(final JsonNode node) {
@@ -213,6 +309,9 @@ public final class BytecodeContractValidator extends AbstractJsonValidator {
             validateOptionalNonBlankString(node, "descriptor", path, errors, source);
         }
         validateOptionalNonBlankString(node, "owner", path, errors, source);
+        validateReferenceSyntaxIfPresent(node, "owner", path, errors, source);
+        validateReferenceSyntaxIfPresent(node, "method", path, errors, source);
+        validateReferenceSyntaxIfPresent(node, "descriptor", path, errors, source);
         if (!isOverride) {
             validateOptionalVersionBoundaries(node, path, errors, source);
         }
@@ -279,6 +378,52 @@ public final class BytecodeContractValidator extends AbstractJsonValidator {
         if (!node.get(field).isTextual() || node.get(field).asText().isBlank()) {
             errors.add(error(
                     "BYTECODE_CONTRACT_BAD_METHOD", field + " must be a non-blank string", path + "." + field, source));
+        }
+    }
+
+    private void validateReferenceSyntaxIfPresent(
+            final JsonNode node,
+            final String field,
+            final String path,
+            final List<SchemaValidationError> errors,
+            final String source) {
+        if (!node.has(field) || node.get(field).isNull() || !node.get(field).isTextual()) {
+            return;
+        }
+        final String value = node.get(field).asText();
+        if (!value.startsWith("@")) {
+            return;
+        }
+        if (value.startsWith(TARGET_TABLE_REF_PREFIX)) {
+            final String rest = value.substring(TARGET_TABLE_REF_PREFIX.length());
+            final int hash = rest.indexOf('#');
+            if (hash <= 0 || hash != rest.lastIndexOf('#') || hash == rest.length() - 1) {
+                errors.add(error(
+                        "BYTECODE_CONTRACT_BAD_REFERENCE",
+                        field + " targetTable reference must match @targetTable:<tableId>#<key>: " + value,
+                        path + "." + field,
+                        source));
+                return;
+            }
+            final String tableId = rest.substring(0, hash);
+            final String key = rest.substring(hash + 1);
+            if (!CONTRACT_ID_PATTERN.matcher(tableId).matches()
+                    || !TARGET_TABLE_KEY_PATTERN.matcher(key).matches()) {
+                errors.add(error(
+                        "BYTECODE_CONTRACT_BAD_REFERENCE",
+                        field + " targetTable reference has invalid tableId or key: " + value,
+                        path + "." + field,
+                        source));
+            }
+            return;
+        }
+        final String alias = value.substring(1);
+        if (!CATALOG_ALIAS_PATTERN.matcher(alias).matches()) {
+            errors.add(error(
+                    "BYTECODE_CONTRACT_BAD_REFERENCE",
+                    field + " catalog alias reference must match @<catalogAlias>: " + value,
+                    path + "." + field,
+                    source));
         }
     }
 

@@ -12,6 +12,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
@@ -43,6 +44,18 @@ public final class BytecodeContractTable {
     /** Strict {@code MAJOR.MINOR.PATCH} pattern for machine-verifiable version boundaries. */
     private static final Pattern VERSION_PATTERN = Pattern.compile("\\d+\\.\\d+\\.\\d+");
 
+    /** Allowed pattern for target-class table ids inside {@code @targetTable:<tableId>#<key>}. */
+    private static final Pattern TABLE_ID_PATTERN = Pattern.compile("[a-z0-9][a-z0-9._-]*");
+
+    /** Allowed pattern for catalog aliases and target-table value keys. */
+    private static final Pattern REF_TOKEN_PATTERN = Pattern.compile("[A-Za-z0-9_.$][A-Za-z0-9_.$-]*");
+
+    /** Prefix marking a {@code target-classes/*.json} named-value reference. */
+    public static final String TARGET_TABLE_REF_PREFIX = "@targetTable:";
+
+    /** Prefix marking a host catalog alias or target-table reference. */
+    private static final char REFERENCE_PREFIX = '@';
+
     /** Inclusive version-range separator. */
     private static final String RANGE_SEPARATOR = "..";
 
@@ -52,8 +65,41 @@ public final class BytecodeContractTable {
     /** File extension of a bytecode contract resource. */
     private static final String RESOURCE_SUFFIX = ".json";
 
+    /** Bundled transition baseline resource for legacy all-wildcard VERIFIED entries. */
+    private static final String BASELINE_RESOURCE = "META-INF/turboism/bytecode-contract-coverage-baseline.json";
+
     /** Parsed contracts keyed by contract id; all values are deeply immutable. */
     private static final Map<String, BytecodeContract> CACHE = new ConcurrentHashMap<>();
+
+    /** Lazily loaded immutable set of legacy {@code contractId#methodKey} all-wildcard exemptions. */
+    private static volatile Set<String> bundledAllowedWildcardKeys;
+
+    /** Strategy for resolving {@code @<catalogAlias>} and {@code @targetTable:<tableId>#<key>} references. */
+    interface ReferenceResolver {
+        Optional<String> resolveCatalogClass(String alias, String version);
+
+        Optional<String> resolveTargetTableValue(String tableId, String version, String key);
+
+        List<String> reviewedVersions();
+    }
+
+    /** Production resolver backed by {@link ReviewedResourceTable}'s immutable caches. */
+    static final ReferenceResolver DEFAULT_RESOLVER = new ReferenceResolver() {
+        @Override
+        public Optional<String> resolveCatalogClass(final String alias, final String version) {
+            return ReviewedResourceTable.catalogClass(alias, version);
+        }
+
+        @Override
+        public Optional<String> resolveTargetTableValue(final String tableId, final String version, final String key) {
+            return ReviewedResourceTable.optionalValue(tableId, version, key);
+        }
+
+        @Override
+        public List<String> reviewedVersions() {
+            return ReviewedResourceTable.reviewedVersions();
+        }
+    };
 
     private BytecodeContractTable() {}
 
@@ -84,12 +130,51 @@ public final class BytecodeContractTable {
      * @throws IllegalStateException if malformed or not {@code VERIFIED}
      */
     public static BytecodeContract parse(final String json, final String source) {
+        return parse(json, source, loadBundledAllowedWildcardKeys());
+    }
+
+    static BytecodeContract parse(final String json, final String source, final Set<String> allowedAllWildcardKeys) {
         Objects.requireNonNull(json, "json");
         Objects.requireNonNull(source, "source");
+        Objects.requireNonNull(allowedAllWildcardKeys, "allowedAllWildcardKeys");
         final JsonReader reader = new JsonReader(json, source);
         final Map<String, Object> root = reader.readObject();
         reader.expectEnd();
-        return toContract(root, source);
+        return toContract(root, source, allowedAllWildcardKeys);
+    }
+
+    private static Set<String> loadBundledAllowedWildcardKeys() {
+        final Set<String> cached = bundledAllowedWildcardKeys;
+        if (cached != null) {
+            return cached;
+        }
+        final ClassLoader loader = BytecodeContractTable.class.getClassLoader();
+        try (InputStream input = loader != null
+                ? loader.getResourceAsStream(BASELINE_RESOURCE)
+                : ClassLoader.getSystemResourceAsStream(BASELINE_RESOURCE)) {
+            if (input == null) {
+                bundledAllowedWildcardKeys = Set.of();
+                return Set.of();
+            }
+            final JsonReader reader = new JsonReader(readFully(input), BASELINE_RESOURCE);
+            final Map<String, Object> root = reader.readObject();
+            reader.expectEnd();
+            final Set<String> keys = new LinkedHashSet<>();
+            final Object raw = root.get("wildcardOwnerEntries");
+            if (raw instanceof List<?> list) {
+                for (final Object item : list) {
+                    if (item instanceof String text && !text.isBlank()) {
+                        keys.add(text);
+                    }
+                }
+            }
+            final Set<String> immutable = Collections.unmodifiableSet(keys);
+            bundledAllowedWildcardKeys = immutable;
+            return immutable;
+        } catch (final IOException ignored) {
+            bundledAllowedWildcardKeys = Set.of();
+            return Set.of();
+        }
     }
 
     private static BytecodeContract loadUncached(final String contractId) {
@@ -292,9 +377,14 @@ public final class BytecodeContractTable {
             return !expectedShape.isEmpty();
         }
 
-        /** Applies any version-specific override, returning an immutable resolved {@link MethodContract}. */
+        /** Applies any version-specific override and expands host references, returning an immutable {@link MethodContract}. */
         public MethodContract forVersion(final String version) {
+            return forVersion(version, DEFAULT_RESOLVER);
+        }
+
+        MethodContract forVersion(final String version, final ReferenceResolver resolver) {
             Objects.requireNonNull(version, "version");
+            Objects.requireNonNull(resolver, "resolver");
             MethodOverride override = overrides.get(version);
             if (override == null) {
                 for (final Map.Entry<String, MethodOverride> entry : overrides.entrySet()) {
@@ -304,11 +394,19 @@ public final class BytecodeContractTable {
                     }
                 }
             }
-            if (override == null) {
+            final String rawOwner = override != null && override.owner() != null ? override.owner() : owner;
+            final String rawMethod = override != null && override.method() != null ? override.method() : method;
+            final String rawDescriptor =
+                    override != null && override.descriptor() != null ? override.descriptor() : descriptor;
+            final boolean hasRefs = isReference(rawOwner) || isReference(rawMethod) || isReference(rawDescriptor);
+            if (override == null && !hasRefs) {
                 return this;
             }
+            final String resolvedOwner = resolveReference(rawOwner, version, resolver, id + ".owner");
+            final String resolvedMethod = resolveReference(rawMethod, version, resolver, id + ".method");
+            final String resolvedDescriptor = resolveReference(rawDescriptor, version, resolver, id + ".descriptor");
             final Map<String, Integer> mergedSlots;
-            if (override.hostSlots() == null) {
+            if (override == null || override.hostSlots() == null) {
                 mergedSlots = hostSlots;
             } else {
                 final Map<String, Integer> combined = new LinkedHashMap<>(hostSlots);
@@ -317,14 +415,14 @@ public final class BytecodeContractTable {
             }
             return new MethodContract(
                     id,
-                    override.owner() != null ? override.owner() : owner,
-                    override.method() != null ? override.method() : method,
-                    override.descriptor() != null ? override.descriptor() : descriptor,
+                    resolvedOwner,
+                    resolvedMethod,
+                    resolvedDescriptor,
                     supportedSince,
                     supportedRange,
                     mergedSlots,
-                    override.scratchSlots() != null ? override.scratchSlots() : scratchSlots,
-                    override.expectedShape() != null ? override.expectedShape() : expectedShape,
+                    override != null && override.scratchSlots() != null ? override.scratchSlots() : scratchSlots,
+                    override != null && override.expectedShape() != null ? override.expectedShape() : expectedShape,
                     Map.of(),
                     unsupportedVersions);
         }
@@ -348,22 +446,61 @@ public final class BytecodeContractTable {
          */
         public MethodContract matchVersioned(
                 final String targetOwner, final String targetMethod, final String targetDesc) {
-            if (matchesSignature(targetOwner, targetMethod, targetDesc)) {
+            return matchVersioned(targetOwner, targetMethod, targetDesc, DEFAULT_RESOLVER);
+        }
+
+        MethodContract matchVersioned(
+                final String targetOwner,
+                final String targetMethod,
+                final String targetDesc,
+                final ReferenceResolver resolver) {
+            if (!isReference(owner)
+                    && !isReference(method)
+                    && !isReference(descriptor)
+                    && matchesSignature(targetOwner, targetMethod, targetDesc)) {
                 return this;
             }
             for (final String version : overrides.keySet()) {
-                final MethodContract resolved = forVersion(version);
-                if (resolved.matchesSignature(targetOwner, targetMethod, targetDesc)) {
-                    return resolved;
+                if (!version.contains(RANGE_SEPARATOR) && supportsVersion(version)) {
+                    final MethodContract resolved = forVersion(version, resolver);
+                    if (resolved.matchesSignature(targetOwner, targetMethod, targetDesc)) {
+                        return resolved;
+                    }
+                }
+            }
+            if (hasAnyReference()) {
+                for (final String version : resolver.reviewedVersions()) {
+                    if (!supportsVersion(version)) {
+                        continue;
+                    }
+                    final MethodContract resolved = forVersion(version, resolver);
+                    if (resolved.matchesSignature(targetOwner, targetMethod, targetDesc)) {
+                        return resolved;
+                    }
                 }
             }
             return null;
+        }
+
+        private boolean hasAnyReference() {
+            if (isReference(owner) || isReference(method) || isReference(descriptor)) {
+                return true;
+            }
+            for (final MethodOverride override : overrides.values()) {
+                if (isReference(override.owner())
+                        || isReference(override.method())
+                        || isReference(override.descriptor())) {
+                    return true;
+                }
+            }
+            return false;
         }
     }
 
     // ---- schema conversion and fail-closed validation ----
 
-    private static BytecodeContract toContract(final Map<String, Object> root, final String source) {
+    private static BytecodeContract toContract(
+            final Map<String, Object> root, final String source, final Set<String> allowedAllWildcardKeys) {
         final String format = requireString(root, "format", source);
         if (!FORMAT.equals(format)) {
             throw new IllegalStateException("bytecode contract format must be " + FORMAT + " in " + source);
@@ -397,6 +534,12 @@ public final class BytecodeContractTable {
             if (!isVacuous(methodContract)) {
                 hasNonVacuousMethod = true;
             }
+            if (hasNoConcreteTargetSignature(methodContract)
+                    && !allowedAllWildcardKeys.contains(contractId + "#" + entry.getKey())) {
+                throw new IllegalStateException("verified bytecode contract '" + contractId + "' method '"
+                        + entry.getKey()
+                        + "' uses all-wildcard signature without transition baseline registration in " + source);
+            }
             methods.put(entry.getKey(), methodContract);
         }
         if (!hasNonVacuousMethod) {
@@ -418,9 +561,12 @@ public final class BytecodeContractTable {
 
     private static MethodContract toMethodContract(
             final String id, final Map<String, Object> obj, final String source) {
-        final String owner = optionalString(obj, "owner", source);
-        final String method = requireString(obj, "method", source);
-        final String descriptor = requireString(obj, "descriptor", source);
+        final String owner =
+                validateReferenceSyntax(optionalString(obj, "owner", source), "methods." + id + ".owner", source);
+        final String method =
+                validateReferenceSyntax(requireString(obj, "method", source), "methods." + id + ".method", source);
+        final String descriptor = validateReferenceSyntax(
+                requireString(obj, "descriptor", source), "methods." + id + ".descriptor", source);
         final String supportedSince =
                 optionalVersion(obj, "supportedSince", "methods." + id + ".supportedSince", source);
         final String supportedRange =
@@ -444,9 +590,18 @@ public final class BytecodeContractTable {
                 overrides.put(
                         entry.getKey(),
                         new MethodOverride(
-                                optionalString(ovObj, "owner", source),
-                                optionalString(ovObj, "method", source),
-                                optionalString(ovObj, "descriptor", source),
+                                validateReferenceSyntax(
+                                        optionalString(ovObj, "owner", source),
+                                        "methods." + id + ".overrides." + entry.getKey() + ".owner",
+                                        source),
+                                validateReferenceSyntax(
+                                        optionalString(ovObj, "method", source),
+                                        "methods." + id + ".overrides." + entry.getKey() + ".method",
+                                        source),
+                                validateReferenceSyntax(
+                                        optionalString(ovObj, "descriptor", source),
+                                        "methods." + id + ".overrides." + entry.getKey() + ".descriptor",
+                                        source),
                                 ovObj.containsKey("hostSlots")
                                         ? parseHostSlots(ovObj.get("hostSlots"), entry.getKey(), source)
                                         : null,
@@ -496,6 +651,74 @@ public final class BytecodeContractTable {
             }
         }
         return true;
+    }
+
+    static boolean hasNoConcreteTargetSignature(final MethodContract method) {
+        if (!isWildcardOrNull(method.owner())
+                || !isWildcardOrNull(method.method())
+                || !isWildcardOrNull(method.descriptor())) {
+            return false;
+        }
+        for (final MethodOverride override : method.overrides().values()) {
+            if (!isWildcardOrNull(override.owner())
+                    || !isWildcardOrNull(override.method())
+                    || !isWildcardOrNull(override.descriptor())) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    static boolean isReference(final String value) {
+        return value != null && !value.isEmpty() && value.charAt(0) == REFERENCE_PREFIX;
+    }
+
+    private static String validateReferenceSyntax(final String value, final String path, final String source) {
+        if (!isReference(value)) {
+            return value;
+        }
+        if (value.startsWith(TARGET_TABLE_REF_PREFIX)) {
+            final String rest = value.substring(TARGET_TABLE_REF_PREFIX.length());
+            final int hash = rest.indexOf('#');
+            if (hash <= 0 || hash != rest.lastIndexOf('#') || hash == rest.length() - 1) {
+                throw new IllegalStateException(
+                        "malformed targetTable reference '" + value + "' at " + path + " in " + source);
+            }
+            final String tableId = rest.substring(0, hash);
+            final String key = rest.substring(hash + 1);
+            if (!TABLE_ID_PATTERN.matcher(tableId).matches()
+                    || !REF_TOKEN_PATTERN.matcher(key).matches()) {
+                throw new IllegalStateException(
+                        "invalid targetTable reference '" + value + "' at " + path + " in " + source);
+            }
+            return value;
+        }
+        final String alias = value.substring(1);
+        if (!REF_TOKEN_PATTERN.matcher(alias).matches()) {
+            throw new IllegalStateException(
+                    "invalid host catalog reference '" + value + "' at " + path + " in " + source);
+        }
+        return value;
+    }
+
+    private static String resolveReference(
+            final String value, final String version, final ReferenceResolver resolver, final String context) {
+        if (!isReference(value)) {
+            return value;
+        }
+        if (value.startsWith(TARGET_TABLE_REF_PREFIX)) {
+            final String rest = value.substring(TARGET_TABLE_REF_PREFIX.length());
+            final int hash = rest.indexOf('#');
+            final String tableId = rest.substring(0, hash);
+            final String key = rest.substring(hash + 1);
+            return resolver.resolveTargetTableValue(tableId, version, key)
+                    .orElseThrow(() -> new IllegalStateException("unresolved bytecode contract reference '" + value
+                            + "' for version " + version + " at " + context));
+        }
+        final String alias = value.substring(1);
+        return resolver.resolveCatalogClass(alias, version)
+                .orElseThrow(() -> new IllegalStateException(
+                        "unresolved host catalog reference '" + value + "' for version " + version + " at " + context));
     }
 
     private static boolean isWildcardOrNull(final String value) {
