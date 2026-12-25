@@ -527,7 +527,7 @@ def wire_editor_model(
     )
     # forArtifact arms: insert before the fallthrough `return record.toManifest(`
     arm_anchor = re.search(
-        r"(        return record\.toManifest\(\n            ADAPTER_SLICE_ID,\n            ObjectContextMenuVerificationManifest\.capabilities\((?:CAPABILITY_IDS|cubism5302Capabilities\(\))\),)",
+        r"(        return record\.toManifest\(\n\s+ADAPTER_SLICE_ID,\n\s+ObjectContextMenuVerificationManifest\.capabilities\((?:CAPABILITY_IDS|cubism5302Capabilities\(\))\),)",
         text,
     )
     assert arm_anchor
@@ -649,7 +649,7 @@ def wire_bounding_box(versions: list[str]) -> None:
         + text[end:]
     )
     # forArtifact verificationId switch
-    sw = re.search(r"final String verificationId = switch \(cubismVersion\) \{\n", text)
+    sw = re.search(r"final String verificationId =\s+switch \(cubismVersion\) \{\n", text)
     assert sw
     arms = "".join(
         f'            case "${{record:cubism-{v}-ui-bounding-box-overlay.json:cubismVersion}}" -> "${{record:cubism-{v}-ui-bounding-box-overlay.json:verificationId}}";\n'
