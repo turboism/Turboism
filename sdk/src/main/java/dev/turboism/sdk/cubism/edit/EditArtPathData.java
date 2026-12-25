@@ -2,6 +2,7 @@ package dev.turboism.sdk.cubism.edit;
 
 import dev.turboism.sdk.CubismEditor;
 import dev.turboism.sdk.cubism.id.DeformerId;
+import dev.turboism.sdk.cubism.model.ArtPathLineAlignment;
 import dev.turboism.sdk.cubism.model.BlendMode;
 import dev.turboism.sdk.cubism.model.Color;
 import dev.turboism.sdk.cubism.model.PartId;
@@ -29,6 +30,7 @@ import java.util.Optional;
  * @param multiplyColor optional multiply (base) color
  * @param screenColor optional screen (effect) color
  * @param userData optional user data text
+ * @param lineAlignment optional stroke alignment relative to the curve
  */
 @CubismEditor(from = "5.0.00", to = "5.3.99")
 public record EditArtPathData(
@@ -44,11 +46,60 @@ public record EditArtPathData(
         Optional<BlendMode> blendMode,
         Optional<Color> multiplyColor,
         Optional<Color> screenColor,
-        Optional<String> userData)
+        Optional<String> userData,
+        Optional<ArtPathLineAlignment> lineAlignment)
         implements EditObjectData {
 
     /**
-     * Compatibility constructor without blend mode, multiply/screen colors, or user data.
+     * Compatibility constructor without line alignment.
+     *
+     * @param name ArtPath display name
+     * @param parentId containing Part ID, or empty when attached to the root part
+     * @param parentDeformerId parent Deformer ID, or empty when undeformed
+     * @param drawOrder ArtPath draw order
+     * @param opacity finite ArtPath opacity
+     * @param brushGuid assigned brush GUID, or empty when unset
+     * @param curveType curve algorithm name, or empty when unavailable
+     * @param controlPointCount non-negative control-point count
+     * @param labelColor palette label color
+     * @param blendMode optional color blend mode
+     * @param multiplyColor optional multiply color
+     * @param screenColor optional screen color
+     * @param userData optional user data text
+     */
+    public EditArtPathData(
+            final String name,
+            final Optional<PartId> parentId,
+            final Optional<DeformerId> parentDeformerId,
+            final int drawOrder,
+            final double opacity,
+            final Optional<String> brushGuid,
+            final Optional<String> curveType,
+            final int controlPointCount,
+            final EditLabelColor labelColor,
+            final Optional<BlendMode> blendMode,
+            final Optional<Color> multiplyColor,
+            final Optional<Color> screenColor,
+            final Optional<String> userData) {
+        this(
+                name,
+                parentId,
+                parentDeformerId,
+                drawOrder,
+                opacity,
+                brushGuid,
+                curveType,
+                controlPointCount,
+                labelColor,
+                blendMode,
+                multiplyColor,
+                screenColor,
+                userData,
+                Optional.empty());
+    }
+
+    /**
+     * Compatibility constructor without blend mode, multiply/screen colors, user data, or line alignment.
      *
      * @param name ArtPath display name
      * @param parentId containing Part ID, or empty when attached to the root part
@@ -83,6 +134,7 @@ public record EditArtPathData(
                 Optional.empty(),
                 Optional.empty(),
                 Optional.empty(),
+                Optional.empty(),
                 Optional.empty());
     }
 
@@ -102,6 +154,7 @@ public record EditArtPathData(
      * @param multiplyColor optional multiply color
      * @param screenColor optional screen color
      * @param userData optional user data text
+     * @param lineAlignment optional stroke alignment
      */
     public EditArtPathData {
         Objects.requireNonNull(name, "name");
@@ -120,6 +173,7 @@ public record EditArtPathData(
         Objects.requireNonNull(multiplyColor, "multiplyColor");
         Objects.requireNonNull(screenColor, "screenColor");
         Objects.requireNonNull(userData, "userData");
+        Objects.requireNonNull(lineAlignment, "lineAlignment");
     }
 
     @Override

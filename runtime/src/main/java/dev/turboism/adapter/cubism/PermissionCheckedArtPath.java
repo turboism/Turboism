@@ -8,6 +8,7 @@ import dev.turboism.sdk.cubism.model.ArtPath;
 import dev.turboism.sdk.cubism.model.ArtPathAuthoringSnapshot;
 import dev.turboism.sdk.cubism.model.ArtPathKeyform;
 import dev.turboism.sdk.cubism.model.ArtPathKeyformValues;
+import dev.turboism.sdk.cubism.model.ArtPathLineAlignment;
 import dev.turboism.sdk.cubism.model.ArtPathPoint;
 import dev.turboism.sdk.cubism.model.BlendMode;
 import dev.turboism.sdk.cubism.model.Color;
@@ -127,6 +128,12 @@ final class PermissionCheckedArtPath implements ArtPath {
     public boolean closed() {
         facade.requireModelRead("artPath.closed");
         return delegate.closed();
+    }
+
+    @Override
+    public Optional<ArtPathLineAlignment> lineAlignment() {
+        facade.requireModelRead("artPath.lineAlignment");
+        return delegate.lineAlignment();
     }
 
     @Override
@@ -284,6 +291,17 @@ final class PermissionCheckedArtPath implements ArtPath {
                 delegate.id().value(),
                 delegate::closed,
                 () -> delegate.setClosed(closed));
+    }
+
+    @Override
+    public void setLineAlignment(final ArtPathLineAlignment alignment) {
+        facade.requireModelWrite("artPath.setLineAlignment");
+        final ArtPathLineAlignment target = Objects.requireNonNull(alignment, "alignment");
+        facade.runSemantic(
+                CubismOperation.SET_ART_PATH_LINE_ALIGNMENT,
+                delegate.id().value(),
+                delegate::lineAlignment,
+                () -> delegate.setLineAlignment(target));
     }
 
     @Override

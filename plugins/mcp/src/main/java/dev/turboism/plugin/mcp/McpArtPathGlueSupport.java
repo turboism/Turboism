@@ -526,20 +526,35 @@ final class McpArtPathGlueSupport {
         return writeOutputSchema(writeOperations, List.of(), null, null);
     }
 
+    record ExtraWriteBranch(List<String> operations, String targetKind, Map<String, Object> itemSchema) {}
+
     Map<String, Object> writeOutputSchema(
             final List<String> primaryOperations,
             final List<String> secondaryOperations,
             final String secondaryTargetKind,
             final Map<String, Object> secondaryItemSchema) {
+        final List<ExtraWriteBranch> extras =
+                (!secondaryOperations.isEmpty() && secondaryTargetKind != null && secondaryItemSchema != null)
+                        ? List.of(new ExtraWriteBranch(secondaryOperations, secondaryTargetKind, secondaryItemSchema))
+                        : List.of();
+        return writeOutputSchema(primaryOperations, extras);
+    }
+
+    Map<String, Object> writeOutputSchema(
+            final List<String> primaryOperations, final List<ExtraWriteBranch> extraBranches) {
         final ArrayList<Map<String, Object>> branches = new ArrayList<>();
         branches.add(writeSuccessBranch(primaryOperations, targetSchema(targetKind), writeResultSchema(itemSchema)));
+        final ArrayList<Map<String, Object>> targetSchemas = new ArrayList<>();
+        targetSchemas.add(targetSchema(targetKind));
+        for (final ExtraWriteBranch extra : extraBranches) {
+            final Map<String, Object> extraTarget = targetSchema(extra.targetKind());
+            branches.add(writeSuccessBranch(extra.operations(), extraTarget, writeResultSchema(extra.itemSchema())));
+            targetSchemas.add(extraTarget);
+        }
         final Map<String, Object> failureTargetSchema;
-        if (!secondaryOperations.isEmpty() && secondaryTargetKind != null && secondaryItemSchema != null) {
-            final Map<String, Object> secondaryTarget = targetSchema(secondaryTargetKind);
-            branches.add(
-                    writeSuccessBranch(secondaryOperations, secondaryTarget, writeResultSchema(secondaryItemSchema)));
-            failureTargetSchema = immutableMap(entry(
-                    "oneOf", List.of(targetSchema(targetKind), secondaryTarget, immutableMap(entry("type", "null")))));
+        if (targetSchemas.size() > 1) {
+            targetSchemas.add(immutableMap(entry("type", "null")));
+            failureTargetSchema = immutableMap(entry("oneOf", List.copyOf(targetSchemas)));
         } else {
             failureTargetSchema = nullable(targetSchema(targetKind));
         }

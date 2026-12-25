@@ -16,6 +16,7 @@ import java.util.Optional;
  * @param fixWidthData optional replacement fixed-width settings
  * @param textureInput optional texture resource binding to attach and activate
  * @param clearTextureInput {@code true} to clear the active texture input binding (mutually exclusive with {@code textureInput})
+ * @param spriteData optional replacement sprite-stamp settings
  */
 @CubismEditor(from = "5.0.00")
 public record ArtPathBrushSpec(
@@ -26,10 +27,44 @@ public record ArtPathBrushSpec(
         Optional<ArtPathBrushPreset.TextureUvData> textureUvData,
         Optional<ArtPathBrushPreset.FixWidthData> fixWidthData,
         Optional<ArtPathBrushPreset.TextureInput> textureInput,
-        boolean clearTextureInput) {
+        boolean clearTextureInput,
+        Optional<ArtPathBrushPreset.SpriteData> spriteData) {
 
     /**
-     * Convenience constructor without clearing the active texture input.
+     * Compatibility constructor without sprite-stamp settings.
+     *
+     * @param name optional non-blank Editor display name
+     * @param id optional native {@code CArtPathBrushId} string
+     * @param drawingCurveType optional native {@code CArtPathDrawingCurveType} enum name
+     * @param widthCoefficient optional non-negative stroke width coefficient
+     * @param textureUvData optional replacement UV slicing settings
+     * @param fixWidthData optional replacement fixed-width settings
+     * @param textureInput optional texture resource binding
+     * @param clearTextureInput {@code true} to clear the active texture input binding
+     */
+    public ArtPathBrushSpec(
+            final Optional<String> name,
+            final Optional<String> id,
+            final Optional<String> drawingCurveType,
+            final Optional<Float> widthCoefficient,
+            final Optional<ArtPathBrushPreset.TextureUvData> textureUvData,
+            final Optional<ArtPathBrushPreset.FixWidthData> fixWidthData,
+            final Optional<ArtPathBrushPreset.TextureInput> textureInput,
+            final boolean clearTextureInput) {
+        this(
+                name,
+                id,
+                drawingCurveType,
+                widthCoefficient,
+                textureUvData,
+                fixWidthData,
+                textureInput,
+                clearTextureInput,
+                Optional.empty());
+    }
+
+    /**
+     * Convenience constructor without clearing the active texture input or setting sprite data.
      *
      * @param name optional non-blank Editor display name
      * @param id optional native {@code CArtPathBrushId} string
@@ -47,7 +82,16 @@ public record ArtPathBrushSpec(
             final Optional<ArtPathBrushPreset.TextureUvData> textureUvData,
             final Optional<ArtPathBrushPreset.FixWidthData> fixWidthData,
             final Optional<ArtPathBrushPreset.TextureInput> textureInput) {
-        this(name, id, drawingCurveType, widthCoefficient, textureUvData, fixWidthData, textureInput, false);
+        this(
+                name,
+                id,
+                drawingCurveType,
+                widthCoefficient,
+                textureUvData,
+                fixWidthData,
+                textureInput,
+                false,
+                Optional.empty());
     }
 
     /**
@@ -61,6 +105,7 @@ public record ArtPathBrushSpec(
      * @param fixWidthData optional replacement fixed-width settings
      * @param textureInput optional texture resource binding
      * @param clearTextureInput {@code true} to clear the active texture input binding
+     * @param spriteData optional replacement sprite-stamp settings
      */
     public ArtPathBrushSpec {
         name = normalizeOptionalNonBlank(name, "name");
@@ -75,6 +120,7 @@ public record ArtPathBrushSpec(
         Objects.requireNonNull(textureUvData, "textureUvData");
         Objects.requireNonNull(fixWidthData, "fixWidthData");
         Objects.requireNonNull(textureInput, "textureInput");
+        Objects.requireNonNull(spriteData, "spriteData");
         if (clearTextureInput && textureInput.isPresent()) {
             throw new IllegalArgumentException("textureInput and clearTextureInput cannot both be set");
         }

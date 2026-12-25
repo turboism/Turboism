@@ -527,6 +527,12 @@ final class EditorObjectHierarchyEditAccess {
             }
             resolver.invoke("cubism.editor-model.art-path-source.set-line-algorithm", source, algorithm);
         }
+        if (geometry.lineAlignment().isPresent()) {
+            final Object nativeAlignment = resolver.invokeStatic(
+                    "cubism.editor-model.art-path-line-alignment.value-of",
+                    geometry.lineAlignment().orElseThrow().name());
+            resolver.invoke("cubism.editor-model.art-path-source.set-line-alignment", source, nativeAlignment);
+        }
         final Object form = resolver.construct(
                 "cubism.editor-model.art-path-form.create",
                 source,
@@ -2014,7 +2020,7 @@ final class EditorObjectHierarchyEditAccess {
                         EditorArtPathAuthoringSelectorContract.CAPABILITY_ID,
                         EditorArtPathAuthoringSelectorContract.REQUIRED_ALIASES)) {
             throw new UnsupportedOperationException(
-                    "Editor ArtPath creation requires exact verified Cubism 5.1+ host evidence.");
+                    "Editor ArtPath creation requires exact verified Cubism 5.0+ host evidence.");
         }
     }
 

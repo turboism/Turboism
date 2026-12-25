@@ -4,6 +4,8 @@ import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransaction
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorArtPathAuthoringSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorArtPathBrushCatalogSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorArtPathDefaultBrushSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorArtPathLineInfoPickSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorArtPathSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorClipMaskReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorObjectReadSelectorContract;
@@ -13,6 +15,10 @@ import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.ArtMeshGeometry;
 import dev.turboism.sdk.cubism.model.ArtPathBrushPreset;
+import dev.turboism.sdk.cubism.model.ArtPathDefaultBrushSetting;
+import dev.turboism.sdk.cubism.model.ArtPathLineAlignment;
+import dev.turboism.sdk.cubism.model.ArtPathLineInfoPickParam;
+import dev.turboism.sdk.cubism.model.ArtPathLineInfoPickResult;
 import dev.turboism.sdk.cubism.model.ArtPathPoint;
 import dev.turboism.sdk.cubism.model.Color;
 import dev.turboism.sdk.cubism.model.FloatSequence;
@@ -30,6 +36,7 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -196,7 +203,7 @@ final class EditorObjectReadCore {
                 EditorArtPathSelectorContract.CAPABILITY_ID,
                 EditorArtPathSelectorContract.READ_ALIASES)) {
             throw new UnsupportedOperationException(
-                    "Editor ArtPath reads require exact verified Cubism 5.1+ host evidence.");
+                    "Editor ArtPath reads require exact verified Cubism 5.0+ host evidence.");
         }
     }
 
@@ -765,7 +772,7 @@ final class EditorObjectReadCore {
                 EditorArtPathAuthoringSelectorContract.ADAPTER_SLICE_ID,
                 EditorArtPathAuthoringSelectorContract.CAPABILITY_ID,
                 EditorArtPathAuthoringSelectorContract.REQUIRED_ALIASES)) {
-            throw unavailable("Editor ArtPath authoring requires exact verified Cubism 5.1+ host evidence.");
+            throw unavailable("Editor ArtPath authoring requires exact verified Cubism 5.0+ host evidence.");
         }
     }
 
@@ -811,7 +818,7 @@ final class EditorObjectReadCore {
                         EditorArtPathBrushCatalogSelectorContract.CAPABILITY_ID,
                         EditorArtPathBrushCatalogSelectorContract.REQUIRED_ALIASES)) {
             throw new UnsupportedOperationException(
-                    "Editor ArtPath brush catalog requires exact verified Cubism 5.1+ host evidence.");
+                    "Editor ArtPath brush catalog requires exact verified Cubism 5.0+ host evidence.");
         }
     }
 
@@ -879,8 +886,9 @@ final class EditorObjectReadCore {
         final Optional<ArtPathBrushPreset.TextureUvData> textureUvData = readBrushTextureUvData(brush);
         final Optional<ArtPathBrushPreset.FixWidthData> fixWidthData = readBrushFixWidthData(brush);
         final Optional<ArtPathBrushPreset.TextureInput> textureInput = readBrushTextureInput(brush);
+        final Optional<ArtPathBrushPreset.SpriteData> spriteData = readBrushSpriteData(brush);
         return new ArtPathBrushPreset(
-                guid, name, id, curveType, widthCoefficient, textureUvData, fixWidthData, textureInput);
+                guid, name, id, curveType, widthCoefficient, textureUvData, fixWidthData, textureInput, spriteData);
     }
 
     private Optional<ArtPathBrushPreset.TextureUvData> readBrushTextureUvData(final Object brush) {
@@ -962,6 +970,50 @@ final class EditorObjectReadCore {
         return Optional.empty();
     }
 
+    Optional<ArtPathBrushPreset.SpriteData> readBrushSpriteData(final Object brush) {
+        final Object spriteData = resolver.invoke("cubism.editor-model.art-path-brush.sprite-data", brush);
+        if (spriteData == null) {
+            return Optional.empty();
+        }
+        if (!resolver.isInstance("cubism.editor-model.art-path-sprite-data.class", spriteData)) {
+            throw unavailable("Editor ArtPath brush SpriteData type is invalid.");
+        }
+        final float density = number(
+                resolver.invoke("cubism.editor-model.art-path-sprite-data.density", spriteData), "SpriteData.density");
+        final Object rawAtlasSize =
+                resolver.invoke("cubism.editor-model.art-path-sprite-data.atlas-size-info", spriteData);
+        final List<Integer> atlasSizeInfo;
+        if (rawAtlasSize == null) {
+            atlasSizeInfo = List.of();
+        } else if (rawAtlasSize instanceof int[] sizes) {
+            final ArrayList<Integer> copy = new ArrayList<>(sizes.length);
+            for (final int v : sizes) {
+                copy.add(Integer.valueOf(v));
+            }
+            atlasSizeInfo = List.copyOf(copy);
+        } else {
+            throw unavailable("Editor ArtPath brush SpriteData atlasSizeInfo is invalid.");
+        }
+        final Object rawAtlasUv = resolver.invoke("cubism.editor-model.art-path-sprite-data.atlas-uv-info", spriteData);
+        final List<Float> atlasUvInfo;
+        if (rawAtlasUv == null) {
+            atlasUvInfo = List.of();
+        } else if (rawAtlasUv instanceof float[] uvs) {
+            final ArrayList<Float> copy = new ArrayList<>(uvs.length);
+            for (final float v : uvs) {
+                copy.add(Float.valueOf(v));
+            }
+            atlasUvInfo = List.copyOf(copy);
+        } else {
+            throw unavailable("Editor ArtPath brush SpriteData atlasUvInfo is invalid.");
+        }
+        final float useTextureMagnification = number(
+                resolver.invoke("cubism.editor-model.art-path-sprite-data.use-texture-magnification", spriteData),
+                "SpriteData.useTextureMagnification");
+        return Optional.of(
+                new ArtPathBrushPreset.SpriteData(density, atlasSizeInfo, atlasUvInfo, useTextureMagnification));
+    }
+
     dev.turboism.sdk.cubism.model.BlendMode artPathBlendMode(final Object artPathSource) {
         final Object composition =
                 resolver.invoke("cubism.editor-model.art-path-source.color-composition", artPathSource);
@@ -994,6 +1046,198 @@ final class EditorObjectReadCore {
     boolean artPathClosed(final Object model, final Object artPathSource) {
         requireArtPathAuthoringAuthorized();
         return Boolean.TRUE.equals(resolver.invoke("cubism.editor-model.art-path-source.closed", artPathSource));
+    }
+
+    Optional<ArtPathLineAlignment> artPathLineAlignment(final Object artPathSource) {
+        requireArtPathAuthoringAuthorized();
+        final Object raw = resolver.invoke("cubism.editor-model.art-path-source.line-alignment", artPathSource);
+        if (raw == null) {
+            return Optional.empty();
+        }
+        final String name = raw instanceof Enum<?> e ? e.name() : raw.toString();
+        if (name == null || name.isBlank()) {
+            return Optional.empty();
+        }
+        try {
+            return Optional.of(ArtPathLineAlignment.valueOf(name.trim().toUpperCase(Locale.ROOT)));
+        } catch (IllegalArgumentException exception) {
+            throw unavailable("Unsupported Editor ArtPath LineAlignment: " + name);
+        }
+    }
+
+    Object resolveNativeLineAlignment(final ArtPathLineAlignment alignment) {
+        Objects.requireNonNull(alignment, "alignment");
+        try {
+            return resolver.invokeStatic("cubism.editor-model.art-path-line-alignment.value-of", alignment.name());
+        } catch (RuntimeException exception) {
+            throw new IllegalArgumentException("Unsupported ArtPath lineAlignment: " + alignment.name());
+        }
+    }
+
+    void requireArtPathDefaultBrushReadAuthorized() {
+        if (!EditorReviewedGeneration.admits(resolver)
+                || !resolver.authorizesFeature(
+                        EditorArtPathDefaultBrushSelectorContract.ADAPTER_SLICE_ID,
+                        EditorArtPathDefaultBrushSelectorContract.CAPABILITY_ID,
+                        EditorArtPathDefaultBrushSelectorContract.READ_REQUIRED_ALIASES)) {
+            throw new UnsupportedOperationException(
+                    "Editor ArtPath default brush settings require exact verified Cubism 5.0+ host evidence.");
+        }
+    }
+
+    Object resolveDefaultBrushSettingNative() {
+        final Object holder = resolver.readStaticField("cubism.editor-model.art-path-default-brush-holder.instance");
+        if (holder == null || !resolver.isInstance("cubism.editor-model.art-path-default-brush-holder.class", holder)) {
+            throw unavailable("Editor ArtPath default brush holder is unavailable.");
+        }
+        final Object setting = resolver.invoke("cubism.editor-model.art-path-default-brush-holder.setting", holder);
+        if (setting == null
+                || !resolver.isInstance("cubism.editor-model.art-path-default-brush-setting.class", setting)) {
+            throw unavailable("Editor ArtPath default brush setting is unavailable.");
+        }
+        return setting;
+    }
+
+    ArtPathDefaultBrushSetting readDefaultBrushSettingNative(final Object setting) {
+        final float width = number(
+                resolver.invoke("cubism.editor-model.art-path-default-brush-setting.width", setting),
+                "ArtPathDefaultBrushSetting.width");
+        final float opacity = number(
+                resolver.invoke("cubism.editor-model.art-path-default-brush-setting.opacity", setting),
+                "ArtPathDefaultBrushSetting.opacity");
+        final Object nativeColor = resolver.invoke("cubism.editor-model.art-path-default-brush-setting.color", setting);
+        if (nativeColor == null) {
+            throw unavailable("Editor ArtPath default brush color is missing.");
+        }
+        final Color color = new Color(
+                number(resolver.invoke("cubism.editor-model.color.red", nativeColor), RED),
+                number(resolver.invoke("cubism.editor-model.color.green", nativeColor), GREEN),
+                number(resolver.invoke("cubism.editor-model.color.blue", nativeColor), BLUE),
+                number(resolver.invoke("cubism.editor-model.color.alpha", nativeColor), ALPHA));
+        final Object nativeGuid =
+                resolver.invoke("cubism.editor-model.art-path-default-brush-setting.brush-guid", setting);
+        final Optional<String> brushGuid;
+        if (nativeGuid == null) {
+            brushGuid = Optional.empty();
+        } else {
+            final Object rawGuid = resolver.invoke("cubism.editor-model.guid.value", nativeGuid);
+            brushGuid =
+                    (rawGuid instanceof String text && !text.isBlank()) ? Optional.of(text.trim()) : Optional.empty();
+        }
+        return new ArtPathDefaultBrushSetting(width, opacity, color, brushGuid);
+    }
+
+    ArtPathDefaultBrushSetting artPathDefaultBrushSetting() {
+        requireArtPathDefaultBrushReadAuthorized();
+        return readDefaultBrushSettingNative(resolveDefaultBrushSettingNative());
+    }
+
+    void requireArtPathLineInfoPickAuthorized() {
+        if (!EditorReviewedGeneration.admits(resolver)
+                || !resolver.authorizesFeature(
+                        EditorArtPathLineInfoPickSelectorContract.ADAPTER_SLICE_ID,
+                        EditorArtPathLineInfoPickSelectorContract.CAPABILITY_ID,
+                        EditorArtPathLineInfoPickSelectorContract.REQUIRED_ALIASES)) {
+            throw new UnsupportedOperationException(
+                    "Editor ArtPath line info picking requires exact verified Cubism 5.0+ host evidence.");
+        }
+    }
+
+    ArtPathLineInfoPickResult pickArtPathLineInfo(
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final ArtMeshId artMeshId,
+            final Point2 startPoint,
+            final Point2 endPoint,
+            final ArtPathLineInfoPickParam param) {
+        Objects.requireNonNull(artMeshId, "artMeshId");
+        Objects.requireNonNull(startPoint, "startPoint");
+        Objects.requireNonNull(endPoint, "endPoint");
+        Objects.requireNonNull(param, "param");
+        requireArtPathLineInfoPickAuthorized();
+        currentGuard.requireCurrent(identity, model);
+        final ObjectRef meshRef = artMeshes(identity, modelSource, model).stream()
+                .filter(candidate -> candidate.id().equals(artMeshId.value()))
+                .findFirst()
+                .orElseThrow(() -> new NoSuchElementException("Cubism ArtMesh is absent: " + artMeshId.value()));
+        final Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
+        final Object completePack =
+                app == null ? null : resolver.invoke("cubism.editor-model.app-controller.complete-pack", app);
+        final Object viewContext = completePack == null
+                ? null
+                : resolver.invoke("cubism.editor-model.complete-pack.current-view-context", completePack);
+        final Object actionPack = viewContext == null
+                ? null
+                : resolver.invoke("cubism.editor-model.view-context.last-action-pack", viewContext);
+        if (actionPack == null || !resolver.isInstance("cubism.editor-model.modeling-action-pack.class", actionPack)) {
+            throw new IllegalStateException(
+                    "Active Cubism modeling view context is unavailable for ArtPath line info picking.");
+        }
+        final Object handler = resolver.invoke("cubism.editor-model.art-mesh-source.handler", meshRef.source());
+        if (handler == null || !resolver.isInstance("cubism.editor-model.art-mesh-handler.class", handler)) {
+            throw unavailable("Editor ArtMesh handler is unavailable.");
+        }
+        final Object startVec = resolver.construct(
+                "cubism.editor-model.vector.create", Float.valueOf(startPoint.x()), Float.valueOf(startPoint.y()));
+        final Object endVec = resolver.construct(
+                "cubism.editor-model.vector.create", Float.valueOf(endPoint.x()), Float.valueOf(endPoint.y()));
+        final Object nativeParam = resolver.construct("cubism.editor-model.line-info-pick-param.create");
+        if (nativeParam == null
+                || !resolver.isInstance("cubism.editor-model.line-info-pick-param.class", nativeParam)) {
+            throw unavailable("Editor LineInfoPickParam construction is invalid.");
+        }
+        resolver.invoke(
+                "cubism.editor-model.line-info-pick-param.set-color-diff-threshold",
+                nativeParam,
+                Float.valueOf(param.colorDiffThreshold()));
+        resolver.invoke(
+                "cubism.editor-model.line-info-pick-param.set-max-line-width",
+                nativeParam,
+                Float.valueOf(param.maxLineWidth()));
+        resolver.invoke(
+                "cubism.editor-model.line-info-pick-param.set-line-step", nativeParam, Float.valueOf(param.lineStep()));
+        resolver.invoke(
+                "cubism.editor-model.line-info-pick-param.set-alpha-threshold",
+                nativeParam,
+                Float.valueOf(param.alphaThreshold()));
+        resolver.invoke(
+                "cubism.editor-model.line-info-pick-param.set-search-range",
+                nativeParam,
+                Float.valueOf(param.searchRange()));
+        resolver.invoke(
+                "cubism.editor-model.line-info-pick-param.set-ignore-invisible-point",
+                nativeParam,
+                Boolean.valueOf(param.ignoreInvisiblePoint()));
+        final Object rawWidth = resolver.invoke(
+                "cubism.editor-model.art-mesh-handler.pick-line-width",
+                handler,
+                actionPack,
+                startVec,
+                endVec,
+                nativeParam);
+        final Object rawCenter = resolver.invoke(
+                "cubism.editor-model.art-mesh-handler.pick-line-center",
+                handler,
+                actionPack,
+                startVec,
+                endVec,
+                nativeParam);
+        final Optional<Float> lineWidth;
+        if (rawWidth instanceof Number w && Float.isFinite(w.floatValue())) {
+            lineWidth = Optional.of(w.floatValue());
+        } else {
+            lineWidth = Optional.empty();
+        }
+        final Optional<Point2> lineCenter;
+        if (rawCenter != null) {
+            final float cx = number(resolver.invoke("cubism.editor-model.vector.x", rawCenter), "lineCenter.x");
+            final float cy = number(resolver.invoke("cubism.editor-model.vector.y", rawCenter), "lineCenter.y");
+            lineCenter = Optional.of(new Point2(cx, cy));
+        } else {
+            lineCenter = Optional.empty();
+        }
+        return new ArtPathLineInfoPickResult(lineWidth, lineCenter);
     }
 
     List<ArtMeshId> artPathClippingMaskIds(

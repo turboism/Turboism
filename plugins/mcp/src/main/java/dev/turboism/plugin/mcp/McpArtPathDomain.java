@@ -20,8 +20,12 @@ import dev.turboism.sdk.cubism.model.ArtPath;
 import dev.turboism.sdk.cubism.model.ArtPathAuthoringSnapshot;
 import dev.turboism.sdk.cubism.model.ArtPathBrushPreset;
 import dev.turboism.sdk.cubism.model.ArtPathBrushSpec;
+import dev.turboism.sdk.cubism.model.ArtPathDefaultBrushSetting;
 import dev.turboism.sdk.cubism.model.ArtPathGeometry;
 import dev.turboism.sdk.cubism.model.ArtPathKeyform;
+import dev.turboism.sdk.cubism.model.ArtPathLineAlignment;
+import dev.turboism.sdk.cubism.model.ArtPathLineInfoPickParam;
+import dev.turboism.sdk.cubism.model.ArtPathLineInfoPickResult;
 import dev.turboism.sdk.cubism.model.ArtPathPoint;
 import dev.turboism.sdk.cubism.model.ArtPathPointBinding;
 import dev.turboism.sdk.cubism.model.ArtPaths;
@@ -45,14 +49,14 @@ import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
 
-/** MCP read/write projection of the exact-version Cubism 5.1+ ArtPath SDK surface. */
+/** MCP read/write projection of the exact-version Cubism 5.0+ ArtPath SDK surface. */
 final class McpArtPathDomain {
 
     static final String ART_PATHS_READ = "turboism.art_paths.read";
     static final String ART_PATHS_WRITE = "turboism.art_paths.write";
     static final String ART_PATH_CAPABILITY_ID = "cubism.editor-model.art-path-inspector.write";
     static final List<String> SUPPORTED_VERSIONS =
-            ReviewedVersions.since("5.1.00").stream().sorted().toList();
+            ReviewedVersions.since("5.0.00").stream().sorted().toList();
 
     private static final int DEFAULT_LIMIT = 100;
     private static final int MAX_LIMIT = 200;
@@ -60,6 +64,7 @@ final class McpArtPathDomain {
     private static final int MAX_CLIPPING_MASKS = 256;
     private static final int MAX_USER_DATA_LENGTH = 4096;
     private static final String BRUSH_TARGET_KIND = "art_path_brush";
+    private static final String DEFAULT_BRUSH_TARGET_KIND = "art_path_default_brush";
     private static final List<String> ART_PATH_WRITE_OPERATIONS = List.of(
             "create",
             "rename",
@@ -72,6 +77,7 @@ final class McpArtPathDomain {
             "unbind_point",
             "unbind_all_points");
     private static final List<String> BRUSH_WRITE_OPERATIONS = List.of("create_brush", "update_brush", "delete_brush");
+    private static final List<String> DEFAULT_BRUSH_WRITE_OPERATIONS = List.of("set_default_brush");
     private static final List<String> WRITE_OPERATIONS = List.of(
             "create",
             "rename",
@@ -85,9 +91,13 @@ final class McpArtPathDomain {
             "unbind_all_points",
             "create_brush",
             "update_brush",
-            "delete_brush");
+            "delete_brush",
+            "set_default_brush");
     private static final List<String> COLOR_COMPOSITION_NAMES =
             java.util.Arrays.stream(ColorComposition.values()).map(Enum::name).toList();
+    private static final List<String> LINE_ALIGNMENT_NAMES = java.util.Arrays.stream(ArtPathLineAlignment.values())
+            .map(Enum::name)
+            .toList();
     private static final McpArtPathGlueSupport SUPPORT = new McpArtPathGlueSupport(
             ART_PATH_CAPABILITY_ID, SUPPORTED_VERSIONS, "art_path", artPathSchema(), MAX_LIMIT);
 
@@ -121,23 +131,29 @@ final class McpArtPathDomain {
 
     private static McpVersionSupport readVersionSupport() {
         return SUPPORT.readVersionSupport(
-                "Exact-version Cubism 5.1+ Editor ArtPath collection projection.",
-                "Exact-version Cubism 5.1+ Editor ArtPath lookup and inspection projection.",
+                "Exact-version Cubism 5.0+ Editor ArtPath collection projection.",
+                "Exact-version Cubism 5.0+ Editor ArtPath lookup and inspection projection.",
                 List.of(
                         Map.entry(
                                 "brushes",
-                                "Exact-version Cubism 5.1+ Editor ArtPath brush preset catalog read-only projection."),
+                                "Exact-version Cubism 5.0+ Editor ArtPath brush preset catalog read-only projection."),
                         Map.entry(
                                 "keyform",
-                                "Exact-version Cubism 5.1+ Editor ArtPath single stored ordinary keyform lookup."),
+                                "Exact-version Cubism 5.0+ Editor ArtPath single stored ordinary keyform lookup."),
                         Map.entry(
                                 "point_bindings",
-                                "Exact-version Cubism 5.1+ Editor ArtPath control-point-to-ArtMesh surface binding lookup.")));
+                                "Exact-version Cubism 5.0+ Editor ArtPath control-point-to-ArtMesh surface binding lookup."),
+                        Map.entry(
+                                "default_brush",
+                                "Exact-version Cubism 5.0+ Editor ArtPath default brush setting read projection."),
+                        Map.entry(
+                                "pick_line_info",
+                                "Exact-version Cubism 5.0+ headless ArtMesh line-width and line-center sampling.")));
     }
 
     private static McpVersionSupport writeVersionSupport() {
         return SUPPORT.writeVersionSupport(
-                WRITE_OPERATIONS, "Verified Cubism 5.1+ ArtPath selector contracts plus Runtime native Undo envelope.");
+                WRITE_OPERATIONS, "Verified Cubism 5.0+ ArtPath selector contracts plus Runtime native Undo envelope.");
     }
 
     private Map<String, Object> read(final Map<String, Object> arguments) {
@@ -145,17 +161,14 @@ final class McpArtPathDomain {
                 arguments,
                 () -> SUPPORT.safeStateToken(this::context),
                 Map.of(
-                        "list",
-                        this::list,
-                        "get",
-                        this::get,
-                        "brushes",
-                        this::brushes,
-                        "keyform",
-                        this::keyform,
-                        "point_bindings",
-                        this::pointBindings),
-                "operation must be list, get, brushes, keyform, or point_bindings",
+                        "list", this::list,
+                        "get", this::get,
+                        "brushes", this::brushes,
+                        "keyform", this::keyform,
+                        "point_bindings", this::pointBindings,
+                        "default_brush", this::defaultBrush,
+                        "pick_line_info", this::pickLineInfo),
+                "operation must be list, get, brushes, keyform, point_bindings, default_brush, or pick_line_info",
                 "ART_PATH_NOT_FOUND",
                 "The requested ArtPath is absent from the active model",
                 "The active Cubism version has no admitted ArtPath reader",
@@ -185,6 +198,38 @@ final class McpArtPathDomain {
         final Context context = context();
         return SUPPORT.success(
                 "brushes", context, page(context.artPaths().brushes(), offset, limit, McpArtPathDomain::brushPreset));
+    }
+
+    private Map<String, Object> defaultBrush(final Map<String, Object> arguments) {
+        only(arguments, "operation");
+        final Context context = context();
+        return SUPPORT.success(
+                "default_brush",
+                context,
+                defaultBrushSettingMap(context.artPaths().defaultBrushSetting()));
+    }
+
+    private Map<String, Object> pickLineInfo(final Map<String, Object> arguments) {
+        only(arguments, "operation", "artMeshId", "startPoint", "endPoint", "param");
+        final Context context = context();
+        final ArtMeshId artMeshId = new ArtMeshId(requiredString(arguments, "artMeshId"));
+        final Point2 startPoint = parsePoint2(arguments.get("startPoint"), "startPoint");
+        final Point2 endPoint = parsePoint2(arguments.get("endPoint"), "endPoint");
+        final ArtPathLineInfoPickParam param = arguments.containsKey("param") && arguments.get("param") != null
+                ? parseLineInfoPickParam(arguments.get("param"))
+                : ArtPathLineInfoPickParam.defaults();
+        try {
+            final ArtPathLineInfoPickResult result =
+                    context.artPaths().pickLineInfo(artMeshId, startPoint, endPoint, param);
+            return SUPPORT.success("pick_line_info", context, lineInfoPickResultMap(result));
+        } catch (NoSuchElementException missingMesh) {
+            return SUPPORT.readFailure(
+                    "pick_line_info",
+                    "AVAILABLE",
+                    "ART_MESH_NOT_FOUND",
+                    "The requested ArtMesh is absent from the active model",
+                    SUPPORT.stateToken(context));
+        }
     }
 
     private Map<String, Object> keyform(final Map<String, Object> arguments) {
@@ -293,6 +338,35 @@ final class McpArtPathDomain {
                         "textureInput",
                         preset.textureInput()
                                 .map(McpArtPathDomain::textureInputMap)
+                                .orElse(null)),
+                entry(
+                        "spriteData",
+                        preset.spriteData().map(McpArtPathDomain::spriteDataMap).orElse(null)));
+    }
+
+    private static Map<String, Object> spriteDataMap(final ArtPathBrushPreset.SpriteData sd) {
+        return linked(
+                entry("density", sd.density()),
+                entry("atlasSizeInfo", sd.atlasSizeInfo()),
+                entry("atlasUvInfo", sd.atlasUvInfo()),
+                entry("useTextureMagnification", sd.useTextureMagnification()));
+    }
+
+    private static Map<String, Object> defaultBrushSettingMap(final ArtPathDefaultBrushSetting setting) {
+        return linked(
+                entry("width", setting.width()),
+                entry("opacity", setting.opacity()),
+                entry("color", colorMap(setting.color())),
+                entry("brushGuid", setting.brushGuid().orElse(null)));
+    }
+
+    private static Map<String, Object> lineInfoPickResultMap(final ArtPathLineInfoPickResult result) {
+        return linked(
+                entry("lineWidth", result.lineWidth().orElse(null)),
+                entry(
+                        "lineCenter",
+                        result.lineCenter()
+                                .map(p -> linked(entry("x", p.x()), entry("y", p.y())))
                                 .orElse(null)));
     }
 
@@ -329,9 +403,12 @@ final class McpArtPathDomain {
         final Map<String, Object> checked = copyObject(arguments, "arguments");
         final String operation = requiredString(checked, "operation");
         final boolean brushOp = BRUSH_WRITE_OPERATIONS.contains(operation);
+        final boolean defaultBrushOp = DEFAULT_BRUSH_WRITE_OPERATIONS.contains(operation);
         final Map<String, Object> failureTarget = brushOp
                 ? SUPPORT.target(BRUSH_TARGET_KIND, checked.get("brushGuid"))
-                : SUPPORT.target(checked.get("id"));
+                : defaultBrushOp
+                        ? SUPPORT.target(DEFAULT_BRUSH_TARGET_KIND, "default")
+                        : SUPPORT.target(checked.get("id"));
         try {
             return envelope(
                     switch (operation) {
@@ -348,13 +425,15 @@ final class McpArtPathDomain {
                         case "create_brush" -> createBrush(checked);
                         case "update_brush" -> updateBrush(checked);
                         case "delete_brush" -> deleteBrush(checked);
+                        case "set_default_brush" -> setDefaultBrush(checked);
                         default ->
                             SUPPORT.writeFailure(
                                     operation,
                                     "NOT_APPLIED",
                                     "INVALID_ARGUMENT",
                                     "operation must be create, rename, set_id, edit, set_geometry, set_brush, delete, "
-                                            + "bind_point, unbind_point, unbind_all_points, create_brush, update_brush, or delete_brush",
+                                            + "bind_point, unbind_point, unbind_all_points, create_brush, update_brush, delete_brush, "
+                                            + "or set_default_brush",
                                     null,
                                     null);
                     });
@@ -451,6 +530,7 @@ final class McpArtPathDomain {
                 "closed",
                 "brushGuid",
                 "curveType",
+                "lineAlignment",
                 "parent",
                 "expectedState");
         final Context beforeContext = context();
@@ -462,8 +542,10 @@ final class McpArtPathDomain {
                 && requiredBoolean(arguments, "closed");
         final Optional<String> brushGuid = optionalNullableBoundedString(arguments, "brushGuid", 1, 256);
         final Optional<String> curveType = optionalNullableBoundedString(arguments, "curveType", 1, 64);
+        final Optional<ArtPathLineAlignment> lineAlignment = parseOptionalLineAlignment(arguments);
         final Optional<ModelObjectReference> parent = parseOptionalParentReference(arguments.get("parent"));
-        final ArtPathGeometry geometry = new ArtPathGeometry(controlPoints, closed, brushGuid, curveType);
+        final ArtPathGeometry geometry =
+                new ArtPathGeometry(controlPoints, closed, brushGuid, curveType, lineAlignment);
         final ArtPath created = beforeContext.artPaths().create(name, parent, geometry);
         final Context afterContext = context();
         final Map<String, Object> after = artPath(afterContext.artPaths().find(created.id()));
@@ -479,6 +561,7 @@ final class McpArtPathDomain {
                 "controlPoints",
                 "closed",
                 "curveType",
+                "lineAlignment",
                 "clippingMaskIds",
                 "invertClippingMask",
                 "expectedState");
@@ -487,6 +570,8 @@ final class McpArtPathDomain {
         final Boolean closed = arguments.containsKey("closed") ? requiredBoolean(arguments, "closed") : null;
         final String curveType =
                 arguments.containsKey("curveType") ? requiredBoundedString(arguments, "curveType", 1, 64) : null;
+        final ArtPathLineAlignment lineAlignment =
+                arguments.containsKey("lineAlignment") ? parseLineAlignment(arguments.get("lineAlignment")) : null;
         final List<ArtMeshId> clippingMaskIds = arguments.containsKey("clippingMaskIds")
                 ? parseClippingMaskIds(arguments.get("clippingMaskIds"))
                 : null;
@@ -495,15 +580,18 @@ final class McpArtPathDomain {
         if (controlPoints == null
                 && closed == null
                 && curveType == null
+                && lineAlignment == null
                 && clippingMaskIds == null
                 && invertClippingMask == null) {
             throw new IllegalArgumentException(
-                    "set_geometry requires at least one of controlPoints, closed, curveType, clippingMaskIds, or invertClippingMask");
+                    "set_geometry requires at least one of controlPoints, closed, curveType, lineAlignment, "
+                            + "clippingMaskIds, or invertClippingMask");
         }
         return mutate(arguments, "set_geometry", requiredString(arguments, "id"), (model, value) -> {
             if (controlPoints != null) value.setControlPoints(controlPoints);
             if (closed != null) value.setClosed(closed);
             if (curveType != null) value.setCurveType(curveType);
+            if (lineAlignment != null) value.setLineAlignment(lineAlignment);
             if (clippingMaskIds != null) value.setClippingMaskIds(clippingMaskIds);
             if (invertClippingMask != null) value.setInvertClippingMask(invertClippingMask);
         });
@@ -580,6 +668,7 @@ final class McpArtPathDomain {
                 "multiplyColor",
                 "screenColor",
                 "userData",
+                "lineAlignment",
                 "expectedState");
         final Float opacity = arguments.containsKey("opacity") ? requiredFloat(arguments, "opacity", 0.0F, 1.0F) : null;
         final Integer drawOrder =
@@ -599,6 +688,8 @@ final class McpArtPathDomain {
                 arguments.containsKey("screenColor") ? parseColor(arguments.get("screenColor")) : null;
         final boolean hasUserData = arguments.containsKey("userData");
         final String userData = hasUserData ? parseNullableUserData(arguments.get("userData")) : null;
+        final ArtPathLineAlignment lineAlignment =
+                arguments.containsKey("lineAlignment") ? parseLineAlignment(arguments.get("lineAlignment")) : null;
         if (opacity == null
                 && drawOrder == null
                 && visible == null
@@ -607,10 +698,11 @@ final class McpArtPathDomain {
                 && colorComposition == null
                 && multiplyColor == null
                 && screenColor == null
-                && !hasUserData) {
+                && !hasUserData
+                && lineAlignment == null) {
             throw new IllegalArgumentException(
                     "edit requires at least one of opacity, drawOrder, visible, locked, parent, "
-                            + "colorComposition, multiplyColor, screenColor, or userData");
+                            + "colorComposition, multiplyColor, screenColor, userData, or lineAlignment");
         }
         final String parentKind =
                 parent == null ? null : requiredString(parent, "kind").toLowerCase(Locale.ROOT);
@@ -634,6 +726,7 @@ final class McpArtPathDomain {
             if (multiplyColor != null) value.setMultiplyColor(multiplyColor);
             if (screenColor != null) value.setScreenColor(screenColor);
             if (hasUserData) value.setUserData(userData);
+            if (lineAlignment != null) value.setLineAlignment(lineAlignment);
             if (parentKind != null) {
                 if ("part".equals(parentKind)) {
                     final Part targetPart = model.parts().find(new PartId(parentId));
@@ -657,6 +750,7 @@ final class McpArtPathDomain {
                 "textureUvData",
                 "fixWidthData",
                 "textureInput",
+                "spriteData",
                 "expectedState");
         final Context beforeContext = context();
         SUPPORT.requireExpectedState(arguments.get("expectedState"), beforeContext);
@@ -689,6 +783,7 @@ final class McpArtPathDomain {
                 "fixWidthData",
                 "textureInput",
                 "clearTextureInput",
+                "spriteData",
                 "expectedState");
         final Context beforeContext = context();
         SUPPORT.requireExpectedState(arguments.get("expectedState"), beforeContext);
@@ -707,10 +802,11 @@ final class McpArtPathDomain {
                 && spec.textureUvData().isEmpty()
                 && spec.fixWidthData().isEmpty()
                 && spec.textureInput().isEmpty()
-                && !spec.clearTextureInput()) {
+                && !spec.clearTextureInput()
+                && spec.spriteData().isEmpty()) {
             throw new IllegalArgumentException(
                     "update_brush requires at least one of name, brushId, curveType, widthCoefficient, "
-                            + "textureUvData, fixWidthData, textureInput, or clearTextureInput");
+                            + "textureUvData, fixWidthData, textureInput, clearTextureInput, or spriteData");
         }
         final ArtPathBrushPreset existing = findBrush(beforeContext.artPaths(), brushGuid)
                 .orElseThrow(() -> new NoSuchElementException("ArtPath brush not found: " + brushGuid));
@@ -750,6 +846,40 @@ final class McpArtPathDomain {
                 afterContext);
     }
 
+    private Map<String, Object> setDefaultBrush(final Map<String, Object> arguments) {
+        only(arguments, "operation", "width", "opacity", "color", "brushGuid", "expectedState");
+        final boolean hasWidth = arguments.containsKey("width");
+        final boolean hasOpacity = arguments.containsKey("opacity");
+        final boolean hasColor = arguments.containsKey("color");
+        final boolean hasBrushGuid = arguments.containsKey("brushGuid");
+        if (!hasWidth && !hasOpacity && !hasColor && !hasBrushGuid) {
+            throw new IllegalArgumentException(
+                    "set_default_brush requires at least one of width, opacity, color, or brushGuid");
+        }
+        final Context beforeContext = context();
+        SUPPORT.requireExpectedState(arguments.get("expectedState"), beforeContext);
+        final ArtPathDefaultBrushSetting before = beforeContext.artPaths().defaultBrushSetting();
+        final float width = hasWidth ? requiredFloat(arguments, "width", 0.0F, Float.MAX_VALUE) : before.width();
+        final float opacity = hasOpacity ? requiredFloat(arguments, "opacity", 0.0F, 1.0F) : before.opacity();
+        final Color color = hasColor ? parseColor(arguments.get("color")) : before.color();
+        final Optional<String> brushGuid =
+                hasBrushGuid ? optionalNullableBoundedString(arguments, "brushGuid", 1, 256) : before.brushGuid();
+        final ArtPathDefaultBrushSetting target = new ArtPathDefaultBrushSetting(width, opacity, color, brushGuid);
+        final Map<String, Object> beforeMap = defaultBrushSettingMap(before);
+        final ArtPathDefaultBrushSetting updated = beforeContext.artPaths().setDefaultBrushSetting(target);
+        final Context afterContext = context();
+        final Map<String, Object> afterMap = defaultBrushSettingMap(updated);
+        final String outcome = beforeMap.equals(afterMap) ? "NO_CHANGE" : "APPLIED";
+        return SUPPORT.writeSuccess(
+                "set_default_brush",
+                outcome,
+                SUPPORT.target(DEFAULT_BRUSH_TARGET_KIND, "default"),
+                beforeMap,
+                afterMap,
+                beforeContext,
+                afterContext);
+    }
+
     private static Optional<ArtPathBrushPreset> findBrush(final ArtPaths artPaths, final String brushGuid) {
         return artPaths.brushes().stream()
                 .filter(b -> brushGuid.equals(b.guid()))
@@ -776,6 +906,10 @@ final class McpArtPathDomain {
                 arguments.containsKey("textureInput") && arguments.get("textureInput") != null
                         ? Optional.of(parseTextureInput(arguments.get("textureInput")))
                         : Optional.empty();
+        final Optional<ArtPathBrushPreset.SpriteData> spriteData =
+                arguments.containsKey("spriteData") && arguments.get("spriteData") != null
+                        ? Optional.of(parseSpriteData(arguments.get("spriteData")))
+                        : Optional.empty();
         return new ArtPathBrushSpec(
                 name,
                 brushId,
@@ -784,7 +918,8 @@ final class McpArtPathDomain {
                 textureUvData,
                 fixWidthData,
                 textureInput,
-                clearTextureInput);
+                clearTextureInput,
+                spriteData);
     }
 
     private static ArtPathBrushPreset.TextureUvData parseTextureUvData(final Object raw) {
@@ -815,6 +950,98 @@ final class McpArtPathDomain {
         final String kind = requiredBoundedString(map, "kind", 1, 64);
         final String resourceGuid = requiredBoundedString(map, "resourceGuid", 1, 256);
         return new ArtPathBrushPreset.TextureInput(kind, resourceGuid);
+    }
+
+    private static ArtPathBrushPreset.SpriteData parseSpriteData(final Object raw) {
+        final Map<String, Object> map = copyObject(raw, "spriteData");
+        only(map, "density", "atlasSizeInfo", "atlasUvInfo", "useTextureMagnification");
+        final float density = requiredFloat(map, "density", 0.0F, Float.MAX_VALUE);
+        final float useTextureMagnification = requiredFloat(map, "useTextureMagnification", 0.0F, Float.MAX_VALUE);
+        final Object rawAtlasSize = map.get("atlasSizeInfo");
+        if (!(rawAtlasSize instanceof List<?> sizeList) || sizeList.size() > 64) {
+            throw new IllegalArgumentException("spriteData.atlasSizeInfo must be an integer array (max 64)");
+        }
+        final List<Integer> atlasSizeInfo = new ArrayList<>(sizeList.size());
+        for (int index = 0; index < sizeList.size(); index++) {
+            final Object item = sizeList.get(index);
+            if (!(item instanceof Number n)
+                    || !Double.isFinite(n.doubleValue())
+                    || n.doubleValue() != Math.rint(n.doubleValue())) {
+                throw new IllegalArgumentException("spriteData.atlasSizeInfo[" + index + "] must be an integer");
+            }
+            atlasSizeInfo.add(n.intValue());
+        }
+        final Object rawAtlasUv = map.get("atlasUvInfo");
+        if (!(rawAtlasUv instanceof List<?> uvList) || uvList.size() > 64) {
+            throw new IllegalArgumentException("spriteData.atlasUvInfo must be a number array (max 64)");
+        }
+        final List<Float> atlasUvInfo = new ArrayList<>(uvList.size());
+        for (int index = 0; index < uvList.size(); index++) {
+            final Object item = uvList.get(index);
+            if (!(item instanceof Number n) || !Float.isFinite(n.floatValue())) {
+                throw new IllegalArgumentException("spriteData.atlasUvInfo[" + index + "] must be a finite number");
+            }
+            atlasUvInfo.add(n.floatValue());
+        }
+        return new ArtPathBrushPreset.SpriteData(
+                density, List.copyOf(atlasSizeInfo), List.copyOf(atlasUvInfo), useTextureMagnification);
+    }
+
+    private static Optional<ArtPathLineAlignment> parseOptionalLineAlignment(final Map<String, Object> arguments) {
+        if (!arguments.containsKey("lineAlignment") || arguments.get("lineAlignment") == null) {
+            return Optional.empty();
+        }
+        return Optional.of(parseLineAlignment(arguments.get("lineAlignment")));
+    }
+
+    private static ArtPathLineAlignment parseLineAlignment(final Object raw) {
+        if (!(raw instanceof String text) || text.isBlank()) {
+            throw new IllegalArgumentException("lineAlignment must be a non-blank string");
+        }
+        try {
+            return ArtPathLineAlignment.valueOf(text.trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException failure) {
+            throw new IllegalArgumentException("Unsupported lineAlignment: " + text, failure);
+        }
+    }
+
+    private static Point2 parsePoint2(final Object raw, final String label) {
+        final Map<String, Object> map = copyObject(raw, label);
+        only(map, "x", "y");
+        return new Point2(requiredFiniteFloat(map, "x"), requiredFiniteFloat(map, "y"));
+    }
+
+    private static ArtPathLineInfoPickParam parseLineInfoPickParam(final Object raw) {
+        final Map<String, Object> map = copyObject(raw, "param");
+        only(
+                map,
+                "colorDiffThreshold",
+                "maxLineWidth",
+                "lineStep",
+                "alphaThreshold",
+                "searchRange",
+                "ignoreInvisiblePoint");
+        final ArtPathLineInfoPickParam defaults = ArtPathLineInfoPickParam.defaults();
+        final float colorDiffThreshold = map.containsKey("colorDiffThreshold")
+                ? requiredFloat(map, "colorDiffThreshold", 0.0F, Float.MAX_VALUE)
+                : defaults.colorDiffThreshold();
+        final float maxLineWidth = map.containsKey("maxLineWidth")
+                ? requiredFloat(map, "maxLineWidth", 0.0F, Float.MAX_VALUE)
+                : defaults.maxLineWidth();
+        final float lineStep = map.containsKey("lineStep")
+                ? requiredFloat(map, "lineStep", Float.MIN_VALUE, Float.MAX_VALUE)
+                : defaults.lineStep();
+        final float alphaThreshold = map.containsKey("alphaThreshold")
+                ? requiredFloat(map, "alphaThreshold", 0.0F, 1.0F)
+                : defaults.alphaThreshold();
+        final float searchRange = map.containsKey("searchRange")
+                ? requiredFloat(map, "searchRange", 0.0F, Float.MAX_VALUE)
+                : defaults.searchRange();
+        final boolean ignoreInvisiblePoint = map.containsKey("ignoreInvisiblePoint")
+                ? requiredBoolean(map, "ignoreInvisiblePoint")
+                : defaults.ignoreInvisiblePoint();
+        return new ArtPathLineInfoPickParam(
+                colorDiffThreshold, maxLineWidth, lineStep, alphaThreshold, searchRange, ignoreInvisiblePoint);
     }
 
     private static ColorComposition parseColorComposition(final Object raw) {
@@ -957,7 +1184,8 @@ final class McpArtPathDomain {
                 optionalAttribute(checked::blendMode),
                 optionalAttribute(checked::multiplyColor),
                 optionalAttribute(checked::screenColor),
-                optionalAttribute(checked::userData));
+                optionalAttribute(checked::userData),
+                optionalAttribute(() -> checked.lineAlignment().orElse(null)));
     }
 
     private static <T> Optional<T> optionalAttribute(final java.util.function.Supplier<T> supplier) {
@@ -1004,6 +1232,7 @@ final class McpArtPathDomain {
                 entry("userData", data.userData().orElse(null)),
                 entry("brushGuid", data.brushGuid().orElse(null)),
                 entry("curveType", data.curveType().orElse(null)),
+                entry("lineAlignment", data.lineAlignment().map(Enum::name).orElse(null)),
                 entry("controlPointCount", data.controlPointCount()),
                 entry("controlPoints", controlPoints),
                 entry("closed", checked.closed()),
@@ -1053,11 +1282,14 @@ final class McpArtPathDomain {
                 entry("title", "Read Cubism ArtPaths"),
                 entry(
                         "description",
-                        "Reads Cubism 5.1+ ArtPath objects, brush presets, stored keyforms, and control-point-to-ArtMesh "
-                                + "surface bindings from the active modeling document (operation: list, get, brushes, "
-                                + "keyform, or point_bindings). Exposes ID, name, parent part/deformer, "
-                                + "visibility/lock flags, opacity, draw order, brush GUID, curve type, control points, "
-                                + "closed flag, clipping mask metadata, point bindings, and read-only brush catalog presets."),
+                        "Reads Cubism 5.0+ ArtPath objects, brush presets, stored keyforms, control-point-to-ArtMesh "
+                                + "surface bindings, default brush settings, and headless ArtMesh line-info sampling "
+                                + "from the active modeling document (operation: list, get, brushes, keyform, "
+                                + "point_bindings, default_brush, or pick_line_info). Exposes ID, name, parent "
+                                + "part/deformer, visibility/lock flags, opacity, draw order, brush GUID, curve type, "
+                                + "line alignment, control points, closed flag, clipping mask metadata, point bindings, "
+                                + "brush catalog presets (including spriteData), default brush settings, and headless "
+                                + "line-width/center picks."),
                 entry(
                         "inputSchema",
                         object(
@@ -1071,7 +1303,9 @@ final class McpArtPathDomain {
                                                                 "get",
                                                                 "brushes",
                                                                 "keyform",
-                                                                "point_bindings"))),
+                                                                "point_bindings",
+                                                                "default_brush",
+                                                                "pick_line_info"))),
                                         entry(
                                                 "id",
                                                 stringSchema(
@@ -1084,6 +1318,15 @@ final class McpArtPathDomain {
                                                         "Optional zero-based control point index filter (point_bindings only).",
                                                         0,
                                                         MAX_CONTROL_POINTS - 1)),
+                                        entry(
+                                                "artMeshId",
+                                                stringSchema(
+                                                        "Target ArtMesh ID (required for pick_line_info).", 1, 256)),
+                                        entry(
+                                                "startPoint",
+                                                point2Schema("Sampling segment start point (pick_line_info).")),
+                                        entry("endPoint", point2Schema("Sampling segment end point (pick_line_info).")),
+                                        entry("param", lineInfoPickParamSchema()),
                                         entry(
                                                 "coordinates",
                                                 linked(
@@ -1125,7 +1368,9 @@ final class McpArtPathDomain {
                         SUPPORT.readOutputSchema(List.of(
                                 Map.entry("brushes", brushPageSchema()),
                                 Map.entry("keyform", keyformResultSchema()),
-                                Map.entry("point_bindings", pointBindingsResultSchema())))),
+                                Map.entry("point_bindings", pointBindingsResultSchema()),
+                                Map.entry("default_brush", defaultBrushSettingSchema()),
+                                Map.entry("pick_line_info", lineInfoPickResultSchema())))),
                 entry(
                         "annotations",
                         linked(
@@ -1140,10 +1385,11 @@ final class McpArtPathDomain {
                 entry("title", "Edit Cubism ArtPaths"),
                 entry(
                         "description",
-                        "Performs undoable Cubism 5.1+ ArtPath authoring, draw-attribute, control-point-to-ArtMesh "
-                                + "surface binding, and custom brush lifecycle edits (operation: create, rename, "
-                                + "set_id, edit, set_geometry, set_brush, delete, bind_point, unbind_point, "
-                                + "unbind_all_points, create_brush, update_brush, or delete_brush). "
+                        "Performs undoable Cubism 5.0+ ArtPath authoring, draw-attribute, control-point-to-ArtMesh "
+                                + "surface binding, custom brush lifecycle, and default brush setting edits (operation: "
+                                + "create, rename, set_id, edit, set_geometry, set_brush, delete, bind_point, "
+                                + "unbind_point, unbind_all_points, create_brush, update_brush, delete_brush, or "
+                                + "set_default_brush). "
                                 + "All mutations run inside the native Editor Undo envelope with palette refresh."),
                 entry(
                         "inputSchema",
@@ -1173,9 +1419,20 @@ final class McpArtPathDomain {
                                                 "opacity",
                                                 linked(
                                                         entry("type", "number"),
-                                                        entry("description", "Opacity within [0, 1] (edit only)."),
+                                                        entry(
+                                                                "description",
+                                                                "Opacity within [0, 1] (edit or set_default_brush)."),
                                                         entry("minimum", 0.0),
                                                         entry("maximum", 1.0))),
+                                        entry(
+                                                "width",
+                                                linked(
+                                                        entry("type", "number"),
+                                                        entry(
+                                                                "description",
+                                                                "Default brush width >= 0 (set_default_brush only)."),
+                                                        entry("minimum", 0.0))),
+                                        entry("color", colorSchema()),
                                         entry(
                                                 "drawOrder",
                                                 integerSchema("Draw order within [0, 1000] (edit only).", 0, 1000)),
@@ -1235,6 +1492,11 @@ final class McpArtPathDomain {
                                                         1,
                                                         64)),
                                         entry(
+                                                "lineAlignment",
+                                                enumSchema(
+                                                        "ArtPath line alignment (create, set_geometry, or edit).",
+                                                        LINE_ALIGNMENT_NAMES)),
+                                        entry(
                                                 "widthCoefficient",
                                                 linked(
                                                         entry("type", "number"),
@@ -1245,6 +1507,7 @@ final class McpArtPathDomain {
                                         entry("textureUvData", textureUvDataSchema()),
                                         entry("fixWidthData", fixWidthDataSchema()),
                                         entry("textureInput", textureInputSchema()),
+                                        entry("spriteData", spriteDataSchema()),
                                         entry(
                                                 "clearTextureInput",
                                                 linked(
@@ -1318,9 +1581,13 @@ final class McpArtPathDomain {
                         "outputSchema",
                         SUPPORT.writeOutputSchema(
                                 ART_PATH_WRITE_OPERATIONS,
-                                BRUSH_WRITE_OPERATIONS,
-                                BRUSH_TARGET_KIND,
-                                brushPresetSchema())),
+                                List.of(
+                                        new McpArtPathGlueSupport.ExtraWriteBranch(
+                                                BRUSH_WRITE_OPERATIONS, BRUSH_TARGET_KIND, brushPresetSchema()),
+                                        new McpArtPathGlueSupport.ExtraWriteBranch(
+                                                DEFAULT_BRUSH_WRITE_OPERATIONS,
+                                                DEFAULT_BRUSH_TARGET_KIND,
+                                                defaultBrushSettingSchema())))),
                 entry(
                         "annotations",
                         linked(
@@ -1407,7 +1674,8 @@ final class McpArtPathDomain {
                         entry("widthCoefficient", numberSchema()),
                         entry("textureUvData", nullable(textureUvDataSchema())),
                         entry("fixWidthData", nullable(fixWidthDataSchema())),
-                        entry("textureInput", nullable(textureInputSchema()))),
+                        entry("textureInput", nullable(textureInputSchema())),
+                        entry("spriteData", nullable(spriteDataSchema()))),
                 List.of(
                         "guid",
                         "name",
@@ -1416,7 +1684,63 @@ final class McpArtPathDomain {
                         "widthCoefficient",
                         "textureUvData",
                         "fixWidthData",
-                        "textureInput"));
+                        "textureInput",
+                        "spriteData"));
+    }
+
+    private static Map<String, Object> spriteDataSchema() {
+        return object(
+                linked(
+                        entry("density", linked(entry("type", "number"), entry("minimum", 0.0))),
+                        entry("atlasSizeInfo", array(integerSchema())),
+                        entry("atlasUvInfo", array(numberSchema())),
+                        entry("useTextureMagnification", linked(entry("type", "number"), entry("minimum", 0.0)))),
+                List.of("density", "atlasSizeInfo", "atlasUvInfo", "useTextureMagnification"));
+    }
+
+    private static Map<String, Object> defaultBrushSettingSchema() {
+        return object(
+                linked(
+                        entry("width", numberSchema()),
+                        entry("opacity", numberSchema()),
+                        entry("color", colorSchema()),
+                        entry("brushGuid", nullableString())),
+                List.of("width", "opacity", "color", "brushGuid"));
+    }
+
+    private static Map<String, Object> point2Schema(final String description) {
+        return linked(
+                entry("type", "object"),
+                entry("description", description),
+                entry("properties", linked(entry("x", numberSchema()), entry("y", numberSchema()))),
+                entry("required", List.of("x", "y")),
+                entry("additionalProperties", false));
+    }
+
+    private static Map<String, Object> lineInfoPickParamSchema() {
+        return object(
+                linked(
+                        entry("colorDiffThreshold", linked(entry("type", "number"), entry("minimum", 0.0))),
+                        entry("maxLineWidth", linked(entry("type", "number"), entry("minimum", 0.0))),
+                        entry("lineStep", linked(entry("type", "number"), entry("exclusiveMinimum", 0.0))),
+                        entry(
+                                "alphaThreshold",
+                                linked(entry("type", "number"), entry("minimum", 0.0), entry("maximum", 1.0))),
+                        entry("searchRange", linked(entry("type", "number"), entry("minimum", 0.0))),
+                        entry("ignoreInvisiblePoint", booleanSchema())),
+                List.of());
+    }
+
+    private static Map<String, Object> lineInfoPickResultSchema() {
+        return object(
+                linked(
+                        entry("lineWidth", nullable(numberSchema())),
+                        entry(
+                                "lineCenter",
+                                nullable(object(
+                                        linked(entry("x", numberSchema()), entry("y", numberSchema())),
+                                        List.of("x", "y"))))),
+                List.of("lineWidth", "lineCenter"));
     }
 
     private static Map<String, Object> textureUvDataSchema() {
@@ -1481,6 +1805,7 @@ final class McpArtPathDomain {
                         entry("userData", nullableString()),
                         entry("brushGuid", nullableString()),
                         entry("curveType", nullableString()),
+                        entry("lineAlignment", nullable(enumSchema(LINE_ALIGNMENT_NAMES))),
                         entry("controlPointCount", nonNegativeInteger()),
                         entry("controlPoints", array(controlPointSchema())),
                         entry("closed", booleanSchema()),
@@ -1506,6 +1831,7 @@ final class McpArtPathDomain {
                         "userData",
                         "brushGuid",
                         "curveType",
+                        "lineAlignment",
                         "controlPointCount",
                         "controlPoints",
                         "closed",
@@ -1744,6 +2070,9 @@ final class McpArtPathDomain {
     private static String errorCode(final RuntimeException failure) {
         final String message = safeMessage(failure).toLowerCase(Locale.ROOT);
         if (message.contains("stale")) return "STALE_REFERENCE";
+        if (failure instanceof IllegalStateException && message.contains("view context")) {
+            return "VIEW_CONTEXT_UNAVAILABLE";
+        }
         return "HOST_UNAVAILABLE";
     }
 

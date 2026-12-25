@@ -10,7 +10,9 @@ import dev.turboism.mapping.verification.selector.EditorArtMeshExtensionsSelecto
 import dev.turboism.mapping.verification.selector.EditorArtMeshMorphSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorArtPathAuthoringSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorArtPathBrushCatalogSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorArtPathDefaultBrushSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorArtPathKeyformSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorArtPathLineInfoPickSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorArtPathPointBindingSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorArtPathSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorAutoFaceWriteSelectorContract;
@@ -391,6 +393,8 @@ public final class EditorModelVerificationManifest {
             EditorGlueWeightsSelectorContract.CAPABILITY_ID,
             "cubism.editor-model.art-path-inspector.write",
             EditorArtPathAuthoringSelectorContract.CAPABILITY_ID,
+            EditorArtPathDefaultBrushSelectorContract.CAPABILITY_ID,
+            EditorArtPathLineInfoPickSelectorContract.CAPABILITY_ID,
             EditorParameterBindingWriteSelectorContract.ART_PATH_CAPABILITY_ID,
             EditorParameterInterpolationSelectorContract.ART_PATH_CAPABILITY_ID,
             EditorEditSelectionSelectorContract.GET_SELECTED_OBJECTS_CAPABILITY_ID,
@@ -544,8 +548,14 @@ public final class EditorModelVerificationManifest {
                                                     EditorArtPathBrushCatalogSelectorContract.WRITE_REQUIRED_ALIASES,
                                                     union(
                                                             EditorArtPathKeyformSelectorContract.COLOR_REQUIRED_ALIASES,
-                                                            EditorArtPathPointBindingSelectorContract
-                                                                    .REQUIRED_ALIASES)))))));
+                                                            union(
+                                                                    EditorArtPathDefaultBrushSelectorContract
+                                                                            .WRITE_REQUIRED_ALIASES,
+                                                                    union(
+                                                                            EditorArtPathLineInfoPickSelectorContract
+                                                                                    .REQUIRED_ALIASES,
+                                                                            EditorArtPathPointBindingSelectorContract
+                                                                                    .REQUIRED_ALIASES)))))))));
 
     /**
      * Declared type-relation selectors shared by every reviewed record: each
@@ -1494,6 +1504,8 @@ public final class EditorModelVerificationManifest {
                 "cubism.editor-model.motion-sync.read",
                 "cubism.editor-model.motion-sync.write",
                 EditorArtPathAuthoringSelectorContract.CAPABILITY_ID,
+                EditorArtPathDefaultBrushSelectorContract.CAPABILITY_ID,
+                EditorArtPathLineInfoPickSelectorContract.CAPABILITY_ID,
                 EditorParameterBindingWriteSelectorContract.ART_PATH_CAPABILITY_ID,
                 EditorParameterInterpolationSelectorContract.ART_PATH_CAPABILITY_ID);
     }
@@ -3192,7 +3204,15 @@ public final class EditorModelVerificationManifest {
                                 EditorArtPathBrushCatalogSelectorContract.DETAIL_READ_ALIASES,
                                 union(
                                         EditorArtPathBrushCatalogSelectorContract.WRITE_REQUIRED_ALIASES,
-                                        EditorArtMeshExtensionsSelectorContract.REQUIRED_ALIASES))));
+                                        union(
+                                                EditorArtMeshExtensionsSelectorContract.REQUIRED_ALIASES,
+                                                union(
+                                                        EditorArtPathAuthoringSelectorContract.REQUIRED_ALIASES,
+                                                        union(
+                                                                EditorArtPathDefaultBrushSelectorContract
+                                                                        .WRITE_REQUIRED_ALIASES,
+                                                                EditorArtPathLineInfoPickSelectorContract
+                                                                        .REQUIRED_ALIASES)))))));
     }
 
     private static Set<String> cubism5_0_01Aliases() {
