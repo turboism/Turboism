@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.optimization.triangulation;
 
 import com.sun.management.HotSpotDiagnosticMXBean;
 import dev.turboism.adapter.cubism.optimization.OwnedInstrumentation;
+import dev.turboism.mapping.verification.ArtifactJarSession;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
 import java.lang.management.ManagementFactory;
@@ -126,7 +127,8 @@ public final class TriangulationDefinitionLifecycle implements AutoCloseable {
                         .findFirst()
                         .orElseThrow();
                 String path = option.substring("-javaagent:".length()).split("=", 2)[0];
-                try (JarFile jar = new JarFile(Path.of(path).toFile())) {
+                try (ArtifactJarSession.JarHandle handle = ArtifactJarSession.openJar(Path.of(path))) {
+                    final JarFile jar = handle.jar();
                     var attributes = jar.getManifest().getMainAttributes();
                     if (!Objects.requireNonNull(premainClass, "premainClass")
                                     .equals(attributes.getValue("Premain-Class"))

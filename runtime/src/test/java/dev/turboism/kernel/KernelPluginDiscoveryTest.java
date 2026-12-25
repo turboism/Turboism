@@ -360,6 +360,35 @@ class KernelPluginDiscoveryTest {
         return bytes.toByteArray();
     }
 
+    @Test
+    void discoversValidPluginWithoutJarSignatureVerificationAndReportsCorruptJar() throws Exception {
+        final Path home = temporary.resolve("unverified-home");
+        final Path plugins = home.resolve("plugins");
+        writePlugin(
+                plugins.resolve("signed-like.jar"),
+                "1.2.3",
+                "[0.67.0,1.0.0)",
+                Map.of(
+                        "META-INF/MANIFEST.MF",
+                        "Manifest-Version: 1.0\r\n\r\nName: dev/example/Fixture.class\r\nSHA-256-Digest: invalid==\r\n\r\n"
+                                .getBytes(StandardCharsets.UTF_8),
+                        "META-INF/TEST.SF",
+                        "Signature-Version: 1.0\r\n".getBytes(StandardCharsets.UTF_8),
+                        "META-INF/TEST.RSA",
+                        new byte[] {0x30, 0x00}));
+        Files.writeString(plugins.resolve("truncated.jar"), "PK\u0003\u0004broken");
+
+        final List<LocalPluginRuntime.PluginFailure> failures = new ArrayList<>();
+        try (KernelLog log = new KernelLog(home.resolve("logs/turboism.log"))) {
+            final var candidates = new KernelPluginDiscovery(plugins, log).discover(failures);
+            assertNotNull(candidates.get(PLUGIN_ID));
+            assertEquals("1.2.3", candidates.get(PLUGIN_ID).descriptor().version());
+            assertEquals(1, failures.size());
+            assertEquals("PLUGIN_JAR_READ_FAILED", failures.get(0).code());
+            assertEquals("truncated.jar", failures.get(0).jar().getFileName().toString());
+        }
+    }
+
     private static List<String> failureFilenames(final List<LocalPluginRuntime.PluginFailure> failures) {
         return failures.stream()
                 .map(LocalPluginRuntime.PluginFailure::jar)

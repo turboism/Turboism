@@ -928,6 +928,40 @@ class PluginHotReloadIntegrationTest {
         }
     }
 
+    @Test
+    void isHotReloadSafeFailsClosedOnCorruptJarAndRejectsPremainManifest() throws Exception {
+        final Path home = temporary.resolve("hot-safe-check");
+        final Path plugins = Files.createDirectories(home.resolve("plugins"));
+        final Path validJar = plugins.resolve(PLUGIN_ID + ".jar");
+        writeJar(validJar, PLUGIN_ID, "0.1.0", true, false, """
+                package dev.example.hotreloadable;
+                import dev.turboism.sdk.plugin.*;
+                public final class TestEntrypoint implements TurboismPlugin {}
+                """);
+
+        final Path corruptJar = plugins.resolve("corrupt.jar");
+        Files.writeString(corruptJar, "corrupt archive bytes");
+
+        final Path agentJar = plugins.resolve("agent-plugin.jar");
+        try (JarOutputStream out = new JarOutputStream(Files.newOutputStream(agentJar))) {
+            addEntry(
+                    out,
+                    "META-INF/MANIFEST.MF",
+                    "Manifest-Version: 1.0\r\nPremain-Class: dev.example.Agent\r\n\r\n"
+                            .getBytes(StandardCharsets.UTF_8));
+        }
+
+        try (LocalPluginRuntime runtime = createRuntime(home)) {
+            runtime.loadAll();
+            final PluginHotReloadCoordinator coordinator = runtime.hotReloadCoordinator();
+            final var descriptor =
+                    coordinator.findLoaded(PLUGIN_ID).orElseThrow().runtime().descriptor();
+            assertTrue(coordinator.isHotReloadSafe(descriptor, validJar));
+            assertFalse(coordinator.isHotReloadSafe(descriptor, corruptJar));
+            assertFalse(coordinator.isHotReloadSafe(descriptor, agentJar));
+        }
+    }
+
     private static void addEntry(final JarOutputStream out, final String path, final byte[] data) throws Exception {
         out.putNextEntry(new JarEntry(path));
         out.write(data);

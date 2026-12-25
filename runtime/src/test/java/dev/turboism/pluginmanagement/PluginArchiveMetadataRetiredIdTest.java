@@ -85,6 +85,41 @@ class PluginArchiveMetadataRetiredIdTest {
         assertEquals(1, listed.size(), "exactly one WebDAV entry expected: " + listed);
     }
 
+    @Test
+    void corruptJarReturnsEmptyMetadataAndValidJarReadsWithoutSignatureVerification() throws Exception {
+        final Path plugins = Files.createDirectories(home.resolve("plugins-unverified"));
+        final Path corrupt = plugins.resolve("corrupt.jar");
+        Files.writeString(corrupt, "not a jar");
+        assertTrue(PluginArchiveMetadata.read(corrupt).isEmpty(), "corrupt JAR must yield empty metadata");
+        assertTrue(
+                PluginArchiveMetadata.readSummary(corrupt, Locale.ENGLISH, ignored -> {})
+                        .isEmpty(),
+                "corrupt JAR must yield empty summary metadata");
+
+        final Path jarPath = plugins.resolve("localized.jar");
+        try (JarOutputStream jar = new JarOutputStream(Files.newOutputStream(jarPath))) {
+            jar.putNextEntry(new JarEntry("META-INF/MANIFEST.MF"));
+            jar.write("Manifest-Version: 1.0\r\n\r\n".getBytes(StandardCharsets.UTF_8));
+            jar.closeEntry();
+            jar.putNextEntry(new JarEntry("META-INF/TEST.SF"));
+            jar.write("Signature-Version: 1.0\r\n".getBytes(StandardCharsets.UTF_8));
+            jar.closeEntry();
+            jar.putNextEntry(new JarEntry("META-INF/TEST.RSA"));
+            jar.write(new byte[] {0x30, 0x00});
+            jar.closeEntry();
+            jar.putNextEntry(new JarEntry("META-INF/turboism/plugin.json"));
+            jar.write(descriptor(SUCCESSOR_ID));
+            jar.closeEntry();
+            jar.putNextEntry(new JarEntry("META-INF/turboism/i18n/messages.properties"));
+            jar.write("plugin.name=Localized Fixture\n".getBytes(StandardCharsets.UTF_8));
+            jar.closeEntry();
+        }
+
+        final var metadata = PluginArchiveMetadata.read(jarPath, Locale.ENGLISH, ignored -> {});
+        assertTrue(metadata.isPresent(), "valid plugin metadata must be read without JAR signature verification");
+        assertEquals("Localized Fixture", metadata.orElseThrow().name());
+    }
+
     private static byte[] archive(final String id) throws Exception {
         final java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream();
         try (JarOutputStream jar = new JarOutputStream(output)) {

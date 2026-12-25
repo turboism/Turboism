@@ -139,7 +139,7 @@ record PluginArchiveMetadata(
                 return Optional.empty();
             }
             JAR_OPEN_COUNT.incrementAndGet();
-            try (JarFile jar = new JarFile(path.toFile())) {
+            try (JarFile jar = new JarFile(path.toFile(), false)) {
                 final JarEntry entry = jar.getJarEntry(DESCRIPTOR);
                 if (entry == null || entry.isDirectory()) return Optional.empty();
                 final PluginDescriptor descriptor;

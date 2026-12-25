@@ -186,6 +186,22 @@ class ArtifactJarSessionTest {
         }
     }
 
+    @Test
+    void corruptArchiveThrowsIoExceptionInsideAndOutsideSessionWithoutPollutingCache() throws Exception {
+        final Path corrupt = tempDir.resolve("corrupt.jar");
+        Files.writeString(corrupt, "not a valid zip");
+        final Path valid = writeJar("valid-after-corrupt.jar", "entry.txt", "ok");
+
+        assertThrows(java.io.IOException.class, () -> ArtifactJarSession.openJar(corrupt));
+
+        try (ArtifactJarSession session = ArtifactJarSession.open()) {
+            assertThrows(java.io.IOException.class, () -> ArtifactJarSession.openJar(corrupt));
+            try (ArtifactJarSession.JarHandle handle = ArtifactJarSession.openJar(valid)) {
+                assertTrue(handle.jar().getJarEntry("entry.txt") != null);
+            }
+        }
+    }
+
     private Path writeJar(final String fileName, final String entryName, final String content) throws Exception {
         final Path path = tempDir.resolve(fileName);
         try (JarOutputStream output = new JarOutputStream(Files.newOutputStream(path))) {
