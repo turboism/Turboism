@@ -330,7 +330,6 @@
     "cubism.editor-model.part-opacity.write"
    ],
    "relatedSdkApis": [
-    "dev.turboism.sdk.cubism.model.Part#enableDrawOrderGroup()",
     "dev.turboism.sdk.cubism.model.Part#invertClippingMask()",
     "dev.turboism.sdk.cubism.model.Part#maskIds()",
     "dev.turboism.sdk.cubism.model.Part#multiplyColor()",

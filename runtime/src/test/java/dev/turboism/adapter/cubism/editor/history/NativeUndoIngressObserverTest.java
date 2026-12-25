@@ -189,6 +189,64 @@ public class NativeUndoIngressObserverTest {
         assertEquals(0, manager.listenerCount());
     }
 
+    @Test
+    void dormantModeSkipsNotificationsAndDrainAndResyncsBaselineOnWakeup() {
+        final Manager manager = new Manager();
+        final List<NativeUndoIngressObserver.Event> observed = new ArrayList<>();
+        final int[] notificationCallbacks = {0};
+        final NativeUndoIngressObserver observer =
+                new NativeUndoIngressObserver(resolver(), manager, observed::add, () -> notificationCallbacks[0]++);
+        observer.attach();
+        observer.setDemandEnabled(false);
+
+        manager.commit(new Entry("Skipped 1"));
+        manager.commit(new Entry("Skipped 2"));
+
+        assertEquals(0, observer.notificationCount(), "dormant observer must not count notifications");
+        assertEquals(0, notificationCallbacks[0], "dormant observer must not request EDT drains");
+        assertEquals(0, observer.drain(), "dormant observer must skip drain decoding");
+        assertTrue(observed.isEmpty());
+
+        observer.setDemandEnabled(true);
+        observer.syncBaseline();
+
+        assertEquals(2, observer.entryCount(), "syncBaseline must advance baseline size");
+        assertEquals(2, observer.position(), "syncBaseline must advance baseline position");
+        assertEquals(0, observer.drain(), "skipped edits must not be replayed after wakeup");
+        assertTrue(observed.isEmpty());
+
+        final Entry afterWakeup = new Entry("After Wakeup");
+        manager.commit(afterWakeup);
+        assertEquals(1, observer.notificationCount());
+        assertEquals(1, notificationCallbacks[0]);
+        assertEquals(1, observer.drain());
+        assertEquals(1, observed.size());
+        assertEquals(NativeUndoIngressObserver.Kind.COMMITTED, observed.get(0).kind());
+        assertEquals(Optional.of("After Wakeup"), observed.get(0).label());
+    }
+
+    @Test
+    void drainAfterWakeupWithoutExplicitSyncBaselineResyncsInsteadOfReplayingSkippedEdits() {
+        final Manager manager = new Manager();
+        final List<NativeUndoIngressObserver.Event> observed = new ArrayList<>();
+        final NativeUndoIngressObserver observer = new NativeUndoIngressObserver(resolver(), manager, observed::add);
+        observer.attach();
+        observer.setDemandEnabled(false);
+
+        manager.commit(new Entry("Skipped"));
+        observer.setDemandEnabled(true);
+
+        assertEquals(0, observer.drain(), "first drain after wakeup without syncBaseline must resync quietly");
+        assertTrue(observed.isEmpty());
+        assertEquals(1, observer.entryCount());
+        assertEquals(1, observer.position());
+
+        manager.commit(new Entry("Live Edit"));
+        assertEquals(1, observer.drain());
+        assertEquals(1, observed.size());
+        assertEquals(Optional.of("Live Edit"), observed.get(0).label());
+    }
+
     static VerifiedMemberResolver resolver() {
         return TestVerifiedResolvers.create(
                 "5.3.02",

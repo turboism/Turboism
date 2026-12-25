@@ -1425,4 +1425,78 @@ class SwingPanelViewRendererTest {
         }
         return null;
     }
+
+    @Test
+    void rendersInlineLabelTextWithoutHtmlAndUpdatesGrayedStateInPlace() throws Exception {
+        final UiIconRef iconRef = new UiIconRef(CubismIcon.ART_MESH);
+        final UiInlineLabel label = UiInlineLabel.of(
+                UiInlineLabel.iconRun(iconRef, "Artmesh icon"), UiInlineLabel.textRun(" <FaceMesh> Set opacity"));
+        final List<Boolean> disabledRequests = new ArrayList<>();
+        final Icon sampleIcon = new ImageIcon(new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB));
+
+        SwingUtilities.invokeAndWait(() -> {
+            final PanelView activeView = PanelView.text(label, false);
+            final JComponent rendered = SwingPanelViewRenderer.render(
+                    activeView, (action, event) -> {}, java.util.Locale.ENGLISH, (ref, disabled) -> {
+                        disabledRequests.add(disabled);
+                        return iconRef.equals(ref) ? Optional.of(sampleIcon) : Optional.empty();
+                    });
+
+            assertFalse(rendered instanceof AbstractButton, "read-only text must not be a button");
+            final InlineLabelText inlineText = assertInstanceOf(InlineLabelText.class, rendered);
+            assertEquals("", inlineText.getText(), "typed inline text must not use HTML JLabel text");
+            assertEquals(1, inlineText.resolvedIconCount());
+            assertEquals(label.fallbackText(), inlineText.renderedFallbackText());
+            assertEquals(label.accessibleText(), inlineText.accessibleLabel());
+            assertFalse(inlineText.isGrayed());
+            assertEquals(List.of(false), disabledRequests);
+
+            inlineText.setSize(280, 32);
+            final BufferedImage activeCanvas = new BufferedImage(280, 32, BufferedImage.TYPE_INT_ARGB);
+            final java.awt.Graphics2D activeGraphics = activeCanvas.createGraphics();
+            try {
+                inlineText.paint(activeGraphics);
+            } finally {
+                activeGraphics.dispose();
+            }
+
+            final JComponent updatedGrayed = SwingPanelViewRenderer.update(
+                    rendered,
+                    PanelView.text(label, true),
+                    (action, event) -> {},
+                    java.util.Locale.ENGLISH,
+                    (ref, disabled) -> {
+                        disabledRequests.add(disabled);
+                        return iconRef.equals(ref) ? Optional.of(sampleIcon) : Optional.empty();
+                    },
+                    kind -> Optional.empty());
+            assertSame(inlineText, updatedGrayed, "grayed-only update must retain InlineLabelText");
+            assertTrue(inlineText.isGrayed());
+            assertEquals(List.of(false, true), disabledRequests);
+            final BufferedImage grayedCanvas = new BufferedImage(280, 32, BufferedImage.TYPE_INT_ARGB);
+            final java.awt.Graphics2D grayedGraphics = grayedCanvas.createGraphics();
+            try {
+                inlineText.paint(grayedGraphics);
+            } finally {
+                grayedGraphics.dispose();
+            }
+
+            final JComponent updatedActive = SwingPanelViewRenderer.update(
+                    updatedGrayed,
+                    PanelView.text(label, false),
+                    (action, event) -> {},
+                    java.util.Locale.ENGLISH,
+                    (ref, disabled) -> {
+                        disabledRequests.add(disabled);
+                        return iconRef.equals(ref) ? Optional.of(sampleIcon) : Optional.empty();
+                    },
+                    kind -> Optional.empty());
+            assertSame(inlineText, updatedActive);
+            assertFalse(inlineText.isGrayed());
+            assertEquals(List.of(false, true, false), disabledRequests);
+
+            SwingPanelViewRenderer.refreshInlineLabelPresentation(inlineText);
+            assertEquals(List.of(false, true, false, false), disabledRequests);
+        });
+    }
 }

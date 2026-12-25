@@ -25,8 +25,9 @@ public class NativeEditIngressSessionTest {
 
     @org.junit.jupiter.api.AfterEach
     void releaseSharedHook() {
-        // The hook bridge is process-wide by design, so a test must not leave it bound.
+        // The hook bridges are process-wide by design, so a test must not leave them bound.
         NativeEditBeginBridge.reset();
+        NativeUndoManagerBridge.reset();
     }
 
     @Test
@@ -346,6 +347,172 @@ public class NativeEditIngressSessionTest {
                 assertTrue(delivered.await(5, java.util.concurrent.TimeUnit.SECONDS));
                 assertEquals(List.of("BEFORE:RECORD", "ON:RECORD", "AFTER:RECORD"), historyPhases);
                 assertEquals(1, observedDetails.size());
+            } finally {
+                session.close();
+            }
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void primaryManagerEventsAreFilteredAtBridgeWhileStandaloneManagersStillRoute() {
+        final Fixture fixture = new Fixture();
+        final List<Object> standaloneObserved = new ArrayList<>();
+        fixture.session.setStandaloneManagerObserver((mgr, res, kind) -> standaloneObserved.add(mgr));
+        try {
+            assertTrue(fixture.session.bind(1L, fixture.resolver));
+            assertTrue(NativeUndoManagerBridge.isPrimaryManager(fixture.manager));
+
+            NativeUndoManagerBridge.ingress().accept(fixture.manager, NativeUndoManagerBridge.OP_UNDO);
+            assertEquals(0, fixture.posted.size(), "primary CUndoManager bridge event must be skipped before EDT");
+            assertEquals(0, NativeUndoManagerBridge.pendingCount());
+            assertEquals(1L, NativeUndoManagerBridge.primarySkippedCount());
+
+            final Object standalone = new Object();
+            NativeUndoManagerBridge.ingress().accept(standalone, NativeUndoManagerBridge.OP_UNDO);
+            assertEquals(1, fixture.posted.size(), "standalone CUndoManager must still schedule drain");
+            fixture.runPosted();
+
+            assertEquals(List.of(standalone), standaloneObserved);
+            assertEquals(1, fixture.published.size());
+            assertEquals(CubismOperation.UNDO, fixture.published.get(0).operation());
+        } finally {
+            fixture.session.close();
+        }
+        assertFalse(NativeUndoManagerBridge.isPrimaryManager(fixture.manager));
+    }
+
+    @Test
+    void dormantSessionWithBrokerSkipsEdtDrainsAndWakesUpWithBaselineSyncOnSubscribe() throws Exception {
+        final dev.turboism.core.runtime.RuntimeScheduler scheduler = dev.turboism.testkit.RuntimeTestKit.scheduler();
+        try {
+            final dev.turboism.core.event.RuntimeEventBroker broker =
+                    new dev.turboism.core.event.RuntimeEventBroker(scheduler);
+            final Fixture fixture = new Fixture();
+            fixture.session.attachEventBroker(broker);
+            try {
+                assertFalse(fixture.session.hasObservationDemand());
+                assertFalse(fixture.session.hasBeforeDemand());
+
+                assertTrue(fixture.session.bind(1L, fixture.resolver));
+                assertFalse(fixture.session.isCanvasMoveGestureAttached());
+                assertFalse(NativeEditBeginBridge.isDemandEnabled());
+
+                // Dormant native edits must not schedule EDT drains or publish anything
+                NativeEditBeginBridge.ingress().accept("Skipped Edit");
+                fixture.manager.commit(new PartMembershipEntry("BodyMesh", true));
+                NativeUndoManagerBridge.ingress().accept(fixture.manager, NativeUndoManagerBridge.OP_ADD_EDIT);
+
+                assertTrue(fixture.posted.isEmpty(), "dormant session must not post any EDT work");
+                assertEquals(0, fixture.session.drainRequestCount());
+                assertTrue(fixture.published.isEmpty());
+                assertTrue(fixture.starts.isEmpty());
+
+                // Subscribe to an observation-only event (HistoryLifecycleEvent.After)
+                final dev.turboism.core.event.RuntimeEventBroker.Owner owner = broker.admit("history-observer");
+                final var subscription = broker.subscribe(
+                        owner.key(), dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.After.class, event -> {});
+                owner.activate();
+
+                assertTrue(fixture.session.hasObservationDemand());
+                assertFalse(fixture.session.hasBeforeDemand(), "After-only subscriber must not enable Before bridge");
+                assertFalse(NativeEditBeginBridge.isDemandEnabled());
+                assertEquals(1, fixture.posted.size(), "wakeup must schedule one baseline resync on EDT");
+
+                // Run baseline sync on EDT: skipped edit must NOT be replayed
+                fixture.runPosted();
+                assertTrue(fixture.published.isEmpty());
+
+                // Now commit a new edit: must observe and publish, while beginEdit still skipped
+                NativeEditBeginBridge.ingress().accept("After Wakeup");
+                fixture.manager.commit(new PartMembershipEntry("OtherMesh", true));
+                assertEquals(1, fixture.posted.size());
+                fixture.runPosted();
+
+                assertTrue(fixture.starts.isEmpty(), "Before bridge remains gated with no Before subscribers");
+                assertEquals(1, fixture.published.size());
+                assertEquals(
+                        CubismOperation.SET_HIERARCHY_PARENT,
+                        fixture.published.get(0).operation());
+
+                // Subscribing to Before enables NativeEditBeginBridge
+                final var beforeSubscription = broker.subscribe(
+                        owner.key(),
+                        dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent.Before.class,
+                        event -> {});
+                assertTrue(fixture.session.hasBeforeDemand());
+                assertTrue(NativeEditBeginBridge.isDemandEnabled());
+
+                NativeEditBeginBridge.ingress().accept("With Before");
+                assertEquals(1, fixture.posted.size());
+                fixture.runPosted();
+                assertEquals(List.of(Optional.of("With Before")), fixture.starts);
+
+                // Unsubscribing everything returns session to dormant mode
+                beforeSubscription.close();
+                subscription.close();
+                assertFalse(fixture.session.hasObservationDemand());
+                assertFalse(fixture.session.hasBeforeDemand());
+                assertFalse(fixture.session.isCanvasMoveGestureAttached());
+                assertFalse(NativeEditBeginBridge.isDemandEnabled());
+            } finally {
+                fixture.session.close();
+            }
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void legacyHookDemandWakesUpDormantSessionWithoutEventBrokerSubscribers() {
+        final dev.turboism.core.runtime.RuntimeScheduler scheduler = dev.turboism.testkit.RuntimeTestKit.scheduler();
+        try {
+            final dev.turboism.core.event.RuntimeEventBroker broker =
+                    new dev.turboism.core.event.RuntimeEventBroker(scheduler);
+            final boolean[] hasLegacyHook = {false};
+            final List<Runnable> posted = new ArrayList<>();
+            final List<Published> published = new ArrayList<>();
+            final NativeUndoIngressObserverTest.Manager manager = new NativeUndoIngressObserverTest.Manager();
+            final VerifiedMemberResolver resolver = resolver(manager);
+            final NativeEditIngressSession session = new NativeEditIngressSession(
+                    (operation, origin, subject, label) ->
+                            published.add(new Published(operation, origin, subject, label)),
+                    label -> {},
+                    posted::add,
+                    new HistoryLifecycleEvents(),
+                    detail -> {},
+                    () -> hasLegacyHook[0]);
+            session.attachEventBroker(broker);
+            try {
+                assertTrue(session.bind(1L, resolver));
+                assertFalse(session.hasObservationDemand());
+
+                manager.commit(new PartMembershipEntry("SkippedMesh", true));
+                assertTrue(posted.isEmpty());
+
+                hasLegacyHook[0] = true;
+                session.refreshDemand();
+                assertTrue(session.hasObservationDemand());
+                assertFalse(session.hasBeforeDemand());
+                assertEquals(1, posted.size(), "wakeup from legacy hook must schedule baseline sync");
+
+                final List<Runnable> syncTasks = List.copyOf(posted);
+                posted.clear();
+                syncTasks.forEach(Runnable::run);
+                assertTrue(published.isEmpty());
+
+                manager.commit(new PartMembershipEntry("LiveMesh", true));
+                assertEquals(1, posted.size());
+                final List<Runnable> drainTasks = List.copyOf(posted);
+                posted.clear();
+                drainTasks.forEach(Runnable::run);
+                assertEquals(1, published.size());
+
+                hasLegacyHook[0] = false;
+                session.refreshDemand();
+                assertFalse(session.hasObservationDemand());
+                assertFalse(session.isCanvasMoveGestureAttached());
             } finally {
                 session.close();
             }
