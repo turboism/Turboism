@@ -631,6 +631,161 @@ public final class DirectTextureUploadParityTest {
                 () -> ImageDecodeBridge.prepackDecodedImage(new FatalWritableImageStub(), 16));
     }
 
+    @Test
+    void releaseRetainedStateClearsCachePoolAndFallbackWithoutRecyclingAndPreservesUploadParity() throws Exception {
+        DirectTextureUploadBridge.releaseRetainedState();
+        try {
+            final BufferedImage pooledImg = buildSyntheticLargeImage(32, 32, BufferedImage.TYPE_INT_ARGB);
+            final BufferedImage cachedImg = buildSyntheticLargeImage(32, 32, BufferedImage.TYPE_INT_ARGB);
+            final int requiredBytes = 32 * 32 * 4;
+
+            // Populate DIRECT_BUFFER_POOL via clearPrepackedCache() recycling.
+            DirectTextureUploadBridge.offerPrepackedRgba(pooledImg, 32, 32, false);
+            DirectTextureUploadBridge.clearPrepackedCache();
+            assertEquals(1, DirectTextureUploadBridge.pooledBufferCount());
+
+            // Populate PREPACK_CACHE with an unconsumed entry.
+            DirectTextureUploadBridge.offerPrepackedRgba(cachedImg, 32, 32, false);
+            assertEquals(requiredBytes, DirectTextureUploadBridge.prepackedCacheBytes());
+
+            // Populate a second pooled buffer via a normal GL3 upload.
+            final FakeJoglEnv gl3Env = FakeJoglEnv.create(true);
+            gl3Env.resetRecording(4, 0, 0, 0);
+            final long uploadFlagged =
+                    DirectTextureUploadBridge.tryUploadFlagged(gl3Env.shader, gl3Env.gl3, pooledImg, false, false);
+            assertEquals(1L, uploadFlagged & 1L);
+            assertEquals(1, DirectTextureUploadBridge.pooledBufferCount());
+
+            // Populate transientFallbackBuffer via non-GL3 oversized upload (>64 MiB).
+            final FakeJoglEnv nonGl3 = FakeJoglEnv.create(false);
+            final BufferedImage imgOver64 = new BufferedImage(4800, 3600, BufferedImage.TYPE_INT_ARGB);
+            final long oversizedFlagged =
+                    DirectTextureUploadBridge.tryUploadFlagged(nonGl3.shader, nonGl3.gl3, imgOver64, false, false);
+            assertEquals(1L, oversizedFlagged & 1L);
+            assertTrue(DirectTextureUploadBridge.hasTransientFallbackBuffer());
+
+            // Full release clears PREPACK_CACHE, DIRECT_BUFFER_POOL, and transientFallbackBuffer
+            // without recycling evicted prepack entries back into DIRECT_BUFFER_POOL.
+            DirectTextureUploadBridge.releaseRetainedState();
+            assertEquals(0L, DirectTextureUploadBridge.prepackedCacheBytes());
+            assertEquals(0, DirectTextureUploadBridge.pooledBufferCount());
+            assertFalse(DirectTextureUploadBridge.hasTransientFallbackBuffer());
+            assertNull(DirectTextureUploadBridge.tryConsumePrepackedRgba(cachedImg, 32, 32, false));
+
+            // Subsequent on-demand upload after release still produces pixel-identical RGBA output.
+            gl3Env.resetRecording(4, 0, 0, 0);
+            final int[] alignOut = new int[3];
+            assertTrue(DirectTextureUploadBridge.tryUploadMipmapAligned(
+                    gl3Env.shader, gl3Env.gl3, cachedImg, BufferedImage.TYPE_INT_ARGB, 16, alignOut));
+            assertEquals(1, gl3Env.texImage2dUploads.size());
+            assertArrayEquals(referencePremulRgba(cachedImg, 32, 32, false), gl3Env.texImage2dUploads.get(0));
+        } finally {
+            DirectTextureUploadBridge.releaseRetainedState();
+        }
+    }
+
+    @Test
+    void concurrentReleasePreventsOfferPrepackedRgbaFromRepopulatingPool() {
+        DirectTextureUploadBridge.releaseRetainedState();
+        try {
+            final BufferedImage img = buildSyntheticLargeImage(32, 32, BufferedImage.TYPE_INT_ARGB);
+            final int requiredBytes = 32 * 32 * 4;
+
+            // If releaseRetainedState() fires while offerPrepackedRgba() is in-flight, the aborted
+            // pre-pack must neither commit to PREPACK_CACHE nor return its buffer into DIRECT_BUFFER_POOL.
+            final ByteBuffer concurrentReleaseBuf =
+                    ByteBuffer.allocateDirect(requiredBytes).order(ByteOrder.nativeOrder());
+            DirectTextureUploadBridge.offerPrepackedRgba(img, 32, 32, false, ignored -> {
+                DirectTextureUploadBridge.releaseRetainedState();
+                return concurrentReleaseBuf;
+            });
+            assertEquals(0L, DirectTextureUploadBridge.prepackedCacheBytes());
+            assertNull(DirectTextureUploadBridge.tryConsumePrepackedRgba(img, 32, 32, false));
+            assertEquals(0, DirectTextureUploadBridge.pooledBufferCount());
+            assertFalse(DirectTextureUploadBridge.hasTransientFallbackBuffer());
+
+            // If clearDirectBufferPool() fires while an offerPrepackedRgba() fails to pack
+            // (undersized buffer), the aborted buffer must not repopulate DIRECT_BUFFER_POOL.
+            final ByteBuffer undersizedBuf = ByteBuffer.allocateDirect(16).order(ByteOrder.nativeOrder());
+            DirectTextureUploadBridge.offerPrepackedRgba(img, 32, 32, false, ignored -> {
+                DirectTextureUploadBridge.clearDirectBufferPool();
+                return undersizedBuf;
+            });
+            assertEquals(0L, DirectTextureUploadBridge.prepackedCacheBytes());
+            assertEquals(0, DirectTextureUploadBridge.pooledBufferCount());
+        } finally {
+            DirectTextureUploadBridge.releaseRetainedState();
+        }
+    }
+
+    @Test
+    void documentLoadEndClearsPoolAndFallbackWhileRetainingPrepackedCache() throws Exception {
+        DirectTextureUploadBridge.releaseRetainedState();
+        try {
+            final BufferedImage pooledImg = buildSyntheticLargeImage(32, 32, BufferedImage.TYPE_INT_ARGB);
+            final BufferedImage cachedImg = buildSyntheticLargeImage(32, 32, BufferedImage.TYPE_INT_ARGB);
+            final int requiredBytes = 32 * 32 * 4;
+
+            // Seed DIRECT_BUFFER_POOL, PREPACK_CACHE, and transientFallbackBuffer.
+            DirectTextureUploadBridge.offerPrepackedRgba(pooledImg, 32, 32, false);
+            DirectTextureUploadBridge.clearPrepackedCache();
+            DirectTextureUploadBridge.offerPrepackedRgba(cachedImg, 32, 32, false);
+            final FakeJoglEnv gl3Env = FakeJoglEnv.create(true);
+            gl3Env.resetRecording(4, 0, 0, 0);
+            assertEquals(
+                    1L,
+                    DirectTextureUploadBridge.tryUploadFlagged(gl3Env.shader, gl3Env.gl3, pooledImg, false, false)
+                            & 1L);
+            final FakeJoglEnv nonGl3 = FakeJoglEnv.create(false);
+            final BufferedImage imgOver64 = new BufferedImage(4800, 3600, BufferedImage.TYPE_INT_ARGB);
+            assertEquals(
+                    1L,
+                    DirectTextureUploadBridge.tryUploadFlagged(nonGl3.shader, nonGl3.gl3, imgOver64, false, false)
+                            & 1L);
+            assertEquals(1, DirectTextureUploadBridge.pooledBufferCount());
+            assertTrue(DirectTextureUploadBridge.hasTransientFallbackBuffer());
+            assertEquals(requiredBytes, DirectTextureUploadBridge.prepackedCacheBytes());
+
+            // ModelOpenFlowBridge.endDocumentLoad() clears pool + fallback, but retains PREPACK_CACHE.
+            ModelOpenFlowBridge.endDocumentLoad();
+            assertEquals(0, DirectTextureUploadBridge.pooledBufferCount());
+            assertFalse(DirectTextureUploadBridge.hasTransientFallbackBuffer());
+            assertEquals(requiredBytes, DirectTextureUploadBridge.prepackedCacheBytes());
+
+            // Re-seed pool + fallback and verify ParameterPaletteCoalesceBridge.endDocumentLoad() behaves identically.
+            assertEquals(
+                    1L,
+                    DirectTextureUploadBridge.tryUploadFlagged(gl3Env.shader, gl3Env.gl3, pooledImg, false, false)
+                            & 1L);
+            assertEquals(
+                    1L,
+                    DirectTextureUploadBridge.tryUploadFlagged(nonGl3.shader, nonGl3.gl3, imgOver64, false, false)
+                            & 1L);
+            assertEquals(1, DirectTextureUploadBridge.pooledBufferCount());
+            assertTrue(DirectTextureUploadBridge.hasTransientFallbackBuffer());
+
+            ParameterPaletteCoalesceBridge.endDocumentLoad();
+            assertEquals(0, DirectTextureUploadBridge.pooledBufferCount());
+            assertFalse(DirectTextureUploadBridge.hasTransientFallbackBuffer());
+            assertEquals(requiredBytes, DirectTextureUploadBridge.prepackedCacheBytes());
+            assertNotNull(DirectTextureUploadBridge.tryConsumePrepackedRgba(cachedImg, 32, 32, false));
+        } finally {
+            DirectTextureUploadBridge.releaseRetainedState();
+        }
+    }
+
+    public static long prepackedCacheBytesForTest() {
+        return DirectTextureUploadBridge.prepackedCacheBytes();
+    }
+
+    public static int pooledBufferCountForTest() {
+        return DirectTextureUploadBridge.pooledBufferCount();
+    }
+
+    public static boolean hasTransientFallbackBufferForTest() {
+        return DirectTextureUploadBridge.hasTransientFallbackBuffer();
+    }
+
     public static final class OomWritableImageStub {
         @SuppressWarnings("unused")
         public BufferedImage getJBufferedImage() {

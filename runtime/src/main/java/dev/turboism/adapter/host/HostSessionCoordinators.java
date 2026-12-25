@@ -555,6 +555,9 @@ final class HostSessionCoordinators {
                     // Release cached parameter-row snapshots and morph-key entries so a live
                     // palette controller does not pin closed model objects until a structure rebuild.
                     dev.turboism.adapter.cubism.optimization.paramrow.ParameterRowRepaintBridge.releaseRetainedState();
+                    // Release off-heap pre-packed RGBA buffers, pooled direct buffers, and any
+                    // oversized fallback buffer retained for model-open texture uploads.
+                    dev.turboism.adapter.cubism.optimization.modelopen.DirectTextureUploadBridge.releaseRetainedState();
                 }
             });
         });
