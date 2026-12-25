@@ -3,7 +3,7 @@
   "schemaVersion": 2,
   "default": [ "com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshSource" ],
   "overrides": {
-    "5.3.00..5.3.05": [ "com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshSource", "com/live2d/cubism/doc/model/drawable/ConflictPolygon/h" ]
+    "5.3.00..5.3.05": [ "com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshSource", "com/live2d/cubism/doc/model/drawable/ConflictPolygon/h", "com/live2d/cubism/doc/model/drawable/ConflictPolygon/b" ]
   },
   "values": {
     "default": {
@@ -13,7 +13,16 @@
       "5.3.00..5.3.05": {
         "supportsConflictPolygons": "true",
         "conflictPolyOwner": "com/live2d/cubism/doc/model/drawable/ConflictPolygon/h",
-        "conflictPolyCountMethod": "getCalcConflictPolygonCount"
+        "conflictPolyCountMethod": "getCalcConflictPolygonCount",
+        "conflictPolyVerticesMethod": "getConflictPolygonVertices",
+        "conflictPolyUpdateMethod": "updateConflictPolygon",
+        "conflictPolyClearMethod": "clearConflictPolygon",
+        "conflictPolyHighlightOwner": "com/live2d/cubism/doc/model/drawable/ConflictPolygon/b",
+        "conflictPolyHighlightInstanceField": "a",
+        "conflictPolyHighlightGetEnabledMethod": "a",
+        "conflictPolyHighlightSetEnabledMethod": "a",
+        "conflictPolyHighlightGetColorMethod": "b",
+        "conflictPolyHighlightSetColorMethod": "a"
       }
     }
   }

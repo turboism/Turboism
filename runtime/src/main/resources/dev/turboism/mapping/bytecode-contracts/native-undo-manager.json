@@ -1,0 +1,67 @@
+{
+  "format": "turboism.bytecode.contract",
+  "schemaVersion": 1,
+  "contractId": "native-undo-manager",
+  "status": "VERIFIED",
+  "cubismVersion": "5.3.05",
+  "methods": {
+    "addEdit": {
+      "owner": "com/live2d/undo/CUndoManager",
+      "method": "addEdit",
+      "descriptor": "(Lcom/live2d/undo/ACUndoable;)Z",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "undo": {
+      "owner": "com/live2d/undo/CUndoManager",
+      "method": "undo",
+      "descriptor": "()V",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "redo": {
+      "owner": "com/live2d/undo/CUndoManager",
+      "method": "redo",
+      "descriptor": "()V",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "clear": {
+      "owner": "com/live2d/undo/CUndoManager",
+      "method": "clear",
+      "descriptor": "()V",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "revert": {
+      "owner": "com/live2d/undo/CUndoManager",
+      "method": "revert",
+      "descriptor": "()V",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "undoRedoTo": {
+      "owner": "com/live2d/undo/CUndoManager",
+      "method": "undoRedoTo",
+      "descriptor": "(I)V",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    }
+  },
+  "metadata": {
+    "transformer": "NativeUndoManagerTransformer",
+    "description": "Versioned bytecode method-shape contract for NativeUndoManagerTransformer."
+  }
+}

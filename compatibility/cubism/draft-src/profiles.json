@@ -41,6 +41,10 @@
   "editor-swing-history",
   "ow-expression-pose",
   "motionsync-presets-ow",
+  "ow-model-settings",
+  "ow-userdata",
+  "ow-motion",
+  "ow-hitarea",
   "core-model-read",
   "file-chooser-history"
  ],
@@ -73,7 +77,11 @@
     "cubism-${version}-deformer-lifecycle",
     "cubism-${version}-editor-swing-history",
     "cubism-${version}-ow-expression-pose",
-    "cubism-${version}-motionsync-presets-ow"
+    "cubism-${version}-motionsync-presets-ow",
+    "cubism-${version}-ow-hitarea",
+    "cubism-${version}-ow-motion",
+    "cubism-${version}-ow-userdata",
+    "cubism-${version}-ow-model-settings"
    ]
   },
   "5.3.02": {
@@ -105,7 +113,11 @@
     "cubism-${version}-deformer-lifecycle",
     "cubism-${version}-editor-swing-history",
     "cubism-${version}-ow-expression-pose",
-    "cubism-${version}-motionsync-presets-ow"
+    "cubism-${version}-motionsync-presets-ow",
+    "cubism-${version}-ow-hitarea",
+    "cubism-${version}-ow-motion",
+    "cubism-${version}-ow-userdata",
+    "cubism-${version}-ow-model-settings"
    ]
   },
   "5.3.03": {
@@ -137,7 +149,11 @@
     "cubism-${version}-deformer-lifecycle",
     "cubism-${version}-editor-swing-history",
     "cubism-${version}-ow-expression-pose",
-    "cubism-${version}-motionsync-presets-ow"
+    "cubism-${version}-motionsync-presets-ow",
+    "cubism-${version}-ow-hitarea",
+    "cubism-${version}-ow-motion",
+    "cubism-${version}-ow-userdata",
+    "cubism-${version}-ow-model-settings"
    ]
   }
  }

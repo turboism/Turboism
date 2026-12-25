@@ -15,6 +15,7 @@ import dev.turboism.testkit.RuntimeTestKit;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 
@@ -27,10 +28,10 @@ class SemanticOperationEventContractTest {
             final SemanticOperationLifecycleCoordinator coordinator = new SemanticOperationLifecycleCoordinator();
             coordinator.attachEventBroker(broker);
             final RuntimeEventBroker.Owner owner = broker.admit("semantic-events");
-            final CountDownLatch completion = new CountDownLatch(5);
+            final Semaphore delivered = new Semaphore(0);
             final List<String> events = new java.util.concurrent.CopyOnWriteArrayList<>();
             owner.registerAnnotated(
-                    new EntrypointSubscriberCatalog().inspect(List.of(new Subscriber(events, completion))));
+                    new EntrypointSubscriberCatalog().inspect(List.of(new Subscriber(events, delivered::release))));
             owner.activate();
             final int[] state = {0};
 
@@ -40,6 +41,9 @@ class SemanticOperationEventContractTest {
                     Optional.of("DocumentA"),
                     () -> state[0],
                     () -> state[0]++);
+            // Before runs synchronously on the caller thread while On/After drain asynchronously,
+            // so settle the first operation's async deliveries before starting the next operation.
+            assertTrue(delivered.tryAcquire(3, 1, TimeUnit.SECONDS));
             coordinator.runComparing(
                     CubismOperation.SAVE_DOCUMENT,
                     CubismOperationOrigin.TURBOISM_API,
@@ -47,7 +51,7 @@ class SemanticOperationEventContractTest {
                     () -> state[0],
                     () -> {});
 
-            assertTrue(completion.await(1, TimeUnit.SECONDS));
+            assertTrue(delivered.tryAcquire(2, 1, TimeUnit.SECONDS));
             assertEquals(
                     List.of(
                             "before:OPEN_DOCUMENT",
@@ -107,31 +111,35 @@ class SemanticOperationEventContractTest {
 
     public static final class Subscriber {
         private final List<String> events;
-        private final CountDownLatch completion;
+        private final Runnable onDelivery;
         private final List<CubismOperationLifecycleEvent> observed = new java.util.concurrent.CopyOnWriteArrayList<>();
 
         private Subscriber(final List<String> events, final CountDownLatch completion) {
+            this(events, completion::countDown);
+        }
+
+        private Subscriber(final List<String> events, final Runnable onDelivery) {
             this.events = events;
-            this.completion = completion;
+            this.onDelivery = onDelivery;
         }
 
         @SubscribeEvent
         public void before(final CubismOperationLifecycleEvent.Before event) {
             events.add("before:" + event.operation().operation());
-            completion.countDown();
+            onDelivery.run();
         }
 
         @SubscribeEvent
         public void on(final CubismOperationLifecycleEvent.On event) {
             events.add("on:" + event.operation().operation());
-            completion.countDown();
+            onDelivery.run();
         }
 
         @SubscribeEvent
         public void after(final CubismOperationLifecycleEvent.After event) {
             events.add("after:" + event.operation().operation() + ":" + event.confirmed());
             observed.add(event);
-            completion.countDown();
+            onDelivery.run();
         }
 
         private Optional<String> observedLabel() {

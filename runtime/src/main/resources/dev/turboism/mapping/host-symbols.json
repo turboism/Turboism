@@ -337,6 +337,8 @@
       "modelingMainPack": "com.live2d.cubism.view.context.actionManager.aG",
       "modelingPack": "com.live2d.cubism.view.context.actionManager.Z",
       "modelingSelection.supportedSince": "5.0.00",
+      "modelingToolLifecycle.viewChangeDescriptor": "(Lcom/live2d/cubism/view/context/CEViewContext;)V",
+      "modelingToolLifecycle.viewChangeMethod": "setCurrentViewContext",
       "modelingView": "c",
       "modernStripLazyAccessor": "L",
       "modifyTargetInvokeMethod": "a",

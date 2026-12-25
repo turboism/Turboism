@@ -7,7 +7,18 @@ import dev.turboism.sdk.cubism.model.RotationDeformerForm;
 import dev.turboism.sdk.cubism.model.WarpDeformer;
 import dev.turboism.sdk.cubism.model.WarpGrid;
 
-/** Override-based lifecycle hooks for Warp and Rotation Deformer authoring writes. */
+/**
+ * Override-based lifecycle hooks for Warp and Rotation Deformer authoring writes.
+ *
+ * @deprecated Subscribe to {@link dev.turboism.sdk.cubism.event.DeformerOpacityEvent},
+ *     {@link dev.turboism.sdk.cubism.event.DeformerVisibilityEvent},
+ *     {@link dev.turboism.sdk.cubism.event.DeformerLockEvent},
+ *     {@link dev.turboism.sdk.cubism.event.WarpDeformerGridEvent},
+ *     {@link dev.turboism.sdk.cubism.event.RotationDeformerBaseAngleEvent}, and
+ *     {@link dev.turboism.sdk.cubism.event.RotationDeformerFormEvent} via {@code EventBus}
+ *     instead.
+ */
+@Deprecated(since = "0.70.20", forRemoval = false)
 @CubismEditor
 public interface DeformerHooks {
     /**

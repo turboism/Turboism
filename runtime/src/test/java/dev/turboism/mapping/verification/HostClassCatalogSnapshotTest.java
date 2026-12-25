@@ -31,7 +31,7 @@ class HostClassCatalogSnapshotTest {
      * versions.
      */
     private static final String PRE_MIGRATION_SNAPSHOT_SHA256 =
-            "b4d8e3ddb6dbc71962f92f1595e02ac07e39895b4ea6f066390e3d353251675d";
+            "f63a2df8041c05eef14ed115b61b51c64c1943e12972cd258456d596cf1d2d6f";
 
     private static final Path TARGET_CLASSES_DIR =
             Path.of("src/main/resources/dev/turboism/adapter/cubism/target-classes");
@@ -47,18 +47,26 @@ class HostClassCatalogSnapshotTest {
                     .toList();
         }
         assertEquals(
-                59,
+                63,
                 tableNames.size(),
-                "Expected 59 target-classes tables (57 on main + host-conflict-polygons + motionsync-presets-ow)");
+                "Expected 63 target-classes tables (59 prior + ow-hitarea + ow-motion + ow-userdata + ow-model-settings)");
         assertTrue(tableNames.contains("host-conflict-polygons"), "Expected host-conflict-polygons table");
         assertTrue(tableNames.contains("motionsync-presets-ow"), "Expected motionsync-presets-ow table");
+        assertTrue(tableNames.contains("ow-hitarea"), "Expected ow-hitarea table");
+        assertTrue(tableNames.contains("ow-motion"), "Expected ow-motion table");
+        assertTrue(tableNames.contains("ow-userdata"), "Expected ow-userdata table");
+        assertTrue(tableNames.contains("ow-model-settings"), "Expected ow-model-settings table");
 
         final Map<String, Map<String, List<String>>> resolved = new TreeMap<>();
         for (final String name : tableNames) {
             final Map<String, List<String>> loaded = ReviewedResourceTable.load(name);
             assertSame(loaded, ReviewedResourceTable.load(name), "Table must be cached: " + name);
             assertThrows(UnsupportedOperationException.class, () -> loaded.put("x", List.of()));
-            if (!"host-conflict-polygons".equals(name)) {
+            if (!"host-conflict-polygons".equals(name)
+                    && !"ow-hitarea".equals(name)
+                    && !"ow-motion".equals(name)
+                    && !"ow-userdata".equals(name)
+                    && !"ow-model-settings".equals(name)) {
                 final Map<String, List<String>> sortedVersions = new TreeMap<>(loaded);
                 resolved.put(name, sortedVersions);
             }

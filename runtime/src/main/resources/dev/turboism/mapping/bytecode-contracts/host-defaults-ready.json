@@ -1,0 +1,31 @@
+{
+  "format": "turboism.bytecode.contract",
+  "schemaVersion": 1,
+  "contractId": "host-defaults-ready",
+  "status": "VERIFIED",
+  "cubismVersion": "5.3.05",
+  "methods": {
+    "darkThemeSetup": {
+      "owner": "@targetTable:off-canvas-background#darkThemeSetupOwner",
+      "method": "@targetTable:off-canvas-background#defaultsReadyMethod",
+      "descriptor": "@targetTable:off-canvas-background#defaultsReadyDescriptor",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "lightThemeSetup": {
+      "owner": "@targetTable:off-canvas-background#lightThemeSetupOwner",
+      "method": "@targetTable:off-canvas-background#defaultsReadyMethod",
+      "descriptor": "@targetTable:off-canvas-background#defaultsReadyDescriptor",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    }
+  },
+  "metadata": {
+    "transformer": "HostDefaultsReadyMethodTransformer",
+    "description": "Versioned bytecode method-shape contract for HostDefaultsReadyMethodTransformer."
+  }
+}

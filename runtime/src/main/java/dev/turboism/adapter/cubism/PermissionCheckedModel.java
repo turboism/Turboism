@@ -817,6 +817,50 @@ final class PermissionCheckedModel implements CubismModel {
     }
 
     @Override
+    public dev.turboism.sdk.cubism.model.HostConflictPolygonDiagnosticReport hostConflictPolygons(
+            final dev.turboism.sdk.cubism.model.HostConflictPolygonQuery query) {
+        facade.requireModelRead("model.hostConflictPolygons");
+        return delegate.hostConflictPolygons(query);
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.model.HostConflictPolygonHighlightState hostConflictPolygonHighlight() {
+        facade.requireModelRead("model.hostConflictPolygonHighlight");
+        return delegate.hostConflictPolygonHighlight();
+    }
+
+    @Override
+    public int updateHostConflictPolygons(final java.util.List<dev.turboism.sdk.cubism.id.ArtMeshId> drawableIds) {
+        facade.requireModelWrite("model.updateHostConflictPolygons");
+        return facade.runSemanticWithOutcome(
+                CubismOperation.UPDATE_DRAWABLE_PROPERTIES,
+                delegate.id().value(),
+                () -> delegate.updateHostConflictPolygons(drawableIds),
+                count -> count != null && count > 0);
+    }
+
+    @Override
+    public int clearHostConflictPolygons(final java.util.List<dev.turboism.sdk.cubism.id.ArtMeshId> drawableIds) {
+        facade.requireModelWrite("model.clearHostConflictPolygons");
+        return facade.runSemanticWithOutcome(
+                CubismOperation.UPDATE_DRAWABLE_PROPERTIES,
+                delegate.id().value(),
+                () -> delegate.clearHostConflictPolygons(drawableIds),
+                count -> count != null && count > 0);
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.model.HostConflictPolygonHighlightState setHostConflictPolygonHighlight(
+            final boolean enabled, final dev.turboism.sdk.cubism.model.Color color) {
+        facade.requireModelWrite("model.setHostConflictPolygonHighlight");
+        return facade.runSemanticWithOutcome(
+                CubismOperation.UPDATE_EDITOR_UI_STATE,
+                delegate.id().value(),
+                () -> delegate.setHostConflictPolygonHighlight(enabled, color),
+                Objects::nonNull);
+    }
+
+    @Override
     public java.util.List<dev.turboism.sdk.cubism.clipmask.PsdClipMaskDocumentSnapshot> psdDocuments() {
         facade.requireModelRead("model.psdDocuments");
         return delegate.psdDocuments();
@@ -1226,6 +1270,55 @@ final class PermissionCheckedModel implements CubismModel {
                     public java.util.Map<String, dev.turboism.sdk.cubism.model.Color> formScreenColors() {
                         facade.requireModelRead(BLEND_SNAPSHOT_OPERATION);
                         return blend.formScreenColors();
+                    }
+
+                    @Override
+                    public void writeGlueIntensity(float key, float intensity) {
+                        facade.requireModelWrite(BLEND_WRITE_OPERATION);
+                        facade.runSemanticConfirmed(
+                                CubismOperation.UPDATE_BLEND_SHAPE_KEYFORM,
+                                blendSubject,
+                                () -> blend.writeGlueIntensity(key, intensity));
+                    }
+
+                    @Override
+                    public java.util.Map<String, Float> formGlueIntensities() {
+                        facade.requireModelRead(BLEND_SNAPSHOT_OPERATION);
+                        return blend.formGlueIntensities();
+                    }
+
+                    @Override
+                    public java.util.Map<dev.turboism.sdk.cubism.id.ParameterId, Float> editBaseParameters(float key) {
+                        facade.requireModelRead(BLEND_SNAPSHOT_OPERATION);
+                        return blend.editBaseParameters(key);
+                    }
+
+                    @Override
+                    public void captureEditBaseParameters(float key) {
+                        facade.requireModelWrite(BLEND_WRITE_OPERATION);
+                        facade.runSemanticConfirmed(
+                                CubismOperation.UPDATE_BLEND_SHAPE_KEYFORM,
+                                blendSubject,
+                                () -> blend.captureEditBaseParameters(key));
+                    }
+
+                    @Override
+                    public void writeEditBaseParameters(
+                            float key, java.util.Map<dev.turboism.sdk.cubism.id.ParameterId, Float> values) {
+                        facade.requireModelWrite(BLEND_WRITE_OPERATION);
+                        facade.runSemanticConfirmed(
+                                CubismOperation.UPDATE_BLEND_SHAPE_KEYFORM,
+                                blendSubject,
+                                () -> blend.writeEditBaseParameters(key, values));
+                    }
+
+                    @Override
+                    public void clearEditBaseParameters(float key) {
+                        facade.requireModelWrite(BLEND_WRITE_OPERATION);
+                        facade.runSemanticConfirmed(
+                                CubismOperation.UPDATE_BLEND_SHAPE_KEYFORM,
+                                blendSubject,
+                                () -> blend.clearEditBaseParameters(key));
                     }
 
                     @Override

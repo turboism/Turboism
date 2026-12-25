@@ -1,0 +1,132 @@
+{
+  "family": "ow-model-settings",
+  "releases": [
+    "5.0.00",
+    "5.0.01",
+    "5.0.02",
+    "5.0.03",
+    "5.0.04",
+    "5.0.05",
+    "5.0.06",
+    "5.1.00",
+    "5.1.01",
+    "5.1.02",
+    "5.1.03",
+    "5.2.00",
+    "5.2.01",
+    "5.2.02",
+    "5.2.03",
+    "5.3.00",
+    "5.3.01",
+    "5.3.02",
+    "5.3.03",
+    "5.3.04",
+    "5.3.05"
+  ],
+  "templates": [
+    {
+      "annotations": {
+        "confidence": "high",
+        "owner": "ow-model-settings",
+        "source": "derived-from-verified-record",
+        "stability": "experimental",
+        "status": "DRAFT",
+        "verifiedAt": null,
+        "verifiedBy": "none"
+      },
+      "includeDescriptor": false
+    },
+    {
+      "annotations": {
+        "confidence": "high",
+        "owner": "ow-model-settings",
+        "source": "derived-from-verified-record",
+        "stability": "experimental",
+        "status": "DRAFT",
+        "verifiedAt": null,
+        "verifiedBy": "none"
+      },
+      "includeDescriptor": true
+    }
+  ],
+  "entries": {
+    "ow.model-settings.model.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "ow.model-settings.model.reset-parts-opacity": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "ow.model-settings.part-widget.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "ow.model-settings.project.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "ow.model-settings.setting.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "ow.model-settings.texture-widget.class": [
+      {
+        "versions": "5.0.03-5.3.05",
+        "template": 0
+      }
+    ],
+    "ow.model-settings.v1.physics.class": [
+      {
+        "versions": "5.0.00-5.1.03",
+        "template": 0
+      }
+    ],
+    "ow.model-settings.v1.physics.get-file-path": [
+      {
+        "versions": "5.0.00-5.1.03",
+        "template": 1
+      }
+    ],
+    "ow.model-settings.v2.physics.apply": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "ow.model-settings.v2.physics.class": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "ow.model-settings.v2.physics.get-fps": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ]
+  },
+  "envelopes": [
+    {
+      "versions": "5.0.00-5.3.05",
+      "value": {
+        "cubismVersion": "${version}",
+        "format": "turboism.mapping.pack",
+        "schemaVersion": 1,
+        "source": "derived-from-verified-record",
+        "status": "DRAFT"
+      }
+    }
+  ]
+}

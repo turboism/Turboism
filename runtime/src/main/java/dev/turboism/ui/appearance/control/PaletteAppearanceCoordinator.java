@@ -1,6 +1,12 @@
 package dev.turboism.ui.appearance.control;
 
+import dev.turboism.core.event.PluginEventOwnerKey;
+import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.internal.Requirements;
+import dev.turboism.sdk.cubism.ProjectFileOperationResult;
+import dev.turboism.sdk.cubism.ProjectFileOperationType;
+import dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent;
+import dev.turboism.sdk.event.EventPriority;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.appearance.PaletteEntryState;
 import dev.turboism.sdk.ui.appearance.UiColor;
@@ -85,10 +91,40 @@ public final class PaletteAppearanceCoordinator implements AutoCloseable {
     private volatile java.util.function.Supplier<Iterable<?>> parameterRowSource = java.util.List::of;
     private final AtomicBoolean changeNotificationPending = new AtomicBoolean();
     private long sequence;
+    private Registration projectFileSubscription;
     private volatile boolean closed;
 
     private volatile java.util.function.BiFunction<Object, Boolean, ParameterEditorControls> parameterEditors =
             (row, secondary) -> null;
+
+    /**
+     * Attaches to the session event broker so closed documents release their palette appearance
+     * overrides synchronously.
+     *
+     * @param broker session event broker
+     */
+    public void attachEventBroker(final RuntimeEventBroker broker) {
+        Objects.requireNonNull(broker, "broker");
+        final PluginEventOwnerKey owner = broker.pluginOwner("turboism.runtime.palette-appearance");
+        final Registration previous;
+        synchronized (monitor) {
+            if (closed) return;
+            previous = projectFileSubscription;
+            projectFileSubscription = broker.subscribeInternal(
+                    owner, ProjectFileLifecycleEvent.After.class, EventPriority.HIGHEST, this::onProjectFileAfter);
+        }
+        if (previous != null) {
+            previous.close();
+        }
+    }
+
+    private void onProjectFileAfter(final ProjectFileLifecycleEvent.After event) {
+        final ProjectFileOperationResult result = event.result();
+        if (!result.succeeded() || result.request().operation() != ProjectFileOperationType.CLOSE) {
+            return;
+        }
+        result.content().ifPresent(content -> removeContent(content.contentId()));
+    }
 
     /** Installs the exact verified editor source for the current host session. */
     public void bindParameterEditorSource(
@@ -414,17 +450,23 @@ public final class PaletteAppearanceCoordinator implements AutoCloseable {
     @Override
     public void close() {
         boolean changed;
+        final Registration subscription;
         synchronized (monitor) {
             if (closed) return;
             changed =
                     hostGeneration != 0 || currentScope != null || !overrides.isEmpty() || !parameterControls.isEmpty();
             closed = true;
+            subscription = projectFileSubscription;
+            projectFileSubscription = null;
             hostGeneration = 0;
             clearParameterRowSource();
             overrides.clear();
             overridesByObject.clear();
             clearParameterControlsLocked();
             currentScope = null;
+        }
+        if (subscription != null) {
+            subscription.close();
         }
         changeNotificationPending.set(false);
         if (changed) notifyChange();

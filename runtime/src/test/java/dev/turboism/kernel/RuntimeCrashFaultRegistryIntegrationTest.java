@@ -180,9 +180,14 @@ final class RuntimeCrashFaultRegistryIntegrationTest {
                     }
                 }
             });
+            final CountDownLatch allAfterUnloaded = new CountDownLatch(3);
             broker.subscribe(observer, PluginLifecycleEvent.After.class, after -> {
                 if (after.verdict().phase() == PluginLifecycleEvent.Phase.UNLOAD) {
                     afterVerdicts.add(after);
+                    final String id = after.verdict().pluginId();
+                    if (pluginA.equals(id) || pluginB.equals(id) || pluginC.equals(id)) {
+                        allAfterUnloaded.countDown();
+                    }
                 }
             });
 
@@ -197,6 +202,9 @@ final class RuntimeCrashFaultRegistryIntegrationTest {
             assertTrue(
                     allCrashedUnloaded.await(15, TimeUnit.SECONDS),
                     "Plugin A and its transitive required dependents B and C must all be unloaded");
+            assertTrue(
+                    allAfterUnloaded.await(15, TimeUnit.SECONDS),
+                    "PluginLifecycleEvent.After must settle for all three crashed plugins");
             assertFalse(coordinator.isLoaded(pluginA), "Crashed plugin A must be unloaded");
             assertFalse(coordinator.isLoaded(pluginB), "Required dependent B must be cascade-unloaded");
             assertFalse(coordinator.isLoaded(pluginC), "Transitive required dependent C must be cascade-unloaded");

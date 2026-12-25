@@ -28,6 +28,7 @@ class CompleteCubismModelReadApiContractTest {
                 "bakePhysics",
                 "bakePhysicsAsync",
                 "canvas",
+                "clearHostConflictPolygons",
                 "currentModelInstance",
                 "defaultKeyformLocked",
                 "deformers",
@@ -38,6 +39,7 @@ class CompleteCubismModelReadApiContractTest {
                 "exportMoc",
                 "exportPoseJson",
                 "glues",
+                "hostConflictPolygonHighlight",
                 "hostConflictPolygons",
                 "id",
                 "mocInfo",
@@ -67,6 +69,7 @@ class CompleteCubismModelReadApiContractTest {
                 "rotationDeformers",
                 "setDefaultKeyformLocked",
                 "setEditLevel",
+                "setHostConflictPolygonHighlight",
                 "setName",
                 "setTargetVersion",
                 "shiftDrawOrders",
@@ -75,6 +78,7 @@ class CompleteCubismModelReadApiContractTest {
                 "targetVersion",
                 "textures",
                 "update",
+                "updateHostConflictPolygons",
                 "warpDeformers");
         assertMethods(
                 CubismRenderedPixels.class, "argb", "argbAt", "equals", "hashCode", "height", "toString", "width");

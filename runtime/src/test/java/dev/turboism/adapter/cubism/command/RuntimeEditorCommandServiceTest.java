@@ -508,7 +508,7 @@ class RuntimeEditorCommandServiceTest {
             final RuntimeEventBroker.Owner owner = broker.admit("command.lifecycle.success");
             final List<String> phases = new CopyOnWriteArrayList<>();
             final List<CubismOperationEvent> payloads = new CopyOnWriteArrayList<>();
-            final CountDownLatch delivered = new CountDownLatch(33);
+            final java.util.concurrent.Semaphore delivered = new java.util.concurrent.Semaphore(0);
             broker.subscribe(owner.key(), CubismOperationLifecycleEvent.class, event -> {
                 payloads.add(event.operation());
                 if (event instanceof CubismOperationLifecycleEvent.Before) {
@@ -521,7 +521,7 @@ class RuntimeEditorCommandServiceTest {
                     phases.add("AFTER:" + event.operation().operation() + ":" + after.confirmed() + ":"
                             + event.operation().subjectId().orElse(""));
                 }
-                delivered.countDown();
+                delivered.release();
             });
             owner.activate();
 
@@ -536,9 +536,12 @@ class RuntimeEditorCommandServiceTest {
                     () -> true,
                     coordinator);
 
+            // Before runs synchronously on the caller thread while On/After drain asynchronously,
+            // so settle each command's 3-phase deliveries before starting the next command.
             assertEquals(
                     EditorCommandResult.Status.EXECUTED,
                     service.execute(EditorCommand.RELOAD_MODEL).status());
+            assertTrue(delivered.tryAcquire(3, 5, TimeUnit.SECONDS));
             assertEquals(
                     EditorCommandResult.Status.EXECUTED,
                     service.execute(new EditorFileCommandRequest(
@@ -546,6 +549,7 @@ class RuntimeEditorCommandServiceTest {
                                     handle(UserFileMode.WRITE, "out.cmo3", false),
                                     EditorOverwritePolicy.REPLACE_EXISTING))
                             .status());
+            assertTrue(delivered.tryAcquire(3, 5, TimeUnit.SECONDS));
             assertEquals(
                     EditorCommandResult.Status.EXECUTED,
                     service.execute(new EditorFileCommandRequest(
@@ -560,6 +564,7 @@ class RuntimeEditorCommandServiceTest {
                                     handle(UserFileMode.READ, "art.PSD", false),
                                     EditorOverwritePolicy.REJECT_EXISTING))
                             .status());
+            assertTrue(delivered.tryAcquire(3, 5, TimeUnit.SECONDS));
             assertEquals(
                     EditorCommandResult.Status.EXECUTED,
                     service.execute(new EditorFileCommandRequest(
@@ -567,6 +572,7 @@ class RuntimeEditorCommandServiceTest {
                                     handle(UserFileMode.READ, "scene.can3", false),
                                     EditorOverwritePolicy.REJECT_EXISTING))
                             .status());
+            assertTrue(delivered.tryAcquire(3, 5, TimeUnit.SECONDS));
             assertEquals(
                     EditorCommandResult.Status.EXECUTED,
                     service.execute(new EditorFileCommandRequest(
@@ -574,6 +580,7 @@ class RuntimeEditorCommandServiceTest {
                                     handle(UserFileMode.READ, "tpl.cmo3", false),
                                     EditorOverwritePolicy.REJECT_EXISTING))
                             .status());
+            assertTrue(delivered.tryAcquire(3, 5, TimeUnit.SECONDS));
             assertEquals(
                     EditorCommandResult.Status.EXECUTED,
                     service.execute(new EditorFileCommandRequest(
@@ -581,6 +588,7 @@ class RuntimeEditorCommandServiceTest {
                                     handle(UserFileMode.WRITE, "bundle", true),
                                     EditorOverwritePolicy.REPLACE_EXISTING))
                             .status());
+            assertTrue(delivered.tryAcquire(3, 5, TimeUnit.SECONDS));
             assertEquals(
                     EditorCommandResult.Status.EXECUTED,
                     service.execute(new EditorFileCommandRequest(
@@ -588,6 +596,7 @@ class RuntimeEditorCommandServiceTest {
                                     handle(UserFileMode.WRITE, "tpl.cmo3", false),
                                     EditorOverwritePolicy.REPLACE_EXISTING))
                             .status());
+            assertTrue(delivered.tryAcquire(3, 5, TimeUnit.SECONDS));
             assertEquals(
                     EditorCommandResult.Status.EXECUTED,
                     service.execute(new EditorFileCommandRequest(
@@ -595,6 +604,7 @@ class RuntimeEditorCommandServiceTest {
                                     handle(UserFileMode.WRITE, "m.motion3.json", false),
                                     EditorOverwritePolicy.REPLACE_EXISTING))
                             .status());
+            assertTrue(delivered.tryAcquire(3, 5, TimeUnit.SECONDS));
             assertEquals(
                     EditorCommandResult.Status.EXECUTED,
                     service.execute(new EditorFileCommandRequest(
@@ -602,6 +612,7 @@ class RuntimeEditorCommandServiceTest {
                                     handle(UserFileMode.WRITE, "p.physics3.json", false),
                                     EditorOverwritePolicy.REPLACE_EXISTING))
                             .status());
+            assertTrue(delivered.tryAcquire(3, 5, TimeUnit.SECONDS));
             assertEquals(
                     EditorCommandResult.Status.EXECUTED,
                     service.execute(new EditorFileCommandRequest(
@@ -609,6 +620,7 @@ class RuntimeEditorCommandServiceTest {
                                     handle(UserFileMode.READ, "params.csv", false),
                                     EditorOverwritePolicy.REJECT_EXISTING))
                             .status());
+            assertTrue(delivered.tryAcquire(3, 5, TimeUnit.SECONDS));
             assertEquals(
                     EditorCommandResult.Status.EXECUTED,
                     service.execute(new EditorFileCommandRequest(
@@ -616,8 +628,7 @@ class RuntimeEditorCommandServiceTest {
                                     handle(UserFileMode.WRITE, "params.csv", false),
                                     EditorOverwritePolicy.REPLACE_EXISTING))
                             .status());
-
-            assertTrue(delivered.await(5, TimeUnit.SECONDS));
+            assertTrue(delivered.tryAcquire(3, 5, TimeUnit.SECONDS));
             assertEquals(
                     List.of(
                             "BEFORE:RELOAD_DOCUMENT:reload.model",
@@ -681,7 +692,7 @@ class RuntimeEditorCommandServiceTest {
                     EditorCommandResult.Status.INVALID_STATE,
                     EditorCommandResult.Status.UNAVAILABLE,
                     EditorCommandResult.Status.UNSUPPORTED_VERSION);
-            final CountDownLatch delivered = new CountDownLatch(failureStatuses.size() * 2 + 2);
+            final java.util.concurrent.Semaphore delivered = new java.util.concurrent.Semaphore(0);
             broker.subscribe(owner.key(), CubismOperationLifecycleEvent.class, event -> {
                 if (event instanceof CubismOperationLifecycleEvent.Before) {
                     phases.add("BEFORE:" + event.operation().operation());
@@ -690,7 +701,7 @@ class RuntimeEditorCommandServiceTest {
                 } else if (event instanceof CubismOperationLifecycleEvent.After after) {
                     phases.add("AFTER:" + event.operation().operation() + ":" + after.confirmed());
                 }
-                delivered.countDown();
+                delivered.release();
             });
             owner.activate();
 
@@ -728,6 +739,7 @@ class RuntimeEditorCommandServiceTest {
                                         handle(UserFileMode.WRITE, "out.cmo3", false),
                                         EditorOverwritePolicy.REPLACE_EXISTING))
                                 .status());
+                assertTrue(delivered.tryAcquire(2, 5, TimeUnit.SECONDS));
             }
 
             // Resolver rejection also emits Before + After(false) without On.
@@ -742,7 +754,7 @@ class RuntimeEditorCommandServiceTest {
                                     EditorOverwritePolicy.REPLACE_EXISTING))
                             .status());
 
-            assertTrue(delivered.await(5, TimeUnit.SECONDS));
+            assertTrue(delivered.tryAcquire(2, 5, TimeUnit.SECONDS));
             assertEquals(
                     List.of(
                             "BEFORE:SAVE_DOCUMENT_AS",

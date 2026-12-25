@@ -1,0 +1,77 @@
+{
+  "format": "turboism.host-table/v2",
+  "schemaVersion": 2,
+  "default": [ "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/application/m$j", "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/application/userData/OWUserDataEntry", "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/b/d/a", "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/OWData_Project", "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/userData/OWWidget_UserData" ],
+  "overrides": {
+    "5.0.00..5.1.03": [ "com/live2d/cubism/doc/model/exporter/CUserDataJsonParser$b", "com/live2d/cubism/doc/model/exporter/CUserDataJsonParser$c", "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/b/g", "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/OWData_Project", "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/userData/OWData_UserData", "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/userData/OWWidget_UserData" ],
+    "5.2.00..5.2.02": [ "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/application/l$j", "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/application/userData/OWUserDataEntry", "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/b/d/a", "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/OWData_Project", "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/userData/OWWidget_UserData" ]
+  },
+  "values": {
+    "default": {
+      "generation": "v2",
+      "projectClass": "com.live2d.cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.OWData_Project",
+      "projectAppProjectGetter": "getOwProject",
+      "projectDirtySetter": "setDirty",
+      "appProjectClass": "com.live2d.cubism.doc.modeling.ui.viewerForOriginalWorkflow.application.m",
+      "appProjectUserDataHolderGetter": "g",
+      "appProjectImportUserDataMethod": "b",
+      "appProjectUnloadUserDataMethod": "q",
+      "userDataHolderClass": "com.live2d.cubism.doc.modeling.ui.viewerForOriginalWorkflow.application.m$j",
+      "userDataHolderEntryGetter": "b",
+      "userDataEntryClass": "com.live2d.cubism.doc.modeling.ui.viewerForOriginalWorkflow.application.userData.OWUserDataEntry",
+      "userDataEntryFileGetter": "getFile",
+      "userDataEntryListGetter": "getUserDataList",
+      "userDataItemClass": "com.live2d.cubism.doc.modeling.ui.viewerForOriginalWorkflow.b.d.a",
+      "userDataItemTargetTypeGetter": "a",
+      "userDataItemTargetIdGetter": "b",
+      "userDataItemValueGetter": "c",
+      "userDataWidgetClass": "com.live2d.cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.userData.OWWidget_UserData"
+    },
+    "overrides": {
+      "5.0.00..5.1.03": {
+        "generation": "v1",
+        "projectAppProjectGetter": null,
+        "appProjectClass": null,
+        "appProjectUserDataHolderGetter": null,
+        "appProjectImportUserDataMethod": null,
+        "appProjectUnloadUserDataMethod": null,
+        "userDataHolderClass": null,
+        "userDataHolderEntryGetter": null,
+        "userDataEntryClass": null,
+        "userDataEntryFileGetter": null,
+        "userDataEntryListGetter": null,
+        "userDataItemClass": null,
+        "userDataItemTargetTypeGetter": null,
+        "userDataItemTargetIdGetter": null,
+        "userDataItemValueGetter": null,
+        "v1ProjectUserDataGetter": "getUserData",
+        "v1ProjectUserDataSetter": "setUserData",
+        "v1UserDataClass": "com.live2d.cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.userData.OWData_UserData",
+        "v1UserDataJsonGetter": "getUserDataJson",
+        "v1UserDataDeleteMethod": "delete",
+        "v1UserDataInitMethod": "init",
+        "v1UserDataJsonClass": "com.live2d.cubism.doc.modeling.ui.viewerForOriginalWorkflow.b.g",
+        "v1UserDataJsonCompanionField": "a",
+        "v1UserDataJsonLoadMethod": "a",
+        "v1UserDataJsonFileGetter": "b",
+        "v1UserDataJsonParsedGetter": "a",
+        "v1UserDataParsedListField": "c",
+        "v1UserDataItemTargetField": "a",
+        "v1UserDataItemIdField": "b",
+        "v1UserDataItemValueField": "c"
+      },
+      "5.2.00..5.2.02": {
+        "appProjectClass": "com.live2d.cubism.doc.modeling.ui.viewerForOriginalWorkflow.application.l",
+        "appProjectUserDataHolderGetter": "f",
+        "appProjectImportUserDataMethod": "c",
+        "appProjectUnloadUserDataMethod": "p",
+        "userDataHolderClass": "com.live2d.cubism.doc.modeling.ui.viewerForOriginalWorkflow.application.l$j"
+      },
+      "5.2.03..5.3.03": {
+        "appProjectUserDataHolderGetter": "f",
+        "appProjectImportUserDataMethod": "c",
+        "appProjectUnloadUserDataMethod": "p"
+      }
+    }
+  }
+}
