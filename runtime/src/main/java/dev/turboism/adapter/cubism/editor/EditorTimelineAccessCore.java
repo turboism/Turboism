@@ -6,6 +6,7 @@ import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorAnimationSceneOperationSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorAnimationTimelineEditSelectorContract;
 import dev.turboism.sdk.cubism.model.AnimationCurveType;
+import dev.turboism.sdk.cubism.model.Point2;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -108,6 +109,24 @@ final class EditorTimelineAccessCore {
                 EditorAnimationSceneOperationSelectorContract.SCENE_EDIT_REQUIRED_ALIASES)) {
             throw new UnsupportedOperationException(
                     "Animation scene management is unavailable without exact verified host evidence.");
+        }
+    }
+
+    boolean loopMotionEditAssistAuthorized() {
+        return resolver.authorizesFeature(
+                        EditorAnimationSceneOperationSelectorContract.ADAPTER_SLICE_ID,
+                        EditorAnimationSceneOperationSelectorContract.SCENE_EDIT_CAPABILITY_ID,
+                        EditorAnimationSceneOperationSelectorContract.SCENE_EDIT_REQUIRED_ALIASES)
+                && resolver.authorizesFeature(
+                        EditorAnimationSceneOperationSelectorContract.ADAPTER_SLICE_ID,
+                        EditorAnimationSceneOperationSelectorContract.SCENE_EDIT_CAPABILITY_ID,
+                        EditorAnimationSceneOperationSelectorContract.LOOP_MOTION_EDIT_ASSIST_EXTENSION_ALIASES);
+    }
+
+    void requireLoopMotionEditAssistAuthorization() {
+        if (!loopMotionEditAssistAuthorized()) {
+            throw new UnsupportedOperationException(
+                    "Animation scene loop motion edit assist is unavailable on this Cubism Editor host.");
         }
     }
 
@@ -425,6 +444,18 @@ final class EditorTimelineAccessCore {
             return number.doubleValue();
         }
         throw unavailable("Editor animation keyframe value is invalid.");
+    }
+
+    Point2 point2Value(final Object rawVector, final String label) {
+        requireInstance("cubism.editor-model.vector2.class", rawVector, label + " is invalid.");
+        final float x = floatValue(resolver.invoke("cubism.editor-model.vector2.x", rawVector), label + " X");
+        final float y = floatValue(resolver.invoke("cubism.editor-model.vector2.y", rawVector), label + " Y");
+        return new Point2(x, y);
+    }
+
+    Object vector2(final Point2 point) {
+        Objects.requireNonNull(point, "point");
+        return resolver.construct("cubism.editor-model.vector2.create", point.x(), point.y());
     }
 
     float[] pointValueOf(final Object attribute, final int frame) {
