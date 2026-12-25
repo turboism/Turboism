@@ -1,7 +1,10 @@
 package dev.turboism.exportsettings;
 
+import dev.turboism.adapter.cubism.optimization.modelopen.FastPngDecoder;
 import dev.turboism.core.io.Sha256;
 import java.awt.image.BufferedImage;
+import java.awt.image.DataBufferInt;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -83,7 +86,6 @@ public final class ProtectedExportWatermark {
     private static final int AXIS_Y = 1;
     private static final int FLOATS_PER_VERTEX = 2;
     private static final String TAG_DOMAIN = "turboism-watermark-v1:";
-    private static final String PNG_FORMAT = "png";
 
     private ProtectedExportWatermark() {}
 
@@ -369,20 +371,16 @@ public final class ProtectedExportWatermark {
     public static TextureEmbedStats embedInPng(final Path pngPath, final byte[] frame) throws IOException {
         Objects.requireNonNull(pngPath, "pngPath");
         requireFrame(frame);
-        final BufferedImage source = ImageIO.read(pngPath.toFile());
-        if (source == null || source.getWidth() <= 0 || source.getHeight() <= 0) {
+        final DecodedPng decoded = decodePngArgb(pngPath);
+        if (decoded == null) {
             return new TextureEmbedStats(0, 0, 0);
         }
-        final int w = source.getWidth();
-        final int h = source.getHeight();
-        final int[] pixels = source.getRGB(0, 0, w, h, null, 0, w);
+        final int w = decoded.width();
+        final int h = decoded.height();
+        final int[] pixels = decoded.pixels();
         final TextureEmbedStats stats = embedInPixels(pixels, w, h, frame);
         if (stats.modifiedPixels() > 0) {
-            final BufferedImage out = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
-            out.setRGB(0, 0, w, h, pixels, 0, w);
-            if (!ImageIO.write(out, PNG_FORMAT, pngPath.toFile())) {
-                throw new IOException("failed to write watermarked png: " + pngPath);
-            }
+            ProtectedExportTextureEncoder.FAST_PNG_WRITER.write(pngPath, w, h, pixels);
         }
         return stats;
     }
@@ -393,13 +391,13 @@ public final class ProtectedExportWatermark {
         if (!Files.isRegularFile(pngPath)) {
             return notDetected("file-missing");
         }
-        final BufferedImage image = ImageIO.read(pngPath.toFile());
-        if (image == null || image.getWidth() <= 0 || image.getHeight() <= 0) {
+        final DecodedPng decoded = decodePngArgb(pngPath);
+        if (decoded == null) {
             return notDetected("invalid-png");
         }
-        final int w = image.getWidth();
-        final int h = image.getHeight();
-        final int[] pixels = image.getRGB(0, 0, w, h, null, 0, w);
+        final int w = decoded.width();
+        final int h = decoded.height();
+        final int[] pixels = decoded.pixels();
         final int[] votesZero = new int[FRAME_BITS];
         final int[] votesOne = new int[FRAME_BITS];
 
@@ -420,6 +418,26 @@ public final class ProtectedExportWatermark {
             }
         }
         return decodeVotes(votesZero, votesOne);
+    }
+
+    private record DecodedPng(int width, int height, int[] pixels) {}
+
+    private static DecodedPng decodePngArgb(final Path pngPath) throws IOException {
+        final byte[] rawBytes = Files.readAllBytes(pngPath);
+        final BufferedImage fastDecoded = FastPngDecoder.tryDecodeToIntArgb(rawBytes);
+        if (fastDecoded != null
+                && fastDecoded.getWidth() > 0
+                && fastDecoded.getHeight() > 0
+                && fastDecoded.getRaster().getDataBuffer() instanceof DataBufferInt dataBuffer) {
+            return new DecodedPng(fastDecoded.getWidth(), fastDecoded.getHeight(), dataBuffer.getData());
+        }
+        final BufferedImage source = ImageIO.read(new ByteArrayInputStream(rawBytes));
+        if (source == null || source.getWidth() <= 0 || source.getHeight() <= 0) {
+            return null;
+        }
+        final int w = source.getWidth();
+        final int h = source.getHeight();
+        return new DecodedPng(w, h, source.getRGB(0, 0, w, h, null, 0, w));
     }
 
     private static ExtractionResult decodeVotes(final int[] votesZero, final int[] votesOne) {
