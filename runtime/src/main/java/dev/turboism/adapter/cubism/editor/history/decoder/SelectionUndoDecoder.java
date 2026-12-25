@@ -24,6 +24,11 @@ final class SelectionUndoDecoder implements NativeHistoryDecoder {
     private static final String PROPERTY_SELECTION = "selection";
     private static final String DEGRADATION_SELECTION_STATE_UNAVAILABLE = "history.detail.selection-state-unavailable";
 
+    void registerExactRoutes(final NativeHistoryDecoderRegistry.ExactRouteRegistrar registrar) {
+        registrar.register(
+                SELECTION_CLASS_ALIAS, EditorHistorySemanticSelectorContract.SELECTION_REQUIRED_ALIASES, this);
+    }
+
     boolean supports(final VerifiedMemberResolver resolver, final Object entry) {
         return NativeHistoryDecoderRegistry.authorized(
                         resolver, EditorHistorySemanticSelectorContract.SELECTION_REQUIRED_ALIASES)

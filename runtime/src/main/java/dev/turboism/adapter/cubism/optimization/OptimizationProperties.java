@@ -39,6 +39,12 @@ public final class OptimizationProperties {
     /** Slot observing an existing real GL error result in upload elision. */
     public static final String UPLOAD_ELISION_ERROR_PROPERTY = "turboism.upload-elision.error";
 
+    /** Published {@code Predicate<Object>} slot entering a render sort-batch camera scope. */
+    public static final String SORT_BATCH_BEGIN_PROPERTY = "turboism.matrix-scratch.sort-batch-begin";
+
+    /** Published {@code Runnable} slot exiting a render sort-batch camera scope. */
+    public static final String SORT_BATCH_END_PROPERTY = "turboism.matrix-scratch.sort-batch-end";
+
     /**
      * Sentinel return value telling the emitted deferred GL error checkpoint to run the real
      * {@code glGetError} inline. {@code glGetError} never returns a negative value.

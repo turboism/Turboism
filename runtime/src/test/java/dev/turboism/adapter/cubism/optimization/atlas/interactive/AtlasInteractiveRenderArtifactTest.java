@@ -1690,6 +1690,269 @@ public class AtlasInteractiveRenderArtifactTest {
         }
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void singleLayerActiveDragInvalidatesOnlyTargetLayerAndPreservesCleanNeighbors() throws Exception {
+        for (final Field field : AtlasInteractiveRenderBridge.class.getDeclaredFields()) {
+            assertFalse(
+                    "statsLock".equals(field.getName()),
+                    "AtlasInteractiveRenderBridge must use lock-free counters instead of statsLock");
+        }
+
+        final InMemoryDefiningLoader syntheticLoader =
+                new InMemoryDefiningLoader(getClass().getClassLoader(), buildSyntheticHostClasses(false));
+        final AtlasInteractiveRenderTarget target = syntheticTarget(false);
+
+        try (AtlasInteractiveRenderBridge bridge = new AtlasInteractiveRenderBridge(syntheticLoader, target)) {
+            bridge.install();
+            final Predicate<Object[]> overlaySlot = (Predicate<Object[]>)
+                    System.getProperties().get(AtlasInteractiveRenderBridge.OVERLAY_RENDER_PROPERTY);
+            final Predicate<Object> enterDragSlot = (Predicate<Object>)
+                    System.getProperties().get(AtlasInteractiveRenderBridge.ENTER_DRAG_SYNC_PROPERTY);
+            final Predicate<Object> exitDragSlot = (Predicate<Object>)
+                    System.getProperties().get(AtlasInteractiveRenderBridge.EXIT_DRAG_SYNC_PROPERTY);
+            final Predicate<Object> geometryDirtySlot = (Predicate<Object>)
+                    System.getProperties().get(AtlasInteractiveRenderBridge.GEOMETRY_DIRTY_PROPERTY);
+
+            final Class<?> editLayerClass = Class.forName(
+                    AtlasInteractiveRenderTarget.EDIT_LAYER_OWNER.replace('/', '.'), true, syntheticLoader);
+            final Class<?> eventClass = Class.forName(
+                    AtlasInteractiveRenderTarget.LAYER_UPDATE_EVENT_OWNER.replace('/', '.'), true, syntheticLoader);
+            final Object dragEvent = eventClass.getDeclaredConstructor().newInstance();
+            setField(dragEvent, AtlasInteractiveRenderTarget.EVENT_DRAGGING_FIELD, true);
+
+            final Object draggedLayer = editLayerClass.getDeclaredConstructor().newInstance();
+            final Path2D.Float draggedPath = buildRectPath(10.0f, 10.0f, 30.0f, 30.0f);
+            final AtomicInteger draggedPathCalls = new AtomicInteger();
+            setField(
+                    draggedLayer,
+                    AtlasInteractiveRenderTarget.DRAW_DATA_SHAPES_FIELD,
+                    new ArrayList<>(List.of(new CountingShape(draggedPath, draggedPathCalls))));
+
+            final int neighborCount = 4;
+            final Object[] neighbors = new Object[neighborCount];
+            final AtomicInteger[] neighborPathCalls = new AtomicInteger[neighborCount];
+            for (int i = 0; i < neighborCount; i++) {
+                neighbors[i] = editLayerClass.getDeclaredConstructor().newInstance();
+                neighborPathCalls[i] = new AtomicInteger();
+                final Path2D.Float p = buildRectPath(60.0f + i * 35.0f, 10.0f, 25.0f, 25.0f);
+                setField(
+                        neighbors[i],
+                        AtlasInteractiveRenderTarget.DRAW_DATA_SHAPES_FIELD,
+                        new ArrayList<>(List.of(new CountingShape(p, neighborPathCalls[i]))));
+            }
+
+            final AffineTransform identity = new AffineTransform();
+            // Warm up all layers on frame 1.
+            renderSyntheticOverlay(overlaySlot, draggedLayer, identity);
+            for (int i = 0; i < neighborCount; i++) {
+                renderSyntheticOverlay(overlaySlot, neighbors[i], identity);
+            }
+            assertEquals(1 + neighborCount, bridge.snapshot().get("overlaySpriteBuilds"));
+            final int[] neighborCallsAfterWarmup = new int[neighborCount];
+            for (int i = 0; i < neighborCount; i++) {
+                neighborCallsAfterWarmup[i] = neighborPathCalls[i].get();
+            }
+
+            // Active drag updates only draggedLayer and fires targeted GEOMETRY_DIRTY_PROPERTY.
+            final long epochBeforeDrag = bridge.spriteCache().geometryEpochForTest();
+            assertTrue(enterDragSlot.test(dragEvent));
+            draggedPath.reset();
+            draggedPath.moveTo(10.0f, 120.0f);
+            draggedPath.lineTo(40.0f, 120.0f);
+            draggedPath.lineTo(40.0f, 150.0f);
+            draggedPath.lineTo(10.0f, 150.0f);
+            draggedPath.closePath();
+            assertTrue(geometryDirtySlot.test(draggedLayer));
+            assertTrue(exitDragSlot.test(new Object()));
+
+            assertEquals(
+                    epochBeforeDrag,
+                    bridge.spriteCache().geometryEpochForTest(),
+                    "active drag must not globally advance geometryEpoch");
+
+            final BufferedImage updatedDragged = renderSyntheticOverlay(overlaySlot, draggedLayer, identity);
+            for (int i = 0; i < neighborCount; i++) {
+                renderSyntheticOverlay(overlaySlot, neighbors[i], identity);
+                assertEquals(
+                        neighborCallsAfterWarmup[i],
+                        neighborPathCalls[i].get(),
+                        "unchanged neighbor layer must not invoke PathIterator during single-layer drag");
+            }
+
+            assertEquals(0, updatedDragged.getRGB(25, 25) >>> 24, "old dragged geometry must not remain");
+            assertTrue((updatedDragged.getRGB(25, 135) >>> 24) > 0, "new dragged geometry must render");
+            assertEquals(
+                    1L,
+                    bridge.snapshot().get("overlayDirtyRevalidations"),
+                    "only the single dragged layer should revalidate");
+            assertEquals(
+                    (long) neighborCount,
+                    bridge.snapshot().get("overlayFingerprintSkips"),
+                    "all unchanged neighbor layers must skip fingerprinting");
+            assertEquals(
+                    (long) neighborCount,
+                    bridge.snapshot().get("overlaySpriteHits"),
+                    "all unchanged neighbor layers must hit cached sprites");
+
+            // Fallback: passing null or non-EditLayer to GEOMETRY_DIRTY_PROPERTY advances global epoch.
+            assertTrue(geometryDirtySlot.test(null));
+            assertEquals(epochBeforeDrag + 1L, bridge.spriteCache().geometryEpochForTest());
+            assertTrue(geometryDirtySlot.test(new Object()));
+            assertEquals(epochBeforeDrag + 2L, bridge.spriteCache().geometryEpochForTest());
+            assertEquals(0L, bridge.snapshot().get("failures"));
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void dirtyOffscreenLayerDefersFingerprintUntilEnteringViewport() throws Exception {
+        final InMemoryDefiningLoader syntheticLoader =
+                new InMemoryDefiningLoader(getClass().getClassLoader(), buildSyntheticHostClasses(false));
+        final AtlasInteractiveRenderTarget target = syntheticTarget(false);
+
+        try (AtlasInteractiveRenderBridge bridge = new AtlasInteractiveRenderBridge(syntheticLoader, target)) {
+            bridge.install();
+            final Predicate<Object[]> overlaySlot = (Predicate<Object[]>)
+                    System.getProperties().get(AtlasInteractiveRenderBridge.OVERLAY_RENDER_PROPERTY);
+            final Predicate<Object> geometryDirtySlot = (Predicate<Object>)
+                    System.getProperties().get(AtlasInteractiveRenderBridge.GEOMETRY_DIRTY_PROPERTY);
+
+            final Class<?> editLayerClass = Class.forName(
+                    AtlasInteractiveRenderTarget.EDIT_LAYER_OWNER.replace('/', '.'), true, syntheticLoader);
+            final Object layer = editLayerClass.getDeclaredConstructor().newInstance();
+            final Path2D.Float path = buildRectPath(OFFSCREEN_SHIFT_X, OFFSCREEN_SHIFT_Y, 40.0f, 40.0f);
+            final AtomicInteger pathCalls = new AtomicInteger();
+            setField(
+                    layer,
+                    AtlasInteractiveRenderTarget.DRAW_DATA_SHAPES_FIELD,
+                    new ArrayList<>(List.of(new CountingShape(path, pathCalls))));
+
+            final AffineTransform identity = new AffineTransform();
+            // Cold offscreen compile once.
+            renderSyntheticOverlay(overlaySlot, layer, identity);
+            assertEquals(1, pathCalls.get());
+            assertEquals(1L, bridge.snapshot().get("overlayFrustumCulled"));
+            assertEquals(0L, bridge.snapshot().get("overlayDirtyRevalidations"));
+
+            // Mutate while remaining offscreen and mark dirty.
+            path.reset();
+            path.moveTo(OFFSCREEN_SHIFT_X + 100.0f, OFFSCREEN_SHIFT_Y + 100.0f);
+            path.lineTo(OFFSCREEN_SHIFT_X + 140.0f, OFFSCREEN_SHIFT_Y + 100.0f);
+            path.lineTo(OFFSCREEN_SHIFT_X + 140.0f, OFFSCREEN_SHIFT_Y + 140.0f);
+            path.lineTo(OFFSCREEN_SHIFT_X + 100.0f, OFFSCREEN_SHIFT_Y + 140.0f);
+            path.closePath();
+            assertTrue(geometryDirtySlot.test(layer));
+
+            // Render while still offscreen: must frustum-cull without calling computeFingerprint() or PathIterator.
+            renderSyntheticOverlay(overlaySlot, layer, identity);
+            assertEquals(
+                    1,
+                    pathCalls.get(),
+                    "offscreen dirty layer must not invoke PathIterator/computeFingerprint while culled");
+            assertEquals(2L, bridge.snapshot().get("overlayFrustumCulled"));
+            assertEquals(0L, bridge.snapshot().get("overlayDirtyRevalidations"));
+
+            // Pan viewport so the mutated offscreen layer enters view: must immediately revalidate and render.
+            final AffineTransform panIntoView =
+                    AffineTransform.getTranslateInstance(-(OFFSCREEN_SHIFT_X + 60.0d), -(OFFSCREEN_SHIFT_Y + 60.0d));
+            final BufferedImage enteredView = renderSyntheticOverlay(overlaySlot, layer, panIntoView);
+            assertTrue(
+                    (enteredView.getRGB(60, 60) >>> 24) > 0,
+                    "deferred dirty layer must immediately recompile and render upon entering viewport");
+            assertEquals(1L, bridge.snapshot().get("overlayDirtyRevalidations"));
+            assertEquals(1L, bridge.snapshot().get("overlaySpriteBuilds"));
+            assertEquals(0L, bridge.snapshot().get("failures"));
+        }
+    }
+
+    @Test
+    void perOverlayEvictionRemovesOnlyTargetSpritesAndPreservesOtherOverlays() {
+        final AtlasInteractiveRenderSpriteCache cache = new AtlasInteractiveRenderSpriteCache();
+        final AtlasInteractiveRenderSpriteCache.RenderMetrics metrics =
+                new AtlasInteractiveRenderSpriteCache.RenderMetrics();
+        final Color fill = new Color(FILL_ARGB, true);
+        final Color stroke = new Color(STROKE_ARGB, true);
+        final AffineTransform tx1 = new AffineTransform();
+        final AffineTransform tx2 = AffineTransform.getScaleInstance(1.25d, 1.25d);
+
+        final ArrayList<Path2D> shapesA = new ArrayList<>(List.of(buildRectPath(10.0f, 10.0f, 40.0f, 40.0f)));
+        final ArrayList<Path2D> shapesB = new ArrayList<>(List.of(buildRectPath(80.0f, 10.0f, 50.0f, 50.0f)));
+
+        renderCacheOverlay(cache, shapesA, tx1, fill, stroke, metrics);
+        renderCacheOverlay(cache, shapesA, tx2, fill, stroke, metrics);
+        final long bytesA = cache.estimatedBytes();
+        renderCacheOverlay(cache, shapesB, tx1, fill, stroke, metrics);
+        renderCacheOverlay(cache, shapesB, tx2, fill, stroke, metrics);
+        final long bytesB = cache.estimatedBytes() - bytesA;
+        assertEquals(4, cache.cachedSpriteCount());
+
+        // Replace shapesA to trigger evictOverlaySprites(overlayA): both sprites of A evicted, B untouched.
+        shapesA.set(0, buildRectPath(15.0f, 15.0f, 40.0f, 40.0f));
+        renderCacheOverlay(cache, shapesA, tx1, fill, stroke, metrics);
+        assertEquals(3, cache.cachedSpriteCount());
+
+        // B's sprites must still be cache hits without rebuilding.
+        final long buildsBeforeB = metrics.spriteBuilds;
+        final long hitsBeforeB = metrics.spriteHits;
+        renderCacheOverlay(cache, shapesB, tx2, fill, stroke, metrics);
+        renderCacheOverlay(cache, shapesB, tx1, fill, stroke, metrics);
+        assertEquals(buildsBeforeB, metrics.spriteBuilds);
+        assertEquals(hitsBeforeB + 2L, metrics.spriteHits);
+
+        // Clearing shapesA must leave exactly B's two sprites and exact byte cost.
+        shapesA.clear();
+        renderRawCacheOverlay(cache, shapesA, tx1, fill, stroke, metrics, false);
+        assertEquals(2, cache.cachedSpriteCount());
+        assertEquals(bytesB, cache.estimatedBytes());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void paintPassEnableCacheClearsOnTrailingRepaintAndRespectsDynamicSwitch() throws Exception {
+        final InMemoryDefiningLoader syntheticLoader =
+                new InMemoryDefiningLoader(getClass().getClassLoader(), buildSyntheticHostClasses(false));
+        final AtlasInteractiveRenderTarget target = syntheticTarget(false);
+
+        try (AtlasInteractiveRenderBridge bridge = new AtlasInteractiveRenderBridge(syntheticLoader, target)) {
+            bridge.install();
+            final BiPredicate<Object, Object> clipBg = (BiPredicate<Object, Object>)
+                    System.getProperties().get(AtlasInteractiveRenderBridge.CLIP_BG_PROPERTY);
+            final Predicate<Object[]> overlaySlot = (Predicate<Object[]>)
+                    System.getProperties().get(AtlasInteractiveRenderBridge.OVERLAY_RENDER_PROPERTY);
+            final Predicate<Object> elideTrailing = (Predicate<Object>)
+                    System.getProperties().get(AtlasInteractiveRenderBridge.ELIDE_TRAILING_REPAINT_PROPERTY);
+
+            final Class<?> editLayerClass = Class.forName(
+                    AtlasInteractiveRenderTarget.EDIT_LAYER_OWNER.replace('/', '.'), true, syntheticLoader);
+            final Object editLayer = editLayerClass.getDeclaredConstructor().newInstance();
+            setField(editLayer, AtlasInteractiveRenderTarget.DRAW_DATA_SHAPES_FIELD, buildTriangleGridShapes());
+
+            final BufferedImage bgAtlas = new BufferedImage(CANVAS_WIDTH, CANVAS_HEIGHT, BufferedImage.TYPE_INT_ARGB);
+            final BufferedImage canvas = new BufferedImage(CANVAS_WIDTH, CANVAS_HEIGHT, BufferedImage.TYPE_INT_ARGB);
+            final Graphics2D g2d = canvas.createGraphics();
+            g2d.setClip(0, 0, 128, 128);
+            final AffineTransform identity = new AffineTransform();
+
+            final String prior = System.getProperty(AtlasInteractiveRenderTarget.ENABLE_PROPERTY);
+            try {
+                // Start paint pass with enabled=true via clipBackgroundDraw.
+                assertTrue(clipBg.test(g2d, bgAtlas));
+                assertTrue(
+                        overlaySlot.test(new Object[] {editLayer, g2d, new AffineTransform(identity), Boolean.FALSE}));
+
+                // End paint pass clears cached enable state so subsequent dynamic disable takes effect immediately.
+                assertTrue(elideTrailing.test(new JPanel()));
+                System.setProperty(AtlasInteractiveRenderTarget.ENABLE_PROPERTY, "false");
+                assertFalse(
+                        overlaySlot.test(new Object[] {editLayer, g2d, new AffineTransform(identity), Boolean.FALSE}));
+            } finally {
+                g2d.dispose();
+                restoreProperty(AtlasInteractiveRenderTarget.ENABLE_PROPERTY, prior);
+            }
+        }
+    }
+
     /** Opens an installed synthetic {@link AtlasInteractiveRenderBridge} for cross-package lifecycle tests. */
     @SuppressWarnings("unchecked")
     public static SyntheticBridgeSession openSyntheticBridge() throws Exception {

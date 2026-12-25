@@ -14,6 +14,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArraySet;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -98,9 +99,26 @@ public final class WarpDeformEditBridge implements AutoCloseable {
      */
     public WarpDeformEditBridge(final ClassLoader loader, final ProjectFileLifecycleCoordinator projectFileLifecycle)
             throws ReflectiveOperationException {
+        this(loader, projectFileLifecycle, () -> false);
+    }
+
+    /**
+     * Resolves all reviewed host members on {@code loader}, composes the three concern bridges,
+     * optionally binds document-close cache eviction, and wires topology-hook readiness.
+     *
+     * @param loader admitted Cubism host class loader
+     * @param projectFileLifecycle optional project-file lifecycle coordinator for document-close eviction
+     * @param topologyEpochGatingReady supplier reporting whether all topology mutation hooks are woven
+     * @throws ReflectiveOperationException when any required host class, field, or method is missing
+     */
+    public WarpDeformEditBridge(
+            final ClassLoader loader,
+            final ProjectFileLifecycleCoordinator projectFileLifecycle,
+            final BooleanSupplier topologyEpochGatingReady)
+            throws ReflectiveOperationException {
         Objects.requireNonNull(loader, "loader");
         final EditSubtreeHandles sharedHandles = EditSubtreeHandles.resolve(loader);
-        final EditSubtreeBridge subtree = new EditSubtreeBridge(loader, sharedHandles);
+        final EditSubtreeBridge subtree = new EditSubtreeBridge(loader, sharedHandles, topologyEpochGatingReady);
         try {
             this.subtreeBridge = subtree;
             this.overlayBridge = new EditOverlayBridge(
@@ -233,6 +251,10 @@ public final class WarpDeformEditBridge implements AutoCloseable {
 
     EditSubtreeBridge subtreeBridge() {
         return subtreeBridge;
+    }
+
+    void setTopologyEpochGatingReady(final boolean ready) {
+        subtreeBridge.setTopologyEpochGatingReady(ready);
     }
 
     EditOverlayBridge overlayBridge() {
