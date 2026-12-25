@@ -543,6 +543,8 @@ public final class NativeAnimationParameterBookmarkService implements AnimationP
                     },
                     () -> {
                         for (final Object[] entry : appendedByTarget) {
+                            // entry[2] holds the List<Object> this same pass appended, so the
+                            // erased Object element casts back to that exact host label list.
                             @SuppressWarnings("unchecked")
                             final List<Object> appended = (List<Object>) entry[2];
                             if (!labelObjects(carrierTrackSet, entry[1], entry[0])
@@ -1126,6 +1128,8 @@ public final class NativeAnimationParameterBookmarkService implements AnimationP
         throw new IllegalStateException("Cubism returned a non-numeric window coordinate: " + value);
     }
 
+    // A reflective host getter returns its collection erased; the reviewed member table pins
+    // what it holds, and the host instance is handed on unmodified rather than copied.
     @SuppressWarnings("unchecked")
     private static List<Object> list(final Object value) {
         return value instanceof List<?> list ? (List<Object>) list : List.of();
