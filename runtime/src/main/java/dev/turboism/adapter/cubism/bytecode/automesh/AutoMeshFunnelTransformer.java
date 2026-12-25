@@ -43,6 +43,9 @@ import org.objectweb.asm.Opcodes;
  */
 public final class AutoMeshFunnelTransformer implements ClassFileTransformer {
 
+    /** Reviewed bytecode contract covering the Auto-Mesh funnel and attach transformers. */
+    public static final String CONTRACT_ID = "auto-mesh-ingress";
+
     /**
      * One exact injection site: the funnel identity plus the owner, method name and descriptor
      * the guard protects.

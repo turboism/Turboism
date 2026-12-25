@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.textureatlas;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasItemLayoutPolicy;
@@ -431,5 +432,136 @@ class TextureAtlasPolygonPlanValidatorTest {
                 constraints(200, 200, 0, TextureAtlasRotationMode.NONE),
                 plan(200, 200, List.of(at("stay", 20, 20)), List.of()));
         assertTrue(violations.isEmpty(), "violations: " + violations);
+    }
+
+    @Test
+    void paddingEnforcedForAdjacentAndConcavePolygons() {
+        final var a = item("a", 50, 50, null, false);
+        final var b = item("b", 50, 50, null, false);
+        // gap is 4px, padding is 6px -> must fail
+        var violations = TextureAtlasPolygonPlanValidator.validate(
+                List.of(a, b),
+                constraints(200, 200, 0, TextureAtlasRotationMode.NONE),
+                plan(200, 200, List.of(at("a", 0, 0), at("b", 54, 0)), List.of()),
+                6);
+        assertTrue(violations.stream().anyMatch(v -> v.code().equals("overlap")), "violations: " + violations);
+        // gap is 8px, padding is 6px -> must pass
+        violations = TextureAtlasPolygonPlanValidator.validate(
+                List.of(a, b),
+                constraints(200, 200, 0, TextureAtlasRotationMode.NONE),
+                plan(200, 200, List.of(at("a", 0, 0), at("b", 58, 0)), List.of()),
+                6);
+        assertTrue(violations.isEmpty(), "violations: " + violations);
+
+        // Concave U-shape [0..100] with notch [20..80, 20..100] and small 40x40 box inside notch at (30, 30)
+        // Clearance to walls is 10px on left, right, and bottom
+        final var concave = new TextureAtlasPolygonItem(
+                "u",
+                100,
+                100,
+                TextureAtlasOutline.of(
+                        new double[][] {{0, 0}, {100, 0}, {100, 100}, {80, 100}, {80, 20}, {20, 20}, {20, 100}, {0, 100}
+                        }),
+                null,
+                TextureAtlasOutlineSource.DRAW_DATA_SHAPES,
+                null,
+                false);
+        final var small = item("small", 40, 40, null, false);
+        // padding 8 < 10px clearance -> must pass
+        violations = TextureAtlasPolygonPlanValidator.validate(
+                List.of(concave, small),
+                constraints(200, 200, 0, TextureAtlasRotationMode.NONE),
+                plan(200, 200, List.of(at("u", 0, 0), at("small", 30, 30)), List.of()),
+                8);
+        assertTrue(violations.isEmpty(), "violations: " + violations);
+        // padding 12 > 10px clearance -> stroke bridges the gap, must fail
+        violations = TextureAtlasPolygonPlanValidator.validate(
+                List.of(concave, small),
+                constraints(200, 200, 0, TextureAtlasRotationMode.NONE),
+                plan(200, 200, List.of(at("u", 0, 0), at("small", 30, 30)), List.of()),
+                12);
+        assertTrue(violations.stream().anyMatch(v -> v.code().equals("overlap")), "violations: " + violations);
+    }
+
+    @Test
+    void overlapViolationPreservesPlanOrderAndEarliestConflict() {
+        // Place 'a' at x=40, 'b' at x=10 (smaller minX than 'a' so sweep order visits 'b' before 'a'),
+        // 'm' violating margin, and 'c' at x=30 overlapping both 'a' and 'b'.
+        final var items = List.of(
+                item("a", 50, 50, null, false),
+                item("b", 50, 50, null, false),
+                item("m", 50, 50, null, false),
+                item("c", 50, 50, null, false));
+        final var violations = TextureAtlasPolygonPlanValidator.validate(
+                items,
+                constraints(200, 200, 5, TextureAtlasRotationMode.NONE),
+                plan(200, 200, List.of(at("a", 40, 10), at("b", 10, 10), at("m", 0, 10), at("c", 30, 10)), List.of()));
+        assertEquals(3, violations.size(), "violations: " + violations);
+        // 'b' overlaps 'a' first in plan order (index 0)
+        assertEquals("overlap", violations.get(0).code());
+        assertEquals("item b overlaps a", violations.get(0).message());
+        // 'm' violates margin next (index 1)
+        assertEquals("margin", violations.get(1).code());
+        // 'c' overlaps both 'a' and 'b', must report earliest plan-order conflict 'a' (index 2)
+        assertEquals("overlap", violations.get(2).code());
+        assertEquals("item c overlaps a", violations.get(2).message());
+    }
+
+    @Test
+    void largePlanWithPaddingAndManyOverflowsValidatesCorrectly() {
+        final int placedCount = 600;
+        final int overflowCount = 500;
+        final int padding = 4;
+        final int cols = 25;
+        final double cell = 90.0 + padding;
+        final int pageSize = (int) Math.ceil((cols + 1) * cell) + 100;
+        final var items = new java.util.ArrayList<TextureAtlasPolygonItem>(placedCount + overflowCount);
+        final var placements = new java.util.ArrayList<TextureAtlasPolygonPlacement>(placedCount);
+        final var overflow = new java.util.ArrayList<String>(overflowCount);
+        for (int i = 0; i < placedCount; i++) {
+            final String id = "p_" + i;
+            items.add(item(id, 40, 40, null, false));
+            final int col = i % cols;
+            final int row = i / cols;
+            placements.add(new TextureAtlasPolygonPlacement(id, 50 + col * cell, 50 + row * cell, (i % 4) * 90, 1.0));
+        }
+        for (int i = 0; i < overflowCount; i++) {
+            final String id = "o_" + i;
+            items.add(item(id, 40, 40, null, false));
+            overflow.add(id);
+        }
+
+        // Valid large plan passes
+        var violations = TextureAtlasPolygonPlanValidator.validate(
+                items,
+                constraints(pageSize, pageSize, 4, TextureAtlasRotationMode.QUARTER),
+                plan(pageSize, pageSize, placements, overflow),
+                padding);
+        assertTrue(violations.isEmpty(), "violations: " + violations);
+
+        // Removing one overflow entry reports missing-item
+        final var truncatedOverflow = overflow.subList(0, overflowCount - 1);
+        violations = TextureAtlasPolygonPlanValidator.validate(
+                items,
+                constraints(pageSize, pageSize, 4, TextureAtlasRotationMode.QUARTER),
+                plan(pageSize, pageSize, placements, truncatedOverflow),
+                padding);
+        assertEquals(1, violations.size(), "violations: " + violations);
+        assertEquals("missing-item", violations.get(0).code());
+
+        // Injecting an overlap on the last placement reports overlap with p_0
+        final var overlappingPlacements = new java.util.ArrayList<>(placements);
+        overlappingPlacements.set(
+                placedCount - 1, new TextureAtlasPolygonPlacement("p_" + (placedCount - 1), 52, 52, 0, 1.0));
+        violations = TextureAtlasPolygonPlanValidator.validate(
+                items,
+                constraints(pageSize, pageSize, 4, TextureAtlasRotationMode.QUARTER),
+                plan(pageSize, pageSize, overlappingPlacements, overflow),
+                padding);
+        assertEquals(1, violations.size(), "violations: " + violations);
+        assertEquals("overlap", violations.get(0).code());
+        assertEquals(
+                "item p_" + (placedCount - 1) + " overlaps p_0",
+                violations.get(0).message());
     }
 }

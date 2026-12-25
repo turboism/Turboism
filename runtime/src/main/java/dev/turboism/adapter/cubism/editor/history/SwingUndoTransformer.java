@@ -47,7 +47,9 @@ import org.objectweb.asm.Opcodes;
  */
 public final class SwingUndoTransformer implements TargetedClassFileTransformer {
 
-    private static final String CONTRACT_ID = "swing-undo";
+    /** Reviewed bytecode contract covering the Swing undo transformer. */
+    public static final String CONTRACT_ID = "swing-undo";
+
     private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
     private static final String BI_CONSUMER_OWNER = "java/util/function/BiConsumer";

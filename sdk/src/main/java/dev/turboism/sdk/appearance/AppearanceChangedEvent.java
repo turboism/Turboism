@@ -37,12 +37,18 @@ public record AppearanceChangedEvent(AppearanceStatus previous, AppearanceStatus
     }
 
     /**
+     * Sealed event family covering the asynchronous {@link Before}, {@link On}, and {@link After}
+     * phase observations for an appearance transition.
+     */
+    public sealed interface Family extends TurboismEvent permits Before, On, After {}
+
+    /**
      * State published when the coordinator decided to apply {@code target}.
      *
      * @param previous the appearance status in force before the attempt
      * @param target the appearance status the apply is expected to install
      */
-    public record Before(AppearanceStatus previous, AppearanceStatus target) implements TurboismEvent {
+    public record Before(AppearanceStatus previous, AppearanceStatus target) implements Family {
         /**
          * Creates a new {@code Before} instance.
          *
@@ -60,7 +66,7 @@ public record AppearanceChangedEvent(AppearanceStatus previous, AppearanceStatus
      *
      * @param current the appearance status in force
      */
-    public record On(AppearanceStatus current) implements TurboismEvent {
+    public record On(AppearanceStatus current) implements Family {
         /**
          * Creates a new {@code On} instance.
          *
@@ -76,7 +82,7 @@ public record AppearanceChangedEvent(AppearanceStatus previous, AppearanceStatus
      *
      * @param change the settled transition
      */
-    public record After(AppearanceChangedEvent change) implements TurboismEvent {
+    public record After(AppearanceChangedEvent change) implements Family {
         /**
          * Creates a new {@code After} instance.
          *

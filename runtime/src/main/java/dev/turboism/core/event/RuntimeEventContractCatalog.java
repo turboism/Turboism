@@ -71,6 +71,7 @@ public final class RuntimeEventContractCatalog {
             EditorExitEvent.class,
             PartNameEvent.class,
             AppearanceChangedEvent.class,
+            AppearanceChangedEvent.Family.class,
             BackupCompletedEvent.class,
             BackupLifecycleEvent.class,
             SelectionChangedEvent.class,
@@ -80,7 +81,9 @@ public final class RuntimeEventContractCatalog {
             CubismLogBatchEvent.class,
             PerformanceSampleEvent.class,
             ActionInvocationEvent.class,
+            ActionInvocationEvent.Family.class,
             PluginLifecycleEvent.class,
+            PluginLifecycleEvent.Family.class,
             PluginConfigChangedEvent.class);
 
     /**

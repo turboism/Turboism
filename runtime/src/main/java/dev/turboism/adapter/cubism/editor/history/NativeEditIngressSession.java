@@ -23,6 +23,8 @@ import dev.turboism.sdk.cubism.event.RotationDeformerFormEvent;
 import dev.turboism.sdk.cubism.event.WarpDeformerGridEvent;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import dev.turboism.sdk.event.EventBus;
+import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -583,9 +585,18 @@ public final class NativeEditIngressSession implements AutoCloseable {
                     ranPrimary = true;
                 }
             }
-            final int standaloneEvents = activeRequest == null
-                    ? 0
-                    : NativeUndoManagerBridge.drain(event -> handleNativeManagerEvent(event, activeRequest));
+            final int standaloneEvents;
+            if (activeRequest == null) {
+                standaloneEvents = 0;
+            } else {
+                final IdentityHashMap<Object, HistoryLifecycleEvent.Kind> pendingStandaloneObservations =
+                        new IdentityHashMap<>();
+                final List<Object> standaloneObservationOrder = new ArrayList<>();
+                standaloneEvents = NativeUndoManagerBridge.drain(event -> handleNativeManagerEvent(
+                        event, activeRequest, pendingStandaloneObservations, standaloneObservationOrder));
+                flushStandaloneObservations(
+                        activeRequest.resolver(), pendingStandaloneObservations, standaloneObservationOrder);
+            }
             if (ranPrimary || standaloneEvents > 0) {
                 synchronized (bindLock) {
                     drainCount++;
@@ -597,7 +608,10 @@ public final class NativeEditIngressSession implements AutoCloseable {
     }
 
     private void handleNativeManagerEvent(
-            final NativeUndoManagerBridge.DrainedEvent event, final BindingRequest activeRequest) {
+            final NativeUndoManagerBridge.DrainedEvent event,
+            final BindingRequest activeRequest,
+            final IdentityHashMap<Object, HistoryLifecycleEvent.Kind> pendingObservations,
+            final List<Object> observationOrder) {
         Object primary;
         synchronized (bindLock) {
             primary = this.manager;
@@ -621,10 +635,8 @@ public final class NativeEditIngressSession implements AutoCloseable {
                     case REDO -> HistoryLifecycleEvent.Kind.REDO;
                     case CLEAR, REVERT, UNDO_REDO_TO -> HistoryLifecycleEvent.Kind.MOVE_TO;
                 };
-        try {
-            standaloneManagerObserver.observe(event.manager(), activeRequest.resolver(), lifecycleKind);
-        } catch (Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
+        if (pendingObservations.put(event.manager(), lifecycleKind) == null) {
+            observationOrder.add(event.manager());
         }
         final Optional<String> label = resolveStandaloneEditLabel(activeRequest.resolver(), event);
         switch (event.operation()) {
@@ -641,6 +653,23 @@ public final class NativeEditIngressSession implements AutoCloseable {
                         CubismOperationOrigin.HOST_UI,
                         Optional.empty(),
                         Optional.empty());
+        }
+    }
+
+    private void flushStandaloneObservations(
+            final VerifiedMemberResolver resolver,
+            final IdentityHashMap<Object, HistoryLifecycleEvent.Kind> pendingObservations,
+            final List<Object> observationOrder) {
+        for (final Object standaloneManager : observationOrder) {
+            final HistoryLifecycleEvent.Kind kind = pendingObservations.remove(standaloneManager);
+            if (kind == null) {
+                continue;
+            }
+            try {
+                standaloneManagerObserver.observe(standaloneManager, resolver, kind);
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+            }
         }
     }
 

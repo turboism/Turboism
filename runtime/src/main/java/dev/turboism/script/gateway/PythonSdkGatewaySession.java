@@ -2392,6 +2392,28 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         }
     }
 
+    /**
+     * Dispatches a kernel-registered {@code @subscribe_event} callback to Python synchronously
+     * so both {@code Before}/{@code CancellableEvent} mutations and subscriber failures propagate
+     * through {@code RuntimeEventBroker}.
+     *
+     * @param callbackId Python-registered callback identifier for the subscriber
+     * @param canonicalSignature canonical diagnostic signature of the subscriber
+     * @param event delivered {@link EventBus.TurboismEvent} instance
+     * @throws Exception if encoding, synchronous dispatch, or the Python subscriber fails
+     */
+    public void invokeEventSubscriberCallback(
+            final int callbackId, final String canonicalSignature, final EventBus.TurboismEvent event)
+            throws Exception {
+        Objects.requireNonNull(event, "event");
+        final String label = canonicalSignature != null && !canonicalSignature.isBlank()
+                ? canonicalSignature
+                : "EventSubscriber#" + callbackId;
+        final Object[] rawArgs = new Object[] {event};
+        final List<Object> encodedArgs = encodeArgs(rawArgs);
+        dispatchSyncCallback(label, callbackId, "accept", rawArgs, encodedArgs);
+    }
+
     private static Map<String, Integer> parseCallbackMethodMap(final Map<?, ?> rawMethodMap) {
         final Map<String, Integer> methodMap = new LinkedHashMap<>();
         for (Map.Entry<?, ?> entry : rawMethodMap.entrySet()) {
@@ -2507,12 +2529,20 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             final String methodName,
             final Object[] rawArgs,
             final List<Object> encodedArgs) {
+        return dispatchSyncCallback(
+                interfaceType.getSimpleName() + "#" + method.getName(), callbackId, methodName, rawArgs, encodedArgs);
+    }
+
+    private Object dispatchSyncCallback(
+            final String callbackLabel,
+            final int callbackId,
+            final String methodName,
+            final Object[] rawArgs,
+            final List<Object> encodedArgs) {
         final boolean onEdt = SwingUtilities.isEventDispatchThread();
         if (onEdt && activeEdtCallbacks.get() > 0) {
-            throw new IllegalStateException("Reentrant synchronous Python callback on Swing EDT is not permitted: "
-                    + interfaceType.getSimpleName()
-                    + "#"
-                    + method.getName());
+            throw new IllegalStateException(
+                    "Reentrant synchronous Python callback on Swing EDT is not permitted: " + callbackLabel);
         }
         final Duration effectiveTimeout = onEdt ? edtCallbackTimeout : callbackTimeout;
         final long deadlineNanos = System.nanoTime() + effectiveTimeout.toNanos();

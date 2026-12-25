@@ -12,7 +12,9 @@ import org.objectweb.asm.Opcodes;
 
 /** Exact-owner constructor transformer for the Physics Settings group-list panel. */
 public final class PhysicsEditorConstructorTransformer implements ClassFileTransformer {
-    private static final String CONTRACT_ID = "physics-editor-constructor";
+    /** Externalized bytecode contract identifier verified across reviewed Cubism JARs. */
+    public static final String CONTRACT_ID = "physics-editor-constructor";
+
     private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
     /** Stable native drawing surface; admitted only alongside a reviewed physics host profile. */
