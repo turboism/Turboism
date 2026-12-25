@@ -1521,15 +1521,18 @@ final class SwingUndoDecoderRegistryTest {
         final Object bridgeEdit = bridgeClass.getDeclaredConstructor().newInstance();
         setField(bridgeEdit, wrappedFieldSel.memberName(), nativeUndoable);
 
-        // 1) Without native resolver: falls back cleanly to SWING.BRIDGE PARTIAL
+        // 1) Without native resolver: falls back cleanly to SWING.BRIDGE PARTIAL and masks raw label
         final SwingUndoDecoderRegistry.SwingDecodeResult fallback = registry.decode(swingResolver, bridgeEdit);
         assertFalse(fallback.tier2());
         assertEquals(SwingUndoDomainClassifier.BRIDGE_DOMAIN, fallback.domain());
+        assertEquals(SwingUndoDomainClassifier.BRIDGE_DOMAIN, fallback.label());
+        assertEquals(SwingUndoDomainClassifier.BRIDGE_DOMAIN, fallback.detail().summary());
         assertEquals(HistoryAction.DetailLevel.PARTIAL, fallback.detail().detailLevel());
         assertEquals(
                 Optional.of("history.swing.tier1-projected"), fallback.detail().degradationCode());
 
-        // 2) With native resolver + NativeHistoryDecoderRegistry: unwraps and delegates to native decoder
+        // 2) With native resolver + NativeHistoryDecoderRegistry: unwraps, delegates to native decoder, and passes
+        // through sanitized presentationName()
         final StaticSelector acUndoableClassSel = new StaticSelector(
                 "test.ac-undoable",
                 "cubism.editor-history.semantic.undoable.class",
@@ -1554,11 +1557,124 @@ final class SwingUndoDecoderRegistryTest {
         final SwingUndoDecoderRegistry.SwingDecodeResult unwrapped = bridgingRegistry.decode(swingResolver, bridgeEdit);
         assertTrue(unwrapped.tier2(), "bridge wrapper with native resolver must unwrap via native decoder");
         assertEquals(SwingUndoDomainClassifier.BRIDGE_DOMAIN, unwrapped.domain());
+        assertEquals("Native Bridge Edit", unwrapped.label());
+        assertEquals("Native Bridge Edit", unwrapped.detail().summary());
         assertNotEquals(
                 Optional.of("history.swing.tier1-projected"), unwrapped.detail().degradationCode());
         assertEquals("DOCUMENT", unwrapped.detail().targets().get(0).type());
 
-        // 3) Self-cycle on bridge wrapper field is bounded by DecodeBudget
+        // 2b) Japanese host presentationName is sanitized and preserved for bridge wrappers, while blank falls back
+        // to SWING.BRIDGE
+        final Class<?> jpBridgeClass = defineUndoEditWithFields(
+                loader,
+                bridgeClassSel.ownerInternalName() + "$JpLabelTest",
+                "  \u4e0d\u900f\u660e\u5ea6\u3092\u5909\u66f4\n",
+                List.of(new StaticSelector(
+                        "jp.wrapped",
+                        EditorSwingHistorySliceLoader.NATIVE_BRIDGE_WRAPPED_FIELD_ALIAS,
+                        StaticSelector.Kind.FIELD,
+                        bridgeClassSel.ownerInternalName() + "$JpLabelTest",
+                        wrappedFieldSel.memberName(),
+                        wrappedFieldSel.descriptor(),
+                        0,
+                        0)));
+        final VerifiedMemberResolver jpSwingResolver = dev.turboism.mapping.verification.TestVerifiedResolvers.create(
+                "5.3.05",
+                EditorSwingHistorySliceLoader.ADAPTER_SLICE_ID,
+                Set.of(EditorSwingHistorySliceLoader.CAPABILITY_SWING_SEMANTIC_READ),
+                Map.of(EditorSwingHistorySliceLoader.CAPABILITY_SWING_SEMANTIC_READ, List.of()),
+                List.of(
+                        new StaticSelector(
+                                "jp.class",
+                                EditorSwingHistorySliceLoader.NATIVE_BRIDGE_CLASS_ALIAS,
+                                StaticSelector.Kind.CLASS,
+                                bridgeClassSel.ownerInternalName() + "$JpLabelTest",
+                                "",
+                                "",
+                                0,
+                                0),
+                        new StaticSelector(
+                                "jp.wrapped",
+                                EditorSwingHistorySliceLoader.NATIVE_BRIDGE_WRAPPED_FIELD_ALIAS,
+                                StaticSelector.Kind.FIELD,
+                                bridgeClassSel.ownerInternalName() + "$JpLabelTest",
+                                wrappedFieldSel.memberName(),
+                                wrappedFieldSel.descriptor(),
+                                0,
+                                0)),
+                loader);
+        final Object jpBridgeEdit = jpBridgeClass.getDeclaredConstructor().newInstance();
+        setField(jpBridgeEdit, wrappedFieldSel.memberName(), nativeUndoable);
+        final SwingUndoDecoderRegistry.SwingDecodeResult jpUnwrapped =
+                bridgingRegistry.decode(jpSwingResolver, jpBridgeEdit);
+        assertTrue(jpUnwrapped.tier2());
+        assertEquals("\u4e0d\u900f\u660e\u5ea6\u3092\u5909\u66f4", jpUnwrapped.label());
+        assertEquals(
+                "\u4e0d\u900f\u660e\u5ea6\u3092\u5909\u66f4",
+                jpUnwrapped.detail().summary());
+
+        final Class<?> blankBridgeClass = defineUndoEditWithFields(
+                loader,
+                bridgeClassSel.ownerInternalName() + "$BlankLabelTest",
+                "   ",
+                List.of(new StaticSelector(
+                        "blank.wrapped",
+                        EditorSwingHistorySliceLoader.NATIVE_BRIDGE_WRAPPED_FIELD_ALIAS,
+                        StaticSelector.Kind.FIELD,
+                        bridgeClassSel.ownerInternalName() + "$BlankLabelTest",
+                        wrappedFieldSel.memberName(),
+                        wrappedFieldSel.descriptor(),
+                        0,
+                        0)));
+        final VerifiedMemberResolver blankSwingResolver =
+                dev.turboism.mapping.verification.TestVerifiedResolvers.create(
+                        "5.3.05",
+                        EditorSwingHistorySliceLoader.ADAPTER_SLICE_ID,
+                        Set.of(EditorSwingHistorySliceLoader.CAPABILITY_SWING_SEMANTIC_READ),
+                        Map.of(EditorSwingHistorySliceLoader.CAPABILITY_SWING_SEMANTIC_READ, List.of()),
+                        List.of(
+                                new StaticSelector(
+                                        "blank.class",
+                                        EditorSwingHistorySliceLoader.NATIVE_BRIDGE_CLASS_ALIAS,
+                                        StaticSelector.Kind.CLASS,
+                                        bridgeClassSel.ownerInternalName() + "$BlankLabelTest",
+                                        "",
+                                        "",
+                                        0,
+                                        0),
+                                new StaticSelector(
+                                        "blank.wrapped",
+                                        EditorSwingHistorySliceLoader.NATIVE_BRIDGE_WRAPPED_FIELD_ALIAS,
+                                        StaticSelector.Kind.FIELD,
+                                        bridgeClassSel.ownerInternalName() + "$BlankLabelTest",
+                                        wrappedFieldSel.memberName(),
+                                        wrappedFieldSel.descriptor(),
+                                        0,
+                                        0)),
+                        loader);
+        final Object blankBridgeEdit = blankBridgeClass.getDeclaredConstructor().newInstance();
+        setField(blankBridgeEdit, wrappedFieldSel.memberName(), nativeUndoable);
+        final SwingUndoDecoderRegistry.SwingDecodeResult blankUnwrapped =
+                bridgingRegistry.decode(blankSwingResolver, blankBridgeEdit);
+        assertTrue(blankUnwrapped.tier2());
+        assertEquals(SwingUndoDomainClassifier.BRIDGE_DOMAIN, blankUnwrapped.label());
+        assertEquals(
+                SwingUndoDomainClassifier.BRIDGE_DOMAIN, blankUnwrapped.detail().summary());
+
+        // 2c) Non-bridge Swing edits continue to mask raw getPresentationName()
+        final javax.swing.undo.UndoableEdit nonBridgeEdit = new javax.swing.undo.AbstractUndoableEdit() {
+            @Override
+            public String getPresentationName() {
+                return "Secret Raw Swing Name";
+            }
+        };
+        final SwingUndoDecoderRegistry.SwingDecodeResult nonBridgeResult =
+                bridgingRegistry.decode(swingResolver, nonBridgeEdit);
+        assertEquals(SwingUndoDomainClassifier.UNKNOWN_DOMAIN, nonBridgeResult.label());
+        assertFalse(nonBridgeResult.label().contains("Secret Raw Swing Name"));
+        assertFalse(nonBridgeResult.detail().summary().contains("Secret Raw Swing Name"));
+
+        // 3) Self-cycle on bridge wrapper field is bounded by DecodeBudget and keeps SWING.BRIDGE label
         final Class<?> cyclicBridgeClass = defineUndoEditWithFields(
                 loader,
                 bridgeClassSel.ownerInternalName() + "$CycleTest",
@@ -1602,6 +1718,9 @@ final class SwingUndoDecoderRegistryTest {
         final SwingUndoDecoderRegistry.SwingDecodeResult cycleResult =
                 bridgingRegistry.decode(cyclicResolver, cyclicBridge);
         assertFalse(cycleResult.tier2());
+        assertEquals(SwingUndoDomainClassifier.BRIDGE_DOMAIN, cycleResult.label());
+        assertEquals(
+                SwingUndoDomainClassifier.BRIDGE_DOMAIN, cycleResult.detail().summary());
         assertEquals(
                 Optional.of("history.swing.depth-or-node-limit"),
                 cycleResult.detail().degradationCode());

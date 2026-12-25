@@ -116,6 +116,50 @@ final class McpKeyformPreview {
                 if (Float.compare(a.intensity(), b.intensity()) != 0) fields.add("intensity");
                 rows.add(Map.of("formGuid", id, "changedFields", List.copyOf(fields)));
             }
+        } else if (plan instanceof McpKeyformWritePlan.Part part) {
+            part.values().forEach(e -> ids.add(e.formGuid()));
+            var before = new HashMap<String, PartAuthoringSnapshot.Form>();
+            part.before().forms().forEach(f -> before.put(f.formGuid(), f));
+            var after = new HashMap<String, PartAuthoringSnapshot.Form>();
+            part.after().forms().forEach(f -> after.put(f.formGuid(), f));
+            for (String id : ids) {
+                var a = before.get(id);
+                var b = after.get(id);
+                var fields = new ArrayList<String>();
+                if (Float.compare(a.opacity(), b.opacity()) != 0) {
+                    opacities++;
+                    fields.add("opacity");
+                }
+                if (!a.drawOrder().equals(b.drawOrder())) {
+                    orders++;
+                    fields.add("drawOrder");
+                }
+                if (!a.multiplyColor().equals(b.multiplyColor())) fields.add("multiplyColor");
+                if (!a.screenColor().equals(b.screenColor())) fields.add("screenColor");
+                rows.add(Map.of("formGuid", id, "changedFields", List.copyOf(fields)));
+            }
+        } else if (plan instanceof McpKeyformWritePlan.Alias alias) {
+            alias.values().forEach(e -> ids.add(e.formGuid()));
+            var before = new HashMap<String, AliasAuthoringSnapshot.Form>();
+            alias.before().forms().forEach(f -> before.put(f.formGuid(), f));
+            var after = new HashMap<String, AliasAuthoringSnapshot.Form>();
+            alias.after().forms().forEach(f -> after.put(f.formGuid(), f));
+            for (String id : ids) {
+                var a = before.get(id);
+                var b = after.get(id);
+                var fields = new ArrayList<String>();
+                if (Float.compare(a.opacity(), b.opacity()) != 0) {
+                    opacities++;
+                    fields.add("opacity");
+                }
+                if (!a.drawOrder().equals(b.drawOrder())) {
+                    orders++;
+                    fields.add("drawOrder");
+                }
+                if (!a.multiplyColor().equals(b.multiplyColor())) fields.add("multiplyColor");
+                if (!a.screenColor().equals(b.screenColor())) fields.add("screenColor");
+                rows.add(Map.of("formGuid", id, "changedFields", List.copyOf(fields)));
+            }
         } else throw new IllegalArgumentException();
         var result = new LinkedHashMap<String, Object>();
         result.put("requestedForms", ids.size());

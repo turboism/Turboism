@@ -212,17 +212,47 @@ class ExpandedHistoryDecodersTest {
         assertEquals("2", mtBase.changes().get(0).after().orElseThrow());
 
         // Form animation decoders (2)
-        final HistoryEntryDetail faEdit = decodeOk(registry, resolver, new EditFormAnimationEntry(true, 24), "Edit FA");
+        final HistoryEntryDetail faEdit = decodeOk(
+                registry,
+                resolver,
+                new EditFormAnimationEntry(
+                        true,
+                        24,
+                        Map.of(new GuidDouble("guid-1"), new Object()),
+                        Map.of(new GuidDouble("guid-1"), new Object(), new GuidDouble("guid-2"), new Object()),
+                        List.of(new GuidDouble("guid-1"))),
+                "Edit FA");
+        assertEquals(HistoryAction.DetailLevel.FULL, faEdit.detailLevel());
+        assertTrue(faEdit.degradationCode().isEmpty());
         assertEquals("FORM_ANIMATION", faEdit.targets().get(0).type());
+        assertEquals("guid-1", faEdit.targets().get(0).id().orElseThrow());
         assertEquals("local", faEdit.targets().get(0).displayName().orElseThrow());
         assertEquals("frame", faEdit.changes().get(0).property().orElseThrow());
-        assertEquals("24", faEdit.changes().get(0).after().orElseThrow());
+        assertEquals(
+                "frame=24;scope=local;objects=1;keys=guid-1",
+                faEdit.changes().get(0).before().orElseThrow());
+        assertTrue(faEdit.changes().get(0).after().orElseThrow().startsWith("frame=24;scope=local;objects=2;keys="));
 
-        final HistoryEntryDetail faAll = decodeOk(registry, resolver, new EditFormAnimationAllEntry(), "Edit FA all");
+        final HistoryEntryDetail faAll = decodeOk(
+                registry,
+                resolver,
+                new EditFormAnimationAllEntry(
+                        Map.of("obj-1", List.of("f0", "f1")),
+                        Map.of("obj-1", List.of("f0", "f1"), "obj-2", List.of("f2")),
+                        Map.of("local-1", List.of("lf0")),
+                        Map.of("local-1", List.of("lf0", "lf1"))),
+                "Edit FA all");
+        assertEquals(HistoryAction.DetailLevel.FULL, faAll.detailLevel());
+        assertTrue(faAll.degradationCode().isEmpty());
         assertEquals("FORM_ANIMATION", faAll.targets().get(0).type());
         assertEquals("allFrames", faAll.targets().get(0).displayName().orElseThrow());
         assertEquals("frames", faAll.changes().get(0).property().orElseThrow());
-        assertEquals("all", faAll.changes().get(0).after().orElseThrow());
+        assertEquals(
+                "globalObjects=1;globalFrames=2;localObjects=1;localFrames=1",
+                faAll.changes().get(0).before().orElseThrow());
+        assertEquals(
+                "globalObjects=2;globalFrames=3;localObjects=1;localFrames=2",
+                faAll.changes().get(0).after().orElseThrow());
 
         // Texture atlas update decoder (1)
         final HistoryEntryDetail atlasUpdate = decodeOk(
@@ -273,26 +303,67 @@ class ExpandedHistoryDecodersTest {
         final HistoryEntryDetail yureMgr = decodeOk(
                 registry,
                 resolver,
-                new AutoYureManagerEntry(new WarpDeformerDouble(new WarpSourceDouble("warp-7", "HairWarp"))),
+                new AutoYureManagerEntry(
+                        new WarpDeformerDouble(new WarpSourceDouble("warp-7", "HairWarp")),
+                        new AutoYureConfigDouble(false, RootDirectionDouble.TOP, false),
+                        new AutoYureConfigDouble(true, RootDirectionDouble.BOTTOM, true),
+                        new ParameterDouble("ParamHair")),
                 "Auto yure");
+        assertEquals(HistoryAction.DetailLevel.FULL, yureMgr.detailLevel());
+        assertTrue(yureMgr.degradationCode().isEmpty());
         assertEquals("WARP_DEFORMER", yureMgr.targets().get(0).type());
         assertEquals("warp-7", yureMgr.targets().get(0).id().orElseThrow());
         assertEquals("autoYureConfig", yureMgr.changes().get(0).property().orElseThrow());
+        assertEquals(
+                "sync=false;root=TOP;flip=false;param=ParamHair",
+                yureMgr.changes().get(0).before().orElseThrow());
+        assertEquals(
+                "sync=true;root=BOTTOM;flip=true;param=ParamHair",
+                yureMgr.changes().get(0).after().orElseThrow());
 
-        final HistoryEntryDetail yureStatus =
-                decodeOk(registry, resolver, new AutoYureStatusEntry(new GuidDouble("ParamHair")), "Auto yure status");
+        final HistoryEntryDetail yureStatus = decodeOk(
+                registry,
+                resolver,
+                new AutoYureStatusEntry(
+                        new GuidDouble("ParamHair"),
+                        new AutoYureStatusConfigDouble(false, false, RootDirectionDouble.TOP, false, List.of("e1")),
+                        new AutoYureStatusConfigDouble(
+                                true, true, RootDirectionDouble.BOTTOM, true, List.of("e1", "e2")),
+                        List.of("ext-1", "ext-2")),
+                "Auto yure status");
+        assertEquals(HistoryAction.DetailLevel.FULL, yureStatus.detailLevel());
+        assertTrue(yureStatus.degradationCode().isEmpty());
         assertEquals("AUTO_YURE", yureStatus.targets().get(0).type());
         assertEquals("ParamHair", yureStatus.targets().get(0).id().orElseThrow());
         assertEquals("config", yureStatus.changes().get(0).property().orElseThrow());
+        assertEquals(
+                "enabled=false;sync=false;root=TOP;flip=false;entries=1;targets=2",
+                yureStatus.changes().get(0).before().orElseThrow());
+        assertEquals(
+                "enabled=true;sync=true;root=BOTTOM;flip=true;entries=2;targets=2",
+                yureStatus.changes().get(0).after().orElseThrow());
 
         final HistoryEntryDetail origShape = decodeOk(
                 registry,
                 resolver,
-                new DeformerOriginalShapeEntry(new WarpSourceDouble("warp-8", "FaceWarp")),
+                new DeformerOriginalShapeEntry(
+                        new WarpSourceDouble("warp-8", "FaceWarp"),
+                        new OriginalShapeBackupDouble(
+                                true, false, CreationMethodDouble.AUTO, new float[] {0f, 1f, 2f, 3f}),
+                        new OriginalShapeBackupDouble(
+                                true, true, CreationMethodDouble.MANUAL, new float[] {0f, 1f, 2f, 3f, 4f, 5f})),
                 "Original shape");
+        assertEquals(HistoryAction.DetailLevel.FULL, origShape.detailLevel());
+        assertTrue(origShape.degradationCode().isEmpty());
         assertEquals("WARP_DEFORMER", origShape.targets().get(0).type());
         assertEquals("warp-8", origShape.targets().get(0).id().orElseThrow());
         assertEquals("originalShape", origShape.changes().get(0).property().orElseThrow());
+        assertEquals(
+                "available=true;autoRefresh=false;method=AUTO;positions=4",
+                origShape.changes().get(0).before().orElseThrow());
+        assertEquals(
+                "available=true;autoRefresh=true;method=MANUAL;positions=6",
+                origShape.changes().get(0).after().orElseThrow());
 
         final HistoryEntryDetail autoFace =
                 decodeOk(registry, resolver, new AutoFaceSliderEntry(10, 90), "Auto face slider");
@@ -319,6 +390,86 @@ class ExpandedHistoryDecodersTest {
         assertEquals(HistoryChange.Operation.REMOVE, extRemove.changes().get(0).operation());
         assertEquals("EXTENSION", extRemove.targets().get(0).type());
         assertEquals("ext-9", extRemove.targets().get(0).id().orElseThrow());
+    }
+
+    @Test
+    void upgradedSnapshotDecodersDegradeSafelyWhenSnapshotsAreNullOrEmpty() {
+        final VerifiedMemberResolver resolver = resolver(allSelectors());
+        final NativeHistoryDecoderRegistry registry = new NativeHistoryDecoderRegistry();
+
+        // FormAnimationUndo: null snapshots -> PARTIAL
+        final HistoryEntryDetail faNull = decodeOk(
+                registry, resolver, new EditFormAnimationEntry(false, 10, null, null, List.of()), "Edit FA null");
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, faNull.detailLevel());
+        assertEquals("history.after-value-unavailable", faNull.degradationCode().orElseThrow());
+
+        // FormAnimationUndo: empty before & after maps -> PARTIAL
+        final HistoryEntryDetail faEmpty = decodeOk(
+                registry,
+                resolver,
+                new EditFormAnimationEntry(false, 10, Map.of(), Map.of(), List.of()),
+                "Edit FA empty");
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, faEmpty.detailLevel());
+        assertEquals(
+                "history.after-value-unavailable", faEmpty.degradationCode().orElseThrow());
+
+        // FormAnimationUndoAllFrames: null maps -> PARTIAL
+        final HistoryEntryDetail faAllNull =
+                decodeOk(registry, resolver, new EditFormAnimationAllEntry(null, null, null, null), "Edit FA all null");
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, faAllNull.detailLevel());
+        assertEquals(
+                "history.after-value-unavailable", faAllNull.degradationCode().orElseThrow());
+
+        // FormAnimationUndoAllFrames: all empty maps -> PARTIAL
+        final HistoryEntryDetail faAllEmpty = decodeOk(
+                registry,
+                resolver,
+                new EditFormAnimationAllEntry(Map.of(), Map.of(), Map.of(), Map.of()),
+                "Edit FA all empty");
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, faAllEmpty.detailLevel());
+        assertEquals(
+                "history.after-value-unavailable", faAllEmpty.degradationCode().orElseThrow());
+
+        // AutoYureEditManager$YureUndoable: missing after snapshot -> PARTIAL
+        final HistoryEntryDetail yureMgrMissingAfter = decodeOk(
+                registry,
+                resolver,
+                new AutoYureManagerEntry(
+                        new WarpDeformerDouble(new WarpSourceDouble("warp-7", "HairWarp")),
+                        new AutoYureConfigDouble(false, RootDirectionDouble.TOP, false),
+                        null,
+                        null),
+                "Auto yure missing after");
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, yureMgrMissingAfter.detailLevel());
+        assertEquals(
+                "history.after-value-unavailable",
+                yureMgrMissingAfter.degradationCode().orElseThrow());
+
+        // AutoYureEditStatus$YureUndoable: missing before snapshot -> PARTIAL
+        final HistoryEntryDetail yureStatusMissingBefore = decodeOk(
+                registry,
+                resolver,
+                new AutoYureStatusEntry(
+                        new GuidDouble("ParamHair"),
+                        null,
+                        new AutoYureStatusConfigDouble(true, false, RootDirectionDouble.TOP, false, List.of()),
+                        List.of()),
+                "Auto yure status missing before");
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, yureStatusMissingBefore.detailLevel());
+        assertEquals(
+                "history.before-value-unavailable",
+                yureStatusMissingBefore.degradationCode().orElseThrow());
+
+        // DeformerOriginalShapeUndo: null backups -> PARTIAL
+        final HistoryEntryDetail origShapeNull = decodeOk(
+                registry,
+                resolver,
+                new DeformerOriginalShapeEntry(new WarpSourceDouble("warp-8", "FaceWarp"), null, null),
+                "Original shape null");
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, origShapeNull.detailLevel());
+        assertEquals(
+                "history.after-value-unavailable",
+                origShapeNull.degradationCode().orElseThrow());
     }
 
     @Test
@@ -784,8 +935,47 @@ class ExpandedHistoryDecodersTest {
                 EditFormAnimationEntry.class,
                 "getFramePos",
                 "()I"));
+        s.add(method(
+                "cubism.editor-history.semantic.form-animation.prev-frames",
+                EditFormAnimationEntry.class,
+                "getPrevFrames",
+                "()Ljava/util/Map;"));
+        s.add(method(
+                "cubism.editor-history.semantic.form-animation.post-frames",
+                EditFormAnimationEntry.class,
+                "getPostFrames",
+                "()Ljava/util/Map;"));
+        s.add(method(
+                "cubism.editor-history.semantic.form-animation.selected-guids",
+                EditFormAnimationEntry.class,
+                "getSelectedGuids",
+                "()Ljava/util/List;"));
         s.add(StaticSelector.classSelector(
                 "cubism.editor-history.semantic.form-animation-all.class", internal(EditFormAnimationAllEntry.class)));
+        s.add(StaticSelector.field(
+                "cubism.editor-history.semantic.form-animation-all.prev-frames",
+                internal(EditFormAnimationAllEntry.class),
+                "prevFrames",
+                "Ljava/util/Map;",
+                2));
+        s.add(StaticSelector.field(
+                "cubism.editor-history.semantic.form-animation-all.post-frames",
+                internal(EditFormAnimationAllEntry.class),
+                "postFrames",
+                "Ljava/util/Map;",
+                2));
+        s.add(StaticSelector.field(
+                "cubism.editor-history.semantic.form-animation-all.prev-local-frames",
+                internal(EditFormAnimationAllEntry.class),
+                "prevLocalFrames",
+                "Ljava/util/Map;",
+                2));
+        s.add(StaticSelector.field(
+                "cubism.editor-history.semantic.form-animation-all.post-local-frames",
+                internal(EditFormAnimationAllEntry.class),
+                "postLocalFrames",
+                "Ljava/util/Map;",
+                2));
 
         s.add(StaticSelector.classSelector(
                 "cubism.editor-history.semantic.atlas-update.class", internal(UpdateTextureAtlasEntry.class)));
@@ -828,6 +1018,33 @@ class ExpandedHistoryDecodersTest {
                 AutoYureManagerEntry.class,
                 "getTargetDeformer",
                 desc(WarpDeformerDouble.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.auto-yure-manager.undo-status",
+                AutoYureManagerEntry.class,
+                "getUndoStatus",
+                desc(AutoYureConfigDouble.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.auto-yure-manager.redo-status",
+                AutoYureManagerEntry.class,
+                "getRedoStatus",
+                desc(AutoYureConfigDouble.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.auto-yure-manager.parameter",
+                AutoYureManagerEntry.class,
+                "getTargetParameter",
+                desc(ParameterDouble.class)));
+        s.add(method("cubism.editor-model.parameter.id", ParameterDouble.class, "getId", desc(IdDouble.class)));
+        s.add(method(
+                "cubism.editor-model.auto-yure-config.sync-left-right",
+                AutoYureConfigDouble.class,
+                "isSyncLeftRight",
+                "()Z"));
+        s.add(method(
+                "cubism.editor-model.auto-yure-config.root-direction",
+                AutoYureConfigDouble.class,
+                "getRootDirection",
+                desc(RootDirectionDouble.class)));
+        s.add(method("cubism.editor-model.auto-yure-config.flip", AutoYureConfigDouble.class, "isFlip", "()Z"));
         s.add(StaticSelector.classSelector(
                 "cubism.editor-history.semantic.auto-yure-status.class", internal(AutoYureStatusEntry.class)));
         s.add(method(
@@ -835,6 +1052,46 @@ class ExpandedHistoryDecodersTest {
                 AutoYureStatusEntry.class,
                 "getTargetParameter",
                 desc(GuidDouble.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.auto-yure-status.undo-config",
+                AutoYureStatusEntry.class,
+                "getUndoConfig",
+                desc(AutoYureStatusConfigDouble.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.auto-yure-status.redo-config",
+                AutoYureStatusEntry.class,
+                "getRedoConfig",
+                desc(AutoYureStatusConfigDouble.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.auto-yure-status.target-extensions",
+                AutoYureStatusEntry.class,
+                "getTargetExtensions",
+                "()Ljava/util/List;"));
+        s.add(method(
+                "cubism.editor-history.semantic.auto-yure-status-config.entries",
+                AutoYureStatusConfigDouble.class,
+                "getEntries",
+                "()Ljava/util/List;"));
+        s.add(method(
+                "cubism.editor-history.semantic.auto-yure-status-config.enabled",
+                AutoYureStatusConfigDouble.class,
+                "isEnabled",
+                "()Z"));
+        s.add(method(
+                "cubism.editor-history.semantic.auto-yure-status-config.sync-left-right",
+                AutoYureStatusConfigDouble.class,
+                "isSyncLeftRight",
+                "()Z"));
+        s.add(method(
+                "cubism.editor-history.semantic.auto-yure-status-config.root-direction",
+                AutoYureStatusConfigDouble.class,
+                "getRootDirection",
+                desc(RootDirectionDouble.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.auto-yure-status-config.flip",
+                AutoYureStatusConfigDouble.class,
+                "isFlip",
+                "()Z"));
         s.add(StaticSelector.classSelector(
                 "cubism.editor-history.semantic.deformer-original-shape.class",
                 internal(DeformerOriginalShapeEntry.class)));
@@ -843,6 +1100,38 @@ class ExpandedHistoryDecodersTest {
                 DeformerOriginalShapeEntry.class,
                 "getTargetDeformerSource",
                 desc(WarpSourceDouble.class)));
+        s.add(StaticSelector.field(
+                "cubism.editor-history.semantic.deformer-original-shape.undo-backup",
+                internal(DeformerOriginalShapeEntry.class),
+                "undoBackup",
+                "L" + internal(OriginalShapeBackupDouble.class) + ";",
+                2));
+        s.add(StaticSelector.field(
+                "cubism.editor-history.semantic.deformer-original-shape.redo-backup",
+                internal(DeformerOriginalShapeEntry.class),
+                "redoBackup",
+                "L" + internal(OriginalShapeBackupDouble.class) + ";",
+                2));
+        s.add(method(
+                "cubism.editor-history.semantic.deformer-original-shape.backup-positions",
+                OriginalShapeBackupDouble.class,
+                "getPositions",
+                "()[F"));
+        s.add(method(
+                "cubism.editor-history.semantic.deformer-original-shape.backup-auto-refresh",
+                OriginalShapeBackupDouble.class,
+                "isAutoRefresh",
+                "()Z"));
+        s.add(method(
+                "cubism.editor-history.semantic.deformer-original-shape.backup-creation-method",
+                OriginalShapeBackupDouble.class,
+                "getCreationMethod",
+                desc(CreationMethodDouble.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.deformer-original-shape.backup-available",
+                OriginalShapeBackupDouble.class,
+                "isAvailable",
+                "()Z"));
         s.add(StaticSelector.classSelector(
                 "cubism.editor-history.semantic.auto-face-slider.class", internal(AutoFaceSliderEntry.class)));
         s.add(method(
@@ -1392,10 +1681,21 @@ class ExpandedHistoryDecodersTest {
     public static final class EditFormAnimationEntry extends BaseUndoable {
         private final boolean local;
         private final int framePos;
+        private final Map<?, ?> prevFrames;
+        private final Map<?, ?> postFrames;
+        private final List<GuidDouble> selectedGuids;
 
-        EditFormAnimationEntry(final boolean local, final int framePos) {
+        EditFormAnimationEntry(
+                final boolean local,
+                final int framePos,
+                final Map<?, ?> prevFrames,
+                final Map<?, ?> postFrames,
+                final List<GuidDouble> selectedGuids) {
             this.local = local;
             this.framePos = framePos;
+            this.prevFrames = prevFrames;
+            this.postFrames = postFrames;
+            this.selectedGuids = selectedGuids;
         }
 
         public boolean isLocalFormAnimation() {
@@ -1405,9 +1705,44 @@ class ExpandedHistoryDecodersTest {
         public int getFramePos() {
             return framePos;
         }
+
+        public Map<?, ?> getPrevFrames() {
+            return prevFrames;
+        }
+
+        public Map<?, ?> getPostFrames() {
+            return postFrames;
+        }
+
+        public List<GuidDouble> getSelectedGuids() {
+            return selectedGuids;
+        }
     }
 
-    public static final class EditFormAnimationAllEntry extends BaseUndoable {}
+    public static final class EditFormAnimationAllEntry extends BaseUndoable {
+        @SuppressWarnings("unused")
+        private final Map<?, ?> prevFrames;
+
+        @SuppressWarnings("unused")
+        private final Map<?, ?> postFrames;
+
+        @SuppressWarnings("unused")
+        private final Map<?, ?> prevLocalFrames;
+
+        @SuppressWarnings("unused")
+        private final Map<?, ?> postLocalFrames;
+
+        EditFormAnimationAllEntry(
+                final Map<?, ?> prevFrames,
+                final Map<?, ?> postFrames,
+                final Map<?, ?> prevLocalFrames,
+                final Map<?, ?> postLocalFrames) {
+            this.prevFrames = prevFrames;
+            this.postFrames = postFrames;
+            this.prevLocalFrames = prevLocalFrames;
+            this.postLocalFrames = postLocalFrames;
+        }
+    }
 
     public static final class UpdateTextureAtlasEntry extends BaseUndoable {
         private final List<TextureAtlasDouble> before;
@@ -1459,35 +1794,211 @@ class ExpandedHistoryDecodersTest {
         }
     }
 
+    public enum RootDirectionDouble {
+        TOP,
+        BOTTOM
+    }
+
+    public enum CreationMethodDouble {
+        AUTO,
+        MANUAL
+    }
+
+    public static final class ParameterDouble {
+        private final IdDouble id;
+
+        ParameterDouble(final String id) {
+            this.id = new IdDouble(id);
+        }
+
+        public IdDouble getId() {
+            return id;
+        }
+    }
+
+    public static final class AutoYureConfigDouble {
+        private final boolean syncLeftRight;
+        private final RootDirectionDouble rootDirection;
+        private final boolean flip;
+
+        AutoYureConfigDouble(final boolean syncLeftRight, final RootDirectionDouble rootDirection, final boolean flip) {
+            this.syncLeftRight = syncLeftRight;
+            this.rootDirection = rootDirection;
+            this.flip = flip;
+        }
+
+        public boolean isSyncLeftRight() {
+            return syncLeftRight;
+        }
+
+        public RootDirectionDouble getRootDirection() {
+            return rootDirection;
+        }
+
+        public boolean isFlip() {
+            return flip;
+        }
+    }
+
+    public static final class AutoYureStatusConfigDouble {
+        private final boolean enabled;
+        private final boolean syncLeftRight;
+        private final RootDirectionDouble rootDirection;
+        private final boolean flip;
+        private final List<?> entries;
+
+        AutoYureStatusConfigDouble(
+                final boolean enabled,
+                final boolean syncLeftRight,
+                final RootDirectionDouble rootDirection,
+                final boolean flip,
+                final List<?> entries) {
+            this.enabled = enabled;
+            this.syncLeftRight = syncLeftRight;
+            this.rootDirection = rootDirection;
+            this.flip = flip;
+            this.entries = entries;
+        }
+
+        public boolean isEnabled() {
+            return enabled;
+        }
+
+        public boolean isSyncLeftRight() {
+            return syncLeftRight;
+        }
+
+        public RootDirectionDouble getRootDirection() {
+            return rootDirection;
+        }
+
+        public boolean isFlip() {
+            return flip;
+        }
+
+        public List<?> getEntries() {
+            return entries;
+        }
+    }
+
+    public static final class OriginalShapeBackupDouble {
+        private final boolean available;
+        private final boolean autoRefresh;
+        private final CreationMethodDouble creationMethod;
+        private final float[] positions;
+
+        OriginalShapeBackupDouble(
+                final boolean available,
+                final boolean autoRefresh,
+                final CreationMethodDouble creationMethod,
+                final float[] positions) {
+            this.available = available;
+            this.autoRefresh = autoRefresh;
+            this.creationMethod = creationMethod;
+            this.positions = positions;
+        }
+
+        public boolean isAvailable() {
+            return available;
+        }
+
+        public boolean isAutoRefresh() {
+            return autoRefresh;
+        }
+
+        public CreationMethodDouble getCreationMethod() {
+            return creationMethod;
+        }
+
+        public float[] getPositions() {
+            return positions;
+        }
+    }
+
     public static final class AutoYureManagerEntry extends BaseUndoable {
         private final WarpDeformerDouble deformer;
+        private final AutoYureConfigDouble undoStatus;
+        private final AutoYureConfigDouble redoStatus;
+        private final ParameterDouble parameter;
 
-        AutoYureManagerEntry(final WarpDeformerDouble deformer) {
+        AutoYureManagerEntry(
+                final WarpDeformerDouble deformer,
+                final AutoYureConfigDouble undoStatus,
+                final AutoYureConfigDouble redoStatus,
+                final ParameterDouble parameter) {
             this.deformer = deformer;
+            this.undoStatus = undoStatus;
+            this.redoStatus = redoStatus;
+            this.parameter = parameter;
         }
 
         public WarpDeformerDouble getTargetDeformer() {
             return deformer;
         }
+
+        public AutoYureConfigDouble getUndoStatus() {
+            return undoStatus;
+        }
+
+        public AutoYureConfigDouble getRedoStatus() {
+            return redoStatus;
+        }
+
+        public ParameterDouble getTargetParameter() {
+            return parameter;
+        }
     }
 
     public static final class AutoYureStatusEntry extends BaseUndoable {
         private final GuidDouble parameter;
+        private final AutoYureStatusConfigDouble undoConfig;
+        private final AutoYureStatusConfigDouble redoConfig;
+        private final List<?> targetExtensions;
 
-        AutoYureStatusEntry(final GuidDouble parameter) {
+        AutoYureStatusEntry(
+                final GuidDouble parameter,
+                final AutoYureStatusConfigDouble undoConfig,
+                final AutoYureStatusConfigDouble redoConfig,
+                final List<?> targetExtensions) {
             this.parameter = parameter;
+            this.undoConfig = undoConfig;
+            this.redoConfig = redoConfig;
+            this.targetExtensions = targetExtensions;
         }
 
         public GuidDouble getTargetParameter() {
             return parameter;
+        }
+
+        public AutoYureStatusConfigDouble getUndoConfig() {
+            return undoConfig;
+        }
+
+        public AutoYureStatusConfigDouble getRedoConfig() {
+            return redoConfig;
+        }
+
+        public List<?> getTargetExtensions() {
+            return targetExtensions;
         }
     }
 
     public static final class DeformerOriginalShapeEntry extends BaseUndoable {
         private final WarpSourceDouble deformer;
 
-        DeformerOriginalShapeEntry(final WarpSourceDouble deformer) {
+        @SuppressWarnings("unused")
+        private final OriginalShapeBackupDouble undoBackup;
+
+        @SuppressWarnings("unused")
+        private final OriginalShapeBackupDouble redoBackup;
+
+        DeformerOriginalShapeEntry(
+                final WarpSourceDouble deformer,
+                final OriginalShapeBackupDouble undoBackup,
+                final OriginalShapeBackupDouble redoBackup) {
             this.deformer = deformer;
+            this.undoBackup = undoBackup;
+            this.redoBackup = redoBackup;
         }
 
         public WarpSourceDouble getTargetDeformerSource() {
