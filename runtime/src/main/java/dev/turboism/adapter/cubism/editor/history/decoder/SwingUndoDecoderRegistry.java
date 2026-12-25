@@ -50,6 +50,7 @@ public final class SwingUndoDecoderRegistry {
     static final int MAX_DEPTH = 4;
     static final int MAX_CHILDREN = 64;
     static final int MAX_NODES = 128;
+    private static final String DEFAULT_PRESENTATION_NAME = "History entry";
 
     /**
      * Projected result for one Swing {@link UndoableEdit}.
@@ -224,14 +225,22 @@ public final class SwingUndoDecoderRegistry {
             }
 
             if (isExactInstance(resolver, EditorSwingHistorySliceLoader.NATIVE_BRIDGE_CLASS_ALIAS, edit)) {
-                final Optional<HistoryEntryDetail> bridged = decodeNativeBridge(resolver, edit, label, budget, depth);
+                final String rawBridgeLabel = presentationName(edit);
+                final String bridgeLabel = DEFAULT_PRESENTATION_NAME.equals(rawBridgeLabel) ? label : rawBridgeLabel;
+                final Optional<HistoryEntryDetail> bridged =
+                        decodeNativeBridge(resolver, edit, bridgeLabel, label, budget, depth);
                 if (bridged.isPresent()) {
                     final HistoryEntryDetail detail = bridged.orElseThrow();
                     final boolean limited = detail.degradationCode()
                             .filter("history.swing.depth-or-node-limit"::equals)
                             .isPresent();
-                    return new SwingDecodeResult(label, significant, domain, detail, !limited);
+                    return new SwingDecodeResult(limited ? label : bridgeLabel, significant, domain, detail, !limited);
                 }
+            }
+
+            final Optional<Object> legacyDelegate = legacyUi.readDelegate(resolver, edit);
+            if (legacyDelegate.isPresent()) {
+                return decodeInternal(resolver, legacyDelegate.orElseThrow(), budget, depth + 1);
             }
 
             final Optional<HistoryEntryDetail> tier2 = decodeTier2(resolver, edit, label);
@@ -364,7 +373,8 @@ public final class SwingUndoDecoderRegistry {
     private Optional<HistoryEntryDetail> decodeNativeBridge(
             final VerifiedMemberResolver resolver,
             final Object edit,
-            final String label,
+            final String bridgeLabel,
+            final String fallbackLabel,
             final DecodeBudget budget,
             final int depth) {
         if (!authorized(
@@ -382,7 +392,7 @@ public final class SwingUndoDecoderRegistry {
         final Object wrapped = rawWrapped.orElseThrow();
         if (!budget.enter(wrapped, depth + 1)) {
             return Optional.of(HistoryEntryDetail.labelOnly(
-                    label, HistoryOrigin.hostUnattributed(), "history.swing.depth-or-node-limit"));
+                    fallbackLabel, HistoryOrigin.hostUnattributed(), "history.swing.depth-or-node-limit"));
         }
         if (nativeDecoders == null) {
             return Optional.empty();
@@ -397,7 +407,7 @@ public final class SwingUndoDecoderRegistry {
             return Optional.empty();
         }
         final NativeHistoryDecodeResult decoded =
-                nativeDecoders.decode(activeNativeResolver.orElseThrow(), wrapped, label);
+                nativeDecoders.decode(activeNativeResolver.orElseThrow(), wrapped, bridgeLabel);
         return decoded.detail();
     }
 
@@ -488,7 +498,7 @@ public final class SwingUndoDecoderRegistry {
                 FatalErrors.rethrowIfFatal(failure);
             }
         }
-        return "History entry";
+        return DEFAULT_PRESENTATION_NAME;
     }
 
     static boolean isSignificant(final Object edit) {

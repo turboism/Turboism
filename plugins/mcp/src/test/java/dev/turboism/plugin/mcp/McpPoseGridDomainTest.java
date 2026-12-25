@@ -616,10 +616,56 @@ final class McpPoseGridDomainTest {
         assertEquals(16, png.getHeight());
     }
 
+    @Test
+    void poseGridSkipsParameterBindingsAndInterpolationReadsOnlyRequestedAxes() {
+        var f = new Fixture();
+        var gridRequest = f.request("zero-bindings", f.grid());
+        gridRequest.put("width", 16);
+        gridRequest.put("height", 16);
+        var gridResponse = output(f.call(McpPoseGridDomain.SCAN, gridRequest));
+        assertEquals("COMPLETED", gridResponse.get("outcome"), gridResponse.toString());
+        assertEquals(Map.of(), f.bindingReadsByParam, "pose_grid must never invoke Parameter.getParameterBindings()");
+        assertEquals(1, f.readScopesOpened);
+        assertEquals(1, f.readScopesClosed);
+
+        // Single-axis interpolation reads bindings ONLY for the requested primary axis ("X").
+        f.bindingReadsByParam.clear();
+        var oneAxis = output(f.call(
+                McpInterpolationSchemas.TOOL,
+                Map.of("parameterId", "X", "operationId", "interp-x", "width", 16, "height", 16)));
+        assertEquals(true, oneAxis.get("ok"), oneAxis::toString);
+        assertEquals(Map.of("X", 1), f.bindingReadsByParam);
+        assertEquals(2, f.readScopesOpened);
+        assertEquals(2, f.readScopesClosed);
+
+        // Two-axis matrix interpolation reads bindings ONLY for "X" and "Y".
+        f.bindingReadsByParam.clear();
+        var twoAxis = output(f.call(
+                McpInterpolationSchemas.TOOL,
+                Map.of(
+                        "parameterId",
+                        "X",
+                        "secondaryParameterId",
+                        "Y",
+                        "operationId",
+                        "interp-xy",
+                        "width",
+                        8,
+                        "height",
+                        8,
+                        "sampling",
+                        Map.of("mode", "matrix", "count", 3))));
+        assertEquals(true, twoAxis.get("ok"), twoAxis::toString);
+        assertEquals(Map.of("X", 1, "Y", 1), f.bindingReadsByParam);
+        assertEquals(3, f.readScopesOpened);
+        assertEquals(3, f.readScopesClosed);
+    }
+
     private static final class Fixture {
         float[] values = {.2F, .4F};
         String document = "document-1";
-        int renders, writes, transactions, failRender;
+        int renders, writes, transactions, failRender, readScopesOpened, readScopesClosed;
+        final Map<String, Integer> bindingReadsByParam = new LinkedHashMap<>();
         long revision = 2;
         boolean duplicateIds, readFailure, noise, flash, useSyntheticRenderer, bumpRevisionDuringSnapshot;
         Runnable duringRender = () -> {};
@@ -652,6 +698,10 @@ final class McpPoseGridDomainTest {
             case "drawables" -> drawables;
             case "deformers" -> deformers;
             case "canvas" -> canvas;
+            case "openReadScope" -> {
+                readScopesOpened++;
+                yield (CubismModel.ReadScope) () -> readScopesClosed++;
+            }
             default -> throw new UnsupportedOperationException(m);
         });
         final AuthoringTransactionService transactionService = new AuthoringTransactionService() {
@@ -835,15 +885,18 @@ final class McpPoseGridDomainTest {
                 case "getDefaultValue" -> 0F;
                 case "repeat" -> Optional.of(false);
                 case "keyValues" -> floats(-1f, 0f, 1f);
-                case "getParameterBindings" ->
-                    List.of(new ParameterBinding(
+                case "getParameterBindings" -> {
+                    final String paramName = index == 0 ? "X" : "Y";
+                    bindingReadsByParam.merge(paramName, 1, Integer::sum);
+                    yield List.of(new ParameterBinding(
                             new ParameterBindingTarget(ParameterBindingTargetType.ART_MESH, "eye"),
-                            new ParameterId(index == 0 ? "X" : "Y"),
+                            new ParameterId(paramName),
                             ParameterBindingFamily.KEYFORM_GRID,
                             List.of(
                                     new ParameterBindingPoint(new ParameterBindingPointId("high"), 1f),
                                     new ParameterBindingPoint(new ParameterBindingPointId("low"), -1f),
                                     new ParameterBindingPoint(new ParameterBindingPointId("middle"), 0f))));
+                }
                 case "setValue" -> {
                     writes++;
                     throw new AssertionError("Detached read-only pose evaluator must never call Parameter.setValue");

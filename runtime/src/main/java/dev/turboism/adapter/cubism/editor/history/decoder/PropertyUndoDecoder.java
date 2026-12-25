@@ -87,6 +87,8 @@ final class PropertyUndoDecoder implements NativeHistoryDecoder {
             Map.entry("config", "config"),
             Map.entry("genericundo", "genericUndo"),
             Map.entry("invertclippingmask", "invertClippingMask"),
+            Map.entry("clippingmasks", "clippingMasks"),
+            Map.entry("userdata", "userData"),
             Map.entry("divnum", "divNum"),
             Map.entry("linealgorithm", "lineAlgorithm"),
             Map.entry("linealignment", "lineAlignment"),

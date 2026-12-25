@@ -223,7 +223,7 @@ final class McpHttpServerIntegrationTest {
             assertEquals(200, tools.statusCode());
             final List<Object> toolDefinitions =
                     new ArrayList<>(array(result(tools).get("tools")));
-            assertEquals(182, toolDefinitions.size());
+            assertEquals(184, toolDefinitions.size());
             final List<String> owToolNames = toolDefinitions.stream()
                     .map(t -> String.valueOf(((Map<?, ?>) t).get("name")))
                     .toList();
@@ -253,7 +253,7 @@ final class McpHttpServerIntegrationTest {
                 toolDefinitions.addAll(array(result(page).get("tools")));
                 toolCursor = result(page).get("nextCursor");
             }
-            assertEquals(182, toolDefinitions.size());
+            assertEquals(184, toolDefinitions.size());
             assertEquals(
                     McpProductionDomainCatalog.READ,
                     object(toolDefinitions.get(0)).get("name"));
@@ -337,6 +337,9 @@ final class McpHttpServerIntegrationTest {
                     McpArtMeshGeometryDomain.AUTO_MESH,
                     McpStoredAuthoringDomain.WARPS_READ,
                     McpStoredAuthoringDomain.ROTATIONS_READ,
+                    McpStoredAuthoringDomain.GLUES_READ,
+                    McpStoredAuthoringDomain.PARTS_READ,
+                    McpStoredAuthoringDomain.ALIASES_READ,
                     McpKeyformWriteDomain.MANAGE,
                     McpBlendShapeDomain.READ,
                     McpBlendShapeDomain.APPLY,
