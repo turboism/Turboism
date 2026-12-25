@@ -41,7 +41,11 @@ public final class MirrorRelationCoordinator implements AutoCloseable {
     private final AtomicReference<EditorAuthoringWriter> authoringWriter = new AtomicReference<>();
     private volatile RuntimeEventBroker eventBroker;
 
-    /** Attaches the session event broker used to publish mirror events on the unified EventBus. */
+    /**
+     * Attaches the session event broker used to publish mirror events on the unified EventBus.
+     *
+     * @param broker session event broker to attach, never {@code null}
+     */
     public void attachEventBroker(final RuntimeEventBroker broker) {
         final RuntimeEventBroker value = Objects.requireNonNull(broker, "broker");
         synchronized (this) {

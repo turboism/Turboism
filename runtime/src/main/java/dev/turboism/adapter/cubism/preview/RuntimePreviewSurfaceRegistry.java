@@ -90,6 +90,8 @@ public final class RuntimePreviewSurfaceRegistry implements AutoCloseable {
     /**
      * Attaches the session event broker so {@link PreviewFocusEvent} transitions are published on
      * the unified {@code EventBus} with retained replay for late subscribers.
+     *
+     * @param broker session event broker to attach, never {@code null}
      */
     public void attachEventBroker(final RuntimeEventBroker broker) {
         final RuntimeEventBroker value = Objects.requireNonNull(broker, "broker");

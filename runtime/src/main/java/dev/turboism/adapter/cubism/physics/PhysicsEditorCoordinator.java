@@ -155,6 +155,8 @@ public final class PhysicsEditorCoordinator implements HostTableSurfaceService, 
      * Attaches the session event broker so {@link HostTableEvent} and {@link HostPanelSurfaceEvent}
      * transitions are also published on the unified {@code EventBus} with retained replay for late
      * subscribers.
+     *
+     * @param broker session event broker to attach, never {@code null}
      */
     public void attachEventBroker(final RuntimeEventBroker broker) {
         final RuntimeEventBroker value = Objects.requireNonNull(broker, "broker");
