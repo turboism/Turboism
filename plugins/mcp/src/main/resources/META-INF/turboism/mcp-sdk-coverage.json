@@ -9772,6 +9772,26 @@
     "supportedVersions": [ ],
     "reason": "SDK model handle method on ParameterControllerMarker accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
   }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.ParameterControllerMarker#markColor()Ljava/util/Optional;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "Additive Parameter Controller projection read by MCP domain adapters under document/history preconditions and bounded schemas; empty when the running host exposes no verified selector."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.ParameterControllerMarker#selectionLock()Ljava/util/Optional;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "Additive Parameter Controller projection read by MCP domain adapters under document/history preconditions and bounded schemas; empty when the running host exposes no verified selector."
+  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.ParameterControllers#calculationOrder()Ljava/util/List;",
     "classification": "MCP_READ",
     "endpoint": "turboism.parameter_controller.read",

@@ -54,9 +54,38 @@ public interface ParameterControllerMarker {
     List<String> pointGuids();
 
     /**
-     * Returns the tracked target and weight ({@code 0–100}), when target tracking is configured.
+     * Returns the tracked target, mode, target track, contact clamps, and weight ({@code 0–100}),
+     * when target tracking is configured.
      *
      * @return the targetTracking value
      */
     Optional<ParameterControllerTargetTracking> targetTracking();
+
+    /**
+     * Returns the marker's packed {@code 0xRRGGBB} mark colour when the running host exposes one.
+     *
+     * <p>The host exposes mark colours from Cubism 5.2.00; the projection is empty when the
+     * running version has no verified mark-colour selector, so callers can distinguish "no colour"
+     * from "not readable".</p>
+     *
+     * @return the markColor value
+     */
+    @CubismEditor(from = "5.2.00")
+    default Optional<Integer> markColor() {
+        return Optional.empty();
+    }
+
+    /**
+     * Returns whether the marker is selection-locked when the running host exposes the state.
+     *
+     * <p>Selection lock was added in Cubism 5.3.00. On Cubism 5.2.00 through 5.2.03 the projection
+     * is empty and every other controller operation keeps working, so callers degrade instead of
+     * failing.</p>
+     *
+     * @return the selectionLock value
+     */
+    @CubismEditor(from = "5.3.00")
+    default Optional<Boolean> selectionLock() {
+        return Optional.empty();
+    }
 }

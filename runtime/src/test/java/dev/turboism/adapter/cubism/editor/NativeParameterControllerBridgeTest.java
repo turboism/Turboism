@@ -11,7 +11,9 @@ import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.ParameterControllerKind;
 import dev.turboism.sdk.cubism.model.ParameterControllerPoint;
 import dev.turboism.sdk.cubism.model.ParameterControllerPointKind;
+import dev.turboism.sdk.cubism.model.ParameterControllerContactClamp;
 import dev.turboism.sdk.cubism.model.ParameterControllerTargetTracking;
+import dev.turboism.sdk.cubism.model.ParameterControllerTrackingMode;
 import dev.turboism.sdk.cubism.model.ParameterControllerTrianglePoint;
 import dev.turboism.sdk.cubism.model.ParameterControllers;
 import dev.turboism.sdk.cubism.model.Point2;
@@ -416,6 +418,136 @@ final class NativeParameterControllerBridgeTest {
     }
 
     @Test
+    void trackingModeAndContactClampRecordsValidateInvariants() {
+        assertEquals(true, ParameterControllerTrackingMode.AIM.contactClampSupported());
+        assertEquals(true, ParameterControllerTrackingMode.AREA_POSITION.contactClampSupported());
+        assertEquals(false, ParameterControllerTrackingMode.SINGLE_POINT_POSITION.contactClampSupported());
+        assertEquals(false, ParameterControllerTrackingMode.DIRECTION.contactClampSupported());
+
+        final ParameterControllerContactClamp clamp = new ParameterControllerContactClamp(false, true);
+        assertEquals(false, clamp.beforeStart());
+        assertEquals(true, clamp.afterEnd());
+        assertEquals(true, ParameterControllerContactClamp.DEFAULT.beforeStart());
+        assertEquals(true, ParameterControllerContactClamp.DEFAULT.afterEnd());
+
+        final ParameterControllerTargetTracking clampsOnly = new ParameterControllerTargetTracking(
+                "target-guid-2", 25.0F, ParameterControllerTrackingMode.AIM,
+                new ParameterControllerContactClamp(false, false));
+        assertEquals(null, clampsOnly.targetTrackGuid());
+        assertEquals(false, clampsOnly.contactClampOrDefault().beforeStart());
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new ParameterControllerTargetTracking(
+                        "target-guid-2", 25.0F, ParameterControllerTrackingMode.DIRECTION,
+                        new ParameterControllerContactClamp(true, true)));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new ParameterControllerTargetTracking(
+                        "target-guid-2", 25.0F, null, "   ", new ParameterControllerContactClamp(true, true)));
+
+        final ParameterControllerTargetTracking bare =
+                new ParameterControllerTargetTracking("target-guid-2", 25.0F);
+        assertEquals(null, bare.mode());
+        assertEquals(ParameterControllerContactClamp.DEFAULT, bare.contactClampOrDefault());
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new ParameterControllers.ControllerSpec(
+                        null, "HeadAim", ParameterControllerKind.SINGLE_POINT, false, List.of(), null,
+                        List.of(), List.of(), 0x1000000, null));
+        final ParameterControllers.ControllerSpec appearance = new ParameterControllers.ControllerSpec(
+                null, "HeadAim", ParameterControllerKind.SINGLE_POINT, false, List.of(), null,
+                List.of(), List.of(), 0x336699, Boolean.TRUE);
+        assertEquals(Integer.valueOf(0x336699), appearance.markColor());
+        assertEquals(Boolean.TRUE, appearance.selectionLock());
+    }
+
+    @Test
+    void partialUpdateKeepsTrackingAndAppliesAppearanceAndContactClamps() {
+        final FakeParamCtrlHost host = new FakeParamCtrlHost();
+        final VerifiedMemberResolver resolver = host.resolver();
+        final PhysicsAuthoringRuntime runtime = host.authoringRuntime(resolver, new ArrayList<>());
+
+        NativeParameterControllerBridge.upsertController(
+                resolver, (id, m) -> {}, runtime, "model-1", host.modelSource, host.model,
+                new ParameterControllers.ControllerSpec(
+                        null, "TargetCtrl", ParameterControllerKind.SINGLE_POINT, false,
+                        List.of(new ParameterId("ParamAngleX")), null));
+        final FakeMarker target = host.groupSet.markers.get(0);
+
+        NativeParameterControllerBridge.upsertController(
+                resolver, (id, m) -> {}, runtime, "model-1", host.modelSource, host.model,
+                new ParameterControllers.ControllerSpec(
+                        null, "FollowerCtrl", ParameterControllerKind.SINGLE_POINT, false,
+                        List.of(new ParameterId("ParamAngleY")),
+                        new ParameterControllerTargetTracking(target.guid.value, 40.0F),
+                        List.of(), List.of(), 0x112233, Boolean.TRUE));
+        final FakeMarker follower = host.groupSet.markers.get(1);
+        assertEquals(Integer.valueOf(0x112233), follower.markColor());
+        assertEquals(true, follower.selectionLock());
+        assertEquals(target.guid.value, follower.assessor.targetGuid.value);
+
+        NativeParameterControllerBridge.upsertController(
+                resolver, (id, m) -> {}, runtime, "model-1", host.modelSource, host.model,
+                new ParameterControllers.ControllerSpec(
+                        follower.guid.value, "FollowerCtrlRenamed", ParameterControllerKind.SINGLE_POINT, false,
+                        List.of(new ParameterId("ParamAngleY")), null));
+        assertEquals("FollowerCtrlRenamed", follower.name());
+        assertTrue(follower.assessor != null, "partial update must not clear target tracking");
+        assertEquals(target.guid.value, follower.assessor.targetGuid.value);
+        assertEquals(Integer.valueOf(0x112233), follower.markColor());
+        assertEquals(true, follower.selectionLock());
+
+        final var projected = NativeParameterControllerBridge.listControllers(resolver, host.modelSource).stream()
+                .filter(marker -> follower.guid.value.equals(marker.guid()))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(Integer.valueOf(0x112233), projected.markColor().orElseThrow());
+        assertEquals(Boolean.TRUE, projected.selectionLock().orElseThrow());
+        assertEquals(
+                ParameterControllerTrackingMode.SINGLE_POINT_POSITION,
+                projected.targetTracking().orElseThrow().mode());
+        assertEquals(null, projected.targetTracking().orElseThrow().contactClamp());
+        assertEquals(
+                ParameterControllerContactClamp.DEFAULT,
+                projected.targetTracking().orElseThrow().contactClampOrDefault());
+    }
+
+    @Test
+    void optionalHostSelectorsDegradeReadsAndRefuseWritesWhenAbsent() {
+        final FakeParamCtrlHost host = new FakeParamCtrlHost();
+        host.optionalHostSelectors = false;
+        final VerifiedMemberResolver resolver = host.resolver();
+        final PhysicsAuthoringRuntime runtime = host.authoringRuntime(resolver, new ArrayList<>());
+
+        NativeParameterControllerBridge.upsertController(
+                resolver, (id, m) -> {}, runtime, "model-1", host.modelSource, host.model,
+                new ParameterControllers.ControllerSpec(
+                        null, "TargetCtrl", ParameterControllerKind.SINGLE_POINT, false,
+                        List.of(new ParameterId("ParamAngleX")), null));
+        final FakeMarker target = host.groupSet.markers.get(0);
+        target.markColor = Integer.valueOf(0x445566);
+
+        final var projected = NativeParameterControllerBridge.listControllers(resolver, host.modelSource).stream()
+                .filter(marker -> target.guid.value.equals(marker.guid()))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(java.util.Optional.empty(), projected.markColor());
+        assertEquals(java.util.Optional.empty(), projected.selectionLock());
+
+        final UnsupportedOperationException refusal = assertThrows(
+                UnsupportedOperationException.class,
+                () -> NativeParameterControllerBridge.upsertController(
+                        resolver, (id, m) -> {}, runtime, "model-1", host.modelSource, host.model,
+                        new ParameterControllers.ControllerSpec(
+                                target.guid.value, "TargetCtrl", ParameterControllerKind.SINGLE_POINT, false,
+                                List.of(new ParameterId("ParamAngleX")), null,
+                                List.of(), List.of(), 0x445566, null)));
+        assertTrue(refusal.getMessage().contains("mark colour"));
+        assertEquals(Integer.valueOf(0x445566), target.markColor);
+    }
+
+    @Test
     void removeControllerCleansUpEffectAttrsAndRefreshesCalculationOrder() {
         final FakeParamCtrlHost host = new FakeParamCtrlHost();
         final VerifiedMemberResolver resolver = host.resolver();
@@ -587,6 +719,7 @@ final class NativeParameterControllerBridgeTest {
         final FakeProject project = new FakeProject(animFileContent);
         final FakeAppController app = new FakeAppController(project);
         FakeUndoEdit lastEdit = new FakeUndoEdit();
+        boolean optionalHostSelectors = true;
 
         FakeParamCtrlHost() {
             FakeAppController.INSTANCE = app;
@@ -854,6 +987,42 @@ final class NativeParameterControllerBridgeTest {
                     FakeLineMarker.class,
                     "endPointGuid",
                     "()L" + EditorTestFixtures.internal(FakeGuid.class) + ";"));
+            if (optionalHostSelectors) {
+                selectors.add(EditorTestFixtures.method(
+                        "cubism.editor-model.param-ctrl-marker.mark-color", FakeMarker.class, "markColor", "()Ljava/lang/Integer;"));
+                selectors.add(EditorTestFixtures.method(
+                        "cubism.editor-model.param-ctrl-marker.set-mark-color", FakeMarker.class, "setMarkColor", "(I)V"));
+                selectors.add(EditorTestFixtures.method(
+                        "cubism.editor-model.param-ctrl-marker.selection-lock",
+                        FakeMarker.class,
+                        "selectionLock",
+                        "()Z"));
+                selectors.add(EditorTestFixtures.method(
+                        "cubism.editor-model.param-ctrl-marker.set-selection-lock",
+                        FakeMarker.class,
+                        "setSelectionLock",
+                        "(Z)V"));
+                selectors.add(EditorTestFixtures.method(
+                        "cubism.editor-model.param-ctrl-target-assessor.contact-before-start",
+                        FakeAssessor.class,
+                        "contactBeforeStart",
+                        "()Z"));
+                selectors.add(EditorTestFixtures.method(
+                        "cubism.editor-model.param-ctrl-target-assessor.set-contact-before-start",
+                        FakeAssessor.class,
+                        "setContactBeforeStart",
+                        "(Z)V"));
+                selectors.add(EditorTestFixtures.method(
+                        "cubism.editor-model.param-ctrl-target-assessor.contact-after-end",
+                        FakeAssessor.class,
+                        "contactAfterEnd",
+                        "()Z"));
+                selectors.add(EditorTestFixtures.method(
+                        "cubism.editor-model.param-ctrl-target-assessor.set-contact-after-end",
+                        FakeAssessor.class,
+                        "setContactAfterEnd",
+                        "(Z)V"));
+            }
             selectors.add(EditorTestFixtures.method(
                     "cubism.editor-model.param-ctrl-target-assessor.target-marker-guid",
                     FakeAssessor.class,
@@ -1408,6 +1577,8 @@ final class NativeParameterControllerBridgeTest {
         boolean standAlone;
         final List<FakeId> controlParams = new ArrayList<>();
         FakeAssessor assessor;
+        Integer markColor;
+        boolean selectionLock;
 
         public FakeGuid guid() {
             return guid;
@@ -1454,6 +1625,22 @@ final class NativeParameterControllerBridgeTest {
         public Object setAssessor(final FakeAssessor assessor) {
             this.assessor = assessor;
             return "assessor-undo";
+        }
+
+        public Integer markColor() {
+            return markColor;
+        }
+
+        public void setMarkColor(final int markColor) {
+            this.markColor = Integer.valueOf(markColor);
+        }
+
+        public boolean selectionLock() {
+            return selectionLock;
+        }
+
+        public void setSelectionLock(final boolean selectionLock) {
+            this.selectionLock = selectionLock;
         }
     }
 
@@ -1660,6 +1847,8 @@ final class NativeParameterControllerBridgeTest {
 
     public static final class FakeAssessor {
         final FakeGuid targetGuid;
+        boolean contactBeforeStart = true;
+        boolean contactAfterEnd = true;
 
         public FakeAssessor(final FakeMarker owner, final FakeMarker target) {
             this.targetGuid = target.guid;
@@ -1667,6 +1856,22 @@ final class NativeParameterControllerBridgeTest {
 
         public FakeGuid targetGuid() {
             return targetGuid;
+        }
+
+        public boolean contactBeforeStart() {
+            return contactBeforeStart;
+        }
+
+        public void setContactBeforeStart(final boolean contactBeforeStart) {
+            this.contactBeforeStart = contactBeforeStart;
+        }
+
+        public boolean contactAfterEnd() {
+            return contactAfterEnd;
+        }
+
+        public void setContactAfterEnd(final boolean contactAfterEnd) {
+            this.contactAfterEnd = contactAfterEnd;
         }
     }
 

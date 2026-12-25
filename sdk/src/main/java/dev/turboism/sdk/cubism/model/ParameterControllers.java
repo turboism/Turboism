@@ -373,16 +373,24 @@ public interface ParameterControllers {
     /**
      * Immutable authoring specification for creating or updating one Parameter Controller.
      *
+     * <p>Every optional component is null-protected: a {@code null} leaves the existing host
+     * state untouched instead of clearing it.</p>
+     *
      * @param controllerGuid existing controller GUID when updating, or {@code null} to create new
      * @param name non-blank display name
      * @param kind Single-point or Direction controller kind
      * @param standAlone whether the controller is standalone
      * @param controlParameterIds controlled parameter IDs
-     * @param targetTracking optional tracked target with weight {@code 0–100} (may be {@code null})
+     * @param targetTracking optional tracked target with mode, contact clamps, and weight
+     *     {@code 0–100} (may be {@code null})
      * @param pointGuids optional existing control-point GUIDs to bind (1 for {@code SINGLE}, 2 for
      *     {@code LINE}, or empty for unbound/unchanged)
      * @param points optional inline control-point specs to create/register and bind (1 for
      *     {@code SINGLE}, 2 for {@code LINE}, or empty)
+     * @param markColor optional packed {@code 0xRRGGBB} mark colour ({@code null} keeps the current
+     *     colour; Cubism 5.2.00+)
+     * @param selectionLock optional selection-lock state ({@code null} keeps the current state;
+     *     Cubism 5.3.00+)
      */
     @CubismEditor(from = "5.2.00")
     record ControllerSpec(
@@ -393,10 +401,13 @@ public interface ParameterControllers {
             List<ParameterId> controlParameterIds,
             ParameterControllerTargetTracking targetTracking,
             List<String> pointGuids,
-            List<PointSpec> points) {
+            List<PointSpec> points,
+            Integer markColor,
+            Boolean selectionLock) {
 
         /**
-         * Backwards-compatible constructor without explicit point bindings.
+         * Backwards-compatible constructor without explicit point bindings, mark colour, or
+         * selection lock.
          *
          * @param controllerGuid existing controller GUID when updating, or {@code null} to create new
          * @param name non-blank display name
@@ -416,6 +427,31 @@ public interface ParameterControllers {
         }
 
         /**
+         * Backwards-compatible constructor without mark colour or selection lock.
+         *
+         * @param controllerGuid existing controller GUID when updating, or {@code null} to create new
+         * @param name non-blank display name
+         * @param kind Single-point or Direction controller kind
+         * @param standAlone whether the controller is standalone
+         * @param controlParameterIds controlled parameter IDs
+         * @param targetTracking optional tracked target with weight {@code 0–100} (may be {@code null})
+         * @param pointGuids optional existing control-point GUIDs to bind
+         * @param points optional inline control-point specs to create and bind
+         */
+        public ControllerSpec(
+                final String controllerGuid,
+                final String name,
+                final ParameterControllerKind kind,
+                final boolean standAlone,
+                final List<ParameterId> controlParameterIds,
+                final ParameterControllerTargetTracking targetTracking,
+                final List<String> pointGuids,
+                final List<PointSpec> points) {
+            this(controllerGuid, name, kind, standAlone, controlParameterIds, targetTracking, pointGuids, points,
+                    null, null);
+        }
+
+        /**
          * Validates required fields and defensively copies collection fields.
          *
          * @param controllerGuid the controllerGuid value
@@ -426,6 +462,8 @@ public interface ParameterControllers {
          * @param targetTracking the targetTracking value
          * @param pointGuids optional existing control-point GUIDs to bind
          * @param points optional inline control-point specs to create and bind
+         * @param markColor optional packed {@code 0xRRGGBB} mark colour
+         * @param selectionLock optional selection-lock state
          */
         public ControllerSpec {
             if (controllerGuid != null && controllerGuid.isBlank()) {
@@ -446,6 +484,9 @@ public interface ParameterControllers {
             }
             if (!pointGuids.isEmpty() && !points.isEmpty()) {
                 throw new IllegalArgumentException("Specify either pointGuids or points, not both");
+            }
+            if (markColor != null && (markColor < 0 || markColor > 0xFFFFFF)) {
+                throw new IllegalArgumentException("markColor must be a packed 0xRRGGBB value in [0, 0xFFFFFF]");
             }
             final int boundPointCount = !pointGuids.isEmpty() ? pointGuids.size() : points.size();
             if (boundPointCount > 0) {

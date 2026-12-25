@@ -48187,6 +48187,30 @@
           "is_dataclass": true,
           "methods": {}
         },
+        "ParameterControllerContactClamp": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "DEFAULT": {
+              "annotation": "ClassVar[ParameterControllerContactClamp]",
+              "has_default": false,
+              "order": 2
+            },
+            "after_end": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 1
+            },
+            "before_start": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
         "ParameterControllerKind": {
           "bases": [
             "SdkEnum"
@@ -48237,6 +48261,14 @@
                 "return_annotation": "ParameterControllerKind"
               }
             ],
+            "mark_color": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "int | None"
+              }
+            ],
             "name": [
               {
                 "is_async": false,
@@ -48251,6 +48283,14 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "list[str]"
+              }
+            ],
+            "selection_lock": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool | None"
               }
             ],
             "stand_alone": [
@@ -48339,10 +48379,25 @@
             "SdkRecord"
           ],
           "fields": {
+            "contact_clamp": {
+              "annotation": "ParameterControllerContactClamp",
+              "has_default": true,
+              "order": 4
+            },
+            "mode": {
+              "annotation": "ParameterControllerTrackingMode",
+              "has_default": true,
+              "order": 2
+            },
             "target_controller_guid": {
               "annotation": "str",
               "has_default": true,
               "order": 0
+            },
+            "target_track_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 3
             },
             "weight": {
               "annotation": "float",
@@ -48351,7 +48406,54 @@
             }
           },
           "is_dataclass": true,
-          "methods": {}
+          "methods": {
+            "contact_clamp_or_default": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "ParameterControllerContactClamp"
+              }
+            ]
+          }
+        },
+        "ParameterControllerTrackingMode": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "AIM": {
+              "annotation": "ParameterControllerTrackingMode",
+              "has_default": false,
+              "order": 2
+            },
+            "AREA_POSITION": {
+              "annotation": "ParameterControllerTrackingMode",
+              "has_default": false,
+              "order": 3
+            },
+            "DIRECTION": {
+              "annotation": "ParameterControllerTrackingMode",
+              "has_default": false,
+              "order": 1
+            },
+            "SINGLE_POINT_POSITION": {
+              "annotation": "ParameterControllerTrackingMode",
+              "has_default": false,
+              "order": 0
+            }
+          },
+          "is_dataclass": false,
+          "methods": {
+            "contact_clamp_supported": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ]
+          }
         },
         "ParameterControllerTrianglePoint": {
           "bases": [
@@ -48671,6 +48773,11 @@
               "has_default": true,
               "order": 2
             },
+            "mark_color": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 8
+            },
             "name": {
               "annotation": "str",
               "has_default": true,
@@ -48685,6 +48792,11 @@
               "annotation": "list[ParameterControllers.PointSpec]",
               "has_default": true,
               "order": 7
+            },
+            "selection_lock": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 9
             },
             "stand_alone": {
               "annotation": "bool",
@@ -54293,11 +54405,13 @@
         "ParameterBindingTarget",
         "ParameterBindingTargetType",
         "ParameterBindingTransferPlan",
+        "ParameterControllerContactClamp",
         "ParameterControllerKind",
         "ParameterControllerMarker",
         "ParameterControllerPoint",
         "ParameterControllerPointKind",
         "ParameterControllerTargetTracking",
+        "ParameterControllerTrackingMode",
         "ParameterControllerTrianglePoint",
         "ParameterControllers",
         "ParameterDefinition",

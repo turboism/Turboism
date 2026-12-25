@@ -19,7 +19,9 @@ import dev.turboism.sdk.cubism.model.ParameterControllerKind;
 import dev.turboism.sdk.cubism.model.ParameterControllerMarker;
 import dev.turboism.sdk.cubism.model.ParameterControllerPoint;
 import dev.turboism.sdk.cubism.model.ParameterControllerPointKind;
+import dev.turboism.sdk.cubism.model.ParameterControllerContactClamp;
 import dev.turboism.sdk.cubism.model.ParameterControllerTargetTracking;
+import dev.turboism.sdk.cubism.model.ParameterControllerTrackingMode;
 import dev.turboism.sdk.cubism.model.ParameterControllerTrianglePoint;
 import dev.turboism.sdk.cubism.model.ParameterControllers;
 import dev.turboism.sdk.cubism.model.Point2;
@@ -90,8 +92,14 @@ final class McpParameterControllerDomain {
             "startControllerGuid",
             "endControllerGuid",
             "lineControllerGuid",
-            "calculationOrder");
-    private static final Set<String> TRACKING_KEYS = Set.of("targetControllerGuid", "weight");
+            "calculationOrder",
+            "markColor",
+            "selectionLock");
+    private static final List<String> TRACKING_MODES = List.of(
+            "SINGLE_POINT_POSITION", "DIRECTION", "AIM", "AREA_POSITION");
+    private static final Set<String> TRACKING_KEYS =
+            Set.of("targetControllerGuid", "weight", "mode", "targetTrackGuid", "contactClamp");
+    private static final Set<String> CONTACT_CLAMP_KEYS = Set.of("beforeStart", "afterEnd");
     private static final Set<String> CALC_ORDER_UPDATE_KEYS = Set.of("headControllerGuid", "enabled");
     private static final Set<String> POINT_SPEC_KEYS =
             Set.of("pointGuid", "kind", "drawableId", "triangle", "canvasPosition");
@@ -339,6 +347,11 @@ final class McpParameterControllerDomain {
                                     : null;
                     final List<String> pointGuids = parsePointGuids(args.get("pointGuids"));
                     final List<ParameterControllers.PointSpec> inlinePoints = parsePointSpecs(args.get("points"));
+                    final Integer markColor = parseMarkColor(args.get("markColor"));
+                    final Boolean selectionLock =
+                            args.get("selectionLock") == null
+                                    ? null
+                                    : Boolean.valueOf(optionalBoolean(args, "selectionLock", false));
                     upsertSpec = new ParameterControllers.ControllerSpec(
                             controllerGuid,
                             name,
@@ -347,7 +360,9 @@ final class McpParameterControllerDomain {
                             controlParams,
                             tracking,
                             pointGuids,
-                            inlinePoints);
+                            inlinePoints,
+                            markColor,
+                            selectionLock);
                 }
                 case OP_REMOVE_CONTROLLER -> {
                     requireAllowedArgs(args, Set.of("expectedState", "operation", "controllerGuid"), operation);
@@ -532,8 +547,23 @@ final class McpParameterControllerDomain {
                 final Map<String, Object> t = new LinkedHashMap<>();
                 t.put("targetControllerGuid", tracking.targetControllerGuid());
                 t.put("weight", tracking.weight());
+                if (tracking.mode() != null) {
+                    t.put("mode", tracking.mode().name());
+                }
+                if (tracking.targetTrackGuid() != null) {
+                    t.put("targetTrackGuid", tracking.targetTrackGuid());
+                }
+                final ParameterControllerContactClamp clamp = tracking.contactClamp();
+                if (clamp != null) {
+                    final Map<String, Object> c = new LinkedHashMap<>();
+                    c.put("beforeStart", clamp.beforeStart());
+                    c.put("afterEnd", clamp.afterEnd());
+                    t.put("contactClamp", Collections.unmodifiableMap(c));
+                }
                 row.put("targetTracking", Collections.unmodifiableMap(t));
             });
+            marker.markColor().ifPresent(color -> row.put("markColor", color));
+            marker.selectionLock().ifPresent(locked -> row.put("selectionLock", locked));
             rows.add(Collections.unmodifiableMap(row));
         }
         return Collections.unmodifiableList(rows);
@@ -561,7 +591,49 @@ final class McpParameterControllerDomain {
         final Map<String, Object> map = requireObject(raw, "targetTracking", TRACKING_KEYS);
         final String targetGuid = requiredText(map, "targetControllerGuid");
         final float weight = requiredFiniteFloat(map, "weight", "targetTracking");
-        return new ParameterControllerTargetTracking(targetGuid, weight);
+        final ParameterControllerTrackingMode mode = parseTrackingMode(optionalText(map, "mode"));
+        final String targetTrackGuid = optionalText(map, "targetTrackGuid");
+        final ParameterControllerContactClamp contactClamp =
+                map.containsKey("contactClamp") && map.get("contactClamp") != null
+                        ? parseContactClamp(map.get("contactClamp"))
+                        : null;
+        try {
+            return new ParameterControllerTargetTracking(
+                    targetGuid, weight, mode, targetTrackGuid, contactClamp);
+        } catch (final IllegalArgumentException failure) {
+            throw new IllegalArgumentException("targetTracking: " + failure.getMessage(), failure);
+        }
+    }
+
+    private static Integer parseMarkColor(final Object raw) {
+        if (raw == null) {
+            return null;
+        }
+        if (!(raw instanceof Number number)) {
+            throw new IllegalArgumentException("markColor must be a packed 0xRRGGBB integer");
+        }
+        final int packed = number.intValue();
+        if (packed < 0 || packed > 0xFFFFFF) {
+            throw new IllegalArgumentException("markColor must be a packed 0xRRGGBB integer in [0, 0xFFFFFF]");
+        }
+        return Integer.valueOf(packed);
+    }
+
+    private static ParameterControllerTrackingMode parseTrackingMode(final String raw) {
+        if (raw == null) {
+            return null;
+        }
+        if (!TRACKING_MODES.contains(raw)) {
+            throw new IllegalArgumentException(
+                    "targetTracking.mode must be one of " + String.join(", ", TRACKING_MODES));
+        }
+        return ParameterControllerTrackingMode.valueOf(raw);
+    }
+
+    private static ParameterControllerContactClamp parseContactClamp(final Object raw) {
+        final Map<String, Object> map = requireObject(raw, "contactClamp", CONTACT_CLAMP_KEYS);
+        return new ParameterControllerContactClamp(
+                optionalBoolean(map, "beforeStart", true), optionalBoolean(map, "afterEnd", true));
     }
 
     private static List<Map<String, Object>> projectPoints(final List<ParameterControllerPoint> points) {
