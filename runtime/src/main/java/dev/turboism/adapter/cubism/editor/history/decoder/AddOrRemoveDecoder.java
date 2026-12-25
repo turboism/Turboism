@@ -93,9 +93,13 @@ final class AddOrRemoveDecoder implements NativeHistoryDecoder {
                     "cubism.editor-model.layered-image.name",
                     "RAW_IMAGE",
                     EditorHistorySemanticSelectorContract.ADD_REMOVE_RAW_IMAGE_REQUIRED_ALIASES),
-            TargetDescriptor.typedOnly(
+            TargetDescriptor.withUnwrappedIdAndName(
                     "cubism.editor-history.semantic.add-remove.raw-image-wrapper.class",
                     "cubism.editor-history.semantic.add-remove.raw-image-wrapper.item",
+                    "cubism.editor-model.layered-image-wrapper.image",
+                    "cubism.editor-model.layered-image.guid",
+                    GUID_VALUE_ALIAS,
+                    "cubism.editor-model.layered-image.name",
                     "RAW_IMAGE_WRAPPER",
                     EditorHistorySemanticSelectorContract.ADD_REMOVE_RAW_IMAGE_WRAPPER_REQUIRED_ALIASES),
             TargetDescriptor.withNameOnly(
@@ -142,16 +146,23 @@ final class AddOrRemoveDecoder implements NativeHistoryDecoder {
                     "cubism.editor-model.attr.name",
                     "STEP_FRAME",
                     EditorHistorySemanticSelectorContract.ADD_REMOVE_STEP_FRAME_REQUIRED_ALIASES),
-            TargetDescriptor.typedOnly(
+            TargetDescriptor.withFieldId(
                     "cubism.editor-history.semantic.add-remove.param-ctrl-group.class",
                     "cubism.editor-history.semantic.add-remove.param-ctrl-group.item",
+                    "cubism.editor-model.mv-param-ctrl-group.head-guid",
+                    GUID_VALUE_ALIAS,
                     "PARAM_CTRL_GROUP",
                     EditorHistorySemanticSelectorContract.ADD_REMOVE_PARAM_CTRL_GROUP_REQUIRED_ALIASES),
-            TargetDescriptor.typedOnly(
+            TargetDescriptor.withFieldItemIdAndName(
                     "cubism.editor-history.semantic.add-remove.marker-attr.class",
-                    null,
+                    "cubism.editor-history.semantic.add-remove.marker-attr.item",
+                    "cubism.editor-model.attr.guid",
+                    GUID_VALUE_ALIAS,
+                    "cubism.editor-model.attr.name",
                     "MARKER_ATTR",
                     EditorHistorySemanticSelectorContract.ADD_REMOVE_MARKER_ATTR_REQUIRED_ALIASES),
+            // Bytecode audit (5.1.00–5.3.05): autoDeformerCreate/b is an obfuscated preview-dialog tree node
+            // without a stable GUID or name accessor; keep as typed-only with history.detail.native-target-unavailable.
             TargetDescriptor.typedOnly(
                     "cubism.editor-history.semantic.add-remove.auto-deformer-ignore.class",
                     null,
@@ -169,6 +180,7 @@ final class AddOrRemoveDecoder implements NativeHistoryDecoder {
             types.add(descriptor.targetType());
         }
         types.add(ModelTargetProjection.TYPE_ART_MESH);
+        types.add(ModelTargetProjection.TYPE_ART_PATH);
         types.add(ModelTargetProjection.TYPE_WARP_DEFORMER);
         types.add(ModelTargetProjection.TYPE_ROTATION_DEFORMER);
         types.add("DEFORM_PATH");
@@ -298,14 +310,21 @@ final class AddOrRemoveDecoder implements NativeHistoryDecoder {
         if (descriptor.itemAlias() == null) {
             return Optional.of(new HistoryTarget(descriptor.targetType(), Optional.empty(), Optional.empty()));
         }
-        final Object item = resolver.invoke(descriptor.itemAlias(), entry);
-        if (item == null) {
+        final Object rawItem = descriptor.itemIsField()
+                ? resolver.readField(descriptor.itemAlias(), entry)
+                : resolver.invoke(descriptor.itemAlias(), entry);
+        if (rawItem == null) {
             return descriptor.typedFallback()
                     ? Optional.of(new HistoryTarget(descriptor.targetType(), Optional.empty(), Optional.empty()))
                     : Optional.empty();
         }
         if (descriptor.typedFallback()) {
             return Optional.of(new HistoryTarget(descriptor.targetType(), Optional.empty(), Optional.empty()));
+        }
+        final Object item =
+                descriptor.unwrapAlias() != null ? resolver.invoke(descriptor.unwrapAlias(), rawItem) : rawItem;
+        if (item == null) {
+            return Optional.empty();
         }
         if ("EXTENSION".equals(descriptor.targetType())) {
             final Optional<HistoryTarget> domainTarget = safeResolveDomainTarget(resolver, item);
@@ -334,7 +353,14 @@ final class AddOrRemoveDecoder implements NativeHistoryDecoder {
         if (descriptor.idValueAlias() == null) {
             return Optional.empty();
         }
-        final Object hostId = descriptor.idAlias() != null ? resolver.invoke(descriptor.idAlias(), item) : item;
+        final Object hostId;
+        if (descriptor.idAlias() == null) {
+            hostId = item;
+        } else if (descriptor.idIsField()) {
+            hostId = resolver.readField(descriptor.idAlias(), item);
+        } else {
+            hostId = resolver.invoke(descriptor.idAlias(), item);
+        }
         if (hostId == null) {
             return Optional.empty();
         }
@@ -355,9 +381,13 @@ final class AddOrRemoveDecoder implements NativeHistoryDecoder {
 
     private static String refineTargetType(
             final VerifiedMemberResolver resolver, final Object item, final String fallbackType) {
-        if ("DRAWABLE".equals(fallbackType)
-                && safeExactInstance(resolver, "cubism.editor-model.art-mesh-source.class", item)) {
-            return ModelTargetProjection.TYPE_ART_MESH;
+        if ("DRAWABLE".equals(fallbackType)) {
+            if (safeExactInstance(resolver, "cubism.editor-model.art-mesh-source.class", item)) {
+                return ModelTargetProjection.TYPE_ART_MESH;
+            }
+            if (safeExactInstance(resolver, "cubism.editor-model.art-path-source.class", item)) {
+                return ModelTargetProjection.TYPE_ART_PATH;
+            }
         }
         if ("DEFORMER".equals(fallbackType)) {
             if (safeExactInstance(resolver, "cubism.editor-model.warp-source.class", item)) {
@@ -375,8 +405,14 @@ final class AddOrRemoveDecoder implements NativeHistoryDecoder {
         final String nameAlias =
                 switch (targetType) {
                     case "PARAMETER" -> "cubism.editor-model.parameter-source.name";
-                    case "PART", "ART_MESH", "WARP_DEFORMER", "ROTATION_DEFORMER", "DRAWABLE", "DEFORMER", "GLUE" ->
-                        "cubism.editor-model.parameter-controllable-source.local-name";
+                    case "PART",
+                            "ART_MESH",
+                            "ART_PATH",
+                            "WARP_DEFORMER",
+                            "ROTATION_DEFORMER",
+                            "DRAWABLE",
+                            "DEFORMER",
+                            "GLUE" -> "cubism.editor-model.parameter-controllable-source.local-name";
                     default -> null;
                 };
         if (nameAlias == null) {
@@ -406,7 +442,10 @@ final class AddOrRemoveDecoder implements NativeHistoryDecoder {
     private record TargetDescriptor(
             String classAlias,
             String itemAlias,
+            boolean itemIsField,
+            String unwrapAlias,
             String idAlias,
+            boolean idIsField,
             String idValueAlias,
             String nameAlias,
             String targetType,
@@ -432,7 +471,10 @@ final class AddOrRemoveDecoder implements NativeHistoryDecoder {
             return new TargetDescriptor(
                     classAlias,
                     itemAlias,
+                    false,
+                    null,
                     idAlias,
+                    false,
                     idValueAlias,
                     null,
                     targetType,
@@ -453,7 +495,82 @@ final class AddOrRemoveDecoder implements NativeHistoryDecoder {
             return new TargetDescriptor(
                     classAlias,
                     itemAlias,
+                    false,
+                    null,
                     idAlias,
+                    false,
+                    idValueAlias,
+                    nameAlias,
+                    targetType,
+                    false,
+                    false,
+                    requiredAliases,
+                    combineRequiredAliases(requiredAliases));
+        }
+
+        static TargetDescriptor withUnwrappedIdAndName(
+                final String classAlias,
+                final String itemAlias,
+                final String unwrapAlias,
+                final String idAlias,
+                final String idValueAlias,
+                final String nameAlias,
+                final String targetType,
+                final Set<String> requiredAliases) {
+            return new TargetDescriptor(
+                    classAlias,
+                    itemAlias,
+                    false,
+                    unwrapAlias,
+                    idAlias,
+                    false,
+                    idValueAlias,
+                    nameAlias,
+                    targetType,
+                    false,
+                    false,
+                    requiredAliases,
+                    combineRequiredAliases(requiredAliases));
+        }
+
+        static TargetDescriptor withFieldId(
+                final String classAlias,
+                final String itemAlias,
+                final String idAlias,
+                final String idValueAlias,
+                final String targetType,
+                final Set<String> requiredAliases) {
+            return new TargetDescriptor(
+                    classAlias,
+                    itemAlias,
+                    false,
+                    null,
+                    idAlias,
+                    true,
+                    idValueAlias,
+                    null,
+                    targetType,
+                    false,
+                    false,
+                    requiredAliases,
+                    combineRequiredAliases(requiredAliases));
+        }
+
+        static TargetDescriptor withFieldItemIdAndName(
+                final String classAlias,
+                final String itemAlias,
+                final String idAlias,
+                final String idValueAlias,
+                final String nameAlias,
+                final String targetType,
+                final Set<String> requiredAliases) {
+            return new TargetDescriptor(
+                    classAlias,
+                    itemAlias,
+                    true,
+                    null,
+                    idAlias,
+                    false,
                     idValueAlias,
                     nameAlias,
                     targetType,
@@ -472,7 +589,10 @@ final class AddOrRemoveDecoder implements NativeHistoryDecoder {
             return new TargetDescriptor(
                     classAlias,
                     itemAlias,
+                    false,
                     null,
+                    null,
+                    false,
                     idValueAlias,
                     null,
                     targetType,
@@ -491,7 +611,10 @@ final class AddOrRemoveDecoder implements NativeHistoryDecoder {
             return new TargetDescriptor(
                     classAlias,
                     itemAlias,
+                    false,
                     null,
+                    null,
+                    false,
                     null,
                     nameAlias,
                     targetType,
@@ -509,7 +632,10 @@ final class AddOrRemoveDecoder implements NativeHistoryDecoder {
             return new TargetDescriptor(
                     classAlias,
                     itemAlias,
+                    false,
                     null,
+                    null,
+                    false,
                     null,
                     null,
                     targetType,

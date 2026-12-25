@@ -234,6 +234,11 @@ public final class SwingUndoDecoderRegistry {
                 }
             }
 
+            final Optional<Object> legacyDelegate = legacyUi.readDelegate(resolver, edit);
+            if (legacyDelegate.isPresent()) {
+                return decodeInternal(resolver, legacyDelegate.orElseThrow(), budget, depth + 1);
+            }
+
             final Optional<HistoryEntryDetail> tier2 = decodeTier2(resolver, edit, label);
             if (tier2.isPresent()) {
                 return new SwingDecodeResult(label, significant, domain, tier2.orElseThrow(), true);
