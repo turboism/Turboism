@@ -481,12 +481,6 @@ public final class EditorUiContributionAuthority implements AutoCloseable {
         }
     }
 
-    private void clearFailure(final EditorUiFamily family) {
-        synchronized (monitor) {
-            failures.remove(family);
-        }
-    }
-
     private void requireOpen() {
         if (closed) {
             throw new IllegalStateException("Editor UI contribution authority is closed");

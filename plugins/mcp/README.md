@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.31
+version: 0.68.32
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.31` |
+| Version | `0.68.32` |
 | Plugin ID | `dev.turboism.plugin.mcp` |
 | Public catalog | 136 tools · 23 resources · 2 templates · 11 prompts |
 | Requires Cubism | Yes |
@@ -564,9 +564,13 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 
 ## Changelog
 
-### 0.68.31
+### 0.68.32
 
 - Add read-only full-model software diagnostic inspection (`turboism.render.inspect`) with explicit ROI / target auto-framing, exact reversible `modelToPixelTransform`, and toggleable wireframe, deformation strain heatmap, deformer hierarchy, bounds, isolate, and background dimming overlays, plus read-only CPU hit-picking (`turboism.render.pick`).
+
+### 0.68.31
+
+- Consolidate shared MCP domain primitives and Wave 1 native extension tool support across BlendShape, Parameter Interpolation, Rotate3D, AutoYure, AutoFace, and Parameter Controller domains, and align `McpParameterInterpolationDomain` error mapping so missing-model and budget failures report `NO_ACTIVE_MODEL` and `BUDGET_EXCEEDED`.
 
 ### 0.68.30
 
