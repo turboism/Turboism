@@ -87,11 +87,16 @@ Not every `*Before` state is a synchronous interceptor:
   cannot veto or mutate the operation through them. Permission names alone
   do not imply interception: the current catalog also requires the intercept
   permission for semantic-operation and model-update `Before` observations.
-- `PluginConfigChangedEvent.Before` is the **only cancellable** state. It is a
-  `CancellableEvent` delivered synchronously on the writing thread, and a
-  `cancel(reason)` call aborts the write before any byte reaches storage. The
-  retained reason is the first one supplied; later calls are ignored. The
-  remaining event families state a lifecycle fact and are never vetoable.
+- `PluginConfigChangedEvent.Before`, all thirteen synchronous transform
+  `Before` events, and the four synchronous pre-veto states
+  (`ProjectFileLifecycleEvent.BeforeVeto`, `EditorExitEvent.BeforeVeto`,
+  `ActionInvocationEvent.BeforeVeto`, and `BackupLifecycleEvent.BeforeVeto`)
+  implement `CancellableEvent`. They are delivered synchronously on the calling
+  thread inside a callback scope, and a `cancel(reason)` call aborts the pending
+  operation before it takes effect. The retained reason is the first one
+  supplied; later calls are ignored and remaining subscribers are
+  short-circuited. The remaining event families state a lifecycle fact and are
+  never vetoable.
 
 ## Correlation payloads are not events
 

@@ -4,7 +4,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.sdk.action.ActionInvocationEvent;
 import dev.turboism.sdk.config.PluginConfigChangedEvent;
+import dev.turboism.sdk.cubism.backup.BackupLifecycleEvent;
 import dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent;
 import dev.turboism.sdk.cubism.event.DeformerLockEvent;
 import dev.turboism.sdk.cubism.event.DeformerOpacityEvent;
@@ -13,10 +15,12 @@ import dev.turboism.sdk.cubism.event.DrawableGeometryEvent;
 import dev.turboism.sdk.cubism.event.DrawableLockEvent;
 import dev.turboism.sdk.cubism.event.DrawableOpacityEvent;
 import dev.turboism.sdk.cubism.event.DrawableVisibilityEvent;
+import dev.turboism.sdk.cubism.event.EditorExitEvent;
 import dev.turboism.sdk.cubism.event.ModelUpdateEvent;
 import dev.turboism.sdk.cubism.event.ParameterValueEvent;
 import dev.turboism.sdk.cubism.event.PartNameEvent;
 import dev.turboism.sdk.cubism.event.PartOpacityEvent;
+import dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent;
 import dev.turboism.sdk.cubism.event.RotationDeformerBaseAngleEvent;
 import dev.turboism.sdk.cubism.event.RotationDeformerFormEvent;
 import dev.turboism.sdk.cubism.event.WarpDeformerGridEvent;
@@ -86,6 +90,10 @@ final class SynchronousEventContractConsistencyTest {
 
         final Set<Class<?>> expectedAllSyncEvents = new LinkedHashSet<>(EXPECTED_TRANSFORM_BEFORE_TYPES);
         expectedAllSyncEvents.add(PluginConfigChangedEvent.Before.class);
+        expectedAllSyncEvents.add(ProjectFileLifecycleEvent.BeforeVeto.class);
+        expectedAllSyncEvents.add(EditorExitEvent.BeforeVeto.class);
+        expectedAllSyncEvents.add(ActionInvocationEvent.BeforeVeto.class);
+        expectedAllSyncEvents.add(BackupLifecycleEvent.BeforeVeto.class);
         assertEquals(expectedAllSyncEvents, discoveredSyncEvents);
 
         assertTrue(RuntimeEventContractCatalog.isSynchronousEventType(CancellableEvent.class));

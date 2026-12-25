@@ -3,8 +3,10 @@ package dev.turboism.sdk.cubism.event;
 import dev.turboism.sdk.CubismEditor;
 import dev.turboism.sdk.cubism.model.RotationDeformer;
 import dev.turboism.sdk.cubism.model.RotationDeformerForm;
+import dev.turboism.sdk.event.CancellableEvent;
 import dev.turboism.sdk.event.TurboismEvent;
 import java.util.Objects;
+import java.util.Optional;
 
 /** Typed states of the Rotation Deformer form replacement event family. */
 @CubismEditor
@@ -19,11 +21,12 @@ public sealed interface RotationDeformerFormEvent extends TurboismEvent
     RotationDeformer deformer();
 
     /** Synchronous state published before the host form replacement. */
-    final class Before implements RotationDeformerFormEvent {
+    final class Before implements RotationDeformerFormEvent, CancellableEvent {
         private final RotationDeformer deformer;
         private final RotationDeformerForm requestedForm;
         private final CallbackScope callbackScope;
         private RotationDeformerForm form;
+        private volatile String cancellationReason;
 
         /**
          * Creates a new {@code Before} instance.
@@ -94,6 +97,31 @@ public sealed interface RotationDeformerFormEvent extends TurboismEvent
         public void setForm(final RotationDeformerForm form) {
             if (callbackScope != null) callbackScope.requireOpen();
             this.form = Objects.requireNonNull(form, "form");
+        }
+
+        @Override
+        public void cancel(final String reason) {
+            if (callbackScope != null) {
+                callbackScope.requireOpen();
+            }
+            if (cancellationReason != null) {
+                return;
+            }
+            Objects.requireNonNull(reason, "reason");
+            if (reason.isBlank()) {
+                throw new IllegalArgumentException("reason must not be blank");
+            }
+            cancellationReason = reason;
+        }
+
+        @Override
+        public boolean isCancelled() {
+            return cancellationReason != null;
+        }
+
+        @Override
+        public Optional<String> cancellationReason() {
+            return Optional.ofNullable(cancellationReason);
         }
 
         /** One Runtime-owned mutable callback scope. */

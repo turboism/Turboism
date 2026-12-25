@@ -76,6 +76,24 @@ public final class NativeParameterLifecycleBridge {
         return effectiveValue;
     }
 
+    /**
+     * Checks whether the current native parameter write was vetoed by a synchronous subscriber.
+     * When vetoed, pops and completes the native frame as unsuccessful without publishing
+     * {@code On}/{@code After} observers and returns {@code true} so the instrumented host method
+     * returns immediately.
+     *
+     * @return {@code true} if the current native parameter write was vetoed, {@code false} otherwise
+     */
+    public static boolean consumeVetoedNative() {
+        final ArrayDeque<NativeFrame> frames = NATIVE_FRAMES.get();
+        final NativeFrame frame = frames.peek();
+        if (frame == null || frame.invocation() == null || !frame.invocation().vetoed()) {
+            return false;
+        }
+        completeNativeFrame(false);
+        return true;
+    }
+
     /** Normal return injected into the verified native parameter-palette operation. */
     public static void afterNative() {
         completeNativeFrame(true);

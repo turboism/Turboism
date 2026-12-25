@@ -2,8 +2,10 @@ package dev.turboism.sdk.cubism.event;
 
 import dev.turboism.sdk.CubismEditor;
 import dev.turboism.sdk.cubism.model.Part;
+import dev.turboism.sdk.event.CancellableEvent;
 import dev.turboism.sdk.event.TurboismEvent;
 import java.util.Objects;
+import java.util.Optional;
 
 /** Typed states of the semantic Part rename event family. */
 @CubismEditor
@@ -18,11 +20,12 @@ public sealed interface PartNameEvent extends TurboismEvent
     Part part();
 
     /** Synchronous state published before the host rename. */
-    final class Before implements PartNameEvent {
+    final class Before implements PartNameEvent, CancellableEvent {
         private final Part part;
         private final String requestedName;
         private final CallbackScope callbackScope;
         private String name;
+        private volatile String cancellationReason;
 
         /**
          * Creates a new {@code Before} instance.
@@ -86,6 +89,31 @@ public sealed interface PartNameEvent extends TurboismEvent
                 callbackScope.requireOpen();
             }
             this.name = Objects.requireNonNull(name, "name");
+        }
+
+        @Override
+        public void cancel(final String reason) {
+            if (callbackScope != null) {
+                callbackScope.requireOpen();
+            }
+            if (cancellationReason != null) {
+                return;
+            }
+            Objects.requireNonNull(reason, "reason");
+            if (reason.isBlank()) {
+                throw new IllegalArgumentException("reason must not be blank");
+            }
+            cancellationReason = reason;
+        }
+
+        @Override
+        public boolean isCancelled() {
+            return cancellationReason != null;
+        }
+
+        @Override
+        public Optional<String> cancellationReason() {
+            return Optional.ofNullable(cancellationReason);
         }
 
         /** One Runtime-owned mutable callback scope. */
