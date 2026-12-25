@@ -224,8 +224,6 @@ public final class PerformanceProbeMethodTransformer implements ClassFileTransfo
      * @param methodName        exact method name in that class
      * @param descriptor        JVM descriptor of a concrete, non-constructor method
      * @param metric            the metric this method timings are recorded under
-     * @throws NullPointerException when any component is {@code null}
-     * @throws IllegalArgumentException when the descriptor is invalid or the method is a constructor
      */
     public record Target(
             String ownerInternalName, String methodName, String descriptor, PerformanceProbeMetric metric) {

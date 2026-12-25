@@ -125,12 +125,20 @@ public final class ReviewedReleaseTable {
         + ",\n".join(rows)
         + """);
 
-    /** @return all reviewed releases in table order */
+    /**
+     * Returns all reviewed releases in table order.
+     *
+     * @return all reviewed releases in table order
+     */
     public static List<Release> all() {
         return RELEASES;
     }
 
-    /** @return all exact reviewed version labels, oldest first */
+    /**
+     * Returns all exact reviewed version labels in chronological order.
+     *
+     * @return all exact reviewed version labels, oldest first
+     */
     public static List<String> versions() {
         return RELEASES.stream().map(Release::version).toList();
     }

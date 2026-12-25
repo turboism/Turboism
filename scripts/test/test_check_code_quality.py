@@ -1431,6 +1431,90 @@ def case_per_module_depth_ratchets(root: Path) -> None:
     assert "JAVADOC_CONSTRUCTOR_BACKLOG_BY_MODULE['runtime']" in regressed.stdout
 
 
+def case_runtime_subdomain_depth_ratchets(root: Path) -> None:
+    """Runtime subdomain ratchets isolate top-level :runtime packages from each other."""
+    import json
+
+    write(
+        root,
+        "runtime/src/main/java/dev/turboism/adapter/AdapterThing.java",
+        "package dev.turboism.adapter;\n\n"
+        "/** Documented. */\n"
+        "public final class AdapterThing {\n"
+        "    public AdapterThing() { }\n"
+        "}\n",
+    )
+    write(
+        root,
+        "runtime/src/main/java/dev/turboism/ui/UiThing.java",
+        "package dev.turboism.ui;\n\n"
+        "/** Documented. */\n"
+        "public final class UiThing {\n"
+        "    /** Documented constructor. */\n"
+        "    public UiThing() { }\n"
+        "}\n",
+    )
+    mod_overrides = json.dumps({"javadoc-constructors": {"runtime": 1}})
+    sub_overrides = json.dumps({"javadoc-constructors": {"adapter": 1, "ui": 0}})
+    hold = subprocess.run(
+        [
+            sys.executable,
+            str(CHECKER),
+            str(root),
+            "--ratchet",
+            "--rules",
+            "javadoc-constructors",
+            "--module-backlog-maximums",
+            mod_overrides,
+            "--runtime-subdomain-backlog-maximums",
+            sub_overrides,
+        ],
+        capture_output=True,
+        text=True,
+    )
+    assert hold.returncode == 0, f"subdomain match must pass, got:\n{hold.stdout}\n{hold.stderr}"
+
+    # Adding an undocumented constructor in runtime/ui must fail even if runtime/adapter drops to 0.
+    write(
+        root,
+        "runtime/src/main/java/dev/turboism/adapter/AdapterThing.java",
+        "package dev.turboism.adapter;\n\n"
+        "/** Documented. */\n"
+        "public final class AdapterThing {\n"
+        "    /** Documented constructor. */\n"
+        "    public AdapterThing() { }\n"
+        "}\n",
+    )
+    write(
+        root,
+        "runtime/src/main/java/dev/turboism/ui/UiThing.java",
+        "package dev.turboism.ui;\n\n"
+        "/** Documented. */\n"
+        "public final class UiThing {\n"
+        "    public UiThing() { }\n"
+        "}\n",
+    )
+    regressed = subprocess.run(
+        [
+            sys.executable,
+            str(CHECKER),
+            str(root),
+            "--ratchet",
+            "--rules",
+            "javadoc-constructors",
+            "--module-backlog-maximums",
+            mod_overrides,
+            "--runtime-subdomain-backlog-maximums",
+            sub_overrides,
+        ],
+        capture_output=True,
+        text=True,
+    )
+    assert regressed.returncode == 1, "ui subdomain regression must fail even when runtime total is unchanged"
+    assert "new javadoc-constructors finding(s) in runtime/ui" in regressed.stdout
+    assert "JAVADOC_RUNTIME_CONSTRUCTOR_BACKLOG_BY_SUBDOMAIN['adapter']" in regressed.stdout
+
+
 def case_python_runtime_docstrings(root: Path) -> None:
     """python-runtime-docstrings rejects undocumented public classes or callables in _runtime.py."""
     write(
@@ -1861,6 +1945,7 @@ CASES = (
     case_package_info_check,
     case_depth_ratchet_ceilings,
     case_per_module_depth_ratchets,
+    case_runtime_subdomain_depth_ratchets,
     case_python_runtime_docstrings,
     case_no_timers_rejects_forbidden_primitives,
     case_no_timers_ignores_comments_strings_and_tests,

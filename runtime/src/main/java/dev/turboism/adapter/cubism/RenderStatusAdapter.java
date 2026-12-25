@@ -48,7 +48,7 @@ public interface RenderStatusAdapter {
      *
      * <p>Every read checks the reviewed host version and the render-status capability before
      * issuing the data read — the gate itself already calls
-     * {@link HostOperations#hostVersion()} and the capability probe, so admission gates the
+     * {@code hostVersion()} and the capability probe, so admission gates the
      * data read, not all host access. {@link AdapterHostException} and unexpected runtime
      * failures become unavailable results.</p>
      */

@@ -10,7 +10,7 @@ import javax.swing.UIDefaults;
 import javax.swing.UIManager;
 
 /**
- * One-shot L&F readiness repair for hosts that construct Swing windows before
+ * One-shot L&amp;F readiness repair for hosts that construct Swing windows before
  * FlatLaf's UI defaults are installed.
  *
  * <p>Cubism 5.3.02 builds its main window and early dialogs on the EDT while

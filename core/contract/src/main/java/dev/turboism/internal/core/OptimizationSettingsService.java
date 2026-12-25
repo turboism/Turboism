@@ -15,6 +15,8 @@ package dev.turboism.internal.core;
 public interface OptimizationSettingsService {
 
     /**
+     * Reads the persisted enablement preference for a single native optimization.
+     *
      * @param key the catalogue key of one native optimization
      * @return the persisted preference, or {@code false} when nothing is persisted or the stored
      *         file cannot be read (fail closed); {@code false} when the runtime cannot persist
@@ -35,12 +37,18 @@ public interface OptimizationSettingsService {
         throw new IllegalStateException("optimization settings are unavailable");
     }
 
-    /** @return whether this runtime can persist optimization preferences at all */
+    /**
+     * Reports whether optimization preferences can be persisted by this runtime.
+     *
+     * @return whether this runtime can persist optimization preferences at all
+     */
     default boolean isAvailable() {
         return true;
     }
 
     /**
+     * Returns a fallback service for runtimes that cannot store optimization preferences.
+     *
      * @return a service that reports every optimization as not persisted and refuses
      *         {@link #setEnabled(String, boolean)} with {@link IllegalStateException}, for runtimes
      *         that cannot store this preference

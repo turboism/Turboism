@@ -316,11 +316,15 @@ public interface CoreUpdateService extends AutoCloseable {
     boolean available();
 
     /**
+     * Returns the current immutable update state snapshot.
+     *
      * @return the current immutable update state
      */
     Snapshot snapshot();
 
     /**
+     * Returns the persisted update preferences.
+     *
      * @return the persisted update preferences; {@code selectedChannel} is the stored override, if any
      */
     Preferences preferences();
