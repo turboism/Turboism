@@ -26,7 +26,7 @@ import javax.swing.UIManager;
  * components. The checkbox UI continues to paint the standard selection marker; the icon runs are
  * only label content and are never installed as the checkbox marker.
  *
- * <p>Text is shaped by {@link TextLayout}; it is never split into individual code points. This
+ * <p>Text is shaped by {@link java.awt.font.TextLayout}; it is never split into individual code points. This
  * keeps combining marks, emoji ZWJ sequences, bidirectional text and mixed-script runs together
  * for the platform font engine while retaining literal text semantics.</p>
  */
