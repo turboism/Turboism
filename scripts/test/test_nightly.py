@@ -502,7 +502,7 @@ class NightlyWorkflowTest(unittest.TestCase):
 
     def test_nightly_publishing_does_not_replace_stable_or_call_legacy(self):
         text = (ROOT / "scripts/release/turboism_release/prerelease.py").read_text()
-        self.assertIn('"make_latest":"false"', text)
+        self.assertRegex(text, r'"make_latest"\s*:\s*"false"')
         self.assertNotIn("updates.turboism.dev", text)
         notify = (ROOT / ".github/workflows/notify-release-api.yml").read_text()
         self.assertIn("Product release candidate", notify)
