@@ -83,9 +83,9 @@ public final class PaletteAppearanceCoordinator implements AutoCloseable {
                     dev.turboism.sdk.ui.resource.UiIconRef, Boolean, Optional<javax.swing.Icon>>
             nativeIcons = (ref, disabled) -> Optional.empty();
     private volatile java.util.function.Supplier<Iterable<?>> parameterRowSource = java.util.List::of;
-    private final AtomicBoolean actionNotificationPending = new AtomicBoolean();
+    private final AtomicBoolean changeNotificationPending = new AtomicBoolean();
     private long sequence;
-    private boolean closed;
+    private volatile boolean closed;
 
     private volatile java.util.function.BiFunction<Object, Boolean, ParameterEditorControls> parameterEditors =
             (row, secondary) -> null;
@@ -149,11 +149,12 @@ public final class PaletteAppearanceCoordinator implements AutoCloseable {
         }
     }
 
-    private void notifyActionChange() {
-        if (!actionNotificationPending.compareAndSet(false, true)) return;
+    private void scheduleChangeNotification() {
+        if (listeners.isEmpty()) return;
+        if (!changeNotificationPending.compareAndSet(false, true)) return;
         javax.swing.SwingUtilities.invokeLater(() -> {
-            actionNotificationPending.set(false);
-            notifyChange();
+            changeNotificationPending.set(false);
+            if (!closed) notifyChange();
         });
     }
 
@@ -350,8 +351,7 @@ public final class PaletteAppearanceCoordinator implements AutoCloseable {
                     .computeIfAbsent(key.objectKey(), ignored -> new HashMap<>())
                     .put(key, stored);
         }
-        if (property == Property.LEADING_ACTION) notifyActionChange();
-        else notifyChange();
+        scheduleChangeNotification();
         final AtomicBoolean closedRegistration = new AtomicBoolean();
         return () -> {
             if (closedRegistration.compareAndSet(false, true)) {
@@ -426,6 +426,7 @@ public final class PaletteAppearanceCoordinator implements AutoCloseable {
             clearParameterControlsLocked();
             currentScope = null;
         }
+        changeNotificationPending.set(false);
         if (changed) notifyChange();
         listeners.clear();
     }
@@ -440,10 +441,7 @@ public final class PaletteAppearanceCoordinator implements AutoCloseable {
                 changed = true;
             }
         }
-        if (changed) {
-            if (key.property() == Property.LEADING_ACTION) notifyActionChange();
-            else notifyChange();
-        }
+        if (changed) scheduleChangeNotification();
     }
 
     private void notifyChange() {
