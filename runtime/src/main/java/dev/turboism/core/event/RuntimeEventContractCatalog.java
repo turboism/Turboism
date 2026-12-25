@@ -69,8 +69,10 @@ public final class RuntimeEventContractCatalog {
             BackupLifecycleEvent.class,
             BackupCompletedEvent.class);
 
+    // PerformanceSampleEvent is intentionally excluded: RuntimePerformanceEventPublisher already
+    // throttles and coalesces samples at the source and carries per-window coalescedSamples counts.
     private static final List<Class<? extends EventBus.TurboismEvent>> COALESCED_SNAPSHOT_FAMILIES =
-            List.of(SelectionChangedEvent.class, PerformanceSampleEvent.class, SceneTableSnapshotEvent.class);
+            List.of(SelectionChangedEvent.class, SceneTableSnapshotEvent.class);
 
     private static final ClassValue<DeliveryLane> DELIVERY_LANE_CACHE = new ClassValue<>() {
         @Override
