@@ -44,7 +44,8 @@ final class KernelPluginLoadCoordinator {
             final PluginLifecycleLane lifecycleLane,
             final PluginLifecyclePolicy lifecyclePolicy,
             final RetainedPluginGenerations retention,
-            final KernelPluginShutdown shutdown) {
+            final KernelPluginShutdown shutdown,
+            final RuntimeCrashFaultRegistry crashFaults) {
         this(
                 home,
                 pluginDirectory,
@@ -59,6 +60,7 @@ final class KernelPluginLoadCoordinator {
                 lifecyclePolicy,
                 retention,
                 shutdown,
+                crashFaults,
                 false);
     }
 
@@ -76,6 +78,7 @@ final class KernelPluginLoadCoordinator {
             final PluginLifecyclePolicy lifecyclePolicy,
             final RetainedPluginGenerations retention,
             final KernelPluginShutdown shutdown,
+            final RuntimeCrashFaultRegistry crashFaults,
             final boolean sessionSafeMode) {
         this.pluginDirectory = pluginDirectory;
         this.home = home.toAbsolutePath().normalize();
@@ -90,13 +93,15 @@ final class KernelPluginLoadCoordinator {
                 projectLifecycleHookRegistry,
                 lifecycleLane,
                 lifecyclePolicy,
-                retention);
+                retention,
+                crashFaults);
         this.contextFactory = java.util.Objects.requireNonNull(contextFactory, "contextFactory");
         this.shutdown = java.util.Objects.requireNonNull(shutdown, "shutdown");
         this.loaded = loaded;
         this.log = log;
         this.sessionSafeMode = sessionSafeMode;
-        this.hotReloadCoordinator = new PluginHotReloadCoordinator(this.home, discovery, loader, shutdown, loaded, log);
+        this.hotReloadCoordinator =
+                new PluginHotReloadCoordinator(this.home, discovery, loader, shutdown, loaded, log, crashFaults);
     }
 
     PluginHotReloadCoordinator hotReloadCoordinator() {

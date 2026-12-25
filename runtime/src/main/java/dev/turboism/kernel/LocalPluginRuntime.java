@@ -54,6 +54,7 @@ public final class LocalPluginRuntime implements AutoCloseable {
     private final PluginLifecyclePolicy lifecyclePolicy;
     private final PluginLifecycleLane lifecycleLane;
     private final RetainedPluginGenerations retention;
+    private final RuntimeCrashFaultRegistry crashFaults;
     /** Composition-supplied shell factory; {@code null} is the supported headless mode. */
     private final dev.turboism.internal.core.ShellAdmission shellAdmission;
 
@@ -458,6 +459,7 @@ public final class LocalPluginRuntime implements AutoCloseable {
         this.lifecyclePolicy = resources.lifecyclePolicy();
         this.lifecycleLane = resources.lifecycleLane();
         this.retention = resources.retention();
+        this.crashFaults = resources.crashFaults();
         this.shellAdmission = shellAdmission;
         this.keybindingService = new dev.turboism.keybinding.RuntimeKeybindingService(
                 home.resolve("state").resolve("runtime").resolve("keybindings.properties"),
@@ -528,6 +530,11 @@ public final class LocalPluginRuntime implements AutoCloseable {
     /** Returns the session event broker shared across runtime observers and plugins. */
     dev.turboism.core.event.RuntimeEventBroker eventBroker() {
         return contextFactory.eventBroker();
+    }
+
+    /** Returns the runtime plugin management service bound to this kernel instance. */
+    dev.turboism.pluginmanagement.RuntimePluginManagementService pluginManagement() {
+        return pluginManagement;
     }
 
     /**
@@ -630,27 +637,35 @@ public final class LocalPluginRuntime implements AutoCloseable {
      */
     private Map<String, String> loadFailuresById() {
         final LoadReport report = lastLoadReport;
-        if (report == null) {
+        final Map<String, String> runtimeCrashes = crashFaults.failureDetailsById();
+        if (report == null && runtimeCrashes.isEmpty()) {
             return Map.of();
         }
         final Map<String, String> failures = new LinkedHashMap<>();
-        for (final PluginFailure failure : report.failures()) {
-            failures.put(failure.pluginId(), describeFailure(failure));
+        if (report != null) {
+            for (final PluginFailure failure : report.failures()) {
+                failures.put(failure.pluginId(), describeFailure(failure));
+            }
         }
+        failures.putAll(runtimeCrashes);
         return failures;
     }
 
     private Map<String, String> loadFailureCodesById() {
         final LoadReport report = lastLoadReport;
-        if (report == null) {
+        final Map<String, String> runtimeCrashCodes = crashFaults.failureCodesById();
+        if (report == null && runtimeCrashCodes.isEmpty()) {
             return Map.of();
         }
         final Map<String, String> codes = new LinkedHashMap<>();
-        for (final PluginFailure failure : report.failures()) {
-            if (failure.code() != null && !failure.code().isBlank()) {
-                codes.put(failure.pluginId(), failure.code().strip());
+        if (report != null) {
+            for (final PluginFailure failure : report.failures()) {
+                if (failure.code() != null && !failure.code().isBlank()) {
+                    codes.put(failure.pluginId(), failure.code().strip());
+                }
             }
         }
+        codes.putAll(runtimeCrashCodes);
         return codes;
     }
 

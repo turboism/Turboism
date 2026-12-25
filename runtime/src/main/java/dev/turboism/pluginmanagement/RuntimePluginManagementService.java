@@ -279,6 +279,20 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
         this.loadFailureCodes = Objects.requireNonNull(supplier, "supplier");
     }
 
+    /**
+     * Returns the latest startup or runtime failure detail recorded for {@code pluginId}, if any.
+     *
+     * @param pluginId unique plugin identifier
+     * @return optional human-readable diagnostic summary (including worker stderr summary when available)
+     */
+    public Optional<String> failureDetail(final String pluginId) {
+        if (pluginId == null || pluginId.isBlank()) {
+            return Optional.empty();
+        }
+        final String detail = safeMap(loadFailures).get(pluginId);
+        return detail == null || detail.isBlank() ? Optional.empty() : Optional.of(detail);
+    }
+
     /** Binds the background official-plugin auto-updater owned by this management service. */
     public void bindAutoUpdater(final PluginAutoUpdateControl autoUpdater) {
         this.autoUpdater = Objects.requireNonNull(autoUpdater, "autoUpdater");
@@ -628,12 +642,14 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
                             if (PythonPluginZipInstaller.isPythonPluginDirectory(installedPath)) {
                                 if (PythonPluginZipInstaller.uninstallById(pluginsDirectory, pluginId)
                                         && !Files.exists(installedPath, LinkOption.NOFOLLOW_LINKS)) {
+                                    hotReloadCoordinator.clearCrashFault(pluginId);
                                     installedSummaryCache.clear();
                                     return OperationResult.accepted(
                                             "PLUGIN_HOT_APPLIED", "Plugin was uninstalled and applied immediately.");
                                 }
                             } else {
                                 Files.deleteIfExists(installedPath);
+                                hotReloadCoordinator.clearCrashFault(pluginId);
                                 installedSummaryCache.remove(installedPath);
                                 return OperationResult.accepted(
                                         "PLUGIN_HOT_APPLIED", "Plugin was uninstalled and applied immediately.");
