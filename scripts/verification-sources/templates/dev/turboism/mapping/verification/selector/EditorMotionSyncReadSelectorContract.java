@@ -4,7 +4,7 @@ import java.util.Set;
 
 /**
  * Exact additive selector contract for reading MotionSync settings
- * ({@code CMotionSyncSettingSourceSet}) on Cubism Editor 5.1.00+.
+ * ({@code CMotionSyncSettingSourceSet}) on Cubism Editor 5.0.00+.
  */
 public final class EditorMotionSyncReadSelectorContract {
 
