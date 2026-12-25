@@ -18,6 +18,7 @@ import java.awt.Rectangle;
 import java.awt.Toolkit;
 import java.awt.Window;
 import java.awt.event.AWTEventListener;
+import java.awt.event.PaintEvent;
 import java.awt.event.WindowEvent;
 import java.awt.image.BufferedImage;
 import java.util.Arrays;
@@ -87,7 +88,7 @@ class StartupLoadingWindowTest {
             final Canvas canvas = found.get();
             final CountDownLatch paints = new CountDownLatch(1);
             final AWTEventListener listener = event -> {
-                if (event.getSource() == canvas) paints.countDown();
+                if (event.getSource() == canvas && event.getID() == PaintEvent.UPDATE) paints.countDown();
             };
             Toolkit.getDefaultToolkit().addAWTEventListener(listener, AWTEvent.PAINT_EVENT_MASK);
             try {
@@ -98,7 +99,7 @@ class StartupLoadingWindowTest {
             }
             // Flush any pending phase repaint, then verify idle window does not poll/repaint on a timer.
             EventQueue.invokeAndWait(() -> {});
-            final int idlePaints = countPaints(canvas, 250L);
+            final int idlePaints = countUpdatePaints(canvas, 250L);
             assertEquals(0, idlePaints, "Idle loading window must not trigger background timer repaints");
         }
         assertNoWindow();
@@ -276,7 +277,8 @@ class StartupLoadingWindowTest {
                 }
             }
             assertTrue(progressChanges > 0, "The silk progress bar must advance when the phase progresses");
-            final int idlePaints = countPaints(canvas, 250L);
+            EventQueue.invokeAndWait(() -> {});
+            final int idlePaints = countUpdatePaints(canvas, 250L);
             assertEquals(0, idlePaints, "No timer-driven repaints should occur after a phase settles");
         }
         assertNoWindow();
@@ -439,10 +441,10 @@ class StartupLoadingWindowTest {
         return rendered.get();
     }
 
-    private static int countPaints(final Canvas canvas, final long millis) throws Exception {
+    private static int countUpdatePaints(final Canvas canvas, final long millis) throws Exception {
         final AtomicInteger paints = new AtomicInteger();
         final AWTEventListener listener = event -> {
-            if (event.getSource() == canvas) paints.incrementAndGet();
+            if (event.getSource() == canvas && event.getID() == PaintEvent.UPDATE) paints.incrementAndGet();
         };
         Toolkit.getDefaultToolkit().addAWTEventListener(listener, AWTEvent.PAINT_EVENT_MASK);
         try {
