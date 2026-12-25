@@ -190,7 +190,8 @@ final class ShellResultLocalizer {
                 }
                 if (detail.requiredValue().isPresent()) {
                     yield i18n.format(
-                            "market.incompatible.api", detail.requiredValue().orElseThrow());
+                            "market.incompatible.api-required",
+                            detail.requiredValue().orElseThrow());
                 }
                 yield i18n.text("market.incompatible.generic");
             }
