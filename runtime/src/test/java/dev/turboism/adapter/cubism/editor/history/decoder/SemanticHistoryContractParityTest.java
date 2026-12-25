@@ -160,6 +160,7 @@ class SemanticHistoryContractParityTest {
         swingDomains.add(SwingUndoDomainClassifier.UNKNOWN_DOMAIN);
         swingDomains.add(SwingUndoDomainClassifier.COMPOUND_DOMAIN);
         swingDomains.add(SwingUndoDomainClassifier.BRIDGE_DOMAIN);
+        swingDomains.add(SwingUndoDomainClassifier.MANAGER_DOMAIN);
 
         final Path swingJson = Path.of("../compatibility/cubism/verification-src/editor-swing-history.json");
         assertTrue(
@@ -174,7 +175,7 @@ class SemanticHistoryContractParityTest {
                 }
             }
         }
-        assertEquals(15, swingDomains.size(), "Expected all 15 SWING.* domains from editor-swing-history.json");
+        assertEquals(16, swingDomains.size(), "Expected all 16 SWING.* domains from editor-swing-history.json");
         for (final String domain : swingDomains) {
             assertTrue(
                     vocabulary.target(domain).isPresent(),

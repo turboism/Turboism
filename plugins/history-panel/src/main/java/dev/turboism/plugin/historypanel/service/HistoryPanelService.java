@@ -289,7 +289,7 @@ public final class HistoryPanelService {
                     "history.panel.sub-editor.header", sub.entries().size())));
             for (final HistoryEntry entry : sub.entries()) {
                 children.add(PanelView.separator());
-                children.add(renderSubEditorEntry(entry));
+                children.add(renderSubEditorEntry(sub.position(), entry));
             }
         }
         // The whole undo/redo list lives inside a scroll view; rows are
@@ -297,11 +297,12 @@ public final class HistoryPanelService {
         return PanelView.column(children.toArray(PanelView[]::new));
     }
 
-    private PanelView renderSubEditorEntry(final HistoryEntry entry) {
+    private PanelView renderSubEditorEntry(final int cursor, final HistoryEntry entry) {
         final RowPresentation presentation = rowPresentation(entry.detail(), "");
         final String label =
                 presentation.inlineLabel().map(UiInlineLabel::fallbackText).orElse(presentation.plainLabel());
-        return PanelView.text(label);
+        final boolean applied = entry.index() < cursor;
+        return PanelView.text(label, !applied);
     }
 
     /** Returns the localized action label for a navigable history entry. */

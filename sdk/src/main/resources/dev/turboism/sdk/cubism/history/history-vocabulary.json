@@ -372,6 +372,11 @@
     "operations": [ ],
     "i18nKey": "history.target.swing.legacy-ui"
   }, {
+    "type": "SWING.MANAGER",
+    "category": "SWING_TIER1",
+    "operations": [ ],
+    "i18nKey": "history.target.swing.manager"
+  }, {
     "type": "SWING.MORPH_EDITOR",
     "category": "SWING_TIER1",
     "operations": [ ],
@@ -1414,6 +1419,12 @@
     "code": "history.swing.legacy-ui.fields-unavailable",
     "category": "SWING",
     "i18nKey": "history.entry.fallback.swing.legacy-ui.fields-unavailable",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.swing.legacy-ui.opaque-value",
+    "category": "SWING",
+    "i18nKey": "history.entry.fallback.swing.legacy-ui.opaque-value",
     "groupBehavior": "NONE",
     "preferDomainTarget": false
   } ]
