@@ -22,6 +22,74 @@ final class DomainUndoDecoder implements NativeHistoryDecoder {
     private static final String CONTROLLABLE_ID = "cubism.editor-model.parameter-controllable-source.id";
     private static final String ID_VALUE = "cubism.editor-model.id.value";
 
+    void registerExactRoutes(final NativeHistoryDecoderRegistry.ExactRouteRegistrar registrar) {
+        final NativeHistoryDomainCatalog catalog = NativeHistoryDomainCatalog.instance();
+        registerCatalogRoute(
+                registrar,
+                EditorHistorySemanticSelectorContract.ADD_REMOVE_EXTENSION_REQUIRED_ALIASES,
+                catalog.undoEntry("addRemoveExtension"),
+                (entry, label, context, depth, registry) -> decodeAddRemoveExtension(
+                        context.resolver(),
+                        entry,
+                        context.boundedLabel(label),
+                        catalog.undoEntry("addRemoveExtension")));
+        registerCatalogRoute(
+                registrar,
+                EditorHistorySemanticSelectorContract.BLEND_SHAPE_UNDO_REQUIRED_ALIASES,
+                catalog.undoEntry("addMorphTarget"),
+                (entry, label, context, depth, registry) -> decodeAddMorphTarget(
+                        context.resolver(), entry, context.boundedLabel(label), catalog.undoEntry("addMorphTarget")));
+        registerCatalogRoute(
+                registrar,
+                EditorHistorySemanticSelectorContract.BLEND_SHAPE_UNDO_REQUIRED_ALIASES,
+                catalog.undoEntry("changeMorphTargetParam"),
+                (entry, label, context, depth, registry) -> decodeChangeMorphTargetParam(
+                        context.resolver(),
+                        entry,
+                        context.boundedLabel(label),
+                        catalog.undoEntry("changeMorphTargetParam")));
+        registerCatalogRoute(
+                registrar,
+                EditorHistorySemanticSelectorContract.AUTO_YURE_UNDOABLE_REQUIRED_ALIASES,
+                catalog.undoEntry("autoYureUndoable"),
+                (entry, label, context, depth, registry) -> decodeAutoYureUndoable(
+                        context.resolver(), entry, context.boundedLabel(label), catalog.undoEntry("autoYureUndoable")));
+        registerCatalogRoute(
+                registrar,
+                EditorHistorySemanticSelectorContract.ANIMATION_UNDO_REQUIRED_ALIASES,
+                catalog.undoEntry("addRemoveTrack"),
+                (entry, label, context, depth, registry) -> decodeAddRemoveTrack(
+                        context.resolver(), entry, context.boundedLabel(label), catalog.undoEntry("addRemoveTrack")));
+        registerCatalogRoute(
+                registrar,
+                EditorHistorySemanticSelectorContract.ANIMATION_UNDO_REQUIRED_ALIASES,
+                catalog.undoEntry("formAnimationUndo"),
+                (entry, label, context, depth, registry) -> decodeFormAnimationUndo(
+                        context.resolver(),
+                        entry,
+                        context.boundedLabel(label),
+                        catalog.undoEntry("formAnimationUndo")));
+        registerCatalogRoute(
+                registrar,
+                EditorHistorySemanticSelectorContract.ANIMATION_UNDO_REQUIRED_ALIASES,
+                catalog.undoEntry("formAnimationUndoAll"),
+                (entry, label, context, depth, registry) -> decodedObjectSet(
+                        context.boundedLabel(label),
+                        new HistoryTarget("ANIMATION_ATTRIBUTE", Optional.of("form-animation"), Optional.empty()),
+                        "attribute"));
+    }
+
+    private static void registerCatalogRoute(
+            final NativeHistoryDecoderRegistry.ExactRouteRegistrar registrar,
+            final java.util.Set<String> requiredAliases,
+            final Map<String, String> aliasMap,
+            final NativeHistoryDecoder handler) {
+        final String classAlias = aliasMap.get("classAlias");
+        if (classAlias != null && !requiredAliases.isEmpty()) {
+            registrar.register(classAlias, requiredAliases, handler);
+        }
+    }
+
     boolean supports(final VerifiedMemberResolver resolver, final Object entry) {
         final NativeHistoryDomainCatalog catalog = NativeHistoryDomainCatalog.instance();
         return matchesEntry(

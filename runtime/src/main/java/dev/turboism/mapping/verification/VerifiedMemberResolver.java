@@ -39,6 +39,8 @@ public final class VerifiedMemberResolver {
             new java.util.concurrent.ConcurrentHashMap<>();
     private final java.util.concurrent.ConcurrentMap<String, Class<?>> ownerClasses =
             new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.concurrent.ConcurrentMap<String, String> ownerBinaryNames =
+            new java.util.concurrent.ConcurrentHashMap<>();
     private final java.util.concurrent.ConcurrentMap<CallbackProxyKey, CallbackProxyMetadata> callbackProxies =
             new java.util.concurrent.ConcurrentHashMap<>();
 
@@ -70,12 +72,11 @@ public final class VerifiedMemberResolver {
     /** Checks whether one additive feature is fully covered by this verified plan. */
     public boolean authorizesFeature(
             final String adapterSliceId, final String capabilityId, final java.util.Set<String> aliases) {
+        Objects.requireNonNull(adapterSliceId, "adapterSliceId");
         Objects.requireNonNull(capabilityId, "capabilityId");
+        Objects.requireNonNull(aliases, "aliases");
         return !unavailableCapabilities.contains(capabilityId)
-                && accessPlan.authorizesFeature(
-                        Objects.requireNonNull(adapterSliceId, "adapterSliceId"),
-                        capabilityId,
-                        java.util.Set.copyOf(Objects.requireNonNull(aliases, "aliases")));
+                && accessPlan.authorizesFeature(adapterSliceId, capabilityId, aliases);
     }
 
     /**
@@ -601,11 +602,17 @@ public final class VerifiedMemberResolver {
         return resolveOwnerClass(selector).isInstance(value);
     }
 
-    /** Checks a value against the exact class named by a verified class alias. */
+    /** Checks a value against the exact class named by a verified class alias without loading unused host classes. */
     public boolean isExactInstance(final String alias, final Object value) {
         final StaticSelector selector = classSelector(alias);
-        if (value == null) return false;
-        return resolveOwnerClass(selector) == value.getClass();
+        if (value == null) {
+            return false;
+        }
+        final Class<?> valueClass = value.getClass();
+        if (valueClass.getClassLoader() != hostClassLoader) {
+            return false;
+        }
+        return ownerBinaryName(selector).equals(valueClass.getName());
     }
 
     /**
@@ -853,14 +860,18 @@ public final class VerifiedMemberResolver {
         }
     }
 
+    private String ownerBinaryName(final StaticSelector selector) {
+        return ownerBinaryNames.computeIfAbsent(selector.ownerInternalName(), name -> name.replace('/', '.'));
+    }
+
     private Class<?> resolveOwnerClass(final StaticSelector selector) {
-        return ownerClasses.computeIfAbsent(selector.alias(), ignored -> resolveOwnerClassUncached(selector));
+        return ownerClasses.computeIfAbsent(
+                selector.ownerInternalName(), ignored -> resolveOwnerClassUncached(selector));
     }
 
     private Class<?> resolveOwnerClassUncached(final StaticSelector selector) {
         try {
-            final Class<?> owner =
-                    Class.forName(selector.ownerInternalName().replace('/', '.'), false, hostClassLoader);
+            final Class<?> owner = Class.forName(ownerBinaryName(selector), false, hostClassLoader);
             if (owner.getClassLoader() != hostClassLoader) {
                 throw resolutionFailure(selector.alias(), "Verified host classloader attestation no longer matches.");
             }

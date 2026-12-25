@@ -181,6 +181,15 @@ final class AddOrRemoveDecoder implements NativeHistoryDecoder {
                 "history.detail.native-target-unavailable");
     }
 
+    void registerExactRoutes(final NativeHistoryDecoderRegistry.ExactRouteRegistrar registrar) {
+        for (final TargetDescriptor descriptor : DESCRIPTORS) {
+            registrar.register(
+                    descriptor.classAlias(),
+                    descriptor.allRequiredAliases(),
+                    (entry, label, context, depth, registry) -> decodeDescriptor(entry, label, context, descriptor));
+        }
+    }
+
     boolean supports(final VerifiedMemberResolver resolver, final Object entry) {
         if (!NativeHistoryDecoderRegistry.authorized(
                 resolver, EditorHistorySemanticSelectorContract.ADD_REMOVE_REQUIRED_ALIASES)) {
@@ -202,8 +211,17 @@ final class AddOrRemoveDecoder implements NativeHistoryDecoder {
             final NativeHistoryDecodeContext context,
             final int depth,
             final NativeHistoryDecoderRegistry registry) {
+        final TargetDescriptor descriptor =
+                targetDescriptor(context.resolver(), entry).orElseThrow();
+        return decodeDescriptor(entry, label, context, descriptor);
+    }
+
+    private NativeHistoryDecodeResult decodeDescriptor(
+            final Object entry,
+            final String label,
+            final NativeHistoryDecodeContext context,
+            final TargetDescriptor descriptor) {
         final VerifiedMemberResolver resolver = context.resolver();
-        final TargetDescriptor descriptor = targetDescriptor(resolver, entry).orElseThrow();
         final Object rawAdd = resolver.invoke(IS_ADD_ALIAS, entry);
         final Object rawIndex = resolver.invoke(INDEX_ALIAS, entry);
         resolver.invoke(OWNER_ALIAS, entry);
@@ -264,8 +282,7 @@ final class AddOrRemoveDecoder implements NativeHistoryDecoder {
     private static Optional<TargetDescriptor> targetDescriptor(
             final VerifiedMemberResolver resolver, final Object entry) {
         for (final TargetDescriptor descriptor : DESCRIPTORS) {
-            final Set<String> aliases = new HashSet<>(descriptor.requiredAliases());
-            if (NativeHistoryDecoderRegistry.authorized(resolver, Set.copyOf(aliases))
+            if (NativeHistoryDecoderRegistry.authorized(resolver, descriptor.requiredAliases())
                     && resolver.isExactInstance(descriptor.classAlias(), entry)) {
                 return Optional.of(descriptor);
             }
@@ -377,7 +394,15 @@ final class AddOrRemoveDecoder implements NativeHistoryDecoder {
             String targetType,
             boolean nameAsId,
             boolean typedFallback,
-            Set<String> requiredAliases) {
+            Set<String> requiredAliases,
+            Set<String> allRequiredAliases) {
+
+        private static Set<String> combineRequiredAliases(final Set<String> specificAliases) {
+            final Set<String> combined =
+                    new HashSet<>(EditorHistorySemanticSelectorContract.ADD_REMOVE_REQUIRED_ALIASES);
+            combined.addAll(specificAliases);
+            return Set.copyOf(combined);
+        }
 
         static TargetDescriptor withIdAndRefinedName(
                 final String classAlias,
@@ -387,7 +412,16 @@ final class AddOrRemoveDecoder implements NativeHistoryDecoder {
                 final String targetType,
                 final Set<String> requiredAliases) {
             return new TargetDescriptor(
-                    classAlias, itemAlias, idAlias, idValueAlias, null, targetType, false, false, requiredAliases);
+                    classAlias,
+                    itemAlias,
+                    idAlias,
+                    idValueAlias,
+                    null,
+                    targetType,
+                    false,
+                    false,
+                    requiredAliases,
+                    combineRequiredAliases(requiredAliases));
         }
 
         static TargetDescriptor withIdAndName(
@@ -399,7 +433,16 @@ final class AddOrRemoveDecoder implements NativeHistoryDecoder {
                 final String targetType,
                 final Set<String> requiredAliases) {
             return new TargetDescriptor(
-                    classAlias, itemAlias, idAlias, idValueAlias, nameAlias, targetType, false, false, requiredAliases);
+                    classAlias,
+                    itemAlias,
+                    idAlias,
+                    idValueAlias,
+                    nameAlias,
+                    targetType,
+                    false,
+                    false,
+                    requiredAliases,
+                    combineRequiredAliases(requiredAliases));
         }
 
         static TargetDescriptor withDirectIdValue(
@@ -409,7 +452,16 @@ final class AddOrRemoveDecoder implements NativeHistoryDecoder {
                 final String targetType,
                 final Set<String> requiredAliases) {
             return new TargetDescriptor(
-                    classAlias, itemAlias, null, idValueAlias, null, targetType, false, false, requiredAliases);
+                    classAlias,
+                    itemAlias,
+                    null,
+                    idValueAlias,
+                    null,
+                    targetType,
+                    false,
+                    false,
+                    requiredAliases,
+                    combineRequiredAliases(requiredAliases));
         }
 
         static TargetDescriptor withNameOnly(
@@ -419,7 +471,16 @@ final class AddOrRemoveDecoder implements NativeHistoryDecoder {
                 final String targetType,
                 final Set<String> requiredAliases) {
             return new TargetDescriptor(
-                    classAlias, itemAlias, null, null, nameAlias, targetType, true, false, requiredAliases);
+                    classAlias,
+                    itemAlias,
+                    null,
+                    null,
+                    nameAlias,
+                    targetType,
+                    true,
+                    false,
+                    requiredAliases,
+                    combineRequiredAliases(requiredAliases));
         }
 
         static TargetDescriptor typedOnly(
@@ -428,7 +489,16 @@ final class AddOrRemoveDecoder implements NativeHistoryDecoder {
                 final String targetType,
                 final Set<String> requiredAliases) {
             return new TargetDescriptor(
-                    classAlias, itemAlias, null, null, null, targetType, false, true, requiredAliases);
+                    classAlias,
+                    itemAlias,
+                    null,
+                    null,
+                    null,
+                    targetType,
+                    false,
+                    true,
+                    requiredAliases,
+                    combineRequiredAliases(requiredAliases));
         }
     }
 }

@@ -686,56 +686,258 @@ final class McpSoftwarePoseEvaluator {
     }
 
     /**
-     * Evaluates all visible drawables, ArtPaths, Parts, Deformers, Glues, and Aliases at
-     * {@code poseValues} off the UI thread and returns draw-order-sorted render primitives.
+     * Immutable precompiled pose evaluation index built once per {@link ModelPoseSnapshot} and
+     * reused across multiple off-thread pose evaluations.
      */
-    static EvaluatedScene evaluateScene(final ModelPoseSnapshot snapshot, final Map<String, Float> poseValues) {
-        final Map<String, Float> resolvedParams =
-                new HashMap<>(snapshot.parametersById().size());
-        for (ParameterSpec spec : snapshot.parametersById().values()) {
-            resolvedParams.put(spec.id(), poseValues.getOrDefault(spec.id(), spec.baselineValue()));
+    static final class CompiledPoseSnapshot {
+        private final ModelPoseSnapshot snapshot;
+        private final List<ParameterSpec> parameters;
+        private final List<CompiledPart> parts;
+        private final List<CompiledDeformer> deformers;
+        private final List<CompiledDrawable> activeDrawables;
+        private final List<CompiledArtPath> activeArtPaths;
+        private final List<CompiledGlue> glues;
+        private final List<CompiledAlias> aliases;
+
+        private CompiledPoseSnapshot(
+                final ModelPoseSnapshot snapshot,
+                final List<ParameterSpec> parameters,
+                final List<CompiledPart> parts,
+                final List<CompiledDeformer> deformers,
+                final List<CompiledDrawable> activeDrawables,
+                final List<CompiledArtPath> activeArtPaths,
+                final List<CompiledGlue> glues,
+                final List<CompiledAlias> aliases) {
+            this.snapshot = snapshot;
+            this.parameters = parameters;
+            this.parts = parts;
+            this.deformers = deformers;
+            this.activeDrawables = activeDrawables;
+            this.activeArtPaths = activeArtPaths;
+            this.glues = glues;
+            this.aliases = aliases;
         }
 
-        // 1. Evaluate Parts (ordinary keyframes + BlendShapes).
-        final Map<String, EvaluatedPart> evaluatedParts =
-                new HashMap<>(snapshot.partsById().size());
+        ModelPoseSnapshot snapshot() {
+            return snapshot;
+        }
+    }
+
+    private record CompiledPart(
+            PartNode node,
+            McpSoftwareInterpolation.CompiledKeyformGrid<PartAuthoringSnapshot.Form> grid,
+            Map<String, PartAuthoringSnapshot.Form> formByGuid) {}
+
+    private record CompiledDeformer(
+            DeformerNode node,
+            McpSoftwareInterpolation.CompiledKeyformGrid<WarpAuthoringSnapshot.Form> warpGrid,
+            McpSoftwareInterpolation.CompiledKeyformGrid<RotationAuthoringSnapshot.Form> rotationGrid) {}
+
+    private record CompiledDrawable(
+            DrawableNode node,
+            McpSoftwareInterpolation.CompiledKeyformGrid<ArtMeshAuthoringSnapshot.Form> grid,
+            Map<String, ArtMeshAuthoringSnapshot.Form> formByGuid) {}
+
+    private record CompiledArtPath(
+            ArtPathNode node,
+            McpSoftwareInterpolation.CompiledKeyformGrid<ArtPathAuthoringSnapshot.Form> grid,
+            Map<String, ArtPathAuthoringSnapshot.Form> formByGuid) {}
+
+    private record CompiledGlue(
+            GlueNode node, McpSoftwareInterpolation.CompiledKeyformGrid<GlueAuthoringSnapshot.Form> grid) {}
+
+    private record CompiledAlias(
+            AliasNode node,
+            McpSoftwareInterpolation.CompiledKeyformGrid<AliasAuthoringSnapshot.Form> grid,
+            Map<String, AliasAuthoringSnapshot.Form> formByGuid) {}
+
+    /**
+     * Precompiles static parameter-axis key ordering, parameter ID resolution, keyform cell lookup
+     * tables, and active drawable/art-path filtering once for a {@link ModelPoseSnapshot}.
+     */
+    static CompiledPoseSnapshot compile(final ModelPoseSnapshot snapshot) {
+        final Map<String, ParameterSpec> paramsById = snapshot.parametersById();
+        final Map<String, String> guidToId = snapshot.parameterGuidToId();
+        final List<ParameterSpec> parameters = List.copyOf(paramsById.values());
+
+        final List<CompiledPart> compiledParts =
+                new ArrayList<>(snapshot.partsById().size());
         for (PartNode part : snapshot.partsById().values()) {
-            evaluatedParts.put(part.id(), evaluatePart(part, snapshot, resolvedParams));
+            McpSoftwareInterpolation.CompiledKeyformGrid<PartAuthoringSnapshot.Form> grid = null;
+            Map<String, PartAuthoringSnapshot.Form> formByGuid = Map.of();
+            final PartAuthoringSnapshot snap = part.authoringSnapshot();
+            if (snap != null && !snap.forms().isEmpty()) {
+                formByGuid = indexPartForms(snap);
+                if (!snap.axes().isEmpty() && !snap.cells().isEmpty()) {
+                    grid = compilePartGrid(snap, part.axisInterpolations(), formByGuid, paramsById, guidToId);
+                }
+            }
+            compiledParts.add(new CompiledPart(part, grid, formByGuid));
         }
 
-        // 2. Evaluate Deformers (ordinary keyframes + BlendShapes).
-        final Map<String, EvaluatedDeformer> evaluatedDeformers =
-                new HashMap<>(snapshot.deformersById().size());
+        final List<CompiledDeformer> compiledDeformers =
+                new ArrayList<>(snapshot.deformersById().size());
         for (DeformerNode node : snapshot.deformersById().values()) {
-            evaluatedDeformers.put(node.id(), evaluateDeformer(node, snapshot, resolvedParams));
+            McpSoftwareInterpolation.CompiledKeyformGrid<WarpAuthoringSnapshot.Form> warpGrid = null;
+            McpSoftwareInterpolation.CompiledKeyformGrid<RotationAuthoringSnapshot.Form> rotationGrid = null;
+            if (node.warpSnapshot() != null) {
+                final WarpAuthoringSnapshot snap = node.warpSnapshot();
+                if (!snap.forms().isEmpty()
+                        && !snap.axes().isEmpty()
+                        && !snap.cells().isEmpty()) {
+                    warpGrid = compileWarpGrid(snap, node.axisInterpolations(), paramsById, guidToId);
+                }
+            } else if (node.rotationSnapshot() != null) {
+                final RotationAuthoringSnapshot snap = node.rotationSnapshot();
+                if (!snap.forms().isEmpty()
+                        && !snap.axes().isEmpty()
+                        && !snap.cells().isEmpty()) {
+                    rotationGrid = compileRotationGrid(snap, node.axisInterpolations(), paramsById, guidToId);
+                }
+            }
+            compiledDeformers.add(new CompiledDeformer(node, warpGrid, rotationGrid));
         }
 
-        // 3. Evaluate Drawables to model-space positions.
-        final List<EvaluatedDrawableStage> drawableStages =
+        final List<CompiledDrawable> activeDrawables =
                 new ArrayList<>(snapshot.drawables().size());
-        final Map<String, float[]> modelPositionsByDrawableId =
-                new HashMap<>(snapshot.drawables().size());
         for (DrawableNode drawable : snapshot.drawables()) {
             final boolean isMaskSource = snapshot.referencedMaskIds().contains(drawable.id());
             if (!drawable.visibleInHierarchy() && !isMaskSource) {
                 continue;
             }
-            final EvaluatedDrawable eval = evaluateDrawable(drawable, snapshot, resolvedParams);
+            McpSoftwareInterpolation.CompiledKeyformGrid<ArtMeshAuthoringSnapshot.Form> grid = null;
+            Map<String, ArtMeshAuthoringSnapshot.Form> formByGuid = Map.of();
+            final ArtMeshAuthoringSnapshot snap = drawable.authoringSnapshot();
+            if (snap != null && !snap.forms().isEmpty()) {
+                if (!snap.morphKeys().isEmpty()
+                        || (!snap.axes().isEmpty() && !snap.cells().isEmpty())) {
+                    formByGuid = indexDrawableForms(snap);
+                }
+                if (!snap.axes().isEmpty() && !snap.cells().isEmpty()) {
+                    grid = compileDrawableGrid(snap, drawable.axisInterpolations(), formByGuid, paramsById, guidToId);
+                }
+            }
+            activeDrawables.add(new CompiledDrawable(drawable, grid, formByGuid));
+        }
+
+        final List<CompiledArtPath> activeArtPaths =
+                new ArrayList<>(snapshot.artPaths().size());
+        for (ArtPathNode path : snapshot.artPaths()) {
+            if (!path.visibleInHierarchy()) {
+                continue;
+            }
+            McpSoftwareInterpolation.CompiledKeyformGrid<ArtPathAuthoringSnapshot.Form> grid = null;
+            Map<String, ArtPathAuthoringSnapshot.Form> formByGuid = Map.of();
+            final ArtPathAuthoringSnapshot snap = path.authoringSnapshot();
+            if (snap != null && !snap.forms().isEmpty()) {
+                formByGuid = indexArtPathForms(snap);
+                if (!snap.axes().isEmpty() && !snap.cells().isEmpty()) {
+                    grid = compileArtPathGrid(snap, path.axisInterpolations(), formByGuid, paramsById, guidToId);
+                }
+            }
+            activeArtPaths.add(new CompiledArtPath(path, grid, formByGuid));
+        }
+
+        final List<CompiledGlue> compiledGlues =
+                new ArrayList<>(snapshot.glues().size());
+        for (GlueNode glue : snapshot.glues()) {
+            McpSoftwareInterpolation.CompiledKeyformGrid<GlueAuthoringSnapshot.Form> grid = null;
+            final GlueAuthoringSnapshot snap = glue.authoringSnapshot();
+            if (snap != null
+                    && !snap.forms().isEmpty()
+                    && !snap.axes().isEmpty()
+                    && !snap.cells().isEmpty()) {
+                grid = compileGlueGrid(snap, glue.axisInterpolations(), paramsById, guidToId);
+            }
+            compiledGlues.add(new CompiledGlue(glue, grid));
+        }
+
+        final List<CompiledAlias> compiledAliases =
+                new ArrayList<>(snapshot.aliases().size());
+        for (AliasNode alias : snapshot.aliases()) {
+            McpSoftwareInterpolation.CompiledKeyformGrid<AliasAuthoringSnapshot.Form> grid = null;
+            Map<String, AliasAuthoringSnapshot.Form> formByGuid = Map.of();
+            final AliasAuthoringSnapshot snap = alias.authoringSnapshot();
+            if (snap != null && !snap.forms().isEmpty()) {
+                formByGuid = indexAliasForms(snap);
+                if (!snap.axes().isEmpty() && !snap.cells().isEmpty()) {
+                    grid = compileAliasGrid(snap, alias.axisInterpolations(), formByGuid, paramsById, guidToId);
+                }
+            }
+            compiledAliases.add(new CompiledAlias(alias, grid, formByGuid));
+        }
+
+        return new CompiledPoseSnapshot(
+                snapshot,
+                parameters,
+                List.copyOf(compiledParts),
+                List.copyOf(compiledDeformers),
+                List.copyOf(activeDrawables),
+                List.copyOf(activeArtPaths),
+                List.copyOf(compiledGlues),
+                List.copyOf(compiledAliases));
+    }
+
+    /**
+     * Evaluates all visible drawables, ArtPaths, Parts, Deformers, Glues, and Aliases at
+     * {@code poseValues} off the UI thread and returns draw-order-sorted render primitives.
+     */
+    static EvaluatedScene evaluateScene(final ModelPoseSnapshot snapshot, final Map<String, Float> poseValues) {
+        return evaluateScene(compile(snapshot), poseValues);
+    }
+
+    /**
+     * Evaluates all visible drawables, ArtPaths, Parts, Deformers, Glues, and Aliases at
+     * {@code poseValues} off the UI thread using a precompiled {@link CompiledPoseSnapshot}.
+     */
+    static EvaluatedScene evaluateScene(final CompiledPoseSnapshot compiled, final Map<String, Float> poseValues) {
+        final ModelPoseSnapshot snapshot = compiled.snapshot;
+        final Map<String, Float> resolvedParams = new HashMap<>(compiled.parameters.size());
+        for (ParameterSpec spec : compiled.parameters) {
+            resolvedParams.put(spec.id(), poseValues.getOrDefault(spec.id(), spec.baselineValue()));
+        }
+
+        // 1. Evaluate Parts (ordinary keyframes + BlendShapes).
+        final Map<String, EvaluatedPart> evaluatedParts =
+                compiled.parts.isEmpty() ? Map.of() : new HashMap<>(compiled.parts.size());
+        for (CompiledPart part : compiled.parts) {
+            evaluatedParts.put(part.node().id(), evaluatePart(part, snapshot, resolvedParams));
+        }
+
+        // 2. Evaluate Deformers (ordinary keyframes + BlendShapes).
+        final Map<String, EvaluatedDeformer> evaluatedDeformers =
+                compiled.deformers.isEmpty() ? Map.of() : new HashMap<>(compiled.deformers.size());
+        for (CompiledDeformer deformer : compiled.deformers) {
+            evaluatedDeformers.put(deformer.node().id(), evaluateDeformer(deformer, snapshot, resolvedParams));
+        }
+
+        // 3. Evaluate Drawables to model-space positions.
+        final boolean hasGlues = !compiled.glues.isEmpty();
+        final boolean hasAliases = !compiled.aliases.isEmpty();
+        final List<EvaluatedDrawableStage> drawableStages = new ArrayList<>(compiled.activeDrawables.size());
+        final Map<String, float[]> modelPositionsByDrawableId =
+                hasGlues ? new HashMap<>(compiled.activeDrawables.size()) : Map.of();
+        for (CompiledDrawable compiledDrawable : compiled.activeDrawables) {
+            final DrawableNode drawable = compiledDrawable.node();
+            final EvaluatedDrawable eval = evaluateDrawable(compiledDrawable, snapshot, resolvedParams);
             final float[] transformed =
                     applyDeformerChain(eval.positions(), drawable.parentDeformerId(), evaluatedDeformers);
-            modelPositionsByDrawableId.put(drawable.id(), transformed);
+            if (hasGlues) {
+                modelPositionsByDrawableId.put(drawable.id(), transformed);
+            }
             drawableStages.add(new EvaluatedDrawableStage(drawable, eval, transformed));
         }
 
         // 4. Apply Glue seam vertex blending in model space.
-        if (!snapshot.glues().isEmpty()) {
-            applyGlues(snapshot.glues(), modelPositionsByDrawableId, snapshot, resolvedParams);
+        if (hasGlues) {
+            applyGlues(compiled.glues, modelPositionsByDrawableId, resolvedParams);
         }
 
         // 5. Finalize RenderMeshes with combined Deformer + Part hierarchy visuals and masks.
         final List<McpMeshRasterizer.RenderMesh> meshes = new ArrayList<>(drawableStages.size());
-        final Map<String, McpMeshRasterizer.RenderMesh> meshById = new HashMap<>(drawableStages.size());
-        final Map<String, DrawableNode> drawableNodeById = new HashMap<>(drawableStages.size());
+        final Map<String, McpMeshRasterizer.RenderMesh> meshById =
+                hasAliases ? new HashMap<>(drawableStages.size()) : Map.of();
+        final Map<String, DrawableNode> drawableNodeById = hasAliases ? new HashMap<>(drawableStages.size()) : Map.of();
         for (EvaluatedDrawableStage stage : drawableStages) {
             final DrawableNode drawable = stage.node();
             final EvaluatedDrawable eval = stage.eval();
@@ -768,22 +970,21 @@ final class McpSoftwarePoseEvaluator {
                     visual.maskIds(),
                     visual.invertedMask());
             meshes.add(rm);
-            meshById.put(rm.id(), rm);
-            drawableNodeById.put(drawable.id(), drawable);
+            if (hasAliases) {
+                meshById.put(rm.id(), rm);
+                drawableNodeById.put(drawable.id(), drawable);
+            }
         }
 
         // 6. Evaluate ArtPaths.
-        final List<McpMeshRasterizer.RenderArtPath> artPaths =
-                new ArrayList<>(snapshot.artPaths().size());
+        final List<McpMeshRasterizer.RenderArtPath> artPaths = new ArrayList<>(compiled.activeArtPaths.size());
         final Map<String, McpMeshRasterizer.RenderArtPath> artPathById =
-                new HashMap<>(snapshot.artPaths().size());
+                hasAliases ? new HashMap<>(compiled.activeArtPaths.size()) : Map.of();
         final Map<String, ArtPathNode> artPathNodeById =
-                new HashMap<>(snapshot.artPaths().size());
-        for (ArtPathNode path : snapshot.artPaths()) {
-            if (!path.visibleInHierarchy()) {
-                continue;
-            }
-            final EvaluatedArtPath eval = evaluateArtPath(path, snapshot, resolvedParams);
+                hasAliases ? new HashMap<>(compiled.activeArtPaths.size()) : Map.of();
+        for (CompiledArtPath compiledPath : compiled.activeArtPaths) {
+            final ArtPathNode path = compiledPath.node();
+            final EvaluatedArtPath eval = evaluateArtPath(compiledPath, snapshot, resolvedParams);
             final List<ArtPathPoint> transformedPts =
                     transformArtPathPoints(eval.points(), path.parentDeformerId(), evaluatedDeformers);
             final HierarchyVisual visual = combineFullHierarchyVisual(
@@ -814,13 +1015,16 @@ final class McpSoftwarePoseEvaluator {
                     visual.maskIds(),
                     visual.invertedMask());
             artPaths.add(rap);
-            artPathById.put(rap.id(), rap);
-            artPathNodeById.put(path.id(), path);
+            if (hasAliases) {
+                artPathById.put(rap.id(), rap);
+                artPathNodeById.put(path.id(), path);
+            }
         }
 
         // 7. Evaluate Model Aliases.
-        if (!snapshot.aliases().isEmpty()) {
+        if (hasAliases) {
             evaluateAliases(
+                    compiled.aliases,
                     snapshot,
                     resolvedParams,
                     evaluatedParts,
@@ -834,9 +1038,11 @@ final class McpSoftwarePoseEvaluator {
 
         meshes.sort(Comparator.comparingInt(McpMeshRasterizer.RenderMesh::drawOrder)
                 .thenComparingInt(McpMeshRasterizer.RenderMesh::stableOrder));
-        artPaths.sort(Comparator.comparingInt(McpMeshRasterizer.RenderArtPath::drawOrder)
-                .thenComparingInt(McpMeshRasterizer.RenderArtPath::stableOrder));
-        return new EvaluatedScene(List.copyOf(meshes), List.copyOf(artPaths));
+        if (!artPaths.isEmpty()) {
+            artPaths.sort(Comparator.comparingInt(McpMeshRasterizer.RenderArtPath::drawOrder)
+                    .thenComparingInt(McpMeshRasterizer.RenderArtPath::stableOrder));
+        }
+        return new EvaluatedScene(List.copyOf(meshes), artPaths.isEmpty() ? List.of() : List.copyOf(artPaths));
     }
 
     /**
@@ -845,7 +1051,17 @@ final class McpSoftwarePoseEvaluator {
      */
     static List<McpMeshRasterizer.RenderMesh> evaluatePose(
             final ModelPoseSnapshot snapshot, final Map<String, Float> poseValues) {
-        return evaluateScene(snapshot, poseValues).meshes();
+        return evaluatePose(compile(snapshot), poseValues);
+    }
+
+    /**
+     * Evaluates all visible drawables at {@code poseValues} off the UI thread using a precompiled
+     * {@link CompiledPoseSnapshot} and returns draw-order-sorted
+     * {@link McpMeshRasterizer.RenderMesh} instances ready for rasterization.
+     */
+    static List<McpMeshRasterizer.RenderMesh> evaluatePose(
+            final CompiledPoseSnapshot compiled, final Map<String, Float> poseValues) {
+        return evaluateScene(compiled, poseValues).meshes();
     }
 
     /** Evaluates and software-rasterizes one pose into the requested viewport and crop. */
@@ -855,8 +1071,21 @@ final class McpSoftwarePoseEvaluator {
             final int fullWidth,
             final int fullHeight,
             final McpRenderDomain.Crop crop) {
-        final EvaluatedScene scene = evaluateScene(snapshot, poseValues);
-        final ViewportBounds vp = snapshot.viewport();
+        return renderPose(compile(snapshot), poseValues, fullWidth, fullHeight, crop);
+    }
+
+    /**
+     * Evaluates and software-rasterizes one pose from a precompiled {@link CompiledPoseSnapshot}
+     * into the requested viewport and crop.
+     */
+    static BufferedImage renderPose(
+            final CompiledPoseSnapshot compiled,
+            final Map<String, Float> poseValues,
+            final int fullWidth,
+            final int fullHeight,
+            final McpRenderDomain.Crop crop) {
+        final EvaluatedScene scene = evaluateScene(compiled, poseValues);
+        final ViewportBounds vp = compiled.snapshot().viewport();
         return McpMeshRasterizer.rasterizeToViewport(
                 scene.meshes(),
                 scene.artPaths(),
@@ -882,7 +1111,8 @@ final class McpSoftwarePoseEvaluator {
             boolean invertClippingMask) {}
 
     private static EvaluatedPart evaluatePart(
-            final PartNode node, final ModelPoseSnapshot snapshot, final Map<String, Float> params) {
+            final CompiledPart compiledPart, final ModelPoseSnapshot snapshot, final Map<String, Float> params) {
+        final PartNode node = compiledPart.node();
         final PartAuthoringSnapshot snap = node.authoringSnapshot();
         if (snap == null || snap.forms().isEmpty()) {
             return new EvaluatedPart(
@@ -896,56 +1126,19 @@ final class McpSoftwarePoseEvaluator {
                     node.invertClippingMask());
         }
 
-        final Map<String, PartAuthoringSnapshot.Form> formByGuid =
-                new HashMap<>(snap.forms().size());
-        for (PartAuthoringSnapshot.Form f : snap.forms()) {
-            formByGuid.put(f.formGuid(), f);
-        }
-
         double opacity = node.opacity();
         Color multiply = node.multiplyColor();
         Color screen = node.screenColor();
 
-        if (snap.axes().isEmpty() || snap.cells().isEmpty()) {
+        final var grid = compiledPart.grid();
+        if (grid == null) {
             final PartAuthoringSnapshot.Form f = snap.forms().get(0);
             opacity = f.opacity();
             multiply = f.multiplyColor().orElse(multiply);
             screen = f.screenColor().orElse(screen);
         } else {
-            final List<McpSoftwareInterpolation.AxisSpec> axisSpecs =
-                    new ArrayList<>(snap.axes().size());
-            for (PartAuthoringSnapshot.Axis axis : snap.axes()) {
-                axisSpecs.add(new McpSoftwareInterpolation.AxisSpec(
-                        axis.parameterGuid(),
-                        axis.parameterId().value(),
-                        axis.minimum(),
-                        axis.defaultValue(),
-                        axis.maximum(),
-                        axis.keys(),
-                        node.axisInterpolations().get(axis.parameterId().value())));
-            }
-            final Map<List<Float>, String> cellToForm =
-                    new HashMap<>(snap.cells().size());
-            for (PartAuthoringSnapshot.Cell cell : snap.cells()) {
-                final Map<String, Float> byGuid =
-                        new HashMap<>(cell.coordinates().size());
-                for (PartAuthoringSnapshot.Coordinate c : cell.coordinates()) {
-                    byGuid.put(c.parameterGuid(), McpSoftwareInterpolation.normalizeZero(c.value()));
-                }
-                final List<Float> tuple = new ArrayList<>(axisSpecs.size());
-                for (McpSoftwareInterpolation.AxisSpec axis : axisSpecs) {
-                    tuple.add(byGuid.get(axis.guid()));
-                }
-                cellToForm.put(tuple, cell.formGuid());
-            }
             final List<McpSoftwareInterpolation.WeightedForm<PartAuthoringSnapshot.Form>> weighted =
-                    McpSoftwareInterpolation.interpolateGridWeights(
-                            axisSpecs,
-                            cellToForm,
-                            formByGuid,
-                            snapshot.parametersById(),
-                            snapshot.parameterGuidToId(),
-                            params);
+                    McpSoftwareInterpolation.interpolateCompiledGridWeights(grid, params);
             if (!weighted.isEmpty()) {
                 double accOp = 0.0;
                 double mulR = 0.0, mulG = 0.0, mulB = 0.0, mulW = 0.0;
@@ -989,6 +1182,7 @@ final class McpSoftwarePoseEvaluator {
 
         // Apply Part BlendShape morph keys.
         if (!snap.morphKeys().isEmpty()) {
+            final Map<String, PartAuthoringSnapshot.Form> formByGuid = compiledPart.formByGuid();
             final List<McpSoftwareInterpolation.MorphEntry<PartAuthoringSnapshot.Form>> entries =
                     new ArrayList<>(snap.morphKeys().size());
             for (PartAuthoringSnapshot.MorphKey mk : snap.morphKeys()) {
@@ -1038,7 +1232,10 @@ final class McpSoftwarePoseEvaluator {
     private record EvaluatedDrawableStage(DrawableNode node, EvaluatedDrawable eval, float[] modelPositions) {}
 
     private static EvaluatedDrawable evaluateDrawable(
-            final DrawableNode node, final ModelPoseSnapshot snapshot, final Map<String, Float> params) {
+            final CompiledDrawable compiledDrawable,
+            final ModelPoseSnapshot snapshot,
+            final Map<String, Float> params) {
+        final DrawableNode node = compiledDrawable.node();
         final ArtMeshAuthoringSnapshot snap = node.authoringSnapshot();
         if (snap == null || snap.forms().isEmpty()) {
             return new EvaluatedDrawable(
@@ -1049,19 +1246,14 @@ final class McpSoftwarePoseEvaluator {
                     node.screenColor());
         }
 
-        final Map<String, ArtMeshAuthoringSnapshot.Form> formByGuid =
-                new HashMap<>(snap.forms().size());
-        for (ArtMeshAuthoringSnapshot.Form f : snap.forms()) {
-            formByGuid.put(f.formGuid(), f);
-        }
-
         float[] positions;
         int drawOrder = node.drawOrder();
         double opacity = node.opacity();
         Color multiply = node.multiplyColor();
         Color screen = node.screenColor();
 
-        if (snap.axes().isEmpty() || snap.cells().isEmpty()) {
+        final var grid = compiledDrawable.grid();
+        if (grid == null) {
             final ArtMeshAuthoringSnapshot.Form form = snap.forms().get(0);
             positions = pointsToFloats(form.positions());
             drawOrder = form.drawOrder();
@@ -1069,53 +1261,18 @@ final class McpSoftwarePoseEvaluator {
             multiply = form.multiplyColor().orElse(multiply);
             screen = form.screenColor().orElse(screen);
         } else {
-            final List<McpSoftwareInterpolation.AxisSpec> axisSpecs =
-                    new ArrayList<>(snap.axes().size());
-            for (ArtMeshAuthoringSnapshot.Axis axis : snap.axes()) {
-                axisSpecs.add(new McpSoftwareInterpolation.AxisSpec(
-                        axis.parameterGuid(),
-                        axis.parameterId().value(),
-                        axis.minimum(),
-                        axis.defaultValue(),
-                        axis.maximum(),
-                        axis.keys(),
-                        node.axisInterpolations().get(axis.parameterId().value())));
-            }
-            final Map<List<Float>, String> cellToForm =
-                    new HashMap<>(snap.cells().size());
-            for (ArtMeshAuthoringSnapshot.Cell cell : snap.cells()) {
-                final Map<String, Float> byGuid =
-                        new HashMap<>(cell.coordinates().size());
-                for (ArtMeshAuthoringSnapshot.Coordinate c : cell.coordinates()) {
-                    byGuid.put(c.parameterGuid(), McpSoftwareInterpolation.normalizeZero(c.value()));
-                }
-                final List<Float> tuple = new ArrayList<>(axisSpecs.size());
-                for (McpSoftwareInterpolation.AxisSpec axis : axisSpecs) {
-                    tuple.add(byGuid.get(axis.guid()));
-                }
-                cellToForm.put(tuple, cell.formGuid());
-            }
-
-            final float[] evaluatedPts = McpSoftwareInterpolation.interpolatePointGrid(
-                    axisSpecs,
-                    cellToForm,
-                    formByGuid,
-                    ArtMeshAuthoringSnapshot.Form::positions,
-                    snapshot.parametersById(),
-                    snapshot.parameterGuidToId(),
-                    params);
             final List<McpSoftwareInterpolation.WeightedForm<ArtMeshAuthoringSnapshot.Form>> weighted =
-                    McpSoftwareInterpolation.interpolateGridWeights(
-                            axisSpecs,
-                            cellToForm,
-                            formByGuid,
-                            snapshot.parametersById(),
-                            snapshot.parameterGuidToId(),
-                            params);
-            if (evaluatedPts == null || weighted.isEmpty()) {
+                    McpSoftwareInterpolation.interpolateCompiledGridWeights(grid, params);
+            if (weighted.isEmpty()) {
                 positions = node.baselinePositions().clone();
             } else {
-                positions = evaluatedPts;
+                final boolean hasEllipse = grid.hasEllipse();
+                final float[] ellipsePts = hasEllipse
+                        ? McpSoftwareInterpolation.interpolateCompiledPointGrid(
+                                grid, ArtMeshAuthoringSnapshot.Form::positions, params)
+                        : null;
+                final int vertCount = weighted.get(0).form().positions().size();
+                final double[] accPts = ellipsePts == null ? new double[vertCount * 2] : null;
                 double accDrawOrder = 0.0;
                 double accOpacity = 0.0, opacityWeight = 0.0;
                 double mulR = 0.0, mulG = 0.0, mulB = 0.0, mulW = 0.0;
@@ -1123,6 +1280,14 @@ final class McpSoftwarePoseEvaluator {
                 for (var wf : weighted) {
                     final double w = wf.weight();
                     final ArtMeshAuthoringSnapshot.Form f = wf.form();
+                    if (accPts != null) {
+                        final List<Point2> pts = f.positions();
+                        for (int i = 0; i < vertCount; i++) {
+                            final Point2 p = pts.get(i);
+                            accPts[i * 2] += w * p.x();
+                            accPts[i * 2 + 1] += w * p.y();
+                        }
+                    }
                     accDrawOrder += w * f.drawOrder();
                     if (f.opacity().isPresent()) {
                         accOpacity += w * f.opacity().get();
@@ -1141,6 +1306,14 @@ final class McpSoftwarePoseEvaluator {
                         scrG += w * c.green();
                         scrB += w * c.blue();
                         scrW += w;
+                    }
+                }
+                if (ellipsePts != null) {
+                    positions = ellipsePts;
+                } else {
+                    positions = new float[accPts.length];
+                    for (int i = 0; i < accPts.length; i++) {
+                        positions[i] = (float) accPts[i];
                     }
                 }
                 drawOrder = (int) Math.round(accDrawOrder);
@@ -1166,6 +1339,7 @@ final class McpSoftwarePoseEvaluator {
 
         // Apply ArtMesh BlendShape morph keys additively.
         if (!snap.morphKeys().isEmpty()) {
+            final Map<String, ArtMeshAuthoringSnapshot.Form> formByGuid = compiledDrawable.formByGuid();
             final List<McpSoftwareInterpolation.MorphEntry<ArtMeshAuthoringSnapshot.Form>> entries =
                     new ArrayList<>(snap.morphKeys().size());
             for (ArtMeshAuthoringSnapshot.MorphKey mk : snap.morphKeys()) {
@@ -1234,13 +1408,22 @@ final class McpSoftwarePoseEvaluator {
             RotationDeformerForm rotationForm) {}
 
     private static EvaluatedDeformer evaluateDeformer(
-            final DeformerNode node, final ModelPoseSnapshot snapshot, final Map<String, Float> params) {
+            final CompiledDeformer compiledDeformer,
+            final ModelPoseSnapshot snapshot,
+            final Map<String, Float> params) {
+        final DeformerNode node = compiledDeformer.node();
         if (node.warpSnapshot() != null || node.warpMorphSnapshot() != null) {
-            return evaluateWarpDeformer(node, node.warpSnapshot(), node.warpMorphSnapshot(), snapshot, params);
+            return evaluateWarpDeformer(
+                    node, node.warpSnapshot(), compiledDeformer.warpGrid(), node.warpMorphSnapshot(), snapshot, params);
         }
         if (node.rotationSnapshot() != null || node.rotationMorphSnapshot() != null) {
             return evaluateRotationDeformer(
-                    node, node.rotationSnapshot(), node.rotationMorphSnapshot(), snapshot, params);
+                    node,
+                    node.rotationSnapshot(),
+                    compiledDeformer.rotationGrid(),
+                    node.rotationMorphSnapshot(),
+                    snapshot,
+                    params);
         }
         return new EvaluatedDeformer(
                 node.id(),
@@ -1259,6 +1442,7 @@ final class McpSoftwarePoseEvaluator {
     private static EvaluatedDeformer evaluateWarpDeformer(
             final DeformerNode node,
             final WarpAuthoringSnapshot snap,
+            final McpSoftwareInterpolation.CompiledKeyformGrid<WarpAuthoringSnapshot.Form> grid,
             final WarpMorphSnapshot morphSnap,
             final ModelPoseSnapshot snapshot,
             final Map<String, Float> params) {
@@ -1270,70 +1454,39 @@ final class McpSoftwarePoseEvaluator {
         Color screen = node.screenColor();
 
         if (snap != null && !snap.forms().isEmpty()) {
-            if (snap.axes().isEmpty() || snap.cells().isEmpty()) {
+            if (grid == null) {
                 final WarpAuthoringSnapshot.Form f = snap.forms().get(0);
                 controlPoints = pointsToFloats(f.controlPoints());
                 opacity = f.opacity().map(McpSoftwarePoseEvaluator::clamp01).orElse(node.opacity());
                 multiply = f.multiplyColor().orElse(multiply);
                 screen = f.screenColor().orElse(screen);
             } else {
-                final List<McpSoftwareInterpolation.AxisSpec> axisSpecs =
-                        new ArrayList<>(snap.axes().size());
-                for (WarpAuthoringSnapshot.Axis axis : snap.axes()) {
-                    axisSpecs.add(new McpSoftwareInterpolation.AxisSpec(
-                            axis.parameterGuid(),
-                            axis.parameterId().value(),
-                            axis.minimum(),
-                            axis.defaultValue(),
-                            axis.maximum(),
-                            axis.keys(),
-                            node.axisInterpolations().get(axis.parameterId().value())));
-                }
-                final Map<List<Float>, String> cellToForm =
-                        new HashMap<>(snap.cells().size());
-                for (WarpAuthoringSnapshot.Cell cell : snap.cells()) {
-                    final Map<String, Float> byGuid =
-                            new HashMap<>(cell.coordinates().size());
-                    for (WarpAuthoringSnapshot.Coordinate c : cell.coordinates()) {
-                        byGuid.put(c.parameterGuid(), McpSoftwareInterpolation.normalizeZero(c.value()));
-                    }
-                    final List<Float> tuple = new ArrayList<>(axisSpecs.size());
-                    for (McpSoftwareInterpolation.AxisSpec axis : axisSpecs) {
-                        tuple.add(byGuid.get(axis.guid()));
-                    }
-                    cellToForm.put(tuple, cell.formGuid());
-                }
-                final Map<String, WarpAuthoringSnapshot.Form> formByGuid =
-                        new HashMap<>(snap.forms().size());
-                for (WarpAuthoringSnapshot.Form f : snap.forms()) {
-                    formByGuid.put(f.formGuid(), f);
-                }
-                final float[] evaluatedPts = McpSoftwareInterpolation.interpolatePointGrid(
-                        axisSpecs,
-                        cellToForm,
-                        formByGuid,
-                        WarpAuthoringSnapshot.Form::controlPoints,
-                        snapshot.parametersById(),
-                        snapshot.parameterGuidToId(),
-                        params);
                 final List<McpSoftwareInterpolation.WeightedForm<WarpAuthoringSnapshot.Form>> weighted =
-                        McpSoftwareInterpolation.interpolateGridWeights(
-                                axisSpecs,
-                                cellToForm,
-                                formByGuid,
-                                snapshot.parametersById(),
-                                snapshot.parameterGuidToId(),
-                                params);
-                if (evaluatedPts == null || weighted.isEmpty()) {
+                        McpSoftwareInterpolation.interpolateCompiledGridWeights(grid, params);
+                if (weighted.isEmpty()) {
                     controlPoints = pointsToFloats(snap.forms().get(0).controlPoints());
                 } else {
-                    controlPoints = evaluatedPts;
+                    final boolean hasEllipse = grid.hasEllipse();
+                    final float[] ellipsePts = hasEllipse
+                            ? McpSoftwareInterpolation.interpolateCompiledPointGrid(
+                                    grid, WarpAuthoringSnapshot.Form::controlPoints, params)
+                            : null;
+                    final int count = weighted.get(0).form().controlPoints().size();
+                    final double[] accPts = ellipsePts == null ? new double[count * 2] : null;
                     double accOpacity = 0.0, opacityWeight = 0.0;
                     double mulR = 0.0, mulG = 0.0, mulB = 0.0, mulW = 0.0;
                     double scrR = 0.0, scrG = 0.0, scrB = 0.0, scrW = 0.0;
                     for (var wf : weighted) {
                         final double w = wf.weight();
                         final WarpAuthoringSnapshot.Form f = wf.form();
+                        if (accPts != null) {
+                            final List<Point2> pts = f.controlPoints();
+                            for (int i = 0; i < count; i++) {
+                                final Point2 p = pts.get(i);
+                                accPts[i * 2] += w * p.x();
+                                accPts[i * 2 + 1] += w * p.y();
+                            }
+                        }
                         if (f.opacity().isPresent()) {
                             accOpacity += w * f.opacity().get();
                             opacityWeight += w;
@@ -1351,6 +1504,14 @@ final class McpSoftwarePoseEvaluator {
                             scrG += w * c.green();
                             scrB += w * c.blue();
                             scrW += w;
+                        }
+                    }
+                    if (ellipsePts != null) {
+                        controlPoints = ellipsePts;
+                    } else {
+                        controlPoints = new float[accPts.length];
+                        for (int i = 0; i < accPts.length; i++) {
+                            controlPoints[i] = (float) accPts[i];
                         }
                     }
                     if (Math.abs(opacityWeight) > 1.0e-9) {
@@ -1428,6 +1589,7 @@ final class McpSoftwarePoseEvaluator {
     private static EvaluatedDeformer evaluateRotationDeformer(
             final DeformerNode node,
             final RotationAuthoringSnapshot snap,
+            final McpSoftwareInterpolation.CompiledKeyformGrid<RotationAuthoringSnapshot.Form> grid,
             final RotationMorphSnapshot morphSnap,
             final ModelPoseSnapshot snapshot,
             final Map<String, Float> params) {
@@ -1437,52 +1599,15 @@ final class McpSoftwarePoseEvaluator {
         Color screen = node.screenColor();
 
         if (snap != null && !snap.forms().isEmpty()) {
-            if (snap.axes().isEmpty() || snap.cells().isEmpty()) {
+            if (grid == null) {
                 final RotationAuthoringSnapshot.Form f = snap.forms().get(0);
                 baseForm = f.value();
                 opacity = f.opacity().map(McpSoftwarePoseEvaluator::clamp01).orElse(node.opacity());
                 multiply = f.multiplyColor().orElse(multiply);
                 screen = f.screenColor().orElse(screen);
             } else {
-                final List<McpSoftwareInterpolation.AxisSpec> axisSpecs =
-                        new ArrayList<>(snap.axes().size());
-                for (RotationAuthoringSnapshot.Axis axis : snap.axes()) {
-                    axisSpecs.add(new McpSoftwareInterpolation.AxisSpec(
-                            axis.parameterGuid(),
-                            axis.parameterId().value(),
-                            axis.minimum(),
-                            axis.defaultValue(),
-                            axis.maximum(),
-                            axis.keys(),
-                            node.axisInterpolations().get(axis.parameterId().value())));
-                }
-                final Map<List<Float>, String> cellToForm =
-                        new HashMap<>(snap.cells().size());
-                for (RotationAuthoringSnapshot.Cell cell : snap.cells()) {
-                    final Map<String, Float> byGuid =
-                            new HashMap<>(cell.coordinates().size());
-                    for (RotationAuthoringSnapshot.Coordinate c : cell.coordinates()) {
-                        byGuid.put(c.parameterGuid(), McpSoftwareInterpolation.normalizeZero(c.value()));
-                    }
-                    final List<Float> tuple = new ArrayList<>(axisSpecs.size());
-                    for (McpSoftwareInterpolation.AxisSpec axis : axisSpecs) {
-                        tuple.add(byGuid.get(axis.guid()));
-                    }
-                    cellToForm.put(tuple, cell.formGuid());
-                }
-                final Map<String, RotationAuthoringSnapshot.Form> formByGuid =
-                        new HashMap<>(snap.forms().size());
-                for (RotationAuthoringSnapshot.Form f : snap.forms()) {
-                    formByGuid.put(f.formGuid(), f);
-                }
                 final List<McpSoftwareInterpolation.WeightedForm<RotationAuthoringSnapshot.Form>> weighted =
-                        McpSoftwareInterpolation.interpolateGridWeights(
-                                axisSpecs,
-                                cellToForm,
-                                formByGuid,
-                                snapshot.parametersById(),
-                                snapshot.parameterGuidToId(),
-                                params);
+                        McpSoftwareInterpolation.interpolateCompiledGridWeights(grid, params);
                 if (weighted.isEmpty()) {
                     baseForm = snap.forms().get(0).value();
                 } else {
@@ -1606,11 +1731,11 @@ final class McpSoftwarePoseEvaluator {
     // ---- Glue seam vertex blending ----
 
     private static void applyGlues(
-            final List<GlueNode> glues,
+            final List<CompiledGlue> glues,
             final Map<String, float[]> modelPositionsByDrawableId,
-            final ModelPoseSnapshot snapshot,
             final Map<String, Float> params) {
-        for (GlueNode glue : glues) {
+        for (CompiledGlue compiledGlue : glues) {
+            final GlueNode glue = compiledGlue.node();
             if (glue.vertexBindings().isEmpty()) {
                 continue;
             }
@@ -1619,7 +1744,7 @@ final class McpSoftwarePoseEvaluator {
             if (posA == null || posB == null) {
                 continue;
             }
-            final float intensity = evaluateGlueIntensity(glue, snapshot, params);
+            final float intensity = evaluateGlueIntensity(compiledGlue, params);
             if (intensity <= 0.0F) {
                 continue;
             }
@@ -1648,46 +1773,17 @@ final class McpSoftwarePoseEvaluator {
         }
     }
 
-    private static float evaluateGlueIntensity(
-            final GlueNode glue, final ModelPoseSnapshot snapshot, final Map<String, Float> params) {
+    private static float evaluateGlueIntensity(final CompiledGlue compiledGlue, final Map<String, Float> params) {
+        final GlueNode glue = compiledGlue.node();
         final GlueAuthoringSnapshot snap = glue.authoringSnapshot();
         if (snap == null || snap.forms().isEmpty()) {
             return glue.baselineIntensity();
         }
-        if (snap.axes().isEmpty() || snap.cells().isEmpty()) {
+        final var grid = compiledGlue.grid();
+        if (grid == null) {
             return clamp01(snap.forms().get(0).intensity());
         }
-        final List<McpSoftwareInterpolation.AxisSpec> axisSpecs =
-                new ArrayList<>(snap.axes().size());
-        for (GlueAuthoringSnapshot.Axis axis : snap.axes()) {
-            axisSpecs.add(new McpSoftwareInterpolation.AxisSpec(
-                    axis.parameterGuid(),
-                    axis.parameterId().value(),
-                    axis.minimum(),
-                    axis.defaultValue(),
-                    axis.maximum(),
-                    axis.keys(),
-                    glue.axisInterpolations().get(axis.parameterId().value())));
-        }
-        final Map<List<Float>, String> cellToForm = new HashMap<>(snap.cells().size());
-        for (GlueAuthoringSnapshot.Cell cell : snap.cells()) {
-            final Map<String, Float> byGuid = new HashMap<>(cell.coordinates().size());
-            for (GlueAuthoringSnapshot.Coordinate c : cell.coordinates()) {
-                byGuid.put(c.parameterGuid(), McpSoftwareInterpolation.normalizeZero(c.value()));
-            }
-            final List<Float> tuple = new ArrayList<>(axisSpecs.size());
-            for (McpSoftwareInterpolation.AxisSpec axis : axisSpecs) {
-                tuple.add(byGuid.get(axis.guid()));
-            }
-            cellToForm.put(tuple, cell.formGuid());
-        }
-        final Map<String, GlueAuthoringSnapshot.Form> formByGuid =
-                new HashMap<>(snap.forms().size());
-        for (GlueAuthoringSnapshot.Form f : snap.forms()) {
-            formByGuid.put(f.formGuid(), f);
-        }
-        final var weighted = McpSoftwareInterpolation.interpolateGridWeights(
-                axisSpecs, cellToForm, formByGuid, snapshot.parametersById(), snapshot.parameterGuidToId(), params);
+        final var weighted = McpSoftwareInterpolation.interpolateCompiledGridWeights(grid, params);
         if (weighted.isEmpty()) {
             return glue.baselineIntensity();
         }
@@ -1704,16 +1800,12 @@ final class McpSoftwarePoseEvaluator {
             List<ArtPathPoint> points, int drawOrder, float opacity, Color multiplyColor, Color screenColor) {}
 
     private static EvaluatedArtPath evaluateArtPath(
-            final ArtPathNode node, final ModelPoseSnapshot snapshot, final Map<String, Float> params) {
+            final CompiledArtPath compiledPath, final ModelPoseSnapshot snapshot, final Map<String, Float> params) {
+        final ArtPathNode node = compiledPath.node();
         final ArtPathAuthoringSnapshot snap = node.authoringSnapshot();
         if (snap == null || snap.forms().isEmpty()) {
             return new EvaluatedArtPath(
                     node.baselinePoints(), node.drawOrder(), node.opacity(), node.multiplyColor(), node.screenColor());
-        }
-        final Map<String, ArtPathAuthoringSnapshot.Form> formByGuid =
-                new HashMap<>(snap.forms().size());
-        for (ArtPathAuthoringSnapshot.Form f : snap.forms()) {
-            formByGuid.put(f.formGuid(), f);
         }
 
         List<ArtPathPoint> basePoints;
@@ -1722,7 +1814,8 @@ final class McpSoftwarePoseEvaluator {
         Color multiply = node.multiplyColor();
         Color screen = node.screenColor();
 
-        if (snap.axes().isEmpty() || snap.cells().isEmpty()) {
+        final var grid = compiledPath.grid();
+        if (grid == null) {
             final ArtPathAuthoringSnapshot.Form f = snap.forms().get(0);
             basePoints = f.controlPoints();
             drawOrder = f.drawOrder();
@@ -1730,48 +1823,23 @@ final class McpSoftwarePoseEvaluator {
             multiply = f.multiplyColor().orElse(multiply);
             screen = f.screenColor().orElse(screen);
         } else {
-            final List<McpSoftwareInterpolation.AxisSpec> axisSpecs =
-                    new ArrayList<>(snap.axes().size());
-            for (ArtPathAuthoringSnapshot.Axis axis : snap.axes()) {
-                axisSpecs.add(new McpSoftwareInterpolation.AxisSpec(
-                        axis.parameterGuid(),
-                        axis.parameterId().value(),
-                        axis.minimum(),
-                        axis.defaultValue(),
-                        axis.maximum(),
-                        axis.keys(),
-                        node.axisInterpolations().get(axis.parameterId().value())));
-            }
-            final Map<List<Float>, String> cellToForm =
-                    new HashMap<>(snap.cells().size());
-            for (ArtPathAuthoringSnapshot.Cell cell : snap.cells()) {
-                final Map<String, Float> byGuid =
-                        new HashMap<>(cell.coordinates().size());
-                for (ArtPathAuthoringSnapshot.Coordinate c : cell.coordinates()) {
-                    byGuid.put(c.parameterGuid(), McpSoftwareInterpolation.normalizeZero(c.value()));
-                }
-                final List<Float> tuple = new ArrayList<>(axisSpecs.size());
-                for (McpSoftwareInterpolation.AxisSpec axis : axisSpecs) {
-                    tuple.add(byGuid.get(axis.guid()));
-                }
-                cellToForm.put(tuple, cell.formGuid());
-            }
-            final float[] evaluatedCoords = McpSoftwareInterpolation.interpolatePointGrid(
-                    axisSpecs,
-                    cellToForm,
-                    formByGuid,
-                    f -> f.controlPoints().stream().map(ArtPathPoint::position).toList(),
-                    snapshot.parametersById(),
-                    snapshot.parameterGuidToId(),
-                    params);
-            final var weighted = McpSoftwareInterpolation.interpolateGridWeights(
-                    axisSpecs, cellToForm, formByGuid, snapshot.parametersById(), snapshot.parameterGuidToId(), params);
-            if (evaluatedCoords == null || weighted.isEmpty()) {
+            final var weighted = McpSoftwareInterpolation.interpolateCompiledGridWeights(grid, params);
+            if (weighted.isEmpty()) {
                 basePoints = node.baselinePoints();
             } else {
+                final float[] ellipseCoords = grid.hasEllipse()
+                        ? McpSoftwareInterpolation.interpolateCompiledPointGrid(
+                                grid,
+                                f -> f.controlPoints().stream()
+                                        .map(ArtPathPoint::position)
+                                        .toList(),
+                                params)
+                        : null;
                 final ArtPathAuthoringSnapshot.Form templateForm =
                         weighted.get(0).form();
                 final int ptCount = templateForm.controlPoints().size();
+                final double[] xs = ellipseCoords == null ? new double[ptCount] : null;
+                final double[] ys = ellipseCoords == null ? new double[ptCount] : null;
                 final double[] widths = new double[ptCount];
                 final double[] ptOpacities = new double[ptCount];
                 final double[] ptR = new double[ptCount];
@@ -1789,6 +1857,10 @@ final class McpSoftwarePoseEvaluator {
                     final int n = Math.min(ptCount, f.controlPoints().size());
                     for (int i = 0; i < n; i++) {
                         final ArtPathPoint p = f.controlPoints().get(i);
+                        if (xs != null) {
+                            xs[i] += w * p.position().x();
+                            ys[i] += w * p.position().y();
+                        }
                         widths[i] += w * p.width();
                         ptOpacities[i] += w * p.opacity();
                         ptR[i] += w * p.color().red();
@@ -1818,9 +1890,12 @@ final class McpSoftwarePoseEvaluator {
                 final List<ArtPathPoint> pts = new ArrayList<>(ptCount);
                 for (int i = 0; i < ptCount; i++) {
                     final ArtPathPoint tpl = templateForm.controlPoints().get(i);
+                    final Point2 pos = ellipseCoords != null
+                            ? new Point2(ellipseCoords[i * 2], ellipseCoords[i * 2 + 1])
+                            : new Point2((float) xs[i], (float) ys[i]);
                     pts.add(new ArtPathPoint(
                             tpl.pointId(),
-                            new Point2(evaluatedCoords[i * 2], evaluatedCoords[i * 2 + 1]),
+                            pos,
                             Math.max(0.0F, (float) widths[i]),
                             clamp01((float) ptOpacities[i]),
                             new Color(
@@ -1854,6 +1929,7 @@ final class McpSoftwarePoseEvaluator {
 
         // Apply ArtPath BlendShape morph keys.
         if (!snap.morphKeys().isEmpty() && !basePoints.isEmpty()) {
+            final Map<String, ArtPathAuthoringSnapshot.Form> formByGuid = compiledPath.formByGuid();
             final List<McpSoftwareInterpolation.MorphEntry<ArtPathAuthoringSnapshot.Form>> entries =
                     new ArrayList<>(snap.morphKeys().size());
             for (ArtPathAuthoringSnapshot.MorphKey mk : snap.morphKeys()) {
@@ -1964,6 +2040,7 @@ final class McpSoftwarePoseEvaluator {
     // ---- Model Alias evaluation ----
 
     private static void evaluateAliases(
+            final List<CompiledAlias> compiledAliases,
             final ModelPoseSnapshot snapshot,
             final Map<String, Float> params,
             final Map<String, EvaluatedPart> evaluatedParts,
@@ -1973,13 +2050,13 @@ final class McpSoftwarePoseEvaluator {
             final Map<String, McpMeshRasterizer.RenderArtPath> artPathById,
             final Map<String, DrawableNode> drawableNodeById,
             final Map<String, ArtPathNode> artPathNodeById) {
-        final Map<String, AliasNode> aliasById =
-                new HashMap<>(snapshot.aliases().size());
-        for (AliasNode a : snapshot.aliases()) {
-            aliasById.put(a.id(), a);
+        final Map<String, AliasNode> aliasById = new HashMap<>(compiledAliases.size());
+        for (CompiledAlias ca : compiledAliases) {
+            aliasById.put(ca.node().id(), ca.node());
         }
 
-        for (AliasNode alias : snapshot.aliases()) {
+        for (CompiledAlias compiledAlias : compiledAliases) {
+            final AliasNode alias = compiledAlias.node();
             if (alias.circulated() || alias.referenceObject() == null || !alias.visibleInHierarchy()) {
                 continue;
             }
@@ -2003,7 +2080,7 @@ final class McpSoftwarePoseEvaluator {
                 continue;
             }
 
-            final EvaluatedAlias eval = evaluateAliasVisual(alias, snapshot, params);
+            final EvaluatedAlias eval = evaluateAliasVisual(compiledAlias, snapshot, params);
             final HierarchyVisual aliasVisual = combinePartHierarchyVisual(
                     alias.visibleInHierarchy(),
                     eval.opacity(),
@@ -2071,56 +2148,26 @@ final class McpSoftwarePoseEvaluator {
     private record EvaluatedAlias(int drawOrder, float opacity, Color multiplyColor, Color screenColor) {}
 
     private static EvaluatedAlias evaluateAliasVisual(
-            final AliasNode node, final ModelPoseSnapshot snapshot, final Map<String, Float> params) {
+            final CompiledAlias compiledAlias, final ModelPoseSnapshot snapshot, final Map<String, Float> params) {
+        final AliasNode node = compiledAlias.node();
         final AliasAuthoringSnapshot snap = node.authoringSnapshot();
         if (snap == null || snap.forms().isEmpty()) {
             return new EvaluatedAlias(node.drawOrder(), node.opacity(), node.multiplyColor(), node.screenColor());
-        }
-        final Map<String, AliasAuthoringSnapshot.Form> formByGuid =
-                new HashMap<>(snap.forms().size());
-        for (AliasAuthoringSnapshot.Form f : snap.forms()) {
-            formByGuid.put(f.formGuid(), f);
         }
         int drawOrder = node.drawOrder();
         double opacity = node.opacity();
         Color multiply = node.multiplyColor();
         Color screen = node.screenColor();
 
-        if (snap.axes().isEmpty() || snap.cells().isEmpty()) {
+        final var grid = compiledAlias.grid();
+        if (grid == null) {
             final AliasAuthoringSnapshot.Form f = snap.forms().get(0);
             opacity = f.opacity();
             drawOrder = f.drawOrder().orElse(drawOrder);
             multiply = f.multiplyColor().orElse(multiply);
             screen = f.screenColor().orElse(screen);
         } else {
-            final List<McpSoftwareInterpolation.AxisSpec> axisSpecs =
-                    new ArrayList<>(snap.axes().size());
-            for (AliasAuthoringSnapshot.Axis axis : snap.axes()) {
-                axisSpecs.add(new McpSoftwareInterpolation.AxisSpec(
-                        axis.parameterGuid(),
-                        axis.parameterId().value(),
-                        axis.minimum(),
-                        axis.defaultValue(),
-                        axis.maximum(),
-                        axis.keys(),
-                        node.axisInterpolations().get(axis.parameterId().value())));
-            }
-            final Map<List<Float>, String> cellToForm =
-                    new HashMap<>(snap.cells().size());
-            for (AliasAuthoringSnapshot.Cell cell : snap.cells()) {
-                final Map<String, Float> byGuid =
-                        new HashMap<>(cell.coordinates().size());
-                for (AliasAuthoringSnapshot.Coordinate c : cell.coordinates()) {
-                    byGuid.put(c.parameterGuid(), McpSoftwareInterpolation.normalizeZero(c.value()));
-                }
-                final List<Float> tuple = new ArrayList<>(axisSpecs.size());
-                for (McpSoftwareInterpolation.AxisSpec axis : axisSpecs) {
-                    tuple.add(byGuid.get(axis.guid()));
-                }
-                cellToForm.put(tuple, cell.formGuid());
-            }
-            final var weighted = McpSoftwareInterpolation.interpolateGridWeights(
-                    axisSpecs, cellToForm, formByGuid, snapshot.parametersById(), snapshot.parameterGuidToId(), params);
+            final var weighted = McpSoftwareInterpolation.interpolateCompiledGridWeights(grid, params);
             if (!weighted.isEmpty()) {
                 double accOp = 0.0;
                 double accDraw = 0.0, drawW = 0.0;
@@ -2171,6 +2218,7 @@ final class McpSoftwarePoseEvaluator {
         }
 
         if (!snap.morphKeys().isEmpty()) {
+            final Map<String, AliasAuthoringSnapshot.Form> formByGuid = compiledAlias.formByGuid();
             final List<McpSoftwareInterpolation.MorphEntry<AliasAuthoringSnapshot.Form>> entries =
                     new ArrayList<>(snap.morphKeys().size());
             for (AliasAuthoringSnapshot.MorphKey mk : snap.morphKeys()) {
@@ -2284,11 +2332,321 @@ final class McpSoftwarePoseEvaluator {
         return false;
     }
 
+    // ---- Keyform grid compilation helpers ----
+
+    private static Map<String, PartAuthoringSnapshot.Form> indexPartForms(final PartAuthoringSnapshot snap) {
+        final Map<String, PartAuthoringSnapshot.Form> formByGuid =
+                new HashMap<>(snap.forms().size());
+        for (PartAuthoringSnapshot.Form f : snap.forms()) {
+            formByGuid.put(f.formGuid(), f);
+        }
+        return formByGuid;
+    }
+
+    private static McpSoftwareInterpolation.CompiledKeyformGrid<PartAuthoringSnapshot.Form> compilePartGrid(
+            final PartAuthoringSnapshot snap,
+            final Map<String, ParameterInterpolation> axisInterpolations,
+            final Map<String, PartAuthoringSnapshot.Form> formByGuid,
+            final Map<String, ParameterSpec> paramsById,
+            final Map<String, String> guidToId) {
+        final List<PartAuthoringSnapshot.Axis> rawAxes = snap.axes();
+        final McpSoftwareInterpolation.CompiledAxis[] axes = new McpSoftwareInterpolation.CompiledAxis[rawAxes.size()];
+        for (int i = 0; i < rawAxes.size(); i++) {
+            final PartAuthoringSnapshot.Axis axis = rawAxes.get(i);
+            axes[i] = McpSoftwareInterpolation.compileAxis(
+                    axis.parameterGuid(),
+                    axis.parameterId().value(),
+                    axis.minimum(),
+                    axis.defaultValue(),
+                    axis.maximum(),
+                    axis.keys(),
+                    axisInterpolations.get(axis.parameterId().value()),
+                    paramsById,
+                    guidToId);
+        }
+        final List<McpSoftwareInterpolation.RawCell> rawCells =
+                new ArrayList<>(snap.cells().size());
+        for (PartAuthoringSnapshot.Cell cell : snap.cells()) {
+            final List<PartAuthoringSnapshot.Coordinate> cs = cell.coordinates();
+            final String[] guids = new String[cs.size()];
+            final float[] vals = new float[cs.size()];
+            for (int i = 0; i < cs.size(); i++) {
+                final PartAuthoringSnapshot.Coordinate c = cs.get(i);
+                guids[i] = c.parameterGuid();
+                vals[i] = c.value();
+            }
+            rawCells.add(new McpSoftwareInterpolation.RawCell(cell.formGuid(), guids, vals));
+        }
+        return McpSoftwareInterpolation.CompiledKeyformGrid.build(axes, rawCells, formByGuid);
+    }
+
+    private static Map<String, ArtMeshAuthoringSnapshot.Form> indexDrawableForms(final ArtMeshAuthoringSnapshot snap) {
+        final Map<String, ArtMeshAuthoringSnapshot.Form> formByGuid =
+                new HashMap<>(snap.forms().size());
+        for (ArtMeshAuthoringSnapshot.Form f : snap.forms()) {
+            formByGuid.put(f.formGuid(), f);
+        }
+        return formByGuid;
+    }
+
+    private static McpSoftwareInterpolation.CompiledKeyformGrid<ArtMeshAuthoringSnapshot.Form> compileDrawableGrid(
+            final ArtMeshAuthoringSnapshot snap,
+            final Map<String, ParameterInterpolation> axisInterpolations,
+            final Map<String, ArtMeshAuthoringSnapshot.Form> formByGuid,
+            final Map<String, ParameterSpec> paramsById,
+            final Map<String, String> guidToId) {
+        final List<ArtMeshAuthoringSnapshot.Axis> rawAxes = snap.axes();
+        final McpSoftwareInterpolation.CompiledAxis[] axes = new McpSoftwareInterpolation.CompiledAxis[rawAxes.size()];
+        for (int i = 0; i < rawAxes.size(); i++) {
+            final ArtMeshAuthoringSnapshot.Axis axis = rawAxes.get(i);
+            axes[i] = McpSoftwareInterpolation.compileAxis(
+                    axis.parameterGuid(),
+                    axis.parameterId().value(),
+                    axis.minimum(),
+                    axis.defaultValue(),
+                    axis.maximum(),
+                    axis.keys(),
+                    axisInterpolations.get(axis.parameterId().value()),
+                    paramsById,
+                    guidToId);
+        }
+        final List<McpSoftwareInterpolation.RawCell> rawCells =
+                new ArrayList<>(snap.cells().size());
+        for (ArtMeshAuthoringSnapshot.Cell cell : snap.cells()) {
+            final List<ArtMeshAuthoringSnapshot.Coordinate> cs = cell.coordinates();
+            final String[] guids = new String[cs.size()];
+            final float[] vals = new float[cs.size()];
+            for (int i = 0; i < cs.size(); i++) {
+                final ArtMeshAuthoringSnapshot.Coordinate c = cs.get(i);
+                guids[i] = c.parameterGuid();
+                vals[i] = c.value();
+            }
+            rawCells.add(new McpSoftwareInterpolation.RawCell(cell.formGuid(), guids, vals));
+        }
+        return McpSoftwareInterpolation.CompiledKeyformGrid.build(axes, rawCells, formByGuid);
+    }
+
+    private static McpSoftwareInterpolation.CompiledKeyformGrid<WarpAuthoringSnapshot.Form> compileWarpGrid(
+            final WarpAuthoringSnapshot snap,
+            final Map<String, ParameterInterpolation> axisInterpolations,
+            final Map<String, ParameterSpec> paramsById,
+            final Map<String, String> guidToId) {
+        final List<WarpAuthoringSnapshot.Axis> rawAxes = snap.axes();
+        final McpSoftwareInterpolation.CompiledAxis[] axes = new McpSoftwareInterpolation.CompiledAxis[rawAxes.size()];
+        for (int i = 0; i < rawAxes.size(); i++) {
+            final WarpAuthoringSnapshot.Axis axis = rawAxes.get(i);
+            axes[i] = McpSoftwareInterpolation.compileAxis(
+                    axis.parameterGuid(),
+                    axis.parameterId().value(),
+                    axis.minimum(),
+                    axis.defaultValue(),
+                    axis.maximum(),
+                    axis.keys(),
+                    axisInterpolations.get(axis.parameterId().value()),
+                    paramsById,
+                    guidToId);
+        }
+        final List<McpSoftwareInterpolation.RawCell> rawCells =
+                new ArrayList<>(snap.cells().size());
+        for (WarpAuthoringSnapshot.Cell cell : snap.cells()) {
+            final List<WarpAuthoringSnapshot.Coordinate> cs = cell.coordinates();
+            final String[] guids = new String[cs.size()];
+            final float[] vals = new float[cs.size()];
+            for (int i = 0; i < cs.size(); i++) {
+                final WarpAuthoringSnapshot.Coordinate c = cs.get(i);
+                guids[i] = c.parameterGuid();
+                vals[i] = c.value();
+            }
+            rawCells.add(new McpSoftwareInterpolation.RawCell(cell.formGuid(), guids, vals));
+        }
+        final Map<String, WarpAuthoringSnapshot.Form> formByGuid =
+                new HashMap<>(snap.forms().size());
+        for (WarpAuthoringSnapshot.Form f : snap.forms()) {
+            formByGuid.put(f.formGuid(), f);
+        }
+        return McpSoftwareInterpolation.CompiledKeyformGrid.build(axes, rawCells, formByGuid);
+    }
+
+    private static McpSoftwareInterpolation.CompiledKeyformGrid<RotationAuthoringSnapshot.Form> compileRotationGrid(
+            final RotationAuthoringSnapshot snap,
+            final Map<String, ParameterInterpolation> axisInterpolations,
+            final Map<String, ParameterSpec> paramsById,
+            final Map<String, String> guidToId) {
+        final List<RotationAuthoringSnapshot.Axis> rawAxes = snap.axes();
+        final McpSoftwareInterpolation.CompiledAxis[] axes = new McpSoftwareInterpolation.CompiledAxis[rawAxes.size()];
+        for (int i = 0; i < rawAxes.size(); i++) {
+            final RotationAuthoringSnapshot.Axis axis = rawAxes.get(i);
+            axes[i] = McpSoftwareInterpolation.compileAxis(
+                    axis.parameterGuid(),
+                    axis.parameterId().value(),
+                    axis.minimum(),
+                    axis.defaultValue(),
+                    axis.maximum(),
+                    axis.keys(),
+                    axisInterpolations.get(axis.parameterId().value()),
+                    paramsById,
+                    guidToId);
+        }
+        final List<McpSoftwareInterpolation.RawCell> rawCells =
+                new ArrayList<>(snap.cells().size());
+        for (RotationAuthoringSnapshot.Cell cell : snap.cells()) {
+            final List<RotationAuthoringSnapshot.Coordinate> cs = cell.coordinates();
+            final String[] guids = new String[cs.size()];
+            final float[] vals = new float[cs.size()];
+            for (int i = 0; i < cs.size(); i++) {
+                final RotationAuthoringSnapshot.Coordinate c = cs.get(i);
+                guids[i] = c.parameterGuid();
+                vals[i] = c.value();
+            }
+            rawCells.add(new McpSoftwareInterpolation.RawCell(cell.formGuid(), guids, vals));
+        }
+        final Map<String, RotationAuthoringSnapshot.Form> formByGuid =
+                new HashMap<>(snap.forms().size());
+        for (RotationAuthoringSnapshot.Form f : snap.forms()) {
+            formByGuid.put(f.formGuid(), f);
+        }
+        return McpSoftwareInterpolation.CompiledKeyformGrid.build(axes, rawCells, formByGuid);
+    }
+
+    private static Map<String, ArtPathAuthoringSnapshot.Form> indexArtPathForms(final ArtPathAuthoringSnapshot snap) {
+        final Map<String, ArtPathAuthoringSnapshot.Form> formByGuid =
+                new HashMap<>(snap.forms().size());
+        for (ArtPathAuthoringSnapshot.Form f : snap.forms()) {
+            formByGuid.put(f.formGuid(), f);
+        }
+        return formByGuid;
+    }
+
+    private static McpSoftwareInterpolation.CompiledKeyformGrid<ArtPathAuthoringSnapshot.Form> compileArtPathGrid(
+            final ArtPathAuthoringSnapshot snap,
+            final Map<String, ParameterInterpolation> axisInterpolations,
+            final Map<String, ArtPathAuthoringSnapshot.Form> formByGuid,
+            final Map<String, ParameterSpec> paramsById,
+            final Map<String, String> guidToId) {
+        final List<ArtPathAuthoringSnapshot.Axis> rawAxes = snap.axes();
+        final McpSoftwareInterpolation.CompiledAxis[] axes = new McpSoftwareInterpolation.CompiledAxis[rawAxes.size()];
+        for (int i = 0; i < rawAxes.size(); i++) {
+            final ArtPathAuthoringSnapshot.Axis axis = rawAxes.get(i);
+            axes[i] = McpSoftwareInterpolation.compileAxis(
+                    axis.parameterGuid(),
+                    axis.parameterId().value(),
+                    axis.minimum(),
+                    axis.defaultValue(),
+                    axis.maximum(),
+                    axis.keys(),
+                    axisInterpolations.get(axis.parameterId().value()),
+                    paramsById,
+                    guidToId);
+        }
+        final List<McpSoftwareInterpolation.RawCell> rawCells =
+                new ArrayList<>(snap.cells().size());
+        for (ArtPathAuthoringSnapshot.Cell cell : snap.cells()) {
+            final List<ArtPathAuthoringSnapshot.Coordinate> cs = cell.coordinates();
+            final String[] guids = new String[cs.size()];
+            final float[] vals = new float[cs.size()];
+            for (int i = 0; i < cs.size(); i++) {
+                final ArtPathAuthoringSnapshot.Coordinate c = cs.get(i);
+                guids[i] = c.parameterGuid();
+                vals[i] = c.value();
+            }
+            rawCells.add(new McpSoftwareInterpolation.RawCell(cell.formGuid(), guids, vals));
+        }
+        return McpSoftwareInterpolation.CompiledKeyformGrid.build(axes, rawCells, formByGuid);
+    }
+
+    private static McpSoftwareInterpolation.CompiledKeyformGrid<GlueAuthoringSnapshot.Form> compileGlueGrid(
+            final GlueAuthoringSnapshot snap,
+            final Map<String, ParameterInterpolation> axisInterpolations,
+            final Map<String, ParameterSpec> paramsById,
+            final Map<String, String> guidToId) {
+        final List<GlueAuthoringSnapshot.Axis> rawAxes = snap.axes();
+        final McpSoftwareInterpolation.CompiledAxis[] axes = new McpSoftwareInterpolation.CompiledAxis[rawAxes.size()];
+        for (int i = 0; i < rawAxes.size(); i++) {
+            final GlueAuthoringSnapshot.Axis axis = rawAxes.get(i);
+            axes[i] = McpSoftwareInterpolation.compileAxis(
+                    axis.parameterGuid(),
+                    axis.parameterId().value(),
+                    axis.minimum(),
+                    axis.defaultValue(),
+                    axis.maximum(),
+                    axis.keys(),
+                    axisInterpolations.get(axis.parameterId().value()),
+                    paramsById,
+                    guidToId);
+        }
+        final List<McpSoftwareInterpolation.RawCell> rawCells =
+                new ArrayList<>(snap.cells().size());
+        for (GlueAuthoringSnapshot.Cell cell : snap.cells()) {
+            final List<GlueAuthoringSnapshot.Coordinate> cs = cell.coordinates();
+            final String[] guids = new String[cs.size()];
+            final float[] vals = new float[cs.size()];
+            for (int i = 0; i < cs.size(); i++) {
+                final GlueAuthoringSnapshot.Coordinate c = cs.get(i);
+                guids[i] = c.parameterGuid();
+                vals[i] = c.value();
+            }
+            rawCells.add(new McpSoftwareInterpolation.RawCell(cell.formGuid(), guids, vals));
+        }
+        final Map<String, GlueAuthoringSnapshot.Form> formByGuid =
+                new HashMap<>(snap.forms().size());
+        for (GlueAuthoringSnapshot.Form f : snap.forms()) {
+            formByGuid.put(f.formGuid(), f);
+        }
+        return McpSoftwareInterpolation.CompiledKeyformGrid.build(axes, rawCells, formByGuid);
+    }
+
+    private static Map<String, AliasAuthoringSnapshot.Form> indexAliasForms(final AliasAuthoringSnapshot snap) {
+        final Map<String, AliasAuthoringSnapshot.Form> formByGuid =
+                new HashMap<>(snap.forms().size());
+        for (AliasAuthoringSnapshot.Form f : snap.forms()) {
+            formByGuid.put(f.formGuid(), f);
+        }
+        return formByGuid;
+    }
+
+    private static McpSoftwareInterpolation.CompiledKeyformGrid<AliasAuthoringSnapshot.Form> compileAliasGrid(
+            final AliasAuthoringSnapshot snap,
+            final Map<String, ParameterInterpolation> axisInterpolations,
+            final Map<String, AliasAuthoringSnapshot.Form> formByGuid,
+            final Map<String, ParameterSpec> paramsById,
+            final Map<String, String> guidToId) {
+        final List<AliasAuthoringSnapshot.Axis> rawAxes = snap.axes();
+        final McpSoftwareInterpolation.CompiledAxis[] axes = new McpSoftwareInterpolation.CompiledAxis[rawAxes.size()];
+        for (int i = 0; i < rawAxes.size(); i++) {
+            final AliasAuthoringSnapshot.Axis axis = rawAxes.get(i);
+            axes[i] = McpSoftwareInterpolation.compileAxis(
+                    axis.parameterGuid(),
+                    axis.parameterId().value(),
+                    axis.minimum(),
+                    axis.defaultValue(),
+                    axis.maximum(),
+                    axis.keys(),
+                    axisInterpolations.get(axis.parameterId().value()),
+                    paramsById,
+                    guidToId);
+        }
+        final List<McpSoftwareInterpolation.RawCell> rawCells =
+                new ArrayList<>(snap.cells().size());
+        for (AliasAuthoringSnapshot.Cell cell : snap.cells()) {
+            final List<AliasAuthoringSnapshot.Coordinate> cs = cell.coordinates();
+            final String[] guids = new String[cs.size()];
+            final float[] vals = new float[cs.size()];
+            for (int i = 0; i < cs.size(); i++) {
+                final AliasAuthoringSnapshot.Coordinate c = cs.get(i);
+                guids[i] = c.parameterGuid();
+                vals[i] = c.value();
+            }
+            rawCells.add(new McpSoftwareInterpolation.RawCell(cell.formGuid(), guids, vals));
+        }
+        return McpSoftwareInterpolation.CompiledKeyformGrid.build(axes, rawCells, formByGuid);
+    }
+
     // ---- Deformer hierarchy transforms ----
 
     private static float[] applyDeformerChain(
             final float[] localPositions, final String directParentId, final Map<String, EvaluatedDeformer> deformers) {
         float[] current = localPositions;
+        float[] scratch = null;
         String parentId = directParentId;
         int depth = 0;
         while (parentId != null && depth < MAX_DEFORMER_DEPTH) {
@@ -2296,11 +2654,26 @@ final class McpSoftwarePoseEvaluator {
             if (deformer == null) {
                 break;
             }
-            if (deformer.warpControlPoints() != null && deformer.warpRows() > 0 && deformer.warpColumns() > 0) {
-                current = applyWarpTransform(
-                        current, deformer.warpRows(), deformer.warpColumns(), deformer.warpControlPoints());
-            } else if (deformer.rotationForm() != null) {
-                current = applyRotationTransform(current, deformer.rotationForm());
+            final boolean isWarp =
+                    deformer.warpControlPoints() != null && deformer.warpRows() > 0 && deformer.warpColumns() > 0;
+            final boolean isRotation = !isWarp && deformer.rotationForm() != null;
+            if (isWarp || isRotation) {
+                if (scratch == null) {
+                    scratch = new float[current.length];
+                }
+                if (isWarp) {
+                    applyWarpTransformInto(
+                            current,
+                            scratch,
+                            deformer.warpRows(),
+                            deformer.warpColumns(),
+                            deformer.warpControlPoints());
+                } else {
+                    applyRotationTransformInto(current, scratch, deformer.rotationForm());
+                }
+                final float[] next = scratch;
+                scratch = current;
+                current = next;
             }
             parentId = deformer.parentDeformerId();
             depth++;
@@ -2314,11 +2687,17 @@ final class McpSoftwarePoseEvaluator {
      */
     static float[] applyWarpTransform(
             final float[] positions, final int rows, final int columns, final float[] controlPoints) {
-        final int stride = columns + 1;
         final float[] out = new float[positions.length];
-        for (int i = 0; i + 1 < positions.length; i += 2) {
-            final double u = positions[i] * (double) columns;
-            final double v = positions[i + 1] * (double) rows;
+        applyWarpTransformInto(positions, out, rows, columns, controlPoints);
+        return out;
+    }
+
+    static void applyWarpTransformInto(
+            final float[] src, final float[] dst, final int rows, final int columns, final float[] controlPoints) {
+        final int stride = columns + 1;
+        for (int i = 0; i + 1 < src.length; i += 2) {
+            final double u = src[i] * (double) columns;
+            final double v = src[i + 1] * (double) rows;
             final int col = Math.max(0, Math.min(columns - 1, (int) Math.floor(u)));
             final int row = Math.max(0, Math.min(rows - 1, (int) Math.floor(v)));
             final double fu = u - col;
@@ -2334,16 +2713,18 @@ final class McpSoftwarePoseEvaluator {
             final double w01 = (1.0 - fu) * fv;
             final double w11 = fu * fv;
 
-            out[i] = (float) (w00 * controlPoints[idx00]
+            dst[i] = (float) (w00 * controlPoints[idx00]
                     + w10 * controlPoints[idx10]
                     + w01 * controlPoints[idx01]
                     + w11 * controlPoints[idx11]);
-            out[i + 1] = (float) (w00 * controlPoints[idx00 + 1]
+            dst[i + 1] = (float) (w00 * controlPoints[idx00 + 1]
                     + w10 * controlPoints[idx10 + 1]
                     + w01 * controlPoints[idx01 + 1]
                     + w11 * controlPoints[idx11 + 1]);
         }
-        return out;
+        if ((src.length & 1) != 0) {
+            dst[src.length - 1] = 0.0F;
+        }
     }
 
     /**
@@ -2351,6 +2732,12 @@ final class McpSoftwarePoseEvaluator {
      * from local space to its parent's coordinate space.
      */
     static float[] applyRotationTransform(final float[] positions, final RotationDeformerForm form) {
+        final float[] out = new float[positions.length];
+        applyRotationTransformInto(positions, out, form);
+        return out;
+    }
+
+    static void applyRotationTransformInto(final float[] src, final float[] dst, final RotationDeformerForm form) {
         final double rad = Math.toRadians(form.angle());
         final double cos = Math.cos(rad);
         final double sin = Math.sin(rad);
@@ -2359,14 +2746,15 @@ final class McpSoftwarePoseEvaluator {
         final double ox = form.originX();
         final double oy = form.originY();
 
-        final float[] out = new float[positions.length];
-        for (int i = 0; i + 1 < positions.length; i += 2) {
-            final double sx = positions[i] * scaleX;
-            final double sy = positions[i + 1] * scaleY;
-            out[i] = (float) (sx * cos - sy * sin + ox);
-            out[i + 1] = (float) (sx * sin + sy * cos + oy);
+        for (int i = 0; i + 1 < src.length; i += 2) {
+            final double sx = src[i] * scaleX;
+            final double sy = src[i + 1] * scaleY;
+            dst[i] = (float) (sx * cos - sy * sin + ox);
+            dst[i + 1] = (float) (sx * sin + sy * cos + oy);
         }
-        return out;
+        if ((src.length & 1) != 0) {
+            dst[src.length - 1] = 0.0F;
+        }
     }
 
     // ---- Hierarchy visual & mask propagation (Deformer + Part) ----
