@@ -9,7 +9,17 @@ import java.awt.Color;
 import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
+import java.awt.GraphicsConfiguration;
+import java.awt.GraphicsDevice;
+import java.awt.GraphicsEnvironment;
 import java.awt.GridLayout;
+import java.awt.HeadlessException;
+import java.awt.Insets;
+import java.awt.MouseInfo;
+import java.awt.Point;
+import java.awt.PointerInfo;
+import java.awt.Rectangle;
+import java.awt.Toolkit;
 import java.awt.event.KeyEvent;
 import java.beans.PropertyChangeListener;
 import java.util.ArrayList;
@@ -41,6 +51,53 @@ public final class MirrorDirectionDialog extends JDialog {
     private static final String LOOK_AND_FEEL_PROPERTY = "lookAndFeel";
     private static final int DIRECTION_BUTTON_SIZE = 42;
     private static final int GRID_GAP = 6;
+    private static final int MIN_DIALOG_WIDTH = 280;
+    private static final int CENTER_DIVISOR = 2;
+
+    /** Captures click-time screen coordinates and display work area to anchor the dialog near the button. */
+    public record Anchor(Point screenPoint, Rectangle usableScreenBounds) {
+        public Anchor {
+            screenPoint = new Point(Objects.requireNonNull(screenPoint, "screenPoint"));
+            usableScreenBounds = usableScreenBounds == null ? null : new Rectangle(usableScreenBounds);
+        }
+
+        /** Captures the current pointer position and display work area, or returns null when unavailable. */
+        public static Anchor captureFromPointer() {
+            if (GraphicsEnvironment.isHeadless()) {
+                return null;
+            }
+            try {
+                final PointerInfo pointerInfo = MouseInfo.getPointerInfo();
+                if (pointerInfo == null) {
+                    return null;
+                }
+                final Point location = pointerInfo.getLocation();
+                if (location == null) {
+                    return null;
+                }
+                return new Anchor(location, resolveUsableScreenBounds(pointerInfo.getDevice()));
+            } catch (HeadlessException | SecurityException unavailable) {
+                return null;
+            }
+        }
+
+        private static Rectangle resolveUsableScreenBounds(final GraphicsDevice device) {
+            if (device == null) {
+                return null;
+            }
+            final GraphicsConfiguration configuration = device.getDefaultConfiguration();
+            if (configuration == null) {
+                return null;
+            }
+            final Rectangle bounds = configuration.getBounds();
+            final Insets insets = Toolkit.getDefaultToolkit().getScreenInsets(configuration);
+            return new Rectangle(
+                    bounds.x + insets.left,
+                    bounds.y + insets.top,
+                    Math.max(0, bounds.width - insets.left - insets.right),
+                    Math.max(0, bounds.height - insets.top - insets.bottom));
+        }
+    }
 
     /** Theme-resolved colors for direction chooser buttons. */
     record DirectionColors(
@@ -77,6 +134,14 @@ public final class MirrorDirectionDialog extends JDialog {
             final PluginLocalization localization,
             final boolean initialPreserveDescendants,
             final Consumer<Boolean> onPreserveDescendantsChanged) {
+        this(localization, initialPreserveDescendants, onPreserveDescendantsChanged, null);
+    }
+
+    public MirrorDirectionDialog(
+            final PluginLocalization localization,
+            final boolean initialPreserveDescendants,
+            final Consumer<Boolean> onPreserveDescendantsChanged,
+            final Anchor anchor) {
         super(TurboismWindowFactory.editorOwner(), localization.text("dialog.title"), ModalityType.APPLICATION_MODAL);
         Objects.requireNonNull(localization, "localization");
         Objects.requireNonNull(onPreserveDescendantsChanged, "onPreserveDescendantsChanged");
@@ -179,9 +244,16 @@ public final class MirrorDirectionDialog extends JDialog {
                         event -> dispose(),
                         KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0),
                         JComponent.WHEN_IN_FOCUSED_WINDOW);
+        setMinimumSize(new Dimension(MIN_DIALOG_WIDTH, 0));
         pack();
-        setMinimumSize(new Dimension(280, 0));
-        setLocationRelativeTo(getOwner());
+        if (getWidth() < MIN_DIALOG_WIDTH) {
+            setSize(MIN_DIALOG_WIDTH, getHeight());
+        }
+        if (anchor != null) {
+            setLocation(resolveDialogLocation(anchor, getSize()));
+        } else {
+            setLocationRelativeTo(getOwner());
+        }
     }
 
     private BasicArrowButton directionButton(
@@ -263,6 +335,26 @@ public final class MirrorDirectionDialog extends JDialog {
         } else {
             button.setBackground(colors.defaultBackground());
         }
+    }
+
+    /** Computes the top-left screen position that centers the dialog on the anchor within usable bounds. */
+    static Point resolveDialogLocation(final Anchor anchor, final Dimension dialogSize) {
+        Objects.requireNonNull(anchor, "anchor");
+        Objects.requireNonNull(dialogSize, "dialogSize");
+        final int width = Math.max(0, dialogSize.width);
+        final int height = Math.max(0, dialogSize.height);
+        int x = anchor.screenPoint().x - width / CENTER_DIVISOR;
+        int y = anchor.screenPoint().y - height / CENTER_DIVISOR;
+        final Rectangle usable = anchor.usableScreenBounds();
+        if (usable != null && usable.width > 0 && usable.height > 0) {
+            final int minX = usable.x;
+            final int maxX = Math.max(minX, usable.x + usable.width - width);
+            final int minY = usable.y;
+            final int maxY = Math.max(minY, usable.y + usable.height - height);
+            x = Math.max(minX, Math.min(x, maxX));
+            y = Math.max(minY, Math.min(y, maxY));
+        }
+        return new Point(x, y);
     }
 
     static DirectionColors resolveColors(final boolean dark) {

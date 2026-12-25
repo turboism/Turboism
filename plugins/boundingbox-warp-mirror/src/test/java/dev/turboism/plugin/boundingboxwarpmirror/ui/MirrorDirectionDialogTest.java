@@ -6,6 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.sdk.ui.window.TurboismThemeTokens;
+import java.awt.Dimension;
+import java.awt.Point;
+import java.awt.Rectangle;
 import org.junit.jupiter.api.Test;
 
 final class MirrorDirectionDialogTest {
@@ -41,5 +44,38 @@ final class MirrorDirectionDialogTest {
         assertNotEquals(light.defaultBackground(), light.selectedBackground());
         assertNotEquals(dark.defaultBackground(), dark.hoverBackground());
         assertNotEquals(dark.defaultBackground(), dark.selectedBackground());
+    }
+
+    @Test
+    void centersDialogOnAnchorInsideUsableBounds() {
+        final MirrorDirectionDialog.Anchor anchor =
+                new MirrorDirectionDialog.Anchor(new Point(800, 500), new Rectangle(0, 0, 1920, 1040));
+
+        final Point location = MirrorDirectionDialog.resolveDialogLocation(anchor, new Dimension(280, 240));
+
+        assertEquals(new Point(660, 380), location);
+    }
+
+    @Test
+    void clampsDialogLocationInsideUsableMonitorBounds() {
+        final Rectangle leftMonitor = new Rectangle(-1920, 40, 1920, 1000);
+        final Dimension dialogSize = new Dimension(280, 240);
+
+        final Point nearTopLeft = MirrorDirectionDialog.resolveDialogLocation(
+                new MirrorDirectionDialog.Anchor(new Point(-1900, 60), leftMonitor), dialogSize);
+        final Point nearBottomRight = MirrorDirectionDialog.resolveDialogLocation(
+                new MirrorDirectionDialog.Anchor(new Point(-10, 1030), leftMonitor), dialogSize);
+
+        assertEquals(new Point(-1920, 40), nearTopLeft);
+        assertEquals(new Point(-280, 800), nearBottomRight);
+    }
+
+    @Test
+    void centersDialogWithoutClampingWhenScreenBoundsUnavailable() {
+        final MirrorDirectionDialog.Anchor anchor = new MirrorDirectionDialog.Anchor(new Point(100, 80), null);
+
+        final Point location = MirrorDirectionDialog.resolveDialogLocation(anchor, new Dimension(280, 240));
+
+        assertEquals(new Point(-40, -40), location);
     }
 }

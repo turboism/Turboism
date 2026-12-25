@@ -97,7 +97,8 @@ public final class BoundingBoxWarpMirrorPlugin implements TurboismPlugin {
     }
 
     private void onOverlayClick() {
-        dispatchToUiThread(this::openMirrorDialog);
+        final MirrorDirectionDialog.Anchor anchor = MirrorDirectionDialog.Anchor.captureFromPointer();
+        dispatchToUiThread(() -> openMirrorDialog(anchor));
     }
 
     private void dispatchToUiThread(final Runnable work) {
@@ -120,7 +121,7 @@ public final class BoundingBoxWarpMirrorPlugin implements TurboismPlugin {
         }
     }
 
-    private void openMirrorDialog() {
+    private void openMirrorDialog(final MirrorDirectionDialog.Anchor anchor) {
         final PluginLocalization localization = context.localization();
         final List<DeformerId> targets;
         try {
@@ -135,7 +136,7 @@ public final class BoundingBoxWarpMirrorPlugin implements TurboismPlugin {
             return;
         }
         final MirrorDirectionDialog.Choice choice = new MirrorDirectionDialog(
-                        localization, preferences.preserveDescendants(), preferences::savePreserveDescendants)
+                        localization, preferences.preserveDescendants(), preferences::savePreserveDescendants, anchor)
                 .showDialog()
                 .orElse(null);
         if (choice == null) {
