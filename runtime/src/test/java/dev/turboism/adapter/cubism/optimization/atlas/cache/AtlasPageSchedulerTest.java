@@ -204,4 +204,76 @@ final class AtlasPageSchedulerTest {
         assertFalse(AtlasPageScheduler.uniformTileAreas(null, 4.0));
         assertFalse(AtlasPageScheduler.uniformTileAreas(new long[] {0, 0}, 4.0));
     }
+
+    @Test
+    void parallelBatchSessionStreamsSubmissionsBeforeAwaitAndPropagatesFirstFailure() throws Exception {
+        final ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            final ParallelAtlasPageScheduler scheduler = new ParallelAtlasPageScheduler(pool);
+            final AtlasPageScheduler.BatchSession batch = scheduler.openBatch();
+            final CountDownLatch firstStarted = new CountDownLatch(1);
+            final CountDownLatch allowFirstFinish = new CountDownLatch(1);
+            final AtomicInteger completed = new AtomicInteger();
+
+            batch.submit(() -> {
+                firstStarted.countDown();
+                assertTrue(awaitLatch(allowFirstFinish, 5, TimeUnit.SECONDS));
+                completed.incrementAndGet();
+            });
+            assertTrue(
+                    awaitLatch(firstStarted, 5, TimeUnit.SECONDS),
+                    "First submitted task must start on worker before subsequent tasks are submitted");
+            batch.submit(completed::incrementAndGet);
+            allowFirstFinish.countDown();
+            batch.awaitAll();
+            assertEquals(2, completed.get());
+
+            // Failure propagation and cancellation of queued siblings.
+            final IllegalStateException boom = new IllegalStateException("batch boom");
+            final AtlasPageScheduler.BatchSession failingBatch = scheduler.openBatch();
+            failingBatch.submit(() -> {
+                throw boom;
+            });
+            failingBatch.submit(() -> {});
+            final IllegalStateException thrown = assertThrows(IllegalStateException.class, failingBatch::awaitAll);
+            assertEquals(boom, thrown);
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void parallelBatchSessionCancelAllCancelsQueuedTasksAndSerialBatchRunsInline() throws Exception {
+        final ExecutorService singleWorker = Executors.newFixedThreadPool(1);
+        try {
+            final ParallelAtlasPageScheduler scheduler = new ParallelAtlasPageScheduler(singleWorker);
+            final AtlasPageScheduler.BatchSession batch = scheduler.openBatch();
+            final CountDownLatch blockingStarted = new CountDownLatch(1);
+            final CountDownLatch releaseBlocking = new CountDownLatch(1);
+            final AtomicInteger secondRan = new AtomicInteger();
+
+            batch.submit(() -> {
+                blockingStarted.countDown();
+                awaitLatch(releaseBlocking, 5, TimeUnit.SECONDS);
+            });
+            assertTrue(awaitLatch(blockingStarted, 5, TimeUnit.SECONDS));
+            batch.submit(secondRan::incrementAndGet);
+            batch.cancelAll();
+            releaseBlocking.countDown();
+            singleWorker.shutdown();
+            assertTrue(singleWorker.awaitTermination(5, TimeUnit.SECONDS));
+            assertEquals(0, secondRan.get(), "cancelAll must prevent queued tasks from starting");
+        } finally {
+            singleWorker.shutdownNow();
+        }
+
+        final List<String> serialOrder = new ArrayList<>();
+        final AtlasPageScheduler.BatchSession serialBatch =
+                AtlasPageScheduler.serial().openBatch();
+        serialBatch.submit(() -> serialOrder.add("p0"));
+        serialBatch.submit(() -> serialOrder.add("p1"));
+        serialBatch.awaitAll();
+        serialBatch.cancelAll();
+        assertEquals(List.of("p0", "p1"), serialOrder);
+    }
 }

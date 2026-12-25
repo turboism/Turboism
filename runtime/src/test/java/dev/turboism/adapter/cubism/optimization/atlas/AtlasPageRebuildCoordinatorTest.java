@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.optimization.atlas;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.objectweb.asm.Opcodes.*;
 
@@ -11,6 +12,7 @@ import dev.turboism.adapter.cubism.optimization.atlas.cache.AtlasCacheReusePatch
 import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
+import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -18,8 +20,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
@@ -124,8 +129,9 @@ final class AtlasPageRebuildCoordinatorTest {
             final AtomicBoolean cancel = new AtomicBoolean(false);
             env.configure(Thread.currentThread(), events, workers, cancel);
 
-            // Pass 1 (dirty bake, edgeFill=true): workers edge-fill srcBi, bake pages, and refresh signatures.
+            // Pass 1 (dirty bake, edgeFill=true): workers edge-fill srcBi, bake pages; signatures record async.
             env.runTextureUpdateLoop(env.newTextureUpdateLoop(pages), env.newProgress(false));
+            AtlasCacheReuseDelegate.awaitPendingAsyncRecords();
             assertEquals(4, env.cacheRegistrations());
             assertTrue(workers.size() >= 1);
             final List<Object> firstResources = new ArrayList<>();
@@ -234,14 +240,18 @@ final class AtlasPageRebuildCoordinatorTest {
             final Set<Thread> workers = Collections.synchronizedSet(new java.util.HashSet<>());
             final AtomicBoolean cancel = new AtomicBoolean(false);
             env.configure(Thread.currentThread(), events, workers, cancel);
+            final AtomicInteger scansObservedDuringBake = new AtomicInteger(-1);
+            env.setBakeHook(() -> scansObservedDuringBake.compareAndSet(-1, delegateDigestScans.get()));
 
-            // Pass 1 (dirty bake, edgeFill=true): sharedSrc scanned at most once pre-bake and once post-bake.
+            // Pass 1 (cold start, edgeFill=true): 0 pre-bake source scans; async post-bake scans sharedSrc once.
             env.runTextureUpdateLoop(env.newTextureUpdateLoop(pages), env.newProgress(false));
+            assertEquals(0, scansObservedDuringBake.get(), "Cold-start bake must perform 0 pre-bake source scans");
+            AtlasCacheReuseDelegate.awaitPendingAsyncRecords();
             assertEquals(pageCount, env.cacheRegistrations());
             assertEquals(
-                    2,
+                    1,
                     delegateDigestScans.get(),
-                    "Shared source BufferedImage must be scanned at most once pre-bake and once post-bake");
+                    "Shared source BufferedImage must be scanned 0 times pre-bake and once asynchronously post-bake");
 
             final List<Object> firstResources = new ArrayList<>(pageCount);
             final List<BufferedImage> firstImages = new ArrayList<>(pageCount);
@@ -280,6 +290,127 @@ final class AtlasPageRebuildCoordinatorTest {
         } finally {
             AtlasCacheReuseDelegate.releaseRetainedOutputs();
         }
+    }
+
+    @Test
+    void pipelinedPrewarmStartsPage0WorkerBeforePage1PrewarmFinishes() throws Exception {
+        final SyntheticHostEnv env = SyntheticHostEnv.create();
+        final List<String> events = Collections.synchronizedList(new ArrayList<>());
+        final Set<Thread> workerThreads = ConcurrentHashMap.newKeySet();
+        final AtomicBoolean cancel = new AtomicBoolean(false);
+        env.configure(Thread.currentThread(), events, workerThreads, cancel);
+
+        final CountDownLatch page0WorkerStarted = new CountDownLatch(1);
+        final AtomicBoolean overlappedOnOwnerThread = new AtomicBoolean(false);
+        env.setBakeHook(page0WorkerStarted::countDown);
+        env.setPrewarmHook(tileName -> {
+            if ("pipe1-tile".equals(tileName)) {
+                try {
+                    overlappedOnOwnerThread.set(page0WorkerStarted.await(5, TimeUnit.SECONDS));
+                } catch (final InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+        });
+
+        final Object atlas0 = env.newAtlas("pipe0", 64, 64, 0xFF112233);
+        final Object atlas1 = env.newAtlas("pipe1", 64, 64, 0xFF445566);
+        final Object atlas2 = env.newAtlas("pipe2", 64, 64, 0xFF778899);
+        final List<Object> atlases = List.of(atlas0, atlas1, atlas2);
+
+        env.runTextureUpdateLoop(env.newTextureUpdateLoop(atlases), env.newProgress(false));
+
+        assertTrue(
+                overlappedOnOwnerThread.get(),
+                "Page 0 worker must start baking before Page 1 finishes owner-thread prewarm");
+        assertFalse(workerThreads.isEmpty(), "Expected background worker threads");
+        assertEquals(atlases.size(), env.cacheRegistrations());
+        assertEquals(0, env.offOwnerResourceCount(), "CImageResource must only construct on owner thread");
+        assertEquals(0, env.offOwnerProgressCount(), "Progress callbacks must only run on owner thread");
+        assertEquals(0, env.offOwnerTransformPrewarmCount(), "Host prewarm must only run on owner thread");
+        for (final Object atlas : atlases) {
+            assertNotNull(env.getAtlasCommittedImage(atlas));
+            assertFalse(env.isDirty(atlas));
+        }
+    }
+
+    @Test
+    void midPrewarmCancelAndWorkerExceptionFlushUnconsumedWritableImages() throws Exception {
+        // 1) Cancellation mid-prewarm stops prewarming remaining pages and flushes any already-baked buffers.
+        final SyntheticHostEnv cancelEnv = SyntheticHostEnv.create();
+        final List<String> cancelEvents = Collections.synchronizedList(new ArrayList<>());
+        final Set<Thread> cancelWorkers = ConcurrentHashMap.newKeySet();
+        final AtomicBoolean cancelFlag = new AtomicBoolean(false);
+        cancelEnv.configure(Thread.currentThread(), cancelEvents, cancelWorkers, cancelFlag);
+
+        final CountDownLatch page0Baked = new CountDownLatch(1);
+        final List<String> prewarmedTiles = Collections.synchronizedList(new ArrayList<>());
+        cancelEnv.setBakeHook(page0Baked::countDown);
+        cancelEnv.setPrewarmHook(tileName -> {
+            prewarmedTiles.add(tileName);
+            if ("c0-tile".equals(tileName)) {
+                cancelFlag.set(true);
+            }
+        });
+
+        final List<Object> cancelAtlases = List.of(
+                cancelEnv.newAtlas("c0", 64, 64, 0xFF102030),
+                cancelEnv.newAtlas("c1", 64, 64, 0xFF405060),
+                cancelEnv.newAtlas("c2", 64, 64, 0xFF708090));
+        cancelEnv.runTextureUpdateLoop(cancelEnv.newTextureUpdateLoop(cancelAtlases), cancelEnv.newProgress(false));
+
+        assertEquals(List.of("c0-tile"), prewarmedTiles, "Mid-prewarm cancel must stop before page 1 prewarm");
+        assertEquals(0, cancelEnv.cacheRegistrations(), "Canceled rebuild must not commit any page");
+        assertEquals(
+                cancelEnv.createdWritableCount(),
+                cancelEnv.flushedWritableCount(),
+                "Every created unconsumed CWritableImage must be flushed on cancellation");
+
+        // 2) Worker exception cancels remaining work and flushes all unconsumed CWritableImage buffers.
+        final SyntheticHostEnv failEnv = SyntheticHostEnv.create();
+        final List<String> failEvents = Collections.synchronizedList(new ArrayList<>());
+        final Set<Thread> failWorkers = ConcurrentHashMap.newKeySet();
+        final AtomicBoolean failCancel = new AtomicBoolean(false);
+        failEnv.configure(Thread.currentThread(), failEvents, failWorkers, failCancel);
+
+        final AtomicInteger bakeCount = new AtomicInteger();
+        final CountDownLatch firstCreated = new CountDownLatch(1);
+        final CountDownLatch flushed = new CountDownLatch(1);
+        failEnv.setFlushHook(flushed::countDown);
+        failEnv.setBakeHook(() -> {
+            final int n = bakeCount.incrementAndGet();
+            if (n == 1) {
+                firstCreated.countDown();
+            } else if (n == 2) {
+                try {
+                    firstCreated.await(5, TimeUnit.SECONDS);
+                } catch (final InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+                throw new IllegalStateException("synthetic worker bake failure");
+            }
+        });
+
+        final List<Object> failAtlases =
+                List.of(failEnv.newAtlas("f0", 64, 64, 0xFF102030), failEnv.newAtlas("f1", 64, 64, 0xFF405060));
+        final InvocationTargetException thrown = assertThrows(
+                InvocationTargetException.class,
+                () -> failEnv.runTextureUpdateLoop(
+                        failEnv.newTextureUpdateLoop(failAtlases), failEnv.newProgress(false)));
+        assertTrue(
+                thrown.getCause() instanceof IllegalStateException
+                        && "synthetic worker bake failure"
+                                .equals(thrown.getCause().getMessage()),
+                "Expected worker failure to propagate, got: " + thrown.getCause());
+        assertTrue(
+                flushed.await(5, TimeUnit.SECONDS),
+                "Unconsumed CWritableImage buffer must be flushed when a worker throws");
+        assertEquals(0, failEnv.cacheRegistrations(), "Failed rebuild must not commit any page");
+        assertEquals(1, failEnv.createdWritableCount(), "Exactly one page buffer should have been created");
+        assertEquals(
+                1,
+                failEnv.flushedWritableCount(),
+                "All created unconsumed CWritableImage buffers must be flushed when a worker throws");
     }
 
     private static void assertPixelsEqual(final BufferedImage expected, final BufferedImage actual) {
@@ -363,6 +494,35 @@ final class AtlasPageRebuildCoordinatorTest {
             ((AtomicInteger) trackerClass.getField("offOwnerResourceCount").get(null)).set(0);
             ((AtomicInteger) trackerClass.getField("offOwnerProgressCount").get(null)).set(0);
             ((AtomicInteger) trackerClass.getField("offOwnerPrewarmCount").get(null)).set(0);
+            ((AtomicInteger) trackerClass.getField("createdWritableCount").get(null)).set(0);
+            ((AtomicInteger) trackerClass.getField("flushedWritableCount").get(null)).set(0);
+            trackerClass.getField("prewarmHook").set(null, null);
+            trackerClass.getField("bakeHook").set(null, null);
+            trackerClass.getField("flushHook").set(null, null);
+        }
+
+        void setPrewarmHook(final Consumer<String> hook) throws Exception {
+            trackerClass.getField("prewarmHook").set(null, hook);
+        }
+
+        void setBakeHook(final Runnable hook) throws Exception {
+            trackerClass.getField("bakeHook").set(null, hook);
+        }
+
+        void setFlushHook(final Runnable hook) throws Exception {
+            trackerClass.getField("flushHook").set(null, hook);
+        }
+
+        int createdWritableCount() throws Exception {
+            return ((AtomicInteger)
+                            trackerClass.getField("createdWritableCount").get(null))
+                    .get();
+        }
+
+        int flushedWritableCount() throws Exception {
+            return ((AtomicInteger)
+                            trackerClass.getField("flushedWritableCount").get(null))
+                    .get();
         }
 
         Object newAtlas(final String name, final int w, final int h, final int color) throws Exception {
@@ -597,10 +757,35 @@ final class AtlasPageRebuildCoordinatorTest {
                             null,
                             null)
                     .visitEnd();
+            cw.visitField(
+                            ACC_PUBLIC | ACC_STATIC | ACC_FINAL,
+                            "createdWritableCount",
+                            "Ljava/util/concurrent/atomic/AtomicInteger;",
+                            null,
+                            null)
+                    .visitEnd();
+            cw.visitField(
+                            ACC_PUBLIC | ACC_STATIC | ACC_FINAL,
+                            "flushedWritableCount",
+                            "Ljava/util/concurrent/atomic/AtomicInteger;",
+                            null,
+                            null)
+                    .visitEnd();
+            cw.visitField(ACC_PUBLIC | ACC_STATIC, "prewarmHook", "Ljava/util/function/Consumer;", null, null)
+                    .visitEnd();
+            cw.visitField(ACC_PUBLIC | ACC_STATIC, "bakeHook", "Ljava/lang/Runnable;", null, null)
+                    .visitEnd();
+            cw.visitField(ACC_PUBLIC | ACC_STATIC, "flushHook", "Ljava/lang/Runnable;", null, null)
+                    .visitEnd();
 
             final MethodVisitor cl = cw.visitMethod(ACC_STATIC, "<clinit>", "()V", null, null);
             for (final String f : List.of(
-                    "cacheRegistrations", "offOwnerResourceCount", "offOwnerProgressCount", "offOwnerPrewarmCount")) {
+                    "cacheRegistrations",
+                    "offOwnerResourceCount",
+                    "offOwnerProgressCount",
+                    "offOwnerPrewarmCount",
+                    "createdWritableCount",
+                    "flushedWritableCount")) {
                 cl.visitTypeInsn(NEW, "java/util/concurrent/atomic/AtomicInteger");
                 cl.visitInsn(DUP);
                 cl.visitMethodInsn(INVOKESPECIAL, "java/util/concurrent/atomic/AtomicInteger", "<init>", "()V", false);
@@ -631,6 +816,24 @@ final class AtlasPageRebuildCoordinatorTest {
                 mv.visitEnd();
             }
 
+            final MethodVisitor onPrewarmNamed =
+                    cw.visitMethod(ACC_PUBLIC | ACC_STATIC, "onPrewarmNamed", "(Ljava/lang/String;)V", null, null);
+            onPrewarmNamed.visitMethodInsn(INVOKESTATIC, "dev/synthetic/Tracker", "onPrewarm", "()V", false);
+            onPrewarmNamed.visitFieldInsn(
+                    GETSTATIC, "dev/synthetic/Tracker", "prewarmHook", "Ljava/util/function/Consumer;");
+            final org.objectweb.asm.Label noPrewarmHook = new org.objectweb.asm.Label();
+            onPrewarmNamed.visitJumpInsn(IFNULL, noPrewarmHook);
+            onPrewarmNamed.visitFieldInsn(
+                    GETSTATIC, "dev/synthetic/Tracker", "prewarmHook", "Ljava/util/function/Consumer;");
+            onPrewarmNamed.visitVarInsn(ALOAD, 0);
+            onPrewarmNamed.visitMethodInsn(
+                    INVOKEINTERFACE, "java/util/function/Consumer", "accept", "(Ljava/lang/Object;)V", true);
+            onPrewarmNamed.visitLabel(noPrewarmHook);
+            onPrewarmNamed.visitFrame(F_SAME, 0, null, 0, null);
+            onPrewarmNamed.visitInsn(RETURN);
+            onPrewarmNamed.visitMaxs(0, 0);
+            onPrewarmNamed.visitEnd();
+
             final MethodVisitor recW = cw.visitMethod(ACC_PUBLIC | ACC_STATIC, "recordWorker", "()V", null, null);
             recW.visitFieldInsn(GETSTATIC, "dev/synthetic/Tracker", "workerThreads", "Ljava/util/Set;");
             final org.objectweb.asm.Label doneW = new org.objectweb.asm.Label();
@@ -641,9 +844,63 @@ final class AtlasPageRebuildCoordinatorTest {
             recW.visitInsn(POP);
             recW.visitLabel(doneW);
             recW.visitFrame(F_SAME, 0, null, 0, null);
+            recW.visitFieldInsn(GETSTATIC, "dev/synthetic/Tracker", "bakeHook", "Ljava/lang/Runnable;");
+            final org.objectweb.asm.Label noBakeHook = new org.objectweb.asm.Label();
+            recW.visitJumpInsn(IFNULL, noBakeHook);
+            recW.visitFieldInsn(GETSTATIC, "dev/synthetic/Tracker", "bakeHook", "Ljava/lang/Runnable;");
+            recW.visitMethodInsn(INVOKEINTERFACE, "java/lang/Runnable", "run", "()V", true);
+            recW.visitLabel(noBakeHook);
+            recW.visitFrame(F_SAME, 0, null, 0, null);
+            recW.visitFieldInsn(
+                    GETSTATIC,
+                    "dev/synthetic/Tracker",
+                    "createdWritableCount",
+                    "Ljava/util/concurrent/atomic/AtomicInteger;");
+            recW.visitMethodInsn(
+                    INVOKEVIRTUAL, "java/util/concurrent/atomic/AtomicInteger", "incrementAndGet", "()I", false);
+            recW.visitInsn(POP);
             recW.visitInsn(RETURN);
             recW.visitMaxs(0, 0);
             recW.visitEnd();
+
+            final MethodVisitor onFlush =
+                    cw.visitMethod(ACC_PUBLIC | ACC_STATIC, "onWritableFlushed", "()V", null, null);
+            onFlush.visitFieldInsn(
+                    GETSTATIC,
+                    "dev/synthetic/Tracker",
+                    "flushedWritableCount",
+                    "Ljava/util/concurrent/atomic/AtomicInteger;");
+            onFlush.visitMethodInsn(
+                    INVOKEVIRTUAL, "java/util/concurrent/atomic/AtomicInteger", "incrementAndGet", "()I", false);
+            onFlush.visitInsn(POP);
+            onFlush.visitFieldInsn(GETSTATIC, "dev/synthetic/Tracker", "flushHook", "Ljava/lang/Runnable;");
+            final org.objectweb.asm.Label noFlushHook = new org.objectweb.asm.Label();
+            onFlush.visitJumpInsn(IFNULL, noFlushHook);
+            onFlush.visitFieldInsn(GETSTATIC, "dev/synthetic/Tracker", "flushHook", "Ljava/lang/Runnable;");
+            onFlush.visitMethodInsn(INVOKEINTERFACE, "java/lang/Runnable", "run", "()V", true);
+            onFlush.visitLabel(noFlushHook);
+            onFlush.visitFrame(F_SAME, 0, null, 0, null);
+            onFlush.visitInsn(RETURN);
+            onFlush.visitMaxs(0, 0);
+            onFlush.visitEnd();
+
+            final MethodVisitor isDynamicCanceled =
+                    cw.visitMethod(ACC_PUBLIC | ACC_STATIC, "isDynamicCanceled", "()Z", null, null);
+            isDynamicCanceled.visitFieldInsn(
+                    GETSTATIC, "dev/synthetic/Tracker", "canceled", "Ljava/util/concurrent/atomic/AtomicBoolean;");
+            final org.objectweb.asm.Label notCanceled = new org.objectweb.asm.Label();
+            isDynamicCanceled.visitJumpInsn(IFNULL, notCanceled);
+            isDynamicCanceled.visitFieldInsn(
+                    GETSTATIC, "dev/synthetic/Tracker", "canceled", "Ljava/util/concurrent/atomic/AtomicBoolean;");
+            isDynamicCanceled.visitMethodInsn(
+                    INVOKEVIRTUAL, "java/util/concurrent/atomic/AtomicBoolean", "get", "()Z", false);
+            isDynamicCanceled.visitInsn(IRETURN);
+            isDynamicCanceled.visitLabel(notCanceled);
+            isDynamicCanceled.visitFrame(F_SAME, 0, null, 0, null);
+            isDynamicCanceled.visitInsn(ICONST_0);
+            isDynamicCanceled.visitInsn(IRETURN);
+            isDynamicCanceled.visitMaxs(0, 0);
+            isDynamicCanceled.visitEnd();
 
             emitDefaultCtor(cw, "java/lang/Object");
             cw.visitEnd();
@@ -825,6 +1082,7 @@ final class AtlasPageRebuildCoordinatorTest {
             fill.visitEnd();
 
             final MethodVisitor flush = cw.visitMethod(ACC_PUBLIC, "flush", "()V", null, null);
+            flush.visitMethodInsn(INVOKESTATIC, "dev/synthetic/Tracker", "onWritableFlushed", "()V", false);
             flush.visitInsn(RETURN);
             flush.visitMaxs(0, 0);
             flush.visitEnd();
@@ -1094,6 +1352,13 @@ final class AtlasPageRebuildCoordinatorTest {
             final MethodVisitor isCancel = cw.visitMethod(ACC_PUBLIC, "c", "()Z", null, null);
             isCancel.visitVarInsn(ALOAD, 0);
             isCancel.visitFieldInsn(GETFIELD, "com/live2d/util/a/a", "canceled", "Z");
+            final org.objectweb.asm.Label checkDynamic = new org.objectweb.asm.Label();
+            isCancel.visitJumpInsn(IFEQ, checkDynamic);
+            isCancel.visitInsn(ICONST_1);
+            isCancel.visitInsn(IRETURN);
+            isCancel.visitLabel(checkDynamic);
+            isCancel.visitFrame(F_SAME, 0, null, 0, null);
+            isCancel.visitMethodInsn(INVOKESTATIC, "dev/synthetic/Tracker", "isDynamicCanceled", "()Z", false);
             isCancel.visitInsn(IRETURN);
             isCancel.visitMaxs(0, 0);
             isCancel.visitEnd();
@@ -1189,7 +1454,13 @@ final class AtlasPageRebuildCoordinatorTest {
 
             final MethodVisitor gf = cw.visitMethod(
                     ACC_PUBLIC, "getFilteredImage", "()Lcom/live2d/graphics/CImageResource;", null, null);
-            gf.visitMethodInsn(INVOKESTATIC, "dev/synthetic/Tracker", "onPrewarm", "()V", false);
+            gf.visitVarInsn(ALOAD, 0);
+            gf.visitFieldInsn(
+                    GETFIELD,
+                    "com/live2d/cubism/doc/model/texture/modelImage/CModelImage",
+                    "name",
+                    "Ljava/lang/String;");
+            gf.visitMethodInsn(INVOKESTATIC, "dev/synthetic/Tracker", "onPrewarmNamed", "(Ljava/lang/String;)V", false);
             gf.visitVarInsn(ALOAD, 0);
             gf.visitFieldInsn(
                     GETFIELD,

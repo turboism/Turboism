@@ -706,6 +706,8 @@ final class AtlasCacheReuseDelegateTest {
 
     @Test
     void batchDigestCacheDeduplicatesConcurrentWorkersSingleFlight() throws Exception {
+        // Populate OUTPUTS so prepareReuseOffEdt must compute input signatures across concurrent workers.
+        buildAndRecord();
         final CountingBufferedImage shared = new CountingBufferedImage(16, 16, 0xFF335577, 15);
         final CModelImage sharedImage = imageOf(shared);
         final int threads = 6;
@@ -766,7 +768,10 @@ final class AtlasCacheReuseDelegateTest {
             assertFalse(plan.isReuse());
             plans.add(plan);
         }
-        assertEquals(1, shared.delegateScans(), "Pre-bake batch cache must scan shared source image once");
+        assertEquals(
+                0,
+                shared.delegateScans(),
+                "Cold-start prepareReuseOffEdt with empty OUTPUTS must short-circuit with 0 source pixel scans");
 
         // Simulate in-place edge fill modifying source pixels during Phase-2 bake.
         shared.setRGB(0, 0, 0x00446688);
@@ -775,7 +780,7 @@ final class AtlasCacheReuseDelegateTest {
             final CTextureAtlas page = pages.get(p);
             page.setupCacheImage$cubism(true, null);
             final Object bakedWritable = page.getCachedAtlasImage().getImage();
-            // Clear modelImages temporarily to prove prepareBakedOutputOffEdt refreshes from EntrySnapshot,
+            // Clear modelImages temporarily to prove prepareBakedOutputOffEdt refreshes from MetadataSnapshot,
             // never re-traversing atlas.modelImages.
             final java.util.List<CTextureAtlas.ModelImageEntry> savedEntries =
                     new java.util.ArrayList<>(page.getModelImages());
@@ -795,9 +800,9 @@ final class AtlasCacheReuseDelegateTest {
             }
         }
         assertEquals(
-                2,
+                1,
                 shared.delegateScans(),
-                "Post-edge-fill batch cache must scan shared source image at most once across all pages and entries");
+                "Post-edge-fill batch cache must scan shared source image once across all pages and entries");
 
         // Pass 2 must hit with the post-edge-fill signature recorded from EntrySnapshot.
         final AtlasCacheReuseDelegate.BatchDigestCache verifyCache = AtlasCacheReuseDelegate.newBatchDigestCache();
@@ -1152,5 +1157,112 @@ final class AtlasCacheReuseDelegateTest {
                 1,
                 src.callerThreadScans(),
                 "when metadata matches, tryReuse must perform full pixel digest verification");
+    }
+
+    @Test
+    void prepareReuseOffEdtShortCircuitsOnColdStartAndMetadataChangesAndRecordsAsync() throws Exception {
+        final CountingBufferedImage src = new CountingBufferedImage(16, 16, 0xFF335577, 0);
+        final CModelImage modelImg = imageOf(src);
+        final CTextureAtlas page = new CTextureAtlas(source, 64, 64);
+        page.addEntry(modelImg.getGuid(), new CAffine(AffineTransform.getTranslateInstance(4, 4)));
+
+        // 1. Cold start (cache == null, OUTPUTS empty) -> 0 source scans during prepareReuseOffEdt.
+        final AtlasCacheReuseDelegate.PreparedPageReuse coldPlan = AtlasCacheReuseDelegate.prepareReuseOffEdt(
+                CTextureAtlas.class, page, true, AtlasCacheReuseDelegate.newBatchDigestCache());
+        assertNotNull(coldPlan);
+        assertFalse(coldPlan.isReuse());
+        assertEquals(0, src.delegateScans(), "Cold-start prepareReuseOffEdt must not scan source pixels");
+
+        // Commit without prepareBakedOutputOffEdt -> output digest runs asynchronously on daemon thread.
+        final CountingBufferedImage produced1 = new CountingBufferedImage(64, 64, 0xFF775533, 0);
+        final AtlasCacheReuseDelegate.BatchDigestCache postCache = AtlasCacheReuseDelegate.newBatchDigestCache();
+        AtlasCacheReuseDelegate.beginPreparedCommit(coldPlan, postCache);
+        try {
+            assertFalse(AtlasCacheReuseDelegate.tryReuse(CTextureAtlas.class, page, true));
+            src.setRGB(0, 0, 0x00335577); // simulate post-edge-fill mutation
+            page.setCachedAtlasImage(new CImageResource(new CWritableImage(produced1)));
+            AtlasCacheReuseDelegate.rebuilt(CTextureAtlas.class, page, true);
+        } finally {
+            AtlasCacheReuseDelegate.endPreparedCommit();
+        }
+        assertEquals(0, src.callerThreadScans(), "rebuiltPrepared must not scan source pixels on caller thread");
+        assertEquals(0, produced1.callerThreadScans(), "rebuiltPrepared must not scan output pixels on caller thread");
+
+        AtlasCacheReuseDelegate.awaitPendingAsyncRecords();
+        assertEquals(1, src.delegateScans(), "async record must scan source pixels once off-EDT");
+        assertEquals(1, produced1.delegateScans(), "async record must scan produced output once off-EDT");
+
+        // 2. Subsequent prepareReuseOffEdt hits HIT, and deep copy hits SUPPLIED.
+        final AtlasCacheReuseDelegate.PreparedPageReuse hitPlan = AtlasCacheReuseDelegate.prepareReuseOffEdt(
+                CTextureAtlas.class, page, true, AtlasCacheReuseDelegate.newBatchDigestCache());
+        assertNotNull(hitPlan);
+        assertTrue(hitPlan.isReuse());
+        final CTextureAtlas copy = new CTextureAtlas(source, 64, 64);
+        copy.addEntry(modelImg.getGuid(), new CAffine(AffineTransform.getTranslateInstance(4, 4)));
+        final AtlasCacheReuseDelegate.PreparedPageReuse suppliedPlan = AtlasCacheReuseDelegate.prepareReuseOffEdt(
+                CTextureAtlas.class, copy, true, AtlasCacheReuseDelegate.newBatchDigestCache());
+        assertNotNull(suppliedPlan);
+        assertTrue(suppliedPlan.isReuse());
+        AtlasCacheReuseDelegate.beginPreparedCommit(suppliedPlan);
+        try {
+            assertTrue(AtlasCacheReuseDelegate.tryReuse(CTextureAtlas.class, copy, true));
+        } finally {
+            AtlasCacheReuseDelegate.endPreparedCommit();
+        }
+
+        // 3. Metadata version bump -> prepareReuseOffEdt short-circuits with 0 pixel scans.
+        src.resetCounts();
+        modelImg.reset();
+        final AtlasCacheReuseDelegate.PreparedPageReuse versionMiss = AtlasCacheReuseDelegate.prepareReuseOffEdt(
+                CTextureAtlas.class, page, true, AtlasCacheReuseDelegate.newBatchDigestCache());
+        assertNotNull(versionMiss);
+        assertFalse(versionMiss.isReuse());
+        assertEquals(0, src.delegateScans(), "Version bump in prepareReuseOffEdt must short-circuit with 0 scans");
+
+        // 4. Transform change -> 0 pixel scans.
+        modelImg.setModelImageLocalToCanvasTransform(new CAffine(AffineTransform.getTranslateInstance(10, 10)));
+        final AtlasCacheReuseDelegate.PreparedPageReuse transformMiss = AtlasCacheReuseDelegate.prepareReuseOffEdt(
+                CTextureAtlas.class, page, true, AtlasCacheReuseDelegate.newBatchDigestCache());
+        assertNotNull(transformMiss);
+        assertFalse(transformMiss.isReuse());
+        assertEquals(0, src.delegateScans(), "Transform change in prepareReuseOffEdt must short-circuit with 0 scans");
+
+        // 5. Cache object swapped -> 0 pixel scans.
+        page.setCachedAtlasImage(
+                new CImageResource(new CWritableImage(new BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB))));
+        final AtlasCacheReuseDelegate.PreparedPageReuse swapMiss = AtlasCacheReuseDelegate.prepareReuseOffEdt(
+                CTextureAtlas.class, page, true, AtlasCacheReuseDelegate.newBatchDigestCache());
+        assertNotNull(swapMiss);
+        assertFalse(swapMiss.isReuse());
+        assertEquals(0, src.delegateScans(), "Cache swap in prepareReuseOffEdt must short-circuit with 0 scans");
+
+        // 6. Release retained outputs during in-flight prepared async record -> DOCUMENT_EPOCH discards stale result.
+        AtlasCacheReuseDelegate.clearRecords();
+        final CountingBufferedImage gatedSrc = new CountingBufferedImage(16, 16, 0xFF884422, 0);
+        final CModelImage gatedModelImg = imageOf(gatedSrc);
+        final CTextureAtlas gatedPage = new CTextureAtlas(source, 64, 64);
+        gatedPage.addEntry(gatedModelImg.getGuid(), new CAffine(AffineTransform.getTranslateInstance(2, 2)));
+        final java.util.concurrent.CountDownLatch started = new java.util.concurrent.CountDownLatch(1);
+        final java.util.concurrent.CountDownLatch proceed = new java.util.concurrent.CountDownLatch(1);
+        gatedSrc.armBackgroundGate(started, proceed);
+
+        final AtlasCacheReuseDelegate.PreparedPageReuse gatedPlan = AtlasCacheReuseDelegate.prepareReuseOffEdt(
+                CTextureAtlas.class, gatedPage, true, AtlasCacheReuseDelegate.newBatchDigestCache());
+        AtlasCacheReuseDelegate.beginPreparedCommit(gatedPlan, AtlasCacheReuseDelegate.newBatchDigestCache());
+        try {
+            assertFalse(AtlasCacheReuseDelegate.tryReuse(CTextureAtlas.class, gatedPage, true));
+            gatedPage.setupCacheImage$cubism(true, null);
+            AtlasCacheReuseDelegate.rebuilt(CTextureAtlas.class, gatedPage, true);
+        } finally {
+            AtlasCacheReuseDelegate.endPreparedCommit();
+        }
+        assertTrue(started.await(5, java.util.concurrent.TimeUnit.SECONDS));
+        AtlasCacheReuseDelegate.releaseRetainedOutputs();
+        proceed.countDown();
+        AtlasCacheReuseDelegate.awaitPendingAsyncRecords();
+        assertEquals(
+                0, AtlasCacheReuseDelegate.outputCount(), "DOCUMENT_EPOCH must discard stale prepared async output");
+        assertEquals(
+                0, AtlasCacheReuseDelegate.recordCount(), "DOCUMENT_EPOCH must discard stale prepared async record");
     }
 }

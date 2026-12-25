@@ -15,4 +15,24 @@ final class SerialAtlasPageScheduler implements AtlasPageScheduler {
             rebuild.run();
         }
     }
+
+    @Override
+    public BatchSession openBatch() {
+        return new BatchSession() {
+            @Override
+            public void submit(final Runnable pageRebuild) {
+                Objects.requireNonNull(pageRebuild, "pageRebuild").run();
+            }
+
+            @Override
+            public void awaitAll() {
+                // Serial submissions already completed inline.
+            }
+
+            @Override
+            public void cancelAll() {
+                // No queued tasks exist in serial mode.
+            }
+        };
+    }
 }
