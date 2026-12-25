@@ -17,10 +17,8 @@ import java.awt.Graphics2D;
 import java.awt.GraphicsConfiguration;
 import java.awt.GraphicsDevice;
 import java.awt.GraphicsEnvironment;
-import java.awt.LinearGradientPaint;
 import java.awt.RadialGradientPaint;
 import java.awt.RenderingHints;
-import java.awt.Shape;
 import java.awt.Toolkit;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
@@ -37,11 +35,7 @@ import java.util.Enumeration;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
-// ast-grep-ignore: no-java-util-timer (bootstrap splash animation timer)
-import java.util.Timer;
-import java.util.TimerTask;
 import java.util.concurrent.ThreadLocalRandom;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.jar.Attributes;
 import java.util.jar.Manifest;
@@ -295,8 +289,6 @@ final class StartupLoadingWindow implements AutoCloseable {
     private static final float CHANNEL_GAP = 11f;
     private static final int HEADER_RIGHT_GAP = 24;
     private static final float PROGRESS_BAR_HEIGHT = 2.2f;
-    private static final float PROGRESS_EASING = 0.14f;
-    private static final float SHEEN_HALF_WIDTH = 44f;
     private static final float TIP_GLOW_RADIUS = 7f;
     private static final float MIST_RADIUS = 145f;
     private static final int MIST_RIGHT_INSET = 34;
@@ -309,29 +301,12 @@ final class StartupLoadingWindow implements AutoCloseable {
      * edited quote can never stretch the undecorated window across the screen.
      */
     private static final int MAX_SUBTITLE_WIDTH = 420;
-    /** ~60 fps: continuous motion for a small blit, cheap enough for the shared EDT. */
-    private static final long FRAME_INTERVAL_MILLIS = 16L;
-    /** One sheen sweep across the progress thread. */
-    private static final long SWEEP_PERIOD_NANOS = TimeUnit.MILLISECONDS.toNanos(2_400L);
 
-    private static final float SWEEP_SPAN = 1.4f;
-    private static final float SWEEP_ORIGIN = -0.2f;
-
-    private static final long FADE_IN_NANOS = TimeUnit.MILLISECONDS.toNanos(140L);
-    private static final long STARTUP_TIMEOUT_NANOS = TimeUnit.SECONDS.toNanos(180L);
-    private static final long TERMINAL_DISMISS_NANOS = TimeUnit.SECONDS.toNanos(30L);
-    private static final int TERMINAL_FRAME_KEY = -1;
-    private static final int SWEEP_STEPS = 240;
-    private static final int FRAME_KEY_SWEEP_SCALE = 100;
-    private static final float FRAME_KEY_ALPHA_STEPS = 98f;
-    private static final float MIN_FADE_ALPHA = 0.02f;
-    private static final float FULL_ALPHA = 1f;
     private static final String WINDOW_NAME = "turboism-startup-loading";
     private static final String DESKTOP_FONT_HINTS_PROPERTY = "awt.font.desktophints";
     private static final BuildIdentity DETECTED_IDENTITY = BuildIdentity.detect();
 
     private final AtomicBoolean closed = new AtomicBoolean();
-    private final AtomicBoolean repaintPending = new AtomicBoolean();
     /** Chosen once per launch, so the motto never changes while the window runs. */
     private final String motto;
 
@@ -339,13 +314,9 @@ final class StartupLoadingWindow implements AutoCloseable {
     /** Chosen once per launch, so the progress text never changes language while the window runs. */
     private final StartupStatusText statusText;
 
-    private final long startedAt = System.nanoTime();
     private volatile Phase phase = Phase.WAITING;
-    private volatile long terminalAt;
-    private volatile long shownAt;
-    private volatile int renderedKey = Integer.MIN_VALUE;
-    private volatile float renderedSweep;
-    // Dialog, canvas, back buffer and fade state are owned exclusively by the EDT.
+    private volatile boolean terminal;
+    // Dialog, canvas, and back buffer are owned exclusively by the EDT.
     private final Map<Phase, StartupSubtitleFont.ResolvedText> phaseStatuses = new EnumMap<>(Phase.class);
     private Dialog window;
     private Canvas content;
@@ -357,12 +328,7 @@ final class StartupLoadingWindow implements AutoCloseable {
     private int stableStatusHeight;
     private int stableStatusAscent;
     private int displayedStatusAscent;
-    private float animatedProgress = Phase.WAITING.progress;
-    private float contentAlpha = MIN_FADE_ALPHA;
-    private boolean windowOpacity;
     private boolean windowShaped;
-    private boolean fadeSettled;
-    private Timer timer;
 
     private StartupLoadingWindow() {
         this(StartupMottoCatalog.choose(ThreadLocalRandom.current()), DETECTED_IDENTITY);
@@ -403,18 +369,7 @@ final class StartupLoadingWindow implements AutoCloseable {
                 loading.closed.set(true);
                 return loading;
             }
-            // ast-grep-ignore: no-repeating-swing-timer (java.util.Timer for bootstrap splash animation)
-            loading.timer = new Timer(WINDOW_NAME, true);
-            // ast-grep-ignore: no-fixed-delay-polling (bootstrap splash animation frame tick)
-            loading.timer.scheduleAtFixedRate(
-                    new TimerTask() {
-                        @Override
-                        public void run() {
-                            loading.tick();
-                        }
-                    },
-                    0L,
-                    FRAME_INTERVAL_MILLIS);
+            loading.scheduleRender();
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             loading.close();
@@ -423,73 +378,35 @@ final class StartupLoadingWindow implements AutoCloseable {
     }
 
     synchronized void phase(final Phase next) {
-        if (terminalAt != 0L || closed.get()) return;
+        if (terminal || closed.get()) return;
         phase = next;
-        if (next == Phase.FAILED || next == Phase.TIMED_OUT) terminalAt = System.nanoTime();
+        if (next == Phase.FAILED || next == Phase.TIMED_OUT) terminal = true;
+        scheduleRender();
     }
 
-    /** Test seam: returns the Y coordinate where the animated progress strip begins. */
+    /** Test seam: returns the Y coordinate where the progress strip begins. */
     static int progressStripTop(final int windowHeight) {
         return windowHeight - BOTTOM_PADDING - (int) Math.ceil(TIP_GLOW_RADIUS);
     }
 
-    private void tick() {
+    private void scheduleRender() {
         if (closed.get()) return;
-        final long now = System.nanoTime();
-        if (terminalAt == 0L && now - startedAt >= STARTUP_TIMEOUT_NANOS) {
-            phase(Phase.TIMED_OUT);
-        }
-        // A failed bootstrap must not leave an AWT window keeping the JVM alive.
-        if (terminalAt != 0L && now - terminalAt >= TERMINAL_DISMISS_NANOS) {
-            close();
-            return;
-        }
-        final int key = frameKey(now);
-        if (key == renderedKey && window != null) return;
-        if (!repaintPending.compareAndSet(false, true)) return;
-        renderedKey = key;
-        renderedSweep = terminalAt == 0L ? sweepPosition(now) : 0f;
         try {
             EventQueue.invokeLater(() -> {
                 try {
                     if (closed.get()) return;
                     if (window == null) showWindow();
                     applyMessage();
-                    presentFrame();
+                    content.repaint();
                 } catch (Throwable failure) {
                     FatalErrors.rethrowIfFatal(failure);
                     close();
-                } finally {
-                    repaintPending.set(false);
                 }
             });
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
-            repaintPending.set(false);
             close();
         }
-    }
-
-    private int frameKey(final long now) {
-        if (terminalAt != 0L) return TERMINAL_FRAME_KEY;
-        final int step = (int) ((now - startedAt) % SWEEP_PERIOD_NANOS * SWEEP_STEPS / SWEEP_PERIOD_NANOS);
-        final float alpha = fadeAlpha(now);
-        return alpha >= FULL_ALPHA
-                ? step * FRAME_KEY_SWEEP_SCALE
-                : step * FRAME_KEY_SWEEP_SCALE + 1 + (int) (alpha * FRAME_KEY_ALPHA_STEPS);
-    }
-
-    private float sweepPosition(final long now) {
-        final float cycle = (float) ((now - startedAt) % SWEEP_PERIOD_NANOS) / SWEEP_PERIOD_NANOS;
-        return SWEEP_ORIGIN + cycle * SWEEP_SPAN;
-    }
-
-    private float fadeAlpha(final long now) {
-        if (terminalAt != 0L) return FULL_ALPHA;
-        if (shownAt == 0L) return MIN_FADE_ALPHA;
-        final long elapsed = now - shownAt;
-        if (elapsed >= FADE_IN_NANOS) return FULL_ALPHA;
-        return Math.max(MIN_FADE_ALPHA, elapsed / (float) FADE_IN_NANOS);
     }
 
     private void showWindow() {
@@ -538,20 +455,12 @@ final class StartupLoadingWindow implements AutoCloseable {
         window.pack();
         window.setLocationRelativeTo(null);
         final GraphicsConfiguration configuration = content.getGraphicsConfiguration();
-        windowOpacity = configuration != null
-                && configuration
-                        .getDevice()
-                        .isWindowTranslucencySupported(GraphicsDevice.WindowTranslucency.TRANSLUCENT);
         windowShaped = configuration != null
                 && configuration
                         .getDevice()
                         .isWindowTranslucencySupported(GraphicsDevice.WindowTranslucency.PERPIXEL_TRANSPARENT);
         applyRoundedShape(window.getWidth(), window.getHeight());
-        final float initialAlpha = fadeAlpha(System.nanoTime());
-        contentAlpha = windowOpacity ? FULL_ALPHA : initialAlpha;
-        if (windowOpacity) applyWindowOpacity(initialAlpha);
         window.setVisible(true);
-        shownAt = System.nanoTime();
     }
 
     private void applyRoundedShape(final int width, final int height) {
@@ -570,10 +479,6 @@ final class StartupLoadingWindow implements AutoCloseable {
             displayedMessage = message;
             window.getAccessibleContext().setAccessibleDescription(message);
         }
-        final float targetProgress = phase.progress;
-        animatedProgress = terminalAt != 0L
-                ? targetProgress
-                : animatedProgress + (targetProgress - animatedProgress) * PROGRESS_EASING;
         final StartupSubtitleFont.ResolvedText status = phaseStatuses.get(phase);
         if (status.text().equals(displayedStatus.text())) return;
         displayedStatus = status;
@@ -585,29 +490,6 @@ final class StartupLoadingWindow implements AutoCloseable {
         applyRoundedShape(window.getWidth(), window.getHeight());
         // A wider terminal message must not leave the window off center.
         window.setLocationRelativeTo(null);
-    }
-
-    private void presentFrame() {
-        final float alpha = fadeAlpha(System.nanoTime());
-        if (windowOpacity) {
-            applyWindowOpacity(alpha);
-        } else {
-            contentAlpha = alpha;
-        }
-        content.repaint();
-    }
-
-    private void applyWindowOpacity(final float alpha) {
-        if (fadeSettled) return;
-        try {
-            window.setOpacity(alpha >= FULL_ALPHA ? FULL_ALPHA : alpha);
-            fadeSettled = alpha >= FULL_ALPHA;
-        } catch (Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
-            // No compositing support after all: fall back to fading the content.
-            windowOpacity = false;
-            contentAlpha = alpha;
-        }
     }
 
     private Dimension contentSize(final StartupSubtitleFont.ResolvedText status) {
@@ -752,10 +634,7 @@ final class StartupLoadingWindow implements AutoCloseable {
 
     private void render(final Graphics2D graphics, final int width, final int height) {
         final ChannelStyle style = identity.channel();
-        graphics.setComposite(
-                contentAlpha >= FULL_ALPHA
-                        ? AlphaComposite.SrcOver
-                        : AlphaComposite.getInstance(AlphaComposite.SRC_OVER, contentAlpha));
+        graphics.setComposite(AlphaComposite.SrcOver);
         applyRenderingHints(graphics);
 
         // Porcelain white to subtle channel tint backdrop
@@ -803,7 +682,7 @@ final class StartupLoadingWindow implements AutoCloseable {
 
         // Quiet status row
         final int statusTop = mottoTop + mottoHeight + MOTTO_STATUS_GAP;
-        graphics.setColor(terminalAt != 0L ? ERROR_COLOR : STATUS_COLOR);
+        graphics.setColor(terminal ? ERROR_COLOR : STATUS_COLOR);
         displayedStatus.draw(graphics, HORIZONTAL_PADDING, statusTop + displayedStatusAscent);
 
         // Bottom silk progress thread
@@ -829,30 +708,17 @@ final class StartupLoadingWindow implements AutoCloseable {
         graphics.fill(
                 new RoundRectangle2D.Float(x, y, width, PROGRESS_BAR_HEIGHT, PROGRESS_BAR_HEIGHT, PROGRESS_BAR_HEIGHT));
 
-        final float fraction = Math.max(MIN_PROGRESS_FRACTION, Math.min(1f, animatedProgress));
+        final float fraction = Math.max(MIN_PROGRESS_FRACTION, Math.min(1f, phase.progress));
         final float fillWidth = Math.max(PROGRESS_BAR_HEIGHT * 2f, width * fraction);
         final RoundRectangle2D fill = new RoundRectangle2D.Float(
                 x, y, fillWidth, PROGRESS_BAR_HEIGHT, PROGRESS_BAR_HEIGHT, PROGRESS_BAR_HEIGHT);
-        if (terminalAt != 0L) {
+        if (terminal) {
             graphics.setColor(ERROR_COLOR);
             graphics.fill(fill);
             return;
         }
         graphics.setPaint(new GradientPaint(x, y, style.barStart, x + fillWidth, y, style.barEnd));
         graphics.fill(fill);
-
-        final float sheenCenter = x + fillWidth * renderedSweep;
-        final Shape previousClip = graphics.getClip();
-        graphics.clip(fill);
-        graphics.setPaint(new LinearGradientPaint(
-                sheenCenter - SHEEN_HALF_WIDTH,
-                y,
-                sheenCenter + SHEEN_HALF_WIDTH,
-                y,
-                new float[] {0f, 0.5f, 1f},
-                new Color[] {new Color(255, 255, 255, 0), style.barSheen, new Color(255, 255, 255, 0)}));
-        graphics.fill(fill);
-        graphics.setClip(previousClip);
 
         final float tipX = x + fillWidth;
         final float tipY = y + PROGRESS_BAR_HEIGHT / 2f;
@@ -924,7 +790,6 @@ final class StartupLoadingWindow implements AutoCloseable {
     @Override
     public void close() {
         if (!closed.compareAndSet(false, true)) return;
-        if (timer != null) timer.cancel();
         EventQueue.invokeLater(() -> {
             if (window == null) return;
             try {
