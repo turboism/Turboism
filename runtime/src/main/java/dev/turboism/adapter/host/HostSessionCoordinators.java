@@ -83,8 +83,8 @@ final class HostSessionCoordinators {
                     javax.swing.SwingUtilities::invokeLater,
                     editorObjectLifecycle.historyEvents(),
                     new dev.turboism.adapter.cubism.lifecycle.NativeHistoryObjectStatePublisher(
-                                    editorObjectLifecycle.drawable(), editorObjectLifecycle.deformer(), partLifecycle)
-                            ::publish);
+                            editorObjectLifecycle.drawable(), editorObjectLifecycle.deformer(), partLifecycle)::publish,
+                    this::hasLegacyHistoryOrLifecycleHooks);
 
     private final ProjectFileLifecycleCoordinator projectFileLifecycle = new ProjectFileLifecycleCoordinator();
     private final EditorLifecycleCoordinator editorLifecycleEvents = new EditorLifecycleCoordinator();
@@ -156,7 +156,18 @@ final class HostSessionCoordinators {
                 nativeEditIngress.retryBinding();
             }
         });
+        editorObjectLifecycle.semantic().addLegacyHookChangeListener(nativeEditIngress::refreshDemand);
+        editorObjectLifecycle.drawable().addLegacyHookChangeListener(nativeEditIngress::refreshDemand);
+        editorObjectLifecycle.deformer().addLegacyHookChangeListener(nativeEditIngress::refreshDemand);
+        partLifecycle.addLegacyHookChangeListener(nativeEditIngress::refreshDemand);
         registerProjectContentCleanup();
+    }
+
+    private boolean hasLegacyHistoryOrLifecycleHooks() {
+        return editorObjectLifecycle.semantic().hasLegacyHooks()
+                || editorObjectLifecycle.drawable().hasLegacyHooks()
+                || editorObjectLifecycle.deformer().hasLegacyHooks()
+                || partLifecycle.hasLegacyHooks();
     }
 
     private java.util.Optional<String> activeModelId() {

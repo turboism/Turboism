@@ -108,6 +108,9 @@ final class McpSdkCoverageGuardTest {
                                         "set_geometry",
                                         "set_brush",
                                         "delete",
+                                        "bind_point",
+                                        "unbind_point",
+                                        "unbind_all_points",
                                         "create_brush",
                                         "update_brush",
                                         "delete_brush")),
@@ -156,7 +159,8 @@ final class McpSdkCoverageGuardTest {
                                         "append_texture_atlas_pages",
                                         "resize_texture_atlas",
                                         "remove_texture_atlas",
-                                        "remove_raw_image")),
+                                        "remove_raw_image",
+                                        "rebind_artmesh_texture_input")),
                         Map.entry(
                                 McpAutoYureDomain.APPLY,
                                 Set.of(McpAutoYureDomain.OP_APPLY_BINDING, McpAutoYureDomain.OP_REMOVE_BINDING)),
@@ -340,7 +344,6 @@ final class McpSdkCoverageGuardTest {
         for (String method : List.of(
                 "dev.turboism.sdk.cubism.model.Part#setUseOffscreen(Z)V",
                 "dev.turboism.sdk.cubism.model.Part#setInvertClippingMask(Z)V",
-                "dev.turboism.sdk.cubism.model.Part#setEnableDrawOrderGroup(Z)V",
                 "dev.turboism.sdk.cubism.model.Part#setAlphaComposition(Ldev/turboism/sdk/cubism/model/AlphaComposition;)V",
                 "dev.turboism.sdk.cubism.model.Part#setMultiplyColor(Ldev/turboism/sdk/cubism/model/Color;)V",
                 "dev.turboism.sdk.cubism.model.Part#setScreenColor(Ldev/turboism/sdk/cubism/model/Color;)V",
@@ -357,6 +360,17 @@ final class McpSdkCoverageGuardTest {
             assertEquals("source_properties_batch", row.get("operation"));
             assertEquals(cubism53Versions, strings(row.get("supportedVersions")));
         }
+        final Map<String, Object> drawOrderGroupWriteRow =
+                byMethod.get("dev.turboism.sdk.cubism.model.Part#setEnableDrawOrderGroup(Z)V");
+        assertNotNull(
+                drawOrderGroupWriteRow,
+                "missing direct SDK method entry: dev.turboism.sdk.cubism.model.Part#setEnableDrawOrderGroup(Z)V");
+        assertEquals("MCP_TRANSACTION_CONTROL", drawOrderGroupWriteRow.get("classification"));
+        assertEquals(McpSourcePropertiesDomain.WRITE, drawOrderGroupWriteRow.get("endpoint"));
+        assertEquals("source_properties_batch", drawOrderGroupWriteRow.get("operation"));
+        assertEquals(
+                ReviewedVersions.since("5.0.00").stream().sorted().toList(),
+                strings(drawOrderGroupWriteRow.get("supportedVersions")));
 
         assertEquals(
                 "MCP_WRITE_UNDOABLE",

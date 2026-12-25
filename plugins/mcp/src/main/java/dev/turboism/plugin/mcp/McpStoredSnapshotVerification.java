@@ -43,6 +43,22 @@ final class McpStoredSnapshotVerification {
             id = s.glueId().value();
             part = Optional.empty();
             parent = Optional.empty();
+        } else if (entry.kind().equals("part")) {
+            var partObj = now.model().parts().find(new PartId(entry.objectId()));
+            var s = partObj.authoringSnapshot();
+            actual = s;
+            source = s.sourceGuid();
+            id = s.partId().value();
+            part = partObj.parentId();
+            parent = Optional.empty();
+        } else if (entry.kind().equals("alias")) {
+            var aliasObj = now.model().aliases().find(new AliasId(entry.objectId()));
+            var s = aliasObj.authoringSnapshot();
+            actual = s;
+            source = s.sourceGuid();
+            id = s.aliasId().value();
+            part = aliasObj.parentPartId();
+            parent = Optional.empty();
         } else {
             var deformer = now.model().deformers().find(new DeformerId(entry.objectId()));
             if (entry.kind().equals("warp_deformer") && deformer instanceof WarpDeformer warp) {

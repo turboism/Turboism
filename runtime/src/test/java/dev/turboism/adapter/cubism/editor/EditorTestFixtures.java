@@ -1729,7 +1729,9 @@ public final class EditorTestFixtures {
         }
 
         public Undo basicUndo(final String name) {
-            return new Undo();
+            final Undo undo = new Undo();
+            this.currentUndo = undo;
+            return undo;
         }
 
         public void setId(final Id value) {

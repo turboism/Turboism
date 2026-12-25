@@ -295,6 +295,56 @@ final class NativeUndoManagerTransformerTest {
     }
 
     @Test
+    void primaryManagerFilteringSkipsPrimaryEventsAndPreservesStandaloneEvents() {
+        final AtomicInteger drainRequests = new AtomicInteger();
+        NativeUndoManagerBridge.bind(drainRequests::incrementAndGet);
+
+        final Object primary = new Object();
+        final Object standalone = new Object();
+        final Object edit = new Object();
+
+        NativeUndoManagerBridge.setPrimaryManager(primary);
+        assertTrue(NativeUndoManagerBridge.isPrimaryManager(primary));
+        assertFalse(NativeUndoManagerBridge.isPrimaryManager(standalone));
+
+        NativeUndoManagerBridge.ingress().accept(primary, edit);
+        NativeUndoManagerBridge.ingress().accept(primary, NativeUndoManagerBridge.OP_UNDO);
+        NativeUndoManagerBridge.ingress().accept(primary, NativeUndoManagerBridge.OP_REDO);
+        NativeUndoManagerBridge.ingress().accept(primary, NativeUndoManagerBridge.OP_CLEAR);
+        NativeUndoManagerBridge.ingress().accept(primary, NativeUndoManagerBridge.OP_REVERT);
+        NativeUndoManagerBridge.ingress().accept(primary, NativeUndoManagerBridge.OP_UNDO_REDO_TO);
+
+        assertEquals(0, drainRequests.get(), "primary manager events must not trigger EDT drain requests");
+        assertEquals(0, NativeUndoManagerBridge.pendingCount(), "primary manager events must not enqueue");
+        assertEquals(6L, NativeUndoManagerBridge.primarySkippedCount());
+
+        NativeUndoManagerBridge.ingress().accept(standalone, edit);
+        NativeUndoManagerBridge.ingress().accept(standalone, NativeUndoManagerBridge.OP_UNDO);
+
+        assertEquals(2, drainRequests.get(), "standalone manager events must still trigger drain requests");
+        assertEquals(2, NativeUndoManagerBridge.pendingCount());
+
+        final List<NativeUndoManagerBridge.DrainedEvent> drained = new ArrayList<>();
+        assertEquals(2, NativeUndoManagerBridge.drain(drained::add));
+        assertSame(standalone, drained.get(0).manager());
+        assertEquals(NativeUndoManagerBridge.Operation.ADD_EDIT, drained.get(0).operation());
+        assertSame(standalone, drained.get(1).manager());
+        assertEquals(NativeUndoManagerBridge.Operation.UNDO, drained.get(1).operation());
+
+        NativeUndoManagerBridge.clearPrimaryManager();
+        assertFalse(NativeUndoManagerBridge.isPrimaryManager(primary));
+
+        NativeUndoManagerBridge.ingress().accept(primary, NativeUndoManagerBridge.OP_UNDO);
+        assertEquals(3, drainRequests.get());
+        assertEquals(1, NativeUndoManagerBridge.pendingCount());
+
+        NativeUndoManagerBridge.setPrimaryManager(primary);
+        NativeUndoManagerBridge.unbind();
+        assertFalse(NativeUndoManagerBridge.isPrimaryManager(primary));
+        assertEquals(0, NativeUndoManagerBridge.pendingCount());
+    }
+
+    @Test
     void realHostJarsWeaveCUndoManagerAndSwingMultiTargetsAcrossAllVersions() throws Exception {
         final String cubismRef = System.getenv("TURBOISM_CUBISM_REF");
         Assumptions.assumeTrue(

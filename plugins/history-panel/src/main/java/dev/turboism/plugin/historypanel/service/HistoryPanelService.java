@@ -29,6 +29,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
@@ -70,6 +71,8 @@ public final class HistoryPanelService {
     private static final String WARP_DEFORMER_TYPE = "WARP_DEFORMER";
     private static final String ROTATION_DEFORMER_TYPE = "ROTATION_DEFORMER";
     private static final int MAX_GROUP_TRAVERSAL_DEPTH = 8;
+    private static final Set<String> GENERIC_SWING_DOMAINS =
+            Set.of("SWING.UNKNOWN", "SWING.COMPOUND", "SWING.MANAGER", "SWING.BRIDGE");
 
     private final PluginLocalization localization;
     private final HistoryRelationLabelFormatter relationLabelFormatter;
@@ -285,8 +288,7 @@ public final class HistoryPanelService {
             if (!children.isEmpty()) {
                 children.add(PanelView.separator());
             }
-            children.add(PanelView.text(localization.format(
-                    "history.panel.sub-editor.header", sub.entries().size())));
+            children.add(PanelView.text(subEditorHeader(sub)));
             for (final HistoryEntry entry : sub.entries()) {
                 children.add(PanelView.separator());
                 children.add(renderSubEditorEntry(sub.position(), entry));
@@ -297,12 +299,100 @@ public final class HistoryPanelService {
         return PanelView.column(children.toArray(PanelView[]::new));
     }
 
+    private String subEditorHeader(final HistorySnapshot sub) {
+        String commonDomain = null;
+        for (final HistoryEntry entry : sub.entries()) {
+            final Optional<String> entryDomain = resolveSubEditorDomain(entry);
+            if (entryDomain.isEmpty()) {
+                return localization.format(
+                        "history.panel.sub-editor.header", sub.entries().size());
+            }
+            if (commonDomain == null) {
+                commonDomain = entryDomain.orElseThrow();
+            } else if (!commonDomain.equals(entryDomain.orElseThrow())) {
+                return localization.format(
+                        "history.panel.sub-editor.header", sub.entries().size());
+            }
+        }
+        if (commonDomain == null) {
+            return localization.format(
+                    "history.panel.sub-editor.header", sub.entries().size());
+        }
+        final Optional<HistoryVocabulary.TargetEntry> targetEntry = VOCABULARY.target(commonDomain);
+        if (targetEntry.isEmpty()) {
+            return localization.format(
+                    "history.panel.sub-editor.header", sub.entries().size());
+        }
+        final String domainName = localization.text(targetEntry.orElseThrow().i18nKey());
+        return localization.format(
+                "history.panel.sub-editor.domain-header",
+                domainName,
+                sub.entries().size());
+    }
+
+    private static Optional<String> resolveSubEditorDomain(final HistoryEntry entry) {
+        final Optional<String> fromLabel = specificSwingDomain(entry.label());
+        if (fromLabel.isPresent()) {
+            return fromLabel;
+        }
+        final Optional<String> fromSummary = specificSwingDomain(entry.detail().summary());
+        if (fromSummary.isPresent()) {
+            return fromSummary;
+        }
+        String inferred = null;
+        for (final HistoryTarget target : collectUniqueTargets(entry.detail())) {
+            final Optional<String> candidate = domainForTargetType(target.type());
+            if (candidate.isEmpty()) {
+                continue;
+            }
+            if (inferred == null) {
+                inferred = candidate.orElseThrow();
+            } else if (!inferred.equals(candidate.orElseThrow())) {
+                return Optional.empty();
+            }
+        }
+        return Optional.ofNullable(inferred);
+    }
+
+    private static Optional<String> specificSwingDomain(final String token) {
+        if (token == null
+                || !token.startsWith("SWING.")
+                || GENERIC_SWING_DOMAINS.contains(token)
+                || VOCABULARY.target(token).isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(token);
+    }
+
+    private static Optional<String> domainForTargetType(final String type) {
+        final Optional<String> direct = specificSwingDomain(type);
+        if (direct.isPresent()) {
+            return direct;
+        }
+        return switch (type) {
+            case "ATLAS_CANVAS", "ATLAS_ITEM", "ATLAS_LAYER", "ATLAS_TAB" -> Optional.of("SWING.ATLAS_EDITOR");
+            case "PHYSICS_SETTINGS", "PHYSICS_PRESET", "PHYSICS_SETTINGS_SET" -> Optional.of("SWING.PHYSICS");
+            case "MOVIE_EFFECT", "MOVIE_SCENE" -> Optional.of("SWING.MOVIE_EDITOR");
+            case "MOVIE_ATTR", "MOVIE_TRACK" -> Optional.of("SWING.MOVIE_TRACK");
+            case "MORPH_TEXTURE", "MORPH_RELOCATOR", "MORPH_TAB" -> Optional.of("SWING.MORPH_EDITOR");
+            case "DESIGN_LAYER" -> Optional.of("SWING.DESIGN_LAYER");
+            case "ANIME_ATTR", "ANIME_SCENE" -> Optional.of("SWING.ANIME");
+            case "SCENE_BLENDING_SETTINGS" -> Optional.of("SWING.SCENE_BLENDING");
+            case "TEMPLATE_TRANSFORM" -> Optional.of("SWING.TEMPLATE");
+            case "SWING_TABLE_CELL", "SWING_TABLE" -> Optional.of("SWING.SWING_UI");
+            case "SWING_STATE" -> Optional.of("SWING.SWING_CORE");
+            case "LEGACY_UI_EDIT" -> Optional.of("SWING.LEGACY_UI");
+            default -> Optional.empty();
+        };
+    }
+
     private PanelView renderSubEditorEntry(final int cursor, final HistoryEntry entry) {
         final RowPresentation presentation = rowPresentation(entry.detail(), "");
-        final String label =
-                presentation.inlineLabel().map(UiInlineLabel::fallbackText).orElse(presentation.plainLabel());
         final boolean applied = entry.index() < cursor;
-        return PanelView.text(label, !applied);
+        if (presentation.inlineLabel().isPresent()) {
+            return PanelView.text(presentation.inlineLabel().orElseThrow(), !applied);
+        }
+        return PanelView.text(presentation.plainLabel(), !applied);
     }
 
     /** Returns the localized action label for a navigable history entry. */
@@ -452,6 +542,10 @@ public final class HistoryPanelService {
      * to the raw host label; unmapped siblings stay represented by the partial metadata.
      */
     private Optional<UiInlineLabel> promotedChildLabel(final HistoryEntryDetail detail, final String unavailable) {
+        return singleProvenChild(detail).flatMap(proven -> richInlineLabel(proven, unavailable));
+    }
+
+    private static Optional<HistoryEntryDetail> singleProvenChild(final HistoryEntryDetail detail) {
         if (detail.detailLevel() == HistoryAction.DetailLevel.LABEL_ONLY
                 || !detail.changes().isEmpty()) {
             return Optional.empty();
@@ -471,10 +565,7 @@ public final class HistoryPanelService {
             }
             proven = child;
         }
-        if (proven == null) {
-            return Optional.empty();
-        }
-        return richInlineLabel(proven, unavailable);
+        return Optional.ofNullable(proven);
     }
 
     /** Gives related edits one action so the timeline can retain their shared undo step. */
@@ -671,24 +762,28 @@ public final class HistoryPanelService {
 
     private String detailHeadline(final HistoryEntryDetail detail, final int affected, final boolean named) {
         final boolean labelOnly = detail.detailLevel() == HistoryAction.DetailLevel.LABEL_ONLY;
-        // A group detail only carries a root change when the decoder hoisted a proven
-        // single-subject group — exactly one change naming the shared fact. Aggregated groups
-        // still headline their localized fallback alone.
-        final boolean hoisted = detail.group().isEmpty() || detail.changes().size() == 1;
+        // A group detail only carries root changes when the decoder hoisted a proven
+        // single-subject or single-child edit; an unhoisted group with exactly one proven
+        // child still formats that child's structured change instead of falling back to
+        // a generic grouped-edit label when the target has no displayName.
+        final HistoryEntryDetail effective =
+                detail.changes().isEmpty() ? singleProvenChild(detail).orElse(detail) : detail;
+        final boolean hoisted =
+                effective.group().isEmpty() || effective.changes().size() == 1;
         final Optional<String> semanticChange;
         if (labelOnly || !hoisted) {
             semanticChange = Optional.empty();
         } else if (named) {
-            semanticChange = detail.detailLevel() == HistoryAction.DetailLevel.FULL
-                            && detail.changes().size() > 1
-                    ? detail.changes().stream()
-                            .map(change -> namedSemanticAction(detail, change))
+            semanticChange = effective.detailLevel() == HistoryAction.DetailLevel.FULL
+                            && effective.changes().size() > 1
+                    ? effective.changes().stream()
+                            .map(change -> namedSemanticAction(effective, change))
                             .flatMap(Optional::stream)
                             .findFirst()
                     : Optional.empty();
         } else {
-            semanticChange = detail.changes().stream()
-                    .map(change -> change(detail, change))
+            semanticChange = effective.changes().stream()
+                    .map(change -> change(effective, change))
                     .flatMap(Optional::stream)
                     .findFirst();
         }
@@ -701,8 +796,8 @@ public final class HistoryPanelService {
         if (!named) {
             result.append(LABEL_SEPARATOR).append(localization.format("history.entry.affected", affected));
         }
-        if (semanticChange.isPresent() && detail.changes().size() > 1) {
-            result.append(" +").append(detail.changes().size() - 1);
+        if (semanticChange.isPresent() && effective.changes().size() > 1) {
+            result.append(" +").append(effective.changes().size() - 1);
         } else if (detail.detailLevel() == HistoryAction.DetailLevel.LABEL_ONLY) {
             result.append(LABEL_SEPARATOR).append(localization.text("history.entry.no-detail"));
         }

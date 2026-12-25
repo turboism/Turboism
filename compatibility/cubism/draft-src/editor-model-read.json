@@ -13003,6 +13003,108 @@
         "template": 63
       }
     ],
+    "cubism.editor-model.art-mesh-point-in-triangle.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 34
+      }
+    ],
+    "cubism.editor-model.art-mesh-point-in-triangle.create": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-mesh-point-in-triangle.pt-index-1": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-mesh-point-in-triangle.pt-index-2": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-mesh-point-in-triangle.pt-index-3": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-mesh-point-in-triangle.weight-1": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-mesh-point-in-triangle.weight-2": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-mesh-point-in-triangle.weight-3": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-path-point-to-art-mesh-binding-data.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 34
+      }
+    ],
+    "cubism.editor-model.art-path-point-to-art-mesh-binding-data.create": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-path-point-to-art-mesh-binding-data.guid": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-path-point-to-art-mesh-binding-data.point-in-triangle": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-path-point-to-art-mesh-extension-handler.create-undo": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-path-point-to-art-mesh-extension.bindings": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-path-point-to-art-mesh-extension.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 34
+      }
+    ],
+    "cubism.editor-model.art-path-point-to-art-mesh-extension.create": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
+    "cubism.editor-model.art-path-point-to-art-mesh-extension.handler": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
     "cubism.editor-model.track-source.solo-switch": [
       {
         "versions": "5.0.00-5.3.05",
@@ -13127,6 +13229,204 @@
       {
         "versions": "5.0.00-5.3.05",
         "template": 2
+      }
+    ],
+    "cubism.editor-history.semantic.lambda-undo.target-data": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.param-ctrl-element.element": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.param-ctrl-element.get-guid": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-model.mv-param-ctrl-group.head-guid": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-history.semantic.add-remove.marker-attr.item": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-model.texture-input-extension.remove-input": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 14
+      }
+    ],
+    "cubism.editor-model.texture-input-extension.texture-atlas-input": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 14
+      }
+    ],
+    "cubism.editor-model.texture-input-extension.update-art-mesh-source-uvs": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 14
+      }
+    ],
+    "cubism.editor-model.texture-state.texture-atlas": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 14
+      }
+    ],
+    "cubism.editor-history.semantic.auto-yure-manager.parameter": [
+      {
+        "versions": "5.1.00,5.2.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.auto-yure-manager.redo-status": [
+      {
+        "versions": "5.1.00,5.2.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.auto-yure-manager.undo-status": [
+      {
+        "versions": "5.1.00,5.2.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.auto-yure-status-config.enabled": [
+      {
+        "versions": "5.1.01-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.auto-yure-status-config.entries": [
+      {
+        "versions": "5.1.01-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.auto-yure-status-config.flip": [
+      {
+        "versions": "5.1.01-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.auto-yure-status-config.root-direction": [
+      {
+        "versions": "5.1.01-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.auto-yure-status-config.sync-left-right": [
+      {
+        "versions": "5.1.01-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.auto-yure-status.redo-config": [
+      {
+        "versions": "5.1.01-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.auto-yure-status.target-extensions": [
+      {
+        "versions": "5.1.01-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.auto-yure-status.undo-config": [
+      {
+        "versions": "5.1.01-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.deformer-original-shape.backup-auto-refresh": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.deformer-original-shape.backup-available": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.deformer-original-shape.backup-creation-method": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.deformer-original-shape.backup-positions": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.deformer-original-shape.redo-backup": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.deformer-original-shape.undo-backup": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.form-animation-all.post-frames": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.form-animation-all.post-local-frames": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.form-animation-all.prev-frames": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.form-animation-all.prev-local-frames": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.form-animation.post-frames": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.form-animation.prev-frames": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.form-animation.selected-guids": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
       }
     ]
   },
