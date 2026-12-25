@@ -2053,6 +2053,61 @@ class HistoryPanelServiceTest {
         assertFalse(label.contains("Raw host"), label);
     }
 
+    @Test
+    void rendersBridgedEntriesWithJapaneseHostLabelsUsingLocalizedVocabularyOnly() {
+        final String japaneseHostLabel = "\u4e0d\u900f\u660e\u5ea6\u3092\u5909\u66f4";
+        final HistoryEntryDetail nativeArtMeshDetail = new HistoryEntryDetail(
+                japaneseHostLabel,
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(new HistoryTarget("ART_MESH", Optional.of("ArtMesh_Eye"), Optional.of("Eye"))),
+                List.of(HistoryChange.set(0, "opacity", "1.0", "0.5")),
+                Optional.empty(),
+                Optional.empty());
+        final HistoryEntry bridgedNativeEntry = new HistoryEntry(
+                0,
+                japaneseHostLabel,
+                true,
+                Optional.empty(),
+                Optional.of(new HistoryEntryId("bridge-native-jp")),
+                Optional.empty(),
+                nativeArtMeshDetail);
+
+        final HistoryEntryDetail tier1BridgeDetail = new HistoryEntryDetail(
+                japaneseHostLabel,
+                HistoryAction.DetailLevel.PARTIAL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(new HistoryTarget("SWING.BRIDGE", Optional.empty(), Optional.empty())),
+                List.of(),
+                Optional.empty(),
+                Optional.of("history.swing.tier1-projected"));
+        final HistoryEntry bridgedFallbackEntry = new HistoryEntry(
+                1,
+                japaneseHostLabel,
+                true,
+                Optional.empty(),
+                Optional.of(new HistoryEntryId("bridge-tier1-jp")),
+                Optional.empty(),
+                tier1BridgeDetail);
+
+        final HistorySnapshot snapshot =
+                available(1, 2, 2, List.of(bridgedNativeEntry, bridgedFallbackEntry), true, false);
+        final HistoryPanelService panelService =
+                service(new FakeHistory(snapshot), new RecordingUiHost(), bundleLocalization("messages"));
+        final List<PanelView.Toggle> rows = toggles(panelService.render(snapshot));
+
+        assertEquals(2, rows.size());
+        assertEquals("Artmesh icon Eye Set opacity", rows.get(0).label());
+        assertFalse(rows.get(0).label().contains(japaneseHostLabel), rows.get(0).label());
+        assertFalse(panelService.entryActionLabel(bridgedNativeEntry).contains(japaneseHostLabel));
+
+        assertTrue(
+                rows.get(1).label().startsWith("Editor bridge edit"),
+                "expected localized bridge headline in: " + rows.get(1).label());
+        assertFalse(rows.get(1).label().contains(japaneseHostLabel), rows.get(1).label());
+        assertFalse(panelService.entryActionLabel(bridgedFallbackEntry).contains(japaneseHostLabel));
+    }
+
     private static PanelView renderWithBundle(final HistorySnapshot snapshot) {
         return service(new FakeHistory(snapshot), new RecordingUiHost(), bundleLocalization("messages"))
                 .render(snapshot);
