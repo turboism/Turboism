@@ -53,6 +53,9 @@ class SettingsAndShellContractTest {
         keys.reset("r");
         keys.setNativeStroke("r", "ctrl B");
         keys.removeRow("r");
+        keys.resetAll();
+        assertEquals("", keys.exportProfileJson());
+        keys.importProfileJson("{}");
         assertEquals("", keys.addNativeCommand("label", "ctrl C"));
         keys.suspendInterception().close();
     }
