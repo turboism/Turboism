@@ -45,15 +45,19 @@ class HostClassCatalogSnapshotTest {
                     .sorted()
                     .toList();
         }
-        assertEquals(58, tableNames.size(), "Expected 58 target-classes tables (57 on main + host-conflict-polygons)");
+        assertEquals(
+                59,
+                tableNames.size(),
+                "Expected 59 target-classes tables (57 on main + host-conflict-polygons + motionsync-presets-ow)");
         assertTrue(tableNames.contains("host-conflict-polygons"), "Expected host-conflict-polygons table");
+        assertTrue(tableNames.contains("motionsync-presets-ow"), "Expected motionsync-presets-ow table");
 
         final Map<String, Map<String, List<String>>> resolved = new TreeMap<>();
         for (final String name : tableNames) {
             final Map<String, List<String>> loaded = ReviewedResourceTable.load(name);
             assertSame(loaded, ReviewedResourceTable.load(name), "Table must be cached: " + name);
             assertThrows(UnsupportedOperationException.class, () -> loaded.put("x", List.of()));
-            if (!"host-conflict-polygons".equals(name)) {
+            if (!"host-conflict-polygons".equals(name) && !"motionsync-presets-ow".equals(name)) {
                 final Map<String, List<String>> sortedVersions = new TreeMap<>(loaded);
                 resolved.put(name, sortedVersions);
             }
