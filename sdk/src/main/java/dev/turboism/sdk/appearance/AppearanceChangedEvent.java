@@ -94,6 +94,7 @@ public record AppearanceChangedEvent(AppearanceStatus previous, AppearanceStatus
          * Creates a new {@code After} instance.
          *
          * @param change the change
+         * @param succeeded whether the transition reached its requested result
          */
         public After {
             change = Objects.requireNonNull(change, "change");
