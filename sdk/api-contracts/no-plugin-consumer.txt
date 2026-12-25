@@ -181,7 +181,6 @@ dev.turboism.sdk.task.FixedDelayTaskRequest
 dev.turboism.sdk.task.PluginTaskAction
 dev.turboism.sdk.task.TaskFailure
 dev.turboism.sdk.task.TaskProgress
-dev.turboism.sdk.task.TaskRejectionReason
 dev.turboism.sdk.task.TaskRunOutcome
 dev.turboism.sdk.task.TaskRunOutcomeStatus
 dev.turboism.sdk.task.TaskSubmissionStatus
