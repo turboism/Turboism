@@ -74,6 +74,44 @@ import org.junit.jupiter.api.Test;
 class PhysicsEditorCoordinatorTest {
 
     @Test
+    void brokerBackedCoordinatorCleansUpModelOnCloseEventAndDetachesListenersOnClose() {
+        final dev.turboism.core.event.RuntimeEventBroker broker =
+                dev.turboism.core.event.RuntimeEventBroker.synchronousOnly();
+        final PhysicsEditorCoordinator coordinator = new PhysicsEditorCoordinator();
+        coordinator.attachEventBroker(broker);
+        final AtomicInteger tableEvents = new AtomicInteger();
+        final AtomicInteger panelEvents = new AtomicInteger();
+        coordinator.subscribeTables(
+                HostTableSurfaceService.PHYSICS_GROUPS_TABLE_ID, ignored -> tableEvents.incrementAndGet());
+        coordinator.subscribeSurfaces(
+                HostPanelSurfaceService.PHYSICS_SIMULATOR_PARAMETERS_SURFACE_ID,
+                ignored -> panelEvents.incrementAndGet());
+
+        // Publish a model close event through the broker to verify self-subscribed cleanup executes cleanly.
+        final var operation = new dev.turboism.sdk.cubism.ProjectFileOperation(
+                dev.turboism.sdk.cubism.ProjectContentKind.MODEL,
+                dev.turboism.sdk.cubism.ProjectFileOperationType.CLOSE,
+                java.util.Optional.of("model-close-test"),
+                "Model",
+                java.util.Optional.empty());
+        final var snapshot = new dev.turboism.sdk.cubism.ProjectContentSnapshot(
+                "model-close-test",
+                "Model",
+                dev.turboism.sdk.cubism.ProjectContentKind.MODEL,
+                java.util.Optional.empty(),
+                List.of(),
+                List.of());
+        final var result = new dev.turboism.sdk.cubism.ProjectFileOperationResult(
+                operation, java.util.Optional.of(snapshot), true, java.util.Optional.empty());
+        broker.publishRuntimeSync(new dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent.After(result));
+
+        coordinator.close();
+        assertFalse(
+                broker.hasObserversFor(dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent.After.class),
+                "PhysicsEditorCoordinator must unsubscribe from ProjectFileLifecycleEvent.After on close");
+    }
+
+    @Test
     void pluginScopedServiceForwardsDelegateAvailability() {
         final PhysicsEditorService unavailable =
                 scoped(PhysicsEditorService.unavailable(), new DisposableScope(), () -> true);

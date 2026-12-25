@@ -24,10 +24,12 @@ public final class ProjectLifecycleHookRegistry {
     public static final String OBSERVE_PERMISSION = ParameterHookRegistry.OBSERVE_PERMISSION;
 
     /** Declaring classes whose project-file callback counts as the inherited no-op. */
+    @SuppressWarnings("deprecation") // Retains legacy file *Hooks bases for override detection
     private static final java.util.Set<Class<?>> PROJECT_FILE_HOOK_BASES =
             java.util.Set.of(ModelFileHooks.class, AnimationFileHooks.class, TurboismPlugin.class);
 
     /** Declaring classes whose editor-lifecycle callback counts as the inherited no-op. */
+    @SuppressWarnings("deprecation") // Retains legacy EditorLifecycleHooks base for override detection
     private static final java.util.Set<Class<?>> EDITOR_LIFECYCLE_HOOK_BASES =
             java.util.Set.of(EditorLifecycleHooks.class, TurboismPlugin.class);
 
@@ -43,7 +45,6 @@ public final class ProjectLifecycleHookRegistry {
     private final Object lifecycleLock = new Object();
     private final EditorLifecycleCoordinator editor;
     private final java.util.Map<PluginEventOwnerKey, List<Registration>> eventAdapters = new java.util.HashMap<>();
-    private final java.util.Map<PluginEventOwnerKey, Object> compatibilityTokens = new java.util.HashMap<>();
 
     public ProjectLifecycleHookRegistry(
             final ProjectFileLifecycleCoordinator projectFiles, final EditorLifecycleCoordinator editor) {
@@ -74,6 +75,7 @@ public final class ProjectLifecycleHookRegistry {
      * @param scope plugin scope whose disposal unregisters this generation, or null for session scope
      * @throws NullPointerException when {@code descriptor}, {@code entrypoints} or {@code logger} is null
      */
+    @SuppressWarnings("deprecation") // Registers legacy project/editor *Hooks for standalone compatibility
     public void register(
             final PluginDescriptor descriptor,
             final List<? extends TurboismPlugin> entrypoints,
@@ -139,6 +141,7 @@ public final class ProjectLifecycleHookRegistry {
     }
 
     /** Registers file-hook overrides as exact-generation broker adapters in Preview. */
+    @SuppressWarnings("deprecation") // Adapts legacy project/editor *Hooks overrides onto RuntimeEventBroker
     public void register(
             final PluginDescriptor descriptor,
             final List<? extends TurboismPlugin> entrypoints,
@@ -155,9 +158,6 @@ public final class ProjectLifecycleHookRegistry {
         final boolean observeAllowed = hasPermission(plugin, OBSERVE_PERMISSION);
         if (!observeAllowed) {
             warnSuppressedLifecycleCallbacks(plugin, ordered, sink);
-        }
-        registerProjectCompatibility(plugin, ordered, sink, pluginScope, eventOwner);
-        if (!observeAllowed) {
             return;
         }
         final List<Registration> installed = new java.util.ArrayList<>();
@@ -195,48 +195,7 @@ public final class ProjectLifecycleHookRegistry {
                     // @containment-exempt: cleanup failure merged, prioritizing fatal error
                     toThrow = FatalErrors.mergeForCleanup(toThrow, cleanupFailure);
                 }
-                final Object compatibilityToken = compatibilityTokens.remove(eventOwner);
-                if (compatibilityToken != null) {
-                    try {
-                        editor.unregister(plugin.id(), compatibilityToken);
-                    } catch (RuntimeException | Error unregisterFailure) {
-                        // @containment-exempt: unregister failure merged, prioritizing fatal error
-                        toThrow = FatalErrors.mergeForCleanup(toThrow, unregisterFailure);
-                    }
-                }
                 throw FatalErrors.propagate(toThrow);
-            }
-        }
-    }
-
-    private void registerProjectCompatibility(
-            final PluginDescriptor descriptor,
-            final List<? extends TurboismPlugin> entrypoints,
-            final PluginLogger logger,
-            final DisposableScope scope,
-            final PluginEventOwnerKey owner) {
-        final List<? extends TurboismPlugin> editorOnly = entrypoints.stream()
-                .filter(EditorLifecycleHooks.class::isInstance)
-                .toList();
-        if (editorOnly.isEmpty()) {
-            return;
-        }
-        final Object token = new Object();
-        final boolean observeAllowed = hasPermission(descriptor, OBSERVE_PERMISSION);
-        final List<EditorLifecycleHooks> editorHooks =
-                editorOnly.stream().map(EditorLifecycleHooks.class::cast).toList();
-        synchronized (lifecycleLock) {
-            editor.register(
-                    token, new EditorLifecycleCoordinator.PluginHooks(descriptor, editorHooks, logger, observeAllowed));
-            if (compatibilityTokens.putIfAbsent(owner, token) != null) {
-                editor.unregister(descriptor.id(), token);
-                throw new IllegalStateException("Editor compatibility hooks already registered for " + owner);
-            }
-            try {
-                scope.register(() -> unregisterCompatibility(owner, descriptor.id(), token));
-            } catch (RuntimeException | Error failure) {
-                unregisterCompatibility(owner, descriptor.id(), token);
-                throw failure;
             }
         }
     }
@@ -250,18 +209,12 @@ public final class ProjectLifecycleHookRegistry {
     public void unregister(final String pluginId) {
         synchronized (lifecycleLock) {
             closeEventAdapters(pluginId);
-            compatibilityTokens.entrySet().removeIf(entry -> {
-                if (!entry.getKey().pluginId().equals(pluginId)) {
-                    return false;
-                }
-                editor.unregister(pluginId, entry.getValue());
-                return true;
-            });
             projectFiles.unregister(pluginId);
             editor.unregister(pluginId);
         }
     }
 
+    @SuppressWarnings("deprecation") // Adapts legacy EditorLifecycleHooks onto RuntimeEventBroker
     private static void adaptEditor(
             final RuntimeEventBroker broker,
             final PluginEventOwnerKey owner,
@@ -372,6 +325,7 @@ public final class ProjectLifecycleHookRegistry {
         }
     }
 
+    @SuppressWarnings("deprecation") // Adapts legacy ModelFileHooks onto RuntimeEventBroker
     private static void adaptModel(
             final RuntimeEventBroker broker,
             final PluginEventOwnerKey owner,
@@ -384,6 +338,7 @@ public final class ProjectLifecycleHookRegistry {
                 broker, owner, entrypointOrdinal, entrypoint, ProjectContentKind.MODEL, hooks, null, logger, installed);
     }
 
+    @SuppressWarnings("deprecation") // Adapts legacy AnimationFileHooks onto RuntimeEventBroker
     private static void adaptAnimation(
             final RuntimeEventBroker broker,
             final PluginEventOwnerKey owner,
@@ -404,6 +359,7 @@ public final class ProjectLifecycleHookRegistry {
                 installed);
     }
 
+    @SuppressWarnings("deprecation") // Adapts legacy ModelFileHooks/AnimationFileHooks onto RuntimeEventBroker
     private static void adaptFile(
             final RuntimeEventBroker broker,
             final PluginEventOwnerKey owner,
@@ -448,6 +404,7 @@ public final class ProjectLifecycleHookRegistry {
         }
     }
 
+    @SuppressWarnings("deprecation") // Invokes legacy ModelFileHooks/AnimationFileHooks before callbacks
     private static void invokeBefore(
             final ModelFileHooks model,
             final AnimationFileHooks animation,
@@ -469,6 +426,7 @@ public final class ProjectLifecycleHookRegistry {
         }
     }
 
+    @SuppressWarnings("deprecation") // Invokes legacy ModelFileHooks/AnimationFileHooks on callbacks
     private static void invokeOn(
             final ModelFileHooks model, final AnimationFileHooks animation, final ProjectFileLifecycleEvent.On event) {
         if (model != null) {
@@ -488,6 +446,7 @@ public final class ProjectLifecycleHookRegistry {
         }
     }
 
+    @SuppressWarnings("deprecation") // Invokes legacy ModelFileHooks/AnimationFileHooks after callbacks
     private static void invokeAfter(
             final ModelFileHooks model,
             final AnimationFileHooks animation,
@@ -578,18 +537,6 @@ public final class ProjectLifecycleHookRegistry {
         synchronized (lifecycleLock) {
             final PluginEventOwnerKey key = Objects.requireNonNull(owner, "owner");
             closeEventAdapters(key);
-            final Object token = compatibilityTokens.remove(key);
-            if (token != null) {
-                editor.unregister(key.pluginId(), token);
-            }
-        }
-    }
-
-    private void unregisterCompatibility(final PluginEventOwnerKey owner, final String pluginId, final Object token) {
-        synchronized (lifecycleLock) {
-            if (compatibilityTokens.remove(owner, token)) {
-                editor.unregister(pluginId, token);
-            }
         }
     }
 
@@ -629,6 +576,7 @@ public final class ProjectLifecycleHookRegistry {
      * callbacks is silently filtered out. Naming the suppressed overrides turns that silent
      * drop into an actionable warning.
      */
+    @SuppressWarnings("deprecation") // Inspects legacy file/editor *Hooks overrides for missing-permission warnings
     private static void warnSuppressedLifecycleCallbacks(
             final PluginDescriptor plugin,
             final List<? extends TurboismPlugin> entrypoints,

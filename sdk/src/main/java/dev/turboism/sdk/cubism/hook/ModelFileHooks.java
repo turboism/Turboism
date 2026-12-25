@@ -5,7 +5,14 @@ import dev.turboism.sdk.cubism.ProjectContentSnapshot;
 import dev.turboism.sdk.cubism.ProjectFileOperation;
 import dev.turboism.sdk.cubism.ProjectFileOperationResult;
 
-/** Override-based lifecycle hooks for Cubism model file content. */
+/**
+ * Override-based lifecycle hooks for Cubism model file content.
+ *
+ * @deprecated Subscribe to {@link dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent} and
+ *     {@link dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent} via {@code EventBus}
+ *     instead.
+ */
+@Deprecated(since = "0.70.20", forRemoval = false)
 @CubismEditor
 public interface ModelFileHooks {
 

@@ -22,6 +22,7 @@ public final class ParameterHookRegistry {
             dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_MODEL_INTERCEPT;
 
     /** Declaring classes whose callback counts as the inherited no-op, not an override. */
+    @SuppressWarnings("deprecation") // Retains ParameterHooks base reference for override detection
     private static final java.util.Set<Class<?>> PARAMETER_HOOK_BASES =
             java.util.Set.of(ParameterHooks.class, TurboismPlugin.class);
 
@@ -46,6 +47,7 @@ public final class ParameterHookRegistry {
     }
 
     /** Scope-bound compatibility registration retained outside Preview composition. */
+    @SuppressWarnings("deprecation") // Retains legacy ParameterHooks compatibility registration
     public void register(
             final PluginDescriptor descriptor,
             final List<? extends TurboismPlugin> entrypoints,
@@ -66,6 +68,7 @@ public final class ParameterHookRegistry {
      * Registers legacy overrides as broker subscribers owned by the exact plugin generation.
      * Entrypoints that also declare annotated handlers for a state are not adapted for that state.
      */
+    @SuppressWarnings("deprecation") // Adapts legacy ParameterHooks overrides onto RuntimeEventBroker
     public void register(
             final PluginDescriptor descriptor,
             final List<? extends TurboismPlugin> entrypoints,

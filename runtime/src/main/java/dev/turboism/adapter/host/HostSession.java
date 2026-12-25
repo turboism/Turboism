@@ -247,6 +247,11 @@ public final class HostSession implements RuntimeHostAdapterAccess, AutoCloseabl
     }
 
     @Override
+    public void attachEventBroker(final dev.turboism.core.event.RuntimeEventBroker broker) {
+        coordinators.attachEventBroker(broker);
+    }
+
+    @Override
     public RuntimeHostAdapters adapters() {
         return coordinators.dynamic().view();
     }
@@ -591,7 +596,8 @@ public final class HostSession implements RuntimeHostAdapterAccess, AutoCloseabl
                 previewSurfaces(),
                 textureAtlasEditorSession(),
                 textureAtlasAlgorithms(),
-                textureAtlasAutoLayoutDispatch());
+                textureAtlasAutoLayoutDispatch(),
+                coordinators::attachEventBroker);
     }
 
     /**
