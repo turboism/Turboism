@@ -12,13 +12,19 @@ Validates unconditionally (in PR CI, devCheck, and release-gates):
 2. Every ``compatibility/cubism/verification-src/<slice>.json`` is bound by at least one
    ``scripts/verification-sources/families/*.json`` family, and every family JSON's bound
    version set for each slice matches its ``verification-src`` coverage exactly.
+3. Reverse consistency: a capability id that a ``VERIFIED_STATIC`` record claims on a
+   reviewed release must not stay declared in ``absentOn`` for the same id in
+   ``compatibility/cubism/version-boundaries.json``. Verified coverage and proven absence
+   are mutually exclusive, so a stale boundary row fails closed. Ids that only name pure
+   SDK symbols or command constants never appear in a record's ``capabilityIds`` and are
+   therefore unaffected.
 
 Validates additionally whenever Cubism host artifacts (``turboism/cubism-host-artifacts``)
 are available via ``--cubism-ref``, ``TURBOISM_CUBISM_REF``, or ``<repo>/cubism-ref``
 (or unconditionally when ``--require-jars`` is passed):
-3. Every reviewed release's ``Live2D_Cubism.jar`` exists and matches its exact byte size
+4. Every reviewed release's ``Live2D_Cubism.jar`` exists and matches its exact byte size
    and SHA-256 in ``compatibility/cubism/reviewed-releases.json``.
-4. Every materialized verification record across all families and all reviewed versions
+5. Every materialized verification record across all families and all reviewed versions
    matches its declared artifact JAR size/SHA-256 and every selector passes structural
    static verification (``VERIFIED_STATIC``) against the actual JAR bytecode.
 
@@ -146,6 +152,52 @@ def _load_coverage_boundaries(root: Path) -> tuple[dict[str, dict], list[str]]:
     return parsed, errors
 
 
+def _collect_verified_capabilities(
+    verified_capabilities: dict[str, dict[str, set[str]]],
+    record: dict,
+    family: str,
+) -> None:
+    """Record every capabilityId a VERIFIED_STATIC record admits on its cubismVersion."""
+    version = record.get("cubismVersion")
+    capability_ids = record.get("capabilityIds")
+    if not isinstance(version, str) or not isinstance(capability_ids, list):
+        return
+    for capability_id in capability_ids:
+        if isinstance(capability_id, str):
+            families = verified_capabilities.setdefault(capability_id, {})
+            families.setdefault(family, set()).add(version)
+
+
+def _stale_capability_boundaries(
+    verified_capabilities: dict[str, dict[str, set[str]]],
+    version_boundaries: dict[str, set[str]],
+) -> list[str]:
+    """Report capability ids verified on a version their boundary still calls absent.
+
+    ``verified_capabilities`` maps a capability id to the per-family version sets of the
+    ``VERIFIED_STATIC`` records that claim it, so an id shared by several families is
+    compared with the union of its verified versions. Boundaries that only name pure SDK
+    symbols or command constants never reach this map and stay untouched.
+    """
+    failures: list[str] = []
+    for capability_id in sorted(verified_capabilities):
+        absent = version_boundaries.get(capability_id)
+        if not absent:
+            continue
+        families = verified_capabilities[capability_id]
+        verified = set().union(*families.values())
+        conflicts = sorted(verified & absent, key=cubism_version_key)
+        if not conflicts:
+            continue
+        owners = ", ".join(f"'{family}'" for family in sorted(families))
+        failures.append(
+            f"{VERSION_BOUNDARIES_RELATIVE}: capabilityId {capability_id!r} of "
+            f"verification family {owners} is VERIFIED_STATIC on "
+            f"{', '.join(conflicts)} but still declared 'absentOn' those versions"
+        )
+    return failures
+
+
 def verify_jars_against_records(
     cubism_ref: Path,
     releases: dict[str, dict],
@@ -258,6 +310,7 @@ def check_cubism_version_coverage(
     slice_versions: dict[str, set[str]] = {}
     materialized_records: dict[str, bytes] = {}
     used_boundaries: set[str] = set()
+    verified_capabilities: dict[str, dict[str, set[str]]] = {}
 
     for path in ver_src_files:
         try:
@@ -368,6 +421,8 @@ def check_cubism_version_coverage(
                     failures.append(
                         f"{rec_name}: record status must be 'VERIFIED_STATIC', got {doc.get('status')!r}"
                     )
+                else:
+                    _collect_verified_capabilities(verified_capabilities, doc, family)
                 selectors = doc.get("selectors")
                 if not isinstance(selectors, list) or not selectors:
                     failures.append(f"{rec_name}: record has no selectors")
@@ -384,6 +439,8 @@ def check_cubism_version_coverage(
             f"{COVERAGE_BOUNDARIES_RELATIVE}: stale boundary entry for missing verification-src "
             f"family {stale_family!r}"
         )
+
+    failures.extend(_stale_capability_boundaries(verified_capabilities, version_boundaries))
 
     families_dir = root / FAMILIES_RELATIVE
     if not families_dir.is_dir():

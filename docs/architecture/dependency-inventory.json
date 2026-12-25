@@ -1141,6 +1141,10 @@
       ],
       [
         "dev.turboism.shell",
+        "dev.turboism.kernel"
+      ],
+      [
+        "dev.turboism.shell",
         "dev.turboism.keybinding"
       ],
       [
@@ -1206,6 +1210,10 @@
       [
         "dev.turboism.task",
         "dev.turboism.internal"
+      ],
+      [
+        "dev.turboism.task",
+        "dev.turboism.runtime"
       ],
       [
         "dev.turboism.ui",

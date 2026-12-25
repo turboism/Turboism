@@ -13,7 +13,6 @@ files:
 ignores:
   - bootstrap/src/main/java/dev/turboism/bootstrap/VerifiedPerformanceProbeInstaller.java
   - plugins/webdav-backup/src/main/java/dev/turboism/plugin/webdavbackup/BackupPlugin.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/SelectionObservationPublisher.java
   - runtime/src/main/java/dev/turboism/adapter/cubism/service/log/CubismLogServiceHost.java
   - runtime/src/main/java/dev/turboism/core/runtime/RuntimeScheduler.java
   - runtime/src/main/java/dev/turboism/hostread/SharedAsyncHostReadLane.java

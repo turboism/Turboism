@@ -241,6 +241,7 @@
 | `SHOW_SHOW_LABEL_COPY_DIALOG` | EditorParameterizedCommand | 5.0.00–5.2.03 | 真实边界 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) |
 | `IMPORT_SCENE_FROM_ANIMATION` | EditorFileCommand | 5.0.03–5.3.05 | 真实边界 | [5.0.03](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates5/) |
 | `EXPORT_AS_TEMPLATE` | EditorFileCommand | 5.1.00–5.3.05 | 真实边界 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) |
+| `EXPORT_COLLECTED_ANIMATION` | EditorFileCommand | — | 待确认 | — |
 
 ## 已确认版本边界
 
@@ -286,8 +287,6 @@ Cubism Editor 本身缺少相应功能的已确认宿主边界，均经官方更
 | `command:SHOW_LABEL_COPY_DIALOG` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | 5.3 rename of the 5.2 SHOW_SHOW_LABEL_COPY_DIALOG command. |
 | `command:MESH_EDIT_RESET` | 5.0.00–5.3.01 | [5.3.02](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Command added in Cubism 5.3.02. |
 | `command:OPEN_FAQ_PAGE` | 5.3.00–5.3.05 | — | Command was dropped in Cubism 5.3 (present through 5.2.03). |
-| `cubism.editor-ui.main-toolbar` | 5.0.00–5.0.06 | — | Field com/live2d/cubism/view/CEMainFrameCtrl$CEMainFrameViewCtrl::toolBtn_openHomeDialog and its accessor (q()Lcom/live2d/ui/control/CIconButton;) are absent on every 5.0.x jar (DESCRIPTOR_MISMATCH — q() returns CButton); the home-dialog toolbar button was introduced in 5.1.00. |
-| `ui.mesh-toolbar.contribute` | 5.0.00–5.0.06 | — | Field com/live2d/cubism/view/CEMainFrameCtrl$CEMainFrameViewCtrl::toolBtn_openHomeDialog and its accessor (q()Lcom/live2d/ui/control/CIconButton;) are absent on every 5.0.x jar (DESCRIPTOR_MISMATCH — q() returns CButton); the home-dialog toolbar button was introduced in 5.1.00. |
 | `cubism.editor-model.auto-yure.read` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | Package com/live2d/cubism/autoYure contains zero classes in every 5.0.x jar (59 classes in 5.1.00); the auto-sway document model was introduced in 5.1. |
 | `cubism.editor-model.auto-yure.write` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | Package com/live2d/cubism/doc/model/deformer/autoYure and CAutoYureConfigExtension contain zero classes in every 5.0.x jar; native auto-sway authoring was introduced in 5.1.00. |
 | `cubism.editor-model.rotate-3d.read` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | Package com/live2d/cubism/doc/model/extension/rotate3d and CRotate3DExtension contain zero classes in every 5.0.x jar; 3D rotation expression was introduced in 5.1.00. |
@@ -335,11 +334,6 @@ Cubism Editor 本身缺少相应功能的已确认宿主边界，均经官方更
 | `command:SWITCH_LOOP_EDITING_SUPPORT` | 5.0.00–5.1.03 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) | Command added in Cubism 5.2.00 (loop editing support). |
 | `command:UPDATE_DEFORMER_ORIGINAL_SHAPE` | 5.0.00–5.1.03 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) | Command added in Cubism 5.2.00 (restore original shape support for deformers). |
 | `command:SHOW_SHOW_LABEL_COPY_DIALOG` | 5.3.00–5.3.05 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | 5.0–5.2 command id renamed to SHOW_LABEL_COPY_DIALOG in Cubism 5.3.00. |
-| `cubism.editor-model.moc-export.read` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Official MOC 5.3 export requires the MOC3 V5_03_00 format enum and invisible-alias export setting introduced in Cubism Editor 5.3. |
-| `dev.turboism.sdk.cubism.model.CubismModel#exportMoc` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Official MOC 5.3 export requires the MOC3 V5_03_00 format enum and invisible-alias export setting introduced in Cubism Editor 5.3. |
-| `dev.turboism.sdk.cubism.model.CubismMocExport` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Official MOC 5.3 export requires the MOC3 V5_03_00 format enum and invisible-alias export setting introduced in Cubism Editor 5.3. |
-| `dev.turboism.sdk.cubism.model.CubismMocExportSettings` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Official MOC 5.3 export requires the MOC3 V5_03_00 format enum and invisible-alias export setting introduced in Cubism Editor 5.3. |
-| `dev.turboism.sdk.cubism.model.CubismExportTexture` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Official MOC 5.3 export requires the MOC3 V5_03_00 format enum and invisible-alias export setting introduced in Cubism Editor 5.3. |
 | `cubism.editor-model.deformer.auto-create` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | Auto-create deformers (autoDeformerCreate) was introduced in Cubism Editor 5.1.00. |
 | `dev.turboism.sdk.cubism.model.AutoDeformerSlot` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | Auto-create deformers slot taxonomy was introduced in Cubism Editor 5.1.00. |
 | `dev.turboism.sdk.cubism.model.AutoCreateDeformersResult` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | Auto-create deformers was introduced in Cubism Editor 5.1.00. |
@@ -442,6 +436,7 @@ Cubism Editor 本身缺少相应功能的已确认宿主边界，均经官方更
 | target-classes/`startup-suppression.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`temporary-deform.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`texture-upload-preparation.json` | `TargetClassTable` | 5.0.00–5.3.05 |
+| target-classes/`ui-host-readiness.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`uniform-location-lifecycle.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`warp-alt-mirror.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`warp-deform-edit-acceleration.json` | `TargetClassTable` | 5.0.00–5.3.05 |

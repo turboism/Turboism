@@ -11,6 +11,7 @@ import dev.turboism.failure.RuntimeFailure;
 import dev.turboism.failure.RuntimeFailureDomain;
 import dev.turboism.failure.RuntimeFailureSink;
 import dev.turboism.internal.Requirements;
+import dev.turboism.runtime.log.RuntimeDiagnostics;
 import dev.turboism.sdk.plugin.DisposableScope;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.task.FixedDelayTaskRequest;
@@ -153,8 +154,15 @@ public final class RuntimePluginTaskScheduler implements PluginTaskScheduler, Au
     }
 
     @Override
+    @Deprecated(since = "0.70.20")
     public TaskSubmission scheduleWithFixedDelay(final FixedDelayTaskRequest request) {
         Objects.requireNonNull(request, "request");
+        RuntimeDiagnostics.warn(
+                "task-scheduler",
+                "DEPRECATED_FIXED_DELAY_TASK: plugin '" + pluginId
+                        + "' invoked deprecated PluginTaskScheduler.scheduleWithFixedDelay for task '"
+                        + request.id().value()
+                        + "'; migrate to event-driven subscriptions and PluginTaskScheduler.submit().");
         final PendingTaskOwnership ownership = registerPendingOwnership();
         if (ownership == null) {
             return rejectedScheduled(request.id(), TaskRejectionReason.PLUGIN_INACTIVE);

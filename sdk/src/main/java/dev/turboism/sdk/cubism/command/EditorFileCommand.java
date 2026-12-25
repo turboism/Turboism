@@ -69,7 +69,12 @@ public enum EditorFileCommand {
      * Live2D model track inside the active animation scene without modal dialogs.
      */
     // Record scope: native .motion3.json importer selectors are pinned on every reviewed release.
-    IMPORT_MOTION(UserFileMode.READ, ReviewedVersions.since("5.0.00"));
+    IMPORT_MOTION(UserFileMode.READ, ReviewedVersions.since("5.0.00")),
+    /**
+     * Export the active animation document together with its linked resources into a self-contained
+     * directory package or deterministic ZIP archive without UI dialogs.
+     */
+    EXPORT_COLLECTED_ANIMATION(UserFileMode.WRITE, Set.of());
 
     private final UserFileMode mode;
     private final Set<String> supportedVersions;

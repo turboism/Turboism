@@ -1363,7 +1363,7 @@ final class PluginManagementWindows {
             if (result.accepted() && "PLUGIN_PENDING_DISCARDED".equals(result.code())) {
                 pluginFeedback.showSuccess(text(PLUGINS_PENDING_DISCARD_SUCCESS_KEY));
             } else if (result.accepted()) {
-                pluginFeedback.showSuccess(result.message());
+                pluginFeedback.showOperationResult(result, PLUGINS_OPERATION_FAILED_KEY, null);
             } else {
                 final String formatted = UpdateFailureFormatter.formatCode(i18n, result.code(), result.message());
                 pluginFeedback.showError(formatted, null);
@@ -1377,15 +1377,11 @@ final class PluginManagementWindows {
         final boolean recoveryRequired =
                 !result.accepted() && UpdateFailureFormatter.CODE_PENDING_RECOVERY_REQUIRED.equals(result.code());
         if (pluginFeedback != null) {
-            if (result.accepted()) {
-                pluginFeedback.showSuccess(result.message());
+            if (recoveryRequired) {
+                pluginFeedback.showError(
+                        UpdateFailureFormatter.formatCode(i18n, result.code(), result.message()), null);
             } else {
-                final String formatted = UpdateFailureFormatter.formatCode(i18n, result.code(), result.message());
-                if (recoveryRequired) {
-                    pluginFeedback.showError(formatted, null);
-                } else {
-                    pluginFeedback.showFailureMessage(PLUGINS_OPERATION_FAILED_KEY, formatted, null);
-                }
+                pluginFeedback.showOperationResult(result, PLUGINS_OPERATION_FAILED_KEY, null);
             }
         }
         if (recoveryRequired) {

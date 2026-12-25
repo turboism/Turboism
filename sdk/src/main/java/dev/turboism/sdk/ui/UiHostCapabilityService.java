@@ -529,6 +529,21 @@ public interface UiHostCapabilityService {
     }
 
     /**
+     * Subscribes to host UI readiness notifications fired when the host's viewport panel and menu
+     * surfaces become ready (including when those host surfaces materialize during cold start).
+     *
+     * <p>If the UI host is already ready when this method is called, the listener is notified
+     * promptly. Closing the returned {@link Registration} unsubscribes the listener.</p>
+     *
+     * @param listener callback invoked when the host UI becomes ready
+     * @return a registration whose {@code close()} cancels the subscription
+     */
+    default Registration onUiHostReady(final Runnable listener) {
+        Objects.requireNonNull(listener, "listener");
+        return () -> {};
+    }
+
+    /**
      * Reports whether a live runtime surface backs this instance.
      *
      * @return {@code false} only for the {@link #unavailable()} sentinel

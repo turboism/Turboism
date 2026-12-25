@@ -13429,6 +13429,216 @@
         "template": 6
       }
     ],
+    "cubism.editor-model.animation.resource-manager": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-model.resource-data.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 3
+      }
+    ],
+    "cubism.editor-model.resource-data.custom-name": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-model.resource-data.is-valid": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-model.resource-data.name": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-model.resource-data.path": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-model.resource-data.rename": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-model.resource-data.resource-ref": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-model.resource-entry.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 3
+      }
+    ],
+    "cubism.editor-model.resource-entry.guid": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-model.resource-entry.parent": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-model.resource-file.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 3
+      }
+    ],
+    "cubism.editor-model.resource-file.fire-reload": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-model.resource-file.set-src-file": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-model.resource-group.add-entry": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-model.resource-group.children": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-model.resource-group.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 3
+      }
+    ],
+    "cubism.editor-model.resource-group.create": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-model.resource-group.name": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-model.resource-group.remove-entry": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-model.resource-group.set-name": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-model.resource-linked-guide-images.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 3
+      }
+    ],
+    "cubism.editor-model.resource-linked-image.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 3
+      }
+    ],
+    "cubism.editor-model.resource-linked-moc3.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 3
+      }
+    ],
+    "cubism.editor-model.resource-linked-model.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 3
+      }
+    ],
+    "cubism.editor-model.resource-linked-qt-clone.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 3
+      }
+    ],
+    "cubism.editor-model.resource-linked-sound.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 3
+      }
+    ],
+    "cubism.editor-model.resource-manager.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 3
+      }
+    ],
+    "cubism.editor-model.resource-manager.root-group": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-model.resource-manager.update-map": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-model.resource-ref.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 3
+      }
+    ],
+    "cubism.editor-model.resource-ref.is-available": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-model.resource-ref.is-valid": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-model.resource-ref.src-file": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-model.resource-ref.users": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
     "cubism.editor-model.editable-mesh-extension.set-locked": [
       {
         "versions": "5.0.00-5.3.05",

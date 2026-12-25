@@ -14,6 +14,9 @@ import dev.turboism.mapping.verification.selector.EditorRotate3DWriteSelectorCon
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.AnimationDocument;
+import dev.turboism.sdk.cubism.model.AnimationResourceEntry;
+import dev.turboism.sdk.cubism.model.AnimationResourceGroup;
+import dev.turboism.sdk.cubism.model.AnimationResourceTree;
 import dev.turboism.sdk.cubism.model.AnimationScene;
 import dev.turboism.sdk.cubism.model.AutoFace;
 import dev.turboism.sdk.cubism.model.AutoFaceDeformerRequest;
@@ -30,6 +33,7 @@ import dev.turboism.sdk.cubism.model.Rotate3D;
 import dev.turboism.sdk.cubism.model.Rotate3DBinding;
 import dev.turboism.sdk.cubism.model.YureDeformConfig;
 import dev.turboism.sdk.cubism.model.YureRootDirection;
+import dev.turboism.sdk.ui.UserFileHandle;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -622,6 +626,65 @@ final class EditorDocumentReadAccess {
                         return;
                     }
                     timelineAccess.deleteScene(content, animation, sceneGuid);
+                }
+
+                @Override
+                public AnimationResourceTree resources() {
+                    if (timelineAccess == null) {
+                        return AnimationDocument.super.resources();
+                    }
+                    return timelineAccess.resources(animation);
+                }
+
+                @Override
+                public AnimationResourceEntry renameResource(final String resourceGuid, final String newName) {
+                    if (timelineAccess == null) {
+                        return AnimationDocument.super.renameResource(resourceGuid, newName);
+                    }
+                    return timelineAccess.renameResource(content, animation, resourceGuid, newName);
+                }
+
+                @Override
+                public AnimationResourceEntry relinkResource(final String resourceGuid, final UserFileHandle file) {
+                    if (timelineAccess == null) {
+                        return AnimationDocument.super.relinkResource(resourceGuid, file);
+                    }
+                    return timelineAccess.relinkResource(content, animation, resourceGuid, file);
+                }
+
+                @Override
+                public AnimationResourceGroup createResourceGroup(
+                        final String parentGroupGuid, final String name, final int index) {
+                    if (timelineAccess == null) {
+                        return AnimationDocument.super.createResourceGroup(parentGroupGuid, name, index);
+                    }
+                    return timelineAccess.createResourceGroup(content, animation, parentGroupGuid, name, index);
+                }
+
+                @Override
+                public AnimationResourceGroup renameResourceGroup(final String groupGuid, final String newName) {
+                    if (timelineAccess == null) {
+                        return AnimationDocument.super.renameResourceGroup(groupGuid, newName);
+                    }
+                    return timelineAccess.renameResourceGroup(content, animation, groupGuid, newName);
+                }
+
+                @Override
+                public void moveResourceEntry(final String entryGuid, final String targetGroupGuid, final int index) {
+                    if (timelineAccess == null) {
+                        AnimationDocument.super.moveResourceEntry(entryGuid, targetGroupGuid, index);
+                        return;
+                    }
+                    timelineAccess.moveResourceEntry(content, animation, entryGuid, targetGroupGuid, index);
+                }
+
+                @Override
+                public void removeResourceGroup(final String groupGuid) {
+                    if (timelineAccess == null) {
+                        AnimationDocument.super.removeResourceGroup(groupGuid);
+                        return;
+                    }
+                    timelineAccess.removeResourceGroup(content, animation, groupGuid);
                 }
             });
         }

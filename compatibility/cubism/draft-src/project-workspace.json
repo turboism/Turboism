@@ -50,6 +50,18 @@
     }
   ],
   "entries": {
+    "cubism.animation-content.animation": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.animation.resource-manager": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.app-controller.class": [
       {
         "versions": "5.0.00-5.3.05",
@@ -128,6 +140,12 @@
         "template": 0
       }
     ],
+    "cubism.guid.uuid-string": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.guid.value": [
       {
         "versions": "5.0.00-5.3.05",
@@ -165,6 +183,60 @@
       }
     ],
     "cubism.project.documents": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.resource-data.guid": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.resource-data.name": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.resource-data.ref": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.resource-file.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.resource-file.src-file": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.resource-linked-guide-images.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.resource-linked-image.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.resource-linked-sound.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.resource-manager.ref-list": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1

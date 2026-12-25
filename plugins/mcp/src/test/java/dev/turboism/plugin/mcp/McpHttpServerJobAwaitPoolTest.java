@@ -86,6 +86,7 @@ final class McpHttpServerJobAwaitPoolTest {
                     McpMocExportDomain.RESULT,
                     McpAnimationExportDomain.RESULT,
                     McpAnimationExportDomain.MEDIA_RESULT,
+                    McpAnimationExportDomain.COLLECTED_RESULT,
                     McpFileGrantDomain.STATUS,
                     McpPsdRoundTripDomain.STATUS);
             for (String toolName : expectedAwaitTools) {

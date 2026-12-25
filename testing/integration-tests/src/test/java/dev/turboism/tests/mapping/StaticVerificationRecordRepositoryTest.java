@@ -59,8 +59,8 @@ class StaticVerificationRecordRepositoryTest {
                                     "Live2D_Cubism.jar",
                                     ReviewedHostArtifacts.CUBISM_5_2_03.size(),
                                     ReviewedHostArtifacts.CUBISM_5_2_03.sha256(),
-                                    26,
-                                    ProjectWorkspaceVerificationManifest.REQUIRED_ALIASES,
+                                    38,
+                                    projectWorkspaceManifestAliases(),
                                     projectWorkspaceImplementationAliases(),
                                     projectWorkspaceMemberAliases(),
                                     projectWorkspaceAttestationClassAliases(),
@@ -83,8 +83,8 @@ class StaticVerificationRecordRepositoryTest {
                                     ProjectWorkspaceVerificationManifest.RECORD_5_3_02
                                             .artifact()
                                             .sha256(),
-                                    26,
-                                    ProjectWorkspaceVerificationManifest.REQUIRED_ALIASES,
+                                    38,
+                                    projectWorkspaceManifestAliases(),
                                     projectWorkspaceImplementationAliases(),
                                     projectWorkspaceMemberAliases(),
                                     projectWorkspaceAttestationClassAliases(),
@@ -185,7 +185,7 @@ class StaticVerificationRecordRepositoryTest {
                                     "Live2D_Cubism.jar",
                                     ReviewedHostArtifacts.CUBISM_5_2_03.size(),
                                     ReviewedHostArtifacts.CUBISM_5_2_03.sha256(),
-                                    2017,
+                                    2052,
                                     EditorModelVerificationManifest.cubism52Aliases(),
                                     EditorModelVerificationManifest.cubism52Aliases(),
                                     recordMethodAliases("build/generated/verification/cubism-5.2.03-editor-model.json"),
@@ -209,7 +209,7 @@ class StaticVerificationRecordRepositoryTest {
                                     EditorModelVerificationManifest.RECORD_5_3_02
                                             .artifact()
                                             .sha256(),
-                                    2105,
+                                    2140,
                                     EditorModelVerificationManifest.cubism5302Aliases(),
                                     EditorModelVerificationManifest.cubism5302Aliases(),
                                     recordMethodAliases("build/generated/verification/cubism-5.3.02-editor-model.json"),
@@ -1474,18 +1474,32 @@ class StaticVerificationRecordRepositoryTest {
      * which consumes the view-context members and pins their class attestation
      * anchor.
      */
+    private static Set<String> projectWorkspaceManifestAliases() {
+        return union(
+                ProjectWorkspaceVerificationManifest.REQUIRED_ALIASES,
+                ProjectWorkspaceVerificationManifest.ANIMATION_RESOURCE_ALIASES);
+    }
+
     private static Set<String> projectWorkspaceImplementationAliases() {
         return union(
-                VerifiedProjectWorkspaceHostOperations.REQUIRED_ALIASES,
-                RecentPreviewVerificationManifest.PROJECT_REQUIRED_ALIASES);
+                union(
+                        VerifiedProjectWorkspaceHostOperations.REQUIRED_ALIASES,
+                        RecentPreviewVerificationManifest.PROJECT_REQUIRED_ALIASES),
+                ProjectWorkspaceVerificationManifest.ANIMATION_RESOURCE_ALIASES);
     }
 
     private static Set<String> projectWorkspaceAttestationClassAliases() {
+        final Set<String> animationResourceClassAliases =
+                ProjectWorkspaceVerificationManifest.ANIMATION_RESOURCE_ALIASES.stream()
+                        .filter(alias -> alias.endsWith(".class"))
+                        .collect(java.util.stream.Collectors.toUnmodifiableSet());
         return union(
-                difference(
-                        VerifiedProjectWorkspaceHostOperations.REQUIRED_ALIASES,
-                        VerifiedProjectWorkspaceHostOperations.methodAliasesUsed()),
-                RecentPreviewVerificationManifest.PROJECT_ATTESTATION_CLASS_ALIASES);
+                union(
+                        difference(
+                                VerifiedProjectWorkspaceHostOperations.REQUIRED_ALIASES,
+                                VerifiedProjectWorkspaceHostOperations.methodAliasesUsed()),
+                        RecentPreviewVerificationManifest.PROJECT_ATTESTATION_CLASS_ALIASES),
+                animationResourceClassAliases);
     }
 
     private static Set<String> projectWorkspaceMemberAliases() {
