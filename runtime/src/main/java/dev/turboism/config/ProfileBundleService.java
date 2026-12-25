@@ -4,13 +4,15 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import dev.turboism.core.archive.ArchivePathPolicy;
+import dev.turboism.core.archive.ArchivePaths;
+import dev.turboism.core.archive.ArchiveStructureException;
+import dev.turboism.core.archive.StrictZipArchive;
 import dev.turboism.core.io.ConfinedPaths;
 import dev.turboism.core.io.DurableFile;
 import dev.turboism.core.io.WriteOptions;
 import dev.turboism.internal.core.CorePluginManagement;
 import dev.turboism.runtime.json.RuntimeJson;
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.StringReader;
 import java.io.StringWriter;
@@ -41,7 +43,6 @@ import java.util.TreeSet;
 import java.util.function.Consumer;
 import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
-import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 
 /**
@@ -86,7 +87,32 @@ public final class ProfileBundleService {
     private static final int ZIP_CENTRAL_HEADER_SIGNATURE = 0x02014b50;
     private static final int UNIX_FILE_TYPE_MASK = 0170000;
     private static final int UNIX_SYMLINK_MODE = 0120000;
-    private static final int IO_BUFFER_SIZE = 8192;
+    private static final double MAX_COMPRESSION_RATIO = 200.0;
+    private static final StrictZipArchive.Limits PROFILE_ARCHIVE_LIMITS = new StrictZipArchive.Limits(
+            MAX_TOTAL_BYTES, MAX_TOTAL_BYTES, MAX_TOTAL_BYTES, MAX_ZIP_ENTRIES, MAX_COMPRESSION_RATIO);
+    private static final ArchivePathPolicy PROFILE_ARCHIVE_PATH_POLICY = new ArchivePathPolicy() {
+        @Override
+        public void validateEntry(final String name, final boolean directory) throws ArchiveStructureException {
+            final String value = directory && name.endsWith("/") ? name.substring(0, name.length() - 1) : name;
+            if (!ArchivePaths.relativePath(value)) {
+                throw new ArchiveStructureException("ARCHIVE_PATH_UNSAFE", "Unsafe ZIP entry path: " + name, name);
+            }
+        }
+
+        @Override
+        public void validateCollisions(final List<String> names) throws ArchiveStructureException {
+            final String collision = ArchivePaths.pathCollision(names);
+            if (collision != null) {
+                throw new ArchiveStructureException(
+                        "ARCHIVE_PATH_COLLISION", "Conflicting ZIP entry path: " + collision, collision);
+            }
+        }
+
+        @Override
+        public boolean permitsDefaultDirectoryMetadata() {
+            return true;
+        }
+    };
     private static final Pattern PLUGIN_ID_PATTERN = Pattern.compile("[a-z0-9][a-z0-9._-]{0,127}");
 
     private static final Set<String> ALLOWLISTED_EXTENSIONS =
@@ -473,31 +499,22 @@ public final class ProfileBundleService {
 
     private ProfileBundle readZipBundle(final byte[] bytes) throws IOException {
         rejectZipSymlinksInCentralDirectory(bytes);
-        int entryCount = 0;
         long totalUncompressed = 0L;
         byte[] manifestBytes = null;
         final Map<String, String> pluginFiles = new TreeMap<>();
         final Set<String> seenEntries = new HashSet<>();
 
-        try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(bytes), StandardCharsets.UTF_8)) {
-            ZipEntry entry;
-            while ((entry = zip.getNextEntry()) != null) {
-                entryCount++;
-                if (entryCount > MAX_ZIP_ENTRIES) {
-                    throw new ProfileBundle.ValidationException(
-                            ERROR_TOO_MANY_ENTRIES,
-                            "Profile archive exceeds maximum entry limit of " + MAX_ZIP_ENTRIES);
-                }
-                final String name = validateZipEntryName(entry.getName());
+        try (StrictZipArchive archive =
+                StrictZipArchive.open(bytes, PROFILE_ARCHIVE_LIMITS, PROFILE_ARCHIVE_PATH_POLICY)) {
+            for (StrictZipArchive.Entry entry : archive.entries()) {
+                final String name = validateZipEntryName(entry.name());
                 if (!seenEntries.add(name)) {
                     throw new ProfileBundle.ValidationException(ERROR_MALFORMED, "Duplicate archive entry: " + name);
                 }
-                if (entry.isDirectory()) {
-                    zip.closeEntry();
+                if (entry.directory()) {
                     continue;
                 }
-                final long remaining = MAX_TOTAL_BYTES - totalUncompressed;
-                final byte[] entryBytes = readBounded(zip, remaining);
+                final byte[] entryBytes = archive.readBytes(entry);
                 totalUncompressed += entryBytes.length;
                 if (totalUncompressed > MAX_TOTAL_BYTES) {
                     throw new ProfileBundle.ValidationException(
@@ -525,8 +542,16 @@ public final class ProfileBundleService {
                     throw new ProfileBundle.ValidationException(
                             ERROR_PATH_TRAVERSAL, "Disallowed archive entry outside profile scope: " + name);
                 }
-                zip.closeEntry();
             }
+        } catch (ProfileBundle.ValidationException validation) {
+            throw validation;
+        } catch (ArchiveStructureException archiveError) {
+            throw translateArchiveException(archiveError);
+        } catch (IOException ioError) {
+            throw ioError;
+        } catch (Exception unexpected) {
+            throw new ProfileBundle.ValidationException(
+                    ERROR_MALFORMED, "Malformed profile archive: " + unexpected.getMessage(), unexpected);
         }
         if (manifestBytes == null) {
             throw new ProfileBundle.ValidationException(
@@ -537,6 +562,27 @@ public final class ProfileBundleService {
             throw new ProfileBundle.ValidationException(ERROR_MALFORMED, "Profile manifest must be a JSON object");
         }
         return parseManifestObject(object, pluginFiles, false);
+    }
+
+    private static ProfileBundle.ValidationException translateArchiveException(
+            final ArchiveStructureException archiveError) {
+        final String code = archiveError.code();
+        final String mapped =
+                switch (code) {
+                    case "ARCHIVE_ENTRY_LIMIT" -> ERROR_TOO_MANY_ENTRIES;
+                    case "PACKAGE_TOO_LARGE",
+                            "ARCHIVE_ENTRY_TOO_LARGE",
+                            "ARCHIVE_TOTAL_TOO_LARGE",
+                            "ARCHIVE_COMPRESSION_RATIO" -> ERROR_TOO_LARGE;
+                    case "ARCHIVE_PATH_UNSAFE" -> ERROR_PATH_TRAVERSAL;
+                    case "ARCHIVE_ENTRY_TYPE_UNSAFE" -> ERROR_SYMLINK;
+                    default -> ERROR_MALFORMED;
+                };
+        final String message =
+                archiveError.getMessage() != null && !archiveError.getMessage().isBlank()
+                        ? archiveError.getMessage()
+                        : "Invalid profile archive (" + code + ")";
+        return new ProfileBundle.ValidationException(mapped, message, archiveError);
     }
 
     private ProfileBundle parseManifestObject(
@@ -1138,22 +1184,6 @@ public final class ProfileBundleService {
                 pos++;
             }
         }
-    }
-
-    private static byte[] readBounded(final ZipInputStream zip, final long maxBytes) throws IOException {
-        final ByteArrayOutputStream out = new ByteArrayOutputStream();
-        final byte[] buffer = new byte[IO_BUFFER_SIZE];
-        long total = 0L;
-        int read;
-        while ((read = zip.read(buffer)) != -1) {
-            total += read;
-            if (total > maxBytes) {
-                throw new ProfileBundle.ValidationException(
-                        ERROR_TOO_LARGE, "Uncompressed archive content exceeds maximum size");
-            }
-            out.write(buffer, 0, read);
-        }
-        return out.toByteArray();
     }
 
     private static boolean isZipHeader(final byte[] bytes) {

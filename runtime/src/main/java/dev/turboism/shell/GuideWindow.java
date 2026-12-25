@@ -25,6 +25,8 @@ import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.ScrollPaneConstants;
 
 /**
  * The one-time product guide: a frameless card with three pages built on {@link FramelessCardWindow},
@@ -287,8 +289,46 @@ final class GuideWindow {
         final List<TurboismCardPageView.Link> links = page.links().stream()
                 .map(link -> new TurboismCardPageView.Link(i18n.text(link.labelKey()), link.url()))
                 .toList();
-        return TurboismCardPageView.interactive(
+        return createInteractiveCardPage(
                 i18n.text(page.titleKey()), i18n.text(page.introKey()), root, links, linkOpener);
+    }
+
+    /**
+     * Composes an interactive page inside a standard {@link TurboismCardPageView} without extending
+     * the public SDK surface: keeps the header and footer links from {@link TurboismCardPageView#plain}
+     * and places {@code interactiveContent} inside a dedicated vertical scroll pane.
+     */
+    private static TurboismCardPageView createInteractiveCardPage(
+            final String title,
+            final String intro,
+            final JPanel interactiveContent,
+            final List<TurboismCardPageView.Link> links,
+            final Consumer<String> linkOpener) {
+        final TurboismCardPageView pageView = TurboismCardPageView.plain(title, intro, List.of(), links, linkOpener);
+        if (pageView.getLayout() instanceof BorderLayout border) {
+            final Component center = border.getLayoutComponent(BorderLayout.CENTER);
+            if (center instanceof JScrollPane headerScroll) {
+                final Component header = headerScroll.getViewport().getView();
+                pageView.remove(headerScroll);
+                if (header != null) {
+                    pageView.add(header, BorderLayout.NORTH);
+                }
+            }
+        }
+        final JPanel bodyContainer = new JPanel(new BorderLayout());
+        bodyContainer.setOpaque(false);
+        bodyContainer.add(interactiveContent, BorderLayout.NORTH);
+
+        final JScrollPane scroll = new JScrollPane(bodyContainer);
+        scroll.setOpaque(false);
+        scroll.getViewport().setOpaque(false);
+        scroll.setBorder(BorderFactory.createEmptyBorder());
+        scroll.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+        scroll.setVerticalScrollBarPolicy(ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED);
+        scroll.getVerticalScrollBar().setUnitIncrement(24);
+        pageView.add(scroll, BorderLayout.CENTER);
+        pageView.revalidate();
+        return pageView;
     }
 
     private static String wrapBannerHtml(final String raw) {
