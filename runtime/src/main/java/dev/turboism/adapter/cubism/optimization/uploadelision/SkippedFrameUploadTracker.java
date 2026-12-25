@@ -10,7 +10,7 @@ import java.nio.IntBuffer;
 import java.nio.LongBuffer;
 import java.nio.ShortBuffer;
 import java.util.Map;
-import java.util.concurrent.atomic.LongAdder;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Pure decision core for the skipped-frame upload elision experiment, kept free
@@ -98,7 +98,6 @@ final class SkippedFrameUploadTracker {
     private Thread observedThread;
     private boolean clearedForRun = true;
     private volatile boolean hasUploadedPending;
-    private final LongAdder fastGatePasses = new LongAdder();
     private float[] floatCompareScratch;
     private double[] doubleCompareScratch;
     private long calls,
@@ -118,6 +117,7 @@ final class SkippedFrameUploadTracker {
     private final long[] kindElided = new long[Kind.values().length];
     private final long[] kindPassed = new long[Kind.values().length];
     private final long[] passReasons = new long[PassReason.values().length];
+    private final AtomicLong fastGatePasses = new AtomicLong();
     private long compares, compareNanos, contentElided, snapshotBytes, snapshotBytesPeak;
 
     private static final class Entry {
@@ -266,6 +266,29 @@ final class SkippedFrameUploadTracker {
         }
     }
 
+    /** Returns true when the last consult recorded an unconfirmed baseline candidate. */
+    boolean hasPendingCandidate() {
+        return candidate != null;
+    }
+
+    /** Returns true when at least one uploaded entry is awaiting a real GL error check. */
+    boolean hasUploadedPending() {
+        return hasUploadedPending;
+    }
+
+    /** Clears once on transition from a skipped run to an active/disarmed frame. */
+    void markNonSkippedClear() {
+        if (!clearedForRun) {
+            clearedForRun = true;
+            clearAll(ClearKind.NON_SKIPPED);
+        }
+    }
+
+    /** Lock-free accounting for bridge-level gate short-circuits on active/disarmed frames. */
+    void recordFastGatePass() {
+        fastGatePasses.incrementAndGet();
+    }
+
     /** Normal native return only stages a candidate; it does not prove GL success. */
     void uploadReturned(final Object gl) {
         final Entry pending = candidate;
@@ -296,29 +319,6 @@ final class SkippedFrameUploadTracker {
             }
         }
         hasUploadedPending = false;
-    }
-
-    /** Returns {@code true} only when the most recent {@link #consider} recorded a candidate. */
-    boolean hasCandidate() {
-        return candidate != null;
-    }
-
-    /** Returns {@code true} when at least one uploaded entry is awaiting a real GL error check. */
-    boolean hasUploadedPending() {
-        return hasUploadedPending;
-    }
-
-    /** Clears once on the transition from skipped frames to an active/disarmed run. */
-    void clearForNonSkipped() {
-        if (!clearedForRun) {
-            clearedForRun = true;
-            clearAll(ClearKind.NON_SKIPPED);
-        }
-    }
-
-    /** Lock-free accounting for bridge-level active-frame or disarmed-gate short-circuit passes. */
-    void recordGatePass() {
-        fastGatePasses.increment();
     }
 
     /** External clear notification (buffer lifecycle or upload exception). */
@@ -630,7 +630,10 @@ final class SkippedFrameUploadTracker {
         clears++;
         switch (kind) {
             case CONTEXT -> contextClears++;
-            case NON_SKIPPED -> nonSkippedClears++;
+            case NON_SKIPPED -> {
+                clearedForRun = true;
+                nonSkippedClears++;
+            }
             case LIFECYCLE -> lifecycleClears++;
             case EXCEPTION -> exceptionClears++;
             case THREAD -> threadClears++;
@@ -639,11 +642,11 @@ final class SkippedFrameUploadTracker {
 
     /** Work counts only; no interaction benefit is inferred from them. */
     Map<String, Long> snapshot(final boolean armed) {
-        final long gateFast = fastGatePasses.sum();
+        final long fastGate = fastGatePasses.get();
         final Map<String, Long> result = new java.util.LinkedHashMap<>();
-        result.put("calls", calls + gateFast);
+        result.put("calls", calls + fastGate);
         result.put("elided", elided);
-        result.put("passed", passed + gateFast);
+        result.put("passed", passed + fastGate);
         result.put("clears", clears);
         result.put("contextClears", contextClears);
         result.put("nonSkippedClears", nonSkippedClears);
@@ -664,7 +667,7 @@ final class SkippedFrameUploadTracker {
         result.put("indexCalls", kindCalls[Kind.INDEX.ordinal()]);
         result.put("indexElided", kindElided[Kind.INDEX.ordinal()]);
         result.put("indexPassed", kindPassed[Kind.INDEX.ordinal()]);
-        result.put("passGate", passReasons[PassReason.GATE.ordinal()] + gateFast);
+        result.put("passGate", passReasons[PassReason.GATE.ordinal()] + fastGate);
         result.put("passNoBaseline", passReasons[PassReason.NO_BASELINE.ordinal()]);
         result.put("passSize", passReasons[PassReason.SIZE.ordinal()]);
         result.put("passBuffer", passReasons[PassReason.BUFFER.ordinal()]);
