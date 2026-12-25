@@ -1,7 +1,7 @@
 {
   "format": "turboism.host-table/v2",
   "schemaVersion": 2,
-  "default": [ "com/live2d/cubism/doc/animation/io/IMotion3Exportable", "com/live2d/cubism/doc/animation/io/s", "com/live2d/cubism/doc/animation/io/s$a", "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/b/a" ],
+  "default": [ "com/live2d/cubism/doc/animation/io/IMotion3Exportable", "com/live2d/cubism/doc/animation/io/s", "com/live2d/cubism/doc/animation/io/s$a", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.b.a" ],
   "overrides": {
     "5.0.00..5.2.03": [ "com/live2d/cubism/doc/animation/io/IMotion3Exportable", "com/live2d/cubism/doc/animation/io/r", "com/live2d/cubism/doc/animation/io/r$a" ],
     "5.3.00..5.3.03": [ "com/live2d/cubism/doc/animation/io/IMotion3Exportable", "com/live2d/cubism/doc/animation/io/s", "com/live2d/cubism/doc/animation/io/s$a" ]

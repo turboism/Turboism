@@ -8492,7 +8492,7 @@
             "EXPORT_ANIMATED_GIF": {
               "annotation": "EditorFileCommand",
               "has_default": false,
-              "order": 17
+              "order": 16
             },
             "EXPORT_AS_TEMPLATE": {
               "annotation": "EditorFileCommand",
@@ -8512,22 +8512,22 @@
             "EXPORT_PHYSICS_SETTINGS": {
               "annotation": "EditorFileCommand",
               "has_default": false,
-              "order": 11
+              "order": 10
             },
             "EXPORT_PNG_SEQUENCE": {
               "annotation": "EditorFileCommand",
               "has_default": false,
-              "order": 18
+              "order": 17
             },
             "EXPORT_VIDEO": {
               "annotation": "EditorFileCommand",
               "has_default": false,
-              "order": 16
+              "order": 15
             },
             "IMPORT_MOTION": {
               "annotation": "EditorFileCommand",
               "has_default": false,
-              "order": 10
+              "order": 18
             },
             "IMPORT_SCENE_FROM_ANIMATION": {
               "annotation": "EditorFileCommand",
@@ -8537,7 +8537,7 @@
             "MODELING_TEMPLATE": {
               "annotation": "EditorFileCommand",
               "has_default": false,
-              "order": 12
+              "order": 11
             },
             "OPEN": {
               "annotation": "EditorFileCommand",
@@ -8547,17 +8547,17 @@
             "REIMPORT_PSD": {
               "annotation": "EditorFileCommand",
               "has_default": false,
-              "order": 15
+              "order": 14
             },
             "REPLACE_MODEL": {
               "annotation": "EditorFileCommand",
               "has_default": false,
-              "order": 13
+              "order": 12
             },
             "REPLACE_MODEL_RESOURCE": {
               "annotation": "EditorFileCommand",
               "has_default": false,
-              "order": 14
+              "order": 13
             },
             "SAVE_AS": {
               "annotation": "EditorFileCommand",

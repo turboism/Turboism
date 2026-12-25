@@ -68,6 +68,12 @@
     "cubism.doc.modeling.ui.viewer.c": {
       "default": "com/live2d/cubism/doc/modeling/ui/viewer/c"
     },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.b.a": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/b/a",
+      "overrides": {
+        "5.0.00..5.3.03": null
+      }
+    },
     "cubism.view.context.J": {
       "default": "com/live2d/cubism/view/context/J"
     },

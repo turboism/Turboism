@@ -43,12 +43,6 @@ public enum EditorFileCommand {
     EXPORT_EMBEDDED_MODEL(UserFileMode.WRITE, ReviewedVersions.since("5.0.00")),
     /** Export motion option. */
     EXPORT_MOTION(UserFileMode.WRITE, ReviewedVersions.since("5.0.00")),
-    /**
-     * Imports a {@code .motion3.json} or legacy Cubism 2.x {@code .mtn} motion file into a target
-     * Live2D model track inside the active animation scene without modal dialogs.
-     */
-    // Record scope: native .motion3.json importer selectors are pinned on every reviewed release.
-    IMPORT_MOTION(UserFileMode.READ, ReviewedVersions.since("5.0.00")),
     /** Export physics settings option. */
     EXPORT_PHYSICS_SETTINGS(UserFileMode.WRITE, ReviewedVersions.since("5.0.00")),
     /** Modeling template option. */
@@ -69,7 +63,13 @@ public enum EditorFileCommand {
     /** Export the active animation scene as an animated GIF file. */
     EXPORT_ANIMATED_GIF(UserFileMode.WRITE, ReviewedVersions.since("5.0.00")),
     /** Export the active animation scene as a PNG image sequence. */
-    EXPORT_PNG_SEQUENCE(UserFileMode.WRITE, ReviewedVersions.since("5.0.00"));
+    EXPORT_PNG_SEQUENCE(UserFileMode.WRITE, ReviewedVersions.since("5.0.00")),
+    /**
+     * Imports a {@code .motion3.json} or legacy Cubism 2.x {@code .mtn} motion file into a target
+     * Live2D model track inside the active animation scene without modal dialogs.
+     */
+    // Record scope: native .motion3.json importer selectors are pinned on every reviewed release.
+    IMPORT_MOTION(UserFileMode.READ, ReviewedVersions.since("5.0.00"));
 
     private final UserFileMode mode;
     private final Set<String> supportedVersions;
