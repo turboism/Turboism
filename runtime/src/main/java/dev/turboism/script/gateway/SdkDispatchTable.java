@@ -31,6 +31,19 @@ public interface SdkDispatchTable {
     boolean requiresUiThread(int methodId);
 
     /**
+     * Returns whether {@code methodId} must not execute on the host UI / Swing EDT thread.
+     *
+     * <p>Implementations must fail closed and return {@code false} for negative, out-of-bounds, or
+     * unmapped method identifiers.</p>
+     *
+     * @param methodId build-time assigned method identifier
+     * @return {@code true} when execution is forbidden on the Swing EDT and must run off-EDT
+     */
+    default boolean forbidsUiThread(final int methodId) {
+        return false;
+    }
+
+    /**
      * Returns whether {@code methodId} is classified as a read-only SDK operation at build time.
      *
      * <p>Implementations must fail closed and return {@code false} for negative, out-of-bounds, or

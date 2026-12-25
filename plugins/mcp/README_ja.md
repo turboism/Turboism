@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.30
+version: 0.68.32
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 詳細 | 値 |
 |---|---|
-| バージョン | `0.68.30` |
+| バージョン | `0.68.32` |
 | プラグイン ID | `dev.turboism.plugin.mcp` |
 | 公開カタログ | 136 ツール · 23 リソース · 2 テンプレート · 11 プロンプト |
 | Cubism が必要 | はい |
@@ -365,6 +365,14 @@ url = "http://127.0.0.1:43123/mcp"
 | リソースが権限拒否を返す | プラグインディスクリプターの許可と、上記で指定した特定のランタイム権限を確認します。 |
 
 ## 変更履歴
+
+### 0.68.32
+
+- SDK プラグイン利用者ガードが MCP の `AutoFace` 利用を認識できるよう、`McpAutoFaceDomain` で `AutoFace` 型バインディングを明示しました。
+
+### 0.68.31
+
+- BlendShape、Parameter Interpolation、Rotate3D、AutoYure、AutoFace、Parameter Controller の各 MCP ドメインで共通プリミティブと Wave 1 ネイティブ拡張ツール基盤を統合し、`McpParameterInterpolationDomain` のモデル未選択および上限超過エラーを `NO_ACTIVE_MODEL` / `BUDGET_EXCEEDED` に統一しました。
 
 ### 0.68.30
 

@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.WeakHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BiConsumer;
 import java.util.function.BiPredicate;
 import java.util.function.Consumer;
@@ -71,6 +72,7 @@ public final class SkippedFrameUploadElisionBridge implements AutoCloseable {
     private static final int MAX_KNOWN_SHARED_CONTEXTS = 16;
     private static final long NO_CONTEXT_HANDLE = 0L;
     private static final WeakReference<Object> NO_REF = new WeakReference<>(null);
+    private static final WeakReference<Thread> NO_THREAD_REF = new WeakReference<>(null);
     private static final MethodType BUFFER_GET_TYPE = MethodType.methodType(Buffer.class, Object.class);
     private static final MethodType PAYLOAD_SIZE_TYPE = MethodType.methodType(long.class, Object.class, Buffer.class);
 
@@ -105,9 +107,13 @@ public final class SkippedFrameUploadElisionBridge implements AutoCloseable {
     private final MethodHandle glContext, currentContext, contextCreated, contextShared, contextHandle;
     private final Object lifecycleLock = new Object();
     private final Object trackerLock = new Object();
-    private WeakReference<Object> observedGl = NO_REF, observedContext = NO_REF;
-    private long observedHandle;
+    private volatile WeakReference<Object> observedGl = NO_REF, observedContext = NO_REF;
+    private volatile long observedHandle;
     private volatile boolean hasObservedLifecycle;
+    private volatile long validatedEpoch;
+    private volatile WeakReference<Thread> validatedThread = NO_THREAD_REF;
+    private volatile boolean inSkippedRun;
+    private volatile boolean pendingCandidate;
     private WeakReference<Object> knownSharedContext;
     private long knownSharedHandle;
     private WeakHashMap<Object, Long> knownSharedContexts;
@@ -128,6 +134,8 @@ public final class SkippedFrameUploadElisionBridge implements AutoCloseable {
      * once. A missing slot is re-resolved until the publisher appears.
      */
     private volatile AtomicBoolean skippedFrameSlot;
+
+    private volatile AtomicLong skippedFrameEpochSlot;
 
     private Properties installedProperties;
 
@@ -209,16 +217,34 @@ public final class SkippedFrameUploadElisionBridge implements AutoCloseable {
 
     private void lifecycleNotifyLocked() {
         tracker.clearedExternally(ClearKind.LIFECYCLE);
+        clearObservedContextLocked();
+    }
+
+    private void clearObservedContextLocked() {
         observedGl = NO_REF;
         observedContext = NO_REF;
         observedHandle = NO_CONTEXT_HANDLE;
         hasObservedLifecycle = false;
+        clearValidatedContextLocked();
+        pendingCandidate = false;
+        inSkippedRun = false;
         knownSharedContext = null;
         knownSharedHandle = NO_CONTEXT_HANDLE;
     }
 
+    private void clearValidatedContextLocked() {
+        validatedEpoch = 0L;
+        validatedThread = NO_THREAD_REF;
+    }
+
+    private void observerFailedLocked() {
+        pendingCandidate = false;
+        clearValidatedContextLocked();
+        tracker.observerFailed();
+    }
+
     private void clearObservedLifecycleIfActive() {
-        if (!hasObservedLifecycle) {
+        if (!hasObservedLifecycle && validatedEpoch == 0L && !pendingCandidate) {
             return;
         }
         synchronized (trackerLock) {
@@ -230,7 +256,9 @@ public final class SkippedFrameUploadElisionBridge implements AutoCloseable {
         if (hasObservedLifecycle
                 || observedGl != NO_REF
                 || observedContext != NO_REF
-                || observedHandle != NO_CONTEXT_HANDLE) {
+                || observedHandle != NO_CONTEXT_HANDLE
+                || validatedEpoch != 0L
+                || pendingCandidate) {
             lifecycleNotifyLocked();
         }
     }
@@ -315,28 +343,72 @@ public final class SkippedFrameUploadElisionBridge implements AutoCloseable {
         return true;
     }
 
+    private boolean confirmValidContextLocked(
+            final Object gl, final Object context, final long handle, final long epoch, final Thread currentThread)
+            throws Throwable {
+        if (!confirmValidContextLocked(gl, context, handle)) {
+            return false;
+        }
+        if (epoch != 0L) {
+            if (validatedThread.get() != currentThread) {
+                validatedThread = new WeakReference<>(currentThread);
+            }
+            validatedEpoch = epoch;
+        } else {
+            clearValidatedContextLocked();
+        }
+        return true;
+    }
+
+    private boolean hasValidatedEpochMatch(final Object gl, final long epoch, final Thread currentThread) {
+        return epoch != 0L
+                && epoch == validatedEpoch
+                && observedHandle != NO_CONTEXT_HANDLE
+                && observedGl.get() == gl
+                && observedContext.get() != null
+                && validatedThread.get() == currentThread;
+    }
+
     private void uploadReturned() {
         if (!active.get()) {
+            pendingCandidate = false;
             clearObservedLifecycleIfActive();
             return;
         }
+        if (!pendingCandidate) {
+            return;
+        }
         final Object gl;
+        final long epoch = skippedFrameEpoch();
+        final Thread currentThread = Thread.currentThread();
         synchronized (trackerLock) {
+            if (!active.get() || !pendingCandidate) {
+                return;
+            }
             gl = observedGl.get();
             if (gl == null) {
                 clearObservedLifecycleLocked();
+                return;
+            }
+            if (hasValidatedEpochMatch(gl, epoch, currentThread)) {
+                pendingCandidate = false;
+                tracker.uploadReturned(gl);
                 return;
             }
         }
         try {
             final Object context = queryActiveContext(gl);
             if (context == null) {
+                pendingCandidate = false;
                 clearObservedLifecycleIfActive();
                 return;
             }
             final long handle = (long) contextHandle.invokeExact(context);
             synchronized (trackerLock) {
-                if (active.get() && observedGl.get() == gl && confirmValidContextLocked(gl, context, handle)) {
+                pendingCandidate = false;
+                if (active.get()
+                        && observedGl.get() == gl
+                        && confirmValidContextLocked(gl, context, handle, epoch, currentThread)) {
                     tracker.uploadReturned(gl);
                 } else {
                     clearObservedLifecycleLocked();
@@ -345,7 +417,7 @@ public final class SkippedFrameUploadElisionBridge implements AutoCloseable {
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             synchronized (trackerLock) {
-                tracker.observerFailed();
+                observerFailedLocked();
             }
         }
     }
@@ -358,10 +430,11 @@ public final class SkippedFrameUploadElisionBridge implements AutoCloseable {
             if (error != 0) {
                 synchronized (trackerLock) {
                     tracker.checkedError(gl, error);
+                    clearObservedContextLocked();
                 }
                 return;
             }
-            if (!active.get()) {
+            if (!active.get() || !hasObservedLifecycle) {
                 return;
             }
             final Object context = queryActiveContext(gl);
@@ -378,7 +451,7 @@ public final class SkippedFrameUploadElisionBridge implements AutoCloseable {
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             synchronized (trackerLock) {
-                tracker.observerFailed();
+                observerFailedLocked();
             }
         }
     }
@@ -386,6 +459,7 @@ public final class SkippedFrameUploadElisionBridge implements AutoCloseable {
     private void exceptionNotify() {
         synchronized (trackerLock) {
             tracker.clearedExternally(ClearKind.EXCEPTION);
+            clearObservedContextLocked();
         }
     }
 
@@ -446,15 +520,63 @@ public final class SkippedFrameUploadElisionBridge implements AutoCloseable {
         }
     }
 
+    private long skippedFrameEpoch() {
+        try {
+            final AtomicLong counter = skippedFrameEpochSlot;
+            if (counter != null) return counter.get();
+            final Object slot = System.getProperties().get(ModelUpdateSkipBridge.SKIPPED_FRAME_EPOCH_PROPERTY);
+            if (!(slot instanceof AtomicLong published)) return 0L;
+            skippedFrameEpochSlot = published;
+            return published.get();
+        } catch (Throwable denied) {
+            FatalErrors.rethrowIfFatal(denied);
+            return 0L;
+        }
+    }
+
+    private void handleGatePass() {
+        if (inSkippedRun) {
+            synchronized (trackerLock) {
+                if (inSkippedRun) {
+                    inSkippedRun = false;
+                    pendingCandidate = false;
+                    clearValidatedContextLocked();
+                    tracker.markNonSkippedClear();
+                }
+            }
+        }
+        tracker.recordFastGatePass();
+    }
+
     /**
      * Consulted before each guarded {@code glBufferData}/{@code glBufferSubData}
-     * site: extracts the reviewed upload signature {@code (gl, name, byteSize,
-     * buffer, position, limit)} and defers the decision to
-     * {@link SkippedFrameUploadTracker#consider}.
+     * site: short-circuits active/disarmed frames before GLContext or wrapper
+     * reflection, caches validated GLContext state per skipped-frame epoch, and
+     * delegates skipped-frame decisions to {@link SkippedFrameUploadTracker#consider}.
      */
     private boolean test(final Object wrapper, final Object gl) {
         if (!active.get()) return false;
+        if (!armed || !frameSkipped()) {
+            handleGatePass();
+            return false;
+        }
         try {
+            if (gl == null) {
+                clearObservedLifecycleIfActive();
+                return false;
+            }
+            final long epoch = skippedFrameEpoch();
+            final Thread currentThread = Thread.currentThread();
+            if (hasValidatedEpochMatch(gl, epoch, currentThread)) {
+                synchronized (trackerLock) {
+                    if (!active.get()) {
+                        return false;
+                    }
+                    if (hasValidatedEpochMatch(gl, epoch, currentThread)) {
+                        return considerLocked(wrapper, gl);
+                    }
+                }
+            }
             final Object context = queryActiveContext(gl);
             if (context == null) {
                 clearObservedLifecycleIfActive();
@@ -462,37 +584,57 @@ public final class SkippedFrameUploadElisionBridge implements AutoCloseable {
             }
             final long handle = (long) contextHandle.invokeExact(context);
             synchronized (trackerLock) {
-                if (!active.get() || !confirmValidContextLocked(gl, context, handle)) {
+                if (!active.get() || !confirmValidContextLocked(gl, context, handle, epoch, currentThread)) {
                     return false;
                 }
-                final WrapperMetadata metadata = WRAPPER_METADATA.get(wrapper.getClass());
-                if (metadata == null) {
-                    tracker.observerFailed();
-                    return false;
-                }
-                final IntBuffer names = (IntBuffer) nameHandle.invokeExact(wrapper);
-                final Buffer buffer = (Buffer) metadata.bufferHandle().invokeExact(wrapper);
-                if (names == null || names.capacity() < 1 || buffer == null) {
-                    tracker.observerFailed();
-                    return false;
-                }
-                final int name = names.get(0);
-                final long size = (long) sizeHandle.invokeExact(buffer);
-                final int position = buffer.position(), limit = buffer.limit();
-                if (name <= 0 || size <= 0L || size > Integer.MAX_VALUE * 4L || position < 0 || limit < position) {
-                    tracker.observerFailed();
-                    return false;
-                }
-                return tracker.consider(
-                        gl, name, size, buffer, position, limit, frameSkipped(), armed, metadata.kind());
+                return considerLocked(wrapper, gl);
             }
         } catch (Throwable observerFailure) {
             FatalErrors.rethrowIfFatal(observerFailure);
             synchronized (trackerLock) {
-                tracker.observerFailed();
+                observerFailedLocked();
             }
             return false;
         }
+    }
+
+    private boolean considerLocked(final Object wrapper, final Object gl) throws Throwable {
+        if (!armed || !frameSkipped()) {
+            if (inSkippedRun) {
+                inSkippedRun = false;
+                pendingCandidate = false;
+                clearValidatedContextLocked();
+                tracker.markNonSkippedClear();
+            }
+            tracker.recordFastGatePass();
+            return false;
+        }
+        if (wrapper == null) {
+            observerFailedLocked();
+            return false;
+        }
+        final WrapperMetadata metadata = WRAPPER_METADATA.get(wrapper.getClass());
+        if (metadata == null) {
+            observerFailedLocked();
+            return false;
+        }
+        final IntBuffer names = (IntBuffer) nameHandle.invokeExact(wrapper);
+        final Buffer buffer = (Buffer) metadata.bufferHandle().invokeExact(wrapper);
+        if (names == null || names.capacity() < 1 || buffer == null) {
+            observerFailedLocked();
+            return false;
+        }
+        final int name = names.get(0);
+        final long size = (long) sizeHandle.invokeExact(buffer);
+        final int position = buffer.position(), limit = buffer.limit();
+        if (name <= 0 || size <= 0L || size > Integer.MAX_VALUE * 4L || position < 0 || limit < position) {
+            observerFailedLocked();
+            return false;
+        }
+        inSkippedRun = true;
+        final boolean elided = tracker.consider(gl, name, size, buffer, position, limit, true, true, metadata.kind());
+        pendingCandidate = tracker.hasPendingCandidate();
+        return elided;
     }
 
     /** Clears owned slots; outstanding consults fall back to the native path. */
@@ -502,6 +644,7 @@ public final class SkippedFrameUploadElisionBridge implements AutoCloseable {
             active.set(false);
             armed = false;
             skippedFrameSlot = null;
+            skippedFrameEpochSlot = null;
             final Properties properties = installedProperties;
             installedProperties = null;
             if (properties != null) {
