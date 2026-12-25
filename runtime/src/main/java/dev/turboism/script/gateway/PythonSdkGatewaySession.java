@@ -2393,14 +2393,17 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
     }
 
     /**
-     * Dispatches a kernel-registered {@code @subscribe_event} callback to Python synchronously
-     * so both {@code Before}/{@code CancellableEvent} mutations and subscriber failures propagate
-     * through {@code RuntimeEventBroker}.
+     * Dispatches a kernel-registered {@code @subscribe_event} callback to Python using the same
+     * {@link RuntimeEventContractCatalog#isSynchronousEventType(Class)} routing contract as proxy
+     * callbacks: mutable transform {@code Before} events and {@link dev.turboism.sdk.event.CancellableEvent}
+     * subtypes run synchronously so mutations, cancellations, and failures propagate through
+     * {@code RuntimeEventBroker}, while all read-only observation and asynchronous events are sent
+     * as one-way asynchronous callbacks with slow-delivery telemetry metadata.
      *
      * @param callbackId Python-registered callback identifier for the subscriber
      * @param canonicalSignature canonical diagnostic signature of the subscriber
      * @param event delivered {@link EventBus.TurboismEvent} instance
-     * @throws Exception if encoding, synchronous dispatch, or the Python subscriber fails
+     * @throws Exception if encoding, synchronous dispatch, or a synchronous Python subscriber fails
      */
     public void invokeEventSubscriberCallback(
             final int callbackId, final String canonicalSignature, final EventBus.TurboismEvent event)
@@ -2411,7 +2414,7 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                 : "EventSubscriber#" + callbackId;
         final Object[] rawArgs = new Object[] {event};
         final List<Object> encodedArgs = encodeArgs(rawArgs);
-        dispatchSyncCallback(label, callbackId, "accept", rawArgs, encodedArgs);
+        dispatchVoidCallback(label, callbackId, "accept", null, rawArgs, encodedArgs, false);
     }
 
     private static Map<String, Integer> parseCallbackMethodMap(final Map<?, ?> rawMethodMap) {
@@ -2502,24 +2505,50 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         final List<Object> encodedArgs = withCapabilityScope(callbackScope, () -> encodeArgs(methodArgs));
         final Class<?> returnType = method.getReturnType();
         final boolean isVoid = returnType == void.class || returnType == Void.class;
-        if (isVoid && !syncMarked && !isSynchronousVoidInvocation(method, methodArgs)) {
-            final String eventTypeName = extractEventTypeName(methodArgs);
-            if (eventTypeName != null && pluginEventBus != null) {
-                callbackSender.sendAsyncCallback(
-                        callbackId,
-                        methodName,
-                        rootContextHandleId,
-                        encodedArgs,
-                        eventTypeName,
-                        pluginEventBus.slowDeliveryThreshold().toNanos());
-            } else {
-                callbackSender.sendAsyncCallback(callbackId, methodName, rootContextHandleId, encodedArgs);
-            }
+        if (isVoid) {
+            dispatchVoidCallback(
+                    interfaceDescriptor.rawType().getSimpleName() + "#" + method.getName(),
+                    callbackId,
+                    methodName,
+                    method,
+                    methodArgs,
+                    encodedArgs,
+                    syncMarked);
             return null;
         }
         final Object wireResult = dispatchSyncCallback(
                 interfaceDescriptor.rawType(), method, callbackId, methodName, methodArgs, encodedArgs);
-        return isVoid ? null : fromWire(wireResult, CallbackReturnTypeResolver.resolve(interfaceDescriptor, method));
+        return fromWire(wireResult, CallbackReturnTypeResolver.resolve(interfaceDescriptor, method));
+    }
+
+    private void dispatchVoidCallback(
+            final String callbackLabel,
+            final int callbackId,
+            final String methodName,
+            final Method method,
+            final Object[] rawArgs,
+            final List<Object> encodedArgs,
+            final boolean syncMarked) {
+        if (!syncMarked && !isSynchronousVoidInvocation(method, rawArgs)) {
+            sendAsyncCallbackWithTelemetry(callbackId, methodName, encodedArgs, extractEventTypeName(rawArgs));
+            return;
+        }
+        dispatchSyncCallback(callbackLabel, callbackId, methodName, rawArgs, encodedArgs);
+    }
+
+    private void sendAsyncCallbackWithTelemetry(
+            final int callbackId, final String methodName, final List<Object> encodedArgs, final String eventTypeName) {
+        if (eventTypeName != null && pluginEventBus != null) {
+            callbackSender.sendAsyncCallback(
+                    callbackId,
+                    methodName,
+                    rootContextHandleId,
+                    encodedArgs,
+                    eventTypeName,
+                    pluginEventBus.slowDeliveryThreshold().toNanos());
+        } else {
+            callbackSender.sendAsyncCallback(callbackId, methodName, rootContextHandleId, encodedArgs);
+        }
     }
 
     private Object dispatchSyncCallback(
@@ -2604,9 +2633,11 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
     }
 
     private static boolean isSynchronousVoidInvocation(final Method method, final Object[] methodArgs) {
-        for (Class<?> paramType : method.getParameterTypes()) {
-            if (RuntimeEventContractCatalog.isSynchronousEventType(paramType)) {
-                return true;
+        if (method != null) {
+            for (Class<?> paramType : method.getParameterTypes()) {
+                if (RuntimeEventContractCatalog.isSynchronousEventType(paramType)) {
+                    return true;
+                }
             }
         }
         if (methodArgs != null) {

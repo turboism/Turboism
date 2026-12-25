@@ -11,6 +11,7 @@ import dev.turboism.core.runtime.work.PluginWorkExecutorRegistry;
 import dev.turboism.failure.RuntimeFailure;
 import dev.turboism.failure.RuntimeFailureCollector;
 import dev.turboism.script.host.PythonHostConfiguration;
+import dev.turboism.sdk.config.PluginConfigChangedEvent;
 import dev.turboism.sdk.cubism.event.SelectionChangedEvent;
 import dev.turboism.sdk.cubism.service.query.SelectionSummary;
 import dev.turboism.sdk.event.PluginCustomEvent;
@@ -343,17 +344,17 @@ final class PythonEventSubscriptionPipelineIntegrationTest {
                   "category": "tools",
                   "permissions": [
                     {"id": "turboism.event.subscribe", "scope": "application", "reason": "Subscribe to events"},
-                    {"id": "turboism.cubism.selection.observe", "scope": "application", "reason": "Observe selection"}
+                    {"id": "turboism.config.plugin.write", "scope": "application", "reason": "Intercept config changes"}
                   ],
                   "environment": {"requiresCubism": false, "ui": "none"}
                 }
                 """, StandardCharsets.UTF_8);
         Files.writeString(pluginDir.resolve("main.py"), """
                 from turboism import subscribe_event
-                from turboism.cubism.event import SelectionChangedEvent
+                from turboism.config import PluginConfigChangedEvent
 
-                @subscribe_event(SelectionChangedEvent, failure_boundary="py.selection.boundary")
-                def on_selection(event):
+                @subscribe_event(PluginConfigChangedEvent.Before, failure_boundary="py.config.boundary")
+                def on_config_before(event):
                     raise RuntimeError("intentional python subscriber boom")
 
                 def init(ctx):
@@ -368,7 +369,10 @@ final class PythonEventSubscriptionPipelineIntegrationTest {
                     () -> "Failing subscriber plugin must load cleanly, failures=" + report.failures());
 
             runtime.eventBroker()
-                    .publishRuntime(new SelectionChangedEvent(SelectionSummary.empty(), SelectionSummary.empty()));
+                    .publishRuntimeCancellable(
+                            PluginConfigChangedEvent.Before.class,
+                            () -> new PluginConfigChangedEvent.Before(
+                                    "dev.example.py.failingsub", "config.json", Optional.empty()));
 
             Await.condition(
                     "Python subscriber failure recorded in RuntimeFailureCollector",
@@ -379,7 +383,7 @@ final class PythonEventSubscriptionPipelineIntegrationTest {
                     failureCollector.snapshot().eventFailures();
             assertEquals(1, eventFailures.size());
             assertEquals("dev.example.py.failingsub", eventFailures.get(0).pluginId());
-            assertEquals("py.selection.boundary", eventFailures.get(0).operationId());
+            assertEquals("py.config.boundary", eventFailures.get(0).operationId());
         }
     }
 
