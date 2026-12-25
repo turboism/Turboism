@@ -446,6 +446,58 @@ final class RecentPreviewControllerTest {
     }
 
     @Test
+    void preloadPopulatesLastCapturedModifiedSoDeduplicatedCaptureSkipsUnchangedFiles() {
+        final List<RecentFileSummary> files = new ArrayList<>(List.of(new RecentFileSummary(
+                new RecentFileId("recent-1"),
+                "model.cmo3",
+                Optional.of(Instant.parse("2026-08-05T12:00:00Z")),
+                Optional.empty())));
+        final RecordingCapture captures = new RecordingCapture();
+        final RecordingCache cache = new RecordingCache();
+        cache.png = png();
+        final RecentPreviewController controller =
+                new RecentPreviewController(() -> List.copyOf(files), captures, cache);
+
+        controller.enable();
+        controller.preload().toCompletableFuture().join();
+
+        assertEquals(
+                PreviewCacheWriteResult.DISABLED,
+                controller
+                        .capture(files.get(0).id(), true)
+                        .toCompletableFuture()
+                        .join(),
+                "preloaded cache entry with matching lastModified must skip capture");
+        assertEquals(0, captures.calls);
+
+        // Changing lastModified triggers a fresh capture even with dedupe=true.
+        files.set(
+                0,
+                new RecentFileSummary(
+                        new RecentFileId("recent-1"),
+                        "model.cmo3",
+                        Optional.of(Instant.parse("2026-08-05T13:00:00Z")),
+                        Optional.empty()));
+        controller.refresh().toCompletableFuture().join();
+        assertEquals(
+                PreviewCacheWriteResult.STORED,
+                controller
+                        .capture(files.get(0).id(), true)
+                        .toCompletableFuture()
+                        .join());
+        assertEquals(1, captures.calls);
+
+        // Forced capture (dedupe=false) still refreshes when explicitly requested.
+        assertEquals(
+                PreviewCacheWriteResult.STORED,
+                controller
+                        .capture(files.get(0).id(), false)
+                        .toCompletableFuture()
+                        .join());
+        assertEquals(2, captures.calls);
+    }
+
+    @Test
     void refreshPrunesImagesAndDedupeMarksForIdsThatLeftTheRecentList() {
         final RecentFileSummary first = new RecentFileSummary(new RecentFileId("recent-1"), "a.cmo3");
         final RecentFileSummary second = new RecentFileSummary(new RecentFileId("recent-2"), "b.cmo3");

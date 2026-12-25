@@ -355,7 +355,7 @@ JAVADOC_RUNTIME_CONSTRUCTOR_BACKLOG_BY_SUBDOMAIN: dict[str, int] = {
     "kernel": 11,
     "runtime": 1,
     "script": 0,
-    "other": 78,
+    "other": 77,
 }
 JAVADOC_RUNTIME_MEMBER_BACKLOG_BY_SUBDOMAIN: dict[str, int] = {
     "adapter": 410,
@@ -383,7 +383,7 @@ JAVADOC_RUNTIME_TAG_BACKLOG_BY_SUBDOMAIN: dict[str, int] = {
     "kernel": 88,
     "runtime": 19,
     "script": 0,
-    "other": 102,
+    "other": 99,
 }
 
 JAVADOC_CONSTRUCTOR_BACKLOG_BY_MODULE: dict[str, int] = {

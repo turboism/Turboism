@@ -5,6 +5,7 @@ import dev.turboism.plugin.recentpreview.cache.PreviewCacheWriteResult;
 import dev.turboism.sdk.cubism.CubismPlugin;
 import dev.turboism.sdk.cubism.ProjectContentSnapshot;
 import dev.turboism.sdk.cubism.ProjectFileOperation;
+import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
 import dev.turboism.sdk.cubism.recentfile.RecentFileId;
 import dev.turboism.sdk.cubism.recentfile.RecentFileService;
@@ -29,6 +30,7 @@ import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
 import java.awt.event.WindowEvent;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -74,12 +76,17 @@ public final class RecentPreviewPlugin implements CubismPlugin {
             AWTEvent.MOUSE_EVENT_MASK | AWTEvent.KEY_EVENT_MASK | AWTEvent.WINDOW_FOCUS_EVENT_MASK;
     private final AWTEventListener editingInput = this::onEditingInput;
     private final Set<Integer> pressedKeys = ConcurrentHashMap.newKeySet();
+    private final Map<RecentFileId, Long> dirtyFileEpochs = new ConcurrentHashMap<>();
     private final AtomicLong deferredGeneration = new AtomicLong();
     private volatile int activeMouseButtons;
     private volatile DeferredCapture pendingDeferredCapture;
     private boolean captureDispatched;
     private volatile ExecutorService captureWorker;
     private volatile CompletionStage<Void> preloadStage = CompletableFuture.completedStage(null);
+    private volatile String activeDocumentName;
+    private volatile RecentFileId activeFileId;
+    private long dirtySequence;
+    private long activeDocumentDirtyEpoch;
 
     private record DeferredCapture(long generation, String name, Optional<String> hint) {}
 
@@ -145,6 +152,12 @@ public final class RecentPreviewPlugin implements CubismPlugin {
         if (controller != null) controller.disable();
         if (renderer != null) renderer.clearTransientState();
         fileNameHint = Optional.empty();
+        synchronized (this) {
+            dirtyFileEpochs.clear();
+            activeDocumentName = null;
+            activeFileId = null;
+            activeDocumentDirtyEpoch = 0L;
+        }
     }
 
     @Override
@@ -183,6 +196,7 @@ public final class RecentPreviewPlugin implements CubismPlugin {
         if (!enabled || model == null) return;
         // Opening is as interactive as saving: an immediate render would collide with the
         // user's first gesture on the fresh canvas, so it waits for the same idle gate.
+        noteActiveDocumentSwitch(model.name());
         deferSavedPreview(model.name(), fileNameHint);
     }
 
@@ -190,6 +204,22 @@ public final class RecentPreviewPlugin implements CubismPlugin {
     public void onModelSaved(final ProjectContentSnapshot model) {
         if (!enabled || model == null) return;
         deferSavedPreview(model.name(), fileNameHint);
+    }
+
+    /**
+     * Marks the active document visually dirty after a committed Undo-history transition so the
+     * next save refreshes its cached thumbnail.
+     *
+     * @param event the history lifecycle event
+     */
+    @SubscribeEvent
+    public void onHistoryLifecycle(final HistoryLifecycleEvent event) {
+        if (!enabled || !(event instanceof HistoryLifecycleEvent.After after) || !after.succeeded()) {
+            return;
+        }
+        switch (after.kind()) {
+            case RECORD, UNDO, REDO, MOVE_TO, TRANSACTION -> markActiveDocumentDirty();
+        }
     }
 
     /**
@@ -204,12 +234,15 @@ public final class RecentPreviewPlugin implements CubismPlugin {
         if (!enabled || !(event instanceof ProjectDocumentLifecycleEvent.After after) || !after.succeeded()) {
             return;
         }
-        if (after.operation() != ProjectDocumentLifecycleEvent.Operation.SWITCH_ACTIVE
-                && after.operation() != ProjectDocumentLifecycleEvent.Operation.OPEN
-                && after.operation() != ProjectDocumentLifecycleEvent.Operation.SAVE) {
+        if (after.operation() == ProjectDocumentLifecycleEvent.Operation.SWITCH_ACTIVE
+                || after.operation() == ProjectDocumentLifecycleEvent.Operation.OPEN) {
+            after.documentId().ifPresent(this::noteActiveDocumentSwitch);
+            deferDocumentPreview(after.documentId());
             return;
         }
-        deferDocumentPreview(after.documentId());
+        if (after.operation() == ProjectDocumentLifecycleEvent.Operation.SAVE) {
+            deferDocumentPreview(after.documentId());
+        }
     }
 
     /**
@@ -251,9 +284,57 @@ public final class RecentPreviewPlugin implements CubismPlugin {
     /** Coalesces saves and opens and dispatches capture once no mouse button or key is held. */
     private synchronized void deferSavedPreview(final String name, final Optional<String> hint) {
         if (!enabled) return;
+        final DeferredCapture previous = pendingDeferredCapture;
+        final Optional<String> effectiveHint = hint.isPresent()
+                ? hint
+                : (previous != null && Objects.equals(previous.name(), name) ? previous.hint() : Optional.empty());
         final long generation = deferredGeneration.incrementAndGet();
-        pendingDeferredCapture = new DeferredCapture(generation, name, hint);
+        pendingDeferredCapture = new DeferredCapture(generation, name, effectiveHint);
         dispatchPendingCaptureLocked();
+    }
+
+    private synchronized void noteActiveDocumentSwitch(final String name) {
+        if (name == null || name.isBlank()) {
+            return;
+        }
+        if (!Objects.equals(activeDocumentName, name)) {
+            activeDocumentName = name;
+            activeFileId = null;
+            activeDocumentDirtyEpoch = 0L;
+        }
+    }
+
+    private synchronized void markActiveDocumentDirty() {
+        if (!enabled) {
+            return;
+        }
+        final long epoch = ++dirtySequence;
+        activeDocumentDirtyEpoch = epoch;
+        final RecentFileId currentId = activeFileId;
+        if (currentId != null) {
+            dirtyFileEpochs.put(currentId, epoch);
+        }
+    }
+
+    private synchronized long captureDirtyEpoch(final RecentFileId id, final String captureName) {
+        if (activeDocumentName == null || Objects.equals(activeDocumentName, captureName)) {
+            activeDocumentName = captureName;
+            activeFileId = id;
+            if (activeDocumentDirtyEpoch > 0L) {
+                dirtyFileEpochs.merge(id, activeDocumentDirtyEpoch, Math::max);
+            }
+        }
+        return dirtyFileEpochs.getOrDefault(id, 0L);
+    }
+
+    private synchronized void clearDirtyIfUnchanged(final RecentFileId id, final long capturedDirtyEpoch) {
+        final Long current = dirtyFileEpochs.get(id);
+        if (current != null && current <= capturedDirtyEpoch) {
+            dirtyFileEpochs.remove(id);
+        }
+        if (id.equals(activeFileId) && activeDocumentDirtyEpoch <= capturedDirtyEpoch) {
+            activeDocumentDirtyEpoch = 0L;
+        }
     }
 
     /** Tracks held buttons/keys and triggers any pending capture on release or focus loss. */
@@ -342,7 +423,10 @@ public final class RecentPreviewPlugin implements CubismPlugin {
             pendingDeferredCapture = null;
         }
         RecentPreviewController.resolveIdIn(files, capture.name(), capture.hint())
-                .ifPresent(this::doCapture);
+                .ifPresent(id -> {
+                    final long observedDirtyEpoch = captureDirtyEpoch(id, capture.name());
+                    doCapture(id, observedDirtyEpoch == 0L, observedDirtyEpoch);
+                });
     }
 
     private synchronized void cancelSavedPreview() {
@@ -367,9 +451,9 @@ public final class RecentPreviewPlugin implements CubismPlugin {
         if (SwingUtilities.isEventDispatchThread()) {
             // Never run the host capture inline inside the popup render; let the
             // popup show immediately and refresh it when the capture completes.
-            dispatchToUiThread(() -> doCapture(id));
+            dispatchToUiThread(() -> doCapture(id, false, dirtyFileEpochs.getOrDefault(id, 0L)));
         } else {
-            doCapture(id);
+            doCapture(id, false, dirtyFileEpochs.getOrDefault(id, 0L));
         }
     }
 
@@ -392,9 +476,9 @@ public final class RecentPreviewPlugin implements CubismPlugin {
         }
     }
 
-    private void doCapture(final RecentFileId id) {
+    private void doCapture(final RecentFileId id, final boolean dedupe, final long capturedDirtyEpoch) {
         if (!enabled) return;
-        controller.capture(id).whenComplete((result, failure) -> {
+        controller.capture(id, dedupe).whenComplete((result, failure) -> {
             if (!enabled) return;
             if (failure != null) {
                 renderer.captureFailed(id);
@@ -405,6 +489,7 @@ public final class RecentPreviewPlugin implements CubismPlugin {
                 return;
             }
             if (result == PreviewCacheWriteResult.STORED) {
+                clearDirtyIfUnchanged(id, capturedDirtyEpoch);
                 // One line per capture so host timelines can correlate the render cost with user gestures.
                 context.logger().info("Recent preview capture stored id=" + id.value());
                 renderer.captureStored(id);

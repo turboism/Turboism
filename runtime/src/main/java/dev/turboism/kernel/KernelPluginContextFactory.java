@@ -214,6 +214,7 @@ final class KernelPluginContextFactory implements AutoCloseable {
                     .exportSettings(services.exportSettings())
                     .mcpConnectionService(services.mcpConnections())
                     .recentPreviewCacheRegistry(servicesFactory.recentPreviewCacheRegistry())
+                    .screenshotCaptureEngine(servicesFactory.screenshotCaptureEngine())
                     .build();
             final CorePluginContext context =
                     new CorePluginContext(services.dependencies().withConfig(services.typedConfig()), environment);

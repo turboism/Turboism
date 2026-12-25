@@ -66,7 +66,8 @@ final class CorePluginContextComposition {
                 resolvedDependencies,
                 env.localization(),
                 editorApiAvailability,
-                env.recentPreviewCacheRegistry());
+                env.recentPreviewCacheRegistry(),
+                env.screenshotCaptureEngine());
         final HostCapabilityBundle hostCapabilities =
                 HostCapabilityBundle.create(hostAccess, env, editorApiAvailability);
         return new Composition(
