@@ -523,6 +523,9 @@ Prompts accept no arguments. The two diagnostic prompts explicitly prohibit muta
 | `turboism.ui.settings.contribute` | `application` | Adds MCP server controls to Plugin Settings. |
 | `turboism.ui.menu.contribute` | `application` | Adds **MCP Connection** to the Turboism menu. |
 | `turboism.ui.appearance.modify` | `application` | Applies optional palette label text color overrides through the Cubism UI palette API. |
+| `turboism.event.subscribe` | `application` | Subscribes to Cubism document, history, model update, selection, and texture atlas lifecycle events to push MCP resource subscription notifications over SSE without polling. |
+| `turboism.cubism.model.observe` | `application` | Observes Cubism history, model update, selection, and texture atlas lifecycle events to push MCP resource subscription notifications over SSE without polling. |
+| `turboism.cubism.selection.observe` | `application` | Observes Cubism selection changes to push MCP resource subscription notifications over SSE without polling. |
 
 The diagnostic expansion adds no `host.unsafe`, performance, file-read, config, event, or UI-mutation permission.
 

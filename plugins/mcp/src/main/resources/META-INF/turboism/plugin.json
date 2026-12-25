@@ -87,6 +87,18 @@
     "scope": "application",
     "reason": "Allows the typed external-application settings command requested through MCP and binds the Origin-guarded loopback HTTP transport."
   }, {
+    "id": "turboism.cubism.model.observe",
+    "scope": "application",
+    "reason": "Observes Cubism history, model update, selection, and texture atlas lifecycle events to push MCP resource subscription notifications over SSE without polling."
+  }, {
+    "id": "turboism.cubism.selection.observe",
+    "scope": "application",
+    "reason": "Observes Cubism selection changes to push MCP resource subscription notifications over SSE without polling."
+  }, {
+    "id": "turboism.event.subscribe",
+    "scope": "application",
+    "reason": "Subscribes to Cubism document, history, model update, selection, and texture atlas lifecycle events to push MCP resource subscription notifications over SSE without polling."
+  }, {
     "id": "turboism.process.run",
     "scope": "application",
     "reason": "Allows the typed external-application settings command requested through MCP."
