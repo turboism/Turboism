@@ -89,7 +89,6 @@ jobs:
         if: github.event_name == 'pull_request'
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          TURBOISM_SDK_API_BASE_REF: ${{ github.event.pull_request.base.sha }}
         run: |
           set -euo pipefail
           SELECTED="$(python3 scripts/select_affected_tests.py --base "$BASE_SHA")"
