@@ -3,12 +3,14 @@ package dev.turboism.ui.appearance.control;
 import dev.turboism.sdk.plugin.Registration;
 import java.awt.Component;
 import java.util.Objects;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Applies and restores bounded palette entries on native deformer-tree labels. */
 public final class DeformerTreeControlAppearanceProvider implements AutoCloseable {
     private final PaletteAppearanceCoordinator coordinator;
     private final NativeStyleTracker styles = new NativeStyleTracker();
     private final Registration changeSubscription;
+    private final AtomicBoolean restorePending = new AtomicBoolean();
 
     public DeformerTreeControlAppearanceProvider(final PaletteAppearanceCoordinator coordinator) {
         this.coordinator = Objects.requireNonNull(coordinator, "coordinator");
@@ -53,12 +55,22 @@ public final class DeformerTreeControlAppearanceProvider implements AutoCloseabl
     }
 
     void restore() {
-        final Runnable action = () -> {
-            styles.restoreAll();
-            PaletteTableRepaint.request();
-        };
-        if (javax.swing.SwingUtilities.isEventDispatchThread()) action.run();
-        else javax.swing.SwingUtilities.invokeLater(action);
+        if (javax.swing.SwingUtilities.isEventDispatchThread()) {
+            restorePending.set(false);
+            runRestore();
+            return;
+        }
+        if (!restorePending.compareAndSet(false, true)) return;
+        javax.swing.SwingUtilities.invokeLater(() -> {
+            if (restorePending.compareAndSet(true, false)) {
+                runRestore();
+            }
+        });
+    }
+
+    private void runRestore() {
+        styles.restoreAll();
+        PaletteTableRepaint.request();
     }
 
     @Override

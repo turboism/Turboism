@@ -56,6 +56,17 @@ public interface CubismFacade {
     }
 
     /**
+     * Returns the optional native MotionSync preset, standalone JSON I/O, and OWViewer audio
+     * analysis preview service.
+     *
+     * @return the MotionSync service
+     */
+    @dev.turboism.sdk.CubismEditor(from = "5.0.00")
+    default dev.turboism.sdk.cubism.motionsync.MotionSyncService motionSync() {
+        return dev.turboism.sdk.cubism.motionsync.MotionSyncService.unavailable();
+    }
+
+    /**
      * Returns the host runtime identity and version snapshot.
      *
      * @return the runtime

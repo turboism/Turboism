@@ -21,9 +21,9 @@ final class VerifiedParameterRowRepaintInstaller implements VerifiedHookInstalle
 
     static final Admission ADMISSION = new Admission(HOOK_ID, PolicyCheck.REQUIRED, JvmCheck.AT_LEAST_17);
 
-    static final int EXPECTED_MATCHES = 4;
+    static final int EXPECTED_MATCHES = 7;
 
-    static final int EXPECTED_OWNERS = 4;
+    static final int EXPECTED_OWNERS = 7;
 
     private static final String FEATURE_NAME = "parameter row repaint";
     private static final String REFUSED_MESSAGE = VerifiedInstall.refusedMessage("parameter row repaint");

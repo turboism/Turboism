@@ -91,6 +91,11 @@ final class MorphTargetKeyCache {
         }
     }
 
+    /** Returns the current event-driven morph-target mutation epoch. */
+    long morphEpoch() {
+        return morphEpoch.get();
+    }
+
     long cacheHits() {
         return cacheHits;
     }

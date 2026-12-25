@@ -204,6 +204,9 @@ final class ProtectedExportTestFixtures {
         final AtomicBoolean seamInstalled = new AtomicBoolean(true);
         final AtomicBoolean bindingLive = new AtomicBoolean(true);
         final BlockingQueue<ProtectedExportOrchestrator.Report> reports = new LinkedBlockingQueue<>();
+        final AtomicInteger edtCallCount = new AtomicInteger();
+        volatile int obfuscateChunkSize = ProtectedExportOrchestrator.DEFAULT_OBFUSCATE_CHUNK_SIZE;
+        volatile int behaviorSampleChunkSize = ProtectedExportOrchestrator.DEFAULT_BEHAVIOR_SAMPLE_CHUNK_SIZE;
         volatile boolean mocLoads = true;
         /** Injected into the staging move seam — drives real rollback paths. */
         volatile ProtectedExportStaging.MoveOp publishMoveOp;
@@ -289,7 +292,18 @@ final class ProtectedExportTestFixtures {
                         seamInstalled::get,
                         bindingLive::get,
                         hostGeneration::get,
-                        INLINE_EDT,
+                        new ProtectedExportOrchestrator.EdtDispatcher() {
+                            @Override
+                            public <T> T call(final Callable<T> action) throws Exception {
+                                edtCallCount.incrementAndGet();
+                                return INLINE_EDT.call(action);
+                            }
+
+                            @Override
+                            public void submit(final Runnable task) {
+                                INLINE_EDT.submit(task);
+                            }
+                        },
                         reports::add,
                         400L,
                         400L,
@@ -300,7 +314,9 @@ final class ProtectedExportTestFixtures {
                         listener -> {
                             lifecycleListeners.add(listener);
                             return () -> lifecycleListeners.remove(listener);
-                        });
+                        },
+                        obfuscateChunkSize,
+                        behaviorSampleChunkSize);
             }
             return orchestrator;
         }
@@ -1033,6 +1049,14 @@ final class ProtectedExportTestFixtures {
         final AtomicInteger nativeModalExportCalls = new AtomicInteger();
         final AtomicInteger programmaticExportCalls = new AtomicInteger();
         final AtomicInteger serializeCalls = new AtomicInteger();
+        final AtomicInteger allArtMeshesCalls = new AtomicInteger();
+        final AtomicInteger allPhysicsSettingsCalls = new AtomicInteger();
+        final AtomicInteger allMotionSyncSettingsCalls = new AtomicInteger();
+        final AtomicInteger liveParametersCalls = new AtomicInteger();
+        final AtomicInteger evaluateModelInstanceCalls = new AtomicInteger();
+        final AtomicInteger setDrawableIdCalls = new AtomicInteger();
+        volatile java.util.function.IntConsumer onSetDrawableId;
+        volatile java.util.function.IntConsumer onEvaluateModelInstance;
         /** The live model source the last serialization captured — staging proof. */
         volatile Object serializedFrom;
 
@@ -1536,6 +1560,7 @@ final class ProtectedExportTestFixtures {
 
         @Override
         public List<?> allArtMeshes(final Object modelSource) {
+            allArtMeshesCalls.incrementAndGet();
             final FakeModel model = (FakeModel) modelSource;
             if (copy != null
                     && vanishArtMeshAfterCensus
@@ -1570,11 +1595,13 @@ final class ProtectedExportTestFixtures {
 
         @Override
         public List<?> allPhysicsSettings(final Object modelSource) {
+            allPhysicsSettingsCalls.incrementAndGet();
             return List.copyOf(((FakeModel) modelSource).physicsSettings);
         }
 
         @Override
         public List<?> allMotionSyncSettings(final Object modelSource) {
+            allMotionSyncSettingsCalls.incrementAndGet();
             return List.copyOf(((FakeModel) modelSource).motionSyncSettings);
         }
 
@@ -1585,6 +1612,7 @@ final class ProtectedExportTestFixtures {
 
         @Override
         public List<?> liveParameters(final Object modelSource) {
+            liveParametersCalls.incrementAndGet();
             return List.copyOf(((FakeModel) modelSource).parameters);
         }
 
@@ -1605,6 +1633,11 @@ final class ProtectedExportTestFixtures {
 
         @Override
         public void evaluateModelInstance(final Object modelInstance) {
+            final int call = evaluateModelInstanceCalls.incrementAndGet();
+            final java.util.function.IntConsumer hook = onEvaluateModelInstance;
+            if (hook != null) {
+                hook.accept(call);
+            }
             // The fake's "update model": every ArtMesh's evaluated positions are
             // recomputed from the current parameter values — the same function
             // the fake staged model evaluates on the Core side.
@@ -1864,7 +1897,12 @@ final class ProtectedExportTestFixtures {
 
         @Override
         public void setDrawableId(final Object drawableSource, final String idString) {
+            final int call = setDrawableIdCalls.incrementAndGet();
             ((FakeArtMesh) drawableSource).drawableId = idString;
+            final java.util.function.IntConsumer hook = onSetDrawableId;
+            if (hook != null) {
+                hook.accept(call);
+            }
         }
 
         @Override

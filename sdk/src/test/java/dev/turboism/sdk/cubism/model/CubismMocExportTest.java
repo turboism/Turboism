@@ -248,6 +248,113 @@ class CubismMocExportTest {
         assertEquals(1, ((List<?>) parsedDerivedPose.get("Groups")).size());
     }
 
+    @Test
+    void validatesExtendedExportSettingsBuilderAndTrackCursorJson() {
+        assertEquals(1, SETTINGS.textureScale());
+        assertFalse(SETTINGS.ignorePhysicsFps());
+        assertTrue(SETTINGS.includeArtMeshNamesInDisplayInfo());
+        assertFalse(SETTINGS.includeTrackCursorJson());
+        assertEquals(Optional.empty(), SETTINGS.exportType());
+
+        var extended = SETTINGS.toBuilder()
+                .includeArtMeshDisplayInfo(true)
+                .includeArtMeshNamesInDisplayInfo(false)
+                .includePhysicsJson(true)
+                .ignorePhysicsFps(true)
+                .includeTrackCursorJson(true)
+                .textureScale(4)
+                .exportType(Optional.of(CubismMocExportType.NIZIMA))
+                .build();
+        assertEquals(4, extended.textureScale());
+        assertTrue(extended.ignorePhysicsFps());
+        assertFalse(extended.includeArtMeshNamesInDisplayInfo());
+        assertTrue(extended.includeTrackCursorJson());
+        assertEquals(Optional.of(CubismMocExportType.NIZIMA), extended.exportType());
+        var baseWithCompanions = SETTINGS.toBuilder()
+                .includeArtMeshDisplayInfo(true)
+                .includePhysicsJson(true)
+                .build();
+        assertEquals(
+                extended,
+                baseWithCompanions
+                        .withIncludeArtMeshNamesInDisplayInfo(false)
+                        .withIgnorePhysicsFps(true)
+                        .withIncludeTrackCursorJson(true)
+                        .withTextureScale(4)
+                        .withExportType(CubismMocExportType.NIZIMA));
+
+        for (int validScale : new int[] {1, 2, 4, 8, 16, 32, 64}) {
+            assertEquals(validScale, SETTINGS.withTextureScale(validScale).textureScale());
+        }
+        for (int invalidScale : new int[] {-2, 0, 3, 5, 6, 128}) {
+            assertThrows(IllegalArgumentException.class, () -> SETTINGS.withTextureScale(invalidScale));
+        }
+
+        var tex = List.of(new CubismExportTexture(1, 1, new int[] {0xff123456}));
+        var displayInfo = Optional.of("{\"Version\":3,\"Parameters\":[]}");
+        var trackCursor = "{\"ParameterSetting\":[{\"Id\":\"ParamAngleX\",\"Setting\":\"X\",\"Weight\":1.0}]}";
+        var withTrackCursor = new CubismMocExport(
+                moc(),
+                tex,
+                extended,
+                displayInfo,
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.of(trackCursor));
+        assertEquals(Optional.of(trackCursor), withTrackCursor.trackCursorJson());
+        assertNotEquals(
+                withTrackCursor,
+                new CubismMocExport(
+                        moc(),
+                        tex,
+                        extended,
+                        displayInfo,
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty()));
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new CubismMocExport(
+                        moc(),
+                        tex,
+                        SETTINGS,
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.of(trackCursor)));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new CubismMocExport(
+                        moc(),
+                        tex,
+                        extended,
+                        displayInfo,
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.of("   ")));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new CubismMocExport(
+                        moc(),
+                        tex,
+                        extended,
+                        displayInfo,
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.of("x".repeat(CubismMocExport.MAX_TRACK_CURSOR_JSON_CHARS + 1))));
+    }
+
     private static byte[] moc() {
         byte[] bytes = new byte[64];
         bytes[0] = 'M';
