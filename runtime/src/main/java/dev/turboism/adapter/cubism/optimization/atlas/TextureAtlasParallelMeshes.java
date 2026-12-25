@@ -12,9 +12,11 @@ import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.lang.invoke.WrongMethodTypeException;
+import java.lang.ref.WeakReference;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -23,10 +25,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.WeakHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
-import java.util.concurrent.TimeUnit;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.ReentrantLock;
 
@@ -35,11 +40,12 @@ public final class TextureAtlasParallelMeshes implements AutoCloseable {
 
     private static final int MAX_WORKERS_CAP = 12;
     private static final int MIN_WORKERS = 2;
+    private static final int MAX_QUEUE_CAPACITY = 65_536;
+    private static final Duration IDLE_KEEP_ALIVE = Duration.ofSeconds(30);
     private static final int MIN_POINTS = 48;
     private static final int MAX_IN_FLIGHT_POINTS = 256_000;
     private static final int MAX_TOTAL_PREPARED_POINTS = 4_000_000;
     private static final int TRIANGLE_EDGES = 3;
-    private static final long CLOSE_WAIT_MILLIS = 2_000L;
     private static final String WORKER_NAME = "turboism-texture-atlas-mesh";
     private static final String LOG_COMPONENT = "texture-atlas-mesh";
     private static final String PREPARATION_FAILED = "Could not prepare an atlas mesh for parallel triangulation";
@@ -84,12 +90,47 @@ public final class TextureAtlasParallelMeshes implements AutoCloseable {
             }
         }
     };
+    private static final Map<ClassLoader, ThreadPoolExecutor> SHARED_POOLS = new WeakHashMap<>();
     private static final ThreadLocal<Boolean> WORKER = new ThreadLocal<>();
 
     private final IdentityHashMap<Object, PreparedTask> prepared = new IdentityHashMap<>();
     private final PointBudget inFlightBudget = new PointBudget(MAX_IN_FLIGHT_POINTS);
     private ExecutorService executor;
     private Host host;
+
+    static ThreadPoolExecutor sharedPool(final ClassLoader loader) {
+        synchronized (SHARED_POOLS) {
+            ThreadPoolExecutor pool = SHARED_POOLS.get(loader);
+            if (pool == null || pool.isShutdown()) {
+                pool = createSharedPool(loader);
+                SHARED_POOLS.put(loader, pool);
+            }
+            return pool;
+        }
+    }
+
+    private static ThreadPoolExecutor createSharedPool(final ClassLoader loader) {
+        final int cpus = Runtime.getRuntime().availableProcessors();
+        final int workerCount = Math.min(MAX_WORKERS_CAP, Math.max(MIN_WORKERS, cpus - 1));
+        return RuntimeThreads.boundedElasticLane(
+                workerCount,
+                RuntimeThreads.linkedQueue(MAX_QUEUE_CAPACITY),
+                IDLE_KEEP_ALIVE,
+                weakLoaderDaemonThreads(WORKER_NAME, loader));
+    }
+
+    private static ThreadFactory weakLoaderDaemonThreads(final String prefix, final ClassLoader loader) {
+        final ThreadFactory base = RuntimeThreads.daemonThreads(prefix);
+        final WeakReference<ClassLoader> loaderRef = new WeakReference<>(loader);
+        return runnable -> {
+            final Thread thread = base.newThread(runnable);
+            final ClassLoader resolved = loaderRef.get();
+            if (resolved != null) {
+                thread.setContextClassLoader(resolved);
+            }
+            return thread;
+        };
+    }
 
     static boolean onWorker() {
         return WORKER.get() != null;
@@ -120,7 +161,6 @@ public final class TextureAtlasParallelMeshes implements AutoCloseable {
     private void prepare(final Map<?, ?> drawables, final Host admitted) {
         host = admitted;
         final int cpus = Runtime.getRuntime().availableProcessors();
-        final int workerCount = Math.min(MAX_WORKERS_CAP, Math.max(MIN_WORKERS, cpus - 1));
         if (cpus < MIN_WORKERS) return;
 
         final List<Candidate> meshes = new ArrayList<>();
@@ -153,17 +193,20 @@ public final class TextureAtlasParallelMeshes implements AutoCloseable {
         }
         if (scheduled.size() < MIN_WORKERS) return;
 
-        executor = RuntimeThreads.fixedLane(
-                Math.min(workerCount, scheduled.size()),
-                scheduled.size(),
-                RuntimeThreads.daemonThreads(WORKER_NAME, admitted.loader()));
+        executor = sharedPool(admitted.loader());
 
         for (final Candidate candidate : scheduled) {
             final Object mesh = candidate.mesh();
             final int points = candidate.pointCount();
             final Revision revision = candidate.revision();
-            final Future<PreparedResult> future = executor.submit(() -> solveOffEdt(admitted, mesh, points, revision));
-            prepared.put(mesh, new PreparedTask(revision, future));
+            try {
+                final Future<PreparedResult> future =
+                        executor.submit(() -> solveOffEdt(admitted, mesh, points, revision));
+                prepared.put(mesh, new PreparedTask(revision, future));
+            } catch (RejectedExecutionException rejected) {
+                RuntimeDiagnostics.error(LOG_COMPONENT, PREPARATION_FAILED, rejected);
+                break;
+            }
         }
     }
 
@@ -252,14 +295,7 @@ public final class TextureAtlasParallelMeshes implements AutoCloseable {
             entry.future().cancel(true);
         }
         prepared.clear();
-        if (executor != null) {
-            executor.shutdownNow();
-            try {
-                executor.awaitTermination(CLOSE_WAIT_MILLIS, TimeUnit.MILLISECONDS);
-            } catch (InterruptedException ignored) {
-                Thread.currentThread().interrupt();
-            }
-        }
+        executor = null;
     }
 
     private static final class PointBudget {

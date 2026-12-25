@@ -453,6 +453,92 @@ final class AtlasTileBboxTransformerTest {
         }
     }
 
+    @Test
+    void clippedOutTileReturnsEarlyWithoutTouchingSrcScratchAndReleasesInHostOrder() throws Exception {
+        final byte[] utCacheBytes = hookedUtCacheBytes();
+        final byte[] hostMarkerBytes = emptyHostClassBytes("dev/turboism/test/ClippedEarlyReturnHost");
+        final ClassLoader childLoader = new ClassLoader(getLoader()) {
+            @Override
+            protected Class<?> loadClass(final String name, final boolean resolve) throws ClassNotFoundException {
+                synchronized (getClassLoadingLock(name)) {
+                    if ("jp.noids.util.UtCache".equals(name)) {
+                        Class<?> loaded = findLoadedClass(name);
+                        if (loaded == null) {
+                            loaded = defineClass(name, utCacheBytes, 0, utCacheBytes.length);
+                        }
+                        if (resolve) resolveClass(loaded);
+                        return loaded;
+                    }
+                    if ("dev.turboism.test.ClippedEarlyReturnHost".equals(name)) {
+                        Class<?> loaded = findLoadedClass(name);
+                        if (loaded == null) {
+                            loaded = defineClass(name, hostMarkerBytes, 0, hostMarkerBytes.length);
+                        }
+                        if (resolve) resolveClass(loaded);
+                        return loaded;
+                    }
+                    return super.loadClass(name, resolve);
+                }
+            }
+        };
+
+        final Class<?> utCacheClass = Class.forName("jp.noids.util.UtCache", true, childLoader);
+        final Class<?> hostClass = Class.forName("dev.turboism.test.ClippedEarlyReturnHost", true, childLoader);
+        final int intSentinel = 0x12345678;
+        final byte byteSentinel = (byte) 0x5A;
+
+        final List<AffineTransform> clippedTransforms = List.of(
+                AffineTransform.getTranslateInstance(1000.0, 1000.0),
+                AffineTransform.getTranslateInstance(-1000.0, -1000.0),
+                AffineTransform.getTranslateInstance(Double.NaN, 0.0));
+
+        for (final AffineTransform transform : clippedTransforms) {
+            final List<BufferedImage> borrowed = Collections.synchronizedList(new ArrayList<>());
+            final List<Object> released = Collections.synchronizedList(new ArrayList<>());
+            final Function<int[], BufferedImage> getHook = dims -> {
+                final BufferedImage img = new BufferedImage(dims[0], dims[1], dims[2]);
+                if (img.getRaster().getDataBuffer() instanceof DataBufferInt intBuf) {
+                    Arrays.fill(intBuf.getData(), intSentinel);
+                } else if (img.getRaster().getDataBuffer() instanceof DataBufferByte byteBuf) {
+                    Arrays.fill(byteBuf.getData(), byteSentinel);
+                }
+                borrowed.add(img);
+                return img;
+            };
+            final Consumer<Object> releaseHook = released::add;
+            utCacheClass.getField("getHook").set(null, getHook);
+            utCacheClass.getField("releaseHook").set(null, releaseHook);
+
+            final BufferedImage src = randomSrc(new Random(0xC119), 64, 64);
+            final BufferedImage dst = randomPage(new Random(0xD57), 128, 128);
+            final BufferedImage expectedDst = copy(dst);
+            final Graphics2D pageG = dst.createGraphics();
+            try {
+                pageG.setTransform(transform);
+                AtlasTileBboxDelegate.draw(hostClass, dst, pageG, src, 0, 0);
+            } finally {
+                pageG.dispose();
+            }
+
+            assertEquals(2, borrowed.size(), "Only s7 and s8 should be borrowed when clipped out: " + transform);
+            assertEquals(borrowed, released, "s7 and s8 must be released in host order: " + transform);
+            assertEquals(0, diffCount(expectedDst, dst), "Destination page must remain unmodified: " + transform);
+
+            final int[] s7Pixels = ((DataBufferInt) borrowed.get(0).getRaster().getDataBuffer()).getData();
+            for (final int pixel : s7Pixels) {
+                assertEquals(
+                        intSentinel,
+                        pixel,
+                        "s7 must not be overwritten by rasterCopy, edgeFill, or alpha split on early return");
+            }
+            final byte[] s8Bytes = ((DataBufferByte) borrowed.get(1).getRaster().getDataBuffer()).getData();
+            for (final byte alpha : s8Bytes) {
+                assertEquals(
+                        byteSentinel, alpha, "s8 must not be written by alpha split or border clear on early return");
+            }
+        }
+    }
+
     private record LifecycleResult(
             int g16Created,
             int g16Disposed,
