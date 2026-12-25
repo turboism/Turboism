@@ -1,6 +1,8 @@
 package dev.turboism.adapter.cubism.optimization.modelupdate;
 
+import java.util.List;
 import java.util.Objects;
+import java.util.RandomAccess;
 
 /**
  * Pure conservative skip decision for the model full-update entry.
@@ -302,7 +304,7 @@ public final class UnchangedFramePredicate {
                 || current.updateContextEditMode() != previous.updateContextEditMode()) {
             return Decision.UPDATE_CONTEXT_CHANGED;
         }
-        if (!Objects.equals(current.updateContextSelection(), previous.updateContextSelection())) {
+        if (!selectionEquals(current.updateContextSelection(), previous.updateContextSelection())) {
             return Decision.SELECTION_CHANGED;
         }
         if (!Objects.equals(current.axRenderHash(), previous.axRenderHash())) {
@@ -321,8 +323,35 @@ public final class UnchangedFramePredicate {
         return Decision.SKIP;
     }
 
+    /**
+     * Compares two selection lists element-by-element without allocating a {@link java.util.ListIterator}
+     * or array copy when both lists support {@link RandomAccess}; falls back to {@link Objects#equals}
+     * for non-{@link RandomAccess} lists.
+     */
+    public static boolean selectionEquals(final List<Object> current, final List<Object> previous) {
+        if (current == previous) {
+            return true;
+        }
+        if (current == null || previous == null) {
+            return false;
+        }
+        if (current instanceof RandomAccess && previous instanceof RandomAccess) {
+            final int size = current.size();
+            if (size != previous.size()) {
+                return false;
+            }
+            for (int i = 0; i < size; i++) {
+                if (!Objects.equals(current.get(i), previous.get(i))) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        return Objects.equals(current, previous);
+    }
+
     /** Exact value-and-identity comparison, indexed, no tolerance, no boxing. */
-    private static boolean parametersEqual(final ParamSet current, final ParamSet lastUpdated) {
+    static boolean parametersEqual(final ParamSet current, final ParamSet lastUpdated) {
         final int size = current.size();
         if (size < 0 || size != lastUpdated.size()) {
             return false;
@@ -338,7 +367,7 @@ public final class UnchangedFramePredicate {
         return true;
     }
 
-    private static int bits(final float value) {
+    static int bits(final float value) {
         return Float.floatToRawIntBits(value);
     }
 }
