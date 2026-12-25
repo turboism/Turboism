@@ -49,6 +49,7 @@ public record MemoryLeakMitigationTarget(
     private static final String PARTS_TRAVERSAL_OWNER = "partsTraversalOwner";
     private static final String PARTS_NODE_OWNER = "partsNodeOwner";
     private static final String PARAMETER_REFRESH_OWNER = "parameterRefreshOwner";
+    private static final String ART_MESH_ALPHA_COMP_METHOD = "artMeshAlphaCompMethod";
 
     /** Value-id prefix of one static holder spec: {@code owner#field#expectedTypeOwner}. */
     private static final String STATIC_HOLDER_PREFIX = "staticHolder.";
@@ -135,6 +136,9 @@ public record MemoryLeakMitigationTarget(
     // ---- Priority 3: Bounded undo history & document close ----
     public static final String UNDO_MANAGER_OWNER = "com/live2d/undo/CUndoManager";
     public static final String UNDO_CLEANUP_METHOD = "cleanup";
+    static final String UNDO_METHOD = "undo";
+    static final String REDO_METHOD = "redo";
+    static final String REVERT_METHOD = "revert";
     public static final String MODELING_DOC_OWNER = "com/live2d/cubism/doc/modeling/CModelingDocument";
     public static final String CLOSE_FILE_METHOD = "closeFile";
     public static final String CLOSE_FILE_DESCRIPTOR = "(ZZ)Z";
@@ -169,6 +173,68 @@ public record MemoryLeakMitigationTarget(
     // ---- Model / scene static holder specs ----
     public static final String MODEL_SOURCE_OWNER = "com/live2d/cubism/doc/model/CModelSource";
     public static final String SCENE_SOURCE_OWNER = "com/live2d/cubism/doc/animation/CSceneSource";
+
+    // ---- Event-driven palette epoch & parameter-refresh context seams ----
+    static final String PARAM_REFRESH_INVOKE_METHOD = "invoke";
+    static final String PARAM_REFRESH_INVOKE_DESCRIPTOR = "()Ljava/lang/Object;";
+    static final String CONTROLLABLE_SOURCE_OWNER = "com/live2d/cubism/doc/model/ACParameterControllableSource";
+    static final String PART_SOURCE_OWNER = "com/live2d/cubism/doc/model/parts/CPartSource";
+    static final String DRAWABLE_SOURCE_OWNER = "com/live2d/cubism/doc/model/drawable/ACDrawableSource";
+    static final String ART_MESH_SOURCE_OWNER = "com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshSource";
+    static final String DEFORMER_SOURCE_OWNER = "com/live2d/cubism/doc/model/deformer/ACDeformerSource";
+    static final String EDIT_MODE_OWNER = "com/live2d/cubism/doc/ACEditMode";
+    static final String DRAWABLE_OWNER = "com/live2d/cubism/doc/model/drawable/ACDrawable";
+    static final String DRAWABLE_FORM_OWNER = "com/live2d/cubism/doc/model/drawable/ACDrawableForm";
+    static final String PART_FORM_OWNER = "com/live2d/cubism/doc/model/parts/CPartForm";
+
+    static final String SET_LOCAL_NAME_METHOD = "setLocalName";
+    static final String SET_LOCAL_NAME_DESCRIPTOR = "(Ljava/lang/String;)V";
+    static final String SET_VISIBLE_METHOD = "setVisible";
+    static final String SET_LOCKED_METHOD = "setLocked";
+    static final String BOOLEAN_SETTER_DESCRIPTOR = "(Z)V";
+    static final String SET_PARENT_GUID_METHOD = "setParentGuid";
+    static final String SET_PARENT_GUID_DESCRIPTOR = "(Lcom/live2d/type/CPartGuid;)V";
+    static final String INTERNAL_SET_PARENT_METHOD = "internal_setParent";
+    static final String INTERNAL_SET_PARENT_DESCRIPTOR = "(Lcom/live2d/cubism/doc/model/parts/CPartSource;)V";
+    static final String INTERNAL_SET_VIS_LOCK_METHOD = "internal_setVisibilityAndLockInHierarchy$cubism";
+    static final String REINIT_METHOD = "reinit";
+    static final String REINIT_DESCRIPTOR = OptimizationHostNames.REINIT_DESCRIPTOR;
+    static final String SET_ID_METHOD = "setId";
+    static final String SET_PART_ID_DESCRIPTOR = "(Lcom/live2d/cubism/doc/model/id/CPartId;)V";
+    static final String SET_DRAWABLE_ID_DESCRIPTOR = "(Lcom/live2d/cubism/doc/model/id/CDrawableId;)V";
+    static final String SET_DEFORMER_ID_DESCRIPTOR = "(Lcom/live2d/cubism/doc/model/id/CDeformerId;)V";
+    static final String SET_TARGET_DEFORMER_GUID_METHOD = "setTargetDeformerGuid";
+    static final String SET_TARGET_DEFORMER_GUID_DESCRIPTOR = "(Lcom/live2d/type/CDeformerGuid;)V";
+    static final String ADD_CHILD_METHOD = "addChild";
+    static final String ADD_CHILD_DESCRIPTOR = "(Lcom/live2d/cubism/doc/model/ACParameterControllableSource;I)V";
+    static final String REMOVE_CHILD_METHOD = "removeChild";
+    static final String REMOVE_CHILD_DESCRIPTOR = "(Lcom/live2d/cubism/doc/model/ACParameterControllableSource;)V";
+    static final String REMOVE_CHILD_AT_METHOD = "removeChildAt";
+    static final String INT_SETTER_DESCRIPTOR = "(I)V";
+    static final String REMOVE_ALL_CHILDREN_METHOD = "removeAllChildren";
+    static final String SET_VISIBLE_AND_LOCK_IN_HIERARCHY_METHOD = "setVisibleAndLockInHierarchy";
+    static final String SET_CLIP_GUID_LIST_METHOD = "setClipGuidList";
+    static final String SET_CLIP_GUID_LIST_DESCRIPTOR = "(Lcom/live2d/type/CArrayList;)V";
+    static final String SET_INVERT_CLIPPING_MASK_METHOD = "setInvertClippingMask";
+    static final String SET_COLOR_COMP_METHOD = "setColorComposition";
+    static final String SET_COLOR_COMP_DESCRIPTOR = "(Lcom/live2d/cubism/doc/model/drawable/ColorComposition;)V";
+    static final String SET_ALPHA_COMP_DESCRIPTOR = "(Lcom/live2d/cubism/doc/model/drawable/AlphaComposition;)V";
+    static final String UPDATE_MODEL_INSTANCES_METHOD = "updateModelInstances";
+    static final String UPDATE_VISIBLE_LOCK_HIERARCHY_METHOD = "updateVisibleAndLockHierarchy";
+    static final String ADD_CONTROLLABLE_SOURCE_METHOD = "addParameterControllableSource";
+    static final String REMOVE_CONTROLLABLE_SOURCE_METHOD = "removeParameterControllableSource";
+    static final String CONTROLLABLE_SOURCE_CONSUMER_DESCRIPTOR =
+            "(Lcom/live2d/cubism/doc/model/ACParameterControllableSource;)V";
+    static final String UPDATE_LAST_MODIFIED_TIME_METHOD = "updateLastModifiedTime";
+    static final String IS_CLIPPER_METHOD = "isClipper";
+    static final String SET_CLIPPER_METHOD = "setClipper";
+    static final String GET_DRAW_ORDER_METHOD = "getDrawOrder";
+    static final String INT_GETTER_DESCRIPTOR = "()I";
+    static final String SET_DRAW_ORDER_METHOD = "setDrawOrder";
+    static final String SET_ZERO_METHOD = "setZero";
+    static final String INTERPOLATE_METHOD = "interpolate";
+    static final String PART_FORM_INTERPOLATE_DESCRIPTOR =
+            "(Lcom/live2d/cubism/doc/model/interpolator/KeyformGridSource;Ljava/util/List;)V";
 
     /**
      * Static field cleared on document close when it holds the closing model or scene source.
@@ -248,6 +314,15 @@ public record MemoryLeakMitigationTarget(
         return TargetClassTable.value(TARGET_TABLE_NAME, version, PARAMETER_REFRESH_OWNER);
     }
 
+    /**
+     * Returns the {@code CArtMeshSource} alpha-composition setter name when present in this host version.
+     *
+     * @return the method name, or {@code null} on releases without {@code setAlphaComposition}
+     */
+    public String artMeshAlphaCompMethod() {
+        return TargetClassTable.values(TARGET_TABLE_NAME, version).get(ART_MESH_ALPHA_COMP_METHOD);
+    }
+
     /** Returns the descriptor of the tail-recursive parts traversal method for this host version. */
     public String partsTraversalDescriptor() {
         return "(ZLjava/util/Set;Lcom/live2d/cubism/doc/model/CModel;ZZLjava/util/List;L" + partsNodeOwner() + ";)V";
@@ -259,6 +334,17 @@ public record MemoryLeakMitigationTarget(
                 PARTS_PANEL_OWNER,
                 deformerPanelOwner,
                 partsTraversalOwner(),
+                parameterRefreshOwner(),
+                CONTROLLABLE_SOURCE_OWNER,
+                PART_SOURCE_OWNER,
+                DRAWABLE_SOURCE_OWNER,
+                ART_MESH_SOURCE_OWNER,
+                DEFORMER_SOURCE_OWNER,
+                MODEL_SOURCE_OWNER,
+                EDIT_MODE_OWNER,
+                DRAWABLE_OWNER,
+                DRAWABLE_FORM_OWNER,
+                PART_FORM_OWNER,
                 GL_BUFFER_FLOAT_OWNER,
                 GL_BUFFER_INT_OWNER,
                 G_ENTITY_OWNER,

@@ -6,6 +6,7 @@ import java.lang.ref.WeakReference;
 import java.util.Map;
 import java.util.Objects;
 import java.util.WeakHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Owns long-lived parameter-row bindings and transient native palette entries. */
 public final class ParameterControlAppearanceProvider implements AutoCloseable {
@@ -23,6 +24,7 @@ public final class ParameterControlAppearanceProvider implements AutoCloseable {
     private final ParameterEditingTracker editing = new ParameterEditingTracker();
     private final Map<Component, Binding> bindings = new WeakHashMap<>();
     private final Registration changeSubscription;
+    private final AtomicBoolean reapplyPending = new AtomicBoolean();
     private volatile long hostGeneration;
 
     public ParameterControlAppearanceProvider(
@@ -75,24 +77,34 @@ public final class ParameterControlAppearanceProvider implements AutoCloseable {
      * than run inline, so it may not have taken effect when this returns.
      */
     public void reapply() {
-        final Runnable action = () -> {
-            styles.restoreAll();
-            rowActions.restoreAll();
-            editing.restoreAll();
-            if (hostGeneration > 0) coordinator.replayParameterRows();
-            for (Map.Entry<Component, Binding> entry : bindings.entrySet()) {
-                final Component component = entry.getKey();
-                if (component == null) continue;
-                final Binding binding = entry.getValue();
-                apply(
-                        binding.kind(),
-                        binding.id(),
-                        component,
-                        binding.controls() == null ? null : binding.controls().get());
+        if (javax.swing.SwingUtilities.isEventDispatchThread()) {
+            reapplyPending.set(false);
+            runReapply();
+            return;
+        }
+        if (!reapplyPending.compareAndSet(false, true)) return;
+        javax.swing.SwingUtilities.invokeLater(() -> {
+            if (reapplyPending.compareAndSet(true, false)) {
+                runReapply();
             }
-        };
-        if (javax.swing.SwingUtilities.isEventDispatchThread()) action.run();
-        else javax.swing.SwingUtilities.invokeLater(action);
+        });
+    }
+
+    private void runReapply() {
+        styles.restoreAll();
+        rowActions.restoreAll();
+        editing.restoreAll();
+        if (hostGeneration > 0) coordinator.replayParameterRows();
+        for (Map.Entry<Component, Binding> entry : bindings.entrySet()) {
+            final Component component = entry.getKey();
+            if (component == null) continue;
+            final Binding binding = entry.getValue();
+            apply(
+                    binding.kind(),
+                    binding.id(),
+                    component,
+                    binding.controls() == null ? null : binding.controls().get());
+        }
     }
 
     private void apply(
@@ -119,6 +131,7 @@ public final class ParameterControlAppearanceProvider implements AutoCloseable {
         hostGeneration = 0;
         changeSubscription.close();
         final Runnable action = () -> {
+            reapplyPending.set(false);
             styles.restoreAll();
             rowActions.restoreAll();
             editing.restoreAll();
