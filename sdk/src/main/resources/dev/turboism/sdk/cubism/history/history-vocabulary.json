@@ -416,6 +416,11 @@
     "category": "SWING_TIER1",
     "operations": [ ],
     "i18nKey": "history.target.swing.unknown"
+  }, {
+    "type": "EDITOR_OBJECT",
+    "category": "CORE",
+    "operations": [ "SET", "ADD", "REMOVE", "MOVE" ],
+    "i18nKey": "history.target.editor-object"
   } ],
   "properties": [ {
     "name": "value",
@@ -1017,6 +1022,56 @@
     "category": "SWING_TIER2",
     "operations": [ "SET" ],
     "i18nKey": "history.property.legacy-ui-state"
+  }, {
+    "name": "keyformPositionsBatch",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.keyform-positions-batch"
+  }, {
+    "name": "vertexSelection",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.vertex-selection"
+  }, {
+    "name": "form",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.form"
+  }, {
+    "name": "grid",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.grid"
+  }, {
+    "name": "keyformFormsBatch",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.keyform-forms-batch"
+  }, {
+    "name": "targetDeformer",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.target-deformer"
+  }, {
+    "name": "parameter",
+    "category": "CORE",
+    "operations": [ "ADD" ],
+    "i18nKey": "history.property.parameter"
+  }, {
+    "name": "rawImage",
+    "category": "CORE",
+    "operations": [ "ADD" ],
+    "i18nKey": "history.property.raw-image"
+  }, {
+    "name": "modelImage",
+    "category": "CORE",
+    "operations": [ "ADD" ],
+    "i18nKey": "history.property.model-image"
+  }, {
+    "name": "textureInput",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.texture-input"
   } ],
   "degradations": [ {
     "code": "history.detail.group-truncated",
@@ -1424,6 +1479,198 @@
     "code": "history.swing.legacy-ui.fields-unavailable",
     "category": "SWING",
     "i18nKey": "history.entry.fallback.swing.legacy-ui.fields-unavailable",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.detail.action-partial",
+    "category": "DETAIL",
+    "i18nKey": "history.entry.fallback.action-partial",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.capture.before-unavailable",
+    "category": "DETAIL",
+    "i18nKey": "history.entry.fallback.before-unavailable",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.capture.parent-summary",
+    "category": "DETAIL",
+    "i18nKey": "history.entry.fallback.parent-summary",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.capture.rotation-form-summary",
+    "category": "DETAIL",
+    "i18nKey": "history.entry.fallback.rotation-form-summary",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.capture.rotation-keyforms-summary",
+    "category": "DETAIL",
+    "i18nKey": "history.entry.fallback.rotation-keyforms-summary",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.capture.warp-grid-summary",
+    "category": "DETAIL",
+    "i18nKey": "history.entry.fallback.warp-grid-summary",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.capture.warp-keyforms-summary",
+    "category": "DETAIL",
+    "i18nKey": "history.entry.fallback.warp-keyforms-summary",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.detail.binding-forms-unrecorded",
+    "category": "DETAIL",
+    "i18nKey": "history.entry.fallback.binding-forms-unrecorded",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.detail.parameter-definition-unrecorded",
+    "category": "DETAIL",
+    "i18nKey": "history.entry.fallback.parameter-definition-unrecorded",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.detail.decoder-failed",
+    "category": "DETAIL",
+    "i18nKey": "history.entry.fallback.decoder-failed",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.detail.group-no-change",
+    "category": "DETAIL",
+    "i18nKey": "history.entry.fallback.group-no-change",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.detail.move-delta-unavailable",
+    "category": "DETAIL",
+    "i18nKey": "history.entry.fallback.move-delta-unavailable",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.detail.part-membership-self-target",
+    "category": "DETAIL",
+    "i18nKey": "history.entry.fallback.part-membership-self-target",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.detail.part-membership-shape-invalid",
+    "category": "DETAIL",
+    "i18nKey": "history.entry.fallback.part-membership-shape-invalid",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.detail.part-membership-target-unavailable",
+    "category": "DETAIL",
+    "i18nKey": "history.entry.fallback.part-membership-target-unavailable",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.detail.selection-only",
+    "category": "DETAIL",
+    "i18nKey": "history.entry.fallback.selection-only",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.detail.selection-state-unavailable",
+    "category": "DETAIL",
+    "i18nKey": "history.entry.fallback.selection-state-unavailable",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.detail.unchanged-basic-data",
+    "category": "DETAIL",
+    "i18nKey": "history.entry.fallback.unchanged-basic-data",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.detail.unchanged-form",
+    "category": "DETAIL",
+    "i18nKey": "history.entry.fallback.unchanged-form",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.detail.value-unsupported",
+    "category": "DETAIL",
+    "i18nKey": "history.entry.fallback.value-unsupported",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.form-scope-unresolved",
+    "category": "DETAIL",
+    "i18nKey": "history.entry.fallback.form-scope-unresolved",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.keyform-coordinates-incomplete",
+    "category": "DETAIL",
+    "i18nKey": "history.entry.fallback.keyform-coordinates-incomplete",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.parameter-bindings-unresolved",
+    "category": "DETAIL",
+    "i18nKey": "history.entry.fallback.parameter-bindings-unresolved",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.relation.after-pending",
+    "category": "DETAIL",
+    "i18nKey": "history.entry.fallback.relation.after-pending",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.relation.after-unknown",
+    "category": "DETAIL",
+    "i18nKey": "history.entry.fallback.relation.after-unknown",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.relation.before-unknown",
+    "category": "DETAIL",
+    "i18nKey": "history.entry.fallback.relation.before-unknown",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.relation.endpoint-unverified",
+    "category": "DETAIL",
+    "i18nKey": "history.entry.fallback.relation.endpoint-unverified",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.relation.identity-unchanged",
+    "category": "DETAIL",
+    "i18nKey": "history.entry.fallback.relation.identity-unchanged",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.relation.name-unavailable",
+    "category": "DETAIL",
+    "i18nKey": "history.entry.fallback.relation.name-unavailable",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.relation.partial",
+    "category": "DETAIL",
+    "i18nKey": "history.entry.fallback.relation.partial",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.target-unresolved",
+    "category": "DETAIL",
+    "i18nKey": "history.entry.fallback.target-unresolved",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.value-codec-unavailable",
+    "category": "DETAIL",
+    "i18nKey": "history.entry.fallback.value-codec-unavailable",
     "groupBehavior": "NONE",
     "preferDomainTarget": false
   } ]

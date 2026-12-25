@@ -128,6 +128,10 @@ The plugin logs lifecycle events, refresh operations, and errors. Turboism and C
 
 - Fix editor history group semantics and operation mappings.
 
+### 0.68.10
+
+- Complete Cubism Editor history vocabulary, fix panel rendering, and enforce static contract gates.
+
 ### 0.68.9
 
 - Replace periodic history polling with event-driven history and document lifecycle hooks.

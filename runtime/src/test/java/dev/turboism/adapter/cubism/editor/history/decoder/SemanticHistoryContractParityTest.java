@@ -18,12 +18,19 @@ import dev.turboism.sdk.cubism.history.HistoryOrigin;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
 import dev.turboism.sdk.cubism.history.HistoryVocabulary;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -39,6 +46,32 @@ class SemanticHistoryContractParityTest {
     private static final Set<String> EXPECTED_UNMAPPED_OPERATION_PAIRS = Set.of();
 
     private static final Set<String> EXPLICIT_GENERIC_FALLBACK_PAIRS = Set.of("DOCUMENT.genericUndo");
+
+    private static final Set<String> NON_DEGRADATION_HISTORY_STRINGS =
+            Set.of("history.provider.unavailable", "history.detail.native-decoded", "history.relation.set-parent");
+
+    private static final Pattern STRING_CONSTANT_PATTERN =
+            Pattern.compile("static\\s+final\\s+String\\s+([A-Z][A-Z0-9_]*)\\s*=\\s*\"([^\"]+)\"\\s*;");
+
+    private static final Pattern HISTORY_TARGET_LITERAL_PATTERN =
+            Pattern.compile("new\\s+(?:[a-zA-Z0-9_.]+\\.)?HistoryTarget\\s*\\(\\s*\"([A-Z][A-Z0-9_.]*)\"");
+
+    private static final Pattern HISTORY_TARGET_CONST_PATTERN =
+            Pattern.compile("new\\s+(?:[a-zA-Z0-9_.]+\\.)?HistoryTarget\\s*\\(\\s*([A-Z][A-Z0-9_]*)\\s*,");
+
+    private static final Pattern HISTORY_CHANGE_SET_LITERAL_PATTERN = Pattern.compile(
+            "(?:[a-zA-Z0-9_.]+\\.)?HistoryChange\\.set\\s*\\(\\s*[^,]+,\\s*\"([a-zA-Z][a-zA-Z0-9_]*)\"");
+
+    private static final Pattern HISTORY_CHANGE_SET_CONST_PATTERN =
+            Pattern.compile("(?:[a-zA-Z0-9_.]+\\.)?HistoryChange\\.set\\s*\\(\\s*[^,]+,\\s*([A-Z][A-Z0-9_]*)\\s*,");
+
+    private static final Pattern HISTORY_CHANGE_CTOR_LITERAL_PATTERN = Pattern.compile(
+            "new\\s+(?:[a-zA-Z0-9_.]+\\.)?HistoryChange\\s*\\(\\s*[^,]+,\\s*[^,]+,\\s*Optional\\.of\\s*\\(\\s*\"([a-zA-Z][a-zA-Z0-9_]*)\"\\s*\\)");
+
+    private static final Pattern HISTORY_CHANGE_CTOR_CONST_PATTERN = Pattern.compile(
+            "new\\s+(?:[a-zA-Z0-9_.]+\\.)?HistoryChange\\s*\\(\\s*[^,]+,\\s*[^,]+,\\s*Optional\\.of\\s*\\(\\s*([A-Z][A-Z0-9_]*)\\s*\\)");
+
+    private static final Pattern HISTORY_CODE_LITERAL_PATTERN = Pattern.compile("\"(history\\.[a-z0-9._-]+)\"");
 
     @Test
     void everyCatalogedScalarPropertyIsAllowlistedInPropertyUndoDecoderAndBoundedCollectionsStayExcluded() {
@@ -134,6 +167,238 @@ class SemanticHistoryContractParityTest {
                     vocabulary.degradation(code).isPresent(),
                     "Decoder diagnostic code missing from HistoryVocabulary: " + code);
         }
+    }
+
+    @Test
+    void allSdkAndRuntimeHistorySourcesOnlyEmitDeclaredVocabularyIdentifiers() throws IOException {
+        final HistoryVocabulary vocabulary = HistoryVocabulary.standard();
+        final List<Path> sourceRoots = List.of(
+                Path.of("../sdk/src/main/java/dev/turboism/sdk/cubism/history"),
+                Path.of("src/main/java/dev/turboism/adapter/cubism/editor"));
+        for (final Path root : sourceRoots) {
+            assertTrue(Files.isDirectory(root), "Missing history source root: " + root.toAbsolutePath());
+        }
+
+        final List<String> violations = new ArrayList<>();
+        int scannedFiles = 0;
+        for (final Path root : sourceRoots) {
+            try (Stream<Path> stream = Files.walk(root)) {
+                final List<Path> javaFiles = stream.filter(
+                                path -> path.toString().endsWith(".java"))
+                        .sorted()
+                        .toList();
+                for (final Path file : javaFiles) {
+                    scannedFiles++;
+                    final String stripped =
+                            stripJavaCommentsPreservingLines(Files.readString(file, StandardCharsets.UTF_8));
+                    final Map<String, String> constants = extractStringConstants(stripped);
+                    final String displayPath = file.normalize().toString();
+
+                    checkTargetMatches(
+                            HISTORY_TARGET_LITERAL_PATTERN.matcher(stripped),
+                            false,
+                            constants,
+                            stripped,
+                            displayPath,
+                            vocabulary,
+                            violations);
+                    checkTargetMatches(
+                            HISTORY_TARGET_CONST_PATTERN.matcher(stripped),
+                            true,
+                            constants,
+                            stripped,
+                            displayPath,
+                            vocabulary,
+                            violations);
+                    checkPropertyMatches(
+                            HISTORY_CHANGE_SET_LITERAL_PATTERN.matcher(stripped),
+                            false,
+                            constants,
+                            stripped,
+                            displayPath,
+                            vocabulary,
+                            violations);
+                    checkPropertyMatches(
+                            HISTORY_CHANGE_SET_CONST_PATTERN.matcher(stripped),
+                            true,
+                            constants,
+                            stripped,
+                            displayPath,
+                            vocabulary,
+                            violations);
+                    checkPropertyMatches(
+                            HISTORY_CHANGE_CTOR_LITERAL_PATTERN.matcher(stripped),
+                            false,
+                            constants,
+                            stripped,
+                            displayPath,
+                            vocabulary,
+                            violations);
+                    checkPropertyMatches(
+                            HISTORY_CHANGE_CTOR_CONST_PATTERN.matcher(stripped),
+                            true,
+                            constants,
+                            stripped,
+                            displayPath,
+                            vocabulary,
+                            violations);
+
+                    final Matcher codeMatcher = HISTORY_CODE_LITERAL_PATTERN.matcher(stripped);
+                    while (codeMatcher.find()) {
+                        final String code = codeMatcher.group(1);
+                        if (isExcludedHistoryString(code)) {
+                            continue;
+                        }
+                        if (vocabulary.degradation(code).isEmpty()) {
+                            violations.add("Undeclared degradationCode '"
+                                    + code
+                                    + "' at "
+                                    + displayPath
+                                    + ":"
+                                    + lineNumber(stripped, codeMatcher.start()));
+                        }
+                    }
+                }
+            }
+        }
+        assertTrue(scannedFiles > 0, "Expected to scan SDK and runtime history Java source files");
+        assertTrue(
+                violations.isEmpty(),
+                "Found undeclared history vocabulary identifiers in SDK/runtime sources:\n  - "
+                        + String.join("\n  - ", violations));
+    }
+
+    private static boolean isExcludedHistoryString(final String code) {
+        return code.startsWith("history.move.") || NON_DEGRADATION_HISTORY_STRINGS.contains(code);
+    }
+
+    private static void checkTargetMatches(
+            final Matcher matcher,
+            final boolean constantRef,
+            final Map<String, String> constants,
+            final String source,
+            final String displayPath,
+            final HistoryVocabulary vocabulary,
+            final List<String> violations) {
+        while (matcher.find()) {
+            final String token = matcher.group(1);
+            final String value = constantRef ? constants.get(token) : token;
+            if (value == null || value.isBlank()) {
+                continue;
+            }
+            if (vocabulary.target(value).isEmpty()) {
+                violations.add("Undeclared HistoryTarget type '"
+                        + value
+                        + "' at "
+                        + displayPath
+                        + ":"
+                        + lineNumber(source, matcher.start()));
+            }
+        }
+    }
+
+    private static void checkPropertyMatches(
+            final Matcher matcher,
+            final boolean constantRef,
+            final Map<String, String> constants,
+            final String source,
+            final String displayPath,
+            final HistoryVocabulary vocabulary,
+            final List<String> violations) {
+        while (matcher.find()) {
+            final String token = matcher.group(1);
+            final String value = constantRef ? constants.get(token) : token;
+            if (value == null || value.isBlank()) {
+                continue;
+            }
+            if (vocabulary.property(value).isEmpty()) {
+                violations.add("Undeclared HistoryChange property '"
+                        + value
+                        + "' at "
+                        + displayPath
+                        + ":"
+                        + lineNumber(source, matcher.start()));
+            }
+        }
+    }
+
+    private static Map<String, String> extractStringConstants(final String source) {
+        final Map<String, String> constants = new LinkedHashMap<>();
+        final Matcher matcher = STRING_CONSTANT_PATTERN.matcher(source);
+        while (matcher.find()) {
+            constants.put(matcher.group(1), matcher.group(2));
+        }
+        return constants;
+    }
+
+    private static int lineNumber(final String text, final int offset) {
+        int line = 1;
+        for (int i = 0; i < offset && i < text.length(); i++) {
+            if (text.charAt(i) == '\n') {
+                line++;
+            }
+        }
+        return line;
+    }
+
+    private static String stripJavaCommentsPreservingLines(final String source) {
+        final StringBuilder out = new StringBuilder(source.length());
+        boolean inString = false;
+        boolean inChar = false;
+        boolean inLineComment = false;
+        boolean inBlockComment = false;
+        for (int i = 0; i < source.length(); i++) {
+            final char c = source.charAt(i);
+            final char next = i + 1 < source.length() ? source.charAt(i + 1) : '\0';
+            if (inLineComment) {
+                if (c == '\n') {
+                    inLineComment = false;
+                    out.append('\n');
+                } else {
+                    out.append(' ');
+                }
+            } else if (inBlockComment) {
+                if (c == '*' && next == '/') {
+                    inBlockComment = false;
+                    out.append("  ");
+                    i++;
+                } else {
+                    out.append(c == '\n' ? '\n' : ' ');
+                }
+            } else if (inString) {
+                out.append(c);
+                if (c == '\\' && i + 1 < source.length()) {
+                    out.append(next);
+                    i++;
+                } else if (c == '"') {
+                    inString = false;
+                }
+            } else if (inChar) {
+                out.append(c);
+                if (c == '\\' && i + 1 < source.length()) {
+                    out.append(next);
+                    i++;
+                } else if (c == '\'') {
+                    inChar = false;
+                }
+            } else if (c == '/' && next == '/') {
+                inLineComment = true;
+                out.append("  ");
+                i++;
+            } else if (c == '/' && next == '*') {
+                inBlockComment = true;
+                out.append("  ");
+                i++;
+            } else {
+                if (c == '"') {
+                    inString = true;
+                } else if (c == '\'') {
+                    inChar = true;
+                }
+                out.append(c);
+            }
+        }
+        return out.toString();
     }
 
     @Test

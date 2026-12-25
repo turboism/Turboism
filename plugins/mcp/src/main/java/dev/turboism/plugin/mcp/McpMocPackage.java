@@ -35,6 +35,7 @@ final class McpMocPackage {
     private static final String PATH_DISPLAY_INFO = "model.cdi3.json";
     private static final String PATH_PHYSICS = "model.physics3.json";
     private static final String PATH_USER_DATA = "model.userdata3.json";
+    private static final String PATH_TRACK_CURSOR = "model.ctc3.json";
     private static final String PATH_POSE = "model.pose3.json";
     private static final String PATH_EXPRESSIONS_PREFIX = "expressions/";
     private static final String PATH_EXPRESSION_SUFFIX = ".exp3.json";
@@ -54,6 +55,11 @@ final class McpMocPackage {
     private static final String KEY_TARGET_FORMAT = "targetFormat";
     private static final String KEY_INCLUDE_USER_DATA_JSON = "includeUserDataJson";
     private static final String KEY_INCLUDE_HIT_AREAS = "includeHitAreas";
+    private static final String KEY_TEXTURE_SCALE = "textureScale";
+    private static final String KEY_IGNORE_PHYSICS_FPS = "ignorePhysicsFps";
+    private static final String KEY_INCLUDE_ART_MESH_NAMES_IN_DISPLAY_INFO = "includeArtMeshNamesInDisplayInfo";
+    private static final String KEY_INCLUDE_TRACK_CURSOR_JSON = "includeTrackCursorJson";
+    private static final String KEY_EXPORT_TYPE = "exportType";
     private static final Set<String> ALLOWED_SETTINGS_KEYS = Set.of(
             "originX",
             "originY",
@@ -64,8 +70,13 @@ final class McpMocPackage {
             "includeInvisibleAliases",
             "extendEdgeColors",
             "includeArtMeshDisplayInfo",
+            KEY_INCLUDE_ART_MESH_NAMES_IN_DISPLAY_INFO,
             KEY_INCLUDE_USER_DATA_JSON,
             KEY_INCLUDE_HIT_AREAS,
+            KEY_INCLUDE_TRACK_CURSOR_JSON,
+            KEY_IGNORE_PHYSICS_FPS,
+            KEY_TEXTURE_SCALE,
+            KEY_EXPORT_TYPE,
             KEY_TARGET_FORMAT);
 
     static CubismMocExportSettings settings(Object raw) {
@@ -81,10 +92,17 @@ final class McpMocPackage {
         }
         boolean includeDisplayInfo =
                 row.containsKey("includeArtMeshDisplayInfo") && bool(row.get("includeArtMeshDisplayInfo"));
+        boolean includeArtMeshNamesInDisplayInfo = !row.containsKey(KEY_INCLUDE_ART_MESH_NAMES_IN_DISPLAY_INFO)
+                || bool(row.get(KEY_INCLUDE_ART_MESH_NAMES_IN_DISPLAY_INFO));
         boolean effectiveUserData = includeUserDataJson
                 || (row.containsKey(KEY_INCLUDE_USER_DATA_JSON) && bool(row.get(KEY_INCLUDE_USER_DATA_JSON)));
         boolean effectiveHitAreas =
                 includeHitAreas || (row.containsKey(KEY_INCLUDE_HIT_AREAS) && bool(row.get(KEY_INCLUDE_HIT_AREAS)));
+        boolean includeTrackCursorJson =
+                row.containsKey(KEY_INCLUDE_TRACK_CURSOR_JSON) && bool(row.get(KEY_INCLUDE_TRACK_CURSOR_JSON));
+        boolean ignorePhysicsFps = row.containsKey(KEY_IGNORE_PHYSICS_FPS) && bool(row.get(KEY_IGNORE_PHYSICS_FPS));
+        int textureScale = parseTextureScale(row.get(KEY_TEXTURE_SCALE));
+        Optional<CubismMocExportType> exportType = parseExportType(row.get(KEY_EXPORT_TYPE));
         Optional<CubismMocFormat> targetFormat = parseTargetFormat(row.get(KEY_TARGET_FORMAT));
         return new CubismMocExportSettings(
                 number(row.get("originX")),
@@ -101,7 +119,12 @@ final class McpMocPackage {
                 includePhysicsJson,
                 false,
                 effectiveUserData,
-                effectiveHitAreas);
+                effectiveHitAreas,
+                textureScale,
+                ignorePhysicsFps,
+                includeArtMeshNamesInDisplayInfo,
+                includeTrackCursorJson,
+                exportType);
     }
 
     private static Optional<CubismMocFormat> parseTargetFormat(Object raw) {
@@ -112,6 +135,30 @@ final class McpMocPackage {
             throw new IllegalArgumentException();
         }
         return Optional.of(CubismMocFormat.valueOf(name.trim()));
+    }
+
+    private static Optional<CubismMocExportType> parseExportType(Object raw) {
+        if (raw == null) {
+            return Optional.empty();
+        }
+        if (!(raw instanceof String name) || name.isBlank()) {
+            throw new IllegalArgumentException();
+        }
+        return Optional.of(CubismMocExportType.valueOf(name.trim()));
+    }
+
+    private static int parseTextureScale(Object raw) {
+        if (raw == null) {
+            return CubismMocExportSettings.DEFAULT_TEXTURE_SCALE;
+        }
+        if (!(raw instanceof Number n)) {
+            throw new IllegalArgumentException();
+        }
+        double value = n.doubleValue();
+        if (!Double.isFinite(value) || value != Math.rint(value)) {
+            throw new IllegalArgumentException();
+        }
+        return n.intValue();
     }
 
     static Map<String, Object> project(CubismMocExportSettings s) {
@@ -125,8 +172,13 @@ final class McpMocPackage {
         result.put("includeInvisibleAliases", s.includeInvisibleAliases());
         result.put("extendEdgeColors", s.extendEdgeColors());
         result.put("includeArtMeshDisplayInfo", s.includeArtMeshDisplayInfo());
+        result.put(KEY_INCLUDE_ART_MESH_NAMES_IN_DISPLAY_INFO, s.includeArtMeshNamesInDisplayInfo());
         result.put(KEY_INCLUDE_USER_DATA_JSON, s.includeUserDataJson());
         result.put(KEY_INCLUDE_HIT_AREAS, s.includeHitAreas());
+        result.put(KEY_INCLUDE_TRACK_CURSOR_JSON, s.includeTrackCursorJson());
+        result.put(KEY_IGNORE_PHYSICS_FPS, s.ignorePhysicsFps());
+        result.put(KEY_TEXTURE_SCALE, s.textureScale());
+        s.exportType().ifPresent(type -> result.put(KEY_EXPORT_TYPE, type.name()));
         s.targetFormat().ifPresent(format -> result.put(KEY_TARGET_FORMAT, format.name()));
         return Collections.unmodifiableMap(result);
     }
@@ -218,6 +270,13 @@ final class McpMocPackage {
                 entry(zip, PATH_USER_DATA, userDataBytes);
                 entries.add(metadata(PATH_USER_DATA, MIME_JSON, userDataBytes, null, null, null));
                 fileRefs.put("UserData", PATH_USER_DATA);
+            }
+            if (export.trackCursorJson().isPresent()
+                    && !export.trackCursorJson().get().isBlank()) {
+                byte[] trackCursorBytes = export.trackCursorJson().get().getBytes(StandardCharsets.UTF_8);
+                entry(zip, PATH_TRACK_CURSOR, trackCursorBytes);
+                entries.add(metadata(PATH_TRACK_CURSOR, MIME_JSON, trackCursorBytes, null, null, null));
+                fileRefs.put("TrackCursorInfo", PATH_TRACK_CURSOR);
             }
             if (effectiveAssets.poseJson() != null
                     && !effectiveAssets.poseJson().isBlank()) {

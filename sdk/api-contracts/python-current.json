@@ -37485,42 +37485,47 @@
             "MAX_DISPLAY_INFO_CHARS": {
               "annotation": "ClassVar[int]",
               "has_default": false,
-              "order": 11
+              "order": 12
             },
             "MAX_MOC_BYTES": {
               "annotation": "ClassVar[int]",
               "has_default": false,
-              "order": 8
+              "order": 9
             },
             "MAX_MODEL_JSON_CHARS": {
               "annotation": "ClassVar[int]",
               "has_default": false,
-              "order": 12
+              "order": 13
             },
             "MAX_MOTION_SYNC_JSON_CHARS": {
               "annotation": "ClassVar[int]",
               "has_default": false,
-              "order": 14
+              "order": 15
             },
             "MAX_PHYSICS_JSON_CHARS": {
               "annotation": "ClassVar[int]",
               "has_default": false,
-              "order": 13
+              "order": 14
             },
             "MAX_TEXTURES": {
               "annotation": "ClassVar[int]",
               "has_default": false,
-              "order": 9
+              "order": 10
             },
             "MAX_TOTAL_TEXTURE_PIXELS": {
               "annotation": "ClassVar[int]",
               "has_default": false,
-              "order": 10
+              "order": 11
+            },
+            "MAX_TRACK_CURSOR_JSON_CHARS": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 17
             },
             "MAX_USER_DATA_JSON_CHARS": {
               "annotation": "ClassVar[int]",
               "has_default": false,
-              "order": 15
+              "order": 16
             },
             "display_info_json": {
               "annotation": "str | None",
@@ -37557,6 +37562,11 @@
               "has_default": true,
               "order": 1
             },
+            "track_cursor_json": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 8
+            },
             "user_data_json": {
               "annotation": "str | None",
               "has_default": true,
@@ -37571,15 +37581,40 @@
             "SdkRecord"
           ],
           "fields": {
+            "DEFAULT_TEXTURE_SCALE": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 20
+            },
+            "MAX_TEXTURE_SCALE": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 21
+            },
+            "export_type": {
+              "annotation": "CubismMocExportType | None",
+              "has_default": true,
+              "order": 19
+            },
             "extend_edge_colors": {
               "annotation": "bool",
               "has_default": true,
               "order": 7
             },
+            "ignore_physics_fps": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 16
+            },
             "include_art_mesh_display_info": {
               "annotation": "bool",
               "has_default": true,
               "order": 8
+            },
+            "include_art_mesh_names_in_display_info": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 17
             },
             "include_hit_areas": {
               "annotation": "bool",
@@ -37621,6 +37656,11 @@
               "has_default": true,
               "order": 4
             },
+            "include_track_cursor_json": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 18
+            },
             "include_user_data_json": {
               "annotation": "bool",
               "has_default": true,
@@ -37645,9 +37685,500 @@
               "annotation": "CubismMocFormat | None",
               "has_default": true,
               "order": 9
+            },
+            "texture_scale": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 15
             }
           },
           "is_dataclass": true,
+          "methods": {
+            "builder": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "origin_x"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "origin_y"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "pixels_per_unit"
+                  }
+                ],
+                "return_annotation": "CubismMocExportSettings.Builder"
+              }
+            ],
+            "to_builder": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "CubismMocExportSettings.Builder"
+              }
+            ],
+            "with_export_type": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "CubismMocExportType",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "export_type"
+                  }
+                ],
+                "return_annotation": "CubismMocExportSettings"
+              },
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "CubismMocExportType | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "export_type"
+                  }
+                ],
+                "return_annotation": "CubismMocExportSettings"
+              }
+            ],
+            "with_ignore_physics_fps": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "ignore_physics_fps"
+                  }
+                ],
+                "return_annotation": "CubismMocExportSettings"
+              }
+            ],
+            "with_include_art_mesh_names_in_display_info": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "include_art_mesh_names_in_display_info"
+                  }
+                ],
+                "return_annotation": "CubismMocExportSettings"
+              }
+            ],
+            "with_include_track_cursor_json": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "include_track_cursor_json"
+                  }
+                ],
+                "return_annotation": "CubismMocExportSettings"
+              }
+            ],
+            "with_texture_scale": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "texture_scale"
+                  }
+                ],
+                "return_annotation": "CubismMocExportSettings"
+              }
+            ]
+          }
+        },
+        "CubismMocExportSettings.Builder": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "build": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "CubismMocExportSettings"
+              }
+            ],
+            "export_type": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "CubismMocExportType",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "export_type"
+                  }
+                ],
+                "return_annotation": "CubismMocExportSettings.Builder"
+              },
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "CubismMocExportType | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "export_type"
+                  }
+                ],
+                "return_annotation": "CubismMocExportSettings.Builder"
+              }
+            ],
+            "extend_edge_colors": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "extend_edge_colors"
+                  }
+                ],
+                "return_annotation": "CubismMocExportSettings.Builder"
+              }
+            ],
+            "ignore_physics_fps": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "ignore_physics_fps"
+                  }
+                ],
+                "return_annotation": "CubismMocExportSettings.Builder"
+              }
+            ],
+            "include_art_mesh_display_info": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "include_art_mesh_display_info"
+                  }
+                ],
+                "return_annotation": "CubismMocExportSettings.Builder"
+              }
+            ],
+            "include_art_mesh_names_in_display_info": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "include_art_mesh_names_in_display_info"
+                  }
+                ],
+                "return_annotation": "CubismMocExportSettings.Builder"
+              }
+            ],
+            "include_hit_areas": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "include_hit_areas"
+                  }
+                ],
+                "return_annotation": "CubismMocExportSettings.Builder"
+              }
+            ],
+            "include_invisible_aliases": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "include_invisible_aliases"
+                  }
+                ],
+                "return_annotation": "CubismMocExportSettings.Builder"
+              }
+            ],
+            "include_invisible_meshes": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "include_invisible_meshes"
+                  }
+                ],
+                "return_annotation": "CubismMocExportSettings.Builder"
+              }
+            ],
+            "include_invisible_parts": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "include_invisible_parts"
+                  }
+                ],
+                "return_annotation": "CubismMocExportSettings.Builder"
+              }
+            ],
+            "include_model_json": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "include_model_json"
+                  }
+                ],
+                "return_annotation": "CubismMocExportSettings.Builder"
+              }
+            ],
+            "include_motion_sync_json": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "include_motion_sync_json"
+                  }
+                ],
+                "return_annotation": "CubismMocExportSettings.Builder"
+              }
+            ],
+            "include_physics_json": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "include_physics_json"
+                  }
+                ],
+                "return_annotation": "CubismMocExportSettings.Builder"
+              }
+            ],
+            "include_sketch_parts": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "include_sketch_parts"
+                  }
+                ],
+                "return_annotation": "CubismMocExportSettings.Builder"
+              }
+            ],
+            "include_track_cursor_json": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "include_track_cursor_json"
+                  }
+                ],
+                "return_annotation": "CubismMocExportSettings.Builder"
+              }
+            ],
+            "include_user_data_json": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "include_user_data_json"
+                  }
+                ],
+                "return_annotation": "CubismMocExportSettings.Builder"
+              }
+            ],
+            "origin_x": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "origin_x"
+                  }
+                ],
+                "return_annotation": "CubismMocExportSettings.Builder"
+              }
+            ],
+            "origin_y": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "origin_y"
+                  }
+                ],
+                "return_annotation": "CubismMocExportSettings.Builder"
+              }
+            ],
+            "pixels_per_unit": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "pixels_per_unit"
+                  }
+                ],
+                "return_annotation": "CubismMocExportSettings.Builder"
+              }
+            ],
+            "target_format": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "CubismMocFormat",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "target_format"
+                  }
+                ],
+                "return_annotation": "CubismMocExportSettings.Builder"
+              },
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "CubismMocFormat | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "target_format"
+                  }
+                ],
+                "return_annotation": "CubismMocExportSettings.Builder"
+              }
+            ],
+            "texture_scale": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "texture_scale"
+                  }
+                ],
+                "return_annotation": "CubismMocExportSettings.Builder"
+              }
+            ]
+          }
+        },
+        "CubismMocExportType": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "NIZIMA": {
+              "annotation": "CubismMocExportType",
+              "has_default": false,
+              "order": 1
+            },
+            "SDK": {
+              "annotation": "CubismMocExportType",
+              "has_default": false,
+              "order": 0
+            }
+          },
+          "is_dataclass": false,
           "methods": {}
         },
         "CubismMocFormat": {
@@ -50748,6 +51279,7 @@
         "CubismExportTexture",
         "CubismMocExport",
         "CubismMocExportSettings",
+        "CubismMocExportType",
         "CubismMocFormat",
         "CubismModel",
         "CubismModelAccess",
