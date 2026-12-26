@@ -315,6 +315,18 @@
     "readOnly": false
   }, {
     "owner": "dev/turboism/sdk/cubism/command/EditorCommandService",
+    "method": "executeDeformerValidation",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/command/EditorCommandService",
+    "method": "executeModelingStatistics",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/command/EditorCommandService",
+    "method": "executeParameterMappingValidation",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/command/EditorCommandService",
     "method": "isAvailable",
     "readOnly": true
   }, {
@@ -3023,6 +3035,14 @@
     "readOnly": false
   }, {
     "owner": "dev/turboism/sdk/cubism/model/CubismModel",
+    "method": "validateDeformers",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/CubismModel",
+    "method": "validateParameterMappings",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/CubismModel",
     "method": "warpDeformers",
     "readOnly": true
   }, {
@@ -3136,6 +3156,10 @@
   }, {
     "owner": "dev/turboism/sdk/cubism/model/DeformerContainmentValidator",
     "method": "validateChildPoints",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/DeformerContainmentValidator",
+    "method": "validateDeformers",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/DeformerContainmentValidator",
@@ -3920,6 +3944,10 @@
   }, {
     "owner": "dev/turboism/sdk/cubism/model/ParameterGroups",
     "method": "root",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/ParameterMappingValidator",
+    "method": "validateAll",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/Parameters",

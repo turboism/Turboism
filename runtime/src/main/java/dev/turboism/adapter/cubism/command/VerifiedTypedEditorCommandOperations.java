@@ -3,10 +3,18 @@ package dev.turboism.adapter.cubism.command;
 import dev.turboism.adapter.cubism.editor.EditorRawImagePsdReimportAccess;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
+import dev.turboism.sdk.cubism.command.EditorDeformerValidationResult;
+import dev.turboism.sdk.cubism.command.EditorModelingStatisticsRequest;
+import dev.turboism.sdk.cubism.command.EditorModelingStatisticsResult;
+import dev.turboism.sdk.cubism.command.EditorParameterMappingValidationResult;
 import dev.turboism.sdk.cubism.command.EditorParameterizedCommand;
 import dev.turboism.sdk.cubism.command.EditorParameterizedRequest;
 import dev.turboism.sdk.cubism.command.EditorPsdReimportOptions;
+import dev.turboism.sdk.cubism.command.EditorValidateDeformerDialogRequest;
+import dev.turboism.sdk.cubism.command.EditorValidateParameterMappingDialogRequest;
+import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.ui.host.EdtDispatch;
+import java.awt.GraphicsEnvironment;
 import java.io.File;
 import java.nio.file.Path;
 import java.util.EnumMap;
@@ -14,6 +22,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 
 /**
  * Typed host operations coordinator for parameterized and file Editor commands.
@@ -444,6 +454,29 @@ final class VerifiedTypedEditorCommandOperations {
                 "cubism.editor-command.extended.multi-paste-shape.get-enabled";
         static final String EXTENDED_MULTI_PASTE_SET_ENABLED =
                 "cubism.editor-command.extended.multi-paste-shape.set-enabled";
+        static final String EXTENDED_ID_CONVERTER_ENGINE_INSTANCE =
+                "cubism.editor-command.extended.id-converter.engine.instance";
+        static final String EXTENDED_ID_CONVERTER_ENGINE_CONVERT_PARAMETER_ID =
+                "cubism.editor-command.extended.id-converter.engine.convert-parameter-id";
+        static final String EXTENDED_ID_CONVERTER_ENGINE_CONVERT_PART_ID =
+                "cubism.editor-command.extended.id-converter.engine.convert-part-id";
+        static final String EXTENDED_MODEL_SOURCE_GET_ALL_PARTS =
+                "cubism.editor-command.extended.model-source.get-all-parts";
+        static final String EXTENDED_PARAMETER_SET_ID = "cubism.editor-command.extended.parameter.set-id";
+        static final String EXTENDED_PARAMETER_ID_CTOR = "cubism.editor-command.extended.parameter-id.ctor";
+        static final String EXTENDED_PART_GET_ID = "cubism.editor-command.extended.part.get-id";
+        static final String EXTENDED_PART_SET_ID = "cubism.editor-command.extended.part.set-id";
+        static final String EXTENDED_PART_ID_CTOR = "cubism.editor-command.extended.part-id.ctor";
+        static final String EXTENDED_APP_CTRL_SHOW_VIEWER = "cubism.editor-command.extended.app-ctrl.show-viewer";
+        static final String EXTENDED_VIEW_CONTEXT_FORM_ANIMATION_VIEW =
+                "cubism.editor-command.extended.view-context.form-animation-view";
+        static final String EXTENDED_CONTROLLABLE_GET_GUID = "cubism.editor-command.extended.controllable.get-guid";
+        static final String EXTENDED_MODEL_GET_OBJECT = "cubism.editor-command.extended.model.get-object";
+        static final String EXTENDED_CONTROLLABLE_INSTANCE_GET_CURRENT_KEYFORM =
+                "cubism.editor-command.extended.controllable-instance.get-current-keyform";
+        static final String EXTENDED_CONTROLLABLE_INSTANCE_GET_CALCULATED_FORM =
+                "cubism.editor-command.extended.controllable-instance.get-calculated-form";
+        static final String EXTENDED_FORM_INTERPOLATE = "cubism.editor-command.extended.form.interpolate";
 
         private Aliases() {}
     }
@@ -463,6 +496,7 @@ final class VerifiedTypedEditorCommandOperations {
     private final VerifiedMemberResolver editorModelResolver;
     private final String appInstanceAlias;
     private final VerifiedCommandSupport support;
+    private final VerifiedValidationAndToolsCommandExecutor validationAndToolsExecutor;
     private final Map<EditorParameterizedCommand, VerifiedParameterizedCommandExecutor> parameterizedExecutors;
     private final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter authoringWriter;
     private final java.util.function.Consumer<File> templateApplier;
@@ -553,6 +587,34 @@ final class VerifiedTypedEditorCommandOperations {
             final VerifiedMemberResolver extendedCommandResolver,
             final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter authoringWriter,
             final java.util.function.Consumer<File> templateApplier) {
+        this(
+                resolver,
+                editorModelResolver,
+                appInstanceAlias,
+                externalAppResolver,
+                modelingCommandResolver,
+                animationCommandResolver,
+                exportCommandResolver,
+                extendedCommandResolver,
+                authoringWriter,
+                templateApplier,
+                null,
+                GraphicsEnvironment::isHeadless);
+    }
+
+    VerifiedTypedEditorCommandOperations(
+            final VerifiedMemberResolver resolver,
+            final VerifiedMemberResolver editorModelResolver,
+            final String appInstanceAlias,
+            final VerifiedMemberResolver externalAppResolver,
+            final VerifiedMemberResolver modelingCommandResolver,
+            final VerifiedMemberResolver animationCommandResolver,
+            final VerifiedMemberResolver exportCommandResolver,
+            final VerifiedMemberResolver extendedCommandResolver,
+            final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter authoringWriter,
+            final java.util.function.Consumer<File> templateApplier,
+            final Supplier<CubismModel> activeModelSupplier,
+            final BooleanSupplier headlessChecker) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.editorModelResolver = editorModelResolver;
         this.appInstanceAlias = Objects.requireNonNull(appInstanceAlias, "appInstanceAlias");
@@ -563,6 +625,11 @@ final class VerifiedTypedEditorCommandOperations {
                     throw new UnsupportedOperationException("Native Model Template service is unavailable");
                 }
                 : templateApplier;
+        this.validationAndToolsExecutor = new VerifiedValidationAndToolsCommandExecutor(
+                support,
+                extendedCommandResolver,
+                activeModelSupplier,
+                headlessChecker == null ? GraphicsEnvironment::isHeadless : headlessChecker);
         this.parameterizedExecutors = registerExecutors(List.of(
                 new VerifiedExternalAppCommandExecutor(support, externalAppResolver),
                 new VerifiedGridSettingsCommandExecutor(support),
@@ -575,7 +642,7 @@ final class VerifiedTypedEditorCommandOperations {
                 new VerifiedExportCommandExecutor(support, exportCommandResolver),
                 new VerifiedWave2ModelingCommandExecutor(support, extendedCommandResolver, modelingCommandResolver),
                 new VerifiedParameterSettingsCommandExecutor(support, extendedCommandResolver, modelingCommandResolver),
-                new VerifiedValidationAndToolsCommandExecutor(support, extendedCommandResolver)));
+                validationAndToolsExecutor));
     }
 
     private static Map<EditorParameterizedCommand, VerifiedParameterizedCommandExecutor> registerExecutors(
@@ -603,6 +670,22 @@ final class VerifiedTypedEditorCommandOperations {
             return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, request.commandId());
         }
         return executor.execute(request, resolvedFile);
+    }
+
+    EditorModelingStatisticsResult executeModelingStatistics(final EditorModelingStatisticsRequest request) {
+        Objects.requireNonNull(request, "request");
+        return validationAndToolsExecutor.executeModelingStatistics(request);
+    }
+
+    EditorDeformerValidationResult executeDeformerValidation(final EditorValidateDeformerDialogRequest request) {
+        Objects.requireNonNull(request, "request");
+        return validationAndToolsExecutor.executeDeformerValidation(request);
+    }
+
+    EditorParameterMappingValidationResult executeParameterMappingValidation(
+            final EditorValidateParameterMappingDialogRequest request) {
+        Objects.requireNonNull(request, "request");
+        return validationAndToolsExecutor.executeParameterMappingValidation(request);
     }
 
     EditorCommandResult execute(final ResolvedEditorFileCommand command) {

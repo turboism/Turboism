@@ -902,6 +902,36 @@
     "supportedVersions": [ "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Executes only the closed typed parameterized command contracts advertised by the inventory."
   }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.command.EditorCommandService#executeDeformerValidation(Ldev/turboism/sdk/cubism/command/EditorValidateDeformerDialogRequest;)Ldev/turboism/sdk/cubism/command/EditorDeformerValidationResult;",
+    "classification": "MCP_COMMAND_NON_UNDOABLE",
+    "endpoint": "turboism.editor_commands.execute",
+    "operation": "validate_deformer_dialog",
+    "effect": "EXTERNAL_SIDE_EFFECT",
+    "transactionEligible": false,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Executes headless deformer validation and returns the structured DeformerValidationReport through turboism.editor_commands.execute."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.command.EditorCommandService#executeModelingStatistics(Ldev/turboism/sdk/cubism/command/EditorModelingStatisticsRequest;)Ldev/turboism/sdk/cubism/command/EditorModelingStatisticsResult;",
+    "classification": "MCP_COMMAND_NON_UNDOABLE",
+    "endpoint": "turboism.editor_commands.execute",
+    "operation": "modeling_statistics",
+    "effect": "EXTERNAL_SIDE_EFFECT",
+    "transactionEligible": false,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Executes headless modeling statistics computation and returns the structured ModelStatistics payload through turboism.editor_commands.execute."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.command.EditorCommandService#executeParameterMappingValidation(Ldev/turboism/sdk/cubism/command/EditorValidateParameterMappingDialogRequest;)Ldev/turboism/sdk/cubism/command/EditorParameterMappingValidationResult;",
+    "classification": "MCP_COMMAND_NON_UNDOABLE",
+    "endpoint": "turboism.editor_commands.execute",
+    "operation": "validate_parameter_mapping_dialog",
+    "effect": "EXTERNAL_SIDE_EFFECT",
+    "transactionEligible": false,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Executes headless parameter mapping validation and returns the structured ParameterMappingReport through turboism.editor_commands.execute."
+  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.command.EditorCommandService#isAvailable()Z",
     "classification": "EXCLUDED_WITH_REASON",
     "endpoint": "",
@@ -7343,6 +7373,26 @@
     "reason": "SDK model handle method on CubismModel accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.CubismModel#statistics()Ldev/turboism/sdk/cubism/model/ModelStatistics;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "SDK model handle method on CubismModel accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.CubismModel#validateDeformers()Ldev/turboism/sdk/cubism/model/DeformerValidationReport;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "SDK model handle method on CubismModel accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.CubismModel#validateParameterMappings()Ldev/turboism/sdk/cubism/model/ParameterMappingReport;",
     "classification": "EXCLUDED_WITH_REASON",
     "endpoint": "",
     "operation": "",
