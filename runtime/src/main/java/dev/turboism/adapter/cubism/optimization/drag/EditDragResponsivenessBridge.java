@@ -249,7 +249,11 @@ public final class EditDragResponsivenessBridge implements AutoCloseable {
         refreshPreference();
     }
 
-    /** Re-evaluates persisted preference and JVM overrides into the cached hot-path flag. */
+    /**
+     * Re-evaluates persisted preference and JVM overrides into the cached hot-path flag.
+     *
+     * @return {@code true} when edit-drag responsiveness optimizations are enabled
+     */
     public static boolean refreshPreference() {
         final boolean enabled = resolveEnabledByPreference();
         preferenceEnabled = enabled;
