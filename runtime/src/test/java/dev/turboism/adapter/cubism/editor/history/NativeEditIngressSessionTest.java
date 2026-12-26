@@ -646,6 +646,184 @@ public class NativeEditIngressSessionTest {
     }
 
     @Test
+    void nonModelDocumentAndFileLifecycleEventsTriggerCoalescedRebindBeforeFirstEdit() throws Exception {
+        final dev.turboism.core.runtime.RuntimeScheduler scheduler = dev.turboism.testkit.RuntimeTestKit.scheduler();
+        try {
+            final dev.turboism.core.event.RuntimeEventBroker broker =
+                    new dev.turboism.core.event.RuntimeEventBroker(scheduler);
+            final java.util.concurrent.BlockingQueue<Runnable> posted =
+                    new java.util.concurrent.LinkedBlockingQueue<>();
+            final List<Published> published = new ArrayList<>();
+            final NativeUndoIngressObserverTest.Manager modelManager = new NativeUndoIngressObserverTest.Manager();
+            final VerifiedMemberResolver resolver = resolver(modelManager);
+            final NativeEditIngressSession session = new NativeEditIngressSession(
+                    (operation, origin, subject, label) ->
+                            published.add(new Published(operation, origin, subject, label)),
+                    label -> {},
+                    posted::add);
+            session.attachEventBroker(broker);
+            final dev.turboism.core.event.RuntimeEventBroker.Owner owner = broker.admit("non-model-observer");
+            broker.subscribe(owner.key(), dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.After.class, event -> {});
+            owner.activate();
+            try {
+                assertTrue(session.bind(1L, resolver));
+                assertTrue(NativeUndoManagerBridge.isPrimaryManager(modelManager));
+
+                final dev.turboism.sdk.cubism.DocumentKind[] nonModelDocumentKinds = {
+                    dev.turboism.sdk.cubism.DocumentKind.ANIMATION_SCENE,
+                    dev.turboism.sdk.cubism.DocumentKind.IMAGE,
+                    dev.turboism.sdk.cubism.DocumentKind.GAME_DATA,
+                    dev.turboism.sdk.cubism.DocumentKind.PHYSICS_SETTINGS,
+                    dev.turboism.sdk.cubism.DocumentKind.OTHER
+                };
+                final dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.Operation[] docOps = {
+                    dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.Operation.SWITCH_ACTIVE,
+                    dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.Operation.OPEN,
+                    dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.Operation.CREATE,
+                    dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.Operation.CLOSE
+                };
+
+                NativeUndoIngressObserverTest.Manager previousManager = modelManager;
+                int docIndex = 0;
+                for (final dev.turboism.sdk.cubism.DocumentKind kind : nonModelDocumentKinds) {
+                    final dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.Operation op =
+                            docOps[docIndex % docOps.length];
+                    final NativeUndoIngressObserverTest.Manager nextManager =
+                            new NativeUndoIngressObserverTest.Manager();
+                    new App(nextManager);
+                    broker.publishRuntime(new dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.After(
+                            op, true, Optional.of("doc-" + kind.name()), Optional.of(kind)));
+                    final Runnable rebind = posted.poll(5, java.util.concurrent.TimeUnit.SECONDS);
+                    assertTrue(
+                            rebind != null, "DocumentKind." + kind + " with " + op + " must schedule coalesced rebind");
+                    rebind.run();
+
+                    assertTrue(NativeUndoManagerBridge.isPrimaryManager(nextManager));
+                    assertEquals(0, previousManager.listenerCount());
+                    assertEquals(1, nextManager.listenerCount());
+                    previousManager = nextManager;
+                    docIndex++;
+                }
+
+                // Also verify non-model ProjectFileLifecycleEvent.After (ANIMATION) across OPEN, CREATE, CLOSE.
+                final dev.turboism.sdk.cubism.ProjectFileOperationType[] fileOps = {
+                    dev.turboism.sdk.cubism.ProjectFileOperationType.OPEN,
+                    dev.turboism.sdk.cubism.ProjectFileOperationType.CREATE,
+                    dev.turboism.sdk.cubism.ProjectFileOperationType.CLOSE
+                };
+
+                for (final dev.turboism.sdk.cubism.ProjectFileOperationType fileOp : fileOps) {
+                    final NativeUndoIngressObserverTest.Manager nextManager =
+                            new NativeUndoIngressObserverTest.Manager();
+                    new App(nextManager);
+                    final var request = new dev.turboism.sdk.cubism.ProjectFileOperation(
+                            dev.turboism.sdk.cubism.ProjectContentKind.ANIMATION,
+                            fileOp,
+                            Optional.empty(),
+                            "Anim-" + fileOp.name(),
+                            Optional.empty());
+                    broker.publishRuntime(new dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent.After(
+                            new dev.turboism.sdk.cubism.ProjectFileOperationResult(
+                                    request, Optional.empty(), true, Optional.empty())));
+                    final Runnable rebind = posted.poll(5, java.util.concurrent.TimeUnit.SECONDS);
+                    assertTrue(rebind != null, "ProjectContentKind.ANIMATION with " + fileOp + " must schedule rebind");
+                    rebind.run();
+
+                    assertTrue(NativeUndoManagerBridge.isPrimaryManager(nextManager));
+                    assertEquals(0, previousManager.listenerCount());
+                    assertEquals(1, nextManager.listenerCount());
+                    previousManager = nextManager;
+                }
+
+                // First edit on the rebound non-model document is observed directly through its listener.
+                previousManager.commit(new PartMembershipEntry("NonModelMesh", true));
+                final Runnable drainTask = posted.poll(5, java.util.concurrent.TimeUnit.SECONDS);
+                assertTrue(drainTask != null, "first edit on rebound non-model document must schedule drain");
+                drainTask.run();
+                assertEquals(1, published.size());
+                assertEquals(
+                        CubismOperation.SET_HIERARCHY_PARENT, published.get(0).operation());
+            } finally {
+                session.close();
+            }
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void saveAndFailedLifecycleEventsDoNotScheduleRebind() throws Exception {
+        final dev.turboism.core.runtime.RuntimeScheduler scheduler = dev.turboism.testkit.RuntimeTestKit.scheduler();
+        try {
+            final dev.turboism.core.event.RuntimeEventBroker broker =
+                    new dev.turboism.core.event.RuntimeEventBroker(scheduler);
+            final java.util.concurrent.BlockingQueue<Runnable> posted =
+                    new java.util.concurrent.LinkedBlockingQueue<>();
+            final NativeUndoIngressObserverTest.Manager manager = new NativeUndoIngressObserverTest.Manager();
+            final VerifiedMemberResolver resolver = resolver(manager);
+            final NativeEditIngressSession session =
+                    new NativeEditIngressSession((op, origin, subject, label) -> {}, label -> {}, posted::add);
+            session.attachEventBroker(broker);
+            final dev.turboism.core.event.PluginEventOwnerKey barrierOwner = broker.pluginOwner("test.barrier");
+            final java.util.concurrent.CountDownLatch docLatch = new java.util.concurrent.CountDownLatch(2);
+            final java.util.concurrent.CountDownLatch fileLatch = new java.util.concurrent.CountDownLatch(2);
+            broker.subscribeInternal(
+                    barrierOwner,
+                    dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.After.class,
+                    dev.turboism.sdk.event.EventPriority.LOWEST,
+                    event -> docLatch.countDown());
+            broker.subscribeInternal(
+                    barrierOwner,
+                    dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent.After.class,
+                    dev.turboism.sdk.event.EventPriority.LOWEST,
+                    event -> fileLatch.countDown());
+            try {
+                assertTrue(session.bind(1L, resolver));
+
+                // Document SAVE (succeeded) and SWITCH_ACTIVE (failed) must be ignored.
+                broker.publishRuntime(new dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.After(
+                        dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.Operation.SAVE,
+                        true,
+                        Optional.of("anim-1"),
+                        Optional.of(dev.turboism.sdk.cubism.DocumentKind.ANIMATION_SCENE)));
+                broker.publishRuntime(new dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.After(
+                        dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.Operation.SWITCH_ACTIVE,
+                        false,
+                        Optional.of("anim-2"),
+                        Optional.of(dev.turboism.sdk.cubism.DocumentKind.ANIMATION_SCENE)));
+                assertTrue(docLatch.await(5, java.util.concurrent.TimeUnit.SECONDS));
+
+                // File SAVE (succeeded) and OPEN (failed) must be ignored.
+                final var saveRequest = new dev.turboism.sdk.cubism.ProjectFileOperation(
+                        dev.turboism.sdk.cubism.ProjectContentKind.ANIMATION,
+                        dev.turboism.sdk.cubism.ProjectFileOperationType.SAVE,
+                        Optional.empty(),
+                        "AnimSave",
+                        Optional.empty());
+                broker.publishRuntime(new dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent.After(
+                        new dev.turboism.sdk.cubism.ProjectFileOperationResult(
+                                saveRequest, Optional.empty(), true, Optional.empty())));
+                final var failedOpenRequest = new dev.turboism.sdk.cubism.ProjectFileOperation(
+                        dev.turboism.sdk.cubism.ProjectContentKind.ANIMATION,
+                        dev.turboism.sdk.cubism.ProjectFileOperationType.OPEN,
+                        Optional.empty(),
+                        "AnimFail",
+                        Optional.empty());
+                broker.publishRuntime(new dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent.After(
+                        new dev.turboism.sdk.cubism.ProjectFileOperationResult(
+                                failedOpenRequest, Optional.empty(), false, Optional.of("failed"))));
+                assertTrue(fileLatch.await(5, java.util.concurrent.TimeUnit.SECONDS));
+
+                assertTrue(posted.isEmpty(), "SAVE and failed lifecycle events must not schedule rebind");
+            } finally {
+                session.close();
+            }
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
     void handleNativeManagerEventSelfHealsAndRebindsWhenActiveDocumentSwitched() {
         final Fixture fixture = new Fixture();
         final List<Object> standaloneObserved = new ArrayList<>();

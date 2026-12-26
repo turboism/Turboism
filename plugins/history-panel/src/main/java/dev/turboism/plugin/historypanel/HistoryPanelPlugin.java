@@ -2,7 +2,11 @@ package dev.turboism.plugin.historypanel;
 
 import dev.turboism.plugin.historypanel.service.HistoryPanelService;
 import dev.turboism.sdk.action.ActionRegistry;
+import dev.turboism.sdk.cubism.ProjectFileOperationResult;
+import dev.turboism.sdk.cubism.ProjectFileOperationType;
 import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
+import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
+import dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent;
 import dev.turboism.sdk.cubism.event.SelectionChangedEvent;
 import dev.turboism.sdk.cubism.history.CubismHistory;
 import dev.turboism.sdk.cubism.history.HistoryMoveResult;
@@ -25,9 +29,10 @@ import java.util.function.Consumer;
  * Clicking it toggles a toolbar flyout. Entry actions use snapshot-bound Undo/Redo
  * operations and remain unavailable when the reviewed host history service is absent.</p>
  *
- * <p>The pane refreshes from {@link HistoryLifecycleEvent} and {@link SelectionChangedEvent}
- * rather than a fixed-delay poll: every host history change and document switch already produces
- * an event, so a timer would only add latency and idle host reads.</p>
+ * <p>The pane refreshes from {@link HistoryLifecycleEvent.After}, {@link SelectionChangedEvent},
+ * {@link ProjectDocumentLifecycleEvent.After}, and {@link ProjectFileLifecycleEvent.After} rather
+ * than a fixed-delay poll: every host history change and document/file lifecycle transition
+ * already produces an event, so a timer would only add latency and idle host reads.</p>
  */
 public final class HistoryPanelPlugin implements TurboismPlugin {
 
@@ -95,6 +100,45 @@ public final class HistoryPanelPlugin implements TurboismPlugin {
     /** Refreshes the open pane after the active document or selection changed. */
     public void onSelectionChanged(final SelectionChangedEvent event) {
         refreshPanel();
+    }
+
+    /**
+     * Refreshes the open pane after a document switch, open, create, or close settles.
+     *
+     * <p>Registered dynamically only while the pane is open; ignores {@code SAVE} and failed
+     * completions.</p>
+     *
+     * @param event settled document lifecycle event
+     */
+    public void onProjectDocumentLifecycle(final ProjectDocumentLifecycleEvent.After event) {
+        if (!event.succeeded()) {
+            return;
+        }
+        final ProjectDocumentLifecycleEvent.Operation op = event.operation();
+        if (op == ProjectDocumentLifecycleEvent.Operation.SWITCH_ACTIVE
+                || op == ProjectDocumentLifecycleEvent.Operation.OPEN
+                || op == ProjectDocumentLifecycleEvent.Operation.CREATE
+                || op == ProjectDocumentLifecycleEvent.Operation.CLOSE) {
+            refreshPanel();
+        }
+    }
+
+    /**
+     * Refreshes the open pane after a project file open, create, or close settles.
+     *
+     * <p>Registered dynamically only while the pane is open; ignores {@code SAVE} and failed
+     * completions.</p>
+     *
+     * @param event settled project file lifecycle event
+     */
+    public void onProjectFileLifecycle(final ProjectFileLifecycleEvent.After event) {
+        final ProjectFileOperationResult result = event.result();
+        if (result.succeeded()
+                && (result.request().operation() == ProjectFileOperationType.OPEN
+                        || result.request().operation() == ProjectFileOperationType.CREATE
+                        || result.request().operation() == ProjectFileOperationType.CLOSE)) {
+            refreshPanel();
+        }
     }
 
     private void refreshPanel() {
@@ -285,6 +329,10 @@ public final class HistoryPanelPlugin implements TurboismPlugin {
         panelSubscriptions.add(
                 context.eventBus().subscribe(HistoryLifecycleEvent.After.class, this::onHistoryLifecycle));
         panelSubscriptions.add(context.eventBus().subscribe(SelectionChangedEvent.class, this::onSelectionChanged));
+        panelSubscriptions.add(context.eventBus()
+                .subscribe(ProjectDocumentLifecycleEvent.After.class, this::onProjectDocumentLifecycle));
+        panelSubscriptions.add(
+                context.eventBus().subscribe(ProjectFileLifecycleEvent.After.class, this::onProjectFileLifecycle));
     }
 
     private synchronized void unregisterPanelSubscriptions() {

@@ -7,8 +7,6 @@ import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
-import dev.turboism.sdk.cubism.DocumentKind;
-import dev.turboism.sdk.cubism.ProjectContentKind;
 import dev.turboism.sdk.cubism.ProjectFileOperationResult;
 import dev.turboism.sdk.cubism.ProjectFileOperationType;
 import dev.turboism.sdk.cubism.event.CubismOperation;
@@ -231,8 +229,9 @@ public final class NativeEditIngressSession implements AutoCloseable {
 
     /**
      * Attaches the session event broker so observation and {@code Before} demand are derived
-     * event-driven from active plugin subscriptions, and successful model open/create completions
-     * trigger coalesced rebinding without imperative fanout from the session composition root.
+     * event-driven from active plugin subscriptions, and successful document/file open, create,
+     * close, and active-switch completions trigger coalesced rebinding without imperative fanout
+     * from the session composition root.
      *
      * @param broker session event broker
      */
@@ -401,7 +400,6 @@ public final class NativeEditIngressSession implements AutoCloseable {
     private void onProjectFileAfter(final ProjectFileLifecycleEvent.After event) {
         final ProjectFileOperationResult result = event.result();
         if (result.succeeded()
-                && result.request().kind() == ProjectContentKind.MODEL
                 && (result.request().operation() == ProjectFileOperationType.OPEN
                         || result.request().operation() == ProjectFileOperationType.CREATE
                         || result.request().operation() == ProjectFileOperationType.CLOSE)) {
@@ -411,9 +409,6 @@ public final class NativeEditIngressSession implements AutoCloseable {
 
     private void onProjectDocumentAfter(final ProjectDocumentLifecycleEvent.After event) {
         if (!event.succeeded()) {
-            return;
-        }
-        if (event.kind().isPresent() && event.kind().orElseThrow() != DocumentKind.MODEL) {
             return;
         }
         final ProjectDocumentLifecycleEvent.Operation op = event.operation();
