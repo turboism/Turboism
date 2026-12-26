@@ -50,6 +50,36 @@ final class VerifiedHookInstallerSupport {
     }
 
     /**
+     * Resolves a reviewed class for phase-level pre-capture without initializing it, returning
+     * {@code null} when the class is unavailable or cannot be linked yet so the owning installer
+     * handles it fail-closed during binding.
+     *
+     * @param loader class loader to resolve through (or {@code null} for bootstrap classes)
+     * @param internalName JVM internal class name from a reviewed contract or target definition
+     * @return the resolved class, or {@code null} when not yet loadable
+     */
+    static Class<?> loadClassForPrecapture(final ClassLoader loader, final String internalName) {
+        if (internalName == null || internalName.isEmpty()) {
+            return null;
+        }
+        try {
+            return Class.forName(toBinaryName(internalName), false, loader);
+        } catch (ClassNotFoundException | LinkageError unavailable) {
+            return null;
+        }
+    }
+
+    /**
+     * Adds {@code type} to {@code targets} only when non-null and modifiable by {@code instrumentation}.
+     */
+    static void addPrecaptureClass(
+            final Collection<Class<?>> targets, final Instrumentation instrumentation, final Class<?> type) {
+        if (type != null && (instrumentation == null || instrumentation.isModifiableClass(type))) {
+            targets.add(type);
+        }
+    }
+
+    /**
      * Attests that a loaded class is defined by the expected loader and code source.
      *
      * @throws IllegalArgumentException with {@code failureMessage} when either check fails

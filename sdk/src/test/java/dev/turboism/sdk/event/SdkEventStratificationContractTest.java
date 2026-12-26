@@ -67,6 +67,7 @@ class SdkEventStratificationContractTest {
     private static final Set<String> TIER_2_SINGLE_POINT_BUS_EVENTS = Set.of(
             "dev.turboism.sdk.cubism.backup.BackupCompletedEvent",
             "dev.turboism.sdk.cubism.event.CubismActivityChangedEvent",
+            "dev.turboism.sdk.cubism.event.ExternalAppLinkStateChangedEvent",
             "dev.turboism.sdk.cubism.event.SelectionChangedEvent",
             "dev.turboism.sdk.cubism.mirror.MirrorConflictEvent",
             "dev.turboism.sdk.cubism.mirror.MirrorRelationHealthEvent",
