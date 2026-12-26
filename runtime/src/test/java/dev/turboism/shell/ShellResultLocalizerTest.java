@@ -100,6 +100,10 @@ class ShellResultLocalizerTest {
                 OperationResult.rejected("PLUGIN_RETIRED_ID", "Raw English retired"),
                 OperationResult.rejected("PYTHON_PLUGIN_ZIP_INVALID", "Raw English zip invalid"),
                 OperationResult.rejected("PLUGIN_ZIP_TOO_LARGE", "Raw English zip large"),
+                OperationResult.rejected("PLUGIN_UNSUPPORTED_PACKAGE_TYPE", "Raw English unsupported file"),
+                OperationResult.rejected("PLUGIN_DEPENDENCY_MISSING", "Raw English missing dep"),
+                OperationResult.rejected("PLUGIN_DEPENDENCY_INCOMPATIBLE", "Raw English incompatible dep"),
+                OperationResult.rejected("PLUGIN_BATCH_PARTIAL_FAILURE", "Raw English partial failure"),
                 OperationResult.rejected(PythonInterpreterPreflight.CODE_RUNTIME_UNAVAILABLE, "Raw English no python"),
                 OperationResult.rejected(PythonInterpreterPreflight.CODE_VERSION_UNAVAILABLE, "Raw English no py ver"),
                 OperationResult.rejected(
@@ -189,6 +193,12 @@ class ShellResultLocalizerTest {
                         Optional.of(">=2.0.0"),
                         Optional.of("1.2.0"),
                         Optional.of("dev.turboism.core")),
+                new CompatibilityDetail(
+                        Rejection.DEPENDENCY,
+                        "DEPENDENCY_CYCLE",
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.of("dev.turboism.a -> dev.turboism.b -> dev.turboism.a")),
                 new CompatibilityDetail(
                         Rejection.PYTHON_VERSION,
                         PythonInterpreterPreflight.CODE_RUNTIME_UNAVAILABLE,

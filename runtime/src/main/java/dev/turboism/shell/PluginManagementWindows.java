@@ -16,10 +16,21 @@ import dev.turboism.ui.panel.CollapsibleSection;
 import dev.turboism.ui.settings.SettingsContributionStore;
 import java.awt.BorderLayout;
 import java.awt.FlowLayout;
+import java.awt.datatransfer.DataFlavor;
+import java.awt.datatransfer.UnsupportedFlavorException;
+import java.awt.dnd.DropTarget;
+import java.awt.dnd.DropTargetAdapter;
+import java.awt.dnd.DropTargetDragEvent;
+import java.awt.dnd.DropTargetDropEvent;
+import java.awt.dnd.DropTargetEvent;
+import java.awt.dnd.DropTargetListener;
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -27,6 +38,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.TooManyListenersException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.function.Consumer;
@@ -50,6 +62,8 @@ import javax.swing.KeyStroke;
 import javax.swing.ListSelectionModel;
 import javax.swing.RowFilter;
 import javax.swing.SwingUtilities;
+import javax.swing.TransferHandler;
+import javax.swing.border.Border;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import javax.swing.event.HyperlinkEvent;
@@ -139,6 +153,8 @@ final class PluginManagementWindows {
     private static final String PLUGINS_PENDING_DISCARD_CONFIRM_NOTE_KEY = "plugins.pending.discard.confirm.note";
     private static final String PLUGINS_EMPTY_KEY = "plugins.empty";
     private static final String PLUGINS_EMPTY_FILTERED_KEY = "plugins.empty.filtered";
+    private static final String PLUGINS_DROP_HINT_KEY = "plugins.drop.hint";
+    private static final String PLUGINS_DROP_UNSUPPORTED_KEY = "plugins.drop.unsupported";
     private static final String COMMON_CLEAR_FILTERS_KEY = "common.clear-filters";
     private static final String UPDATES_RETRY_KEY = "updates.install.retry";
 
@@ -163,6 +179,8 @@ final class PluginManagementWindows {
     private TableEmptyState pluginTableEmptyState;
     private PendingChangesBanner pendingChangesBanner;
     private boolean highlightPendingBanner;
+    private boolean dropTargetActive;
+    private Border defaultTableContainerBorder;
     private ActionFeedback pluginFeedback;
     private JLabel pluginCountLabel;
     private JTextField pluginFilterField;
@@ -567,12 +585,157 @@ final class PluginManagementWindows {
         bottom.setBorder(BorderFactory.createEmptyBorder(BORDER_SMALL, BORDER_MEDIUM, BORDER_MEDIUM, BORDER_MEDIUM));
         bottom.add(pluginFeedback, BorderLayout.NORTH);
         bottom.add(actions, BorderLayout.SOUTH);
-        pluginTableEmptyState = new TableEmptyState(new JScrollPane(pluginTable));
+        pluginTable.setFillsViewportHeight(true);
+        final JScrollPane tableScroll = new JScrollPane(pluginTable);
+        pluginTableEmptyState = new TableEmptyState(tableScroll);
+        defaultTableContainerBorder = pluginTableEmptyState.getBorder();
+        installPluginDropSupport(pluginTable, tableScroll, pluginTableEmptyState);
         dialog.add(pluginTableEmptyState, BorderLayout.CENTER);
         dialog.add(bottom, BorderLayout.SOUTH);
         updatePluginCount();
         updateActionButtons();
         return dialog;
+    }
+
+    private void installPluginDropSupport(
+            final JTable table, final JScrollPane scrollPane, final TableEmptyState emptyState) {
+        final TransferHandler handler = new PluginPackageTransferHandler();
+        final DropTargetListener highlightListener = new DropTargetAdapter() {
+            @Override
+            public void dragEnter(final DropTargetDragEvent event) {
+                if (canAcceptDropDrag(event)) {
+                    setDropTargetActive(true);
+                }
+            }
+
+            @Override
+            public void dragOver(final DropTargetDragEvent event) {
+                if (canAcceptDropDrag(event)) {
+                    setDropTargetActive(true);
+                }
+            }
+
+            @Override
+            public void dragExit(final DropTargetEvent event) {
+                setDropTargetActive(false);
+            }
+
+            @Override
+            public void drop(final DropTargetDropEvent event) {
+                setDropTargetActive(false);
+            }
+        };
+        for (JComponent target :
+                new JComponent[] {table, scrollPane, scrollPane.getViewport(), emptyState, emptyState.emptyCard()}) {
+            target.setTransferHandler(handler);
+            final DropTarget dropTarget = target.getDropTarget();
+            if (dropTarget != null) {
+                try {
+                    dropTarget.addDropTargetListener(highlightListener);
+                } catch (TooManyListenersException ignored) {
+                    // Existing listener already attached on this drop target.
+                }
+            }
+        }
+    }
+
+    private boolean canAcceptDropDrag(final DropTargetDragEvent event) {
+        return !windowHost.isClosed()
+                && busyOperationCount == 0
+                && event != null
+                && event.isDataFlavorSupported(DataFlavor.javaFileListFlavor);
+    }
+
+    void setDropTargetActive(final boolean active) {
+        if (dropTargetActive == active) {
+            return;
+        }
+        dropTargetActive = active;
+        if (pluginTableEmptyState == null) {
+            return;
+        }
+        if (active) {
+            final boolean dark = ShellThemeTokens.isDark(pluginTableEmptyState);
+            final Border highlight = BorderFactory.createCompoundBorder(
+                    BorderFactory.createLineBorder(ShellThemeTokens.linkForeground(dark), 2),
+                    BorderFactory.createEmptyBorder(2, 2, 2, 2));
+            pluginTableEmptyState.setBorder(highlight);
+            if (pluginFeedback != null && busyOperationCount == 0) {
+                pluginFeedback.showIdle(text(PLUGINS_DROP_HINT_KEY));
+            }
+        } else {
+            pluginTableEmptyState.setBorder(defaultTableContainerBorder);
+        }
+        pluginTableEmptyState.revalidate();
+        pluginTableEmptyState.repaint();
+    }
+
+    boolean isDropTargetActive() {
+        return dropTargetActive;
+    }
+
+    private void installDroppedPaths(final List<Path> paths) {
+        if (windowHost.isClosed() || busyOperationCount > 0 || paths.isEmpty()) {
+            return;
+        }
+        final String installText = text(PLUGINS_INSTALL_KEY);
+        setOperationBusy(true, installText.endsWith("...") ? installText : installText + "...");
+        plugins.requestInstallPaths(paths, result -> CoreDialogs.onEdt(() -> operationCompleted(result)));
+    }
+
+    private final class PluginPackageTransferHandler extends TransferHandler {
+        @Override
+        public boolean canImport(final TransferSupport support) {
+            if (windowHost.isClosed()
+                    || busyOperationCount > 0
+                    || support == null
+                    || !support.isDataFlavorSupported(DataFlavor.javaFileListFlavor)) {
+                return false;
+            }
+            if (support.isDrop()) {
+                support.setDropAction(COPY);
+            }
+            return true;
+        }
+
+        @Override
+        public boolean importData(final TransferSupport support) {
+            setDropTargetActive(false);
+            if (!canImport(support)) {
+                return false;
+            }
+            final Object raw;
+            try {
+                raw = support.getTransferable().getTransferData(DataFlavor.javaFileListFlavor);
+            } catch (UnsupportedFlavorException | IOException failure) {
+                if (pluginFeedback != null) {
+                    pluginFeedback.showError(text(PLUGINS_DROP_UNSUPPORTED_KEY), null);
+                }
+                return false;
+            }
+            if (!(raw instanceof List<?> files) || files.isEmpty()) {
+                return false;
+            }
+            final List<Path> paths = new ArrayList<>(files.size());
+            for (Object entry : files) {
+                if (!(entry instanceof File file)) {
+                    if (pluginFeedback != null) {
+                        pluginFeedback.showError(text(PLUGINS_DROP_UNSUPPORTED_KEY), null);
+                    }
+                    return false;
+                }
+                final Path path = file.toPath();
+                if (!RuntimePluginManagementService.isSupportedPackagePath(path)) {
+                    if (pluginFeedback != null) {
+                        pluginFeedback.showError(text(PLUGINS_DROP_UNSUPPORTED_KEY), null);
+                    }
+                    return false;
+                }
+                paths.add(path);
+            }
+            installDroppedPaths(paths);
+            return true;
+        }
     }
 
     JDialog createPluginDetailsDialog(final CorePluginManagement.PluginDetails details) {

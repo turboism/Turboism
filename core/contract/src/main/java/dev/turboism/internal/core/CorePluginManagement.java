@@ -1,6 +1,8 @@
 package dev.turboism.internal.core;
 
+import java.nio.file.Path;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 /** Runtime-supplied private management seam for the framework shell only. */
@@ -49,6 +51,24 @@ public interface CorePluginManagement extends AutoCloseable {
      */
     default void requestInstall(final java.util.function.Consumer<OperationResult> completion) {
         completion.accept(install());
+    }
+
+    /**
+     * Starts direct installation of one or more local plugin packages without opening a file
+     * chooser and delivers the combined outcome to {@code completion}.
+     *
+     * <p>This default rejects the request as unavailable so existing implementations remain
+     * backwards compatible.</p>
+     *
+     * @param packagePaths ordered local {@code .jar} or {@code .zip} package paths to install
+     * @param completion receives exactly one outcome
+     */
+    default void requestInstallPaths(
+            final List<Path> packagePaths, final java.util.function.Consumer<OperationResult> completion) {
+        Objects.requireNonNull(packagePaths, "packagePaths");
+        Objects.requireNonNull(completion, "completion");
+        completion.accept(OperationResult.rejected(
+                "PLUGIN_OPERATION_UNAVAILABLE", "Direct path plugin installation is unavailable."));
     }
 
     /**

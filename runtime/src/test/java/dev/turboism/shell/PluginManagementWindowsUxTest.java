@@ -723,12 +723,150 @@ class PluginManagementWindowsUxTest {
     void allSixI18nBundlesDefineDisableAllAndSafeModeBannerKeys() throws Exception {
         for (final String bundle : ALL_BUNDLES) {
             final PluginLocalization loc = loadLocalization(bundle, Locale.ROOT);
-            for (final String key :
-                    List.of("plugins.disable-all", "plugins.disable-all.confirm", "plugins.safe-mode.banner")) {
+            for (final String key : List.of(
+                    "plugins.disable-all",
+                    "plugins.disable-all.confirm",
+                    "plugins.safe-mode.banner",
+                    "plugins.drop.hint",
+                    "plugins.drop.unsupported",
+                    "plugins.result.unsupported-package-type",
+                    "plugins.result.dependency-missing",
+                    "plugins.result.dependency-incompatible",
+                    "plugins.result.batch-partial-failure",
+                    "market.incompatible.dependency-cycle",
+                    "market.deps.confirm.title",
+                    "market.deps.confirm.message",
+                    "market.deps.confirm.list-title",
+                    "market.deps.confirm.role.dependency",
+                    "market.deps.confirm.role.target",
+                    "market.deps.confirm.permissions-title",
+                    "market.deps.confirm.continue",
+                    "market.deps.progress",
+                    "market.deps.summary.success",
+                    "market.deps.summary.failed",
+                    "market.deps.summary.cancelled",
+                    "market.deps.summary.with-issues")) {
                 assertTrue(loc.contains(key), bundle + " missing key " + key);
                 assertFalse(loc.text(key).isBlank(), bundle + " blank key " + key);
             }
         }
+    }
+
+    @Test
+    void dragAndDropRegistersTransferHandlerAcceptsJarAndZipRejectsUnsupportedAndTogglesHighlight() throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing dialog test requires a display");
+        final PluginLocalization i18n = loadLocalization("META-INF/turboism/i18n/messages.properties", Locale.ENGLISH);
+        final AtomicInteger installChooserCalls = new AtomicInteger();
+        final List<java.nio.file.Path> submittedPaths = new ArrayList<>();
+        final CountDownLatch dropCompleted = new CountDownLatch(1);
+        final CorePluginManagement management = new CorePluginManagement() {
+            @Override
+            public List<PluginInfo> plugins() {
+                return SAMPLE_PLUGINS;
+            }
+
+            @Override
+            public OperationResult install() {
+                installChooserCalls.incrementAndGet();
+                return OperationResult.rejected("should-not-open-chooser");
+            }
+
+            @Override
+            public void requestInstallPaths(
+                    final List<java.nio.file.Path> packagePaths, final Consumer<OperationResult> onComplete) {
+                submittedPaths.addAll(packagePaths);
+                onComplete.accept(OperationResult.accepted("PLUGIN_HOT_APPLIED", "Hot applied"));
+                dropCompleted.countDown();
+            }
+
+            @Override
+            public OperationResult uninstall(final String id) {
+                return OperationResult.rejected("unavailable");
+            }
+
+            @Override
+            public OperationResult setEnabled(final String id, final boolean enabled) {
+                return OperationResult.rejected("unavailable");
+            }
+
+            @Override
+            public void close() {}
+        };
+        try (ShellWindowHost host = new ShellWindowHost()) {
+            final PluginManagementWindows windows = new PluginManagementWindows(
+                    host, i18n, List::of, management, (owner, panel, row, control) -> () -> true);
+            SwingUtilities.invokeAndWait(() -> {
+                final JDialog dialog = windows.createPluginsDialog();
+                try {
+                    final JTable table = (JTable) get(windows, "pluginTable");
+                    final TableEmptyState emptyState = (TableEmptyState) get(windows, "pluginTableEmptyState");
+                    final ActionFeedback feedback = (ActionFeedback) get(windows, "pluginFeedback");
+
+                    assertNotNull(table.getTransferHandler(), "pluginTable must register a TransferHandler");
+                    assertNotNull(emptyState.getTransferHandler(), "emptyState must register a TransferHandler");
+                    assertNotNull(
+                            emptyState.emptyCard().getTransferHandler(),
+                            "emptyState card must register a TransferHandler");
+
+                    // Toggle drag-hover highlight border cleanly
+                    final javax.swing.border.Border originalBorder = emptyState.getBorder();
+                    windows.setDropTargetActive(true);
+                    assertFalse(
+                            originalBorder == emptyState.getBorder(),
+                            "Active drag-hover must apply a distinct highlight border");
+                    windows.setDropTargetActive(false);
+
+                    // Unsupported file extension (.txt) is rejected with localized message and never invokes install
+                    final java.awt.datatransfer.Transferable txtDrop =
+                            fileListTransferable(List.of(new java.io.File("/tmp/readme.txt")));
+                    final javax.swing.TransferHandler.TransferSupport txtSupport =
+                            new javax.swing.TransferHandler.TransferSupport(table, txtDrop);
+                    assertTrue(table.getTransferHandler().canImport(txtSupport));
+                    assertFalse(table.getTransferHandler().importData(txtSupport));
+                    assertEquals(0, installChooserCalls.get());
+                    assertTrue(submittedPaths.isEmpty());
+                    assertTrue(
+                            feedback.statusText().contains(i18n.text("plugins.result.unsupported-package-type")),
+                            "Expected localized unsupported format error, got: " + feedback.statusText());
+
+                    // Supported .jar and .zip files invoke requestInstallPaths directly without JFileChooser
+                    final java.io.File jarFile = new java.io.File("/tmp/sample-plugin.jar");
+                    final java.io.File zipFile = new java.io.File("/tmp/python-plugin.zip");
+                    final java.awt.datatransfer.Transferable validDrop =
+                            fileListTransferable(List.of(jarFile, zipFile));
+                    final javax.swing.TransferHandler.TransferSupport validSupport =
+                            new javax.swing.TransferHandler.TransferSupport(emptyState, validDrop);
+                    assertTrue(emptyState.getTransferHandler().canImport(validSupport));
+                    assertTrue(emptyState.getTransferHandler().importData(validSupport));
+                    assertEquals(0, installChooserCalls.get());
+                } finally {
+                    dialog.dispose();
+                }
+            });
+            assertTrue(dropCompleted.await(5, TimeUnit.SECONDS));
+            assertEquals(2, submittedPaths.size());
+            assertTrue(submittedPaths.get(0).toString().endsWith("sample-plugin.jar"));
+            assertTrue(submittedPaths.get(1).toString().endsWith("python-plugin.zip"));
+        }
+    }
+
+    private static java.awt.datatransfer.Transferable fileListTransferable(final List<java.io.File> files) {
+        return new java.awt.datatransfer.Transferable() {
+            @Override
+            public java.awt.datatransfer.DataFlavor[] getTransferDataFlavors() {
+                return new java.awt.datatransfer.DataFlavor[] {java.awt.datatransfer.DataFlavor.javaFileListFlavor};
+            }
+
+            @Override
+            public boolean isDataFlavorSupported(final java.awt.datatransfer.DataFlavor flavor) {
+                return java.awt.datatransfer.DataFlavor.javaFileListFlavor.equals(flavor);
+            }
+
+            @Override
+            public Object getTransferData(final java.awt.datatransfer.DataFlavor flavor) {
+                return files;
+            }
+        };
     }
 
     private static Object get(final Object target, final String name) {

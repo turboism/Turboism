@@ -1930,4 +1930,268 @@ class PluginMarketServiceTest {
             }
         }
     }
+
+    @Test
+    void resolveInstallPlanOrdersTransitiveRequiredDependenciesBeforeTarget() throws Exception {
+        final var depC =
+                catalogPluginWithDeps("dev.turboism.plugin.recent-preview", "recent-preview", "1.2.0", List.of());
+        final var depB = catalogPluginWithDeps(
+                "dev.turboism.plugin.board-core",
+                "board-core",
+                "1.1.0",
+                List.of(new PluginCatalog.CatalogDependency(
+                        "dev.turboism.plugin.recent-preview",
+                        "[1.0.0,2.0.0)",
+                        "required",
+                        "before",
+                        Optional.empty())));
+        final var targetA = catalogPluginWithDeps(
+                "dev.turboism.plugin.recent-project-board",
+                "recent-project-board",
+                "2.0.0",
+                List.of(
+                        new PluginCatalog.CatalogDependency(
+                                "dev.turboism.plugin.board-core",
+                                "[1.0.0,2.0.0)",
+                                "required",
+                                "before",
+                                Optional.empty()),
+                        new PluginCatalog.CatalogDependency(
+                                "dev.turboism.plugin.optional-extra",
+                                "[1.0.0,2.0.0)",
+                                "optional",
+                                "none",
+                                Optional.empty())));
+        final PluginCatalog catalog = new PluginCatalog(
+                PluginCatalog.FORMAT, 2, 1L, Instant.now(), "0".repeat(64), "test-key", List.of(targetA, depB, depC));
+
+        try (var mgmt = new RuntimePluginManagementService(home, Optional::empty, List::of);
+                var market = new PluginMarketService(
+                        home,
+                        new PluginCatalogClient(),
+                        new PluginCatalogVerifier(),
+                        new PluginCatalogStateStore(home),
+                        new PendingPluginOperations(home),
+                        mgmt,
+                        Optional::empty,
+                        dev.turboism.core.FrameworkBuildInfo.current().apiVersion(),
+                        ignored -> {},
+                        offlineMetricsClient())) {
+            final var plan = market.resolveInstallPlan(
+                            catalog, targetA, targetA.releases().get(0))
+                    .toCompletableFuture()
+                    .get(5, TimeUnit.SECONDS);
+            assertTrue(plan.resolvable());
+            assertEquals(
+                    List.of(
+                            "dev.turboism.plugin.recent-preview",
+                            "dev.turboism.plugin.board-core",
+                            "dev.turboism.plugin.recent-project-board"),
+                    plan.steps().stream().map(step -> step.plugin().id()).toList());
+            assertEquals(
+                    List.of(true, true, false),
+                    plan.steps().stream()
+                            .map(PluginMarketService.PlannedInstall::dependency)
+                            .toList());
+        }
+    }
+
+    @Test
+    void resolveInstallPlanSkipsSatisfiedLocalDependenciesAndUpgradesOutdated() throws Exception {
+        installPluginJar(home, "dev.turboism.plugin.satisfied", "1.5.0");
+        installPluginJar(home, "dev.turboism.plugin.outdated", "0.9.0");
+
+        final var satisfied = catalogPluginWithDeps("dev.turboism.plugin.satisfied", "satisfied", "1.6.0", List.of());
+        final var outdated = catalogPluginWithDeps("dev.turboism.plugin.outdated", "outdated", "1.3.0", List.of());
+        final var target = catalogPluginWithDeps(
+                "dev.turboism.plugin.consumer",
+                "consumer",
+                "1.0.0",
+                List.of(
+                        new PluginCatalog.CatalogDependency(
+                                "dev.turboism.plugin.satisfied",
+                                "[1.0.0,2.0.0)",
+                                "required",
+                                "before",
+                                Optional.empty()),
+                        new PluginCatalog.CatalogDependency(
+                                "dev.turboism.plugin.outdated",
+                                "[1.0.0,2.0.0)",
+                                "required",
+                                "before",
+                                Optional.empty())));
+        final PluginCatalog catalog = new PluginCatalog(
+                PluginCatalog.FORMAT,
+                2,
+                1L,
+                Instant.now(),
+                "0".repeat(64),
+                "test-key",
+                List.of(target, satisfied, outdated));
+
+        try (var mgmt = new RuntimePluginManagementService(home, Optional::empty, List::of);
+                var market = new PluginMarketService(
+                        home,
+                        new PluginCatalogClient(),
+                        new PluginCatalogVerifier(),
+                        new PluginCatalogStateStore(home),
+                        new PendingPluginOperations(home),
+                        mgmt,
+                        Optional::empty,
+                        dev.turboism.core.FrameworkBuildInfo.current().apiVersion(),
+                        ignored -> {},
+                        offlineMetricsClient())) {
+            final var plan = market.resolveInstallPlan(
+                            catalog, target, target.releases().get(0))
+                    .toCompletableFuture()
+                    .get(5, TimeUnit.SECONDS);
+            assertTrue(plan.resolvable());
+            assertEquals(
+                    List.of("dev.turboism.plugin.outdated", "dev.turboism.plugin.consumer"),
+                    plan.steps().stream().map(step -> step.plugin().id()).toList());
+        }
+    }
+
+    @Test
+    void resolveInstallPlanDetectsCircularDependencies() throws Exception {
+        final var pluginA = catalogPluginWithDeps(
+                "dev.turboism.plugin.cycle-a",
+                "cycle-a",
+                "1.0.0",
+                List.of(new PluginCatalog.CatalogDependency(
+                        "dev.turboism.plugin.cycle-b", "[1.0.0,2.0.0)", "required", "before", Optional.empty())));
+        final var pluginB = catalogPluginWithDeps(
+                "dev.turboism.plugin.cycle-b",
+                "cycle-b",
+                "1.0.0",
+                List.of(new PluginCatalog.CatalogDependency(
+                        "dev.turboism.plugin.cycle-a", "[1.0.0,2.0.0)", "required", "before", Optional.empty())));
+        final PluginCatalog catalog = new PluginCatalog(
+                PluginCatalog.FORMAT, 2, 1L, Instant.now(), "0".repeat(64), "test-key", List.of(pluginA, pluginB));
+
+        try (var mgmt = new RuntimePluginManagementService(home, Optional::empty, List::of);
+                var market = new PluginMarketService(
+                        home,
+                        new PluginCatalogClient(),
+                        new PluginCatalogVerifier(),
+                        new PluginCatalogStateStore(home),
+                        new PendingPluginOperations(home),
+                        mgmt,
+                        Optional::empty,
+                        dev.turboism.core.FrameworkBuildInfo.current().apiVersion(),
+                        ignored -> {},
+                        offlineMetricsClient())) {
+            final var plan = market.resolveInstallPlan(
+                            catalog, pluginA, pluginA.releases().get(0))
+                    .toCompletableFuture()
+                    .get(5, TimeUnit.SECONDS);
+            assertFalse(plan.resolvable());
+            assertTrue(plan.failureDetail().isPresent());
+            assertEquals("DEPENDENCY_CYCLE", plan.failureDetail().orElseThrow().code());
+        }
+    }
+
+    @Test
+    void resolveInstallPlanReportsMissingAndVersionMismatchDependencies() throws Exception {
+        final var depOld = catalogPluginWithDeps("dev.turboism.plugin.old-lib", "old-lib", "1.0.0", List.of());
+        final var needsMissing = catalogPluginWithDeps(
+                "dev.turboism.plugin.needs-missing",
+                "needs-missing",
+                "1.0.0",
+                List.of(new PluginCatalog.CatalogDependency(
+                        "dev.turboism.plugin.ghost", "[1.0.0,2.0.0)", "required", "before", Optional.empty())));
+        final var needsNewer = catalogPluginWithDeps(
+                "dev.turboism.plugin.needs-newer",
+                "needs-newer",
+                "1.0.0",
+                List.of(new PluginCatalog.CatalogDependency(
+                        "dev.turboism.plugin.old-lib", "[2.0.0,3.0.0)", "required", "before", Optional.empty())));
+        final PluginCatalog catalog = new PluginCatalog(
+                PluginCatalog.FORMAT,
+                2,
+                1L,
+                Instant.now(),
+                "0".repeat(64),
+                "test-key",
+                List.of(depOld, needsMissing, needsNewer));
+
+        try (var mgmt = new RuntimePluginManagementService(home, Optional::empty, List::of);
+                var market = new PluginMarketService(
+                        home,
+                        new PluginCatalogClient(),
+                        new PluginCatalogVerifier(),
+                        new PluginCatalogStateStore(home),
+                        new PendingPluginOperations(home),
+                        mgmt,
+                        Optional::empty,
+                        dev.turboism.core.FrameworkBuildInfo.current().apiVersion(),
+                        ignored -> {},
+                        offlineMetricsClient())) {
+            final var missingPlan = market.resolveInstallPlan(
+                            catalog, needsMissing, needsMissing.releases().get(0))
+                    .toCompletableFuture()
+                    .get(5, TimeUnit.SECONDS);
+            assertFalse(missingPlan.resolvable());
+            assertEquals(
+                    "DEPENDENCY_MISSING",
+                    missingPlan.failureDetail().orElseThrow().code());
+            assertEquals(
+                    "dev.turboism.plugin.ghost",
+                    missingPlan.failureDetail().orElseThrow().dependencyId().orElseThrow());
+
+            final var mismatchPlan = market.resolveInstallPlan(
+                            catalog, needsNewer, needsNewer.releases().get(0))
+                    .toCompletableFuture()
+                    .get(5, TimeUnit.SECONDS);
+            assertFalse(mismatchPlan.resolvable());
+            assertEquals(
+                    "DEPENDENCY_VERSION_MISMATCH",
+                    mismatchPlan.failureDetail().orElseThrow().code());
+            assertEquals(
+                    "dev.turboism.plugin.old-lib",
+                    mismatchPlan.failureDetail().orElseThrow().dependencyId().orElseThrow());
+        }
+    }
+
+    private static CatalogPlugin catalogPluginWithDeps(
+            final String id,
+            final String slug,
+            final String version,
+            final List<PluginCatalog.CatalogDependency> deps) {
+        final CatalogRelease release = new CatalogRelease(
+                version,
+                "stable",
+                "active",
+                Instant.now(),
+                "workflow",
+                List.of(),
+                "[0.67.0,1.0.0)",
+                false,
+                List.of(),
+                List.of("windows-x64", "macos-arm64", "linux-x64"),
+                deps,
+                List.of(),
+                "https://github.com/turboism/" + slug + "/releases/tag/v" + version,
+                Optional.empty(),
+                new CatalogArtifact(
+                        "application/java-archive",
+                        slug + "-" + version + ".jar",
+                        "https://github.com/turboism/" + slug + "/releases/download/v" + version + "/" + slug + ".jar",
+                        "0".repeat(64),
+                        "1".repeat(64),
+                        1024L),
+                true);
+        return new CatalogPlugin(
+                id,
+                slug,
+                slug,
+                "Summary for " + slug,
+                "official",
+                "Turboism",
+                "MIT",
+                "https://github.com/turboism/" + slug,
+                "https://github.com/turboism/" + slug + "/issues",
+                Map.of(),
+                List.of(release));
+    }
 }

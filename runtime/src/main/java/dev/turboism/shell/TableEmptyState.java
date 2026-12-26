@@ -27,6 +27,7 @@ final class TableEmptyState extends JPanel {
     private static final int MESSAGE_WRAP_WIDTH_PX = 360;
 
     private final CardLayout cards;
+    private final JPanel emptyCard;
     private final JLabel messageLabel;
     private final JLabel detailLabel;
     private final JButton actionButton;
@@ -68,18 +69,22 @@ final class TableEmptyState extends JPanel {
         stack.add(Box.createVerticalStrut(12));
         stack.add(this.actionButton);
 
-        final JPanel emptyCard = new JPanel(new GridBagLayout());
+        this.emptyCard = new JPanel(new GridBagLayout());
         final GridBagConstraints gbc = new GridBagConstraints();
         gbc.gridx = 0;
         gbc.gridy = 0;
         gbc.anchor = GridBagConstraints.CENTER;
         gbc.insets = new Insets(12, 12, 12, 12);
-        emptyCard.add(stack, gbc);
+        this.emptyCard.add(stack, gbc);
 
         add(content, CARD_CONTENT);
-        add(emptyCard, CARD_EMPTY);
+        add(this.emptyCard, CARD_EMPTY);
         cards.show(this, CARD_CONTENT);
         applyThemeColors();
+    }
+
+    JPanel emptyCard() {
+        return emptyCard;
     }
 
     /** Displays the wrapped data scroll pane. */

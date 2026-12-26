@@ -191,6 +191,15 @@ final class PluginMarketReasonView {
     /** One third-party plugin release whose permissions require confirmation in a bulk update. */
     record BulkPermissionItem(String pluginName, String version, CatalogRelease release, String readmeUrl) {}
 
+    /** One plugin step shown in a merged dependency installation confirmation dialog. */
+    record DependencyInstallItem(
+            String pluginName,
+            String version,
+            boolean official,
+            boolean dependency,
+            CatalogRelease release,
+            String readmeUrl) {}
+
     /** Builds a combined scrollable permission summary for all third-party updates in a bulk batch. */
     static JEditorPane bulkPermissions(
             final PluginLocalization i18n, final List<BulkPermissionItem> items, final Consumer<String> openUrl) {
@@ -210,6 +219,70 @@ final class PluginMarketReasonView {
                                 .append(escape(item.version()))
                                 .append(")</h3>");
                         appendPermissionList(body, i18n, item.release().permissions(), item.readmeUrl(), dark, true);
+                    }
+                    return body.toString();
+                },
+                allowedUrls,
+                openUrl,
+                UIManager.getColor("Panel.background"));
+    }
+
+    /**
+     * Builds a combined scrollable confirmation view listing required dependencies that will be
+     * installed alongside a target plugin, plus declared permissions for non-official plugins (or
+     * all plugins when {@code includeAllPermissions} is {@code true}).
+     */
+    static JEditorPane dependencyInstallConfirm(
+            final PluginLocalization i18n,
+            final String targetName,
+            final String targetVersion,
+            final List<DependencyInstallItem> items,
+            final boolean includeAllPermissions,
+            final Consumer<String> openUrl) {
+        final Set<String> allowedUrls = new HashSet<>();
+        for (DependencyInstallItem item : items) {
+            allowedUrls.add(item.readmeUrl());
+        }
+        return dynamicHtmlPane(
+                dark -> {
+                    final StringBuilder body = new StringBuilder("<p>")
+                            .append(escape(i18n.format("market.deps.confirm.message", targetName, targetVersion)))
+                            .append("</p>");
+                    body.append("<p><b>")
+                            .append(escape(i18n.text("market.deps.confirm.list-title")))
+                            .append("</b></p><ol style='margin-top:4px;margin-bottom:8px;padding-left:20px;'>");
+                    for (DependencyInstallItem item : items) {
+                        body.append("<li><b>")
+                                .append(escape(item.pluginName()))
+                                .append("</b> (v")
+                                .append(escape(item.version()))
+                                .append(") — ")
+                                .append(escape(i18n.text(
+                                        item.dependency()
+                                                ? "market.deps.confirm.role.dependency"
+                                                : "market.deps.confirm.role.target")))
+                                .append(" · ")
+                                .append(escape(i18n.text(item.official() ? "market.official" : "market.third-party")))
+                                .append("</li>");
+                    }
+                    body.append("</ol>");
+                    final List<DependencyInstallItem> permissionItems = items.stream()
+                            .filter(item -> (includeAllPermissions || !item.official())
+                                    && !item.release().permissions().isEmpty())
+                            .toList();
+                    if (!permissionItems.isEmpty()) {
+                        body.append("<p><b>")
+                                .append(escape(i18n.text("market.deps.confirm.permissions-title")))
+                                .append("</b></p>");
+                        for (DependencyInstallItem item : permissionItems) {
+                            body.append("<h3>")
+                                    .append(escape(item.pluginName()))
+                                    .append(" (v")
+                                    .append(escape(item.version()))
+                                    .append(")</h3>");
+                            appendPermissionList(
+                                    body, i18n, item.release().permissions(), item.readmeUrl(), dark, true);
+                        }
                     }
                     return body.toString();
                 },

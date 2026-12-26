@@ -81,6 +81,27 @@ final class PluginManagementPackageFixture {
         return jar(descriptorV3(id, version, category, tags, entrypoint), entrypoint.replace('.', '/') + ".class");
     }
 
+    /** Schema v3 plugin JAR with custom turboismApi, dependencies JSON array, and hotReload flag. */
+    static byte[] pluginJarBytesWithManifest(
+            final String id,
+            final String version,
+            final String turboismApi,
+            final String dependenciesJson,
+            final boolean hotReload)
+            throws Exception {
+        final String entrypoint = "example.Plugin";
+        final String descriptor = "{\"format\":\"turboism.plugin.meta\",\"schemaVersion\":3,\"id\":\"" + id
+                + "\",\"name\":\"Example\",\"version\":\"" + version + "\",\"description\":\"Example\","
+                + "\"entrypoints\":[\"" + entrypoint + "\"],\"turboismApi\":\"" + turboismApi + "\","
+                + "\"authors\":[{\"name\":\"Test\"}],\"license\":\"Test\",\"website\":\"https://example.test\",\"resources\":[],"
+                + "\"i18n\":{\"baseName\":\"META-INF/turboism/i18n/messages\",\"locales\":[]},"
+                + "\"dependencies\":" + dependenciesJson + ",\"permissions\":[],\"capabilities\":[],"
+                + "\"environment\":{\"requiresCubism\":false,\"ui\":\"none\"},"
+                + "\"lifecycle\":{\"hotReload\":" + hotReload + "},"
+                + "\"category\":\"workflow\",\"tags\":[\"test\"]}";
+        return jar(descriptor, entrypoint.replace('.', '/') + ".class");
+    }
+
     private static String descriptorV3(
             final String id,
             final String version,

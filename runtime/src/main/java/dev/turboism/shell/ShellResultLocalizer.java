@@ -135,6 +135,10 @@ final class ShellResultLocalizer {
             case "PYTHON_PLUGIN_ZIP_INVALID", "PLUGIN_ZIP_EXTRACT_FAILED", "PLUGIN_ZIP_UNREADABLE" ->
                 Optional.of(i18n.text("plugins.result.package-invalid"));
             case "PLUGIN_ZIP_TOO_LARGE" -> Optional.of(i18n.text("plugins.result.package-too-large"));
+            case "PLUGIN_UNSUPPORTED_PACKAGE_TYPE" -> Optional.of(i18n.text("plugins.result.unsupported-package-type"));
+            case "PLUGIN_DEPENDENCY_MISSING" -> Optional.of(i18n.text("plugins.result.dependency-missing"));
+            case "PLUGIN_DEPENDENCY_INCOMPATIBLE" -> Optional.of(i18n.text("plugins.result.dependency-incompatible"));
+            case "PLUGIN_BATCH_PARTIAL_FAILURE" -> Optional.of(i18n.text("plugins.result.batch-partial-failure"));
             case PythonInterpreterPreflight.CODE_RUNTIME_UNAVAILABLE ->
                 Optional.of(i18n.text("plugins.result.python-runtime-unavailable"));
             case PythonInterpreterPreflight.CODE_VERSION_UNAVAILABLE ->
@@ -220,6 +224,9 @@ final class ShellResultLocalizer {
             case DEPENDENCY -> {
                 final String depId = detail.dependencyId().orElse("");
                 final String reqVer = detail.requiredValue().orElse("");
+                if ("DEPENDENCY_CYCLE".equals(detail.code()) && !depId.isBlank()) {
+                    yield i18n.format("market.incompatible.dependency-cycle", depId);
+                }
                 if ("DEPENDENCY_INVALID_RANGE".equals(detail.code()) && !depId.isBlank()) {
                     yield i18n.format("market.incompatible.dependency-invalid", depId);
                 }
