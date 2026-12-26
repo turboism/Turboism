@@ -6,6 +6,7 @@ import dev.turboism.adapter.cubism.optimization.FastPngEncoder;
 import dev.turboism.adapter.cubism.optimization.OptimizationPersistenceHostNames;
 import dev.turboism.adapter.cubism.optimization.PreparedPngExportHook;
 import dev.turboism.adapter.cubism.optimization.RuntimeExportScope;
+import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import java.awt.image.BufferedImage;
@@ -929,14 +930,16 @@ public final class FastPngExporter {
         ExportHandles(final Class<?> bundleClass) throws NoSuchMethodException, ClassNotFoundException {
             this.bundleClass = bundleClass;
             final ClassLoader loader = bundleClass.getClassLoader();
-            this.getTextureResources = bundleClass.getMethod(OptimizationPersistenceHostNames.GET_TEXTURE_RESOURCES);
-            this.getSetting = bundleClass.getMethod(OptimizationPersistenceHostNames.GET_SETTING);
-            this.getEnableExtendEdgeColor = this.getSetting.getReturnType().getMethod(EXTEND_EDGE_METHOD);
+            this.getTextureResources =
+                    ReflectAccess.publicMethod(bundleClass, OptimizationPersistenceHostNames.GET_TEXTURE_RESOURCES);
+            this.getSetting = ReflectAccess.publicMethod(bundleClass, OptimizationPersistenceHostNames.GET_SETTING);
+            this.getEnableExtendEdgeColor =
+                    ReflectAccess.publicMethod(this.getSetting.getReturnType(), EXTEND_EDGE_METHOD);
 
             final Class<?> resClass = Class.forName("com.live2d.graphics.CImageResource", false, loader);
-            this.resGetImage = resClass.getMethod("getImage");
+            this.resGetImage = ReflectAccess.publicMethod(resClass, "getImage");
             final Class<?> wiClass = Class.forName("com.live2d.graphics.CWritableImage", false, loader);
-            this.wiGetBufferedImage = wiClass.getMethod(PAGE_IMAGE_METHOD);
+            this.wiGetBufferedImage = ReflectAccess.publicMethod(wiClass, PAGE_IMAGE_METHOD);
         }
     }
 
@@ -951,9 +954,10 @@ public final class FastPngExporter {
             this.managerClass = managerClass;
             this.getSetting = findSettingGetter(managerClass);
             final Class<?> dialogType = this.getSetting.getReturnType();
-            this.getTextureScale = dialogType.getMethod(TEXTURE_SCALE_METHOD);
-            this.toMocSetting = dialogType.getMethod(TO_MOC_SETTING_METHOD);
-            this.getEnableExtendEdgeColor = this.toMocSetting.getReturnType().getMethod(EXTEND_EDGE_METHOD);
+            this.getTextureScale = ReflectAccess.publicMethod(dialogType, TEXTURE_SCALE_METHOD);
+            this.toMocSetting = ReflectAccess.publicMethod(dialogType, TO_MOC_SETTING_METHOD);
+            this.getEnableExtendEdgeColor =
+                    ReflectAccess.publicMethod(this.toMocSetting.getReturnType(), EXTEND_EDGE_METHOD);
         }
 
         private static Method findSettingGetter(final Class<?> managerClass) throws NoSuchMethodException {
@@ -974,8 +978,8 @@ public final class FastPngExporter {
 
         WritableHandles(final Class<?> writableClass) throws NoSuchMethodException {
             this.writableClass = writableClass;
-            this.getPageImage = writableClass.getMethod(PAGE_IMAGE_METHOD);
-            this.writePage = writableClass.getMethod(PAGE_WRITE_METHOD, OutputStream.class);
+            this.getPageImage = ReflectAccess.publicMethod(writableClass, PAGE_IMAGE_METHOD);
+            this.writePage = ReflectAccess.publicMethod(writableClass, PAGE_WRITE_METHOD, OutputStream.class);
         }
     }
 }

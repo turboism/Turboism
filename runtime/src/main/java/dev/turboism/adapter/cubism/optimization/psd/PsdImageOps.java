@@ -3,6 +3,8 @@ package dev.turboism.adapter.cubism.optimization.psd;
 import dev.turboism.adapter.cubism.optimization.DownscaleFastOp;
 import dev.turboism.adapter.cubism.optimization.EdgeCleanFastOp;
 import dev.turboism.adapter.cubism.optimization.OptimizationAtlasHostNames;
+import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import java.awt.image.BufferedImage;
@@ -11,9 +13,6 @@ import java.awt.image.DataBufferInt;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
-import java.util.Collections;
-import java.util.Map;
-import java.util.WeakHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ThreadFactory;
 
@@ -55,8 +54,8 @@ public final class PsdImageOps {
 
     private static final Object EDGE_CLEAN_FALLBACK_LOCK = new Object();
     private static final Object HANDLES_LOCK = new Object();
-    private static final Map<ClassLoader, ImageHandles> HANDLES_BY_LOADER =
-            Collections.synchronizedMap(new WeakHashMap<>());
+    private static final ReflectCaches.PerClassLoaderCache<ImageHandles> HANDLES_BY_LOADER =
+            ReflectCaches.perClassLoader();
     private static volatile ImageHandles lastHandles;
 
     private static final ThreadLocal<Boolean> WORKER_POOL_THREAD = ThreadLocal.withInitial(() -> Boolean.FALSE);
@@ -577,7 +576,7 @@ public final class PsdImageOps {
             return cached;
         }
         synchronized (HANDLES_LOCK) {
-            final ImageHandles mapped = HANDLES_BY_LOADER.get(loader);
+            final ImageHandles mapped = HANDLES_BY_LOADER.getOrNull(loader);
             if (mapped != null) {
                 lastHandles = mapped;
                 return mapped;
@@ -585,8 +584,10 @@ public final class PsdImageOps {
             try {
                 final Class<?> writableClass = Class.forName(WRITABLE_IMAGE_CLASS, false, loader);
                 final Class<?> colorTypeClass = Class.forName(COLOR_TYPE_ENUM, false, loader);
-                final Object argbType = colorTypeClass.getField(FIELD_ARGB_TYPE).get(null);
-                final Object grayType = colorTypeClass.getField(FIELD_GRAY_TYPE).get(null);
+                final Object argbType = ReflectAccess.publicField(colorTypeClass, FIELD_ARGB_TYPE)
+                        .get(null);
+                final Object grayType = ReflectAccess.publicField(colorTypeClass, FIELD_GRAY_TYPE)
+                        .get(null);
 
                 final MethodHandles.Lookup lookup = MethodHandles.publicLookup();
                 final MethodHandle getType =
@@ -603,8 +604,8 @@ public final class PsdImageOps {
                         writableClass,
                         METHOD_CREATE_REDUCED,
                         MethodType.methodType(writableClass, int.class, int.class));
-                final MethodHandle newWritableImage =
-                        lookup.unreflectConstructor(writableClass.getConstructor(int.class, int.class, colorTypeClass));
+                final MethodHandle newWritableImage = lookup.unreflectConstructor(
+                        ReflectAccess.publicConstructor(writableClass, int.class, int.class, colorTypeClass));
 
                 MethodHandle hostEdgeClean = null;
                 try {
@@ -630,7 +631,7 @@ public final class PsdImageOps {
                         createReduced,
                         newWritableImage,
                         hostEdgeClean);
-                HANDLES_BY_LOADER.put(loader, created);
+                HANDLES_BY_LOADER.putIfAbsent(loader, created);
                 lastHandles = created;
                 return created;
             } catch (final Throwable failure) {

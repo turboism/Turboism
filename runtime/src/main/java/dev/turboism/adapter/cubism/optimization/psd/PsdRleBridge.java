@@ -1,15 +1,14 @@
 package dev.turboism.adapter.cubism.optimization.psd;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationAtlasHostNames;
+import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.util.Arrays;
-import java.util.Collections;
-import java.util.Map;
-import java.util.WeakHashMap;
 
 /**
  * Provides thread-safe, zero-per-scanline PackBits RLE decompression for Cubism PSD streams.
@@ -31,7 +30,7 @@ public final class PsdRleBridge {
     private static final String RESULT_CLASS = OptimizationAtlasHostNames.RESULT_CLASS2;
 
     private static final Object HANDLES_LOCK = new Object();
-    private static final Map<ClassLoader, Handles> HANDLES_BY_LOADER = Collections.synchronizedMap(new WeakHashMap<>());
+    private static final ReflectCaches.PerClassLoaderCache<Handles> HANDLES_BY_LOADER = ReflectCaches.perClassLoader();
     private static volatile Handles lastHandles;
 
     private PsdRleBridge() {}
@@ -236,28 +235,29 @@ public final class PsdRleBridge {
             return cached;
         }
         synchronized (HANDLES_LOCK) {
-            final Handles mapped = HANDLES_BY_LOADER.get(loader);
+            final Handles mapped = HANDLES_BY_LOADER.getOrNull(loader);
             if (mapped != null) {
                 lastHandles = mapped;
                 return mapped;
             }
             try {
                 final Class<?> readerClass = psdReader.getClass();
-                final Field wrapperDataReader = readerClass.getDeclaredField(READER_WRAPPER_FIELD);
+                final Field wrapperDataReader = ReflectAccess.declaredField(readerClass, READER_WRAPPER_FIELD);
                 wrapperDataReader.setAccessible(true);
 
                 final Class<?> dataReaderClass = wrapperDataReader.getType();
-                final Field streamBytes = dataReaderClass.getDeclaredField(STREAM_BYTES_FIELD);
+                final Field streamBytes = ReflectAccess.declaredField(dataReaderClass, STREAM_BYTES_FIELD);
                 streamBytes.setAccessible(true);
-                final Field streamPos = dataReaderClass.getDeclaredField(STREAM_POS_FIELD);
+                final Field streamPos = ReflectAccess.declaredField(dataReaderClass, STREAM_POS_FIELD);
                 streamPos.setAccessible(true);
 
                 final Class<?> resultClass = Class.forName(RESULT_CLASS, false, loader);
-                final Constructor<?> resultCtor = resultClass.getConstructor(int[].class, int[].class);
+                final Constructor<?> resultCtor =
+                        ReflectAccess.publicConstructor(resultClass, int[].class, int[].class);
                 final MethodHandle newResult = MethodHandles.publicLookup().unreflectConstructor(resultCtor);
 
                 final Handles created = new Handles(loader, wrapperDataReader, streamBytes, streamPos, newResult);
-                HANDLES_BY_LOADER.put(loader, created);
+                HANDLES_BY_LOADER.putIfAbsent(loader, created);
                 lastHandles = created;
                 return created;
             } catch (final Throwable failure) {

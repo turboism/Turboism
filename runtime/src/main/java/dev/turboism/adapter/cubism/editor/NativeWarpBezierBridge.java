@@ -3,18 +3,16 @@ package dev.turboism.adapter.cubism.editor;
 import dev.turboism.adapter.cubism.warpalt.NativeWarpAltMirrorBridge;
 import dev.turboism.core.reflect.MethodHandleCache;
 import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.model.WarpDeformer.BezierEditType;
 import dev.turboism.sdk.cubism.model.WarpDeformer.BezierGrid;
-import java.lang.ref.SoftReference;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.WeakHashMap;
 
 /**
  * Attaches Cubism's native Level-2 and Level-3 Bezier extensions to newly created WarpDeformer sources.
@@ -37,7 +35,8 @@ final class NativeWarpBezierBridge {
     private static final int DEFAULT_LEVEL_THREE_BEZIER_DIVISIONS = 1;
     private static final int ADD_EXTENSION_DEFAULT_MASK = 2;
 
-    private static final Map<ClassLoader, SoftReference<Optional<ResolvedBridge>>> CACHE = new WeakHashMap<>();
+    private static final ReflectCaches.PerClassLoaderCache<Optional<ResolvedBridge>> CACHE =
+            ReflectCaches.perClassLoader(loader -> Optional.ofNullable(resolveUncached(loader)));
 
     private NativeWarpBezierBridge() {}
 
@@ -165,24 +164,8 @@ final class NativeWarpBezierBridge {
         if (loader == null) {
             return null;
         }
-        synchronized (CACHE) {
-            final SoftReference<Optional<ResolvedBridge>> ref = CACHE.get(loader);
-            final Optional<ResolvedBridge> cached = ref == null ? null : ref.get();
-            if (cached != null) {
-                return cached.orElse(null);
-            }
-        }
-        final ResolvedBridge resolved = resolveUncached(loader);
-        final Optional<ResolvedBridge> entry = Optional.ofNullable(resolved);
-        synchronized (CACHE) {
-            final SoftReference<Optional<ResolvedBridge>> existingRef = CACHE.get(loader);
-            final Optional<ResolvedBridge> existing = existingRef == null ? null : existingRef.get();
-            if (existing != null) {
-                return existing.orElse(null);
-            }
-            CACHE.put(loader, new SoftReference<>(entry));
-        }
-        return resolved;
+        final Optional<ResolvedBridge> entry = CACHE.get(loader);
+        return entry == null ? null : entry.orElse(null);
     }
 
     private static ResolvedBridge resolveUncached(final ClassLoader loader) {
@@ -192,8 +175,9 @@ final class NativeWarpBezierBridge {
             final Class<?> controllableType = Class.forName(CONTROLLABLE_SOURCE_CLASS_NAME, false, loader);
             final Class<?> extensionBaseType = Class.forName(EXTENSION_BASE_CLASS_NAME, false, loader);
             final Constructor<?> ctor = ReflectAccess.open(
-                    bezierExtType.getDeclaredConstructor(warpSourceType, int.class, int.class, int.class));
-            final Method addExt = ReflectAccess.open(controllableType.getDeclaredMethod(
+                    ReflectAccess.declaredConstructor(bezierExtType, warpSourceType, int.class, int.class, int.class));
+            final Method addExt = ReflectAccess.open(ReflectAccess.declaredMethod(
+                    controllableType,
                     ADD_EXTENSION_DEFAULT_METHOD,
                     controllableType,
                     extensionBaseType,

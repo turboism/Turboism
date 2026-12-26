@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.optimization.lineupload;
 import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
 import dev.turboism.adapter.cubism.optimization.lineupload.LineRendererUploadSplitTarget.Dep;
 import dev.turboism.core.reflect.HostHandles;
+import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
@@ -109,7 +110,7 @@ public final class LineRendererUploadSplitBridge implements AutoCloseable {
     /** Occupies the predicate/statistics slots; refuses another installation. */
     public synchronized void install() {
         if (active.get()) throw new IllegalStateException("line-renderer upload split already installed");
-        final Properties properties = System.getProperties();
+        final Properties properties = HostSlotRegistry.backingProperties();
         synchronized (properties) {
             if (properties.containsKey(PREDICATE_PROPERTY) || properties.containsKey(STATS_PROPERTY)) {
                 throw new IllegalStateException("line-renderer upload split slots occupied");

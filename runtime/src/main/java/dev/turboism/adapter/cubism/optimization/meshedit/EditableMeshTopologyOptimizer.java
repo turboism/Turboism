@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.optimization.meshedit;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
 import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
+import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -62,36 +63,22 @@ public final class EditableMeshTopologyOptimizer {
     private static final ThreadLocal<CrossQueryScratch> CROSS_SCRATCH = ThreadLocal.withInitial(CrossQueryScratch::new);
     private static final ThreadLocal<AddEdgeScope> ADD_EDGE_SCOPE = ThreadLocal.withInitial(AddEdgeScope::new);
 
-    private static final ClassValue<MeshHandles> MESH_HANDLES = new ClassValue<>() {
-        @Override
-        protected MeshHandles computeValue(final Class<?> type) {
-            return MeshHandles.resolve(type);
-        }
-    };
-    private static final ClassValue<EdgeHandles> EDGE_HANDLES = new ClassValue<>() {
-        @Override
-        protected EdgeHandles computeValue(final Class<?> type) {
-            return EdgeHandles.resolve(type);
-        }
-    };
-    private static final ClassValue<PointHandles> POINT_HANDLES = new ClassValue<>() {
-        @Override
-        protected PointHandles computeValue(final Class<?> type) {
-            return PointHandles.resolve(type);
-        }
-    };
-    private static final ClassValue<VectorHandles> VECTOR_HANDLES = new ClassValue<>() {
-        @Override
-        protected VectorHandles computeValue(final Class<?> type) {
-            return VectorHandles.resolve(type);
-        }
-    };
-    private static final ClassValue<TriangleHandles> TRIANGLE_HANDLES = new ClassValue<>() {
-        @Override
-        protected TriangleHandles computeValue(final Class<?> type) {
-            return TriangleHandles.resolve(type.getClassLoader());
-        }
-    };
+    private static final ReflectCaches.PerClassCache<MeshHandles> MESH_HANDLES = ReflectCaches.perClass(type -> {
+        return MeshHandles.resolve(type);
+    });
+    private static final ReflectCaches.PerClassCache<EdgeHandles> EDGE_HANDLES = ReflectCaches.perClass(type -> {
+        return EdgeHandles.resolve(type);
+    });
+    private static final ReflectCaches.PerClassCache<PointHandles> POINT_HANDLES = ReflectCaches.perClass(type -> {
+        return PointHandles.resolve(type);
+    });
+    private static final ReflectCaches.PerClassCache<VectorHandles> VECTOR_HANDLES = ReflectCaches.perClass(type -> {
+        return VectorHandles.resolve(type);
+    });
+    private static final ReflectCaches.PerClassCache<TriangleHandles> TRIANGLE_HANDLES =
+            ReflectCaches.perClass(type -> {
+                return TriangleHandles.resolve(type.getClassLoader());
+            });
 
     private EditableMeshTopologyOptimizer() {}
 

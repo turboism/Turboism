@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.editor;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationDeformHostNames;
+import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import java.lang.reflect.Method;
@@ -123,7 +124,7 @@ final class ExtendedInterpolationSync {
         }
         recordExtensionUndo(extension, groupUndo, label);
         try {
-            final Method getMorphSet = extension.getClass().getMethod(GET_MORPH_TARGET_SET_METHOD);
+            final Method getMorphSet = ReflectAccess.publicMethod(extension.getClass(), GET_MORPH_TARGET_SET_METHOD);
             final Object morphSet = getMorphSet.invoke(extension);
             if (morphSet != null) {
                 final Method changeSetting = findTwoArgMethod(morphSet.getClass(), CHANGE_SETTING_METHOD);
@@ -139,14 +140,15 @@ final class ExtendedInterpolationSync {
 
     private static void rebuildExtension(final Object extension) {
         try {
-            final Method setup =
-                    extension.getClass().getMethod(SETUP_FORM_STRUCTURE_METHOD, boolean.class, boolean.class);
+            final Method setup = ReflectAccess.publicMethod(
+                    extension.getClass(), SETUP_FORM_STRUCTURE_METHOD, boolean.class, boolean.class);
             setup.invoke(extension, Boolean.FALSE, Boolean.FALSE);
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
         }
         try {
-            final Method update = extension.getClass().getMethod(UPDATE_INTERPOLATED_FORMS_METHOD, boolean.class);
+            final Method update =
+                    ReflectAccess.publicMethod(extension.getClass(), UPDATE_INTERPOLATED_FORMS_METHOD, boolean.class);
             update.invoke(extension, Boolean.TRUE);
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
@@ -158,7 +160,7 @@ final class ExtendedInterpolationSync {
             return;
         }
         try {
-            final Method getHandler = extension.getClass().getMethod(GET_HANDLER_METHOD);
+            final Method getHandler = ReflectAccess.publicMethod(extension.getClass(), GET_HANDLER_METHOD);
             final Object handler = getHandler.invoke(extension);
             if (handler == null) {
                 return;
@@ -207,7 +209,8 @@ final class ExtendedInterpolationSync {
             return null;
         }
         try {
-            final Method getExtensions = controllableSource.getClass().getMethod(GET_EXTENSIONS_METHOD);
+            final Method getExtensions =
+                    ReflectAccess.publicMethod(controllableSource.getClass(), GET_EXTENSIONS_METHOD);
             final Object result = getExtensions.invoke(controllableSource);
             if (!(result instanceof List<?> extensions)) {
                 return null;

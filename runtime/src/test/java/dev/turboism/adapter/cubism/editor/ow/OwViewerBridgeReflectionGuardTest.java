@@ -48,7 +48,15 @@ final class OwViewerBridgeReflectionGuardTest {
 
     @Test
     void memberCacheOwnsTheHostMetadataScans() throws IOException {
-        final String source = Files.readString(EDITOR_PACKAGE.resolve("OwViewerMemberCache.java"));
-        assertTrue(UNCACHED_SCAN.matcher(source).find(), "OwViewerMemberCache must own the member scans");
+        final String facadeSource = Files.readString(EDITOR_PACKAGE.resolve("OwViewerMemberCache.java"));
+        assertFalse(
+                UNCACHED_SCAN.matcher(facadeSource).find(),
+                "OwViewerMemberCache must delegate scans to dev.turboism.core.reflect");
+        assertTrue(facadeSource.contains("ReflectHandles."), "OwViewerMemberCache must delegate to ReflectHandles");
+        final Path coreReflectPackage = Path.of("src/main/java/dev/turboism/core/reflect");
+        final String reflectHandlesSource = Files.readString(coreReflectPackage.resolve("ReflectHandles.java"));
+        assertTrue(
+                UNCACHED_SCAN.matcher(reflectHandlesSource).find(),
+                "ReflectHandles must own the shared host metadata scans");
     }
 }

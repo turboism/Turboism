@@ -7,6 +7,9 @@ import dev.turboism.adapter.cubism.optimization.uploadelision.SkippedFrameUpload
 import dev.turboism.adapter.cubism.optimization.uploadelision.SkippedFrameUploadTracker.Compare;
 import dev.turboism.adapter.cubism.optimization.uploadelision.SkippedFrameUploadTracker.Kind;
 import dev.turboism.core.reflect.HostHandles;
+import dev.turboism.core.reflect.HostSlotRegistry;
+import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
@@ -80,28 +83,27 @@ public final class SkippedFrameUploadElisionBridge implements AutoCloseable {
     /** Per-wrapper-class cached payload getter and kind; unknown wrapper classes cache {@code null}. */
     private record WrapperMetadata(MethodHandle bufferHandle, Kind kind) {}
 
-    private static final ClassValue<WrapperMetadata> WRAPPER_METADATA = new ClassValue<>() {
-        @Override
-        protected WrapperMetadata computeValue(final Class<?> type) {
-            final String internalName = type.getName().replace('.', '/');
-            if (!SkippedFrameUploadElisionTarget.OWNERS.contains(internalName)) {
-                return null;
-            }
-            try {
-                final Method method = type.getMethod(SkippedFrameUploadElisionTarget.PAYLOAD_BUFFER_METHOD);
-                if (!Buffer.class.isAssignableFrom(method.getReturnType())) {
+    private static final ReflectCaches.PerClassCache<WrapperMetadata> WRAPPER_METADATA =
+            ReflectCaches.perClass(type -> {
+                final String internalName = type.getName().replace('.', '/');
+                if (!SkippedFrameUploadElisionTarget.OWNERS.contains(internalName)) {
                     return null;
                 }
-                final MethodHandle handle = HostHandles.virtual(method, BUFFER_GET_TYPE);
-                final Kind kind =
-                        internalName.equals(SkippedFrameUploadElisionTarget.INDEX_OWNER) ? Kind.INDEX : Kind.FLOAT;
-                return new WrapperMetadata(handle, kind);
-            } catch (Throwable failure) {
-                FatalErrors.rethrowIfFatal(failure);
-                return null;
-            }
-        }
-    };
+                try {
+                    final Method method =
+                            ReflectAccess.publicMethod(type, SkippedFrameUploadElisionTarget.PAYLOAD_BUFFER_METHOD);
+                    if (!Buffer.class.isAssignableFrom(method.getReturnType())) {
+                        return null;
+                    }
+                    final MethodHandle handle = HostHandles.virtual(method, BUFFER_GET_TYPE);
+                    final Kind kind =
+                            internalName.equals(SkippedFrameUploadElisionTarget.INDEX_OWNER) ? Kind.INDEX : Kind.FLOAT;
+                    return new WrapperMetadata(handle, kind);
+                } catch (Throwable failure) {
+                    FatalErrors.rethrowIfFatal(failure);
+                    return null;
+                }
+            });
 
     private final MethodHandle nameHandle;
     private final MethodHandle sizeHandle;
@@ -168,13 +170,14 @@ public final class SkippedFrameUploadElisionBridge implements AutoCloseable {
                 "()Ljava/nio/IntBuffer;",
                 MethodType.methodType(IntBuffer.class, Object.class));
         final Class<?> helper = HostHandles.load(loader, sizeOwner);
-        final Object singleton =
-                helper.getField(OptimizationCommonHostNames.SINGLETON).get(null);
+        final Object singleton = ReflectAccess.publicField(helper, OptimizationCommonHostNames.SINGLETON)
+                .get(null);
         // The reviewed size entry is pinned by its Buffer parameter; the helper declares it with a
         // primitive return, so it is discovered by name and parameter type, opened on the discovered
         // descriptor, adapted to an exact (Object, Buffer)long shape, and bound to the shader singleton.
         sizeHandle = HostHandles.virtual(
-                        helper.getMethod(SkippedFrameUploadElisionTarget.PAYLOAD_SIZE_METHOD, Buffer.class),
+                        ReflectAccess.publicMethod(
+                                helper, SkippedFrameUploadElisionTarget.PAYLOAD_SIZE_METHOD, Buffer.class),
                         PAYLOAD_SIZE_TYPE)
                 .bindTo(singleton);
         final Class<?> gl = HostHandles.load(loader, "com/jogamp/opengl/GL");
@@ -468,7 +471,7 @@ public final class SkippedFrameUploadElisionBridge implements AutoCloseable {
     public void install() {
         synchronized (lifecycleLock) {
             if (active.get()) throw new IllegalStateException("upload elision already installed");
-            final Properties properties = System.getProperties();
+            final Properties properties = HostSlotRegistry.backingProperties();
             synchronized (properties) {
                 if (properties.containsKey(PREDICATE_PROPERTY)
                         || properties.containsKey(GATE_PROPERTY)
@@ -511,7 +514,7 @@ public final class SkippedFrameUploadElisionBridge implements AutoCloseable {
         try {
             final AtomicBoolean flag = skippedFrameSlot;
             if (flag != null) return flag.get();
-            final Object slot = System.getProperties().get(OptimizationProperties.MODEL_UPDATE_SKIPPED_FRAME);
+            final Object slot = HostSlotRegistry.get(OptimizationProperties.MODEL_UPDATE_SKIPPED_FRAME);
             if (!(slot instanceof AtomicBoolean published)) return false;
             skippedFrameSlot = published;
             return published.get();
@@ -525,7 +528,7 @@ public final class SkippedFrameUploadElisionBridge implements AutoCloseable {
         try {
             final AtomicLong counter = skippedFrameEpochSlot;
             if (counter != null) return counter.get();
-            final Object slot = System.getProperties().get(OptimizationProperties.MODEL_UPDATE_SKIPPED_FRAME_EPOCH);
+            final Object slot = HostSlotRegistry.get(OptimizationProperties.MODEL_UPDATE_SKIPPED_FRAME_EPOCH);
             if (!(slot instanceof AtomicLong published)) return 0L;
             skippedFrameEpochSlot = published;
             return published.get();

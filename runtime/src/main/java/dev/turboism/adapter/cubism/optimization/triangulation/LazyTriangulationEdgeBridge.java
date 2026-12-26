@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.triangulation;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationCommonHostNames;
+import dev.turboism.core.reflect.ReflectCaches;
 import java.lang.ref.ReferenceQueue;
 import java.lang.ref.WeakReference;
 import java.util.HashMap;
@@ -19,12 +20,9 @@ public final class LazyTriangulationEdgeBridge {
     private static final Map<LoaderKey, Function<Class<?>, Admission>> PLANS = new HashMap<>();
     // Only publish an empty holder here. Performing capture in computeValue could
     // create competing gates: ClassValue may compute several candidates and keep one.
-    private static final ClassValue<Holder> GATES = new ClassValue<>() {
-        @Override
-        protected Holder computeValue(Class<?> type) {
-            return new Holder();
-        }
-    };
+    private static final ReflectCaches.PerClassCache<Holder> GATES = ReflectCaches.perClass(type -> {
+        return new Holder();
+    });
 
     private LazyTriangulationEdgeBridge() {}
 

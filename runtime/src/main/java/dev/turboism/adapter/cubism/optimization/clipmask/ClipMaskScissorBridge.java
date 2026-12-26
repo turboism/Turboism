@@ -2,6 +2,8 @@ package dev.turboism.adapter.cubism.optimization.clipmask;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationRenderHostNames;
 import dev.turboism.core.reflect.HostHandles;
+import dev.turboism.core.reflect.HostSlotRegistry;
+import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
@@ -278,7 +280,7 @@ public final class ClipMaskScissorBridge implements AutoCloseable {
     private static MethodHandle accessor(
             final Class<?> owner, final String name, final MethodType shape, final Class<?>... parameters)
             throws ReflectiveOperationException {
-        return HostHandles.virtual(owner.getMethod(name, parameters), shape);
+        return HostHandles.virtual(ReflectAccess.publicMethod(owner, name, parameters), shape);
     }
 
     /** Sets the startup-configured default when the diagnostic property is absent. */
@@ -320,7 +322,7 @@ public final class ClipMaskScissorBridge implements AutoCloseable {
             throw new IllegalStateException("clip mask scissor bridge already active");
         }
         enabled = refreshEnabled();
-        final Properties properties = System.getProperties();
+        final Properties properties = HostSlotRegistry.backingProperties();
         synchronized (properties) {
             if (properties.containsKey(CLEAR_PROPERTY) || properties.containsKey(STATS_PROPERTY)) {
                 active.set(false);
@@ -359,7 +361,7 @@ public final class ClipMaskScissorBridge implements AutoCloseable {
 
     /** Reads the installed bridge's counters without holding a host object. */
     public static Map<String, Long> installedSnapshot() {
-        final Object slot = System.getProperties().get(STATS_PROPERTY);
+        final Object slot = HostSlotRegistry.get(STATS_PROPERTY);
         if (!(slot instanceof Supplier<?> supplier)) return Map.of();
         try {
             final Object value = supplier.get();

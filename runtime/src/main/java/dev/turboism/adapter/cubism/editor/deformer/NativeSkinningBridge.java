@@ -7,8 +7,8 @@ import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
 import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.sdk.cubism.skinning.SkinningService;
-import java.lang.ref.SoftReference;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
@@ -23,7 +23,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.atomic.AtomicReference;
@@ -119,7 +118,8 @@ public final class NativeSkinningBridge implements SkinningService {
             EditorRefreshRequirement.CANVAS,
             EditorRefreshRequirement.MARK_DIRTY);
 
-    private static final Map<ClassLoader, SoftReference<LoaderHandles>> HANDLES_CACHE = new WeakHashMap<>();
+    private static final ReflectCaches.PerClassLoaderCache<LoaderHandles> HANDLES_CACHE =
+            ReflectCaches.perClassLoader(LoaderHandles::new);
 
     private final ClassLoader hostLoader;
     private final EditorAuthoringWriter authoringWriter;
@@ -767,16 +767,7 @@ public final class NativeSkinningBridge implements SkinningService {
     }
 
     private static LoaderHandles handlesFor(final ClassLoader loader) {
-        synchronized (HANDLES_CACHE) {
-            final SoftReference<LoaderHandles> ref = HANDLES_CACHE.get(loader);
-            final LoaderHandles cached = ref == null ? null : ref.get();
-            if (cached != null) {
-                return cached;
-            }
-            final LoaderHandles created = new LoaderHandles(loader);
-            HANDLES_CACHE.put(loader, new SoftReference<>(created));
-            return created;
-        }
+        return HANDLES_CACHE.get(loader);
     }
 
     private static Class<?> type(final ClassLoader loader, final String name) throws ClassNotFoundException {
@@ -879,13 +870,19 @@ public final class NativeSkinningBridge implements SkinningService {
                 return resolved;
             }
             final Class<?> appType = type(loader, APP);
-            final Field companionField = appType.getField(COMPANION);
+            final Field companionField = ReflectAccess.publicField(appType, COMPANION);
             final Class<?> mainModeType = type(loader, MAIN_MODE);
             final Class<?> modelType = type(loader, MODEL);
             final Class<?> coreType = type(loader, CORE);
-            final Field coreSingletonField = coreType.getField(SINGLETON);
-            coreType.getMethod(
-                    SINGLETON, modelType, type(loader, MESH), List.class, type(loader, OPTIONS), type(loader, GROUP));
+            final Field coreSingletonField = ReflectAccess.publicField(coreType, SINGLETON);
+            ReflectAccess.publicMethod(
+                    coreType,
+                    SINGLETON,
+                    modelType,
+                    type(loader, MESH),
+                    List.class,
+                    type(loader, OPTIONS),
+                    type(loader, GROUP));
             final Method applyMethod = ReflectAccess.open(NonInteractiveSkinningCore.resolve(coreType));
             applyMethods.putIfAbsent(coreType, applyMethod);
             final Class<?> rotationType = type(loader, ROTATION_SOURCE);
@@ -905,13 +902,13 @@ public final class NativeSkinningBridge implements SkinningService {
                 throw new UnsupportedOperationException(
                         "Native Skinning algorithm type is not an enum: " + algorithmEnumType.getName());
             }
-            final Constructor<?> optionsCtor = optionsType.getConstructor();
-            final Field algorithmField = optionsType.getDeclaredField(OPTIONS_ALGORITHM_FIELD);
+            final Constructor<?> optionsCtor = ReflectAccess.publicConstructor(optionsType);
+            final Field algorithmField = ReflectAccess.declaredField(optionsType, OPTIONS_ALGORITHM_FIELD);
             if (algorithmField.getType() != algorithmEnumType) {
                 throw new UnsupportedOperationException("Native Skinning algorithm field type mismatch: "
                         + algorithmField.getType().getName());
             }
-            final Field powerField = optionsType.getDeclaredField(OPTIONS_POWER_FIELD);
+            final Field powerField = ReflectAccess.declaredField(optionsType, OPTIONS_POWER_FIELD);
             if (powerField.getType() != float.class) {
                 throw new UnsupportedOperationException("Native Skinning power field type mismatch: "
                         + powerField.getType().getName());
@@ -935,11 +932,11 @@ public final class NativeSkinningBridge implements SkinningService {
             final Class<?> controllerCurveType = type(loader, CONTROLLER_CURVE);
             final Class<?> curveEntryType = type(loader, DEFORM_PATH_CURVE_ENTRY);
             final Constructor<?> curveEntryCtor =
-                    curveEntryType.getConstructor(meshType, controllerExtType, controllerCurveType);
+                    ReflectAccess.publicConstructor(curveEntryType, meshType, controllerExtType, controllerCurveType);
             final Class<?> coreType = type(loader, DEFORM_PATH_CORE);
-            final Field coreSingletonField = coreType.getField(DEFORM_PATH_CORE_SINGLETON);
-            final Method createMethod = ReflectAccess.open(coreType.getDeclaredMethod(
-                    DEFORM_PATH_CREATE_METHOD, List.class, int.class, modelType, meshType, groupType));
+            final Field coreSingletonField = ReflectAccess.publicField(coreType, DEFORM_PATH_CORE_SINGLETON);
+            final Method createMethod = ReflectAccess.open(ReflectAccess.declaredMethod(
+                    coreType, DEFORM_PATH_CREATE_METHOD, List.class, int.class, modelType, meshType, groupType));
             resolved = new DeformPathHandles(controllerExtType, curveEntryCtor, coreSingletonField, createMethod);
             this.deformPathHandles = resolved;
             return resolved;
@@ -951,11 +948,12 @@ public final class NativeSkinningBridge implements SkinningService {
                 return resolved;
             }
             final Class<?> extensionType = type(loader, CURVE_EXTENSION);
-            final Method getCurveElementsMethod = extensionType.getMethod(GET_CURVE_ELEMENTS);
+            final Method getCurveElementsMethod = ReflectAccess.publicMethod(extensionType, GET_CURVE_ELEMENTS);
             final Class<?> elementType = type(loader, CURVE_EXTENSION_ELEMENT);
-            final Method elementDeformerGuidMethod = elementType.getMethod(CURVE_ELEMENT_DEFORMER_GUID);
-            final Method elementTMethod = elementType.getMethod(CURVE_ELEMENT_T);
-            final Method elementIsCtrlPtMethod = elementType.getMethod(CURVE_ELEMENT_IS_CTRL_PT);
+            final Method elementDeformerGuidMethod =
+                    ReflectAccess.publicMethod(elementType, CURVE_ELEMENT_DEFORMER_GUID);
+            final Method elementTMethod = ReflectAccess.publicMethod(elementType, CURVE_ELEMENT_T);
+            final Method elementIsCtrlPtMethod = ReflectAccess.publicMethod(elementType, CURVE_ELEMENT_IS_CTRL_PT);
             resolved = new CurveExtensionHandles(
                     extensionType,
                     getCurveElementsMethod,
@@ -973,7 +971,7 @@ public final class NativeSkinningBridge implements SkinningService {
             if (cached != null) {
                 return cached;
             }
-            final Method resolved = modelType.getMethod(GET_MESH, guidType);
+            final Method resolved = ReflectAccess.publicMethod(modelType, GET_MESH, guidType);
             final Method existing = getMeshMethods.putIfAbsent(key, resolved);
             return existing == null ? resolved : existing;
         }
@@ -983,8 +981,8 @@ public final class NativeSkinningBridge implements SkinningService {
             if (cached != null) {
                 return cached;
             }
-            final Method resolved =
-                    coreClass.getMethod(SINGLETON, contextHandles().modelType(), List.class);
+            final Method resolved = ReflectAccess.publicMethod(
+                    coreClass, SINGLETON, contextHandles().modelType(), List.class);
             final Method existing = prepareMethods.putIfAbsent(coreClass, resolved);
             return existing == null ? resolved : existing;
         }

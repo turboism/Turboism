@@ -1,6 +1,8 @@
 package dev.turboism.adapter.cubism.optimization.meshedit;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
+import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.awt.geom.Point2D;
 import java.lang.reflect.Field;
@@ -40,26 +42,20 @@ public final class AutoMeshPolygonMakerAccelerator {
     private static final String LABEL_MAP_HEIGHT_FIELD = OptimizationMeshHostNames.LABEL_MAP_HEIGHT_FIELD;
     private static final String LABEL_MAP_DIRTY_FIELD = OptimizationMeshHostNames.LABEL_MAP_DIRTY_FIELD;
 
-    private static final ClassValue<DistanceMapBindings> DISTANCE_MAP_BINDINGS = new ClassValue<>() {
-        @Override
-        protected DistanceMapBindings computeValue(final Class<?> type) {
-            return resolveDistanceMapBindings(type);
-        }
-    };
+    private static final ReflectCaches.PerClassCache<DistanceMapBindings> DISTANCE_MAP_BINDINGS =
+            ReflectCaches.perClass(type -> {
+                return resolveDistanceMapBindings(type);
+            });
 
-    private static final ClassValue<PolygonMakerBindings> MAKER_BINDINGS = new ClassValue<>() {
-        @Override
-        protected PolygonMakerBindings computeValue(final Class<?> type) {
-            return resolvePolygonMakerBindings(type);
-        }
-    };
+    private static final ReflectCaches.PerClassCache<PolygonMakerBindings> MAKER_BINDINGS =
+            ReflectCaches.perClass(type -> {
+                return resolvePolygonMakerBindings(type);
+            });
 
-    private static final ClassValue<LabelMapBindings> LABEL_MAP_BINDINGS = new ClassValue<>() {
-        @Override
-        protected LabelMapBindings computeValue(final Class<?> type) {
-            return resolveLabelMapBindings(type);
-        }
-    };
+    private static final ReflectCaches.PerClassCache<LabelMapBindings> LABEL_MAP_BINDINGS =
+            ReflectCaches.perClass(type -> {
+                return resolveLabelMapBindings(type);
+            });
 
     private AutoMeshPolygonMakerAccelerator() {}
 
@@ -489,11 +485,11 @@ public final class AutoMeshPolygonMakerAccelerator {
 
     private static DistanceMapBindings resolveDistanceMapBindings(final Class<?> type) {
         try {
-            final Field flagField = type.getDeclaredField(DIST_FLAG_FIELD);
-            final Field labelsField = type.getDeclaredField(DIST_LABELS_FIELD);
-            final Field distancesField = type.getDeclaredField(DIST_VALUES_FIELD);
-            final Field widthField = type.getDeclaredField(DIST_WIDTH_FIELD);
-            final Field heightField = type.getDeclaredField(DIST_HEIGHT_FIELD);
+            final Field flagField = ReflectAccess.declaredField(type, DIST_FLAG_FIELD);
+            final Field labelsField = ReflectAccess.declaredField(type, DIST_LABELS_FIELD);
+            final Field distancesField = ReflectAccess.declaredField(type, DIST_VALUES_FIELD);
+            final Field widthField = ReflectAccess.declaredField(type, DIST_WIDTH_FIELD);
+            final Field heightField = ReflectAccess.declaredField(type, DIST_HEIGHT_FIELD);
             flagField.setAccessible(true);
             labelsField.setAccessible(true);
             distancesField.setAccessible(true);
@@ -501,7 +497,7 @@ public final class AutoMeshPolygonMakerAccelerator {
             heightField.setAccessible(true);
             int maxDist = DEFAULT_MAX_DISTANCE;
             try {
-                final Field maxField = type.getDeclaredField(DIST_MAX_FIELD);
+                final Field maxField = ReflectAccess.declaredField(type, DIST_MAX_FIELD);
                 maxField.setAccessible(true);
                 maxDist = maxField.getInt(null);
             } catch (final ReflectiveOperationException ignored) {
@@ -522,7 +518,7 @@ public final class AutoMeshPolygonMakerAccelerator {
 
     private static PolygonMakerBindings resolvePolygonMakerBindings(final Class<?> type) {
         try {
-            final Field labelMapField = type.getDeclaredField(MAKER_LABEL_MAP_FIELD);
+            final Field labelMapField = ReflectAccess.declaredField(type, MAKER_LABEL_MAP_FIELD);
             labelMapField.setAccessible(true);
             return new PolygonMakerBindings(labelMapField);
         } catch (final ReflectiveOperationException failure) {
@@ -532,10 +528,10 @@ public final class AutoMeshPolygonMakerAccelerator {
 
     private static LabelMapBindings resolveLabelMapBindings(final Class<?> type) {
         try {
-            final Field dataField = type.getDeclaredField(LABEL_MAP_DATA_FIELD);
-            final Field widthField = type.getDeclaredField(LABEL_MAP_WIDTH_FIELD);
-            final Field heightField = type.getDeclaredField(LABEL_MAP_HEIGHT_FIELD);
-            final Field dirtyField = type.getDeclaredField(LABEL_MAP_DIRTY_FIELD);
+            final Field dataField = ReflectAccess.declaredField(type, LABEL_MAP_DATA_FIELD);
+            final Field widthField = ReflectAccess.declaredField(type, LABEL_MAP_WIDTH_FIELD);
+            final Field heightField = ReflectAccess.declaredField(type, LABEL_MAP_HEIGHT_FIELD);
+            final Field dirtyField = ReflectAccess.declaredField(type, LABEL_MAP_DIRTY_FIELD);
             dataField.setAccessible(true);
             widthField.setAccessible(true);
             heightField.setAccessible(true);

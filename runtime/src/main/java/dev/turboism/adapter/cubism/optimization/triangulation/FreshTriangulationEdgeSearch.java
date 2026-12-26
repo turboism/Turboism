@@ -1,6 +1,8 @@
 package dev.turboism.adapter.cubism.optimization.triangulation;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
+import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
@@ -13,22 +15,20 @@ public final class FreshTriangulationEdgeSearch {
 
     // ClassValue does not register strong loader keys in a process-wide map. Checking the
     // actual object type avoids class loading or assuming resource bytes equal defined bytes.
-    private static final ClassValue<Boolean> IDENTITY_EQUALITY = new ClassValue<>() {
-        @Override
-        protected Boolean computeValue(final Class<?> type) {
-            if (!EDGE.equals(type.getName())) return result(type, false, "NAME_REJECTED", null);
-            if (!Modifier.isFinal(type.getModifiers())) return result(type, false, "FINAL_REJECTED", null);
-            if (type.getSuperclass() != Object.class) return result(type, false, "SUPERCLASS_REJECTED", null);
-            final Class<?> equalsOwner;
-            try {
-                equalsOwner = type.getMethod("equals", Object.class).getDeclaringClass();
-            } catch (ReflectiveOperationException | SecurityException | LinkageError uncertain) {
-                return result(type, false, "METADATA_UNAVAILABLE", null);
-            }
-            final boolean admitted = equalsOwner == Object.class;
-            return result(type, admitted, admitted ? "IDENTITY_EQUALITY" : "EQUALS_OVERRIDE", equalsOwner);
+    private static final ReflectCaches.PerClassCache<Boolean> IDENTITY_EQUALITY = ReflectCaches.perClass(type -> {
+        if (!EDGE.equals(type.getName())) return result(type, false, "NAME_REJECTED", null);
+        if (!Modifier.isFinal(type.getModifiers())) return result(type, false, "FINAL_REJECTED", null);
+        if (type.getSuperclass() != Object.class) return result(type, false, "SUPERCLASS_REJECTED", null);
+        final Class<?> equalsOwner;
+        try {
+            equalsOwner =
+                    ReflectAccess.publicMethod(type, "equals", Object.class).getDeclaringClass();
+        } catch (ReflectiveOperationException | SecurityException | LinkageError uncertain) {
+            return result(type, false, "METADATA_UNAVAILABLE", null);
         }
-    };
+        final boolean admitted = equalsOwner == Object.class;
+        return result(type, admitted, admitted ? "IDENTITY_EQUALITY" : "EQUALS_OVERRIDE", equalsOwner);
+    });
 
     private FreshTriangulationEdgeSearch() {}
 

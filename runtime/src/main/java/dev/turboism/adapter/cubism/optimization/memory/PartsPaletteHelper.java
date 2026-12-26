@@ -4,6 +4,7 @@ import dev.turboism.adapter.cubism.optimization.OptimizationPersistenceHostNames
 import dev.turboism.adapter.cubism.optimization.OptimizationRuntimeSignals;
 import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
 import dev.turboism.core.reflect.HostHandles;
+import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.awt.event.MouseListener;
 import java.lang.invoke.MethodHandle;
@@ -304,7 +305,8 @@ final class PartsPaletteHelper {
         Method getPartMethod = null;
         if (partGuidMethod != null) {
             try {
-                getPartMethod = cModelClass.getMethod(GET_PART_METHOD, partGuidMethod.getReturnType());
+                getPartMethod =
+                        ReflectAccess.publicMethod(cModelClass, GET_PART_METHOD, partGuidMethod.getReturnType());
             } catch (final NoSuchMethodException ignored) {
                 getPartMethod = null;
             }
@@ -329,7 +331,8 @@ final class PartsPaletteHelper {
         Method getAliasMethod = null;
         if (aliasGuidMethod != null) {
             try {
-                getAliasMethod = cModelClass.getMethod(GET_ALIAS_METHOD, aliasGuidMethod.getReturnType());
+                getAliasMethod =
+                        ReflectAccess.publicMethod(cModelClass, GET_ALIAS_METHOD, aliasGuidMethod.getReturnType());
             } catch (final NoSuchMethodException ignored) {
                 getAliasMethod = null;
             }
