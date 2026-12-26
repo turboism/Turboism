@@ -383,6 +383,7 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
                 .skinningService(capabilities.skinningService())
                 .modelTemplateService(capabilities.modelTemplateService())
                 .deformPathService(capabilities.deformPathService())
+                .animationParameterBookmarks(capabilities.animationParameterBookmarks())
                 .build();
         final CubismReadCapabilityServiceImpl readCapabilityService = new CubismReadCapabilityServiceImpl(
                 facade,

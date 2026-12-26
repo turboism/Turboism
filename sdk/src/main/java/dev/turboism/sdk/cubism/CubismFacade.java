@@ -109,6 +109,17 @@ public interface CubismFacade {
     }
 
     /**
+     * Returns the optional native Animator parameter bookmark inspection, CRUD, ordering, and
+     * headless cross-track copy service.
+     *
+     * @return the animation parameter bookmark service
+     */
+    @dev.turboism.sdk.CubismEditor(from = "5.0.00")
+    default dev.turboism.sdk.cubism.bookmark.AnimationParameterBookmarkService animationParameterBookmarks() {
+        return dev.turboism.sdk.cubism.bookmark.AnimationParameterBookmarkService.unavailable();
+    }
+
+    /**
      * Returns the host runtime identity and version snapshot.
      *
      * @return the runtime

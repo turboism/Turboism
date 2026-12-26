@@ -88,6 +88,220 @@
         "memberKind": "method"
       }
     },
+    "animation-parameter-bookmark.json": {
+      "bookmarkGroupLabelTrackGetter": {
+        "owner": "@value:bookmarkGroupLabelClass",
+        "memberKind": "method"
+      },
+      "bookmarkGroupLabelTrackGuidGetter": {
+        "owner": "@value:bookmarkGroupLabelClass",
+        "memberKind": "method"
+      },
+      "bookmarkLabelKeyObjGetter": {
+        "owner": "@value:bookmarkLabelClass",
+        "memberKind": "method"
+      },
+      "bookmarkLabelTrackGuidGetter": {
+        "owner": "@value:bookmarkLabelClass",
+        "memberKind": "method"
+      },
+      "carrierTrackSetAddKeyObjectMethod": {
+        "owner": "@value:carrierTrackSetClass",
+        "memberKind": "method"
+      },
+      "carrierTrackSetAddTrackMethod": {
+        "owner": "@value:carrierTrackSetClass",
+        "memberKind": "method"
+      },
+      "carrierTrackSetAllKeyObjectListGetter": {
+        "owner": "@value:carrierTrackSetClass",
+        "memberKind": "method"
+      },
+      "carrierTrackSetContainsMethod": {
+        "owner": "@value:carrierTrackSetClass",
+        "memberKind": "method"
+      },
+      "carrierTrackSetKeyObjectChangeOrderMethod": {
+        "owner": "@value:carrierTrackSetClass",
+        "memberKind": "method"
+      },
+      "carrierTrackSetKeyObjectListGetter": {
+        "owner": "@value:carrierTrackSetClass",
+        "memberKind": "method"
+      },
+      "carrierTrackSetRemoveKeyObjectMethod": {
+        "owner": "@value:carrierTrackSetClass",
+        "memberKind": "method"
+      },
+      "carrierTrackSetRemoveTrackMethod": {
+        "owner": "@value:carrierTrackSetClass",
+        "memberKind": "method"
+      },
+      "carrierTrackSetSortedTrackGetter": {
+        "owner": "@value:carrierTrackSetClass",
+        "memberKind": "method"
+      },
+      "carrierTrackSetTrackChangeOrderMethod": {
+        "owner": "@value:carrierTrackSetClass",
+        "memberKind": "method"
+      },
+      "controllerCarrierTrackSetGetter": {
+        "owner": "@value:controllerClass",
+        "memberKind": "method"
+      },
+      "controllerSceneSourceGetter": {
+        "owner": "@value:controllerClass",
+        "memberKind": "method"
+      },
+      "controllerUpdateMethod": {
+        "owner": "@value:controllerClass",
+        "memberKind": "method"
+      },
+      "holderLabelHandlerGetter": {
+        "owner": "@value:holderClass",
+        "memberKind": "method"
+      },
+      "holderLabelSetGetter": {
+        "owner": "@value:holderClass",
+        "memberKind": "method"
+      },
+      "holderTrackGuidGetter": {
+        "owner": "@value:holderClass",
+        "memberKind": "method"
+      },
+      "keyObjectCanvasPositionGetter": {
+        "owner": "@value:keyObjectClass",
+        "memberKind": "method"
+      },
+      "keyObjectCanvasPositionSetter": {
+        "owner": "@value:keyObjectClass",
+        "memberKind": "method"
+      },
+      "keyObjectDeepCopyMethod": {
+        "owner": "@value:keyObjectClass",
+        "memberKind": "method"
+      },
+      "keyObjectIsSameParamListMethod": {
+        "owner": "@value:keyObjectClass",
+        "memberKind": "method"
+      },
+      "keyObjectLastWindowPosGetter": {
+        "owner": "@value:keyObjectClass",
+        "memberKind": "method"
+      },
+      "keyObjectLastWindowPosSetter": {
+        "owner": "@value:keyObjectClass",
+        "memberKind": "method"
+      },
+      "keyObjectOwnerTrackGuidGetter": {
+        "owner": "@value:keyObjectClass",
+        "memberKind": "method"
+      },
+      "keyObjectOwnerTrackGuidSetter": {
+        "owner": "@value:keyObjectClass",
+        "memberKind": "method"
+      },
+      "keyObjectParamIdListGetter": {
+        "owner": "@value:keyObjectClass",
+        "memberKind": "method"
+      },
+      "keyObjectParamIdListSetter": {
+        "owner": "@value:keyObjectClass",
+        "memberKind": "method"
+      },
+      "keyObjectTitleGetter": {
+        "owner": "@value:keyObjectClass",
+        "memberKind": "method"
+      },
+      "keyObjectTitleSetter": {
+        "owner": "@value:keyObjectClass",
+        "memberKind": "method"
+      },
+      "keyObjectTrackPositionGetter": {
+        "owner": "@value:keyObjectClass",
+        "memberKind": "method"
+      },
+      "keyObjectTrackPositionSetter": {
+        "owner": "@value:keyObjectClass",
+        "memberKind": "method"
+      },
+      "keyObjectViewPositionGetter": {
+        "owner": "@value:keyObjectClass",
+        "memberKind": "method"
+      },
+      "keyObjectViewPositionSetter": {
+        "owner": "@value:keyObjectClass",
+        "memberKind": "method"
+      },
+      "labelHandlerApplyUndoMethod": {
+        "owner": "@value:labelHandlerClass",
+        "memberKind": "method"
+      },
+      "labelHandlerContainsEntryMethod": {
+        "owner": "@value:labelHandlerClass",
+        "memberKind": "method"
+      },
+      "labelHandlerEntriesGetter": {
+        "owner": "@value:labelHandlerClass",
+        "memberKind": "method"
+      },
+      "labelHandlerHolderGetter": {
+        "owner": "@value:labelHandlerClass",
+        "memberKind": "method"
+      },
+      "labelHandlerModelSourceGetter": {
+        "owner": "@value:labelHandlerClass",
+        "memberKind": "method"
+      },
+      "labelHandlerNameGetter": {
+        "owner": "@value:labelHandlerClass",
+        "memberKind": "method"
+      },
+      "labelHandlerTrackGuidsGetter": {
+        "owner": "@value:labelHandlerClass",
+        "memberKind": "method"
+      },
+      "labelSetLabelsGetter": {
+        "owner": "@value:labelSetClass",
+        "memberKind": "method"
+      },
+      "labelSetOwnerGetter": {
+        "owner": "@value:labelSetClass",
+        "memberKind": "method"
+      },
+      "moc3TrackLabelSetGetter": {
+        "owner": "@value:moc3TrackClass",
+        "memberKind": "method"
+      },
+      "moc3TrackModelSourceGetter": {
+        "owner": "@value:moc3TrackClass",
+        "memberKind": "method"
+      },
+      "modelTrackLabelSetGetter": {
+        "owner": "@value:modelTrackClass",
+        "memberKind": "method"
+      },
+      "modelTrackModelSourceGetter": {
+        "owner": "@value:modelTrackClass",
+        "memberKind": "method"
+      },
+      "pointXGetter": {
+        "owner": "@value:pointClass",
+        "memberKind": "method"
+      },
+      "pointYGetter": {
+        "owner": "@value:pointClass",
+        "memberKind": "method"
+      },
+      "sceneSourceCarrierTrackSetGetter": {
+        "owner": "@value:sceneSourceClass",
+        "memberKind": "method"
+      },
+      "sceneViewContextControllerGetter": {
+        "owner": "@value:sceneViewContextClass",
+        "memberKind": "method"
+      }
+    },
     "atlas-interactive-render.json": {
       "cameraCanvasField": {
         "owner": "@value:unitPanelOwner",

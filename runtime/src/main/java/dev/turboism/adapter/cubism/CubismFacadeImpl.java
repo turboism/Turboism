@@ -168,6 +168,101 @@ public final class CubismFacadeImpl implements CubismFacade {
     }
 
     @Override
+    public dev.turboism.sdk.cubism.bookmark.AnimationParameterBookmarkService animationParameterBookmarks() {
+        requireActiveScope();
+        return new dev.turboism.sdk.cubism.bookmark.AnimationParameterBookmarkService() {
+            private static final String READ_OP = "animationParameterBookmarks.read";
+            private static final String WRITE_OP = "animationParameterBookmarks.write";
+
+            private void requireBookmarkRead() {
+                requireActiveScope();
+                requireModelRead(READ_OP);
+                if (!source.isHostPresent()) {
+                    throw new UnsupportedOperationException(READ_OP);
+                }
+            }
+
+            private void requireBookmarkWrite() {
+                requireActiveScope();
+                requireModelRead(WRITE_OP);
+                requireModelWrite(WRITE_OP);
+                permissionGate.require(EDIT_PERMISSION, WRITE_OP);
+                if (!source.isHostPresent()) {
+                    throw new UnsupportedOperationException(WRITE_OP);
+                }
+            }
+
+            @Override
+            public java.util.List<SceneBookmarksSnapshot> listScenes() {
+                requireBookmarkRead();
+                return animationParameterBookmarks.listScenes();
+            }
+
+            @Override
+            public SceneBookmarksSnapshot inspectScene(final String sceneGuid) {
+                requireBookmarkRead();
+                return animationParameterBookmarks.inspectScene(sceneGuid);
+            }
+
+            @Override
+            public TrackBookmarksSnapshot inspectTrack(final String sceneGuid, final String trackGuid) {
+                requireBookmarkRead();
+                return animationParameterBookmarks.inspectTrack(sceneGuid, trackGuid);
+            }
+
+            @Override
+            public BookmarkLabelSnapshot createLabel(final CreateBookmarkLabelRequest request) {
+                requireBookmarkWrite();
+                return animationParameterBookmarks.createLabel(request);
+            }
+
+            @Override
+            public BookmarkLabelSnapshot updateLabel(final UpdateBookmarkLabelRequest request) {
+                requireBookmarkWrite();
+                return animationParameterBookmarks.updateLabel(request);
+            }
+
+            @Override
+            public SceneBookmarksSnapshot deleteLabel(final DeleteBookmarkLabelRequest request) {
+                requireBookmarkWrite();
+                return animationParameterBookmarks.deleteLabel(request);
+            }
+
+            @Override
+            public SceneBookmarksSnapshot addCarrierTrack(
+                    final String sceneGuid, final String trackGuid, final Integer insertIndex) {
+                requireBookmarkWrite();
+                return animationParameterBookmarks.addCarrierTrack(sceneGuid, trackGuid, insertIndex);
+            }
+
+            @Override
+            public SceneBookmarksSnapshot removeCarrierTrack(final String sceneGuid, final String trackGuid) {
+                requireBookmarkWrite();
+                return animationParameterBookmarks.removeCarrierTrack(sceneGuid, trackGuid);
+            }
+
+            @Override
+            public SceneBookmarksSnapshot reorderCarrierTrack(
+                    final String sceneGuid, final String trackGuid, final String beforeTrackGuid) {
+                requireBookmarkWrite();
+                return animationParameterBookmarks.reorderCarrierTrack(sceneGuid, trackGuid, beforeTrackGuid);
+            }
+
+            @Override
+            public TrackBookmarksSnapshot reorderLabel(final ReorderBookmarkLabelRequest request) {
+                requireBookmarkWrite();
+                return animationParameterBookmarks.reorderLabel(request);
+            }
+
+            @Override
+            public CopyBookmarkLabelsResult copyLabels(final CopyBookmarkLabelsRequest request) {
+                requireBookmarkWrite();
+                return animationParameterBookmarks.copyLabels(request);
+            }
+        };
+    }
+
+    @Override
     public dev.turboism.sdk.cubism.deformpath.DeformPathService deformPaths() {
         requireActiveScope();
         return new dev.turboism.sdk.cubism.deformpath.DeformPathService() {
@@ -1342,6 +1437,7 @@ public final class CubismFacadeImpl implements CubismFacade {
     private final dev.turboism.sdk.cubism.skinning.SkinningService skinningService;
     private final dev.turboism.sdk.cubism.template.ModelTemplateService modelTemplateService;
     private final dev.turboism.sdk.cubism.deformpath.DeformPathService deformPathService;
+    private final dev.turboism.sdk.cubism.bookmark.AnimationParameterBookmarkService animationParameterBookmarks;
     private final dev.turboism.sdk.cubism.core.CoreRuntimeInfo coreRuntime;
     final ParameterLifecycleCoordinator parameterLifecycle;
     final PartLifecycleCoordinator partLifecycle;
@@ -1383,6 +1479,7 @@ public final class CubismFacadeImpl implements CubismFacade {
         this.skinningService = builder.skinningService;
         this.modelTemplateService = builder.modelTemplateService;
         this.deformPathService = builder.deformPathService;
+        this.animationParameterBookmarks = builder.animationParameterBookmarks;
         this.psdExportService = builder.psdExportService;
         this.psdReplaceService = builder.psdReplaceService;
         this.pluginScope = builder.pluginScope;
@@ -1436,6 +1533,8 @@ public final class CubismFacadeImpl implements CubismFacade {
                 dev.turboism.sdk.cubism.template.ModelTemplateService.unavailable();
         private dev.turboism.sdk.cubism.deformpath.DeformPathService deformPathService =
                 dev.turboism.sdk.cubism.deformpath.DeformPathService.unavailable();
+        private dev.turboism.sdk.cubism.bookmark.AnimationParameterBookmarkService animationParameterBookmarks =
+                dev.turboism.sdk.cubism.bookmark.AnimationParameterBookmarkService.unavailable();
         private RuntimePsdExportService psdExportService;
         private RuntimePsdReplaceService psdReplaceService;
         private dev.turboism.sdk.plugin.DisposableScope pluginScope;
@@ -1714,6 +1813,19 @@ public final class CubismFacadeImpl implements CubismFacade {
          */
         public Builder deformPathService(final dev.turboism.sdk.cubism.deformpath.DeformPathService deformPathService) {
             this.deformPathService = Objects.requireNonNull(deformPathService, "deformPathService");
+            return this;
+        }
+
+        /**
+         * Sets the Animation Parameter Bookmark service.
+         *
+         * @param animationParameterBookmarks animation parameter bookmark service
+         * @return this builder
+         */
+        public Builder animationParameterBookmarks(
+                final dev.turboism.sdk.cubism.bookmark.AnimationParameterBookmarkService animationParameterBookmarks) {
+            this.animationParameterBookmarks =
+                    Objects.requireNonNull(animationParameterBookmarks, "animationParameterBookmarks");
             return this;
         }
 

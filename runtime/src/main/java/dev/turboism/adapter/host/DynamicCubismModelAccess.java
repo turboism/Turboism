@@ -3,6 +3,7 @@ package dev.turboism.adapter.host;
 import dev.turboism.adapter.cubism.NativeLabelColorAuthoring;
 import dev.turboism.adapter.cubism.NativeLabelColorTarget;
 import dev.turboism.adapter.cubism.edit.RuntimeEditSessionProvider;
+import dev.turboism.adapter.cubism.editor.RuntimeAnimationParameterBookmarkProvider;
 import dev.turboism.adapter.cubism.editor.RuntimeDeformPathProvider;
 import dev.turboism.adapter.cubism.editor.RuntimeModelTemplateProvider;
 import dev.turboism.adapter.cubism.editor.RuntimeSkinningProvider;
@@ -58,7 +59,8 @@ final class DynamicCubismModelAccess
                 RuntimeWarpMirrorProvider,
                 RuntimeSkinningProvider,
                 RuntimeModelTemplateProvider,
-                RuntimeDeformPathProvider {
+                RuntimeDeformPathProvider,
+                RuntimeAnimationParameterBookmarkProvider {
 
     private final Object callGate = new Object();
     private CubismModelAccess current = UnavailableCubismModelAccess.INSTANCE;
@@ -350,6 +352,109 @@ final class DynamicCubismModelAccess
                             }
                             return provider.skinningService().applyMulti(request);
                         });
+            }
+        };
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.bookmark.AnimationParameterBookmarkService animationParameterBookmarks() {
+        return new dev.turboism.sdk.cubism.bookmark.AnimationParameterBookmarkService() {
+            private dev.turboism.sdk.cubism.bookmark.AnimationParameterBookmarkService requireProvider(
+                    final AccessLease lease) {
+                if (!(lease.modelAccess() instanceof RuntimeAnimationParameterBookmarkProvider provider)) {
+                    throw new UnsupportedOperationException("Animation parameter bookmark service is unavailable.");
+                }
+                return provider.animationParameterBookmarks();
+            }
+
+            @Override
+            public java.util.List<SceneBookmarksSnapshot> listScenes() {
+                return withActiveLeaseOrFallback(
+                        () -> dev.turboism.sdk.cubism.bookmark.AnimationParameterBookmarkService.unavailable()
+                                .listScenes(),
+                        lease -> requireProvider(lease).listScenes());
+            }
+
+            @Override
+            public SceneBookmarksSnapshot inspectScene(final String sceneGuid) {
+                return withActiveLeaseOrFallback(
+                        () -> dev.turboism.sdk.cubism.bookmark.AnimationParameterBookmarkService.unavailable()
+                                .inspectScene(sceneGuid),
+                        lease -> requireProvider(lease).inspectScene(sceneGuid));
+            }
+
+            @Override
+            public TrackBookmarksSnapshot inspectTrack(final String sceneGuid, final String trackGuid) {
+                return withActiveLeaseOrFallback(
+                        () -> dev.turboism.sdk.cubism.bookmark.AnimationParameterBookmarkService.unavailable()
+                                .inspectTrack(sceneGuid, trackGuid),
+                        lease -> requireProvider(lease).inspectTrack(sceneGuid, trackGuid));
+            }
+
+            @Override
+            public BookmarkLabelSnapshot createLabel(final CreateBookmarkLabelRequest request) {
+                return withActiveLeaseOrFallback(
+                        () -> dev.turboism.sdk.cubism.bookmark.AnimationParameterBookmarkService.unavailable()
+                                .createLabel(request),
+                        lease -> requireProvider(lease).createLabel(request));
+            }
+
+            @Override
+            public BookmarkLabelSnapshot updateLabel(final UpdateBookmarkLabelRequest request) {
+                return withActiveLeaseOrFallback(
+                        () -> dev.turboism.sdk.cubism.bookmark.AnimationParameterBookmarkService.unavailable()
+                                .updateLabel(request),
+                        lease -> requireProvider(lease).updateLabel(request));
+            }
+
+            @Override
+            public SceneBookmarksSnapshot deleteLabel(final DeleteBookmarkLabelRequest request) {
+                return withActiveLeaseOrFallback(
+                        () -> dev.turboism.sdk.cubism.bookmark.AnimationParameterBookmarkService.unavailable()
+                                .deleteLabel(request),
+                        lease -> requireProvider(lease).deleteLabel(request));
+            }
+
+            @Override
+            public SceneBookmarksSnapshot addCarrierTrack(
+                    final String sceneGuid, final String trackGuid, final Integer insertIndex) {
+                return withActiveLeaseOrFallback(
+                        () -> dev.turboism.sdk.cubism.bookmark.AnimationParameterBookmarkService.unavailable()
+                                .addCarrierTrack(sceneGuid, trackGuid, insertIndex),
+                        lease -> requireProvider(lease).addCarrierTrack(sceneGuid, trackGuid, insertIndex));
+            }
+
+            @Override
+            public SceneBookmarksSnapshot removeCarrierTrack(final String sceneGuid, final String trackGuid) {
+                return withActiveLeaseOrFallback(
+                        () -> dev.turboism.sdk.cubism.bookmark.AnimationParameterBookmarkService.unavailable()
+                                .removeCarrierTrack(sceneGuid, trackGuid),
+                        lease -> requireProvider(lease).removeCarrierTrack(sceneGuid, trackGuid));
+            }
+
+            @Override
+            public SceneBookmarksSnapshot reorderCarrierTrack(
+                    final String sceneGuid, final String trackGuid, final String beforeTrackGuid) {
+                return withActiveLeaseOrFallback(
+                        () -> dev.turboism.sdk.cubism.bookmark.AnimationParameterBookmarkService.unavailable()
+                                .reorderCarrierTrack(sceneGuid, trackGuid, beforeTrackGuid),
+                        lease -> requireProvider(lease).reorderCarrierTrack(sceneGuid, trackGuid, beforeTrackGuid));
+            }
+
+            @Override
+            public TrackBookmarksSnapshot reorderLabel(final ReorderBookmarkLabelRequest request) {
+                return withActiveLeaseOrFallback(
+                        () -> dev.turboism.sdk.cubism.bookmark.AnimationParameterBookmarkService.unavailable()
+                                .reorderLabel(request),
+                        lease -> requireProvider(lease).reorderLabel(request));
+            }
+
+            @Override
+            public CopyBookmarkLabelsResult copyLabels(final CopyBookmarkLabelsRequest request) {
+                return withActiveLeaseOrFallback(
+                        () -> dev.turboism.sdk.cubism.bookmark.AnimationParameterBookmarkService.unavailable()
+                                .copyLabels(request),
+                        lease -> requireProvider(lease).copyLabels(request));
             }
         };
     }

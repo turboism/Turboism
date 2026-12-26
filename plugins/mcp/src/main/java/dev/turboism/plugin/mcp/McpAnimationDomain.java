@@ -2,6 +2,7 @@ package dev.turboism.plugin.mcp;
 
 import dev.turboism.sdk.cubism.CubismEditorApiUnavailableException;
 import dev.turboism.sdk.cubism.CubismFacade;
+import dev.turboism.sdk.cubism.bookmark.AnimationParameterBookmarkService;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.AnimationAttribute;
 import dev.turboism.sdk.cubism.model.AnimationBezierHandle;
@@ -70,6 +71,8 @@ final class McpAnimationDomain {
     static final String TEMPLATE_APPLY = "turboism.animation.template.apply";
     static final String RESOURCE_READ = "turboism.animation.resource.read";
     static final String RESOURCE_WRITE = "turboism.animation.resource.write";
+    static final String BOOKMARK_READ = "turboism.animation.bookmark.read";
+    static final String BOOKMARK_WRITE = "turboism.animation.bookmark.write";
 
     private static final int MAX_RESULTS_PER_SESSION = 128;
     private static final Set<String> SOUND_EXTENSIONS = Set.of("wav", "mp3", "ogg", "m4a");
@@ -333,7 +336,426 @@ final class McpAnimationDomain {
                                                 allReviewedVersions,
                                                 "Renames or relinks linked animation resources and manages resource groups inside a single native Undo step."))),
                         execution,
-                        this::resourceWrite)));
+                        this::resourceWrite),
+                McpRegisteredTool.typed(
+                        McpAnimationSchemas.bookmarkReadDefinition(),
+                        McpOperationEffect.READ,
+                        McpExecutionAffinity.UI_THREAD,
+                        true,
+                        McpVersionSupport.exact(
+                                "cubism.editor-model.animation-parameter-bookmark.read",
+                                allReviewedVersions,
+                                List.of(
+                                        McpVersionSupport.OperationSupport.available(
+                                                "animation_bookmark_read",
+                                                McpOperationEffect.READ,
+                                                true,
+                                                McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                                allReviewedVersions,
+                                                "Reads animation parameter bookmark carrier track order, global labels, and per-track parameter bookmark labels."))),
+                        execution,
+                        this::bookmarkRead),
+                McpRegisteredTool.typed(
+                        McpAnimationSchemas.bookmarkWriteDefinition(),
+                        McpOperationEffect.UNDOABLE_WRITE,
+                        McpExecutionAffinity.UI_THREAD,
+                        true,
+                        McpVersionSupport.exact(
+                                "cubism.editor-model.animation-parameter-bookmark.write",
+                                allReviewedVersions,
+                                List.of(
+                                        McpVersionSupport.OperationSupport.available(
+                                                "animation_bookmark_write",
+                                                McpOperationEffect.UNDOABLE_WRITE,
+                                                true,
+                                                McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
+                                                allReviewedVersions,
+                                                "Creates, updates, deletes, reorders, or headlessly copies animation parameter bookmark labels and carrier track ordering inside a single native Undo step."))),
+                        execution,
+                        this::bookmarkWrite)));
+    }
+
+    private Map<String, Object> bookmarkRead(final Map<String, Object> args) {
+        try {
+            final AnimationParameterBookmarkService bookmarks = cubism.animationParameterBookmarks();
+            final String sceneGuid = optionalText(args.get("sceneGuid"));
+            final String trackGuid = optionalText(args.get("trackGuid"));
+            final String explicitScope = optionalText(args.get("scope"));
+            final String scope = explicitScope != null
+                    ? explicitScope
+                    : (trackGuid != null ? "track" : (sceneGuid != null ? "scene" : "scenes"));
+
+            final var out = new LinkedHashMap<String, Object>();
+            out.put("ok", true);
+            out.put("scope", scope);
+            switch (scope) {
+                case "scenes" ->
+                    out.put(
+                            "scenes",
+                            bookmarks.listScenes().stream()
+                                    .map(McpAnimationDomain::projectBookmarkScene)
+                                    .toList());
+                case "scene" -> out.put("scene", projectBookmarkScene(bookmarks.inspectScene(sceneGuid)));
+                case "track" -> {
+                    final String requiredTrack = requireText(trackGuid, "trackGuid");
+                    out.put("track", projectBookmarkTrack(bookmarks.inspectTrack(sceneGuid, requiredTrack)));
+                }
+                default -> throw new IllegalArgumentException("Unsupported bookmark read scope: " + scope);
+            }
+            return McpWriteResults.envelope(out);
+        } catch (RuntimeException failure) {
+            return error(errorCode(failure));
+        }
+    }
+
+    private Map<String, Object> bookmarkWrite(final Map<String, Object> args) {
+        return idempotentWrite(BOOKMARK_WRITE, args, () -> {
+            final AnimationParameterBookmarkService bookmarks = cubism.animationParameterBookmarks();
+            final String operationId = requireText(args.get("operationId"), "operationId");
+            final String action = requireText(args.get("action"), "action");
+            final String sceneGuid = optionalText(args.get("sceneGuid"));
+            final var out = new LinkedHashMap<String, Object>();
+            out.put("ok", true);
+            out.put("operationId", operationId);
+            out.put("action", action);
+
+            switch (action) {
+                case "create_label" -> {
+                    final String trackGuid = requireText(args.get("trackGuid"), "trackGuid");
+                    final String title = requireText(args.get("title"), "title");
+                    final List<ParameterId> paramIds = parseOptionalParameterIds(args.get("parameterIds"));
+                    final var trackPosition = parseOptionalBookmarkPosition(args.get("trackPosition"), "trackPosition");
+                    final var canvasPosition =
+                            parseOptionalBookmarkPosition(args.get("canvasPosition"), "canvasPosition");
+                    final var viewPosition = parseOptionalBookmarkPosition(args.get("viewPosition"), "viewPosition");
+                    final var lastWindowPosition = parseOptionalBookmarkWindowPosition(args.get("lastWindowPosition"));
+                    final var created =
+                            bookmarks.createLabel(new AnimationParameterBookmarkService.CreateBookmarkLabelRequest(
+                                    sceneGuid,
+                                    trackGuid,
+                                    title,
+                                    paramIds,
+                                    trackPosition,
+                                    canvasPosition,
+                                    viewPosition,
+                                    lastWindowPosition));
+                    out.put("affectedCount", 1);
+                    out.put("label", projectBookmarkLabel(created));
+                }
+                case "update_label" -> {
+                    final String trackGuid = requireText(args.get("trackGuid"), "trackGuid");
+                    final int labelIndex = requireInt(args.get("labelIndex"), "labelIndex");
+                    final String title = optionalText(args.get("title"));
+                    final List<ParameterId> paramIds =
+                            args.containsKey("parameterIds") && args.get("parameterIds") != null
+                                    ? parseOptionalParameterIds(args.get("parameterIds"))
+                                    : null;
+                    final var trackPosition = parseOptionalBookmarkPosition(args.get("trackPosition"), "trackPosition");
+                    final var canvasPosition =
+                            parseOptionalBookmarkPosition(args.get("canvasPosition"), "canvasPosition");
+                    final var viewPosition = parseOptionalBookmarkPosition(args.get("viewPosition"), "viewPosition");
+                    final var lastWindowPosition = parseOptionalBookmarkWindowPosition(args.get("lastWindowPosition"));
+                    final var updated =
+                            bookmarks.updateLabel(new AnimationParameterBookmarkService.UpdateBookmarkLabelRequest(
+                                    sceneGuid,
+                                    trackGuid,
+                                    labelIndex,
+                                    title,
+                                    paramIds,
+                                    trackPosition,
+                                    canvasPosition,
+                                    viewPosition,
+                                    lastWindowPosition));
+                    out.put("affectedCount", 1);
+                    out.put("label", projectBookmarkLabel(updated));
+                }
+                case "delete_label" -> {
+                    final String trackGuid = requireText(args.get("trackGuid"), "trackGuid");
+                    final int labelIndex = requireInt(args.get("labelIndex"), "labelIndex");
+                    final var scene =
+                            bookmarks.deleteLabel(new AnimationParameterBookmarkService.DeleteBookmarkLabelRequest(
+                                    sceneGuid, trackGuid, labelIndex));
+                    out.put("affectedCount", 1);
+                    out.put("scene", projectBookmarkScene(scene));
+                }
+                case "add_track" -> {
+                    final String trackGuid = requireText(args.get("trackGuid"), "trackGuid");
+                    final Integer insertIndex = optionalInt(args.get("insertIndex"), "insertIndex");
+                    final var scene = bookmarks.addCarrierTrack(sceneGuid, trackGuid, insertIndex);
+                    out.put("affectedCount", 1);
+                    out.put("scene", projectBookmarkScene(scene));
+                }
+                case "remove_track" -> {
+                    final String trackGuid = requireText(args.get("trackGuid"), "trackGuid");
+                    final var scene = bookmarks.removeCarrierTrack(sceneGuid, trackGuid);
+                    out.put("affectedCount", 1);
+                    out.put("scene", projectBookmarkScene(scene));
+                }
+                case "reorder_track" -> {
+                    final String trackGuid = requireText(args.get("trackGuid"), "trackGuid");
+                    final String beforeTrackGuid = optionalText(args.get("beforeTrackGuid"));
+                    final var scene = bookmarks.reorderCarrierTrack(sceneGuid, trackGuid, beforeTrackGuid);
+                    out.put("affectedCount", 1);
+                    out.put("scene", projectBookmarkScene(scene));
+                }
+                case "reorder_label" -> {
+                    final String trackGuid = requireText(args.get("trackGuid"), "trackGuid");
+                    final int labelIndex = requireInt(args.get("labelIndex"), "labelIndex");
+                    final Integer beforeLabelIndex = optionalInt(args.get("beforeLabelIndex"), "beforeLabelIndex");
+                    final var track =
+                            bookmarks.reorderLabel(new AnimationParameterBookmarkService.ReorderBookmarkLabelRequest(
+                                    sceneGuid, trackGuid, labelIndex, beforeLabelIndex));
+                    out.put("affectedCount", 1);
+                    out.put("track", projectBookmarkTrack(track));
+                }
+                case "copy_labels" -> {
+                    final String sourceTrackGuid = requireText(args.get("sourceTrackGuid"), "sourceTrackGuid");
+                    final List<String> targetTrackGuids = parseTargetTrackGuids(args);
+                    final List<Integer> labelIndices = parseOptionalIntList(args.get("labelIndices"), "labelIndices");
+                    final List<String> labelTitles = parseOptionalStringList(args.get("labelTitles"), "labelTitles");
+                    final var conflictPolicy = parseBookmarkConflictPolicy(args.get("conflictPolicy"));
+                    final var missingPolicy = parseBookmarkMissingParameterPolicy(args.get("missingParameterPolicy"));
+                    final var copyResult =
+                            bookmarks.copyLabels(new AnimationParameterBookmarkService.CopyBookmarkLabelsRequest(
+                                    sceneGuid,
+                                    sourceTrackGuid,
+                                    targetTrackGuids,
+                                    labelIndices,
+                                    labelTitles,
+                                    conflictPolicy,
+                                    missingPolicy));
+                    final int affected = copyResult.targetResults().stream()
+                            .mapToInt(r -> r.copiedCount() + r.overwrittenCount())
+                            .sum();
+                    out.put("affectedCount", affected);
+                    out.put("copyResult", projectBookmarkCopyResult(copyResult));
+                }
+                default -> throw new IllegalArgumentException("Unsupported bookmark action: " + action);
+            }
+            return McpWriteResults.envelope(out);
+        });
+    }
+
+    private static Map<String, Object> projectBookmarkScene(
+            final AnimationParameterBookmarkService.SceneBookmarksSnapshot scene) {
+        final var out = new LinkedHashMap<String, Object>();
+        out.put("sceneGuid", scene.sceneGuid());
+        out.put("sceneName", scene.sceneName());
+        out.put("sortedCarrierTrackGuids", scene.sortedCarrierTrackGuids());
+        out.put(
+                "tracks",
+                scene.tracks().stream()
+                        .map(McpAnimationDomain::projectBookmarkTrack)
+                        .toList());
+        out.put(
+                "allLabels",
+                scene.allLabels().stream()
+                        .map(McpAnimationDomain::projectBookmarkLabel)
+                        .toList());
+        return out;
+    }
+
+    private static Map<String, Object> projectBookmarkTrack(
+            final AnimationParameterBookmarkService.TrackBookmarksSnapshot track) {
+        final var out = new LinkedHashMap<String, Object>();
+        out.put("trackGuid", track.trackGuid());
+        out.put("trackName", track.trackName());
+        out.put("trackKind", track.trackKind());
+        out.put(
+                "labels",
+                track.labels().stream()
+                        .map(McpAnimationDomain::projectBookmarkLabel)
+                        .toList());
+        return out;
+    }
+
+    private static Map<String, Object> projectBookmarkLabel(
+            final AnimationParameterBookmarkService.BookmarkLabelSnapshot label) {
+        final var out = new LinkedHashMap<String, Object>();
+        out.put("index", label.index());
+        out.put("title", label.title());
+        out.put("ownerTrackGuid", label.ownerTrackGuid());
+        out.put(
+                "parameterIds",
+                label.parameterIds().stream().map(ParameterId::value).toList());
+        out.put(
+                "trackPosition",
+                label.trackPosition() == null
+                        ? null
+                        : Map.of(
+                                "x",
+                                label.trackPosition().x(),
+                                "y",
+                                label.trackPosition().y()));
+        out.put(
+                "canvasPosition",
+                label.canvasPosition() == null
+                        ? null
+                        : Map.of(
+                                "x",
+                                label.canvasPosition().x(),
+                                "y",
+                                label.canvasPosition().y()));
+        out.put(
+                "viewPosition",
+                label.viewPosition() == null
+                        ? null
+                        : Map.of(
+                                "x",
+                                label.viewPosition().x(),
+                                "y",
+                                label.viewPosition().y()));
+        out.put(
+                "lastWindowPosition",
+                label.lastWindowPosition() == null
+                        ? null
+                        : Map.of(
+                                "x",
+                                label.lastWindowPosition().x(),
+                                "y",
+                                label.lastWindowPosition().y()));
+        return out;
+    }
+
+    private static Map<String, Object> projectBookmarkCopyResult(
+            final AnimationParameterBookmarkService.CopyBookmarkLabelsResult result) {
+        final var out = new LinkedHashMap<String, Object>();
+        out.put("sceneGuid", result.sceneGuid());
+        out.put("sourceTrackGuid", result.sourceTrackGuid());
+        out.put(
+                "targetResults",
+                result.targetResults().stream()
+                        .map(McpAnimationDomain::projectTrackCopyDiagnostic)
+                        .toList());
+        out.put("updatedScene", projectBookmarkScene(result.updatedScene()));
+        return out;
+    }
+
+    private static Map<String, Object> projectTrackCopyDiagnostic(
+            final AnimationParameterBookmarkService.TrackCopyDiagnostic diag) {
+        final var out = new LinkedHashMap<String, Object>();
+        out.put("targetTrackGuid", diag.targetTrackGuid());
+        out.put("copiedCount", diag.copiedCount());
+        out.put("skippedCount", diag.skippedCount());
+        out.put("overwrittenCount", diag.overwrittenCount());
+        out.put(
+                "missingParameterIds",
+                diag.missingParameterIds().stream().map(ParameterId::value).toList());
+        out.put(
+                "copiedLabels",
+                diag.copiedLabels().stream()
+                        .map(McpAnimationDomain::projectBookmarkLabel)
+                        .toList());
+        return out;
+    }
+
+    private static List<String> parseTargetTrackGuids(final Map<String, Object> args) {
+        final List<String> fromList = parseOptionalStringList(args.get("targetTrackGuids"), "targetTrackGuids");
+        if (!fromList.isEmpty()) {
+            return fromList;
+        }
+        final String single = optionalText(args.get("targetTrackGuid"));
+        if (single != null) {
+            return List.of(single);
+        }
+        throw new IllegalArgumentException("targetTrackGuids (or targetTrackGuid) must be provided.");
+    }
+
+    private static List<ParameterId> parseOptionalParameterIds(final Object raw) {
+        if (raw == null) {
+            return List.of();
+        }
+        if (!(raw instanceof List<?> list)) {
+            throw new IllegalArgumentException("parameterIds must be an array");
+        }
+        final List<ParameterId> ids = new ArrayList<>(list.size());
+        for (final Object item : list) {
+            ids.add(new ParameterId(requireText(item, "parameterIds[]")));
+        }
+        return List.copyOf(ids);
+    }
+
+    private static List<Integer> parseOptionalIntList(final Object raw, final String field) {
+        if (raw == null) {
+            return List.of();
+        }
+        if (!(raw instanceof List<?> list)) {
+            throw new IllegalArgumentException(field + " must be an array");
+        }
+        final List<Integer> ints = new ArrayList<>(list.size());
+        for (final Object item : list) {
+            ints.add(requireInt(item, field + "[]"));
+        }
+        return List.copyOf(ints);
+    }
+
+    private static List<String> parseOptionalStringList(final Object raw, final String field) {
+        if (raw == null) {
+            return List.of();
+        }
+        if (!(raw instanceof List<?> list)) {
+            throw new IllegalArgumentException(field + " must be an array");
+        }
+        final List<String> strings = new ArrayList<>(list.size());
+        for (final Object item : list) {
+            strings.add(requireText(item, field + "[]"));
+        }
+        return List.copyOf(strings);
+    }
+
+    private static Integer optionalInt(final Object raw, final String field) {
+        return raw == null ? null : requireInt(raw, field);
+    }
+
+    private static AnimationParameterBookmarkService.BookmarkPosition parseOptionalBookmarkPosition(
+            final Object raw, final String field) {
+        if (raw == null) {
+            return null;
+        }
+        if (!(raw instanceof Map<?, ?> map)) {
+            throw new IllegalArgumentException(field + " must be an object with numeric x and y");
+        }
+        final float x = (float) requireDouble(map.get("x"), field + ".x");
+        final float y = (float) requireDouble(map.get("y"), field + ".y");
+        return new AnimationParameterBookmarkService.BookmarkPosition(x, y);
+    }
+
+    private static AnimationParameterBookmarkService.BookmarkWindowPosition parseOptionalBookmarkWindowPosition(
+            final Object raw) {
+        if (raw == null) {
+            return null;
+        }
+        if (!(raw instanceof Map<?, ?> map)) {
+            throw new IllegalArgumentException("lastWindowPosition must be an object with integer x and y");
+        }
+        final int x = requireInt(map.get("x"), "lastWindowPosition.x");
+        final int y = requireInt(map.get("y"), "lastWindowPosition.y");
+        return new AnimationParameterBookmarkService.BookmarkWindowPosition(x, y);
+    }
+
+    private static AnimationParameterBookmarkService.CopyConflictPolicy parseBookmarkConflictPolicy(final Object raw) {
+        if (raw == null) {
+            return AnimationParameterBookmarkService.CopyConflictPolicy.SKIP_DUPLICATE_PARAMS;
+        }
+        final String name = requireText(raw, "conflictPolicy");
+        try {
+            return AnimationParameterBookmarkService.CopyConflictPolicy.valueOf(name);
+        } catch (IllegalArgumentException ex) {
+            throw new IllegalArgumentException("Unsupported conflictPolicy: " + name, ex);
+        }
+    }
+
+    private static AnimationParameterBookmarkService.MissingParameterPolicy parseBookmarkMissingParameterPolicy(
+            final Object raw) {
+        if (raw == null) {
+            return AnimationParameterBookmarkService.MissingParameterPolicy.FILTER_MISSING;
+        }
+        final String name = requireText(raw, "missingParameterPolicy");
+        try {
+            return AnimationParameterBookmarkService.MissingParameterPolicy.valueOf(name);
+        } catch (IllegalArgumentException ex) {
+            throw new IllegalArgumentException("Unsupported missingParameterPolicy: " + name, ex);
+        }
     }
 
     private Map<String, Object> resourceRead(final Map<String, Object> args) {

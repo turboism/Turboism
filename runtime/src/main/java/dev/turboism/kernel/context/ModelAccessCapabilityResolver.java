@@ -3,11 +3,13 @@ package dev.turboism.kernel.context;
 import dev.turboism.adapter.cubism.NativeLabelColorAuthoring;
 import dev.turboism.adapter.cubism.edit.RuntimeEditSessionProvider;
 import dev.turboism.adapter.cubism.edit.RuntimeEditSessionService;
+import dev.turboism.adapter.cubism.editor.RuntimeAnimationParameterBookmarkProvider;
 import dev.turboism.adapter.cubism.editor.RuntimeDeformPathProvider;
 import dev.turboism.adapter.cubism.editor.RuntimeModelTemplateProvider;
 import dev.turboism.adapter.cubism.editor.RuntimeSkinningProvider;
 import dev.turboism.adapter.cubism.editor.transaction.RuntimeAuthoringTransactionProvider;
 import dev.turboism.adapter.cubism.warp.RuntimeWarpMirrorProvider;
+import dev.turboism.sdk.cubism.bookmark.AnimationParameterBookmarkService;
 import dev.turboism.sdk.cubism.deformpath.DeformPathService;
 import dev.turboism.sdk.cubism.edit.EditSessionService;
 import dev.turboism.sdk.cubism.id.DocumentId;
@@ -40,6 +42,7 @@ final class ModelAccessCapabilityResolver {
             SkinningService skinningService,
             ModelTemplateService modelTemplateService,
             DeformPathService deformPathService,
+            AnimationParameterBookmarkService animationParameterBookmarks,
             NativeLabelColorAuthoring labelColorAuthoring) {}
 
     static ResolvedCapabilities resolve(
@@ -75,6 +78,10 @@ final class ModelAccessCapabilityResolver {
         final DeformPathService deformPathService = modelAccess instanceof RuntimeDeformPathProvider deformPathProvider
                 ? deformPathProvider.deformPathService()
                 : DeformPathService.unavailable();
+        final AnimationParameterBookmarkService animationParameterBookmarks =
+                modelAccess instanceof RuntimeAnimationParameterBookmarkProvider bookmarkProvider
+                        ? bookmarkProvider.animationParameterBookmarks()
+                        : AnimationParameterBookmarkService.unavailable();
         final NativeLabelColorAuthoring labelColorAuthoring = modelAccess instanceof NativeLabelColorAuthoring authoring
                 ? authoring
                 : NativeLabelColorAuthoring.unavailable();
@@ -86,6 +93,7 @@ final class ModelAccessCapabilityResolver {
                 skinningService,
                 modelTemplateService,
                 deformPathService,
+                animationParameterBookmarks,
                 labelColorAuthoring);
     }
 }

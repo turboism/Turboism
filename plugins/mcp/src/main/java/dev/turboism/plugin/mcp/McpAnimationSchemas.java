@@ -622,6 +622,189 @@ final class McpAnimationSchemas {
                 annotations(false, false, true));
     }
 
+    static Map<String, Object> bookmarkReadDefinition() {
+        var input = new LinkedHashMap<String, Object>();
+        input.put("scope", Map.of("enum", List.of("scenes", "scene", "track")));
+        input.put("sceneGuid", text(256));
+        input.put("trackGuid", text(256));
+        var sceneSchema = bookmarkSceneSchema();
+        var trackSchema = bookmarkTrackSchema();
+        var success = new LinkedHashMap<String, Object>();
+        success.put("ok", Map.of("const", true));
+        success.put("scope", text(32));
+        success.put("scenes", Map.of("type", "array", "items", sceneSchema));
+        success.put("scene", sceneSchema);
+        success.put("track", trackSchema);
+        return Map.of(
+                "name",
+                McpAnimationDomain.BOOKMARK_READ,
+                "title",
+                "Read animation parameter bookmarks",
+                "description",
+                "Reads animation parameter bookmark carrier track order, global labels, and per-track parameter bookmark labels across scenes or for a specific scene/track.",
+                "inputSchema",
+                object(input, List.of()),
+                "outputSchema",
+                oneOfSuccessOrError(object(success, List.of("ok", "scope"))),
+                "annotations",
+                annotations(true, false, true));
+    }
+
+    static Map<String, Object> bookmarkWriteDefinition() {
+        var input = new LinkedHashMap<String, Object>();
+        input.put("operationId", text(128));
+        input.put(
+                "action",
+                Map.of(
+                        "enum",
+                        List.of(
+                                "create_label",
+                                "update_label",
+                                "delete_label",
+                                "add_track",
+                                "remove_track",
+                                "reorder_track",
+                                "reorder_label",
+                                "copy_labels")));
+        input.put("sceneGuid", text(256));
+        input.put("trackGuid", text(256));
+        input.put("beforeTrackGuid", nullable(text(256)));
+        input.put("sourceTrackGuid", text(256));
+        input.put("targetTrackGuid", text(256));
+        input.put("targetTrackGuids", Map.of("type", "array", "items", text(256), "maxItems", 128));
+        input.put("labelIndex", integer(0, Integer.MAX_VALUE));
+        input.put("beforeLabelIndex", nullable(integer(0, Integer.MAX_VALUE)));
+        input.put("insertIndex", nullable(integer(0, Integer.MAX_VALUE)));
+        input.put("title", text(256));
+        input.put("parameterIds", Map.of("type", "array", "items", text(256), "maxItems", 512));
+        input.put("labelIndices", Map.of("type", "array", "items", integer(0, Integer.MAX_VALUE), "maxItems", 512));
+        input.put("labelTitles", Map.of("type", "array", "items", text(256), "maxItems", 512));
+        input.put(
+                "conflictPolicy",
+                Map.of("enum", List.of("SKIP_DUPLICATE_PARAMS", "OVERWRITE_SAME_TITLE", "APPEND_DUPLICATE")));
+        input.put("missingParameterPolicy", Map.of("enum", List.of("FILTER_MISSING", "FAIL_ON_MISSING", "KEEP_ALL")));
+        var pointSchema =
+                object(Map.of("x", Map.of("type", "number"), "y", Map.of("type", "number")), List.of("x", "y"));
+        input.put("trackPosition", pointSchema);
+        input.put("canvasPosition", pointSchema);
+        input.put("viewPosition", pointSchema);
+        input.put(
+                "lastWindowPosition",
+                object(
+                        Map.of(
+                                "x",
+                                integer(Integer.MIN_VALUE, Integer.MAX_VALUE),
+                                "y",
+                                integer(Integer.MIN_VALUE, Integer.MAX_VALUE)),
+                        List.of("x", "y")));
+        var success = new LinkedHashMap<String, Object>();
+        success.put("ok", Map.of("const", true));
+        success.put("operationId", text(128));
+        success.put("action", text(64));
+        success.put("affectedCount", nullable(integer(0, Integer.MAX_VALUE)));
+        success.put("label", bookmarkLabelSchema());
+        success.put("track", bookmarkTrackSchema());
+        success.put("scene", bookmarkSceneSchema());
+        success.put("copyResult", bookmarkCopyResultSchema());
+        return Map.of(
+                "name",
+                McpAnimationDomain.BOOKMARK_WRITE,
+                "title",
+                "Mutate animation parameter bookmarks",
+                "description",
+                "Creates, updates, deletes, reorders, or headlessly copies animation parameter bookmark labels and manages carrier track ordering inside a single native Undo step.",
+                "inputSchema",
+                object(input, List.of("operationId", "action")),
+                "outputSchema",
+                oneOfSuccessOrError(object(success, List.of("ok", "operationId", "action"))),
+                "annotations",
+                annotations(false, false, true));
+    }
+
+    private static Map<String, Object> bookmarkPositionSchema() {
+        return object(Map.of("x", Map.of("type", "number"), "y", Map.of("type", "number")), List.of("x", "y"));
+    }
+
+    private static Map<String, Object> bookmarkWindowPositionSchema() {
+        return object(
+                Map.of(
+                        "x",
+                        integer(Integer.MIN_VALUE, Integer.MAX_VALUE),
+                        "y",
+                        integer(Integer.MIN_VALUE, Integer.MAX_VALUE)),
+                List.of("x", "y"));
+    }
+
+    private static Map<String, Object> bookmarkLabelSchema() {
+        var props = new LinkedHashMap<String, Object>();
+        props.put("index", integer(0, Integer.MAX_VALUE));
+        props.put("title", text(256));
+        props.put("ownerTrackGuid", text(256));
+        props.put("parameterIds", Map.of("type", "array", "items", text(256)));
+        props.put("trackPosition", nullable(bookmarkPositionSchema()));
+        props.put("canvasPosition", nullable(bookmarkPositionSchema()));
+        props.put("viewPosition", nullable(bookmarkPositionSchema()));
+        props.put("lastWindowPosition", nullable(bookmarkWindowPositionSchema()));
+        return object(
+                props,
+                List.of(
+                        "index",
+                        "title",
+                        "ownerTrackGuid",
+                        "parameterIds",
+                        "trackPosition",
+                        "canvasPosition",
+                        "viewPosition",
+                        "lastWindowPosition"));
+    }
+
+    private static Map<String, Object> bookmarkTrackSchema() {
+        var props = new LinkedHashMap<String, Object>();
+        props.put("trackGuid", text(256));
+        props.put("trackName", text(256));
+        props.put("trackKind", text(64));
+        props.put("labels", Map.of("type", "array", "items", bookmarkLabelSchema()));
+        return object(props, List.of("trackGuid", "trackName", "trackKind", "labels"));
+    }
+
+    private static Map<String, Object> bookmarkSceneSchema() {
+        var props = new LinkedHashMap<String, Object>();
+        props.put("sceneGuid", text(256));
+        props.put("sceneName", text(256));
+        props.put("sortedCarrierTrackGuids", Map.of("type", "array", "items", text(256)));
+        props.put("tracks", Map.of("type", "array", "items", bookmarkTrackSchema()));
+        props.put("allLabels", Map.of("type", "array", "items", bookmarkLabelSchema()));
+        return object(props, List.of("sceneGuid", "sceneName", "sortedCarrierTrackGuids", "tracks", "allLabels"));
+    }
+
+    private static Map<String, Object> bookmarkCopyDiagnosticSchema() {
+        var props = new LinkedHashMap<String, Object>();
+        props.put("targetTrackGuid", text(256));
+        props.put("copiedCount", integer(0, Integer.MAX_VALUE));
+        props.put("skippedCount", integer(0, Integer.MAX_VALUE));
+        props.put("overwrittenCount", integer(0, Integer.MAX_VALUE));
+        props.put("missingParameterIds", Map.of("type", "array", "items", text(256)));
+        props.put("copiedLabels", Map.of("type", "array", "items", bookmarkLabelSchema()));
+        return object(
+                props,
+                List.of(
+                        "targetTrackGuid",
+                        "copiedCount",
+                        "skippedCount",
+                        "overwrittenCount",
+                        "missingParameterIds",
+                        "copiedLabels"));
+    }
+
+    private static Map<String, Object> bookmarkCopyResultSchema() {
+        var props = new LinkedHashMap<String, Object>();
+        props.put("sceneGuid", text(256));
+        props.put("sourceTrackGuid", text(256));
+        props.put("targetResults", Map.of("type", "array", "items", bookmarkCopyDiagnosticSchema()));
+        props.put("updatedScene", bookmarkSceneSchema());
+        return object(props, List.of("sceneGuid", "sourceTrackGuid", "targetResults", "updatedScene"));
+    }
+
     private static Map<String, Object> bakeSuccessSchema() {
         var success = new LinkedHashMap<String, Object>();
         success.put("ok", Map.of("const", true));
