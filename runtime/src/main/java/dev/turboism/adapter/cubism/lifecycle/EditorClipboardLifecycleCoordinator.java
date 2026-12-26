@@ -15,7 +15,10 @@ import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
 import java.util.EnumSet;
+import java.util.IdentityHashMap;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
@@ -24,12 +27,15 @@ import javax.swing.SwingUtilities;
 import javax.swing.text.JTextComponent;
 
 /**
- * Runtime-owned publisher for {@link EditorClipboardLifecycleEvent}.
+ * Runtime-owned publisher and synchronous veto owner for {@link EditorClipboardLifecycleEvent}.
  *
  * <p>Observes verified native clipboard operations ({@code Copy}, {@code Cut}, {@code Paste}) from
  * both programmatic {@link EditorCommand} dispatch and native Cubism UI triggers (shortcuts and
- * toolbar/menu buttons) while filtering out text-field edits. Unsupported Cubism versions or
- * disconnected sessions fail closed and emit nothing.</p>
+ * toolbar/menu buttons) while filtering out text-field edits. Every one of those entries first
+ * consults {@link EditorClipboardLifecycleEvent.BeforeVeto} on the calling thread, so a subscriber
+ * that cancels the operation blocks the command, consumes the shortcut key event, and prevents the
+ * button action from firing at all. Unsupported Cubism versions or disconnected sessions fail
+ * closed: they emit nothing and never veto.</p>
  */
 public final class EditorClipboardLifecycleCoordinator implements AutoCloseable {
 
@@ -43,6 +49,12 @@ public final class EditorClipboardLifecycleCoordinator implements AutoCloseable 
     private final AWTEventListener mouseListener = this::handleAwtEvent;
     private final AtomicBoolean listenersInstalled = new AtomicBoolean(false);
     private final AtomicBoolean closed = new AtomicBoolean(false);
+
+    /**
+     * One press-time decision per toolbar/menu button, so a gesture consults the veto exactly once
+     * and the matching release cannot re-admit an already blocked action.
+     */
+    private final Map<AbstractButton, Boolean> pressDecisions = new IdentityHashMap<>();
 
     private volatile RuntimeEventBroker eventBroker;
     private volatile Set<EditorClipboardLifecycleEvent.Operation> supportedOperations = Set.of();
@@ -98,6 +110,7 @@ public final class EditorClipboardLifecycleCoordinator implements AutoCloseable 
     /** Deactivates clipboard observation while keeping the coordinator reusable for the next host connection. */
     public void deactivate() {
         supportedOperations = Set.of();
+        clearPressDecisions();
         detachUiListeners();
     }
 
@@ -107,16 +120,25 @@ public final class EditorClipboardLifecycleCoordinator implements AutoCloseable 
             return;
         }
         supportedOperations = Set.of();
+        clearPressDecisions();
         detachUiListeners();
     }
 
+    private void clearPressDecisions() {
+        synchronized (pressDecisions) {
+            pressDecisions.clear();
+        }
+    }
+
     /**
-     * Wraps a programmatic {@link EditorCommand} execution with ordered {@code Before}, {@code On},
-     * and {@code After} clipboard lifecycle events when the command is a supported clipboard action.
+     * Wraps a programmatic {@link EditorCommand} execution with the synchronous veto and the ordered
+     * {@code Before}, {@code On}, and {@code After} clipboard lifecycle events when the command is a
+     * supported clipboard action.
      *
      * @param command the editor command being executed, never {@code null}
      * @param executor supplier performing the native command execution, never {@code null}
-     * @return the command result returned by {@code executor}
+     * @return the command result returned by {@code executor}, or a {@link
+     *     EditorCommandResult.Status#REJECTED} result when a subscriber vetoed the invocation
      */
     public EditorCommandResult observeCommand(
             final EditorCommand command, final Supplier<EditorCommandResult> executor) {
@@ -125,6 +147,9 @@ public final class EditorClipboardLifecycleCoordinator implements AutoCloseable 
         final EditorClipboardLifecycleEvent.Operation operation = toOperation(command);
         if (operation == null || closed.get() || !supportedOperations.contains(operation)) {
             return executor.get();
+        }
+        if (veto(operation).isPresent()) {
+            return new EditorCommandResult(EditorCommandResult.Status.REJECTED, command.name());
         }
         publishSync(new EditorClipboardLifecycleEvent.Before(operation));
         final EditorCommandResult result;
@@ -158,33 +183,111 @@ public final class EditorClipboardLifecycleCoordinator implements AutoCloseable 
                     case KeyEvent.VK_V -> EditorClipboardLifecycleEvent.Operation.PASTE;
                     default -> null;
                 };
-        if (operation != null) {
-            observeNativeUiTrigger(operation);
+        if (operation == null || !supportedOperations.contains(operation)) {
+            return false;
         }
+        if (veto(operation).isPresent()) {
+            // Consuming the key event stops the host binding from ever reaching the native command.
+            event.consume();
+            return true;
+        }
+        observeNativeUiTrigger(operation);
         return false;
     }
 
     void handleAwtEvent(final AWTEvent event) {
-        if (closed.get()
-                || !(event instanceof MouseEvent mouseEvent)
-                || mouseEvent.getID() != MouseEvent.MOUSE_RELEASED) {
+        if (closed.get() || !(event instanceof MouseEvent mouseEvent)) {
+            return;
+        }
+        if (mouseEvent.getID() != MouseEvent.MOUSE_PRESSED && mouseEvent.getID() != MouseEvent.MOUSE_RELEASED) {
             return;
         }
         if (!(mouseEvent.getSource() instanceof AbstractButton button) || !button.isEnabled()) {
             return;
         }
-        final String actionCommand = button.getActionCommand();
-        final EditorClipboardLifecycleEvent.Operation operation;
-        if (CMD_COPY.equals(actionCommand)) {
-            operation = EditorClipboardLifecycleEvent.Operation.COPY;
-        } else if (CMD_CUT.equals(actionCommand)) {
-            operation = EditorClipboardLifecycleEvent.Operation.CUT;
-        } else if (CMD_PASTE.equals(actionCommand)) {
-            operation = EditorClipboardLifecycleEvent.Operation.PASTE;
-        } else {
+        final EditorClipboardLifecycleEvent.Operation operation = buttonOperation(button);
+        if (operation == null || !supportedOperations.contains(operation)) {
+            return;
+        }
+        if (mouseEvent.getID() == MouseEvent.MOUSE_PRESSED) {
+            // Arming happens on press, so a vetoed press never lets the release fire the action.
+            final boolean vetoed = veto(operation).isPresent();
+            synchronized (pressDecisions) {
+                pressDecisions.put(button, vetoed);
+            }
+            if (vetoed) {
+                mouseEvent.consume();
+            }
+            return;
+        }
+        final Boolean decided;
+        synchronized (pressDecisions) {
+            decided = pressDecisions.remove(button);
+        }
+        if (decided == null) {
+            if (veto(operation).isPresent()) {
+                mouseEvent.consume();
+                return;
+            }
+            observeNativeUiTrigger(operation);
+            return;
+        }
+        if (decided) {
+            mouseEvent.consume();
             return;
         }
         observeNativeUiTrigger(operation);
+    }
+
+    private static EditorClipboardLifecycleEvent.Operation buttonOperation(final AbstractButton button) {
+        final String actionCommand = button.getActionCommand();
+        if (CMD_COPY.equals(actionCommand)) {
+            return EditorClipboardLifecycleEvent.Operation.COPY;
+        }
+        if (CMD_CUT.equals(actionCommand)) {
+            return EditorClipboardLifecycleEvent.Operation.CUT;
+        }
+        if (CMD_PASTE.equals(actionCommand)) {
+            return EditorClipboardLifecycleEvent.Operation.PASTE;
+        }
+        return null;
+    }
+
+    /**
+     * Publishes one synchronous {@link EditorClipboardLifecycleEvent.BeforeVeto} consult.
+     *
+     * <p>The consult runs on the calling thread, before the command, shortcut or button action
+     * executes. A missing broker, a host without the operation, or a failing subscriber allows the
+     * host operation: a veto that cannot be delivered never blocks the editor.</p>
+     *
+     * @param operation the clipboard operation that is about to run
+     * @return the retained cancellation reason, or empty when the operation may proceed
+     */
+    private Optional<String> veto(final EditorClipboardLifecycleEvent.Operation operation) {
+        final RuntimeEventBroker broker = eventBroker;
+        if (broker == null) {
+            return Optional.empty();
+        }
+        try {
+            return broker.publishRuntimeCancellableScoped(EditorClipboardLifecycleEvent.BeforeVeto.class, () -> {
+                final EditorClipboardLifecycleEvent.BeforeVeto.Callback callback =
+                        EditorClipboardLifecycleEvent.BeforeVeto.openCallback(operation);
+                return new RuntimeEventBroker.CancellableCallback() {
+                    @Override
+                    public EditorClipboardLifecycleEvent.BeforeVeto event() {
+                        return callback.event();
+                    }
+
+                    @Override
+                    public void close() {
+                        callback.close();
+                    }
+                };
+            });
+        } catch (RuntimeException | Error failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            return Optional.empty();
+        }
     }
 
     private void observeNativeUiTrigger(final EditorClipboardLifecycleEvent.Operation operation) {

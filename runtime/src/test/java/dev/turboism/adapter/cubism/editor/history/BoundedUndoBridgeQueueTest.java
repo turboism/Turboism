@@ -308,7 +308,7 @@ final class BoundedUndoBridgeQueueTest {
 
         NativeUndoManagerBridge.bind(() -> {});
         NativeUndoManagerBridge.setPrimaryManager(primary);
-        NativeUndoManagerBridge.ingress().accept(primary, NativeUndoManagerBridge.OP_UNDO);
+        assertFalse(NativeUndoManagerBridge.ingress().test(primary, NativeUndoManagerBridge.OP_UNDO));
 
         assertEquals(1L, NativeUndoManagerBridge.notificationCount());
         assertEquals(1L, NativeUndoManagerBridge.primarySkippedCount());
@@ -323,5 +323,57 @@ final class BoundedUndoBridgeQueueTest {
         assertEquals(1L, SwingUndoBridge.notificationCount());
         assertEquals(1L, SwingUndoBridge.unboundCount());
         assertEquals(1L, NativeUndoManagerBridge.notificationCount());
+    }
+
+    @Test
+    void decideSupportsVetoShortCircuitNonFatalVetoFailureAndFatalVetoRethrow() {
+        final BoundedUndoBridgeQueue<TestOp> queue = new BoundedUndoBridgeQueue<>(8, 8);
+        final Object manager = new Object();
+        queue.bind(() -> {});
+
+        // Veto returning true short-circuits before skipPredicate and enqueue
+        final AtomicInteger skipCalls = new AtomicInteger();
+        assertTrue(queue.decide(
+                manager,
+                "undo",
+                op -> op == TestOp.UNDO,
+                candidate -> {
+                    skipCalls.incrementAndGet();
+                    return true;
+                },
+                TestOp.ADD,
+                BoundedUndoBridgeQueueTest::parseOp));
+        assertEquals(0, skipCalls.get());
+        assertEquals(0, queue.pendingCount());
+        assertEquals(1L, queue.notificationCount());
+        assertEquals(0L, queue.failureCount());
+
+        // Non-fatal failure in vetoPredicate increments failures and still enqueues observation
+        assertFalse(queue.decide(
+                manager,
+                "redo",
+                op -> {
+                    throw new IllegalStateException("veto failed");
+                },
+                null,
+                TestOp.ADD,
+                BoundedUndoBridgeQueueTest::parseOp));
+        assertEquals(1, queue.pendingCount());
+        assertEquals(1L, queue.failureCount());
+
+        // Fatal error in vetoPredicate is rethrown without incrementing failures
+        assertThrows(
+                OutOfMemoryError.class,
+                () -> queue.decide(
+                        manager,
+                        "undo",
+                        op -> {
+                            throw new OutOfMemoryError("fatal veto");
+                        },
+                        null,
+                        TestOp.ADD,
+                        BoundedUndoBridgeQueueTest::parseOp));
+        assertEquals(1, queue.pendingCount());
+        assertEquals(1L, queue.failureCount());
     }
 }

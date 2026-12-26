@@ -138,26 +138,88 @@ final class BoundedUndoBridgeQueue<O> {
                 failures.incrementAndGet();
                 return;
             }
-            if (!tryReservePendingSlot()) {
-                overflowed.incrementAndGet();
-                return;
+            enqueueChecked(manager, operation, edit, request);
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            failures.incrementAndGet();
+        }
+    }
+
+    boolean decide(
+            final Object manager,
+            final Object payload,
+            final Predicate<O> vetoPredicate,
+            final Predicate<Object> skipPredicate,
+            final O defaultOperation,
+            final Function<String, O> operationParser) {
+        notifications.incrementAndGet();
+        try {
+            if (closed || manager == null) {
+                return false;
             }
-            boolean enqueued = false;
-            try {
-                pending.add(new RawEvent<>(
-                        new WeakReference<>(manager), operation, edit == null ? null : new WeakReference<>(edit)));
-                enqueued = true;
-            } finally {
-                if (!enqueued) {
-                    decrementPendingCount();
+            final O operation;
+            final Object edit;
+            if (payload instanceof String token) {
+                operation = operationParser.apply(token);
+                edit = null;
+            } else {
+                operation = defaultOperation;
+                edit = payload;
+            }
+            if (operation == null) {
+                failures.incrementAndGet();
+                return false;
+            }
+            if (vetoPredicate != null) {
+                boolean vetoed = false;
+                try {
+                    vetoed = vetoPredicate.test(operation);
+                } catch (Throwable failure) {
+                    FatalErrors.rethrowIfFatal(failure);
+                    failures.incrementAndGet();
+                }
+                if (vetoed) {
+                    return true;
                 }
             }
-            try {
-                request.run();
-            } catch (Throwable failure) {
-                FatalErrors.rethrowIfFatal(failure);
-                failures.incrementAndGet();
+            if (skipPredicate != null && skipPredicate.test(manager)) {
+                return false;
             }
+            final Runnable request = drainRequest.get();
+            if (request == null) {
+                unbound.incrementAndGet();
+                return false;
+            }
+            if (pendingCount.get() >= maxPending) {
+                overflowed.incrementAndGet();
+                return false;
+            }
+            enqueueChecked(manager, operation, edit, request);
+            return false;
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            failures.incrementAndGet();
+            return false;
+        }
+    }
+
+    private void enqueueChecked(final Object manager, final O operation, final Object edit, final Runnable request) {
+        if (!tryReservePendingSlot()) {
+            overflowed.incrementAndGet();
+            return;
+        }
+        boolean enqueued = false;
+        try {
+            pending.add(new RawEvent<>(
+                    new WeakReference<>(manager), operation, edit == null ? null : new WeakReference<>(edit)));
+            enqueued = true;
+        } finally {
+            if (!enqueued) {
+                decrementPendingCount();
+            }
+        }
+        try {
+            request.run();
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             failures.incrementAndGet();

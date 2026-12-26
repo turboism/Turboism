@@ -407,6 +407,353 @@ class PaletteFilterHostOperationsTest {
         }
     }
 
+    private static String textOf(final JTextPane pane) {
+        return onEdt(() -> pane.getText());
+    }
+
+    private static int caretOf(final JTextPane pane) {
+        return onEdt(() -> pane.getCaretPosition());
+    }
+
+    @Test
+    void logFilterIncrementalMirroredAndDirectSourceAppendsInheritMultilineLevelsWithoutRebuild() throws Exception {
+        final var charsReadFromSource = new java.util.concurrent.atomic.AtomicLong();
+        final var sourceDoc = new javax.swing.text.DefaultStyledDocument() {
+            @Override
+            public String getText(final int offset, final int length) throws javax.swing.text.BadLocationException {
+                charsReadFromSource.addAndGet(length);
+                return super.getText(offset, length);
+            }
+        };
+        final JTextPane pane = onEdt(() -> {
+            final JTextPane created = new JTextPane(sourceDoc);
+            created.setEditable(false);
+            return created;
+        });
+        final PaletteFilterState state = new PaletteFilterState(PaletteFilterHostOperations.PaletteKind.LOG);
+        state.sourceTextPane = pane;
+        state.sourceDoc = sourceDoc;
+        state.showInfo = false;
+        state.showWarn = false;
+        state.showError = true;
+
+        onEdt(() -> PaletteLogFilter.installFilteredDocument(state));
+        assertNotNull(state.filteredDoc);
+        assertSame(state.filteredDoc, pane.getDocument());
+
+        final var filteredRemoveEvents = new java.util.concurrent.atomic.AtomicInteger();
+        final var filteredInsertEvents = new java.util.concurrent.atomic.AtomicInteger();
+        onEdt(() -> state.filteredDoc.addDocumentListener(new javax.swing.event.DocumentListener() {
+            @Override
+            public void insertUpdate(final javax.swing.event.DocumentEvent event) {
+                filteredInsertEvents.incrementAndGet();
+            }
+
+            @Override
+            public void removeUpdate(final javax.swing.event.DocumentEvent event) {
+                filteredRemoveEvents.incrementAndGet();
+            }
+
+            @Override
+            public void changedUpdate(final javax.swing.event.DocumentEvent event) {}
+        }));
+
+        // Reset read counter after initial install.
+        charsReadFromSource.set(0);
+
+        // Path 1: high-frequency appends via MirroredFilteredDocument.insertString with multiline ERROR stack traces.
+        onEdt(() -> {
+            for (int i = 0; i < 100; i++) {
+                appendStyled(pane, "[INFO] noise line " + i);
+                appendStyled(pane, "[ERROR] failure " + i + "\n\tat dev.turboism.Sample.run(Sample.java:" + i + ")");
+                appendStyled(pane, "\tat dev.turboism.Caller.call(Caller.java:" + i + ")");
+            }
+        });
+        assertEquals(0, filteredRemoveEvents.get(), "mirrored appends must never clear/rebuild filteredDoc");
+        assertEquals(0, charsReadFromSource.get(), "mirrored appends must not read back sourceDoc");
+
+        // Path 2: high-frequency direct appends to sourceDoc (coalesced through sourceDocumentListener).
+        for (int i = 100; i < 200; i++) {
+            final int idx = i;
+            onEdt(() -> {
+                try {
+                    sourceDoc.insertString(
+                            sourceDoc.getLength(),
+                            "\n[WARN] ignored warn " + idx
+                                    + "\n[ERROR] direct " + idx
+                                    + "\n\tat dev.turboism.Direct.exec(Direct.java:" + idx + ")",
+                            null);
+                } catch (javax.swing.text.BadLocationException failure) {
+                    throw new AssertionError(failure);
+                }
+            });
+            flushEdt();
+        }
+        assertEquals(0, filteredRemoveEvents.get(), "tail sourceDoc appends must use incremental appendInternal");
+        assertTrue(filteredInsertEvents.get() >= 200, "incremental appends must emit insert events");
+
+        final int totalSourceLen = sourceDoc.getLength();
+        assertTrue(
+                charsReadFromSource.get() <= totalSourceLen,
+                "incremental reads must stay O(delta), read=" + charsReadFromSource.get() + " total=" + totalSourceLen);
+
+        // No-op refresh must short-circuit in O(1) without reading sourceDoc.
+        final long readsBeforeNoOp = charsReadFromSource.get();
+        onEdt(() -> {
+            PaletteLogFilter.refreshFilteredLogText(state);
+            PaletteLogFilter.refreshFilteredLogText(state);
+        });
+        assertEquals(readsBeforeNoOp, charsReadFromSource.get(), "no-op refresh must read 0 chars");
+
+        final String rawAll = onEdt(() -> {
+            try {
+                return sourceDoc.getText(0, sourceDoc.getLength());
+            } catch (javax.swing.text.BadLocationException failure) {
+                throw new AssertionError(failure);
+            }
+        });
+        assertEquals(
+                PaletteLogFilter.filterLogText(rawAll, "", false, false, true),
+                textOf(pane),
+                "incremental filtered output must match full filterLogText output including inherited stack frames");
+    }
+
+    @Test
+    void logFilterFallsBackToFullRebuildOnSameLineContinuationAndSplitCrlf() throws Exception {
+        final var sourceDoc = new javax.swing.text.DefaultStyledDocument();
+        final JTextPane pane = onEdt(() -> {
+            final JTextPane created = new JTextPane(sourceDoc);
+            created.setEditable(false);
+            return created;
+        });
+        final PaletteFilterState state = new PaletteFilterState(PaletteFilterHostOperations.PaletteKind.LOG);
+        state.sourceTextPane = pane;
+        state.sourceDoc = sourceDoc;
+        state.filterText = "needle";
+
+        onEdt(() -> {
+            try {
+                sourceDoc.insertString(0, "INFO first_half", null);
+            } catch (javax.swing.text.BadLocationException failure) {
+                throw new AssertionError(failure);
+            }
+            PaletteLogFilter.installFilteredDocument(state);
+        });
+        assertEquals("", textOf(pane));
+
+        // Same-line continuation without line break makes the existing line match "needle".
+        onEdt(() -> {
+            try {
+                sourceDoc.insertString(sourceDoc.getLength(), "_needle_second_half", null);
+            } catch (javax.swing.text.BadLocationException failure) {
+                throw new AssertionError(failure);
+            }
+        });
+        flushEdt();
+        assertEquals("INFO first_half_needle_second_half", textOf(pane));
+
+        // Switch to level-only filter to test trailing newline followed by hidden line and split CRLF.
+        onEdt(() -> {
+            state.filterText = "";
+            state.showInfo = false;
+            state.showWarn = true;
+            state.showError = true;
+            try {
+                sourceDoc.remove(0, sourceDoc.getLength());
+                sourceDoc.insertString(0, "WARN keep\n", null);
+            } catch (javax.swing.text.BadLocationException failure) {
+                throw new AssertionError(failure);
+            }
+            PaletteLogFilter.refreshFilteredLogText(state);
+        });
+        assertEquals(PaletteLogFilter.filterLogText("WARN keep\n", "", false, true, true), textOf(pane));
+
+        // Appending a hidden INFO line after a trailing newline must match full filterLogText.
+        onEdt(() -> {
+            try {
+                sourceDoc.insertString(sourceDoc.getLength(), "INFO hidden\n", null);
+            } catch (javax.swing.text.BadLocationException failure) {
+                throw new AssertionError(failure);
+            }
+        });
+        flushEdt();
+        final String afterHidden = "WARN keep\nINFO hidden\n";
+        assertEquals(PaletteLogFilter.filterLogText(afterHidden, "", false, true, true), textOf(pane));
+
+        // Split CRLF across two appends ("\r" then "\nWARN next").
+        onEdt(() -> {
+            try {
+                sourceDoc.insertString(sourceDoc.getLength(), "WARN a\r", null);
+            } catch (javax.swing.text.BadLocationException failure) {
+                throw new AssertionError(failure);
+            }
+        });
+        flushEdt();
+        onEdt(() -> {
+            try {
+                sourceDoc.insertString(sourceDoc.getLength(), "\nWARN b", null);
+            } catch (javax.swing.text.BadLocationException failure) {
+                throw new AssertionError(failure);
+            }
+        });
+        flushEdt();
+        final String rawSplitCrlf = onEdt(() -> {
+            try {
+                return sourceDoc.getText(0, sourceDoc.getLength());
+            } catch (javax.swing.text.BadLocationException failure) {
+                throw new AssertionError(failure);
+            }
+        });
+        assertEquals(PaletteLogFilter.filterLogText(rawSplitCrlf, "", false, true, true), textOf(pane));
+    }
+
+    @Test
+    void logFilterHandlesSourceDocPartialRemoveMidInsertFullClearAndAttributeOnlyUpdates() throws Exception {
+        final var charsReadFromSource = new java.util.concurrent.atomic.AtomicLong();
+        final var sourceDoc = new javax.swing.text.DefaultStyledDocument() {
+            @Override
+            public String getText(final int offset, final int length) throws javax.swing.text.BadLocationException {
+                charsReadFromSource.addAndGet(length);
+                return super.getText(offset, length);
+            }
+        };
+        final JTextPane pane = onEdt(() -> {
+            final JTextPane created = new JTextPane(sourceDoc);
+            created.setEditable(false);
+            return created;
+        });
+        final PaletteFilterState state = new PaletteFilterState(PaletteFilterHostOperations.PaletteKind.LOG);
+        state.sourceTextPane = pane;
+        state.sourceDoc = sourceDoc;
+        state.showInfo = false;
+        state.showWarn = true;
+        state.showError = true;
+
+        onEdt(() -> {
+            try {
+                sourceDoc.insertString(0, "INFO one\nWARN two\nERROR three", null);
+            } catch (javax.swing.text.BadLocationException failure) {
+                throw new AssertionError(failure);
+            }
+            PaletteLogFilter.installFilteredDocument(state);
+        });
+        assertEquals("WARN two\nERROR three", textOf(pane));
+
+        // Attribute-only changedUpdate must not schedule a rebuild or read sourceDoc.
+        charsReadFromSource.set(0);
+        onEdt(() -> {
+            final var attrs = new javax.swing.text.SimpleAttributeSet();
+            javax.swing.text.StyleConstants.setBold(attrs, true);
+            sourceDoc.setCharacterAttributes(0, 4, attrs, false);
+        });
+        flushEdt();
+        assertEquals(0, charsReadFromSource.get(), "changedUpdate must not trigger document reads or rebuild");
+
+        // Mid-offset insert (< syncedSourceLength) must mark fullRebuildRequired and update view.
+        onEdt(() -> {
+            try {
+                sourceDoc.insertString(0, "WARN inserted\n", null);
+            } catch (javax.swing.text.BadLocationException failure) {
+                throw new AssertionError(failure);
+            }
+        });
+        flushEdt();
+        assertEquals("WARN inserted\nWARN two\nERROR three", textOf(pane));
+
+        // Partial remove on sourceDoc must rebuild filtered view accurately.
+        onEdt(() -> {
+            try {
+                sourceDoc.remove(0, "WARN inserted\n".length());
+            } catch (javax.swing.text.BadLocationException failure) {
+                throw new AssertionError(failure);
+            }
+        });
+        flushEdt();
+        assertEquals("WARN two\nERROR three", textOf(pane));
+
+        // Partial remove on MirroredFilteredDocument marks fullRebuildRequired.
+        onEdt(() -> {
+            try {
+                pane.getDocument().remove(0, 4);
+            } catch (javax.swing.text.BadLocationException failure) {
+                throw new AssertionError(failure);
+            }
+        });
+        assertTrue(state.fullRebuildRequired, "partial remove on filteredDoc must request full rebuild");
+        onEdt(() -> PaletteLogFilter.refreshFilteredLogText(state));
+        assertEquals("WARN two\nERROR three", textOf(pane));
+        assertFalse(state.fullRebuildRequired);
+
+        // Full clear on sourceDoc clears filteredDoc in O(1) and resets sync metadata.
+        charsReadFromSource.set(0);
+        onEdt(() -> {
+            try {
+                sourceDoc.remove(0, sourceDoc.getLength());
+            } catch (javax.swing.text.BadLocationException failure) {
+                throw new AssertionError(failure);
+            }
+        });
+        flushEdt();
+        assertEquals("", textOf(pane));
+        assertEquals(0, state.syncedSourceLength);
+        assertEquals(LogLevel.INFO, state.lastSourceLevel);
+        assertEquals(0, charsReadFromSource.get(), "full clear fast path must not read sourceDoc");
+    }
+
+    @Test
+    void logFilterFollowsTailCaretOnlyWhenAtTailAndKeepsPopupSyncedAcrossCriteriaSwitches() throws Exception {
+        final JTextPane docked = new JTextPane();
+        docked.setEditable(false);
+        final StringBuilder initial = new StringBuilder();
+        for (int i = 0; i < 20; i++) {
+            if (i > 0) {
+                initial.append('\n');
+            }
+            initial.append("WARN entry number ").append(i).append(" padding text");
+        }
+        docked.setText(initial.toString());
+        final JTextPane popup = new JTextPane();
+        popup.setEditable(false);
+        popup.setDocument(docked.getDocument());
+
+        final JScrollPane scroll = new JScrollPane(docked);
+        final JPanel parent = new JPanel(new BorderLayout());
+        parent.add(scroll, BorderLayout.CENTER);
+        final JPanel paletteRoot = new JPanel(new BorderLayout());
+        paletteRoot.add(parent, BorderLayout.CENTER);
+
+        final PaletteFilterHostOperations host = new PaletteFilterHostOperations(
+                kind -> kind == PaletteFilterHostOperations.PaletteKind.LOG ? paletteRoot : null);
+        host.onPaletteFilterVisibilityChanged("probe", List.of(contribution("log", "LOG")));
+        flushEdt();
+
+        final JTextField field = findFilterField(paletteRoot);
+        assertNotNull(field);
+        onEdt(() -> field.setText("WARN"));
+
+        // Caret at tail follows incremental direct appends to sourceDoc (via popup's shared Document).
+        onEdt(() -> docked.setCaretPosition(docked.getDocument().getLength()));
+        onEdt(() -> appendStyled(popup, "\nWARN tail_follow_1"));
+        flushEdt();
+        assertEquals(docked.getDocument().getLength(), caretOf(docked));
+        assertTrue(textOf(docked).endsWith("WARN tail_follow_1"));
+
+        // Moving caret back to top disables follow-tail so new appends do not jump the viewport caret.
+        onEdt(() -> docked.setCaretPosition(0));
+        onEdt(() -> appendStyled(popup, "\nWARN tail_follow_2"));
+        flushEdt();
+        assertEquals(0, caretOf(docked));
+        assertTrue(textOf(docked).endsWith("WARN tail_follow_2"));
+
+        // Switching filter criteria rebuilds and clearing restores shared document with all lines intact.
+        onEdt(() -> field.setText("tail_follow_2"));
+        assertEquals("WARN tail_follow_2", textOf(docked));
+        onEdt(() -> field.setText(""));
+        assertSame(popup.getDocument(), docked.getDocument());
+        assertTrue(textOf(docked).contains("WARN tail_follow_1"));
+        assertTrue(textOf(docked).contains("WARN tail_follow_2"));
+    }
+
     @Test
     void logSurfaceKeepsFilterAndToolbarLifecycleIndependent() throws Exception {
         final JTextPane source = new JTextPane();
@@ -1083,12 +1430,12 @@ class PaletteFilterHostOperationsTest {
         assertEquals(0, filtered.getChildCount(root));
     }
 
-    // ------------------------------------------------ debounced tree filtering
+    // ------------------------------------------------ coalesced tree filtering
 
     /**
-     * Regression (edt-perf-fix R2): a keystroke arriving through the debounce seam must apply the
+     * Regression (edt-perf-fix R2): a keystroke arriving through the scheduling seam must apply the
      * LATEST text, never the initial keyword. Fails on the R1 implementation, where
-     * {@code scheduleTreeFilter} ignored its text argument and the timer re-applied the stale
+     * {@code scheduleTreeFilter} ignored its text argument and re-applied the stale
      * {@code state.filterText} (this seam was only masked end-to-end by an ensureFilterBox side
      * effect, which the deformer path must not depend on).
      */
@@ -1109,7 +1456,7 @@ class PaletteFilterHostOperationsTest {
             PaletteTreeFilter.scheduleTreeFilter(host, state, "angle"); // a keystroke lands with the new text
         });
 
-        // Debounce timer → background prewarm → EDT model swap must apply "angle", not "initial".
+        // Coalesced EDT callback must apply "angle", not "initial".
         final java.util.concurrent.atomic.AtomicReference<FilteredTreeModel> applied =
                 new java.util.concurrent.atomic.AtomicReference<>();
         awaitUntil(() -> {
@@ -1122,10 +1469,117 @@ class PaletteFilterHostOperationsTest {
         assertEquals(
                 "angle",
                 applied.get().keyword(),
-                "debounced filter must apply the latest keystroke, not the initial text");
+                "coalesced filter must apply the latest keystroke, not the initial text");
     }
 
-    /** End-to-end: real DocumentListener text change → debounce timer → filtered tree model keyword. */
+    /** Multiple rapid scheduleTreeFilter calls in one EDT turn coalesce into a single apply with the last keyword. */
+    @Test
+    void coalescedTreeFilterAppliesOnlyLastKeystrokeInSameEdtTurn() throws Exception {
+        final PaletteFilterHostOperations host =
+                hostWithResolver("5.3.02", PaletteFilterHostOperationsTest.class.getClassLoader());
+        final PaletteFilterState state = new PaletteFilterState(PaletteFilterHostOperations.PaletteKind.DEFORMER);
+        final javax.swing.tree.DefaultMutableTreeNode root = new javax.swing.tree.DefaultMutableTreeNode("root");
+        root.add(new javax.swing.tree.DefaultMutableTreeNode("ParamAngleX"));
+        final javax.swing.tree.DefaultTreeModel model = new javax.swing.tree.DefaultTreeModel(root);
+        final JTree tree = onEdt(() -> new JTree(model));
+        final java.util.concurrent.atomic.AtomicInteger modelChangeCount =
+                new java.util.concurrent.atomic.AtomicInteger();
+        onEdt(() -> tree.addPropertyChangeListener(JTree.TREE_MODEL_PROPERTY, event -> {
+            modelChangeCount.incrementAndGet();
+        }));
+
+        onEdt(() -> {
+            state.tree = tree;
+            state.treeModel = model;
+            PaletteTreeFilter.scheduleTreeFilter(host, state, "first");
+            PaletteTreeFilter.scheduleTreeFilter(host, state, "second");
+            PaletteTreeFilter.scheduleTreeFilter(host, state, "angle");
+            assertTrue(state.treeFilterScheduled, "coalesced callback should be queued for the next EDT turn");
+            assertNull(state.filteredTreeModel, "filtering must be deferred to the coalesced EDT callback");
+            assertEquals(0, modelChangeCount.get(), "tree model must not swap inline during the same EDT turn");
+        });
+
+        SwingUtilities.invokeAndWait(() -> {});
+
+        assertFalse(state.treeFilterScheduled, "scheduled flag must clear after the coalesced callback runs");
+        assertNotNull(state.filteredTreeModel, "filtered model must be installed once the queued EDT turn drains");
+        assertEquals("angle", state.filteredTreeModel.keyword(), "only the last keyword in the burst should apply");
+        assertEquals(1, modelChangeCount.get(), "consecutive same-turn schedules must coalesce into one model swap");
+    }
+
+    /** A queued coalesced callback must become a no-op if unbind/reset advances the generation first. */
+    @Test
+    void queuedTreeFilterCallbackIsIgnoredAfterUnbind() throws Exception {
+        final PaletteFilterHostOperations host =
+                hostWithResolver("5.3.02", PaletteFilterHostOperationsTest.class.getClassLoader());
+        final PaletteFilterState state = new PaletteFilterState(PaletteFilterHostOperations.PaletteKind.DEFORMER);
+        final javax.swing.tree.DefaultMutableTreeNode root = new javax.swing.tree.DefaultMutableTreeNode("root");
+        root.add(new javax.swing.tree.DefaultMutableTreeNode("ParamAngleX"));
+        final javax.swing.tree.DefaultTreeModel model = new javax.swing.tree.DefaultTreeModel(root);
+        final JTree tree = onEdt(() -> new JTree(model));
+
+        onEdt(() -> {
+            state.tree = tree;
+            state.treeModel = model;
+            PaletteTreeFilter.scheduleTreeFilter(host, state, "angle");
+            assertTrue(state.treeFilterScheduled);
+            // Simulate unbind/rebind advancing generation before the queued callback runs (even with tree non-null).
+            PaletteTreeFilter.restoreOriginalDeformerTree(state, tree);
+            assertFalse(state.treeFilterScheduled);
+        });
+
+        SwingUtilities.invokeAndWait(() -> {});
+
+        assertSame(model, onEdt(tree::getModel), "stale queued callback must not install a filtered model");
+        assertNull(state.filteredTreeModel, "filteredTreeModel must remain null after stale callback is ignored");
+    }
+
+    /**
+     * Two distinct nodes with colliding equals/hashCode must resolve to their exact distinct indices
+     * via object identity in {@link FilteredTreeModel#getIndexOfChild}.
+     */
+    @Test
+    void filteredTreeModelGetIndexOfChildUsesObjectIdentityNotEquals() {
+        final class CollidingNode extends javax.swing.tree.DefaultMutableTreeNode {
+            CollidingNode(final String label) {
+                super(label);
+            }
+
+            @Override
+            public boolean equals(final Object other) {
+                return other instanceof CollidingNode;
+            }
+
+            @Override
+            public int hashCode() {
+                return 42;
+            }
+        }
+
+        final javax.swing.tree.DefaultMutableTreeNode root = new javax.swing.tree.DefaultMutableTreeNode("root");
+        final CollidingNode first = new CollidingNode("ParamAngleA");
+        final CollidingNode second = new CollidingNode("ParamAngleB");
+        final CollidingNode unattachedEqual = new CollidingNode("ParamAngleC");
+        root.add(first);
+        root.add(second);
+        final javax.swing.tree.DefaultTreeModel delegate = new javax.swing.tree.DefaultTreeModel(root);
+
+        final FilteredTreeModel filtered = new FilteredTreeModel(delegate, "angle", String::valueOf);
+
+        assertEquals(2, filtered.getChildCount(root));
+        assertSame(first, filtered.getChild(root, 0));
+        assertSame(second, filtered.getChild(root, 1));
+        assertEquals(0, filtered.getIndexOfChild(root, first), "first instance must resolve to index 0");
+        assertEquals(1, filtered.getIndexOfChild(root, second), "second equal-but-distinct instance must resolve to 1");
+        assertEquals(
+                -1,
+                filtered.getIndexOfChild(root, unattachedEqual),
+                "an unattached node with equal value must not match by equals()");
+        assertEquals(-1, filtered.getIndexOfChild(null, first), "null parent must return -1");
+        assertEquals(-1, filtered.getIndexOfChild(root, null), "null child must return -1");
+    }
+
+    /** End-to-end: real DocumentListener text change → coalesced EDT callback → filtered tree model keyword. */
     @Test
     void deformerPaletteTypingAppliesLatestKeywordEndToEnd() throws Exception {
         final DeformerPaletteFixture fixture = DeformerPaletteFixture.create();

@@ -164,6 +164,12 @@ val generatedPythonSdkJavaRoot = layout.buildDirectory.dir("generated/sources/py
 val generatedPythonSdkJavaFile = generatedPythonSdkJavaRoot.map {
     it.file("dev/turboism/script/gateway/GeneratedSdkDispatcher.java")
 }
+// The generator also emits sibling literal-part classes next to the dispatcher once the admitted
+// SDK surface exceeds one class file's constant-pool budget, so the declared output is the package
+// directory rather than the single dispatcher file.
+val generatedPythonSdkJavaPackage = generatedPythonSdkJavaRoot.map {
+    it.dir("dev/turboism/script/gateway")
+}
 val generatedPythonSdkResourceRoot = layout.buildDirectory.dir("generated/resources/python-sdk")
 val generatedPythonSdkPackageDir = generatedPythonSdkResourceRoot.map {
     it.dir("META-INF/turboism/python")
@@ -201,7 +207,7 @@ val generatePythonSdkBindings by
         )
         inputs.property("sdkVersion", sdkVersion)
         inputs.property("javadocJavaHome", pythonSdkJavadocJavaHome)
-        outputs.file(generatedPythonSdkJavaFile)
+        outputs.dir(generatedPythonSdkJavaPackage)
         outputs.file(generatedPythonSdkJavadocCatalogFile)
         outputs.dir(generatedPythonSdkResourceRoot)
         outputs.dir(generatedPythonSdkPypiDistDir)

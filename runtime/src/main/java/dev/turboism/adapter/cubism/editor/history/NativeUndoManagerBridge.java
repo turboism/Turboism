@@ -1,21 +1,28 @@
 package dev.turboism.adapter.cubism.editor.history;
 
+import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
 import java.lang.ref.WeakReference;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.BiConsumer;
+import java.util.function.BiPredicate;
 import java.util.function.Consumer;
 
 /**
- * Fail-closed, enqueue-only static bridge invoked by the {@code CUndoManager} bytecode transformer.
+ * Fail-closed static bridge invoked by the {@code CUndoManager} bytecode transformer.
  *
  * <p>The injected bytecode calls {@link #ingress()} inline on the host's thread whenever any
  * {@code CUndoManager} executes {@code addEdit}, {@code undo}, {@code redo}, {@code clear},
- * {@code revert}, or {@code undoRedoTo}. This bridge never reads host state, never polls, and
- * never throws: it records weak references to the manager and optional edit into a bounded queue
- * and requests an asynchronous event-thread drain.</p>
+ * {@code revert}, or {@code undoRedoTo}, and acts on the returned decision before the host method
+ * body runs.</p>
+ *
+ * <p>The decision is the synchronous {@link HistoryLifecycleEvent.BeforeVeto} consult, so it runs
+ * for every manager the host owns — including the active primary document — because a locked
+ * history stack applies to all of them. When no subscriber vetoes, the observation path stays as
+ * light as before: it records weak references to the manager and optional edit into a bounded queue
+ * and requests one asynchronous event-thread drain. This bridge never reads host state, never polls,
+ * and never throws.</p>
  */
 public final class NativeUndoManagerBridge {
 
@@ -48,6 +55,24 @@ public final class NativeUndoManagerBridge {
     }
 
     /**
+     * Synchronous entry veto channel the injected hook consults before the host operation runs.
+     *
+     * <p>The runtime session binds the session history publisher here, so the consult publishes
+     * {@link HistoryLifecycleEvent.BeforeVeto} on the calling thread inside a callback scope.</p>
+     */
+    @FunctionalInterface
+    public interface HistoryVeto {
+        /**
+         * Consults every subscriber of one pending history entry.
+         *
+         * @param kind the operation that is about to run
+         * @param targetPosition the requested cursor position, empty when the operation has none
+         * @return {@code true} when a subscriber cancelled the operation
+         */
+        boolean vetoed(HistoryLifecycleEvent.Kind kind, Optional<Integer> targetPosition);
+    }
+
+    /**
      * One drained {@code CUndoManager} event delivered on the host event thread.
      *
      * <p>Consumers must not strongly retain {@code manager} or {@code edit} beyond the drain
@@ -72,16 +97,32 @@ public final class NativeUndoManagerBridge {
         }
     }
 
-    private static final BiConsumer<Object, Object> INGRESS = NativeUndoManagerBridge::accept;
+    private static final BiPredicate<Object, Object> INGRESS = NativeUndoManagerBridge::decide;
     private static final BoundedUndoBridgeQueue<Operation> QUEUE = new BoundedUndoBridgeQueue<>(MAX_PENDING, MAX_DRAIN);
+    private static final AtomicReference<HistoryVeto> VETO = new AtomicReference<>();
     private static final AtomicReference<WeakReference<Object>> PRIMARY_MANAGER = new AtomicReference<>();
     private static final AtomicLong PRIMARY_SKIPPED = new AtomicLong();
+    private static final AtomicLong VETOED = new AtomicLong();
 
     private NativeUndoManagerBridge() {}
 
-    /** {@return the loader-neutral callback published into the system-property slot} */
-    public static BiConsumer<Object, Object> ingress() {
+    /** {@return the loader-neutral entry decision published into the system-property slot} */
+    public static BiPredicate<Object, Object> ingress() {
         return INGRESS;
+    }
+
+    /**
+     * Binds the synchronous entry veto channel for the active runtime session.
+     *
+     * @param veto consult that publishes one pre-operation veto per pending entry
+     */
+    public static void bindVeto(final HistoryVeto veto) {
+        VETO.set(Objects.requireNonNull(veto, "veto"));
+    }
+
+    /** Releases the synchronous entry veto channel so host operations proceed unfiltered. */
+    public static void clearVeto() {
+        VETO.set(null);
     }
 
     /**
@@ -94,8 +135,11 @@ public final class NativeUndoManagerBridge {
     }
 
     /**
-     * Registers the active primary document's {@code CUndoManager} so hook callbacks for that
-     * instance are skipped in {@link #accept} without allocating or scheduling a drain.
+     * Registers the active primary document's {@code CUndoManager} so observation callbacks for
+     * that instance are skipped without allocating or scheduling a drain.
+     *
+     * <p>The synchronous entry veto is not affected: a locked history stack must also block the
+     * active document's own manager.</p>
      *
      * @param manager primary document {@code CUndoManager} instance, or {@code null} to clear
      */
@@ -112,25 +156,47 @@ public final class NativeUndoManagerBridge {
         PRIMARY_MANAGER.set(null);
     }
 
-    /** Releases the active drain scheduler, primary manager identity, and queued weak references. */
+    /** Releases the active drain scheduler, entry veto, primary identity, and queued weak references. */
     public static void unbind() {
+        VETO.set(null);
         PRIMARY_MANAGER.set(null);
         QUEUE.unbind();
     }
 
     /** Terminal shutdown: subsequent notifications are ignored. */
     public static void close() {
+        VETO.set(null);
         PRIMARY_MANAGER.set(null);
         QUEUE.close();
     }
 
-    static void accept(final Object manager, final Object payload) {
-        QUEUE.accept(
+    /**
+     * Answers the injected entry decision: {@code true} when this entry must not run.
+     *
+     * @param manager {@code CUndoManager} instance about to mutate its state
+     * @param payload the {@code addEdit} argument or the operation token of a void entry
+     * @return {@code true} when a subscriber vetoed the entry
+     */
+    static boolean decide(final Object manager, final Object payload) {
+        return QUEUE.decide(
                 manager,
                 payload,
+                NativeUndoManagerBridge::consultVeto,
                 NativeUndoManagerBridge::skipIfPrimaryManager,
                 Operation.ADD_EDIT,
                 NativeUndoManagerBridge::parseOperation);
+    }
+
+    private static boolean consultVeto(final Operation operation) {
+        final HistoryVeto veto = VETO.get();
+        if (veto == null) {
+            return false;
+        }
+        if (veto.vetoed(kindOf(operation), targetPositionOf(operation))) {
+            VETOED.incrementAndGet();
+            return true;
+        }
+        return false;
     }
 
     /**
@@ -155,6 +221,35 @@ public final class NativeUndoManagerBridge {
             return true;
         }
         return false;
+    }
+
+    /**
+     * Maps one classified entry onto the {@link HistoryLifecycleEvent.Kind} the veto state reports.
+     *
+     * <p>{@code clear} and {@code revert} discard or rewind the whole stack rather than a single
+     * step, so they report {@code MOVE_TO}: the history cursor is moved, and no existing SDK enum
+     * constant has to grow for them.</p>
+     *
+     * @param operation the classified hook operation
+     * @return the reported kind
+     */
+    static HistoryLifecycleEvent.Kind kindOf(final Operation operation) {
+        return switch (operation) {
+            case ADD_EDIT -> HistoryLifecycleEvent.Kind.RECORD;
+            case UNDO -> HistoryLifecycleEvent.Kind.UNDO;
+            case REDO -> HistoryLifecycleEvent.Kind.REDO;
+            case CLEAR, REVERT, UNDO_REDO_TO -> HistoryLifecycleEvent.Kind.MOVE_TO;
+        };
+    }
+
+    /**
+     * Returns the requested cursor position a veto state reports for one entry.
+     *
+     * @param operation the classified hook operation
+     * @return {@code 0} for {@code clear}, empty otherwise
+     */
+    static Optional<Integer> targetPositionOf(final Operation operation) {
+        return operation == Operation.CLEAR ? Optional.of(0) : Optional.empty();
     }
 
     private static Operation parseOperation(final String token) {
@@ -197,10 +292,16 @@ public final class NativeUndoManagerBridge {
         return QUEUE.failureCount();
     }
 
+    static long vetoedCount() {
+        return VETOED.get();
+    }
+
     /** Resets bridge state and counters. Intended for tests only. */
     static void reset() {
         QUEUE.reset();
+        VETO.set(null);
         PRIMARY_MANAGER.set(null);
         PRIMARY_SKIPPED.set(0L);
+        VETOED.set(0L);
     }
 }

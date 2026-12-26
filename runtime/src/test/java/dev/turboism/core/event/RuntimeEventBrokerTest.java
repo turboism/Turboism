@@ -1243,6 +1243,127 @@ class RuntimeEventBrokerTest {
     }
 
     @Test
+    void emptyAndInactiveDispatchPlansSkipReentrancyDepthCheckAtMaxDepth() {
+        final RuntimeScheduler scheduler = scheduler();
+        try {
+            final List<RuntimeEventBroker.DeliveryDiagnostic> diagnostics = new CopyOnWriteArrayList<>();
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler, 8, diagnostics::add);
+            final RuntimeEventBroker.Owner owner = broker.admit("dev.example.veto.empty-at-max-depth");
+            final RuntimeEventBroker.Owner inactiveOwner = broker.admit("dev.example.veto.inactive");
+            final AtomicInteger depthObserved = new AtomicInteger(0);
+            final List<String> shortCircuitFactories = new ArrayList<>();
+
+            // Stage subscriptions that are closed before dispatch so their plan entries are inactive.
+            final var closedTransform = broker.subscribe(
+                    inactiveOwner.key(),
+                    dev.turboism.sdk.cubism.event.PartOpacityEvent.Before.class,
+                    event -> event.cancel("closed"));
+            final var closedScoped = broker.subscribe(
+                    inactiveOwner.key(),
+                    dev.turboism.sdk.cubism.event.PartNameEvent.Before.class,
+                    event -> event.cancel("closed"));
+            closedTransform.close();
+            closedScoped.close();
+
+            broker.subscribe(owner.key(), PluginConfigChangedEvent.Before.class, event -> {
+                final int depth = depthObserved.incrementAndGet();
+                if (depth == 16) {
+                    // At MAX_SYNC_VETO_REENTRANCY_DEPTH (16), empty and inactive-only plans must
+                    // short-circuit before touching syncVetoDepth and must not emit diagnostics.
+                    final RuntimeEventBroker.TransformResult<Float> emptyTransform =
+                            broker.publishRuntimeCancellableTransform(
+                                    ParameterValueEvent.Before.class,
+                                    0.5F,
+                                    value -> {
+                                        shortCircuitFactories.add("empty-transform");
+                                        return new TestTransformCallback(0);
+                                    },
+                                    ignored -> 1.0F);
+                    assertEquals(0.5F, emptyTransform.value());
+                    assertFalse(emptyTransform.isCancelled());
+
+                    final java.util.Optional<String> emptyScoped = broker.publishRuntimeCancellableScoped(
+                            dev.turboism.sdk.cubism.event.DrawableOpacityEvent.Before.class, () -> {
+                                shortCircuitFactories.add("empty-scoped");
+                                return null;
+                            });
+                    assertEquals(java.util.Optional.empty(), emptyScoped);
+
+                    final RuntimeEventBroker.TransformResult<Float> inactiveTransform =
+                            broker.publishRuntimeCancellableTransform(
+                                    dev.turboism.sdk.cubism.event.PartOpacityEvent.Before.class,
+                                    0.75F,
+                                    value -> {
+                                        shortCircuitFactories.add("inactive-transform");
+                                        return new TestTransformCallback(0);
+                                    },
+                                    ignored -> 1.0F);
+                    assertEquals(0.75F, inactiveTransform.value());
+                    assertFalse(inactiveTransform.isCancelled());
+
+                    final java.util.Optional<String> inactiveScoped = broker.publishRuntimeCancellableScoped(
+                            dev.turboism.sdk.cubism.event.PartNameEvent.Before.class, () -> {
+                                shortCircuitFactories.add("inactive-scoped");
+                                return null;
+                            });
+                    assertEquals(java.util.Optional.empty(), inactiveScoped);
+                    assertEquals(
+                            List.of(),
+                            diagnostics,
+                            "empty and inactive-only plans must not trigger reentrancy diagnostics");
+                }
+                broker.publishRuntimeCancellableScoped(PluginConfigChangedEvent.Before.class, () -> {
+                    final var cb = PluginConfigChangedEvent.Before.openCallback(
+                            "dev.example.p", "loop.json", java.util.Optional.empty());
+                    return new RuntimeEventBroker.CancellableCallback() {
+                        @Override
+                        public CancellableEvent event() {
+                            return cb.event();
+                        }
+
+                        @Override
+                        public void close() {
+                            cb.close();
+                        }
+                    };
+                });
+            });
+            owner.activate();
+
+            broker.publishRuntimeCancellableScoped(PluginConfigChangedEvent.Before.class, () -> {
+                final var cb = PluginConfigChangedEvent.Before.openCallback(
+                        "dev.example.p", "loop.json", java.util.Optional.empty());
+                return new RuntimeEventBroker.CancellableCallback() {
+                    @Override
+                    public CancellableEvent event() {
+                        return cb.event();
+                    }
+
+                    @Override
+                    public void close() {
+                        cb.close();
+                    }
+                };
+            });
+
+            assertEquals(16, depthObserved.get());
+            assertEquals(List.of(), shortCircuitFactories);
+            assertEquals(
+                    1,
+                    diagnostics.size(),
+                    "only the 17th active reentrant dispatch should report a reentrancy diagnostic");
+            assertEquals(
+                    RuntimeEventBroker.DeliveryDiagnostic.Code.SUBSCRIBER_FAILED,
+                    diagnostics.get(0).code());
+            assertEquals(
+                    PluginConfigChangedEvent.Before.class.getName(),
+                    diagnostics.get(0).eventType());
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
     void publishRuntimeCancellableClosesCallbackScopeSoPostCloseCancelFails() {
         final RuntimeScheduler scheduler = scheduler();
         try {
