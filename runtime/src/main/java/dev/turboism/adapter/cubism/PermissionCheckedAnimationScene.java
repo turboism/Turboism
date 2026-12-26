@@ -2,6 +2,8 @@ package dev.turboism.adapter.cubism;
 
 import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.model.AnimationCurveType;
+import dev.turboism.sdk.cubism.model.AnimationKeyframeBatchOperation;
+import dev.turboism.sdk.cubism.model.AnimationKeyframeBatchResult;
 import dev.turboism.sdk.cubism.model.AnimationScene;
 import dev.turboism.sdk.cubism.model.AnimationTemplate;
 import dev.turboism.sdk.cubism.model.AnimationTemplateApplyResult;
@@ -389,5 +391,15 @@ final class PermissionCheckedAnimationScene implements AnimationScene {
                 delegate.guid(),
                 () -> delegate.applyTemplate(template, targetTrackGuid, targetStartFrame, replaceExisting),
                 result -> result.matchedAttributes() > 0);
+    }
+
+    @Override
+    public AnimationKeyframeBatchResult applyKeyframeBatch(final List<AnimationKeyframeBatchOperation> operations) {
+        facade.requireModelWrite("model.animationScene.applyKeyframeBatch");
+        return facade.runSemanticWithOutcome(
+                CubismOperation.UPDATE_ANIMATION_SCENE,
+                delegate.guid(),
+                () -> delegate.applyKeyframeBatch(operations),
+                result -> result.appliedOperations() > 0);
     }
 }
