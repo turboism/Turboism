@@ -215,6 +215,7 @@ public final class EditorClipboardLifecycleCoordinator implements AutoCloseable 
         try {
             result = executor.get();
         } catch (RuntimeException | Error failure) {
+            FatalErrors.rethrowIfFatal(failure);
             if (postDemand) {
                 publish(new EditorClipboardLifecycleEvent.After(operation, false));
             }
