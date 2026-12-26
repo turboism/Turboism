@@ -6280,6 +6280,259 @@
         "memberKind": "method"
       }
     },
+    "ow-preview-diagnostics.json": {
+      "backgroundColorSupported": {
+        "kind": "literal"
+      },
+      "cameraManagerCenterCanvasMethod": {
+        "owner": "@value:cameraManagerClass",
+        "memberKind": "method"
+      },
+      "cameraManagerClass": {
+        "kind": "class"
+      },
+      "cameraManagerGetViewportRectMethod": {
+        "owner": "@value:cameraManagerClass",
+        "memberKind": "method"
+      },
+      "cameraManagerSetScaleMethod": {
+        "owner": "@value:cameraManagerClass",
+        "memberKind": "method"
+      },
+      "cameraScaleListenerSupported": {
+        "kind": "literal"
+      },
+      "cameraScaleReadSupported": {
+        "kind": "literal"
+      },
+      "cameraScaleWriteSupported": {
+        "kind": "literal"
+      },
+      "centerCameraSupported": {
+        "kind": "literal"
+      },
+      "clearMouseMotionSupported": {
+        "kind": "literal"
+      },
+      "colorClass": {
+        "kind": "class"
+      },
+      "colorGetAlpha255Method": {
+        "owner": "@value:colorClass",
+        "memberKind": "method"
+      },
+      "colorGetBlue255Method": {
+        "owner": "@value:colorClass",
+        "memberKind": "method"
+      },
+      "colorGetGreen255Method": {
+        "owner": "@value:colorClass",
+        "memberKind": "method"
+      },
+      "colorGetRed255Method": {
+        "owner": "@value:colorClass",
+        "memberKind": "method"
+      },
+      "coreItemGetIdMethod": {
+        "kind": "literal"
+      },
+      "coreModelGetDrawablesMethod": {
+        "kind": "literal"
+      },
+      "coreModelGetOffscreenViewsMethod": {
+        "kind": "literal"
+      },
+      "coreModelGetParametersMethod": {
+        "kind": "literal"
+      },
+      "coreModelGetPartsMethod": {
+        "kind": "literal"
+      },
+      "coreModelGetRenderOrdersMethod": {
+        "kind": "literal"
+      },
+      "coreOffscreenGetRefPartIndexMethod": {
+        "kind": "literal"
+      },
+      "fpsSupported": {
+        "kind": "literal"
+      },
+      "kotlinFunction1Class": {
+        "kind": "literal"
+      },
+      "kotlinUnitClass": {
+        "kind": "literal"
+      },
+      "kotlinUnitInstanceField": {
+        "kind": "literal"
+      },
+      "modelCanvasHeightGetter": {
+        "owner": "@value:modelSdkClass",
+        "memberKind": "method"
+      },
+      "modelCanvasWidthGetter": {
+        "owner": "@value:modelSdkClass",
+        "memberKind": "method"
+      },
+      "modelSdkClass": {
+        "kind": "class"
+      },
+      "modelSdkGetCoreModelMethod": {
+        "owner": "@value:modelSdkClass",
+        "memberKind": "method"
+      },
+      "modelSettingClass": {
+        "kind": "class"
+      },
+      "offscreenDepthSupported": {
+        "kind": "literal"
+      },
+      "previewCameraManagerField": {
+        "owner": "@value:previewWidgetClass",
+        "memberKind": "field"
+      },
+      "previewCameraManagerGetter": {
+        "owner": "@value:previewWidgetClass",
+        "memberKind": "method"
+      },
+      "previewCenterCameraMethod": {
+        "owner": "@value:previewWidgetClass",
+        "memberKind": "method"
+      },
+      "previewClearMouseMotionMethod": {
+        "owner": "@value:previewWidgetClass",
+        "memberKind": "method"
+      },
+      "previewGeneration": {
+        "kind": "literal"
+      },
+      "previewGetCameraScaleMethod": {
+        "owner": "@value:previewWidgetClass",
+        "memberKind": "method"
+      },
+      "previewGetCurrentBgColorMethod": {
+        "owner": "@value:previewWidgetClass",
+        "memberKind": "method"
+      },
+      "previewGetNormalBgColorMethod": {
+        "owner": "@value:previewWidgetClass",
+        "memberKind": "method"
+      },
+      "previewGetTranslucentBgColorMethod": {
+        "owner": "@value:previewWidgetClass",
+        "memberKind": "method"
+      },
+      "previewGetTranslucentMethod": {
+        "owner": "@value:previewWidgetClass",
+        "memberKind": "method"
+      },
+      "previewSetCameraScaleMethod": {
+        "owner": "@value:previewWidgetClass",
+        "memberKind": "method"
+      },
+      "previewSetFpsMethod": {
+        "owner": "@value:previewWidgetClass",
+        "memberKind": "method"
+      },
+      "previewSetNormalBgColorMethod": {
+        "owner": "@value:previewWidgetClass",
+        "memberKind": "method"
+      },
+      "previewSetOnCameraScaleChangedMethod": {
+        "owner": "@value:previewWidgetClass",
+        "memberKind": "method"
+      },
+      "previewSetTranslucentBgColorMethod": {
+        "owner": "@value:previewWidgetClass",
+        "memberKind": "method"
+      },
+      "previewSetTranslucentMethod": {
+        "owner": "@value:previewWidgetClass",
+        "memberKind": "method"
+      },
+      "previewShowFullModelMethod": {
+        "owner": "@value:previewWidgetClass",
+        "memberKind": "method"
+      },
+      "previewTranslucentField": {
+        "owner": "@value:previewWidgetClass",
+        "memberKind": "field"
+      },
+      "previewWidgetClass": {
+        "kind": "class"
+      },
+      "projectClass": {
+        "kind": "class"
+      },
+      "projectDirtyGetter": {
+        "owner": "@value:projectClass",
+        "memberKind": "method"
+      },
+      "projectDirtySetter": {
+        "owner": "@value:projectClass",
+        "memberKind": "method"
+      },
+      "projectModelGetter": {
+        "owner": "@value:projectClass",
+        "memberKind": "method"
+      },
+      "projectModelNameGetter": {
+        "owner": "@value:projectClass",
+        "memberKind": "method"
+      },
+      "projectModelPathGetter": {
+        "owner": "@value:projectClass",
+        "memberKind": "method"
+      },
+      "projectModelPathSetter": {
+        "owner": "@value:projectClass",
+        "memberKind": "method"
+      },
+      "projectSaveExeMethod": {
+        "owner": "@value:projectClass",
+        "memberKind": "method"
+      },
+      "rectGetCenterMethod": {
+        "kind": "literal"
+      },
+      "renderOrderGetModelViewMethod": {
+        "owner": "@value:renderOrderWidgetClass",
+        "memberKind": "method"
+      },
+      "renderOrderGetTableDataMethod": {
+        "owner": "@value:renderOrderWidgetClass",
+        "memberKind": "method"
+      },
+      "renderOrderSupported": {
+        "kind": "literal"
+      },
+      "renderOrderWidgetClass": {
+        "kind": "class"
+      },
+      "showFullModelSupported": {
+        "kind": "literal"
+      },
+      "statisticsGetMethod": {
+        "owner": "@value:statisticsWidgetClass",
+        "memberKind": "method"
+      },
+      "statisticsGetOffscreenDepthMethod": {
+        "owner": "@value:statisticsWidgetClass",
+        "memberKind": "method"
+      },
+      "statisticsSupported": {
+        "kind": "literal"
+      },
+      "statisticsWidgetClass": {
+        "kind": "class"
+      },
+      "translucentBackgroundColorSupported": {
+        "kind": "literal"
+      },
+      "translucentModeSupported": {
+        "kind": "literal"
+      }
+    },
     "ow-userdata.json": {
       "appProjectImportUserDataMethod": {
         "owner": "@value:appProjectClass",

@@ -4705,6 +4705,14 @@
                 "return_annotation": "_sdk_cubism_motionsync.MotionSyncService"
               }
             ],
+            "ow_diagnostics": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "_sdk_cubism_owdiagnostics.OwDiagnosticsService"
+              }
+            ],
             "ow_hit_areas": [
               {
                 "is_async": false,
@@ -4727,6 +4735,22 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "_sdk_cubism_owmotion.OwMotionService"
+              }
+            ],
+            "ow_preview": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "_sdk_cubism_owpreview.OwPreviewService"
+              }
+            ],
+            "ow_project": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "_sdk_cubism_owproject.OwProjectService"
               }
             ],
             "ow_user_data": [
@@ -5856,9 +5880,12 @@
         "model",
         "modeling",
         "motionsync",
+        "owdiagnostics",
         "owhitarea",
         "owmodelsettings",
         "owmotion",
+        "owpreview",
+        "owproject",
         "owuserdata",
         "physics",
         "preview",
@@ -24410,10 +24437,20 @@
               "has_default": true,
               "order": 0
             },
+            "dirty": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 9
+            },
             "expression_count": {
               "annotation": "int",
               "has_default": true,
               "order": 6
+            },
+            "model3_json_name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 8
             },
             "open": {
               "annotation": "bool",
@@ -59320,6 +59357,236 @@
       ],
       "functions": {}
     },
+    "turboism.cubism.owdiagnostics": {
+      "classes": {
+        "OwDiagnosticsService": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "capabilities": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "OwDiagnosticsService.DiagnosticsCapabilities"
+              }
+            ],
+            "read_render_order": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "OwDiagnosticsService.RenderOrderSnapshot"
+              }
+            ],
+            "read_statistics": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "OwDiagnosticsService.ModelStatisticsSnapshot"
+              }
+            ],
+            "unavailable": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "OwDiagnosticsService"
+              }
+            ]
+          }
+        },
+        "OwDiagnosticsService.DiagnosticsCapabilities": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "offscreen_depth_supported": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 1
+            },
+            "render_order_supported": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2
+            },
+            "statistics_supported": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0
+            },
+            "unavailable_reason": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 3
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "OwDiagnosticsService.ModelStatisticsSnapshot": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "canvas_height": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 2
+            },
+            "canvas_width": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1
+            },
+            "drawable_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 5
+            },
+            "max_offscreen_depth": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 7
+            },
+            "offscreen_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 6
+            },
+            "offscreen_depth_supported": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 8
+            },
+            "parameter_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3
+            },
+            "part_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 4
+            },
+            "statistics_text": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "OwDiagnosticsService.RenderOrderEntry": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            },
+            "index": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 0
+            },
+            "render_order": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3
+            },
+            "type": {
+              "annotation": "OwDiagnosticsService.RenderOrderItemType",
+              "has_default": true,
+              "order": 2
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "OwDiagnosticsService.RenderOrderItemType": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "DRAWABLE": {
+              "annotation": "OwDiagnosticsService.RenderOrderItemType",
+              "has_default": false,
+              "order": 0
+            },
+            "OFFSCREEN": {
+              "annotation": "OwDiagnosticsService.RenderOrderItemType",
+              "has_default": false,
+              "order": 1
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "OwDiagnosticsService.RenderOrderSnapshot": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "entries": {
+              "annotation": "list[OwDiagnosticsService.RenderOrderEntry]",
+              "has_default": true,
+              "order": 1
+            },
+            "supported": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0
+            },
+            "unavailable_reason": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        }
+      },
+      "constants": {
+        "DiagnosticsCapabilities": {
+          "annotation": null
+        },
+        "ModelStatisticsSnapshot": {
+          "annotation": null
+        },
+        "RenderOrderEntry": {
+          "annotation": null
+        },
+        "RenderOrderItemType": {
+          "annotation": null
+        },
+        "RenderOrderSnapshot": {
+          "annotation": null
+        }
+      },
+      "exports": [
+        "DiagnosticsCapabilities",
+        "ModelStatisticsSnapshot",
+        "OwDiagnosticsService",
+        "RenderOrderEntry",
+        "RenderOrderItemType",
+        "RenderOrderSnapshot",
+        "SdkEnum",
+        "SdkException",
+        "SdkObject",
+        "SdkRecord"
+      ],
+      "functions": {}
+    },
     "turboism.cubism.owhitarea": {
       "classes": {
         "OwHitAreaService": {
@@ -60356,6 +60623,684 @@
         "MotionSettingsUpdateRequest",
         "MotionSnapshot",
         "OwMotionService",
+        "SdkEnum",
+        "SdkException",
+        "SdkObject",
+        "SdkRecord"
+      ],
+      "functions": {}
+    },
+    "turboism.cubism.owpreview": {
+      "classes": {
+        "OwPreviewService": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "capabilities": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "OwPreviewService.PreviewCapabilities"
+              }
+            ],
+            "center_camera": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "OwPreviewService.PreviewActionResult"
+              }
+            ],
+            "clear_mouse_motion": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "OwPreviewService.PreviewActionResult"
+              }
+            ],
+            "get_camera_scale": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "OwPreviewService.CameraScaleReadResult"
+              }
+            ],
+            "on_camera_scale_changed": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "OwPreviewService.CameraScaleListener",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "listener"
+                  }
+                ],
+                "return_annotation": "OwPreviewService.CameraScaleSubscription"
+              }
+            ],
+            "read_background_color": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "OwPreviewService.BackgroundColorSnapshot"
+              }
+            ],
+            "read_state": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "OwPreviewService.PreviewStateSnapshot"
+              }
+            ],
+            "set_background_color": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "OwPreviewService.ColorRgba",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "color"
+                  }
+                ],
+                "return_annotation": "OwPreviewService.BackgroundColorSnapshot"
+              }
+            ],
+            "set_camera_scale": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "scale"
+                  }
+                ],
+                "return_annotation": "OwPreviewService.PreviewActionResult"
+              }
+            ],
+            "set_fps": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "fps"
+                  }
+                ],
+                "return_annotation": "OwPreviewService.PreviewActionResult"
+              }
+            ],
+            "set_translucent": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "translucent"
+                  }
+                ],
+                "return_annotation": "OwPreviewService.PreviewActionResult"
+              }
+            ],
+            "set_translucent_background_color": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "OwPreviewService.ColorRgba",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "color"
+                  }
+                ],
+                "return_annotation": "OwPreviewService.BackgroundColorSnapshot"
+              }
+            ],
+            "show_full_model": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "OwPreviewService.PreviewActionResult"
+              }
+            ],
+            "unavailable": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "OwPreviewService"
+              }
+            ]
+          }
+        },
+        "OwPreviewService.BackgroundColorSnapshot": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "current_color": {
+              "annotation": "OwPreviewService.ColorRgba",
+              "has_default": true,
+              "order": 1
+            },
+            "normal_color": {
+              "annotation": "OwPreviewService.ColorRgba",
+              "has_default": true,
+              "order": 2
+            },
+            "supported": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0
+            },
+            "translucent_color": {
+              "annotation": "OwPreviewService.ColorRgba",
+              "has_default": true,
+              "order": 3
+            },
+            "unavailable_reason": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 4
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "OwPreviewService.CameraScaleListener": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "on_camera_scale_changed": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "scale"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ]
+          }
+        },
+        "OwPreviewService.CameraScaleReadResult": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "scale": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 1
+            },
+            "supported": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0
+            },
+            "unavailable_reason": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "OwPreviewService.CameraScaleSubscription": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "active": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "close": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "None"
+              }
+            ],
+            "unavailable_reason": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ]
+          }
+        },
+        "OwPreviewService.ColorRgba": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "alpha": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3
+            },
+            "blue": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 2
+            },
+            "green": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1
+            },
+            "red": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "rgb": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "red"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "green"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "blue"
+                  }
+                ],
+                "return_annotation": "OwPreviewService.ColorRgba"
+              }
+            ]
+          }
+        },
+        "OwPreviewService.PreviewActionResult": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "applied": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 1
+            },
+            "supported": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0
+            },
+            "unavailable_reason": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "ok": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "OwPreviewService.PreviewActionResult"
+              }
+            ],
+            "unsupported": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "reason"
+                  }
+                ],
+                "return_annotation": "OwPreviewService.PreviewActionResult"
+              }
+            ]
+          }
+        },
+        "OwPreviewService.PreviewCapabilities": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "background_color_supported": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 5
+            },
+            "camera_scale_listener_supported": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 9
+            },
+            "camera_scale_read_supported": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 1
+            },
+            "camera_scale_write_supported": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0
+            },
+            "center_camera_supported": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 3
+            },
+            "clear_mouse_motion_supported": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 4
+            },
+            "fps_supported": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 8
+            },
+            "show_full_model_supported": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2
+            },
+            "translucent_background_color_supported": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 6
+            },
+            "translucent_mode_supported": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 7
+            },
+            "unavailable_reason": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 10
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "OwPreviewService.PreviewStateSnapshot": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "background_color": {
+              "annotation": "OwPreviewService.ColorRgba",
+              "has_default": true,
+              "order": 1
+            },
+            "camera_scale": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 0
+            },
+            "capabilities": {
+              "annotation": "OwPreviewService.PreviewCapabilities",
+              "has_default": true,
+              "order": 3
+            },
+            "translucent": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        }
+      },
+      "constants": {
+        "BackgroundColorSnapshot": {
+          "annotation": null
+        },
+        "CameraScaleListener": {
+          "annotation": null
+        },
+        "CameraScaleReadResult": {
+          "annotation": null
+        },
+        "CameraScaleSubscription": {
+          "annotation": null
+        },
+        "ColorRgba": {
+          "annotation": null
+        },
+        "PreviewActionResult": {
+          "annotation": null
+        },
+        "PreviewCapabilities": {
+          "annotation": null
+        },
+        "PreviewStateSnapshot": {
+          "annotation": null
+        }
+      },
+      "exports": [
+        "BackgroundColorSnapshot",
+        "CameraScaleListener",
+        "CameraScaleReadResult",
+        "CameraScaleSubscription",
+        "ColorRgba",
+        "OwPreviewService",
+        "PreviewActionResult",
+        "PreviewCapabilities",
+        "PreviewStateSnapshot",
+        "SdkEnum",
+        "SdkException",
+        "SdkObject",
+        "SdkRecord"
+      ],
+      "functions": {}
+    },
+    "turboism.cubism.owproject": {
+      "classes": {
+        "OwProjectService": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "capabilities": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "OwProjectService.ProjectCapabilities"
+              }
+            ],
+            "read_state": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "OwProjectService.ProjectStateSnapshot"
+              }
+            ],
+            "save_project": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "OwProjectService.ProjectStateSnapshot"
+              }
+            ],
+            "save_project_as": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "_sdk_ui.UserFileHandle",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "target_file"
+                  }
+                ],
+                "return_annotation": "OwProjectService.ProjectStateSnapshot"
+              }
+            ],
+            "set_dirty": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "dirty"
+                  }
+                ],
+                "return_annotation": "OwProjectService.ProjectStateSnapshot"
+              }
+            ],
+            "unavailable": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "OwProjectService"
+              }
+            ]
+          }
+        },
+        "OwProjectService.ProjectCapabilities": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "dirty_control_supported": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 3
+            },
+            "project_state_supported": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0
+            },
+            "save_project_as_supported": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2
+            },
+            "save_project_supported": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 1
+            },
+            "unavailable_reason": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 4
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "OwProjectService.ProjectStateSnapshot": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "dirty": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 3
+            },
+            "model3_json_name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2
+            },
+            "project_loaded": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0
+            },
+            "project_path": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        }
+      },
+      "constants": {
+        "ProjectCapabilities": {
+          "annotation": null
+        },
+        "ProjectStateSnapshot": {
+          "annotation": null
+        }
+      },
+      "exports": [
+        "OwProjectService",
+        "ProjectCapabilities",
+        "ProjectStateSnapshot",
         "SdkEnum",
         "SdkException",
         "SdkObject",
