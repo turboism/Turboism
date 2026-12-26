@@ -197,25 +197,24 @@ public final class CollapsibleSection {
     }
 
     /**
-     * Package-private: expands or collapses a section panel produced by {@link #create}, reusing the
-     * internal toggle.
+     * Expands or collapses a section panel produced by {@link #create}, reusing the internal toggle.
      *
      * @param section  a panel produced by this class
      * @param expanded the target expanded state
      */
-    static void setExpanded(JPanel section, boolean expanded) {
+    public static void setExpanded(JPanel section, boolean expanded) {
         JPanel content = (JPanel) section.getComponent(0);
         CollapsibleTitledBorder border = (CollapsibleTitledBorder) section.getBorder();
         updateCollapsibleSection(section, content, border, expanded);
     }
 
     /**
-     * Package-private: reports whether a section panel is currently expanded, read from the content
-     * visibility.
+     * Reports whether a section panel is currently expanded, read from the content visibility.
      *
      * @param section a panel produced by this class
+     * @return {@code true} if the section is expanded
      */
-    static boolean isExpanded(JPanel section) {
+    public static boolean isExpanded(JPanel section) {
         return ((JPanel) section.getComponent(0)).isVisible();
     }
 

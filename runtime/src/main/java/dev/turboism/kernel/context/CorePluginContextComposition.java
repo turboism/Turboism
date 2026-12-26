@@ -10,10 +10,8 @@ import java.util.Objects;
  * Host-service composition for one {@link CorePluginContext}.
  *
  * <p>Assembles the capability bundles a context exposes: the framework core services, the mesh and
- * UI bundles, and the host bundle. It is kept out of the context so the context stays the plugin's
- * façade — resolving one service per SDK call — while the wiring decisions (which admission the
- * editor-API interceptor sees, whether the host session supplies a snapshot source) live in one
- * place.</p>
+ * UI bundles, and the host bundle, all sharing a single {@link SdkBoundaryProxy} instance so every
+ * controlled SDK service and nested handle executes behind one boundary proxy layer.</p>
  */
 final class CorePluginContextComposition {
 
@@ -25,7 +23,7 @@ final class CorePluginContextComposition {
      * @param dependencies the caller's dependencies; a verified host session replaces the host
      *     snapshot source so plugins read the live session instead of a static one
      * @param environment the assembled host environment and scoped services
-     * @return the composed services and the dependencies actually bound
+     * @return the composed services, shared boundary proxy, and dependencies actually bound
      */
     static Composition compose(
             final CorePluginContext.Dependencies dependencies, final PluginContextEnvironment environment) {
@@ -43,7 +41,7 @@ final class CorePluginContextComposition {
                                         dev.turboism.adapter.cubism.EditorForegroundState::isForeground));
         final RuntimeHostAdapters adapters = env.hostAdapters();
         final CubismServicesFactory servicesFactory = env.servicesFactory();
-        final CubismEditorApiAvailabilityInterceptor editorApiAvailability = new CubismEditorApiAvailabilityInterceptor(
+        final BoundaryPolicy.AvailabilityPolicy availabilityPolicy = new BoundaryPolicy.AvailabilityPolicy(
                 servicesFactory instanceof DefaultCubismServicesFactory defaultFactory
                         ? defaultFactory.cubismEditorVersion()
                         : java.util.Optional::empty,
@@ -53,28 +51,32 @@ final class CorePluginContextComposition {
                 servicesFactory instanceof DefaultCubismServicesFactory defaultFactory
                         ? defaultFactory.admittedCubismGeneration()
                         : java.util.Optional::empty);
+        final SdkBoundaryProxy boundaryProxy =
+                new SdkBoundaryProxy(BoundaryPolicy.create(env.generationGate(), availabilityPolicy));
         final CubismContextServices cubismServices = servicesFactory.create(
                 resolvedDependencies,
                 env.taskScheduler() instanceof dev.turboism.task.RuntimePluginTaskScheduler runtimeTasks
                         ? runtimeTasks
                         : null,
-                env.generationAdmission());
-        final MeshCapabilityBundle meshCapabilities = MeshCapabilityBundle.create(hostAccess, resolvedDependencies);
+                env.generationAdmission(),
+                boundaryProxy);
+        final MeshCapabilityBundle meshCapabilities =
+                MeshCapabilityBundle.create(hostAccess, resolvedDependencies, boundaryProxy);
         final UiCapabilityBundle uiCapabilities = UiCapabilityBundle.create(
                 hostAccess,
                 adapters,
                 resolvedDependencies,
                 env.localization(),
-                editorApiAvailability,
+                boundaryProxy,
                 env.recentPreviewCacheRegistry(),
                 env.screenshotCaptureEngine());
-        final HostCapabilityBundle hostCapabilities =
-                HostCapabilityBundle.create(hostAccess, env, editorApiAvailability);
+        final HostCapabilityBundle hostCapabilities = HostCapabilityBundle.create(hostAccess, env, boundaryProxy);
         return new Composition(
                 resolvedDependencies,
                 cubismServices,
                 hostCapabilities,
-                List.of(cubismServices, meshCapabilities, uiCapabilities, hostCapabilities));
+                List.of(cubismServices, meshCapabilities, uiCapabilities, hostCapabilities),
+                boundaryProxy);
     }
 
     /**
@@ -85,10 +87,12 @@ final class CorePluginContextComposition {
      * @param cubismServices the framework core services exposed through the SDK façade
      * @param hostCapabilities the host bundle supplying localized, scheduled and storage services
      * @param capabilityBundles every bundle whose slots the service directory registers
+     * @param boundaryProxy the unified single-layer boundary proxy shared by this context
      */
     record Composition(
             CorePluginContext.Dependencies dependencies,
             CubismContextServices cubismServices,
             HostCapabilityBundle hostCapabilities,
-            List<PluginCapabilityBundle> capabilityBundles) {}
+            List<PluginCapabilityBundle> capabilityBundles,
+            SdkBoundaryProxy boundaryProxy) {}
 }

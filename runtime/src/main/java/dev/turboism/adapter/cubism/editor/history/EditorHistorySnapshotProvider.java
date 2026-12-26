@@ -26,6 +26,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.atomic.AtomicLong;
@@ -690,7 +691,12 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
             final EditorHistoryMetadataRegistry.EntryMetadata metadata = EditorHistoryMetadataRegistry.metadata(edit);
             final SwingUndoDecoderRegistry.SwingDecodeResult decoded =
                     resolveSwingDecode(swingResolver, edit, metadata, settled);
-            final HistoryEntryDetail detail = metadata.observedDetail().orElse(decoded.detail());
+            final boolean observedFromSwing = metadata.observedSwing()
+                    .flatMap(previous -> metadata.observedDetail().filter(previous.detail()::equals))
+                    .isPresent();
+            final HistoryEntryDetail detail = observedFromSwing
+                    ? decoded.detail()
+                    : metadata.observedDetail().orElse(decoded.detail());
             entries.add(new HistoryEntry(
                     entryIndex,
                     decoded.label(),
@@ -775,32 +781,60 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
                 .isPresent()) {
             return false;
         }
-        if (settled) {
-            return true;
-        }
         final Optional<HistoryGroup> group = cached.detail().group();
-        if (group.isEmpty()) {
-            return true;
+        if (group.isPresent()) {
+            if (settled) {
+                return true;
+            }
+            try {
+                if (swingResolver.hasAlias(EditorSwingHistorySliceLoader.MANAGER_CLASS_ALIAS)
+                        && swingResolver.isExactInstance(EditorSwingHistorySliceLoader.MANAGER_CLASS_ALIAS, edit)
+                        && swingResolver.hasAlias(EditorSwingHistorySliceLoader.MANAGER_EDITS_ALIAS)) {
+                    final Object rawList =
+                            swingResolver.invoke(EditorSwingHistorySliceLoader.MANAGER_EDITS_ALIAS, edit);
+                    if (rawList instanceof List<?> childEdits) {
+                        return childEdits.size() <= group.orElseThrow().observedChildCount();
+                    }
+                    return true;
+                }
+                if (!swingResolver.hasAlias(EditorSwingHistorySliceLoader.COMPOUND_EDIT_EDITS_FIELD_ALIAS)) {
+                    return true;
+                }
+                final Object rawList =
+                        swingResolver.readField(EditorSwingHistorySliceLoader.COMPOUND_EDIT_EDITS_FIELD_ALIAS, edit);
+                if (!(rawList instanceof List<?> childEdits)) {
+                    return true;
+                }
+                return childEdits.size() <= group.orElseThrow().observedChildCount();
+            } catch (RuntimeException unavailable) {
+                return true;
+            }
         }
         try {
             if (swingResolver.hasAlias(EditorSwingHistorySliceLoader.MANAGER_CLASS_ALIAS)
-                    && swingResolver.isExactInstance(EditorSwingHistorySliceLoader.MANAGER_CLASS_ALIAS, edit)
-                    && swingResolver.hasAlias(EditorSwingHistorySliceLoader.MANAGER_EDITS_ALIAS)) {
+                    && swingResolver.isExactInstance(EditorSwingHistorySliceLoader.MANAGER_CLASS_ALIAS, edit)) {
+                if (!swingResolver.hasAlias(EditorSwingHistorySliceLoader.MANAGER_EDITS_ALIAS)) {
+                    return true;
+                }
                 final Object rawList = swingResolver.invoke(EditorSwingHistorySliceLoader.MANAGER_EDITS_ALIAS, edit);
                 if (rawList instanceof List<?> childEdits) {
-                    return childEdits.size() <= group.orElseThrow().observedChildCount();
+                    return childEdits.isEmpty();
                 }
                 return true;
             }
-            if (!swingResolver.hasAlias(EditorSwingHistorySliceLoader.COMPOUND_EDIT_EDITS_FIELD_ALIAS)) {
+            if (swingResolver.hasAlias(EditorSwingHistorySliceLoader.COMPOUND_EDIT_CLASS_ALIAS)
+                    && swingResolver.isExactInstance(EditorSwingHistorySliceLoader.COMPOUND_EDIT_CLASS_ALIAS, edit)) {
+                if (!swingResolver.hasAlias(EditorSwingHistorySliceLoader.COMPOUND_EDIT_EDITS_FIELD_ALIAS)) {
+                    return true;
+                }
+                final Object rawList =
+                        swingResolver.readField(EditorSwingHistorySliceLoader.COMPOUND_EDIT_EDITS_FIELD_ALIAS, edit);
+                if (rawList instanceof List<?> childEdits) {
+                    return childEdits.isEmpty();
+                }
                 return true;
             }
-            final Object rawList =
-                    swingResolver.readField(EditorSwingHistorySliceLoader.COMPOUND_EDIT_EDITS_FIELD_ALIAS, edit);
-            if (!(rawList instanceof List<?> childEdits)) {
-                return true;
-            }
-            return childEdits.size() <= group.orElseThrow().observedChildCount();
+            return true;
         } catch (RuntimeException unavailable) {
             return true;
         }
@@ -1010,6 +1044,11 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
             final HistoryLifecycleEvent.Kind kind,
             final Optional<Integer> targetPosition,
             final Supplier<HistoryMoveResult> move) {
+        // The synchronous veto runs before any phase is published: a cancelled invocation leaves the
+        // history stack untouched and produces no Before, On, After or derived history observation.
+        if (lifecycleEvents.veto(kind, targetPosition).isPresent()) {
+            return noMove("history.move.vetoed");
+        }
         lifecycleEvents.before(kind, targetPosition);
         HistoryMoveResult result = null;
         try {
@@ -1257,22 +1296,34 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
             return HistoryEntryDetail.fromAction(
                     label, metadata.action().orElseThrow(), HistoryOrigin.hostUnattributed());
         }
-        if (observedUsable(resolver, entry, metadata.observedDetail())) {
+        if (observedUsable(resolver, entry, metadata.observedDetail(), metadata.observedNativeGroupCount())) {
             // The commit-time decode is the only read that could still prove this entry's own
             // post state; a fresh decode here could not read it, so the observed projection is
             // reused instead of recomputing a poorer one.
             return metadata.observedDetail().orElseThrow();
         }
         if (settled) {
-            final HistoryEntryDetail memoized = memo.detailFor(entry, label, significant, metadata);
-            if (memoized != null && observedUsable(resolver, entry, Optional.of(memoized))) return memoized;
+            final MemoizedDetail memoized = memo.detailFor(entry, label, significant, metadata);
+            if (memoized != null
+                    && observedUsable(
+                            resolver, entry, Optional.of(memoized.detail()), memoized.observedNativeGroupCount())) {
+                return memoized.detail();
+            }
         }
         final NativeHistoryDecodeResult decoded = nativeDecoders.decode(resolver, entry, label);
         final Optional<HistoryEntryDetail> authoritative = decoded.detail();
         if (authoritative.isEmpty()) {
             return HistoryEntryDetail.labelOnly(label, HistoryOrigin.hostUnattributed(), decoded.diagnosticId());
         }
-        if (settled) memo.remember(entry, label, significant, metadata, authoritative.orElseThrow());
+        if (settled) {
+            memo.remember(
+                    entry,
+                    label,
+                    significant,
+                    metadata,
+                    authoritative.orElseThrow(),
+                    decoded.observedNativeGroupCount());
+        }
         return authoritative.orElseThrow();
     }
 
@@ -1284,7 +1335,10 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
      * presenting a stale group as complete.</p>
      */
     private static boolean observedUsable(
-            final VerifiedMemberResolver resolver, final Object entry, final Optional<HistoryEntryDetail> observed) {
+            final VerifiedMemberResolver resolver,
+            final Object entry,
+            final Optional<HistoryEntryDetail> observed,
+            final OptionalInt observedNativeGroupCount) {
         if (observed.isEmpty()) return false;
         if (observed.orElseThrow()
                 .degradationCode()
@@ -1298,7 +1352,9 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
         try {
             final Object rawCount = resolver.invoke("cubism.editor-history.semantic.group.count", entry);
             if (!(rawCount instanceof Number count)) return true;
-            return count.intValue() <= group.orElseThrow().observedChildCount();
+            final int expectedCount =
+                    observedNativeGroupCount.orElse(group.orElseThrow().observedChildCount());
+            return count.intValue() <= expectedCount;
         } catch (RuntimeException unavailable) {
             return true;
         }
@@ -1506,7 +1562,7 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
         }
 
         /** Returns the memoized detail, or {@code null} when this entry has to be decoded again. */
-        HistoryEntryDetail detailFor(
+        MemoizedDetail detailFor(
                 final Object entry,
                 final String label,
                 final boolean significant,
@@ -1522,7 +1578,7 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
                 return null;
             }
             memo.seen = projection;
-            return memo.detail();
+            return memo;
         }
 
         void remember(
@@ -1530,11 +1586,12 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
                 final String label,
                 final boolean significant,
                 final EditorHistoryMetadataRegistry.EntryMetadata metadata,
-                final HistoryEntryDetail detail) {
+                final HistoryEntryDetail detail,
+                final OptionalInt observedNativeGroupCount) {
             removeCollected();
             details.put(
                     new EntryKey(entry, collected),
-                    new MemoizedDetail(label, significant, metadata, detail, projection));
+                    new MemoizedDetail(label, significant, metadata, detail, observedNativeGroupCount, projection));
         }
 
         /** Drops every memo this projection did not read, including a truncated redo tail. */
@@ -1590,6 +1647,7 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
         private final boolean significant;
         private final EditorHistoryMetadataRegistry.EntryMetadata metadata;
         private final HistoryEntryDetail detail;
+        private final OptionalInt observedNativeGroupCount;
         private long seen;
 
         private MemoizedDetail(
@@ -1597,11 +1655,14 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
                 final boolean significant,
                 final EditorHistoryMetadataRegistry.EntryMetadata metadata,
                 final HistoryEntryDetail detail,
+                final OptionalInt observedNativeGroupCount,
                 final long seen) {
             this.label = Objects.requireNonNull(label, "label");
             this.significant = significant;
             this.metadata = Objects.requireNonNull(metadata, "metadata");
             this.detail = Objects.requireNonNull(detail, "detail");
+            this.observedNativeGroupCount =
+                    Objects.requireNonNull(observedNativeGroupCount, "observedNativeGroupCount");
             this.seen = seen;
         }
 
@@ -1619,6 +1680,10 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
 
         private HistoryEntryDetail detail() {
             return detail;
+        }
+
+        private OptionalInt observedNativeGroupCount() {
+            return observedNativeGroupCount;
         }
     }
 

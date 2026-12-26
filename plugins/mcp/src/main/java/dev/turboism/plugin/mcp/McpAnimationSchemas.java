@@ -463,6 +463,120 @@ final class McpAnimationSchemas {
                 annotations(false, false, true));
     }
 
+    static Map<String, Object> bookmarkReadDefinition() {
+        var input = new LinkedHashMap<String, Object>();
+        input.put("sceneGuid", text(256));
+        var success = new LinkedHashMap<String, Object>();
+        success.put("ok", Map.of("const", true));
+        success.put("sceneName", text(256));
+        success.put("sceneGuid", text(256));
+        success.put("carrierTrackGuids", Map.of("type", "array", "items", text(256)));
+        success.put("tracks", Map.of("type", "array", "items", bookmarkTrackSchema()));
+        return Map.of(
+                "name",
+                McpAnimationDomain.BOOKMARK_READ,
+                "title",
+                "Read Animator parameter bookmarks",
+                "description",
+                "Reads the Animator parameter bookmark carrier track order plus every bookmark title, pinned parameter list, and label coordinate an animation scene holds.",
+                "inputSchema",
+                object(input, List.of()),
+                "outputSchema",
+                oneOfSuccessOrError(object(success)),
+                "annotations",
+                annotations(true, false, true));
+    }
+
+    static Map<String, Object> bookmarkWriteDefinition() {
+        var input = new LinkedHashMap<String, Object>();
+        input.put("operationId", text(128));
+        input.put(
+                "action",
+                Map.of(
+                        "enum",
+                        List.of(
+                                "createLabel",
+                                "renameLabel",
+                                "updateParameters",
+                                "updatePosition",
+                                "deleteLabel",
+                                "moveLabel",
+                                "moveCarrierTrack",
+                                "copyLabels")));
+        input.put("sceneGuid", text(256));
+        input.put("trackGuid", text(256));
+        input.put("labelIndex", integer(0, Integer.MAX_VALUE));
+        input.put("toIndex", integer(0, Integer.MAX_VALUE));
+        input.put("title", text(256));
+        input.put("paramIds", Map.of("type", "array", "items", text(256), "maxItems", 1024));
+        input.put("trackPosition", bookmarkPointSchema());
+        input.put("canvasPosition", bookmarkPointSchema());
+        input.put("viewPosition", bookmarkPointSchema());
+        input.put("windowX", integer(Integer.MIN_VALUE, Integer.MAX_VALUE));
+        input.put("windowY", integer(Integer.MIN_VALUE, Integer.MAX_VALUE));
+        input.put("sourceTrackGuid", text(256));
+        input.put("targetTrackGuids", Map.of("type", "array", "items", text(256), "maxItems", 256));
+        input.put("labelIndices", Map.of("type", "array", "items", integer(0, Integer.MAX_VALUE), "maxItems", 1024));
+        input.put(
+                "conflictPolicy",
+                Map.of("enum", List.of("SKIP_DUPLICATE_PARAMETERS", "OVERWRITE_SAME_TITLE", "APPEND_COPY")));
+        var success = bookmarkWriteSuccessSchema();
+        return Map.of(
+                "name",
+                McpAnimationDomain.BOOKMARK_WRITE,
+                "title",
+                "Write Animator parameter bookmarks",
+                "description",
+                "Creates, renames, re-parameterises, moves, or deletes Animator parameter bookmarks and carrier tracks, and copies bookmarks between model tracks without the native label copy dialog. Every call is one native Undo step.",
+                "inputSchema",
+                object(input, List.of("operationId", "action")),
+                "outputSchema",
+                oneOfSuccessOrError(success),
+                "annotations",
+                annotations(false, false, true));
+    }
+
+    private static Map<String, Object> bookmarkWriteSuccessSchema() {
+        var target = new LinkedHashMap<String, Object>();
+        target.put("trackGuid", text(256));
+        target.put("copiedTitles", Map.of("type", "array", "items", text(256)));
+        target.put("skippedReasons", Map.of("type", "array", "items", text(256)));
+        target.put("missingParameters", Map.of("type", "array", "items", text(256)));
+        var success = new LinkedHashMap<String, Object>();
+        success.put("ok", Map.of("const", true));
+        success.put("operationId", text(128));
+        success.put("action", text(64));
+        success.put("affectedCount", nullable(integer(0, Integer.MAX_VALUE)));
+        success.put("createdGuid", nullable(text(256)));
+        success.put("skippedCount", integer(0, Integer.MAX_VALUE));
+        success.put("targets", Map.of("type", "array", "items", object(target)));
+        return object(success, List.of("ok", "operationId", "action"));
+    }
+
+    private static Map<String, Object> bookmarkTrackSchema() {
+        var label = new LinkedHashMap<String, Object>();
+        label.put("index", integer(0, Integer.MAX_VALUE));
+        label.put("title", text(256));
+        label.put("paramIds", Map.of("type", "array", "items", text(256)));
+        label.put("trackPosition", bookmarkPointSchema());
+        label.put("canvasPosition", bookmarkPointSchema());
+        label.put("viewPosition", bookmarkPointSchema());
+        label.put("windowX", integer(Integer.MIN_VALUE, Integer.MAX_VALUE));
+        label.put("windowY", integer(Integer.MIN_VALUE, Integer.MAX_VALUE));
+        var track = new LinkedHashMap<String, Object>();
+        track.put("trackGuid", text(256));
+        track.put("trackName", text(256));
+        track.put("labels", Map.of("type", "array", "items", object(label)));
+        return object(track);
+    }
+
+    private static Map<String, Object> bookmarkPointSchema() {
+        var point = new LinkedHashMap<String, Object>();
+        point.put("x", Map.of("type", "number"));
+        point.put("y", Map.of("type", "number"));
+        return object(point);
+    }
+
     static Map<String, Object> templateReadDefinition() {
         var input = new LinkedHashMap<String, Object>();
         input.put("sceneGuid", text(256));
